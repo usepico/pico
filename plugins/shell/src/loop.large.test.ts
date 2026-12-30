@@ -63,7 +63,7 @@ describe("the bash tool", () => {
         const log = `${command?.path}/out`;
         const ended = yield* modified(`${command?.path}/exit`);
         const bash = seen.first.input.tools?.find(({ name }) => name === "bash");
-        expect(Object.keys(bash?.input.properties ?? {})).toStrictEqual(["command", "timeout"]);
+        expect(Object.keys(bash?.input.properties ?? {})).toStrictEqual(["command", "title", "timeout"]);
         expect(bash?.input.required).toStrictEqual(["command"]);
         expect(seen.millis).toBeGreaterThanOrEqual(29_000);
         expect(seen.millis).toBeLessThan(32_000);
@@ -94,6 +94,43 @@ describe("the bash tool", () => {
             notice: true,
             text: `"sleep 35; echo done" done (pico/shell, job ${job})\ndone\n[exit code 0]\n[output: ${log}]`,
           },
+        ]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "a command with a title becomes a job with that title, in the jobs tool's text and in the notice",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(cwd);
+            yield* answer(
+              models,
+              calls("bash", { command: "sleep 35; echo up", title: "Wait for the server" }),
+            );
+            yield* reply(yield* nextRequest(models), calls("jobs", {}, "call_2"));
+            yield* reply(yield* nextRequest(models), calls("wait", {}, "call_3"));
+            yield* reply(yield* nextRequest(models), text("好"));
+            yield* until(S1, runEnds(1));
+            yield* Effect.sleep("2 seconds");
+            return yield* until(S1, runEnds(1));
+          }),
+        );
+        const [command] = yield* commandDirs(dir);
+        const job = command?.path.split("/").at(-1) ?? "";
+        expect(toolResults(seen).find(({ call }) => call === "call_2")?.text).toBe(
+          `${job}  running  pico/shell "Wait for the server"  running for 0s`,
+        );
+        expect(notices(seen).map(({ data }) => (data as { readonly text: string }).text)).toStrictEqual([
+          `"Wait for the server" done (pico/shell, job ${job})\nup\n[exit code 0]\n[output: ${command?.path}/out]`,
         ]);
       }).pipe(Effect.scoped),
     60_000,

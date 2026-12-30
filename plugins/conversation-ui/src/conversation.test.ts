@@ -157,7 +157,7 @@ describe("the conversation", () => {
   );
 
   it.effect(
-    "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name",
+    "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -182,6 +182,19 @@ describe("the conversation", () => {
               input: { content: `first line\nsecond line`, mode: "w" },
             },
             { type: "call", id: "c7", name: "grep", input: { pattern: "x".repeat(100_000) } },
+            {
+              type: "call",
+              id: "c8",
+              name: "bash",
+              input: { command: "sleep 1; echo hi", title: "Say hi" },
+            },
+            { type: "call", id: "c9", name: "bash", input: { command: "echo plain", title: " " } },
+            {
+              type: "call",
+              id: "c10",
+              name: "session_spawn",
+              input: { prompt: "Read the migration", title: "Review the migration" },
+            },
           ]),
           reply(6_000, [{ type: "text", text: "done" }]),
           entry(s1, "run-end", { _tag: "Done" }, null, 6_100),
@@ -189,7 +202,7 @@ describe("the conversation", () => {
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length === 3);
         clickText(element, "Worked for 6s");
-        yield* settled(() => argumentsOf(element).length === 7);
+        yield* settled(() => argumentsOf(element).length === 10);
         yield* settled(() => argumentsOf(element)[0] !== "");
         expect(argumentsOf(element)).toStrictEqual([
           "ls -l",
@@ -199,6 +212,9 @@ describe("the conversation", () => {
           "",
           "first line",
           `${"x".repeat(200)}…`,
+          "Say hi",
+          "echo plain",
+          "Review the migration",
         ]);
       }).pipe(Effect.scoped),
   );

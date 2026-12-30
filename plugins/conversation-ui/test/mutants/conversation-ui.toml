@@ -1184,28 +1184,42 @@ id = 'conversation-ui: a tool call shows no argument'
 file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = 'const argument = argumentOf(data.input);'
 replace = 'const argument = undefined;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows its path before its command'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
-find = 'const preferred = ["command", "path", "url"] as const;'
-replace = 'const preferred = ["path", "command", "url"] as const;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+find = 'const preferred = ["title", "command", "path", "url"] as const;'
+replace = 'const preferred = ["title", "path", "command", "url"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows its command before its title'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = 'const preferred = ["title", "command", "path", "url"] as const;'
+replace = 'const preferred = ["command", "title", "path", "url"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows a blank title'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = 'typeof value === "string" && value.trim() !== ""'
+replace = 'typeof value === "string"'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows no url'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
-find = 'const preferred = ["command", "path", "url"] as const;'
-replace = 'const preferred = ["command", "path"] as const;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+find = 'const preferred = ["title", "command", "path", "url"] as const;'
+replace = 'const preferred = ["title", "command", "path"] as const;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows no argument when its input has no command, path or url'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'Object.values(values).find((value): value is string => typeof value === "string");'
 replace = 'undefined;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows its argument before its content is loaded'
@@ -1268,14 +1282,14 @@ id = 'conversation-ui: a tool argument shows every line of its text'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'const line = text.split(/\r?\n/u, 1)[0] ?? "";'
 replace = 'const line = text;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool argument has no length limit'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'line.length > longest ? `${line.slice(0, longest)}…` : line'
 replace = 'line'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool named like an inherited property gets that property as its icon'

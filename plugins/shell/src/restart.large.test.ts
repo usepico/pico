@@ -92,12 +92,12 @@ describe("a daemon restart", () => {
           models,
           Effect.gen(function* () {
             yield* started(cwd);
-            yield* answer(models, calls("bash", { command: gated("bg") }));
+            yield* answer(models, calls("bash", { command: gated("bg"), title: "Wait for the server" }));
             yield* reply(yield* nextRequest(models), text("ok"));
             yield* until(S1, runEnds(1));
             yield* create(S2, cwd);
             yield* Actions.call(LoopApi.actions.send, { session: S2, id: I2, text: "run it" });
-            yield* answer(models, calls("bash", { command: gated("fg") }));
+            yield* answer(models, calls("bash", { command: gated("fg"), title: "  " }));
             yield* polled(
               Effect.map(commandDirs(dir), (all) => (all.length === 2 ? all : undefined)),
             );
@@ -123,7 +123,7 @@ describe("a daemon restart", () => {
             report(
               background?.path.split("/").at(-1) ?? "",
               "done",
-              gated("bg"),
+              "Wait for the server",
               "bg\n[exit code 0]",
               background?.path ?? "",
             ),

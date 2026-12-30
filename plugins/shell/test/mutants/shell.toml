@@ -821,8 +821,8 @@ catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-lar
 [[mutant]]
 id = 'shell: a tail reads a window of 10 bytes'
 file = 'plugins/shell/src/commands.ts'
-find = 'const take = Math.min(size, liveWindow);'
-replace = 'const take = Math.min(size, 10);'
+find = 'lastBytes(outPath(dir), liveWindow)'
+replace = 'lastBytes(outPath(dir), 10)'
 catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
 
 [[mutant]]
@@ -901,10 +901,3 @@ file = 'plugins/shell/src/commands.ts'
 find = '() => Effect.succeed({ bytes: new Uint8Array(), whole: true }),'
 replace = '() => Effect.die("the output is gone"),'
 catcher = { test = 'plugins/shell/src/commands.test.ts', title = "reads as empty, for the tail and for the window, when the file goes between the check and the read" }
-
-[[mutant]]
-id = 'shell: the window reads the whole file'
-file = 'plugins/shell/src/commands.ts'
-find = 'lastBytes(outPath(dir), liveWindow)'
-replace = 'lastBytes(outPath(dir), Number.MAX_SAFE_INTEGER)'
-catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }

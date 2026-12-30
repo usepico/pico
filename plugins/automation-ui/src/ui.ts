@@ -27,6 +27,8 @@ import { automationSource } from "./ui/palette.ts";
 import { startAutomation } from "./ui/start.ts";
 import { titleOf } from "./ui/runs.ts";
 
+const automationsGroup = { type: ActionName.make(automationsType), title: "Automations" };
+
 export default UiPlugin.define(AutomationUi, {
   features: Layer.mergeAll(
     Automations.toLayer(AutomationList),
@@ -49,10 +51,8 @@ export default UiPlugin.define(AutomationUi, {
       ...all,
       { key: "Mod+N", command: startAutomation.id, sidebar: Automations[Feature.TypeId].name },
     ]),
-    PaletteUi.hooks.sources.on("extend", (all) => [
-      { type: ActionName.make(automationsType), title: "Automations" },
-      ...all,
-    ]),
+    PaletteUi.hooks.sources.on("extend", (all) => [automationsGroup, ...all]),
+    PaletteUi.hooks.newTab.on("extend", (all) => [automationsGroup, ...all]),
   ],
   sidebars: [Automations],
   tabs: [Automations],

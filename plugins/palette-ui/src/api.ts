@@ -28,6 +28,7 @@ const outsideOwnTypes = ({
 
 export const commandsType = "pico/palette-ui/commands";
 export const pagesType = "pico/palette-ui/pages";
+export const openersType = "pico/palette-ui/openers";
 
 export const baseSources: ReadonlyArray<Source> = [
   { type: ActionName.make(commandsType), title: "Commands" },
@@ -42,13 +43,33 @@ export const Sources = UiHook.define({
   check: outsideOwnTypes,
 });
 
+export const baseNewTab: ReadonlyArray<Source> = [
+  { type: ActionName.make(openersType), title: "New session" },
+  { type: ActionName.make(pagesType), title: "Pages" },
+];
+
+export const NewTabSources = UiHook.define({
+  description:
+    'The groups of the search box that Mod+T, the + of a Panel and Open… of an empty Panel open in the desktop window as "New tab", in the order they show, each as { type, title }. The value starts with "New session", which holds the openers of the + menu such as New session, and "Pages". A pick opens its tab in the Panel that asked. Groups, their sources and the rules for adding one are those of pico/palette-ui/sources, which Mod+K uses: a source is provided once and listed in either hook or both. After the other handlers, pico/palette-ui moves "New session" to the front when it is still listed; a handler at stage "final" may reorder again.',
+  value: Schema.Array(Source),
+  onFailure: "skip",
+  check: outsideOwnTypes,
+});
+
 export class PaletteBox extends Feature.Service<PaletteBox>()("pico/palette-ui/box", {
   props: Schema.Struct({}),
 }) {}
 
 export const PaletteUi = UiPlugin.api("pico/palette-ui", {
-  features: [PaletteBox, PaletteSource(commandsType), PaletteSource(pagesType)],
-  hooks: { sources: Sources },
+  features: [
+    PaletteBox,
+    PaletteSource(commandsType),
+    PaletteSource(pagesType),
+    PaletteSource(openersType),
+  ],
+  hooks: { sources: Sources, newTab: NewTabSources },
 });
 
 export const openId = "pico/palette-ui/open";
+export const newTabId = "pico/palette-ui/new-tab";
+export const openTabId = "pico/ui/open-tab";

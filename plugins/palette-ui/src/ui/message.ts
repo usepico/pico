@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as UiSchema from "effect/ui/UiSchema";
-import { Where } from "@usepico/ui/client";
+import { PanelId, Where } from "@usepico/ui/client";
 import { Source } from "../api.ts";
 import { Row } from "./search.ts";
 
@@ -16,9 +16,22 @@ export const Answered = Schema.Union([
   Schema.TaggedStruct("Failed", { text: Schema.String }),
 ]);
 
+const Place = Schema.Struct({
+  left: Schema.Finite,
+  top: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
+
+export const Why = Schema.Union([
+  Schema.TaggedStruct("Search", {}),
+  Schema.TaggedStruct("NewTab", { panel: PanelId, at: Place }),
+]);
+
 export const Message = UiSchema.TaggedEnum({
-  Synced: { sources: Schema.Array(Source) },
+  Synced: { search: Schema.Array(Source), newTab: Schema.Array(Source) },
   Opened: {},
+  Requested: { panel: PanelId, at: Place },
   Cancelled: {},
   Closed: {},
   Typed: { query: Schema.String },

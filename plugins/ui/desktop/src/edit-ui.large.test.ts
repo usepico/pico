@@ -70,7 +70,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const stored = first?.output?.["diff"] ?? "";
         expect(stored).toContain("+5|changed");
 
-        let window = yield* launch(home.home);
+        const window = yield* launch(home.home);
         const check = (window: Window) =>
           Effect.gen(function* () {
             const work = yield* openCall(window, 0);
@@ -91,8 +91,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* check(window);
 
         yield* daemon.stop;
-        const again = yield* startDaemon(home);
-        void again;
+        yield* startDaemon(home);
         yield* promise(() => window.page.reload());
         yield* check(window);
 
@@ -122,7 +121,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => movedWork.getByRole("region", { name: "Diff" }).count())).toBe(
           0,
         );
-        window = yield* Effect.succeed(window);
       }).pipe(Effect.scoped),
     300_000,
   );

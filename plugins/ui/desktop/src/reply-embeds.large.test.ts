@@ -45,7 +45,9 @@ const shownIn = ({ page }: Window) =>
           };
         const img = node.querySelector("img");
         if (img !== null) return { image: img.alt };
-        return node.tagName === "A" ? { link: node.textContent } : node.textContent;
+        return node.tagName === "A" || node.querySelector("a") !== null
+          ? { link: node.textContent }
+          : node.textContent;
       };
       return [...(agent.querySelector("p")?.childNodes ?? [])].map(part);
     });

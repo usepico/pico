@@ -1,0 +1,160 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import type { Locator } from "playwright";
+import { tempDir } from "@usepico/kernel/testing";
+import { makeDirectory } from "@usepico/ui-page/testing";
+import { s1 } from "@usepico/conversation-ui/testing";
+import type { TranscriptApi } from "@usepico/transcript/api";
+import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+
+type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
+
+const model = { provider: "anthropic", model: "claude-fable-5" };
+const reply = (
+  content: ReadonlyArray<Schema.Json>,
+  usage: Record<string, number>,
+): NewEntry => ({
+  kind: "model-result",
+  data: { _tag: "Reply", model, content, stop: "end", usage, seen: 1 },
+});
+const call = (id: string): Schema.Json => ({
+  type: "call",
+  id,
+  name: "bash",
+  input: { command: "ls" },
+});
+const text = (said: string): Schema.Json => ({ type: "text", text: said });
+const tokens = (input: number, cost?: number) => ({
+  input,
+  output: input * 2,
+  cacheRead: input * 100,
+  cacheWrite: input * 3,
+  ...(cost === undefined ? {} : { cost }),
+});
+
+// A question answered by a text and a call, a call alone and a final text, then a second question whose
+// reply has no stored cost.
+const entries: ReadonlyArray<NewEntry> = [
+  { kind: "model", key: "model", data: { model } },
+  { kind: "input", key: "01KDVDNAZ9GMVY4WD7SY5WW002", data: { from: "pico/server", text: "fix login" } },
+  { kind: "run-start", data: {} },
+  reply([text("First text"), call("c1")], tokens(1000, 0.01)),
+  { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
+  reply([call("c2")], tokens(2000, 0.02)),
+  { kind: "tool-result", data: { call: "c2", failed: false, text: "ok" } },
+  reply([text("Final text")], tokens(4000, 0.04)),
+  { kind: "run-end", data: { _tag: "Done" } },
+  { kind: "input", key: "01KDVDNAZ9GMVY4WD7SY5WW003", data: { from: "pico/server", text: "and again" } },
+  { kind: "run-start", data: {} },
+  reply([text("Old text")], tokens(500)),
+  { kind: "run-end", data: { _tag: "Done" } },
+];
+
+const opened = Effect.gen(function* () {
+  const picoHome = yield* picoHomeWith();
+  const { dir, home, release, env } = picoHome;
+  const daemon = yield* startDaemon({ home, release, env });
+  const script = yield* scriptOn(home);
+  const project = `${dir}/harbor`;
+  yield* makeDirectory(project);
+  const { id: workspace } = (yield* script("pico/workspaces/create", {
+    name: "harbor",
+    projects: [project],
+  })) as { readonly id: string };
+  yield* script("pico/transcript/create", { id: s1, cwd: project });
+  yield* script("pico/transcript/write", { session: s1, entries });
+  yield* script("pico/workspaces/open", { workspace, session: s1 });
+  const window = yield* openApp(yield* BuiltApp, {
+    userData: yield* tempDir,
+    args: ["--home", home],
+    env: envWith(yield* tempDir),
+  });
+  yield* settled(panels(window), (shown) => shown.length === 1);
+  yield* openFromTree(window, s1);
+  const conversation = window.page.locator('[aria-label="Conversation"]');
+  const footers = conversation.locator("[data-footer]");
+  yield* settled(
+    promise(() => footers.count()),
+    (count) => count === 3,
+    "15 seconds",
+  );
+  yield* settled(
+    promise(() => conversation.locator("[data-pending]").count()),
+    (count) => count === 0,
+    "15 seconds",
+  );
+  return { window, daemon, picoHome, footers, usage: (footer: Locator) => footer.getByRole("button", { name: "Usage" }) };
+});
+
+const panelOf = ({ page }: Window) => page.getByRole("dialog");
+
+const tableOf = ({ page }: Window) =>
+  promise(() =>
+    page
+      .getByRole("dialog")
+      .locator("tr")
+      .evaluateAll((rows) =>
+        rows.map((row) => [...row.children].map((cell) => (cell.textContent ?? "").trim())),
+      ),
+  );
+
+const focusIsOn = (button: Locator) =>
+  promise(() => button.evaluate((each) => each === each.ownerDocument.activeElement));
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "4 minutes",
+})("the Usage button in the reply footer of the desktop window", (it) => {
+  it.effect(
+    "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* opened;
+        const [first, last, old] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
+        expect(yield* promise(() => footers.locator('button[aria-label="Usage"]').count())).toBe(3);
+        expect(yield* promise(() => panelOf(window).count())).toBe(0);
+
+        yield* promise(() => usage(last).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 6);
+        expect(yield* tableOf(window)).toStrictEqual([
+          ["Kind", "This message", "Since you asked"],
+          ["Input", "4,000", "7,000"],
+          ["Cache read", "400,000", "700,000"],
+          ["Cache write", "12,000", "21,000"],
+          ["Output", "8,000", "14,000"],
+          ["Estimated cost", "$0.04", "$0.07"],
+        ]);
+        expect(
+          yield* promise(() => panelOf(window).getByText("Claude Fable 5").count()),
+        ).toBeGreaterThanOrEqual(0);
+        expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("true");
+        expect(yield* promise(() => panelOf(window).getByRole("columnheader").count())).toBe(3);
+
+        yield* promise(() => window.page.keyboard.press("Escape"));
+        yield* settled(promise(() => panelOf(window).count()), (count) => count === 0);
+        expect(yield* focusIsOn(usage(last))).toBe(true);
+
+        yield* promise(() => usage(first).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 6);
+        expect((yield* tableOf(window)).at(1)).toStrictEqual(["Input", "1,000", "1,000"]);
+        yield* promise(() => window.page.mouse.click(2, 2));
+        yield* settled(promise(() => panelOf(window).count()), (count) => count === 0);
+        expect(yield* focusIsOn(usage(first))).toBe(true);
+
+        yield* promise(() => usage(old).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 5);
+        expect((yield* tableOf(window)).map(([label]) => label)).toStrictEqual([
+          "Kind",
+          "Input",
+          "Cache read",
+          "Cache write",
+          "Output",
+        ]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+});

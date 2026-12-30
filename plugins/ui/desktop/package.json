@@ -41,6 +41,7 @@
     "@usepico/keys-ui": "workspace:*",
     "@usepico/pi-providers": "workspace:*",
     "@usepico/settings": "workspace:*",
+    "@usepico/usage-ui": "workspace:*",
     "electron": "catalog:",
     "happy-dom": "catalog:",
     "playwright": "catalog:"

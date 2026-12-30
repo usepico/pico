@@ -1,0 +1,126 @@
+.item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+
+.button:hover,
+.button[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--primary);
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.positioner {
+  z-index: 30;
+}
+
+.popup {
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popover, var(--background));
+  color: var(--foreground);
+  font-size: 13px;
+  box-shadow: 0 8px 24px -12px color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+
+.popup:focus-visible {
+  outline: none;
+}
+
+.model {
+  margin: 0 0 8px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 3px 0;
+  text-align: right;
+  font-weight: 400;
+}
+
+.table thead th {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.table th[scope="row"] {
+  color: var(--muted-foreground);
+  text-align: left;
+}
+
+.table tbody tr:nth-last-child(2):has(+ .total) th,
+.table tbody tr:nth-last-child(2):has(+ .total) td {
+  padding-bottom: 8px;
+}
+
+.total th,
+.total td {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-weight: 600;
+}
+
+.total th[scope="row"] {
+  color: var(--foreground);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .button {
+    height: 40px;
+    min-width: 40px;
+  }
+}

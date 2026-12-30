@@ -100,6 +100,7 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
         changes: Stream.make({ handlers, commands: [], sidebars: [], tabs: [] }).pipe(
           Stream.concat(Stream.never),
         ),
+        openers: Stream.never,
       }),
     );
     const plugins = yield* Effect.forEach(uis, (ui) =>

@@ -477,7 +477,8 @@ export const marksOf = (element: DomElement) =>
   [...element.querySelectorAll("nav li > div > button")].map((button) => ({
     name: button.textContent,
     mark: button.getAttribute("data-mark"),
-    drawn: button.closest("li")?.querySelector("[data-own] > span > span") != null,
+    drawn:
+      button.closest("li")?.querySelector('[data-own][aria-hidden="true"] > span > span') != null,
   }));
 
 // A right click on the element, which opens the menu of the row or the heading under it.

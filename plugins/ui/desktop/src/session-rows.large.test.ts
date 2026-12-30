@@ -6,7 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { launch, pickSidebar, promise, sessionRow, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
-import { pins, rows } from "../test/row-plugins.ts";
+import { draftsAside, pins, rows } from "../test/row-plugins.ts";
 import { newPage, pressNew } from "../test/new-session.ts";
 import { standInForClipboard, copiedIn, noticeOf, treeOf } from "../test/session-menus.ts";
 import { written } from "../test/user-plugins.ts";
@@ -355,6 +355,36 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     240_000,
   );
+  it.effect(
+    "gives the focus to a discarded draft that Undo brings back in the group of a plugin",
+    () =>
+      Effect.gen(function* () {
+        const { window } = yield* start([], draftsAside("aside"));
+        const { page } = window;
+        const tree = treeOf(window);
+        const aside = tree.locator('section[aria-label="Aside"]');
+        yield* pressNew(window);
+        yield* promise(() => newPage(window).field.fill("a draft"));
+        yield* promise(() => aside.locator("li").waitFor());
+        yield* promise(() => aside.getByRole("button", { name: /^Discard draft/u }).click());
+        yield* promise(() => aside.locator("li").waitFor({ state: "detached" }));
+        yield* promise(() => tree.getByRole("button", { name: "Undo" }).click());
+        yield* promise(() => aside.locator("li").waitFor());
+        yield* settled(
+          promise(() =>
+            page.evaluate(
+              () => document.activeElement?.closest("section")?.getAttribute("aria-label") ?? null,
+            ),
+          ),
+          (label) => label === "Aside",
+        );
+        expect(
+          yield* promise(() => page.evaluate(() => document.activeElement?.textContent)),
+        ).toContain("a draft");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
   it.effect(
     "keeps pico's own rows and headings 44 px high on a touch screen, with no plugin and where a plugin's view throws",
     () =>

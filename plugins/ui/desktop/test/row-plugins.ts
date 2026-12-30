@@ -132,3 +132,28 @@ export default UiPlugin.define(Api, {
 });
 `,
 });
+
+// A group of its own for the drafts, which the handler picks by their flag.
+export const draftsAside = (name: string): Files => ({
+  ...packageOf(name),
+  "src/ui.ts": `import { WorkspacesUi } from "@usepico/workspaces-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+const Api = UiPlugin.api("me/${name}", {});
+
+export default UiPlugin.define(Api, {
+  hooks: [
+    WorkspacesUi.hooks.groups.on("extend", (groups) => {
+      const drafts = groups.flatMap((group) => group.sessions).filter((session) => session.draft);
+      return [
+        { id: "me/${name}/aside", title: "Aside", sessions: drafts },
+        ...groups.map((group) => ({
+          ...group,
+          sessions: group.sessions.filter((session) => !session.draft),
+        })),
+      ];
+    }),
+  ],
+});
+`,
+});

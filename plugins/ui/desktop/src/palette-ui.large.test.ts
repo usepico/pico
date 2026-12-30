@@ -132,6 +132,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (focused) => focused,
         );
         yield* press(window, mod("k"));
+        // A key runs after its press returns, so an Escape sent now may come before the box opens and be lost.
+        yield* promise(() => boxOf(window).waitFor());
         yield* press(window, "Escape");
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
         expect(yield* promise(() => textIn(newPage(window).field))).toBe("half a sentence");

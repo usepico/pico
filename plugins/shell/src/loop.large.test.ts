@@ -69,6 +69,9 @@ describe("the bash tool", () => {
           "timeout",
         ]);
         expect(bash?.input.required).toStrictEqual(["command"]);
+        expect(bash?.input.properties).toMatchObject({
+          title: { description: expect.stringContaining("says what the command does") },
+        });
         expect(seen.millis).toBeGreaterThanOrEqual(29_000);
         expect(seen.millis).toBeLessThan(32_000);
         expect(seen.woke - ended).toBeGreaterThanOrEqual(0);

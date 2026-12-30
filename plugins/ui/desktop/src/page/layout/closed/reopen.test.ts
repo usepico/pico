@@ -134,14 +134,25 @@ describe("closing tabs and Spaces", () => {
         yield* settled(() => tabs(window.container)[0]?.length === 4);
         yield* open(window, "Eve");
         yield* settled(() => tabs(window.container)[0]?.length === 5);
+        const selected = () =>
+          [...window.container.querySelectorAll<HTMLElement>(".dv-tab")]
+            .filter((tab) => tab.getAttribute("aria-selected") === "true")
+            .map(
+              (tab) =>
+                window.container.querySelector(`.pico-tab[data-tab="${tab.dataset["tabPanelId"]}"]`)
+                  ?.textContent,
+            );
+        tabOf(window.container, "Cy").dispatchEvent(
+          new MouseEvent("pointerdown", { bubbles: true }),
+        );
+        yield* settled(() => selected()[0] === "Hello Cy");
+        expect(selected()).toStrictEqual(["Hello Cy"]);
         rightClick(tabOf(window.container, "Cy"));
         pick(window.container, "Reopen closed tab");
-        yield* settled(() => tabs(window.container)[0]?.length === 5);
-        expect(
-          [...window.container.querySelectorAll(".dv-tab")].filter(
-            (tab) => tab.getAttribute("aria-selected") === "true",
-          ),
-        ).toHaveLength(1);
+        yield* settled(() => selected()[0] === "Hello Eve");
+        expect(selected()).toStrictEqual(["Hello Eve"]);
+        expect(tabs(window.container)[0]).toHaveLength(5);
+        expect(tabs(window.container)[0]?.filter((name) => name === "Hello Eve")).toHaveLength(1);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

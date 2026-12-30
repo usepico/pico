@@ -1413,6 +1413,13 @@ replace = 'other.api.setActive();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "closes the others of a Panel one by one, and the tabs of a Panel closed by its button, then reopens them into the Panel in use when theirs is gone, focusing a tab that shows the same" }
 
 [[mutant]]
+id = 'desktop layout: reopening a tab that is already open does not bring it to the front'
+file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
+find = 'space.api.getPanel(same.id)?.api.setActive()'
+replace = 'space.api.getPanel(entry.panel)?.api.setActive()'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "closes the others of a Panel one by one, and the tabs of a Panel closed by its button, then reopens them into the Panel in use when theirs is gone, focusing a tab that shows the same" }
+
+[[mutant]]
 id = 'desktop layout: a Space closed by its middle click leaves no notice'
 file = 'plugins/ui/desktop/src/page/layout/closed/reopen.ts'
 find = 'notice.show('

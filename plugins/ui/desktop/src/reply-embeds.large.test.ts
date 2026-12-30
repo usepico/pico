@@ -53,6 +53,13 @@ const shownIn = ({ page }: Window) =>
     });
   });
 
+type StoredEntry = {
+  readonly kind: string;
+  readonly data: {
+    readonly embeds: ReadonlyArray<{ readonly path: string; readonly type: string }>;
+  };
+};
+
 const toml = (enabled: boolean, other = "") =>
   `[plugins."@acme/csv-ui"]\nenabled = ${enabled}\n${other}`;
 
@@ -90,13 +97,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const entries = script("pico/transcript/read", { session: s1, limit: 1000 });
         yield* settled(entries, (read) => JSON.stringify(read).includes('"kind":"run-end"'));
 
-        const stored = ((yield* entries) as { entries: ReadonlyArray<any> }).entries.find(
+        const stored = ((yield* entries) as { entries: ReadonlyArray<StoredEntry> }).entries.find(
           ({ kind }) => kind === "model-result",
         )?.data;
         expect(stored).not.toHaveProperty("images");
-        expect(
-          stored.embeds.map((embed: any) => [embed.path, embed.type]).toSorted(),
-        ).toStrictEqual([
+        expect(stored?.embeds.map((embed) => [embed.path, embed.type]).toSorted()).toStrictEqual([
           ["broken.csv", "acme/csv-ui/table"],
           ["data.csv", "acme/csv-ui/table"],
           ["shot.png", "pico/images-ui/image"],

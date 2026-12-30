@@ -217,32 +217,30 @@ const phone = phoneWith([demo]);
 
 const store = StackStore.layer("a/").pipe(Layer.provide(KeyValueStore.layerMemory));
 
-it.effect(
-  "shows the picture of a reply between its words on the phone's session page",
-  () =>
-    Effect.gen(function* () {
-      const { press, button, header, pages } = yield* phone;
-      yield* press("New session");
-      const field = () => pages.querySelector("textarea");
-      yield* settled(() => field() !== null);
-      const area = field();
-      if (area === null) return yield* Effect.die("no message field");
-      area.value = "show me";
-      area.dispatchEvent(new Event("input", { bubbles: true }));
-      yield* settled(() => header() === "show me");
-      yield* press("Select model");
-      yield* settled(() => document.querySelector('[role="option"]') !== null);
-      document.querySelector<HTMLElement>('[role="option"]')?.click();
-      yield* settled(() => button("Send")?.hasAttribute("disabled") === false);
-      yield* press("Send");
-      const shown = () => pages.querySelector('[aria-label="Agent"] p');
-      yield* settled(() => shown()?.querySelector("img") != null);
-      expect(
-        [...(shown()?.childNodes ?? [])].map((node) =>
-          node instanceof Element
-            ? (node.querySelector("img")?.getAttribute("alt") ?? "?")
-            : node.textContent,
-        ),
-      ).toStrictEqual(["Here: ", "shot", " done"]);
-    }).pipe(Effect.provide(store), Effect.scoped),
+it.effect("shows the picture of a reply between its words on the phone's session page", () =>
+  Effect.gen(function* () {
+    const { press, button, header, pages } = yield* phone;
+    yield* press("New session");
+    const field = () => pages.querySelector("textarea");
+    yield* settled(() => field() !== null);
+    const area = field();
+    if (area === null) return yield* Effect.die("no message field");
+    area.value = "show me";
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    yield* settled(() => header() === "show me");
+    yield* press("Select model");
+    yield* settled(() => document.querySelector('[role="option"]') !== null);
+    document.querySelector<HTMLElement>('[role="option"]')?.click();
+    yield* settled(() => button("Send")?.hasAttribute("disabled") === false);
+    yield* press("Send");
+    const shown = () => pages.querySelector('[aria-label="Agent"] p');
+    yield* settled(() => shown()?.querySelector("img") != null);
+    expect(
+      [...(shown()?.childNodes ?? [])].map((node) =>
+        node instanceof Element
+          ? (node.querySelector("img")?.getAttribute("alt") ?? "?")
+          : node.textContent,
+      ),
+    ).toStrictEqual(["Here: ", "shot", " done"]);
+  }).pipe(Effect.provide(store), Effect.scoped),
 );

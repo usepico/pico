@@ -2,7 +2,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import { ModelResult, ReplyImage, ToolResult } from "@usepico/loop/api";
+import { Input, ModelResult, ReplyImage, ToolResult } from "@usepico/loop/api";
 import { CallPart, ReplyPart } from "@usepico/models/api";
 import type { Entry } from "@usepico/transcript/api";
 
@@ -14,8 +14,18 @@ const OutlinePart = Schema.Union([
   CallPart.mapFields(Struct.omit(["input"])),
 ]);
 
-// The two kinds pico/conversation-ui/outline shortens. A field that did not cross is absent, never
-// blank, so an empty thinking text is not taken for one that was left out.
+// The first line with text of a notice's text, and the lines after it unless they are all blank.
+export const splitNotice = (text: string) => {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => line.trim() !== "");
+  if (start < 0) return { first: undefined, rest: undefined };
+  const rest = lines.slice(start + 1).join("\n");
+  return { first: lines[start], rest: rest.trim() === "" ? undefined : rest };
+};
+
+// The three kinds pico/conversation-ui/outline shortens. A field that did not cross is absent, never
+// blank, so an empty thinking text is not taken for one that was left out, and a notice with no
+// text is one whose text has more after its first line.
 const OutlineEntry = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("model-result"),
@@ -28,11 +38,20 @@ const OutlineEntry = Schema.Union([
     kind: Schema.Literal("tool-result"),
     data: ToolResult.mapFields(Struct.pick(["call", "failed"])),
   }),
+  Schema.Struct({
+    kind: Schema.Literal("input"),
+    data: Schema.Struct({
+      ...Struct.omit(Input.fields, ["text", "notice"]),
+      notice: Schema.Literal(true),
+      firstLine: Schema.String,
+    }),
+  }),
 ]);
 
 const FullEntry = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("model-result"), data: ModelResult }),
   Schema.Struct({ kind: Schema.Literal("tool-result"), data: ToolResult }),
+  Schema.Struct({ kind: Schema.Literal("input"), data: Input }),
 ]);
 
 type Kinded = Pick<Entry, "kind" | "data">;
@@ -53,6 +72,13 @@ const outlinedPart = (part: ReplyPart): (typeof OutlinePart)["Type"] => {
 // The entry as pico/conversation-ui/outline sends it.
 export const outlined = (entry: Entry): Entry => {
   const own = Option.getOrUndefined(decodeFull(entry));
+  if (own?.kind === "input") {
+    const { text, notice, ...rest } = own.data;
+    const { first, rest: more } = splitNotice(text);
+    return notice === true && first !== undefined && more !== undefined
+      ? { ...entry, data: { ...rest, notice, firstLine: first } }
+      : entry;
+  }
   if (own?.kind === "tool-result") {
     const { call, failed } = own.data;
     return { ...entry, data: { call, failed } };

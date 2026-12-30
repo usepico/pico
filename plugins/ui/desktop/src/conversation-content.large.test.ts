@@ -152,4 +152,100 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     180_000,
   );
+
+  it.effect(
+    "sends a long notice as its first line only, fetches the rest once when it opens, and keeps it when pico stops, where a notice never opened says it waits for pico",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        const daemon = yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        const project = `${home.dir}/demo`;
+        yield* makeDirectory(project);
+        const { id: workspace } = (yield* script("pico/workspaces/create", {
+          name: "demo",
+          projects: [project],
+        })) as { readonly id: string };
+        const title = '"Run the slow test suite" failed (pico/shell, job 7)';
+        const report = (name: string) =>
+          `${title}\n${Array.from({ length: 1_500 }, (_, n) => `${name} line ${n} of the report`).join("\n")}`;
+        const notice = (n: number, from: string, text: string) => ({
+          kind: "input",
+          key: `01KDVDNAZ9GMVY4WD7SY5WN00${n}`,
+          data: { from, text, notice: true },
+        });
+        const typed = {
+          kind: "input",
+          key: "01KDVDNAZ9GMVY4WD7SY5WN000",
+          data: { from: "pico/server", text: report("TYPED") },
+        };
+        yield* script("pico/transcript/create", { id: s1, cwd: project });
+        yield* script("pico/transcript/write", {
+          session: s1,
+          entries: [
+            typed,
+            notice(1, "pico/jobs", report("FIRST")),
+            notice(2, "pico/jobs", report("SECOND")),
+            notice(3, "acme/watch", "build 7 is green"),
+          ],
+        });
+        yield* script("pico/workspaces/open", { workspace, session: s1 });
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const crossed = yield* framesOf(window);
+        yield* openFromTree(window, s1);
+        const conversation = window.page.locator('[aria-label="Conversation"]');
+        const rows = conversation.locator('li[data-type="pico/conversation-ui/notice"]');
+        yield* promise(() =>
+          conversation.getByText("build 7 is green").waitFor({ timeout: 10_000 }),
+        );
+        const outline = outlineOf(crossed);
+        expect(outline.map(({ data }) => data)).toStrictEqual([
+          { from: "pico/server", text: report("TYPED") },
+          { from: "pico/jobs", notice: true, firstLine: title },
+          { from: "pico/jobs", notice: true, firstLine: title },
+          { from: "acme/watch", text: "build 7 is green", notice: true },
+        ]);
+        expect(crossed.received.join("")).not.toMatch(/(?:FIRST|SECOND) line/u);
+        expect(yield* promise(() => rows.nth(2).getByRole("button").count())).toBe(0);
+        expect(detailsAsked(crossed.sent)).toStrictEqual([]);
+
+        const [first, second] = [rows.nth(0), rows.nth(1)];
+        yield* click(first, title);
+        yield* promise(() => first.locator("pre").waitFor({ timeout: 10_000 }));
+        expect(yield* promise(() => first.textContent())).toContain("from pico/jobs");
+        expect(yield* promise(() => first.locator("pre").textContent())).toBe(
+          report("FIRST").slice(title.length + 1),
+        );
+        yield* click(first, title);
+        yield* click(first, title);
+        yield* promise(() => first.locator("pre").waitFor({ timeout: 10_000 }));
+        expect(detailsAsked(crossed.sent)).toStrictEqual([{ session: s1, seqs: [2] }]);
+
+        yield* daemon.stop;
+        const status = window.page.locator("#root");
+        yield* promise(() => status.filter({ hasText: "Disconnected" }).waitFor());
+        yield* click(second, title);
+        yield* promise(() => second.getByText("Not loaded").waitFor({ timeout: 10_000 }));
+        yield* promise(() =>
+          second.getByText("Available when connected to pico").waitFor({ timeout: 10_000 }),
+        );
+        expect(yield* promise(() => first.locator("pre").count())).toBe(1);
+
+        yield* startDaemon(home);
+        yield* promise(() => second.locator("pre").waitFor({ timeout: 10_000 }));
+        expect(yield* promise(() => second.locator("pre").textContent())).toBe(
+          report("SECOND").slice(title.length + 1),
+        );
+        expect(detailsAsked(crossed.sent)).toStrictEqual([
+          { session: s1, seqs: [2] },
+          { session: s1, seqs: [3] },
+        ]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

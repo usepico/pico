@@ -109,6 +109,56 @@ describe("pico/conversation-ui/outline", () => {
       ),
   );
 
+  it.effect(
+    "sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole",
+    () =>
+      withPlugins(
+        Effect.gen(function* () {
+          const report = '"Run the slow test suite" failed (pico/shell, job 7)';
+          const body = "FAILED-LINE-1\nFAILED-LINE-2";
+          const image = {
+            session: s1,
+            hash: "b".repeat(64),
+            mime: "image/png",
+            width: 40,
+            height: 20,
+          };
+          const inputs = [
+            { from: "pico/jobs", text: `\n  ${report}\n${body}`, notice: true },
+            { from: "pico/jobs", text: `${report}\n`, notice: true },
+            { from: "acme/watch", text: "build 7 is green", notice: true },
+            { from: "pico/jobs", text: "  \n", notice: true },
+            { from: "pico/server", text: `${report}\n${body}` },
+            { from: "acme/watch", text: `${report}\n${body}`, images: [image], notice: true },
+          ];
+          yield* created(s1);
+          yield* written(
+            s1,
+            inputs.map((data) => ({ kind: "input", data })),
+          );
+          const [first] = yield* Stream.runCollect(
+            Stream.take(yield* Actions.subscribe(outline, { session: s1 }), 1),
+          );
+          const { entries } = yield* Actions.call(TranscriptApi.actions.read, { session: s1 });
+          expect(first?.map(({ data }) => data)).toStrictEqual([
+            { from: "pico/jobs", notice: true, firstLine: `  ${report}` },
+            ...inputs.slice(1, 5),
+            { from: "acme/watch", notice: true, firstLine: report, images: [image] },
+          ]);
+          const [sent] = first ?? [];
+          expect(sent?.seq).toBe(entries[0]?.seq);
+
+          const answer = yield* Actions.call(details, {
+            session: s1,
+            seqs: yield* Effect.orDie(
+              Schema.decodeUnknownEffect(details.input.fields.seqs)([entries[0]?.seq]),
+            ),
+          });
+          expect(answer).toStrictEqual([entries[0]]);
+        }),
+      ),
+  );
+
   it.effect("sends the images of a reply that has some, still without its tool inputs", () =>
     withPlugins(
       Effect.gen(function* () {

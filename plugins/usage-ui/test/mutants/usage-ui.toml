@@ -237,10 +237,10 @@ replace = '''RequestedOpen: () => undefined,'''
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "keeps the focus where a click on something focusable puts it, and returns it to the button for a second press and a click on nothing" }
 
 [[mutant]]
-id = 'usage-ui: a press outside does not close the panel'
+id = 'usage-ui: only Escape and the button close the panel'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '''RequestedClose: () => ItemMessage.Closed(),'''
-replace = '''RequestedClose: ({ reason }) => (reason === "outside-press" ? undefined : ItemMessage.Closed()),'''
+replace = '''RequestedClose: ({ reason }) => (reason === "escape-key" || reason === "trigger-press" ? ItemMessage.Closed() : undefined),'''
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens another reply's panel with one click and closes the first" }
 
 [[mutant]]

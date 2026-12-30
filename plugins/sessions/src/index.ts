@@ -21,6 +21,7 @@ import { endStateOf, periods } from "./periods.ts";
 import { childRows } from "./rows.ts";
 import { settling } from "./settled.ts";
 import { openStore } from "./store.ts";
+import { giveTitle } from "./titles.ts";
 
 const subAgentPriority = 110;
 
@@ -130,7 +131,7 @@ export const sessions = Plugin.define(SessionsApi, {
       );
       return {
         spawn: {
-          run: ({ prompt, cwd, session: parent, id, model }) =>
+          run: ({ prompt, cwd, session: parent, id, model, title }) =>
             Effect.gen(function* () {
               if (!(yield* isDirectory(cwd))) return { _tag: "CwdNotFound", cwd } as const;
               const parentModel = yield* Actions.call(LoopApi.actions.model, { session: parent });
@@ -165,6 +166,7 @@ export const sessions = Plugin.define(SessionsApi, {
                   if (created._tag === "Exists") return { _tag: "Exists", session: child } as const;
                   if (created._tag === "Deleted")
                     return { _tag: "Deleted", session: child } as const;
+                  yield* giveTitle(child, title, prompt);
                   const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;
                   const job = yield* freshJob;
                   yield* Effect.orDie(
@@ -204,6 +206,10 @@ export const sessions = Plugin.define(SessionsApi, {
               );
               return sent ? ({ _tag: "Sent" } as const) : ({ _tag: "Deleted", child } as const);
             }),
+        },
+        child: {
+          run: ({ job }) =>
+            Effect.map(Effect.orDie(store.byJob(job)), (open) => open?.child ?? null),
         },
         children: { run: () => childPairs(store) },
         parent: {

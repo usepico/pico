@@ -24,8 +24,6 @@ export const spawnText = {
     known.length === 0
       ? `No profile is named ${profile}, and no profiles are defined.`
       : `No profile is named ${profile}. Known profiles: ${known.join(", ")}.`,
-  titleNotSet: (child: SessionId, reason: string) =>
-    `pico/session-tools started session ${child} but could not give it its title: ${reason}`,
 };
 
 export const sendText = {

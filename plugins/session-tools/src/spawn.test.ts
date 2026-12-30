@@ -84,6 +84,9 @@ describe("session_spawn", () => {
               second,
               firstTitle: yield* titleOf(first.child),
               secondTitle: yield* titleOf(second.child),
+              jobTitles: (yield* Actions.call(JobsApi.actions.list, { session: R1 })).jobs.map(
+                ({ title }) => title,
+              ),
               childRequest: (yield* models.next(first.child)).input,
             };
           }),
@@ -97,6 +100,7 @@ describe("session_spawn", () => {
         });
         expect(seen.firstTitle).toBe("Find the login timeout");
         expect(seen.secondTitle).toBe("a b");
+        expect(seen.jobTitles).toStrictEqual(["Find the login timeout", "a b"]);
         expect(seen.childRequest.messages).toStrictEqual([
           {
             role: "user",

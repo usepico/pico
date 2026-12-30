@@ -12,7 +12,6 @@
     "@usepico/models": "workspace:*",
     "@usepico/profiles": "workspace:*",
     "@usepico/sessions": "workspace:*",
-    "@usepico/titles": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ulid": "workspace:*",
@@ -23,6 +22,7 @@
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/loop": "workspace:*",
-    "@usepico/settings": "workspace:*"
+    "@usepico/settings": "workspace:*",
+    "@usepico/titles": "workspace:*"
   }
 }

@@ -10,6 +10,9 @@ import { cancelDescription, sendText, spawnedDescription, spawnText } from "./mo
 const sendTimeout = Duration.minutes(2);
 const spawnTimeout = Duration.seconds(30);
 
+const Title = Schema.String.check(
+  Schema.makeFilter((title: string) => title.trim() !== "", { expected: "a title with text" }),
+);
 const Spawned = Schema.TaggedStruct("Spawned", { session: SessionId });
 const CwdNotFound = Schema.TaggedStruct("CwdNotFound", { cwd: Schema.String });
 const Exists = Schema.TaggedStruct("Exists", { session: SessionId });
@@ -38,6 +41,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
         model: Schema.optionalKey(
           Schema.Struct(ModelRef.fields).annotate({ description: spawnText.model }),
         ),
+        title: Schema.optionalKey(Title.annotate({ description: spawnText.title })),
       }),
       output: Schema.Union([Spawned, CwdNotFound, Exists, Deleted]),
     }),
@@ -74,6 +78,12 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       description:
         "Answer the session that started this session with spawn, or null when it is not a child session, was never one, or is deleted or being deleted. Answers null for a session that does not exist.",
       input: Schema.Struct({ session: SessionId }),
+      output: Schema.NullOr(SessionId),
+    }),
+    child: Action.define({
+      description:
+        "Answer the child session whose runs the running job tracks, or null when no running job of pico/sessions has this id, as when the job just ended.",
+      input: Schema.Struct({ job: JobId }),
       output: Schema.NullOr(SessionId),
     }),
     children: Action.define({

@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import { base } from "@usepico/base";
+import { completion } from "@usepico/completion";
 import { jobs } from "@usepico/jobs";
 import { JobId, JobsApi } from "@usepico/jobs/api";
 import type * as Kernel from "@usepico/kernel";
@@ -20,6 +21,7 @@ import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { calls, type ReplyInput, type ReplyOutput } from "@usepico/models/testing";
 import { sessions } from "@usepico/sessions";
 import { SessionsApi } from "@usepico/sessions/api";
+import { titles } from "@usepico/titles";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
@@ -177,6 +179,7 @@ const spawnTools = Plugin.define(Plugin.api("acme/spawn-tools", {}), {
 export interface Options {
   readonly base?: boolean;
   readonly workspaces?: boolean;
+  readonly titles?: boolean;
   readonly sessions?: boolean;
   readonly transcript?: Definition;
   readonly loop?: Definition;
@@ -201,7 +204,11 @@ export const asUi = <A>(
       ["jobs", options.jobs ?? jobs],
       ...(options.sessions === false ? [] : [["sessions", sessions] as const]),
       ...(options.base === true ? [["base", base] as const] : []),
-      ...(options.workspaces === true ? [settingsMount, ["workspaces", workspaces] as const] : []),
+      ...(options.workspaces === true || options.titles === true ? [settingsMount] : []),
+      ...(options.workspaces === true ? [["workspaces", workspaces] as const] : []),
+      ...(options.titles === true
+        ? [["completion", completion] as const, ["titles", titles] as const]
+        : []),
       ...(options.sessions === false ? [] : [["spawn-tools", spawnTools] as const]),
       ["work", work],
       ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition] as const),

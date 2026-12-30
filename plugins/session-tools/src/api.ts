@@ -5,7 +5,7 @@ import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
 import { sendText, spawnText } from "./model-text.ts";
 
-// Longer than the calls spawn makes in turn: a profile assignment, pico/sessions/spawn and a title.
+// Longer than the calls spawn makes in turn: a profile assignment and pico/sessions/spawn.
 const spawnTimeout = Duration.seconds(45);
 const sendTimeout = Duration.seconds(130);
 

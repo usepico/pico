@@ -407,7 +407,7 @@ describe("the views of tools in a conversation", () => {
           "Result: const a = 1;",
         ]);
         for (const plugin of ["acme/thief-ui", "acme/twice-ui", "acme/crash-ui"])
-          expect(warnings.some((line) => line.includes(plugin))).toBe(true);
+          expect(warnings.some((line) => line.includes(`handler of ${plugin}`))).toBe(true);
         expect(warnings.some((line) => line.includes("handler of acme/good-ui"))).toBe(false);
       }).pipe(Effect.provide(warningsInto(warnings)), Effect.scoped);
     },

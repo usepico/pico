@@ -6,7 +6,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
+import {
+  fieldText,
+  messageField,
+  pressEnter,
+  settled,
+  typeInto,
+} from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Drafts } from "@usepico/ui/client";
@@ -155,7 +161,7 @@ describe("the first send from a page without a workspace", () => {
         page.send();
         yield* settled(() => page.form() !== null);
         expect([page.menuEverShown(), page.calls]).toStrictEqual([false, []]);
-        expect(page.field.value).toBe("Read the README");
+        expect(fieldText(page.field)).toBe("Read the README");
         expect((yield* page.drafts.of(s1)).messages).toStrictEqual([]);
         page.name("harbor");
         page.create();
@@ -187,7 +193,7 @@ describe("the first send from a page without a workspace", () => {
         yield* settled(() => page.form() === null);
         yield* settled(() => false);
         expect(page.calls).toStrictEqual([]);
-        expect(page.field.value).toBe("Read the README");
+        expect(fieldText(page.field)).toBe("Read the README");
         expect((yield* page.drafts.of(s1)).images).toHaveLength(1);
         page.send();
         yield* settled(() => page.form() !== null);
@@ -196,7 +202,7 @@ describe("the first send from a page without a workspace", () => {
         yield* settled(() => page.form() === null);
         yield* settled(() => false);
         expect(page.calls).toStrictEqual([]);
-        expect(page.field.value).toBe("Read the README");
+        expect(fieldText(page.field)).toBe("Read the README");
       }).pipe(Effect.scoped),
   );
 
@@ -236,7 +242,7 @@ describe("the first send from a page without a workspace", () => {
       expect(page.alerts()).toStrictEqual([
         "pico is not reachable, so nothing was created: pico/server stopped. Try again once it is running.",
       ]);
-      expect(page.field.value).toBe("Read the README");
+      expect(fieldText(page.field)).toBe("Read the README");
       expect(page.sentMessages()).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
@@ -299,7 +305,7 @@ describe("the first send from a page without a workspace", () => {
           ?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         yield* settled(() => page.menu() === null);
         yield* settled(() => false);
-        expect([page.calls, page.field.value]).toStrictEqual([[], "Read the README"]);
+        expect([page.calls, fieldText(page.field)]).toStrictEqual([[], "Read the README"]);
       }).pipe(Effect.scoped),
   );
 
@@ -324,7 +330,7 @@ describe("the first send from a page without a workspace", () => {
         press(page.element, `[role="menuitemradio"][data-menu-item="${relay.id}"]`);
         yield* settled(() => page.heading() === "What should we do in relay?");
         yield* settled(() => false);
-        expect([page.calls, page.field.value]).toStrictEqual([[], "Read the README"]);
+        expect([page.calls, fieldText(page.field)]).toStrictEqual([[], "Read the README"]);
       }).pipe(Effect.scoped),
   );
 
@@ -343,7 +349,7 @@ describe("the first send from a page without a workspace", () => {
         expect(page.element.querySelector('[role="alert"]')?.textContent).toBe(
           "The workspaces could not be loaded: pico/server stopped",
         );
-        expect(page.field.value).toBe("Read the README");
+        expect(fieldText(page.field)).toBe("Read the README");
       }).pipe(Effect.scoped),
   );
 

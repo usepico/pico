@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { SessionId as SessionIdOf } from "@usepico/transcript/api";
-import type { HTMLElement, HTMLInputElement, HTMLTextAreaElement } from "happy-dom";
+import type { HTMLElement, HTMLInputElement } from "happy-dom";
 import {
   asking,
   buttonNamed,
@@ -10,6 +10,7 @@ import {
   daemonDouble,
   dom,
   messageField,
+  messageText,
   noticed,
   open,
   other,
@@ -22,6 +23,7 @@ import {
   show,
   submit,
   typeAnswer,
+  typeMessage,
 } from "../test/card.ts";
 
 const three = [
@@ -148,11 +150,9 @@ describe("the card", () => {
       Effect.gen(function* () {
         const double = yield* daemonDouble;
         const element = yield* show(double);
-        const field = () => messageField(element) as unknown as HTMLTextAreaElement;
         yield* settled(() => messageField(element) !== null);
-        field().value = "half a sentence";
-        field().dispatchEvent(new dom.Event("input", { bubbles: true }));
-        yield* settled(() => field().value === "half a sentence");
+        typeMessage(element, "half a sentence");
+        yield* settled(() => messageText(element) === "half a sentence");
         yield* double.commit([asking(three)]);
         yield* settled(() => cardOf(element) !== null);
         pick(element, "The session's");
@@ -160,7 +160,7 @@ describe("the card", () => {
 
         press(element, "Close the questions");
         yield* settled(() => messageField(element) !== null);
-        expect(field().value).toBe("half a sentence");
+        expect(messageText(element)).toBe("half a sentence");
         expect(cardOf(element)).toBeNull();
         expect(element.textContent).toContain("3 questions are waiting for you");
         expect(double.answered).toStrictEqual([]);

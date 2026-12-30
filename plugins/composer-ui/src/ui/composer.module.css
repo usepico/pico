@@ -181,14 +181,20 @@
   padding: 13px 16px 2px;
   border: 0;
   outline: none;
-  resize: none;
   background: transparent;
   color: var(--foreground);
-  field-sizing: content;
   font: inherit;
   font-size: 15px;
   line-height: 1.55;
+  position: relative;
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
   scrollbar-width: thin;
+}
+
+.field p {
+  margin: 0;
 }
 
 @supports not (field-sizing: content) {
@@ -201,8 +207,11 @@
   min-height: 62px;
 }
 
-.field::placeholder {
+.field[data-empty]::before {
+  content: attr(aria-placeholder);
+  position: absolute;
   color: var(--muted-foreground);
+  pointer-events: none;
 }
 
 .send,
@@ -237,7 +246,7 @@
 }
 
 /* With nothing to send the button stays pressable, as pico sends nothing then, and looks quiet. */
-.composer:not(:has(.images)):has(.field:placeholder-shown) .send:enabled:not([data-stop]),
+.composer:not(:has(.images)):has(.field[data-empty]) .send:enabled:not([data-stop]),
 .send:disabled,
 .send[aria-disabled="true"] {
   background: var(--hover);

@@ -10,6 +10,7 @@ import type { TranscriptApi } from "@usepico/transcript/api";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   boxOf,
+  fieldValue,
   openFromTree,
   focusIsOn,
   panels,
@@ -266,7 +267,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.click());
         yield* closed;
         yield* promise(() => page.keyboard.type("hello"));
-        expect(yield* promise(() => field.inputValue())).toBe("hello");
+        expect(yield* fieldValue(field)).toBe("hello");
 
         yield* open;
         yield* promise(() => usage(last).click());

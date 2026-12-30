@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
-import { launch, promise, settled, statusOf } from "../test/layout-window.ts";
+import { fieldValue, launch, promise, settled, statusOf } from "../test/layout-window.ts";
 import {
   chooseModel,
   chooseWorkspace,
@@ -56,7 +56,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* chooseWorkspace(window, "demo");
         yield* promise(() => window.page.waitForTimeout(500));
         expect(yield* sessionsOf(home.home)).toStrictEqual([]);
-        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("Read the README");
+        expect(yield* fieldValue(newPage(window).field)).toBe("Read the README");
 
         yield* promise(() => window.page.getByRole("button", { name: "Workspace: demo" }).click());
         yield* promise(() => window.page.getByRole("menuitemradio", { name: "site" }).click());
@@ -79,7 +79,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(yield* promise(() => formIn(window).form.count())).toBe(0);
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* promise(() => window.page.getByRole("menu").waitFor({ state: "hidden" }));
-        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("Read the README");
+        expect(yield* fieldValue(newPage(window).field)).toBe("Read the README");
       }).pipe(Effect.scoped),
     180_000,
   );

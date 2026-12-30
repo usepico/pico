@@ -5,6 +5,7 @@ import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import {
+  fieldValue,
   newSpace,
   openFromMenu,
   panels,
@@ -94,7 +95,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* showsPanels(window, [[phones, "New session *"]]);
         expect(yield* promise(() => conversationOf(s1).count())).toBe(0);
         yield* clicked(s1);
-        expect(yield* promise(() => field.inputValue())).toBe("why is the shelf crooked?");
+        expect(yield* fieldValue(field)).toBe("why is the shelf crooked?");
         yield* settled(panels(window), (all) => all[0]?.[1] === "why is the shelf crooked? *");
         yield* settled(
           promise(() => image.evaluate((shown) => (shown as HTMLImageElement).naturalWidth)),
@@ -172,7 +173,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shows([[`${s1} *`], ["conversation", `${s3} *`]]);
         yield* clicked(s2, "ControlOrMeta");
         yield* shows([[`${s1} *`], [`${s2} *`, "conversation"]]);
-        expect(yield* promise(() => field.inputValue())).toBe("why is the shelf");
+        expect(yield* fieldValue(field)).toBe("why is the shelf");
 
         if (process.platform === "darwin") {
           yield* clicked(s4, "Control");

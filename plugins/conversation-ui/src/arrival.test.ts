@@ -235,7 +235,7 @@ describe("a conversation that is given a place", () => {
         yield* arrive({ seq: target.seq });
         yield* settled(() => scrolled.length === 1);
 
-        const field = element.querySelector("textarea") as unknown as HTMLElement;
+        const field = messageField(element) as unknown as HTMLElement;
         for (const key of ["a", "ArrowDown", " ", "End"])
           field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
         standAt(row, 420);

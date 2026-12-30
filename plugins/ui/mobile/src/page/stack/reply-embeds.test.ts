@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import conversationUi from "@usepico/conversation-ui/ui";
 import composerUi from "@usepico/composer-ui/ui";
+import { typeInto } from "@usepico/composer-ui/testing";
 import imagesUi from "@usepico/images-ui/ui";
 import markdownUi from "@usepico/markdown-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
@@ -75,12 +76,11 @@ it.effect("shows the picture of a reply between its words on the phone's session
   Effect.gen(function* () {
     const { press, button, header, pages } = yield* phone;
     yield* press("New session");
-    const field = () => pages.querySelector("textarea");
+    const field = () => pages.querySelector("[data-message-field]");
     yield* settled(() => field() !== null);
     const area = field();
     if (area === null) return yield* Effect.die("no message field");
-    area.value = "show me";
-    area.dispatchEvent(new Event("input", { bubbles: true }));
+    typeInto(area, "show me");
     yield* settled(() => header() === "show me");
     yield* press("Select model");
     yield* settled(() => document.querySelector('[role="option"]') !== null);

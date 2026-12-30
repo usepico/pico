@@ -6,6 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
+  fieldValue,
   openFromTree,
   panels,
   promise,
@@ -236,7 +237,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => page.keyboard.press("Escape"));
         yield* promise(() => tip.waitFor({ state: "hidden" }));
-        expect(yield* promise(() => field.inputValue())).toBe("keep this");
+        expect(yield* fieldValue(field)).toBe("keep this");
         expect(yield* panels(window)).toStrictEqual(layout);
         expect(yield* promise(() => page.getByRole("dialog").count())).toBe(0);
         expect(yield* promise(() => meterOf(window).textContent())).toBe("32%");

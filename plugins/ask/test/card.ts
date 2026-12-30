@@ -10,7 +10,7 @@ import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
-import { composerUi, sendDouble } from "@usepico/composer-ui/testing";
+import { composerUi, fieldText, sendDouble, typeInto } from "@usepico/composer-ui/testing";
 import { warningsInto } from "@usepico/kernel/testing";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
@@ -211,6 +211,12 @@ export const submit = (element: DomElement) =>
 
 export const questionText = (element: DomElement) =>
   element.querySelector("h2[tabindex]")?.textContent ?? null;
-export const messageField = (element: DomElement) => element.querySelector("textarea");
+export const messageField = (element: DomElement) => element.querySelector("[data-message-field]");
+export const typeMessage = (element: DomElement, text: string) => {
+  const field = messageField(element);
+  if (field === null) throw new Error("no message field");
+  typeInto(field, text);
+};
+export const messageText = (element: DomElement) => fieldText(messageField(element));
 export const cardOf = (element: DomElement) => element.querySelector("[data-ask-card]");
 export { settled } from "@usepico/composer-ui/testing";

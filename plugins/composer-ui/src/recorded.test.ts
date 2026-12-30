@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   click,
+  fieldText,
   messageField,
   pressEnter,
   sessionId,
@@ -39,7 +40,7 @@ const composer = Effect.gen(function* () {
     Effect.gen(function* () {
       const nth = daemon.sent.length;
       typeInto(field, text);
-      yield* settled(() => field.value === text);
+      yield* settled(() => fieldText(field) === text);
       pressEnter(field, {});
       yield* settled(() => daemon.sent.length > nth);
       return daemon.sent[nth]?.id ?? "";
@@ -72,7 +73,7 @@ describe("a message whose sending failed", () => {
         yield* settled(() => unsent(element).length < 2 && live.size === 1);
         yield* idle;
         expect(unsent(element)).toStrictEqual([notice("second")]);
-        expect([field.value, attached(element), [...live.values()]]).toStrictEqual([
+        expect([fieldText(field), attached(element), [...live.values()]]).toStrictEqual([
           "a draft",
           ["b.png"],
           ["b.png"],
@@ -136,7 +137,7 @@ describe("a message whose sending failed", () => {
         yield* idle;
         expect(unsent(element)).toStrictEqual([notice("hello")]);
         yield* send("next");
-        yield* settled(() => field.value === "");
+        yield* settled(() => fieldText(field) === "");
         expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello", "next"]);
         expect(unsent(element)).toStrictEqual([notice("hello")]);
       }).pipe(Effect.scoped),

@@ -13,34 +13,6 @@ replace = 'if (sent._tag === "None")'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
-id = 'composer-ui: Shift+Enter sends'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'key === "Enter" && !shift && !composing'
-replace = 'key === "Enter" && !composing'
-catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
-
-[[mutant]]
-id = 'composer-ui: Enter that ends a composition sends'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'key === "Enter" && !shift && !composing'
-replace = 'key === "Enter" && !shift'
-catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
-
-[[mutant]]
-id = 'composer-ui: an Enter that stays down sends'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '? ComposerMessage.HeldEnter()'
-replace = '? ComposerMessage.Submitted()'
-catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends nothing and adds no line for an Enter that stays down, keeps a held Shift+Enter and a held Enter of a composition as typing, and sends on the next press' }
-
-[[mutant]]
-id = 'composer-ui: an Enter that stays down adds lines'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '? ComposerMessage.HeldEnter()'
-replace = '? undefined'
-catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends nothing and adds no line for an Enter that stays down, keeps a held Shift+Enter and a held Enter of a composition as typing, and sends on the next press' }
-
-[[mutant]]
 id = 'composer-ui: a blank message is sent'
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = 'const text = draft.text.trim() === "" ? "" : draft.text;'
@@ -267,30 +239,23 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = 'leaves i
 [[mutant]]
 id = 'composer-ui: pasting an image cancels the text pasted with it'
 file = 'plugins/composer-ui/src/ui/attaching.ts'
-find = 'if (text === "" || isNames(text, files)) event.preventDefault();'
+find = 'if (isNames(text, files)) event.preventDefault();'
 replace = 'event.preventDefault();'
-catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "insert the text pasted with them into the message field, except the names of the pasted files, and a paste without files only inserts its text" }
 
 [[mutant]]
 id = 'composer-ui: pasting files inserts their names'
 file = 'plugins/composer-ui/src/ui/attaching.ts'
-find = 'text === "" || isNames(text, files)'
-replace = 'text === ""'
-catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
-
-[[mutant]]
-id = 'composer-ui: pasting files copied in Finder inserts their names'
-file = 'plugins/composer-ui/src/ui/attaching.ts'
-find = 'text === "" || isNames(text, files)'
-replace = 'isNames(text, files)'
-catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
+find = 'if (isNames(text, files)) event.preventDefault();'
+replace = 'void 0;'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "insert the text pasted with them into the message field, except the names of the pasted files, and a paste without files only inserts its text" }
 
 [[mutant]]
 id = 'composer-ui: a paste without files clears the refusals as an attach does'
 file = 'plugins/composer-ui/src/ui/attaching.ts'
 find = 'if (files.length === 0) return;'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "insert the text pasted with them into the message field, except the names of the pasted files, and a paste without files only inserts its text" }
 
 [[mutant]]
 id = 'composer-ui: a large animated WebP goes as a still picture'
@@ -497,6 +462,8 @@ find = '''
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
     open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
+    // The number of the last change of the message field whose text the draft holds.
+    seen: Schema.Finite,
   }),
   queries: {
     panels: { query: PanelList, args: () => ({}) },
@@ -519,6 +486,7 @@ find = '''
     taking: [],
     open: null,
     away: false,
+    seen: 0,
   }),
 '''
 replace = '''
@@ -531,6 +499,8 @@ replace = '''
     // The open run as the session's entries last said, and whether pico is away while the button is not Send.
     open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
     away: Schema.Boolean,
+    // The number of the last change of the message field whose text the draft holds.
+    seen: Schema.Finite,
     first: SessionId,
   }),
   queries: {
@@ -554,6 +524,7 @@ replace = '''
       taking: [],
       open: null,
       away: false,
+      seen: 0,
       first: $.props.session,
     }),
 '''
@@ -694,13 +665,11 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits fo
 id = "composer-ui: the message field does not say why nothing is sent without a model"
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '''
-                    "aria-label": "Message",
-                    "data-message-field": "",
+                    "aria-placeholder": "Message pico",
                     "aria-describedby": noModel,
 '''
 replace = '''
-                    "aria-label": "Message",
-                    "data-message-field": "",
+                    "aria-placeholder": "Message pico",
 '''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
 
@@ -1294,3 +1263,329 @@ file = 'plugins/composer-ui/src/ui/composer.module.css'
 find = '--icon-stroke-scale: 1.3;'
 replace = '--icon-stroke-scale: 1;'
 catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }
+
+[[mutant]]
+id = 'composer-ui: a text the draft shows before it holds the typing is taken for a change from elsewhere'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'seen >= latest &&'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'keeps typing that the draft has not shown yet when the draft shows an older text' }
+
+[[mutant]]
+id = 'composer-ui: a change from elsewhere is not shown'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (!takesDraft(latest, shown.seen, current, shown.text)) return;'
+replace = 'return;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'shows a text that another view of the session types' }
+
+[[mutant]]
+id = 'composer-ui: a change from elsewhere replaces the text being composed'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (view.composing) return;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'holds a text from elsewhere until the composition ends, and shows it then' }
+
+[[mutant]]
+id = 'composer-ui: a change from elsewhere waits for no composition to end'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'Queue.offerUnsafe(ended, undefined);'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'holds a text from elsewhere until the composition ends, and shows it then' }
+
+[[mutant]]
+id = 'composer-ui: a session shown after another one keeps its undo history'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (shown.session !== session) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'has nothing to undo after a send, and after another session shows' }
+
+[[mutant]]
+id = "composer-ui: the platform's formatting is applied"
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '!event.inputType.startsWith("format")'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'does the undo and redo the platform asks for, and applies no formatting it asks for' }
+
+[[mutant]]
+id = 'composer-ui: pasted line breaks stay as they came'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'text.replace(/\r\n?/gu, "\n")'
+replace = 'text'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'inserts pasted text as plain text with its line breaks as \n' }
+
+[[mutant]]
+id = 'composer-ui: the field shows no placeholder while empty'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'emptyDoc(state.doc) ? { "data-empty": "" } : {}'
+replace = '{}'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'is a multiline text box named Message that shows its placeholder while it is empty' }
+
+[[mutant]]
+id = 'composer-ui: Shift+Enter sends'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (event.shiftKey) newline(editor);'
+replace = 'if (false) newline(editor);'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message" }
+
+[[mutant]]
+id = 'composer-ui: Shift+Enter breaks no line'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'view.dispatch(tr.split(tr.selection.from).scrollIntoView());'
+replace = 'view.dispatch(tr.scrollIntoView());'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "breaks the line on Shift+Enter, also with Mod, and sends on Enter with Mod held" }
+
+[[mutant]]
+id = 'composer-ui: Enter that ends a composition sends'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'editor.composing || event.isComposing || event.keyCode === 229'
+replace = 'false'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message" }
+
+[[mutant]]
+id = 'composer-ui: a text typed up to the last letter and Enter before a render stays in the field after it is sent'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'seen >= latest &&'
+replace = 'latest === 0 &&'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'sends once and shows an empty field when the last letter and Enter come before a render' }
+
+[[mutant]]
+id = 'composer-ui: a draft text that differs only in its line breaks replaces the field'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'normalized(shown) !== current'
+replace = 'shown !== current'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "does not take a draft text that differs from the field's only in how it breaks lines" }
+
+[[mutant]]
+id = 'composer-ui: a dropped text is left to the page'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'drop: () => true,'
+replace = 'drop: () => false,'
+catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted text as plain text with its line breaks, leaves a dropped text alone, copies and cuts it so," }
+
+[[mutant]]
+id = 'composer-ui: Escape is cancelled for the page'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (event.key === "Escape" || leftToPage(event)) return true;'
+replace = 'if (leftToPage(event)) return true;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "leaves Mod+B, Mod+I and Escape to the page, which a textarea does" }
+
+[[mutant]]
+id = 'composer-ui: Mod+B and Mod+I are cancelled for the page'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (event.key === "Escape" || leftToPage(event)) return true;'
+replace = 'if (event.key === "Escape") return true;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "leaves Mod+B, Mod+I and Escape to the page, which a textarea does" }
+
+[[mutant]]
+id = 'composer-ui: an Enter that stays down sends'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'emit("entered", { held: event.repeat });'
+replace = 'emit("entered", { held: false });'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends nothing and adds no line for an Enter that stays down, keeps a held Shift+Enter and a held Enter of a composition as typing, and sends on the next press" }
+
+[[mutant]]
+id = 'composer-ui: a text typed right after a send is written over by the draft cleared by the send'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'latest = ++reported;'
+replace = 'latest = 0;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'keeps typing that the draft has not shown yet when the draft shows an older text' }
+
+[[mutant]]
+id = 'composer-ui: text typed in a session is written to the draft of the session the composer shows by then'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+          session: message.session,
+          change: Change.Typed'''
+replace = '''
+          session: $.props.session,
+          change: Change.Typed'''
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "writes the text typed in a session to that session's draft when the session changes" }
+
+[[mutant]]
+id = 'composer-ui: the field never learns that the draft holds its typing'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'if (message._tag === "Written") return $.evolve({ seen: Math.max($.model.seen, message.n) });'
+replace = 'if (message._tag === "Written") return $.model;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "shows a text that another view of the session types" }
+
+[[mutant]]
+id = 'composer-ui: the field reports its typing in a later task'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'const emit = (name: string, detail: object) =>'
+replace = 'const emit = (name: string, detail: object) => setTimeout(() => emitNow(name, detail), 0); const emitNow = (name: string, detail: object) =>'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "writes the draft in the task of the key, with nothing awaited between" }
+
+[[mutant]]
+id = 'composer-ui: a typed text is not written to the draft'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'Typed: ({ text }) => update(session, (draft) => ({ ...draft, text })),'
+replace = 'Typed: () => update(session, (draft) => draft),'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "writes the draft in the task of the key, with nothing awaited between" }
+
+[[mutant]]
+id = 'composer-ui: Backspace at the start of a line is left to the browser'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (dir < 0 && $from.parentOffset === 0 && $from.index(0) > 0) tr.join($from.before());'
+replace = 'if (false) tr.join($from.before());'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
+
+[[mutant]]
+id = 'composer-ui: Delete at the end of a line joins nothing'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '      tr.join($from.after());'
+replace = '      void 0;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
+
+[[mutant]]
+id = 'composer-ui: Shift, Alt and Cmd with Backspace leave a selection across lines to the browser'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (!selection.empty) tr.deleteSelection();'
+replace = 'if (!selection.empty) return false;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
+
+[[mutant]]
+id = 'composer-ui: Cmd+Delete deletes'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'event.shiftKey || event.metaKey ? 0 : 1'
+replace = 'event.shiftKey ? 0 : 1'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
+
+[[mutant]]
+id = 'composer-ui: Ctrl+H and Ctrl+D delete off a Mac'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '!onMac() || !event.ctrlKey'
+replace = '!event.ctrlKey'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes backward with Ctrl+H and forward with Ctrl+D on a Mac only" }
+
+[[mutant]]
+id = 'composer-ui: the undo and redo the browser asks for are not answered'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'const plugins = [history()];'
+replace = 'const plugins = [];'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "does the undo and redo the platform asks for, and applies no formatting it asks for" }
+
+[[mutant]]
+id = 'composer-ui: in the window Backspace at the start of a line is left to the browser'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (dir < 0 && $from.parentOffset === 0 && $from.index(0) > 0) tr.join($from.before());'
+replace = 'if (false) tr.join($from.before());'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
+
+[[mutant]]
+id = 'composer-ui: in the window Delete at the end of a line joins nothing'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '      tr.join($from.after());'
+replace = '      void 0;'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
+
+[[mutant]]
+id = 'composer-ui: in the window Shift+Backspace leaves a selection across lines to the browser'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (!selection.empty) tr.deleteSelection();'
+replace = 'if (!selection.empty) return false;'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
+
+[[mutant]]
+id = 'composer-ui: Mod+Z does not undo'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (key === "z") return (event.shiftKey ? redo : undo)(view.state, view.dispatch);'
+replace = 'if (key === "z") return false;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on MacIntel" }
+
+[[mutant]]
+id = 'composer-ui: Cmd+Y is cancelled on a Mac'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '(onMac() && /^y$/iu.test(event.key))'
+replace = 'false'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on MacIntel" }
+
+[[mutant]]
+id = 'composer-ui: a key is decided after ProseMirror has read the browser selection and text'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'read(editor);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "sends the text an input put in the field in the same task as the Enter that follows it" }
+
+[[mutant]]
+id = 'composer-ui: a key pressed within 200 ms of a focus is not taken for the browser reset of the selection'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'keyIsNotAReset(editor);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "moves the caret of a field with the keys, as a textarea does, after the other view of the session changed the draft" }
+
+[[mutant]]
+id = 'composer-ui: the iPhone and the iPad are a Mac for the keys of undo, redo and deleting'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '/Mac|iP(hone|[oa]d)/u'
+replace = '/Mac/u'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on iPhone" }
+
+[[mutant]]
+id = 'composer-ui: a copy and a cut give plain text only'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'for (const type of plainOf) view.dom.addEventListener(type, plain);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted text as plain text with its line breaks, leaves a dropped text alone, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines" }
+
+[[mutant]]
+id = 'composer-ui: a selection dragged out of the field carries HTML'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'const plainOf = ["copy", "cut", "dragstart"] as const;'
+replace = 'const plainOf = ["copy", "cut"] as const;'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "moves nothing when a selection is dragged inside the field, and Escape in a composition is left to the page as for a textarea" }
+
+[[mutant]]
+id = 'composer-ui: a tap puts the caret where the finger is'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;'
+replace = 'return false;'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "puts the caret of a tap inside a word at its start in the first fifth of the word and else at its end, as a textarea does on iOS" }
+
+[[mutant]]
+id = 'composer-ui: the field is plain text editing for the accessibility tree'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'view.dom.setAttribute("contenteditable", "plaintext-only");'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "is a multiline text box named Message that shows its placeholder while it is empty" }
+
+[[mutant]]
+id = 'composer-ui: a paste during a composition is put in the text'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (editor.composing) return false;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "leaves a paste during a composition to the browser, so that the composed text stays whole" }
+
+[[mutant]]
+id = 'composer-ui: the message field is not focusable before the editor is made'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'contenteditable: "plaintext-only",'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
+
+[[mutant]]
+id = 'composer-ui: a field that has the focus before the editor is made keeps its caret at the start'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (node.ownerDocument.activeElement === node) view.focus();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
+
+[[mutant]]
+id = 'composer-ui: a tap inside a word stays inside it'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = 'return (offset - index) / segment.length < 0.2 ? index : end;'
+replace = 'return offset;'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions" }
+
+[[mutant]]
+id = 'composer-ui: a tap in the first fifth of a word goes to its end'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = '(offset - index) / segment.length < 0.2 ? index : end'
+replace = 'end'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions" }
+
+[[mutant]]
+id = 'composer-ui: a tap inside a word of ideographs goes to an edge of the word'
+file = 'plugins/composer-ui/src/ui/field/text.ts'
+find = '!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(segment)'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions" }

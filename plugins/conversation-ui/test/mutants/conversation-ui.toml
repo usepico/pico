@@ -2521,3 +2521,10 @@ file = 'plugins/conversation-ui/src/ui/notice/notice-row.ts'
 find = 'if (rest === undefined && "text" in data)'
 replace = 'if (false)'
 catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = 'asks for nothing for notices of one line, however many are shown' }
+
+[[mutant]]
+id = 'conversation-ui: the form of the message field is looked for from a textarea'
+file = 'plugins/conversation-ui/src/ui/motion.ts'
+find = '''section.querySelector("[data-message-field]")?.closest("form")'''
+replace = '''section.querySelector("textarea")?.closest("form")'''
+catcher = { test = 'plugins/ui/desktop/src/new-session-slide.large.test.ts', harness = 'vitest-large', title = "slides the message field down from where it stood, never above it, and keeps its element and focus" }

@@ -5,7 +5,7 @@ import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Window } from "./electron.ts";
-import { panels, pickSidebar, promise, settled } from "./layout-window.ts";
+import { panels, pickSidebar, promise, settled, textIn } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
 const tree = "Sessions";
@@ -118,7 +118,7 @@ export const shownDraft = (window: Window) =>
   promise(async () => {
     const { field, model, workspace, images } = newPage(window);
     return [
-      await field.inputValue(),
+      await textIn(field),
       await model
         .locator("span")
         .first()

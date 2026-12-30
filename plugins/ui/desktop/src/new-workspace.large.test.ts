@@ -7,7 +7,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { attach } from "../test/drafts.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp } from "../test/electron.ts";
-import { launch, promise, settled, statusOf } from "../test/layout-window.ts";
+import { fieldValue, launch, promise, settled, statusOf } from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,
@@ -69,7 +69,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => formIn(window).form.waitFor({ state: "hidden" }));
         expect(yield* workspacesOf(home.home)).toStrictEqual([]);
         expect(yield* sessionsOf(home.home)).toStrictEqual([]);
-        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("Read the README");
+        expect(yield* fieldValue(newPage(window).field)).toBe("Read the README");
 
         yield* send(window);
         yield* settled(typedFocus(window), (label) => label === "Name");

@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
-import { launch, promise, settled, statusOf } from "../test/layout-window.ts";
+import { launch, promise, settled, statusOf, textIn } from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,
@@ -68,7 +68,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             yield* Effect.sleep("300 millis");
             expect(
               yield* promise(() =>
-                started(window).getByRole("textbox", { name: "Message" }).inputValue(),
+                textIn(started(window).getByRole("textbox", { name: "Message" })),
               ),
             ).toBe(letters);
           }

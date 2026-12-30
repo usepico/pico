@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Schedule from "effect/Schedule";
 import { Actions } from "@usepico/kernel-api";
 import type { JobId } from "@usepico/jobs/api";
 import { SessionsApi } from "@usepico/sessions/api";
@@ -116,7 +115,7 @@ describe("the name of a child session's job", () => {
   );
 
   for (const stored of [false, true])
-    it.live(
+    it.effect(
       `keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by ${stored ? "the title that was stored" : "its prompt's first line"}, with no warning`,
       () =>
         Effect.gen(function* () {
@@ -150,14 +149,12 @@ describe("the name of a child session's job", () => {
                   title: "Review it",
                 }),
               );
-              yield* Effect.repeat(
-                Actions.call(TranscriptApi.actions.session, { session: child }),
-                {
-                  schedule: Schedule.spaced("20 millis"),
-                  until: (found) => found !== null,
-                },
-              );
-              yield* Effect.sleep("200 millis");
+              for (;;) {
+                const held = yield* Actions.call(SessionsApi.actions.parent, { session: child });
+                const titled = (yield* readAll(child)).some(({ kind }) => kind === "title");
+                if (held !== null && (titled || !stored)) break;
+                yield* Effect.yieldNow;
+              }
               yield* Fiber.interrupt(spawning);
               return {
                 child,

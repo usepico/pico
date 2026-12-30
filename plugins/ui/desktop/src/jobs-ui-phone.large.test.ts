@@ -1,7 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { chromium, type Page } from "playwright";
+import { chromium } from "playwright";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { promise } from "../test/layout-window.ts";
@@ -9,7 +9,6 @@ import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
-const out = process.env["PHONE_SHOTS"] ?? "";
 
 const methods = [
   "readHome",

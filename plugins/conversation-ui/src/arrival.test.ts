@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Html from "effect/ui/html/Html";
 import type { Element as DomElement } from "happy-dom";
 import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
-import { ConversationUi } from "@usepico/conversation-ui/api";
+import { ConversationUi, RowList, rowAttributes, RowView } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
@@ -357,4 +359,157 @@ describe("a conversation that is given a place", () => {
         expect(daemon.reads.length).toBe(1);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "ends a waiting place at a press on the scroller itself and not at a press on its rows, and ends a hold at a press anywhere in it",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const first = said("one");
+        yield* daemon.commit([first]);
+        const { element, arrive } = yield* show(daemon, s1);
+        yield* settled(() => rowOf(element, first.seq) !== null);
+        const { scroller, scrolled } = scrollerOf(element);
+        const row = rowOf(element, first.seq) as HTMLElement;
+
+        const later = said("later");
+        yield* arrive({ seq: later.seq });
+        yield* idle;
+        row.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        yield* daemon.commit([later]);
+        yield* settled(() => rowOf(element, later.seq) !== null);
+        const target = rowOf(element, later.seq) as HTMLElement;
+        standAt(target, 900);
+        yield* settled(() => scrolled.length === 1);
+
+        row.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        standAt(target, 1_000);
+        yield* daemon.commit([said("below")]);
+        yield* settled(() => false);
+        expect(scrolled.length).toBe(1);
+
+        const wanted = said("wanted");
+        yield* arrive({ seq: wanted.seq });
+        yield* idle;
+        scroller.dispatchEvent(new Event("pointerdown"));
+        yield* daemon.commit([wanted]);
+        yield* settled(() => rowOf(element, wanted.seq) !== null);
+        standAt(rowOf(element, wanted.seq) as HTMLElement, 900);
+        yield* settled(() => false);
+        expect(scrolled.length).toBe(1);
+        expect(scroller.hasAttribute("data-arriving")).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("moves the view when the column that replaces Loading changes size", () =>
+    Effect.gen(function* () {
+      const watchers: Array<{ readonly observed: Set<Element>; readonly run: () => void }> = [];
+      class SizeDouble {
+        readonly observed = new Set<Element>();
+        readonly run: () => void;
+        constructor(run: () => void) {
+          this.run = run;
+          watchers.push(this);
+        }
+        observe(element: Element) {
+          this.observed.add(element);
+        }
+        unobserve(element: Element) {
+          this.observed.delete(element);
+        }
+        disconnect() {
+          this.observed.clear();
+        }
+      }
+      vi.stubGlobal("ResizeObserver", SizeDouble);
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+      const daemon = yield* daemonDouble;
+      const target = said("one");
+      yield* daemon.commit([target]);
+      const { element, arrive } = yield* show(daemon, s1);
+      yield* settled(() => rowOf(element, target.seq) !== null);
+      const { scroller, scrolled } = scrollerOf(element);
+      const row = rowOf(element, target.seq) as HTMLElement;
+      standAt(row, 300);
+      yield* arrive({ seq: target.seq });
+      yield* settled(() => scrolled.length === 1);
+
+      standAt(row, 420);
+      const column = scroller.firstElementChild as Element;
+      for (const watcher of watchers) if (watcher.observed.has(column)) watcher.run();
+      expect(scrolled.length).toBe(2);
+    }).pipe(Effect.scoped),
+  );
+
+  describe("with a RowList that another plugin draws", () => {
+    const listOf = (attributes: boolean) => {
+      const Lines = RowList;
+      return UiPlugin.define(UiPlugin.api("acme/lines-ui", {}), {
+        features: Lines.toLayer(
+          Html.component({
+            name: "Lines",
+            props: Lines.props,
+            model: Schema.Struct({}),
+            message: Schema.Never,
+          }).make({
+            init: () => ({}),
+            update: ($) => $.model,
+            view: (h) =>
+              h.div.children(
+                h.props.rows.map((row) => {
+                  const key = `${row.type} ${row.key}`;
+                  return h.div
+                    .key(key)
+                    .attrs(attributes ? rowAttributes(row) : {})
+                    .children(
+                      RowView(row.type).render(h, {
+                        key,
+                        props: { row },
+                        fallback: () => h.p("row"),
+                      }),
+                    );
+                }),
+              ),
+          }),
+        ),
+      });
+    };
+
+    it.effect("scrolls to the row and marks it when the list puts rowAttributes on it", () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const target = said("one");
+        yield* daemon.commit([said("zero"), target]);
+        const { element, arrive } = yield* show(daemon, s1, [listOf(true)]);
+        yield* settled(() => rowOf(element, target.seq) !== null);
+        const { scrolled } = scrollerOf(element);
+        standAt(rowOf(element, target.seq) as HTMLElement, 900);
+        yield* arrive({ seq: target.seq });
+        yield* settled(() => scrolled.length === 1);
+        expect(rowOf(element, target.seq)?.hasAttribute("data-arrived")).toBe(true);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "opens at the usual place at once when the list leaves the attributes out, with the end counted as seen",
+      () =>
+        Effect.gen(function* () {
+          const daemon = yield* daemonDouble;
+          const first = said("one", 1_000);
+          yield* daemon.commit([first, reply(2_000, [{ type: "text", text: "Done." }])]);
+          yield* daemon.commit([entry(s1, "run-end", { _tag: "Done" }, null, 3_000)]);
+          const { element, arrive } = yield* show(daemon, s1, [listOf(false)]);
+          yield* view(element);
+          yield* settled(() => element.querySelector("[data-through]") !== null);
+          expect(rowOf(element, first.seq)).toBeNull();
+          yield* arrive({ seq: first.seq });
+          yield* idle;
+          expect(element.querySelector("[data-arriving]")).toBeNull();
+          expect(element.querySelector("[data-arrived]")).toBeNull();
+          yield* daemon.unread([{ session: s1, mark: "unread", readThrough: 1 }]);
+          yield* idle;
+          expect(daemon.reads.length).toBe(1);
+        }).pipe(Effect.scoped),
+    );
+  });
 });

@@ -90,6 +90,12 @@ export const RowView = <const T extends string>(type: T): ReturnType<typeof rowV
   return view;
 };
 
+// The attributes a list puts on the element of each row so that a place can find the row of a seq.
+export const rowAttributes = ({ type, seqs }: Row) => ({
+  "data-type": type,
+  "data-seqs": seqs.join(" "),
+});
+
 export class RowList extends Feature.Service<RowList>()("pico/conversation-ui/row-list", {
   props: Schema.Struct({ rows: Schema.Array(Row) }),
 }) {}

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import { type Row, RowList, RowView } from "../api.ts";
+import { type Row, RowList, rowAttributes, RowView } from "../api.ts";
 import { textOf } from "../rows.ts";
 import styles from "./row-list.module.css";
 
@@ -22,7 +22,7 @@ export const RowListView = Html.component({
         const key = `${row.type} ${row.key}`;
         return h.li
           .key(key)
-          .attrs({ class: styles.row, "data-type": row.type, "data-seqs": row.seqs.join(" ") })
+          .attrs({ class: styles.row, ...rowAttributes(row) })
           .children(
             RowView(row.type).render(h, { key, props: { row }, fallback: () => textLine(h, row) }),
           );

@@ -124,13 +124,32 @@ export const homeWithMessages = Effect.gen(function* () {
 export const typeInBox = ({ page }: Window, text: string) =>
   promise(() => page.getByRole("combobox", { name: "Search" }).fill(text));
 
+// Records every row that gets data-arrived from now on, and the most rows marked at once, as the mark
+// lasts 2.2 s and a slow machine can look after it went. Call it before the pick that is to be checked.
+export const watchMarks = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => {
+      const seen = { rows: [] as Element[], most: 0 };
+      (globalThis as unknown as { __marks: typeof seen }).__marks = seen;
+      new MutationObserver((changes) => {
+        for (const { target } of changes)
+          if (target instanceof Element && target.hasAttribute("data-arrived"))
+            seen.rows.push(target);
+        seen.most = Math.max(seen.most, document.querySelectorAll("[data-arrived]").length);
+      }).observe(document, { attributes: true, attributeFilter: ["data-arrived"], subtree: true });
+    }),
+  );
+
 // The row of the conversation whose text holds the words, as where it stands in the scroller: how far its middle
 // is from the scroller's middle, whether any or all of it is in view, whether the scroller shows its end, its
-// type, and how many rows are marked.
+// type, and how many rows are marked. everMarked and mostMarked come from watchMarks: whether this row was
+// marked since it began, and the most rows marked at once.
 export const standing = ({ page }: Window, session: string, words: string) =>
   promise(() =>
     page.evaluate(
       ({ session, words }) => {
+        const seen = (globalThis as unknown as { __marks?: { rows: Element[]; most: number } })
+          .__marks ?? { rows: [], most: 0 };
         const section = document.querySelector(`section[aria-label="Session ${session}"]`);
         const scroller = section?.querySelector('[aria-label="Conversation"]');
         const row = [...(scroller?.querySelectorAll("li[data-seqs]") ?? [])].find((each) =>
@@ -144,6 +163,8 @@ export const standing = ({ page }: Window, session: string, words: string) =>
           visible: box.bottom > view.top && box.top < view.bottom,
           marked: row.hasAttribute("data-arrived"),
           marks: section?.querySelectorAll("[data-arrived]").length ?? 0,
+          everMarked: seen.rows.includes(row),
+          mostMarked: seen.most,
           type: row.getAttribute("data-type")?.split("/").at(-1) ?? "",
           whole: box.top >= view.top && box.bottom <= view.bottom,
           atEnd: Math.abs(scroller.scrollTop) < 2,

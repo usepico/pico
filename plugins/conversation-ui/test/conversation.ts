@@ -340,7 +340,7 @@ export const show = (
   dialog: FolderDialog | null = null,
 ) =>
   Effect.gen(function* () {
-    const all = [conversationUi, composerUi, ...others];
+    const all = [...others, conversationUi, composerUi];
     const opened: Array<Parameters<typeof Layout.make>[0]> = [];
     const loaded = yield* SubscriptionRef.make(contributionsOf(all));
     const services = Layer.mergeAll(

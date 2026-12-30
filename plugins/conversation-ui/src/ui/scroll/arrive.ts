@@ -122,6 +122,11 @@ export const arrive = (scroller: HTMLElement, session: SessionId) =>
     const person = () => {
       if (held !== null || wanted !== null) release();
     };
+    // A press ends a hold wherever it is, but a place that waits only at the scrollbar, the press on the
+    // scroller itself, as a press on the rows that are drawn moves nothing.
+    const pressed = (event: Event) => {
+      if (held !== null || event.target === scroller) person();
+    };
     const keys = (event: KeyboardEvent) => {
       const { target } = event;
       const here =
@@ -131,7 +136,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId) =>
     };
     scroller.addEventListener("wheel", person, { passive: true });
     scroller.addEventListener("touchmove", person, { passive: true });
-    scroller.addEventListener("pointerdown", person);
+    scroller.addEventListener("pointerdown", pressed);
     document.addEventListener("keydown", keys, { capture: true });
     let sent: Set<string> | null = null;
     yield* Effect.forkScoped(
@@ -152,7 +157,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId) =>
         rows.disconnect();
         scroller.removeEventListener("wheel", person);
         scroller.removeEventListener("touchmove", person);
-        scroller.removeEventListener("pointerdown", person);
+        scroller.removeEventListener("pointerdown", pressed);
         document.removeEventListener("keydown", keys, { capture: true });
         release();
         unmark();

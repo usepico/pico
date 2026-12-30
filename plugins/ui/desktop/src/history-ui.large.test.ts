@@ -12,6 +12,7 @@ import {
   standing,
   typeInBox,
   unreadSession,
+  watchMarks,
 } from "../test/history-home.ts";
 import { mod, press } from "../test/keys-home.ts";
 import { newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
@@ -22,6 +23,9 @@ const [layoutId] = sessions.layout;
 const [tideId] = sessions.tide;
 const beam = "lighthouse beam needs oiling";
 const lamp = "lighthouse lamp needs a new bulb";
+
+const launched = (home: string, userData: string) =>
+  Effect.tap(launchWithBox(home, userData), watchMarks);
 
 const messagesFor = (window: Window, query: string, rows: number) =>
   Effect.gen(function* () {
@@ -97,7 +101,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithMessages;
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const window = yield* launched(home.home, yield* tempDir);
         const { page } = window;
         yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -129,7 +133,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => section.waitFor());
         yield* settled(
           standing(window, tideId, "查一下潮汐表"),
-          (now) => now?.marked === true && now.visible,
+          (now) => now?.everMarked === true && now.visible,
         );
         yield* settled(
           promise(() => inMessage(window, tideId)),
@@ -141,10 +145,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, "Enter");
         const landed = yield* settled(
           standing(window, layoutId, "It now refetches"),
-          (now) => now?.marked === true,
+          (now) => now?.everMarked === true,
         );
         expect(landed?.type).toBe("assistant");
-        expect(landed?.marks).toBe(1);
+        expect(landed?.mostMarked).toBe(1);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -154,13 +158,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithMessages;
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const window = yield* launched(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* messagesFor(window, "lighthouse", 2);
         yield* pickRow(window, beam);
         const first = yield* here(window, longSession, beam);
-        expect(first?.marked).toBe(true);
+        expect(first?.everMarked).toBe(true);
 
         yield* scrollToEnd(window, longSession);
         const away = yield* settled(
@@ -183,7 +187,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* messagesFor(window, "lighthouse", 2);
         yield* pickRow(window, lamp);
         const second = yield* here(window, longSession, lamp);
-        expect(second?.marks).toBe(1);
+        expect(second?.mostMarked).toBe(1);
         expect((yield* standing(window, longSession, beam))?.visible).toBe(false);
 
         yield* scrollToEnd(window, longSession);
@@ -191,7 +195,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* messagesFor(window, "lighthouse", 2);
         yield* pickRow(window, lamp);
         const again = yield* here(window, longSession, lamp);
-        expect(again?.marked).toBe(true);
+        expect(again?.everMarked).toBe(true);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -202,7 +206,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { home, script } = yield* homeWithMessages;
         const userData = yield* tempDir;
-        const window = yield* launchWithBox(home.home, userData);
+        const window = yield* launched(home.home, userData);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         const group = yield* messagesFor(window, "oiling", 1);
@@ -271,7 +275,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, "Escape");
 
         yield* quit(window);
-        const again = yield* launchWithBox(home.home, userData);
+        const again = yield* launched(home.home, userData);
         const restored = yield* settled(
           standing(again, longSession, "Streaming note 24"),
           (now) => now !== null,
@@ -291,7 +295,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, script } = yield* homeWithMessages;
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const window = yield* launched(home.home, yield* tempDir);
         yield* emulateFocus(window, true);
         yield* settled(panels(window), (shown) => shown.length === 1);
         const before = yield* readThrough(script, unreadSession);
@@ -326,7 +330,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, script } = yield* homeWithMessages;
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const window = yield* launched(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* emulateFocus(window, true);
@@ -373,7 +377,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithMessages;
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const window = yield* launched(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
         for (const [session, query, words, sent] of [
           [
@@ -387,7 +391,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* messagesFor(window, query, 1);
           yield* pickRow(window, words);
           const picked = yield* here(window, session, words);
-          expect(picked?.marked).toBe(true);
+          expect(picked?.everMarked).toBe(true);
           yield* sendFrom(window, session, sent);
           const after = yield* settled(
             standing(window, session, sent),
@@ -406,7 +410,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, script } = yield* homeWithMessages;
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const window = yield* launched(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* messagesFor(window, "tide chart", 2);
@@ -434,7 +438,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(shown).not.toContain("Loading");
         const hidden = yield* settled(
           standing(window, layoutId, "stale"),
-          (now) => now?.marked === true,
+          (now) => now?.everMarked === true,
         );
         expect(hidden?.visible).toBe(true);
         expect(

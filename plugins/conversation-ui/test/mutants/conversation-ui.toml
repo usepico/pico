@@ -1835,9 +1835,9 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "ignor
 
 [[mutant]]
 id = 'conversation-ui: a row does not list its seqs'
-file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = '"data-seqs": row.seqs.join(" ")'
-replace = '"data-seqs": ""'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '"data-seqs": seqs.join(" "),'
+replace = '"data-seqs": "",'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
@@ -1913,7 +1913,7 @@ file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = '''        if (column !== null) sizes.observe(column);
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "lands on a message early in a conversation of 2000 entries while the person types at once, keeps it there while content above and below it grows and while a run writes at the end, leaves child sessions out, and shows the conversation at its end after a restart" }
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "moves the view when the column that replaces Loading changes size" }
 
 [[mutant]]
 id = 'conversation-ui: the conversation does not arrive at a place'
@@ -1979,3 +1979,24 @@ file = 'plugins/conversation-ui/src/seen/ui.ts'
 find = 'column.closest(`[${arrivingAttribute}]`) === null &&'
 replace = 'scroller.hasAttribute(arrivingAttribute) === false &&'
 catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "does not count the end as seen when a place reveals a tab of another Space that stands at its end with an unread mark" }
+
+[[mutant]]
+id = 'conversation-ui: a press on the drawn rows cancels a place that waits'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (held !== null || event.target === scroller) person();'
+replace = 'person();'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "ends a waiting place at a press on the scroller itself and not at a press on its rows, and ends a hold at a press anywhere in it" }
+
+[[mutant]]
+id = 'conversation-ui: a press on a row does not end a hold'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (held !== null || event.target === scroller) person();'
+replace = 'if (event.target === scroller) person();'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "ends a waiting place at a press on the scroller itself and not at a press on its rows, and ends a hold at a press anywhere in it" }
+
+[[mutant]]
+id = 'conversation-ui: rowAttributes names the seqs under another name'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '"data-seqs": seqs.join(" "),'
+replace = '"data-seq": seqs.join(" "),'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls to the row and marks it when the list puts rowAttributes on it" }

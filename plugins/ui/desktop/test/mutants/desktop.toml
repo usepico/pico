@@ -2863,3 +2863,10 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'shownIn(named.length > 0 ? named : panels.slice(0, 1))'
 replace = 'shownIn(named)'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the opener the tabs of the Panel in use when the Panel it is run for is closed" }
+
+[[mutant]]
+id = 'desktop new tab: dockview numbers a new Panel from 1 again'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'groupIdGenerator: newPanelId,'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "never names the Panel made after a closed one, so that an old request opens in the Panel in use, for ids 1" }

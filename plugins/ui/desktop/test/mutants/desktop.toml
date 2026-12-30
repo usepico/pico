@@ -2753,8 +2753,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop presets: an opener run for a Panel opens its tab in the Panel in use'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'host.open(space, { ...tab, where: "tab", caller: null, focus: true, into: panel })'
-replace = 'host.open(space, { ...tab, where: "tab", caller: null, focus: true })'
+find = 'host.open(end.space, { ...tab, where: "tab", caller: null, focus: true, into: panel })'
+replace = 'host.open(end.space, { ...tab, where: "tab", caller: null, focus: true })'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens its tab in that Panel, as choosing it in that Panel's menu does" }
 
 [[mutant]]
@@ -2811,8 +2811,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop presets: an opener run for a Panel dies with its caller'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'Effect.asVoid(Fiber.await(startFor(space, panel, open)))'
-replace = 'Effect.asVoid(opened(space, panel, open))'
+find = 'Effect.asVoid(Fiber.await(startFor(panel, open)))'
+replace = 'Effect.asVoid(opened(panel, open))'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "finishes opening its tab when its caller is interrupted while it works" }
 
 [[mutant]]

@@ -24,6 +24,10 @@ describe("lastLines", () => {
     ).toStrictEqual(["FAIL src/a.ts", "ok"]);
   });
 
+  it("drops control characters that a terminal does not show", () => {
+    expect(shown("a\u0000b\u0008c\td\n")).toStrictEqual(["abc\td"]);
+  });
+
   it("shows a line as a terminal does after carriage returns", () => {
     expect(shown("10%\r50%\r100%\nnext\r\n")).toStrictEqual(["100%", "next"]);
     expect(shown("abcdef\rXY\n")).toStrictEqual(["XYcdef"]);

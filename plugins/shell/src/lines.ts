@@ -1,7 +1,22 @@
 import { liveLines, liveWidth } from "./limits.ts";
 
-const escapes = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-Z\\-_])/gu;
-const controls = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu;
+const esc = String.fromCharCode(0x1b);
+const bell = String.fromCharCode(0x07);
+const escapes = new RegExp(
+  `${esc}(?:\\[[0-?]*[ -/]*[@-~]|\\][^${bell}${esc}]*(?:${bell}|${esc}\\\\)?|[@-Z\\\\-_])`,
+  "gu",
+);
+const controlCodes = new Set([
+  ...Array.from({ length: 9 }, (_, code) => code),
+  0x0b,
+  0x0c,
+  ...Array.from({ length: 18 }, (_, code) => code + 0x0e),
+  0x7f,
+]);
+const withoutControls = (text: string) =>
+  Array.from(text)
+    .filter((char) => !controlCodes.has(char.codePointAt(0) ?? 0))
+    .join("");
 const graphemes = new Intl.Segmenter();
 
 const overwritten = (line: string) => {
@@ -35,9 +50,7 @@ const unbroken = (bytes: Uint8Array) => {
 
 export const lastLines = (bytes: Uint8Array, fromStart: boolean): ReadonlyArray<string> => {
   const text = fromStart ? new TextDecoder().decode(bytes) : unbroken(bytes);
-  const lines = text
-    .replace(escapes, "")
-    .replace(controls, "")
+  const lines = withoutControls(text.replace(escapes, ""))
     .replaceAll("\r\n", "\n")
     .split("\n")
     .map(overwritten);

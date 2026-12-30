@@ -153,7 +153,7 @@ export const reading = (path: string) => `${readPrefix}${path}`;
 // reading the file, "ask: <json>" by calling the ask tool, and the result of either with toolDone; "say: <text>" with the text; any other
 // message with replyTo.
 const scripted = (body: unknown, at: number): Reply => {
-  const text = textOf(body);
+  const text = textOf(body).replace(/^\[from pico\/sessions\]\n/u, "");
   if (text.startsWith("tool: "))
     return [
       { type: "thinking", text: "I will run it.", signature: "sig" },

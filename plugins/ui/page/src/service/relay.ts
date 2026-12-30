@@ -47,7 +47,7 @@ const failureOf = (
 };
 
 const dial = ({ relay, serverId, serverKey }: RelayRoute, auth: AuthFrame) =>
-  connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth }).pipe(
+  Effect.suspend(() => connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth })).pipe(
     Effect.provide(Socket.layerWebSocketConstructorGlobal),
   );
 

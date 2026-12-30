@@ -85,6 +85,18 @@ describe("a pico behind a relay", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("dials under a new connection id each time one pairing effect runs", () =>
+    Effect.gen(function* () {
+      const relay = yield* localRelay;
+      const pico = yield* picoBehind(relay.url);
+      const { secret, ...route } = yield* pico.offer;
+      const pairing = pairThrough(route, { secret, ...phone });
+      yield* pairing;
+      expect(yield* Effect.flip(pairing)).toBe("refused");
+      expect(relay.dialed.size).toBe(2);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "is told apart from a relay that is gone and one that hangs up, both when a device pairs and when it comes back",
     () =>

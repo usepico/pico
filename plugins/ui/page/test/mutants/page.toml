@@ -1071,6 +1071,13 @@ replace = '''Effect.void'''
 catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "takes a device that pairs with a link, answers it, tells it when the connection ends, and takes it again after a restart" }
 
 [[mutant]]
+id = "page relay: a pairing effect run twice reuses its connection id"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''Effect.suspend(() => connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth }))'''
+replace = '''connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth })'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "dials under a new connection id each time one pairing effect runs" }
+
+[[mutant]]
 id = "page relay: the pairing is made under another name"
 file = 'plugins/ui/page/src/service/relay.ts'
 find = '''dial(route, { _tag: "Pair", secret, deviceName })'''

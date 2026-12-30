@@ -111,7 +111,7 @@ replace = ''
 catcher = { test = 'packages/device-channel/src/protected-records.test.ts', title = 'rejects a compressed payload that is one byte after the end of the stream' }
 
 [[mutant]]
-id = 'records: chunks are one byte smaller'
+id = 'records: chunks are six bytes larger'
 file = 'packages/device-channel/src/protected-records.ts'
 find = 'MAX_CHUNK_DATA_BYTES = NOISE_MAX_MESSAGE_BYTES - NOISE_TAG_BYTES - HEADER_BYTES'
 replace = 'MAX_CHUNK_DATA_BYTES = NOISE_MAX_MESSAGE_BYTES - NOISE_TAG_BYTES'

@@ -131,7 +131,7 @@ export const paired = Effect.gen(function* () {
   return { root, proxy, pico, direct };
 });
 
-const dial = (
+export const dial = (
   link: string,
   auth: (secret: string) => AuthFrame,
   relay?: string,

@@ -3,11 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
+import { generateNoiseKeyPair } from "@usepico/device-channel";
 import { OfferLink } from "@usepico/devices/api";
-import { serve } from "@usepico/relay-service/local";
+import { type ObservedFrame, serve } from "@usepico/relay-service/local";
 import {
   linesInto,
   boot,
+  dial,
   pair,
   paired,
   pairClient,
@@ -33,6 +35,35 @@ describe("a device that reaches pico through the relay", { timeout: 30_000 }, ()
       yield* pico.revoke(credential.deviceId);
       expect(yield* rejection(resume(link, credential))).toBe("revoked");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails a client that holds another host key at the handshake, and shows the relay one handshake frame without the secret or the name",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<ObservedFrame> = [];
+        const { url } = yield* serve({ observe: (frame) => void seen.push(frame) });
+        const pico = yield* boot(yield* tempDir, (yield* relayProxy(url)).url);
+        const link = yield* pico.link;
+        const { secret } = yield* Effect.orDie(Schema.decodeEffect(OfferLink)(link));
+        const wrong = yield* Effect.flip(
+          dial(
+            link,
+            (secret) => ({ _tag: "Pair", secret, deviceName: "intruder" }),
+            undefined,
+            generateNoiseKeyPair().publicKey,
+          ),
+        );
+        expect(wrong._tag).toBe("HandshakeFailed");
+        const frames = seen.filter(({ role }) => role === "client");
+        expect(frames).toHaveLength(1);
+        for (const { data } of frames) {
+          const text = Buffer.from(data).toString("latin1");
+          expect(text).not.toContain(secret);
+          expect(text).not.toContain("intruder");
+        }
+        expect(yield* pico.devices).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("loses its connection to the relay within a second of its revoke", () =>

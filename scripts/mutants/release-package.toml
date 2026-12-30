@@ -750,8 +750,14 @@ catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.p
 [[mutant]]
 id = "pull request workflow: the mutants gate always passes"
 file = '.github/workflows/pull-request.yml'
-find = 'test "$SHARDS" = success'
-replace = 'true'
+find = '''
+          echo "mutant-shards: $SHARDS"
+          test "$SHARDS" = success
+'''
+replace = '''
+          echo "mutant-shards: $SHARDS"
+          true
+'''
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > fails `mutants` unless every mutant shard succeeded, and runs it even when a shard did not" }
 
 [[mutant]]

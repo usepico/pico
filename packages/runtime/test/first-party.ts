@@ -25,6 +25,7 @@ const plugins = [
   "fold",
   "guide",
   "history",
+  "history-ui",
   "images",
   "images-ui",
   "instructions",

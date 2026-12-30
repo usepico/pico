@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { Entries, type EntriesFailed, type EntriesLoading } from "@usepico/ui/client";
-import { isOutlined } from "../outline.ts";
+import { isOutlined } from "../../outline.ts";
 
 interface Shown {
   readonly session: SessionId;

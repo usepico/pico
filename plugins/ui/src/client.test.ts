@@ -1,10 +1,13 @@
 import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
+    "Arrivals",
     "Daemon",
     "Draft",
     "DraftImageId",
@@ -23,6 +26,7 @@ it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries 
     "UiHook",
     "UiPlugin",
     "Where",
+    "arrivingAttribute",
     "atHead",
     "draftTitle",
     "headOf",
@@ -31,6 +35,7 @@ it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries 
     "isMod",
     "isSending",
   ]);
+  expect(Client.Arrivals.key).toBe("pico/ui/Arrivals");
   expect(Client.Daemon.key).toBe("pico/ui/Daemon");
   expect(Client.Drafts.key).toBe("pico/ui/Drafts");
   expect(Client.Entries.key).toBe("pico/ui/Entries");
@@ -51,6 +56,20 @@ it("issues Layout.open with the props in their encoded form, so a tab whose plug
   });
 });
 
+it("issues Layout.open with the place inside the tab that the caller names, and leaves at out when none is given", () => {
+  class Counter extends Feature.Service<Counter>()("acme/count/item", {
+    props: Schema.Struct({ id: Schema.FiniteFromString }),
+  }) {}
+  expect(
+    Client.Layout.open(Counter, { id: 7 }, { where: "reveal", at: { row: 3 } }).args,
+  ).toStrictEqual({
+    feature: "acme/count/item",
+    props: { id: "7" },
+    where: "reveal",
+    at: { row: 3 },
+  });
+});
+
 it("issues Layout.open from the open tab a command started from, and leaves from out when none is given", () => {
   class Counter extends Feature.Service<Counter>()("acme/count/item", {
     props: Schema.Struct({ id: Schema.FiniteFromString }),
@@ -67,4 +86,8 @@ it("issues Layout.open from the open tab a command started from, and leaves from
     props: { id: "7" },
     where: "tab",
   });
+});
+
+it("gives a tab no place to arrive at where the window gives none", () => {
+  expect(Effect.runSync(Stream.runCollect(Stream.unwrap(Client.Arrivals)))).toStrictEqual([]);
 });

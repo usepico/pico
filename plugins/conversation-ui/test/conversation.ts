@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -23,6 +24,7 @@ import conversationUi from "@usepico/conversation-ui/ui";
 import type { ModelsApi } from "@usepico/models/api";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import {
+  Arrivals,
   Daemon,
   type Drafts,
   type DaemonFailed,
@@ -338,7 +340,7 @@ export const show = (
   dialog: FolderDialog | null = null,
 ) =>
   Effect.gen(function* () {
-    const all = [conversationUi, composerUi, ...others];
+    const all = [...others, conversationUi, composerUi];
     const opened: Array<Parameters<typeof Layout.make>[0]> = [];
     const loaded = yield* SubscriptionRef.make(contributionsOf(all));
     const services = Layer.mergeAll(
@@ -351,8 +353,9 @@ export const show = (
       Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
       Layer.succeed(FolderDialog, dialog),
     );
+    const shared = Layer.succeedContext(yield* Layer.build(services));
     const contexts = yield* Effect.forEach(all, (plugin) =>
-      Layer.build(plugin.features.pipe(Layer.provide(services))),
+      Layer.build(plugin.features.pipe(Layer.provide(shared))),
     );
     // The first plugin's Features win, as the window's first by plugin name do.
     const context = contexts.reduceRight<Context.Context<Conversation>>(
@@ -362,13 +365,14 @@ export const show = (
     const given = Context.makeUnsafe<Conversation>(
       new Map([...context.mapUnsafe].filter(([key]) => without.every((each) => each.key !== key))),
     );
+    const arrivals = yield* Queue.unbounded<unknown>();
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
     const mountPage = (opened: SessionId, into: DomElement) =>
       BrowserHost.mountEffect(Root, { session: opened }, into as never, {
         head: false,
-      }).pipe(Effect.provideContext(given));
+      }).pipe(Effect.provideContext(Context.add(given, Arrivals, Stream.fromQueue(arrivals))));
     let root = session === null ? null : yield* mountPage(session, element);
     return {
       element,
@@ -380,6 +384,8 @@ export const show = (
           Effect.map((mounted) => void (root = mounted)),
         ),
       opened,
+      // Hands the tab the place an open request named, as the window does.
+      arrive: (at: unknown) => Queue.offer(arrivals, at),
       // Shows the form for a new workspace as another plugin does.
       showForm: BrowserHost.mountEffect(
         FormRoot,

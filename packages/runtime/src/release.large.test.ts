@@ -411,6 +411,7 @@ describe("a release", () => {
             .map((name) => `${name}-ui`),
           "ask",
           "automation-ui",
+          "history-ui",
         ];
         for (const name of packages) {
           const path = `plugin.@usepico+${name}.js`;

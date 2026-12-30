@@ -8,6 +8,8 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
+import { Arrivals, arrivingAttribute } from "@usepico/ui/client";
+import { makeArrivals } from "./service/arrivals.ts";
 import { CallerTab } from "./service/layout.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { Plugin } from "./service/plugins.ts";
@@ -77,6 +79,7 @@ const mounted = (
   plan: Plan,
   element: HTMLElement,
   id: string,
+  arrivals: ReturnType<typeof makeArrivals>,
 ): Effect.Effect<unknown, never, Scope.Scope> =>
   plan._tag === "Problem"
     ? BrowserHost.mountEffect(Problem, { text: plan.text }, element, { head: false, key: id })
@@ -96,7 +99,11 @@ const mounted = (
             Context.pick(
               Clock.Clock,
               Scope.Scope,
-            )(window).pipe(Context.merge(plan.context), Context.add(CallerTab, id)),
+            )(window).pipe(
+              Context.merge(plan.context),
+              Context.add(CallerTab, id),
+              Context.add(Arrivals, arrivals.of(id)),
+            ),
           ),
         ),
       );
@@ -114,6 +121,9 @@ export const makeTabRoots = Effect.gen(function* () {
   const outer = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);
   const shown = new Map<string, Shown>();
+  const arrivals = makeArrivals((id, on) =>
+    shown.get(id)?.element.toggleAttribute(arrivingAttribute, on),
+  );
   let plugins: ReadonlyArray<Plugin> | undefined;
 
   const unmount = (entry: Shown) =>
@@ -132,11 +142,12 @@ export const makeTabRoots = Effect.gen(function* () {
       const scope = yield* Scope.fork(outer, "sequential");
       const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;
       if (!held) return yield* Scope.close(scope, Exit.void);
-      yield* mounted(plan, entry.element, id).pipe(Scope.provide(scope));
+      yield* mounted(plan, entry.element, id, arrivals).pipe(Scope.provide(scope));
       entry.root = { key: plan.key, scope };
     });
 
   return {
+    arrive: arrivals.give,
     elementOf: (id: string) => {
       const entry = shown.get(id);
       if (entry !== undefined) return entry.element;
@@ -171,6 +182,7 @@ export const makeTabRoots = Effect.gen(function* () {
               Effect.andThen(
                 Effect.sync(() => {
                   shown.delete(id);
+                  arrivals.drop(id);
                   entry.element.remove();
                 }),
                 unmount(entry),

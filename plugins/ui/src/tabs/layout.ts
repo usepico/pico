@@ -13,6 +13,7 @@ export class Layout extends Command.Service<Layout>()("pico/ui/Layout", {
     props: Schema.Unknown,
     where: Where,
     from: Schema.optionalKey(From),
+    at: Schema.optionalKey(Schema.Unknown),
   },
 }) {
   static open<
@@ -23,13 +24,18 @@ export class Layout extends Command.Service<Layout>()("pico/ui/Layout", {
   >(
     feature: F,
     props: F["props"]["Type"],
-    options?: { readonly where?: Where; readonly from?: typeof From.Type },
+    options?: {
+      readonly where?: Where;
+      readonly from?: typeof From.Type;
+      readonly at?: unknown;
+    },
   ) {
     return Layout.make({
       feature: feature[Feature.TypeId].name,
       props: Schema.encodeSync(feature.props)(props),
       where: options?.where ?? "tab",
       ...(options?.from === undefined ? {} : { from: options.from }),
+      ...(options?.at === undefined ? {} : { at: options.at }),
     });
   }
 }

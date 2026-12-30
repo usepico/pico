@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Row, RowFooter, RowList, RowView } from "../api.ts";
+import { type Row, RowFooter, RowList, rowAttributes, RowView } from "../api.ts";
 import { textOf } from "../rows.ts";
 import styles from "./row-list.module.css";
 
@@ -24,7 +24,7 @@ export const RowListView = Html.component({
         const { session } = h.props;
         return h.li
           .key(key)
-          .attrs({ class: styles.row, "data-type": row.type })
+          .attrs({ class: styles.row, ...rowAttributes(row) })
           .children(
             RowView(row.type).render(h, {
               key,

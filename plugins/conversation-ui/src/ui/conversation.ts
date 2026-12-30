@@ -1,50 +1,28 @@
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Mount from "effect/ui/Mount";
-import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
-import { Daemon, Drafts, EntriesFailed, Layout } from "@usepico/ui/client";
+import { Drafts, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
-import { Conversation, ConversationUi, NewWorkspace, Row } from "../api.ts";
-import { seedRows } from "../rows.ts";
+import { Conversation, NewWorkspace } from "../api.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
-import { HeldEntries } from "./held-entries.ts";
+import { Rows } from "./rows/rows-query.ts";
 import { Ask, answerOf, askOf, decided, endedAs } from "./new-page/ask.ts";
 import { Choose, NewHeading, WorkspaceChoice } from "./new-page/new-page.ts";
 import { Page, PageOf } from "./page.ts";
-import { Workspaces, withCwd } from "./workspaces.ts";
-import { KeepInPlace, SlideOnSend } from "./motion.ts";
+import { Workspaces } from "./workspaces.ts";
+import { SlideOnSend } from "./motion.ts";
+import { throughAttribute } from "../places.ts";
+import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
-
-class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
-  args: { session: SessionId },
-  success: Schema.Array(Row),
-  error: EntriesFailed,
-}) {}
-
-// The session's entries as seed rows, run through the rows hook each time entries arrive, each time
-// the content of a steps row does, and each time the UI plugins change. Once the hook has run, each
-// assistant row gets the session's working directory as the base of its links, null until pico lists the
-// session, which a draft's session first is once its first message is sent.
-export const rows = Rows.toLayer(
-  Effect.gen(function* () {
-    const held = yield* HeldEntries;
-    const daemon = yield* Daemon;
-    const runRows = yield* ConversationUi.hooks.rows.runner;
-    return ({ session }: { readonly session: SessionId }) =>
-      withCwd(daemon, session, runRows(Stream.map(held.of(session), seedRows)));
-  }),
-);
 
 class Restore extends Command.Service<Restore>()("pico/conversation-ui/Restore", {
   args: { session: SessionId },
@@ -264,8 +242,9 @@ export const ConversationView = Html.component({
           onSuccess: ({ value }) =>
             h.div
               .class(styles.column)
+              .attr(throughAttribute, value.through === null ? "" : String(value.through))
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(rowsOf(h, "rows", session, value)),
+              .children(rowsOf(h, "rows", session, value.rows)),
         }),
     });
     return h.section
@@ -277,7 +256,7 @@ export const ConversationView = Html.component({
         h.div
           .class(styles.scroller)
           .attr("aria-label", "Conversation")
-          .onMount(KeepInPlace())
+          .onMount(Scroller({ session }))
           .children(content),
         // One key under one parent on every page, or a letter typed as the session starts would be lost.
         !deleted &&

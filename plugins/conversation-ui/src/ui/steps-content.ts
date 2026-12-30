@@ -5,7 +5,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { EntriesLoading } from "@usepico/ui/client";
 import { Row } from "../api.ts";
-import { HeldEntries } from "./held-entries.ts";
+import { HeldEntries } from "./rows/held-entries.ts";
 
 const ContentMessage = UiSchema.TaggedEnum({
   Requested: { request: Schema.NullOr(EntriesLoading) },

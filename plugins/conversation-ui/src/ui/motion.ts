@@ -51,53 +51,49 @@ export const SlideOnSend = Mount.make(
 // button up and out of view. After a press on a step button, with the pointer or Enter or Space,
 // this scrolls the view back by whatever moves the button, until another pointer press, a key, a
 // wheel turn or a touch move, or for one second. It arms on the press, as the click comes after the
-// render. One mount on the scroller serves every step button in it.
-export const KeepInPlace = Mount.make(
-  "pico/conversation-ui/KeepInPlace",
-  {},
-  (scroller: HTMLElement) =>
-    Effect.gen(function* () {
-      let held: { readonly button: Element; readonly stood: number; readonly at: number } | null =
-        null;
-      const offset = (button: Element) =>
-        button.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      const watch = new ResizeObserver(() => {
-        if (held === null || performance.now() - held.at > 1000) return;
-        const moved = offset(held.button) - held.stood;
-        if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;
-      });
-      const release = () => {
-        held = null;
-        watch.disconnect();
-      };
-      const press = (event: Event) => {
-        release();
-        const button =
-          event.target instanceof Element &&
-          (!(event instanceof KeyboardEvent) || event.key === "Enter" || event.key === " ")
-            ? event.target.closest("button[aria-expanded]")
-            : null;
-        const column = scroller.firstElementChild;
-        if (button === null || column === null || !scroller.contains(button)) return;
-        held = { button, stood: offset(button), at: performance.now() };
-        watch.observe(column);
-      };
-      yield* Effect.acquireRelease(
+// render. One watcher on the scroller serves every step button in it.
+export const keepInPlace = (scroller: HTMLElement) =>
+  Effect.gen(function* () {
+    let held: { readonly button: Element; readonly stood: number; readonly at: number } | null =
+      null;
+    const offset = (button: Element) =>
+      button.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    const watch = new ResizeObserver(() => {
+      if (held === null || performance.now() - held.at > 1000) return;
+      const moved = offset(held.button) - held.stood;
+      if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;
+    });
+    const release = () => {
+      held = null;
+      watch.disconnect();
+    };
+    const press = (event: Event) => {
+      release();
+      const button =
+        event.target instanceof Element &&
+        (!(event instanceof KeyboardEvent) || event.key === "Enter" || event.key === " ")
+          ? event.target.closest("button[aria-expanded]")
+          : null;
+      const column = scroller.firstElementChild;
+      if (button === null || column === null || !scroller.contains(button)) return;
+      held = { button, stood: offset(button), at: performance.now() };
+      watch.observe(column);
+    };
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        document.addEventListener("pointerdown", press, { capture: true });
+        document.addEventListener("keydown", press, { capture: true });
+        scroller.addEventListener("wheel", release, { passive: true });
+        scroller.addEventListener("touchmove", release, { passive: true });
+      }),
+      () =>
         Effect.sync(() => {
-          document.addEventListener("pointerdown", press, { capture: true });
-          document.addEventListener("keydown", press, { capture: true });
-          scroller.addEventListener("wheel", release, { passive: true });
-          scroller.addEventListener("touchmove", release, { passive: true });
+          document.removeEventListener("pointerdown", press, { capture: true });
+          document.removeEventListener("keydown", press, { capture: true });
+          scroller.removeEventListener("wheel", release);
+          scroller.removeEventListener("touchmove", release);
+          watch.disconnect();
         }),
-        () =>
-          Effect.sync(() => {
-            document.removeEventListener("pointerdown", press, { capture: true });
-            document.removeEventListener("keydown", press, { capture: true });
-            scroller.removeEventListener("wheel", release);
-            scroller.removeEventListener("touchmove", release);
-            watch.disconnect();
-          }),
-      );
-      return yield* Effect.never;
-    }).pipe(Effect.scoped),
-);
+    );
+    return yield* Effect.never;
+  });

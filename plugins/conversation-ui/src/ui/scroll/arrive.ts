@@ -1,0 +1,183 @@
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { SessionId } from "@usepico/transcript/api";
+import { Arrivals, arrivingAttribute, Drafts, headOf } from "@usepico/ui/client";
+import { Place, rowTypes } from "../../api.ts";
+import { throughAttribute } from "../../places.ts";
+import { markedFor, outcomeOf, scrollToShow, scrollsWith, waitsFor } from "./arrival.ts";
+
+const boxOf = (element: Element) => {
+  const { top, height } = element.getBoundingClientRect();
+  return { top, height };
+};
+
+const after = (millis: number, run: () => void) => {
+  const fiber = Effect.runFork(Effect.sleep(millis).pipe(Effect.andThen(Effect.sync(run))));
+  return () => void Effect.runFork(Fiber.interrupt(fiber));
+};
+
+// The row of the message itself, the user's or the assistant's, and else the first row that lists the
+// seq, as a rows handler may have left no row of those types.
+const rowOf = (scroller: HTMLElement, seq: number) => {
+  const listing = Array.from(scroller.querySelectorAll<HTMLElement>(`[data-seqs~="${seq}"]`));
+  return (
+    listing.find(({ dataset }) =>
+      [rowTypes.user, rowTypes.assistant].some((type) => type === dataset.type),
+    ) ??
+    listing[0] ??
+    null
+  );
+};
+
+// Takes the places that opens name for this conversation, one at a time, and brings the row that holds the
+// seq into view at once: in the middle, or at its top when it is taller than the view. The row is marked for
+// 2.2 s, and stays where it was put, also when content above or below it finishes drawing, until the
+// person scrolls, sends a message from the conversation's field or another place comes. A row that does
+// not show yet is waited for, for ten seconds at most, and not once the rows were made from entries that
+// hold its seq and none lists it. While a place waits, the scroller says so with an attribute, as the end it
+// shows is not one the person came to see.
+export const arrive = (scroller: HTMLElement, session: SessionId) =>
+  Effect.gen(function* () {
+    const arrivals = yield* Arrivals;
+    const drafts = yield* Drafts;
+    let wanted: number | null = null;
+    let held: HTMLElement | null = null;
+    let marked: HTMLElement | null = null;
+    let stopWaiting: (() => void) | null = null;
+    let stopMarking: (() => void) | null = null;
+    let watched: Element | null = null;
+
+    const stand = (row: HTMLElement) => {
+      const delta = scrollToShow(boxOf(row), boxOf(scroller));
+      if (Math.abs(delta) >= 1) scroller.scrollBy({ top: delta, behavior: "instant" });
+    };
+    const unmark = () => {
+      stopMarking?.();
+      stopMarking = null;
+      marked?.removeAttribute("data-arrived");
+      marked = null;
+    };
+    const mark = (row: HTMLElement) => {
+      unmark();
+      row.getBoundingClientRect();
+      row.setAttribute("data-arrived", "");
+      marked = row;
+      stopMarking = after(markedFor, unmark);
+    };
+    const arriving = () => {
+      if (wanted !== null) scroller.setAttribute(arrivingAttribute, "");
+      else scroller.removeAttribute(arrivingAttribute);
+    };
+    const release = () => {
+      held = null;
+      wanted = null;
+      stopWaiting?.();
+      stopWaiting = null;
+      arriving();
+    };
+
+    const look = () => {
+      const column = scroller.firstElementChild;
+      if (column !== watched) {
+        if (watched !== null) sizes.unobserve(watched);
+        watched = column;
+        if (column !== null) sizes.observe(column);
+      }
+      if (wanted !== null) {
+        const row = rowOf(scroller, wanted);
+        const through = scroller
+          .querySelector(`[${throughAttribute}]`)
+          ?.getAttribute(throughAttribute);
+        const outcome = outcomeOf({
+          found: row !== null,
+          through: through ? Number(through) : null,
+          seq: wanted,
+        });
+        if (outcome === "land" && row !== null) {
+          stopWaiting?.();
+          stopWaiting = null;
+          wanted = null;
+          held = row;
+          stand(row);
+          arriving();
+          mark(row);
+        } else if (outcome === "drop") release();
+      } else if (held !== null) {
+        if (held.isConnected) stand(held);
+        else held = null;
+      }
+    };
+
+    const sizes = new ResizeObserver(look);
+    const rows = new MutationObserver(look);
+    sizes.observe(scroller);
+    rows.observe(scroller, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [throughAttribute],
+    });
+    const person = () => {
+      if (held !== null || wanted !== null) release();
+    };
+    // A press ends a hold wherever it is, but a place that waits only at the scrollbar, the press on the
+    // scroller itself, as a press on the rows that are drawn moves nothing.
+    const pressed = (event: Event) => {
+      if (held !== null || event.target === scroller) person();
+    };
+    const keys = (event: KeyboardEvent) => {
+      const { target } = event;
+      const here =
+        target === document.body ||
+        (target instanceof Node && scroller.parentElement?.contains(target) === true);
+      if (here && scrollsWith(event.key, target)) person();
+    };
+    scroller.addEventListener("wheel", person, { passive: true });
+    scroller.addEventListener("touchmove", person, { passive: true });
+    scroller.addEventListener("pointerdown", pressed);
+    document.addEventListener("keydown", keys, { capture: true });
+    let sent: Set<string> | null = null;
+    yield* Effect.forkScoped(
+      Stream.runForEach(drafts.all, (all) =>
+        Effect.sync(() => {
+          const ids = (
+            all.find((draft) => draft.session === headOf(all, session))?.messages ?? []
+          ).map(({ id }) => id);
+          const before = sent;
+          sent = new Set([...(before ?? []), ...ids]);
+          if (before !== null && ids.some((id) => !before.has(id))) person();
+        }),
+      ),
+    );
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        sizes.disconnect();
+        rows.disconnect();
+        scroller.removeEventListener("wheel", person);
+        scroller.removeEventListener("touchmove", person);
+        scroller.removeEventListener("pointerdown", pressed);
+        document.removeEventListener("keydown", keys, { capture: true });
+        release();
+        unmark();
+      }),
+    );
+
+    yield* Stream.runForEach(arrivals, (at) =>
+      Effect.sync(() => {
+        const place = Schema.decodeUnknownOption(Place)(at);
+        if (place._tag === "None") return;
+        release();
+        const { seq } = place.value;
+        const mine = after(waitsFor, () => {
+          if (stopWaiting === mine) release();
+        });
+        stopWaiting = mine;
+        wanted = seq;
+        arriving();
+        look();
+      }),
+    );
+    return yield* Effect.never;
+  });

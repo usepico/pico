@@ -1,0 +1,27 @@
+{
+  "name": "@usepico/history-ui",
+  "private": true,
+  "description": "Finds the messages that hold the words typed in the search box and opens the conversation at one.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/conversation-ui": "workspace:*",
+    "@usepico/history": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/palette-ui": "workspace:*",
+    "@usepico/sessions": "workspace:*",
+    "@usepico/titles": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

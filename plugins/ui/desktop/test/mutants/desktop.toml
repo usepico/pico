@@ -706,7 +706,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title 
 [[mutant]]
 id = "desktop focus: an opened tab does not get it"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
-find = 'if (id !== undefined) focusTab(id, request.focus === true || request.where === "reveal");'
+find = 'focusTab(id, request.focus === true || request.where === "reveal");'
 replace = 'void id;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
 
@@ -2650,6 +2650,13 @@ file = 'plugins/ui/desktop/src/page/layout/open.ts'
 find = 'if (open.some((tab) => tab.id === caller)) return caller;'
 replace = 'if (caller !== null) return caller;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab" }
+
+[[mutant]]
+id = "desktop opening: the place of a request is not handed to the tab"
+file = 'plugins/ui/desktop/src/page/layout/opening.ts'
+find = '''if (request.at !== undefined) roots.arrive(id, request.at);'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "shows the Space and tab that hold a long conversation, with no second tab, and moves its view to the message picked, to a second message, and again to the first after the person scrolled away" }
 
 [[mutant]]
 id = 'desktop test: an Electron outlives the test process that opened it'

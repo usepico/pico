@@ -742,7 +742,7 @@ catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "s
 id = "automation-ui: the command opens no page when pico refuses the empty payload"
 file = 'plugins/automation-ui/src/ui/start.ts'
 find = '''      case "InvalidPayload":
-        return page;'''
+        return { ...page, focus: true as const };'''
 replace = '''      case "InvalidPayload":
         return null;'''
 catcher = { test = 'plugins/automation-ui/src/start-command.test.ts', title = "opens the page of the automation of an execution in use when pico refuses the empty payload" }
@@ -882,3 +882,10 @@ find = '''
 replace = '''
 '''
 catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "keeps the focus in the window when Mod+N starts an automation from the page of its execution" }
+
+[[mutant]]
+id = 'automation-ui: the start command shows the page of an automation that needs a payload without asking for the focus'
+file = 'plugins/automation-ui/src/ui/start.ts'
+find = 'return { ...page, focus: true as const };'
+replace = 'return page;'
+catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "keeps the focus in the window when Mod+N shows the page of an automation that needs a payload, over the tab the person types in" }

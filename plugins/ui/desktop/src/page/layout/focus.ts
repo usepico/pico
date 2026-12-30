@@ -34,20 +34,6 @@ const untilLanded = (step: () => Step) =>
 // that way, so a focus on the page after the title had it is where the person put it.
 const withNobody = (active: Element | null) => active === null || active === document.body;
 
-// The text field the person last clicked, until their next key: a shortcut that opens a tab answers after
-// the person may have clicked elsewhere, and what they clicked then is where they want the focus.
-let clicked: Element | null = null;
-if (typeof document !== "undefined") {
-  document.addEventListener(
-    "pointerdown",
-    ({ target }) =>
-      void (clicked =
-        target instanceof Element ? target.closest("input, textarea, [contenteditable]") : null),
-    true,
-  );
-  document.addEventListener("keydown", () => void (clicked = null), true);
-}
-
 // Moves the focus to the element with data-autofocus in the content of the tab a person has just opened,
 // unless the person types in a field or moves the focus meanwhile. The content may still have to load.
 export const focusOpened = (content: HTMLElement) =>
@@ -77,7 +63,6 @@ export const focusOpened = (content: HTMLElement) =>
 export const focusShown = (content: HTMLElement, title: () => HTMLElement | null, pull = false) =>
   Effect.suspend(() => {
     const fieldOf = () => content.querySelector<HTMLElement>("[data-autofocus]");
-    if (pull && clicked !== null && clicked === document.activeElement) return Effect.void;
     const inside = content.contains(document.activeElement);
     const start = fieldOf();
     if (inside && (!pull || start === null || document.activeElement === start)) return Effect.void;

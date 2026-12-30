@@ -143,6 +143,7 @@ describe("the command that starts an automation", () => {
           ...handed,
           where: "reuse",
           from: handed,
+          focus: true,
         });
       }),
   );
@@ -160,6 +161,7 @@ describe("the command that starts an automation", () => {
           ...page("harbor/release"),
           where: "reuse",
           from: execution(id),
+          focus: true,
         });
       }),
   );

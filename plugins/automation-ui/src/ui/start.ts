@@ -79,7 +79,7 @@ export const startAutomation: UiPlugin.Command<"pico/automation-ui/start"> = {
       case "NoAutomation":
         return yield* new UiPlugin.CommandFailed({ message: noAutomation });
       case "InvalidPayload":
-        return page;
+        return { ...page, focus: true as const };
     }
   }),
 };

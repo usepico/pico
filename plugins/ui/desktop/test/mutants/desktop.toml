@@ -2699,17 +2699,3 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'where: "tab", caller: null, focus: true }'
 replace = 'where: "tab", caller: null }'
 catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from Mod+T and Enter on New session" }
-
-[[mutant]]
-id = "desktop focus: a tab opened with focus asked takes the focus from a field the person clicked after the key"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (pull && clicked !== null && clicked === document.activeElement) return Effect.void;'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves a focus the person gave a field with a click after a key asked for the tab, and takes it again from the next key" }
-
-[[mutant]]
-id = "desktop focus: a key does not end the hold of a field the person clicked"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'document.addEventListener("keydown", () => void (clicked = null), true);'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves a focus the person gave a field with a click after a key asked for the tab, and takes it again from the next key" }

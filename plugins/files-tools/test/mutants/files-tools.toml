@@ -1188,8 +1188,8 @@ catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'ranks b
 [[mutant]]
 id = 'files-tools: a query matches without Unicode normalization'
 file = 'plugins/files-tools/src/find/rank.ts'
-find = 'const piece = keyOf(match[0]);'
-replace = 'const piece = match[0].toLowerCase();'
+find = 'key: keyOf(text),'
+replace = 'key: text.toLowerCase(),'
 catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = 'answers only entries that every word matches, and ranges in the original text, also for decomposed and lengthened letters' }
 
 [[mutant]]
@@ -1514,15 +1514,6 @@ replace = ''''''
 catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "holds at most 200000 rows in all, however many each listing of a split root returns" }
 
 [[mutant]]
-id = 'files-tools: the query is lower-cased as a whole'
-file = 'plugins/files-tools/src/find/rank.ts'
-find = '''const words = fold(query)
-      .key.split'''
-replace = '''const words = keyOf(query)
-      .split'''
-catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = "finds a name in capitals with a query in capitals, as one in lower case" }
-
-[[mutant]]
 id = 'files-tools: a path with a slash in the word ranks the shorter name first'
 file = 'plugins/files-tools/src/find/rank.ts'
 find = '''const typed = words.some((word) => word.includes("/"));'''
@@ -1558,3 +1549,43 @@ find = '''error instanceof RootFailed
 replace = '''false
               ? Effect.void'''
 catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "fails with a short message that holds no glob pattern when native fails" }
+
+[[mutant]]
+id = 'files-tools: a final sigma does not fold to a sigma'
+file = 'plugins/files-tools/src/find/rank.ts'
+find = '''.toLowerCase().replaceAll("ς", "σ");'''
+replace = '''.toLowerCase();'''
+catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = "finds a name with a final sigma by a query with either sigma" }
+
+[[mutant]]
+id = 'files-tools: a Hangul syllable of three jamo is not one cluster'
+file = 'plugins/files-tools/src/find/rank.ts'
+find = '''[\u1161-\u1175][\u11A8-\u11C2]?\p{M}*|'''
+replace = '''[\u1161-\u1175]\p{M}*|'''
+catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = "finds decomposed Hangul by the composed query, with ranges in the original" }
+
+[[mutant]]
+id = 'files-tools: a Hangul syllable does not take a final jamo after it'
+file = 'plugins/files-tools/src/find/rank.ts'
+find = '''|[\uAC00-\uD7A3][\u11A8-\u11C2]?\p{M}*'''
+replace = ''''''
+catcher = { test = 'plugins/files-tools/src/find/find.test.ts', title = "finds decomposed Hangul by the composed query, with ranges in the original" }
+
+[[mutant]]
+id = 'files-tools: a split root is not cut after each listing'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''    if (base.length > entryCap) base.length = entryCap;
+    const holders'''
+replace = '''    const holders'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "cuts a split root to 200000 rows when a later listing of it times out" }
+
+[[mutant]]
+id = 'files-tools: the 3 seconds start after the root check'
+file = 'plugins/files-tools/src/find/listing.ts'
+find = '''  const started = performance.now();
+  const left = () => Math.max(1, budgetMs - (performance.now() - started));
+  await checkRoot(root, left, signal);'''
+replace = '''  await checkRoot(root, () => budgetMs, signal);
+  const started = performance.now();
+  const left = () => Math.max(1, budgetMs - (performance.now() - started));'''
+catcher = { test = 'plugins/files-tools/src/find/walks.test.ts', title = "counts the 3 seconds from before the check that the folder can be read" }

@@ -510,4 +510,50 @@ describe("find's listing", () => {
         expect(result.last.complete).toBe(false);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("cuts a split root to 200000 rows when a later listing of it times out", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* writeText(`${dir}/home/Library/x.txt`, "");
+      yield* globDouble(async (options, real) => {
+        const pattern = String(options.pattern);
+        if (pattern === "home/*") throw new Error("Timeout: operation timed out");
+        if (pattern !== "*") return real(options);
+        return {
+          matches: Array.from({ length: Number(options.maxResults) }, (_, at) =>
+            at === 0 ? { path: "home", fileType: 2 } : { path: `r${at}.txt`, fileType: 1 },
+          ),
+          totalMatches: 0,
+        };
+      });
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all({
+          last: find({ folder: dir, query: `r${entryCap - 1}.txt` }),
+          over: find({ folder: dir, query: `r${entryCap}.txt` }),
+        }),
+      );
+      expect(insides(result.last)).toStrictEqual([`r${entryCap - 1}.txt`]);
+      expect(insides(result.over)).toStrictEqual([]);
+      expect(result.last.complete).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("counts the 3 seconds from before the check that the folder can be read", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* writeText(`${dir}/r/a.txt`, "");
+      const calls = yield* globDouble(async (options, real) => {
+        if (options.maxResults === 1) {
+          const until = performance.now() + 1600;
+          while (performance.now() < until);
+        }
+        return real(options);
+      });
+      yield* withFiles(dir, find({ folder: `${dir}/r`, query: "a" }));
+      const timeouts = calls.map(({ timeoutMs }) => Number(timeoutMs));
+      expect(timeouts[0]).toBeLessThanOrEqual(3000);
+      expect(Math.max(...timeouts.slice(1))).toBeLessThanOrEqual(1450);
+    }).pipe(Effect.scoped),
+  );
 });

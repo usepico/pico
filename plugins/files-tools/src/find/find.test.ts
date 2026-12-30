@@ -421,6 +421,47 @@ describe("find", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("finds a name with a final sigma by a query with either sigma", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      for (const file of ["a/ος.txt", "b/ΟΣ.md"]) yield* writeText(`${dir}/r/${file}`, "");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all({
+          capitals: find({ folder: `${dir}/r`, query: "ΟΣ" }),
+          small: find({ folder: `${dir}/r`, query: "οσ" }),
+          final: find({ folder: `${dir}/r`, query: "ος" }),
+        }),
+      );
+      for (const each of [result.capitals, result.small, result.final])
+        expect(insides(each).toSorted()).toStrictEqual(["a/ος.txt", "b/ΟΣ.md"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("finds decomposed Hangul by the composed query, with ranges in the original", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const two = "\u1100\u1161";
+      const three = "\u1100\u1161\u11A8";
+      const final = "\uAC00\u11A8";
+      for (const file of [`x${two}y.txt`, `${three}z.txt`, `${final}w.txt`])
+        yield* writeText(`${dir}/r/${file}`, "");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all({
+          two: find({ folder: `${dir}/r`, query: "가y" }),
+          three: find({ folder: `${dir}/r`, query: "각z" }),
+          final: find({ folder: `${dir}/r`, query: "각w" }),
+        }),
+      );
+      const shown = (each: typeof result.two) =>
+        each.matches.map(({ inside, ranges }) => [inside, ranges]);
+      expect(shown(result.two)).toStrictEqual([[`x${two}y.txt`, [{ from: 1, to: 4 }]]]);
+      expect(shown(result.three)).toStrictEqual([[`${three}z.txt`, [{ from: 0, to: 4 }]]]);
+      expect(shown(result.final)).toStrictEqual([[`${final}w.txt`, [{ from: 0, to: 3 }]]]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("answers a typed folder with its direct children before deeper entries", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;

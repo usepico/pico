@@ -20,7 +20,8 @@ interface Found {
 const sliceMs = 5;
 const checkEvery = 256;
 
-const keyOf = (text: string) => text.normalize("NFC").toLowerCase();
+// "ς" is the form of "σ" at the end of a word, so both fold to "σ"; the two have one length.
+const keyOf = (text: string) => text.normalize("NFC").toLowerCase().replaceAll("ς", "σ");
 
 // A path in matching form. `key` is the NFC, lower-cased text; for a text with other than ASCII
 // characters each unit of `key` also records the original characters it came from, so a range found
@@ -38,24 +39,38 @@ interface Folded {
 }
 
 const plain = /^\p{ASCII}*$/u;
-const cluster = /\P{M}\p{M}*|\p{M}+/gu;
+// A cluster is what NFC composes: a Hangul syllable written as two or three jamo (or a syllable
+// followed by a final jamo), or a character with the marks after it.
+const cluster =
+  /[\u1100-\u1112][\u1161-\u1175][\u11A8-\u11C2]?\p{M}*|[\uAC00-\uD7A3][\u11A8-\u11C2]?\p{M}*|\P{M}\p{M}*|\p{M}+/gu;
 
-const fold = (text: string): Folded => {
-  if (plain.test(text)) return { text, key: text.toLowerCase(), origin: undefined };
-  let key = "";
+const originOf = (text: string) => {
   const from: Array<number> = [];
   const to: Array<number> = [];
   const capital: Array<boolean> = [];
   for (const match of text.matchAll(cluster)) {
-    const piece = keyOf(match[0]);
-    for (let at = 0; at < piece.length; at++) {
+    const length = keyOf(match[0]).length;
+    for (let at = 0; at < length; at++) {
       from.push(match.index);
       to.push(match.index + match[0].length);
       capital.push(match[0] !== match[0].toLowerCase());
     }
-    key += piece;
   }
-  return { text, key, origin: { from, to, capital } };
+  return { from, to, capital };
+};
+
+// The origin is made when a capital or a range asks for it, which most paths never do.
+const fold = (text: string): Folded => {
+  if (plain.test(text)) return { text, key: text.toLowerCase(), origin: undefined };
+  let origin: Folded["origin"];
+  return {
+    text,
+    key: keyOf(text),
+    get origin() {
+      origin ??= originOf(text);
+      return origin;
+    },
+  };
 };
 
 const isCapital = (folded: Folded, at: number) =>
@@ -218,9 +233,10 @@ const yieldLoop = Effect.callback<void>((resume) => {
 
 export const find = (listing: Listing, query: string, limit: number) =>
   Effect.gen(function* () {
-    const words = fold(query)
-      .key.split(/\s+/u)
+    const words = keyOf(query)
+      .split(/\s+/u)
       .filter((word) => word !== "");
+    const needed = words.flatMap((word) => Array.from(word)).filter((char) => char !== "/");
     const typed = words.some((word) => word.includes("/"));
     const kept: Array<Candidate> = [];
     let total = 0;
@@ -245,6 +261,10 @@ export const find = (listing: Listing, query: string, limit: number) =>
             path,
           };
       } else {
+        if (!plain.test(path)) {
+          const key = keyOf(path);
+          if (needed.some((char) => !key.includes(char))) continue;
+        }
         const folded = fold(path);
         let sum = 0;
         for (const word of words) {

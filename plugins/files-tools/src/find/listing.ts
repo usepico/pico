@@ -126,6 +126,7 @@ const split = async (
       entryCap + 1,
     );
     base.push(...children);
+    if (base.length > entryCap) base.length = entryCap;
     const holders = children.filter(
       ({ path, folder }) =>
         folder && skip.some((each) => inside(`${root === "/" ? "" : root}/${path}`, each)),
@@ -212,7 +213,7 @@ const linkTargets = async (
   return { targets, missed };
 };
 
-const checkRoot = async (root: string, signal: AbortSignal) => {
+const checkRoot = async (root: string, left: () => number, signal: AbortSignal) => {
   const info = await Bun.file(root)
     .stat()
     .catch((error: NodeJS.ErrnoException) => {
@@ -221,7 +222,7 @@ const checkRoot = async (root: string, signal: AbortSignal) => {
       );
     });
   if (!info.isDirectory()) throw new RootFailed("not-a-folder");
-  await globIn(root, "*", { recursive: false, timeoutMs: budgetMs }, signal, 1).catch(() => {
+  await globIn(root, "*", { recursive: false, timeoutMs: left() }, signal, 1).catch(() => {
     signal.throwIfAborted();
     throw new RootFailed("unreadable");
   });
@@ -230,9 +231,9 @@ const checkRoot = async (root: string, signal: AbortSignal) => {
 const realOf = (path: string) => realpath(path).catch(() => path);
 
 export const walk = async (root: string, home: string, signal: AbortSignal): Promise<Listing> => {
-  await checkRoot(root, signal);
   const started = performance.now();
   const left = () => Math.max(1, budgetMs - (performance.now() - started));
+  await checkRoot(root, left, signal);
   const real = await realOf(root);
   const skip = notEntered(await realOf(home)).filter((path) => inside(real, path));
   const base: Array<Row> = [];
@@ -241,7 +242,6 @@ export const walk = async (root: string, home: string, signal: AbortSignal): Pro
   let complete = false;
   try {
     if (skip.length > 0) await split(skip, real, left, signal, base, units);
-    if (base.length > entryCap) base.length = entryCap;
     const room = entryCap - base.length;
     const together = await unitRows(
       real,

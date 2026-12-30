@@ -104,7 +104,7 @@ export const FilesToolsApi = Plugin.api("pico/files-tools", {
         more: Schema.Boolean.annotate({ description: "There are more matches than `limit`" }),
         complete: Schema.Boolean.annotate({
           description:
-            "False when the list was cut short by a limit or leaves out folders it does not enter; true when it was cut nowhere, so only what the action always leaves out is missing",
+            "False when a limit cut the list short, or the folder holds the home folder, whose protected folders are not entered",
         }),
       }),
     }),

@@ -1,0 +1,101 @@
+select = ['plugins/conversation-ui/**', '!plugins/conversation-ui/test/mutants/**']
+
+[[mutant]]
+id = "conversation-ui: a handler adds a tool view of another plugin's type"
+file = 'plugins/conversation-ui/src/api.ts'
+find = '!known.has(id(entry)) && !entry.type.startsWith(`${plugin}/`)'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "skips a handler that adds a type of another plugin, lists a tool with the same type twice or throws, with a warning that names the plugin, and keeps the rest" }
+
+[[mutant]]
+id = "conversation-ui: a handler lists a tool with the same type twice"
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'output.findIndex((p) => id(p) === id(entry)) !== at'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "skips a handler that adds a type of another plugin, lists a tool with the same type twice or throws, with a warning that names the plugin, and keeps the rest" }
+
+[[mutant]]
+id = "conversation-ui: the earlier of two views for a tool shows"
+file = 'plugins/conversation-ui/src/ui/tool/views.ts'
+find = 'types.at(-1)'
+replace = 'types.at(0)'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other" }
+
+[[mutant]]
+id = "conversation-ui: two views for one tool get no warning"
+file = 'plugins/conversation-ui/src/ui/tool/views.ts'
+find = 'if (types.length > 1)'
+replace = 'if (types.length > 9)'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other" }
+
+[[mutant]]
+id = "conversation-ui: the warning of two views repeats at every run of the hook"
+file = 'plugins/conversation-ui/src/ui/tool/views.ts'
+find = 'const fresh = conflicts.filter((message) => !warned.has(message));'
+replace = 'const fresh = conflicts;'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other" }
+
+[[mutant]]
+id = "conversation-ui: a call through tool_run is drawn as tool_run"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'name === toolRunName &&'
+replace = 'name === `${toolRunName}-never` &&'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws a call through tool_run with the view of the inner tool, its args as input and the action of its result, under the name tool_run" }
+
+[[mutant]]
+id = "conversation-ui: a view is drawn before the result text has loaded"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = '''result.text === undefined
+            ? undefined'''
+replace = '''result.text === undefined
+            ? { input: call.input, result: { ...result, text: "" } }'''
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws a view only once the row is open and the input and the result text have loaded, with Loading… before, and with a null result while the call runs" }
+
+[[mutant]]
+id = "conversation-ui: a view is drawn before the input has loaded"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = '''call.input === undefined
+        ? undefined'''
+replace = '''call.input === undefined
+        ? { input: null, result: null }'''
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws a view only once the row is open and the input and the result text have loaded, with Loading… before, and with a null result while the call runs" }
+
+[[mutant]]
+id = "conversation-ui: a line leaves the button without its description"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'h.span.class(styles.hidden).attr("id", argumentId).children(argument)'
+replace = 'h.span.class(styles.hidden).children(argument)'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws the line of a call in place of its icon, name and argument, keeps the button, its name, its description and the chevron, and opens today's content when only the line is given" }
+
+[[mutant]]
+id = "conversation-ui: a view that crashes leaves no content"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = '''                fallback: () =>
+                  h.div
+                    .class(styles.content)'''
+replace = '''                fallback: () =>
+                  h.div
+                    .class(styles.content)
+                    .attr("hidden", "")'''
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows today's content for a type nobody provides, a view that throws at its first draw and one that throws on a later draw, leaving the other rows as they are" }
+
+[[mutant]]
+id = "conversation-ui: ToolContent shows no blocks"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'view: (h) => h.div.class(styles.content).children(...blocks(h, h.props, "")),'
+replace = 'view: (h) => h.div.class(styles.content),'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "lets a view render today's content for a call it cannot draw, through ToolContent with its own props" }
+
+[[mutant]]
+id = "conversation-ui: the tools hook is not read"
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'Layer.provideMerge(toolViewList),'
+replace = 'Layer.provideMerge(Layer.empty),'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws one tool with a view that renders Markdown, and leaves the other as before" }
+
+[[mutant]]
+id = "conversation-ui: a row cannot be opened"
+file = 'plugins/conversation-ui/src/ui/toggle.ts'
+find = 'Toggled: {}'
+replace = 'Untoggled: {}'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws one tool with a view that renders Markdown, and leaves the other as before" }

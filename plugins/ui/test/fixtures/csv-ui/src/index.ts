@@ -26,7 +26,7 @@ export default Plugin.define(CsvUiApi, {
         }),
         { stage: "extend" },
       );
-      // An embed of a web address, which markdown-ui must still draw as a link.
+      // An embed of a web address, which markdown-ui draws like any other.
       yield* Hooks.on(
         LoopApi.hooks.reply,
         (reply) => {

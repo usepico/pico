@@ -42,7 +42,7 @@ const corpus: ReadonlyArray<readonly [markdown: string, shown: ReadonlyArray<str
   ["inline <b>![a](/between.png)</b>", ["/between.png"]],
   [
     "![a](https://example.com/a.png) ![w](HTTP://example.com/w.png) ![b](data:image/png;base64,AA==)",
-    ["data:image/png;base64,AA=="],
+    ["https://example.com/a.png", "HTTP://example.com/w.png", "data:image/png;base64,AA=="],
   ],
   ["![a](~/a.png) ![b](./b.png) ![c](../c.png)", ["~/a.png", "./b.png", "../c.png"]],
 ];
@@ -240,14 +240,123 @@ describe("the reply hook handler", () => {
     }),
   );
 
+  test(
+    "hands each http and https destination to web as a URL, once, and no other destination, keeps the destination as written as the embed's path, and gives embed only the paths",
+    Effect.gen(function* () {
+      const asked: Array<string> = [];
+      const tried: Array<string> = [];
+      const handler = replyEmbeds({
+        type,
+        homedir: "/home",
+        embed: (file) => (tried.push(file), Effect.undefined),
+        web: (url, session) => {
+          asked.push(`${url.href} ${session}`);
+          return Effect.succeed(url.pathname === "/none.png" ? undefined : { from: url.href });
+        },
+      });
+      const said = [
+        "![a](https://h.test/a.png) ![none](https://h.test/none.png) ![a](https://h.test/a.png)",
+        "![u](HTTPS://H.test/U.png) ![plain](http://h.test/b.png) ![m](mailto:a@h.test)",
+        "![f](file:///w/f.png) ![d](data:image/png;base64,AA==) ![p](p.png)",
+        "[link](https://h.test/link.png) `![code](https://h.test/code.png)`",
+      ].join("\n");
+      const { embeds } = yield* handler(reply(said));
+      expect(embeds).toStrictEqual([
+        { path: "https://h.test/a.png", type, data: { from: "https://h.test/a.png" } },
+        { path: "HTTPS://H.test/U.png", type, data: { from: "https://h.test/U.png" } },
+        { path: "http://h.test/b.png", type, data: { from: "http://h.test/b.png" } },
+      ]);
+      expect(asked).toStrictEqual([
+        `https://h.test/a.png ${S1}`,
+        `https://h.test/none.png ${S1}`,
+        `https://h.test/U.png ${S1}`,
+        `http://h.test/b.png ${S1}`,
+      ]);
+      expect(tried).toStrictEqual(["/w/p.png"]);
+    }),
+  );
+
+  test(
+    "does not ask web for an address that already has an embed, also another plugin's",
+    Effect.gen(function* () {
+      const asked: Array<string> = [];
+      const handler = replyEmbeds({
+        type,
+        homedir: "/home",
+        embed: () => Effect.undefined,
+        web: (url) => (asked.push(url.href), Effect.succeed("web")),
+      });
+      const other = { path: "https://h.test/a.png", type: ActionName.make("acme/o-ui/o"), data: 1 };
+      const { embeds } = yield* handler(
+        reply("![](https://h.test/a.png) ![](https://h.test/b.png)", [other]),
+      );
+      expect(embeds).toStrictEqual([other, { path: "https://h.test/b.png", type, data: "web" }]);
+      expect(asked).toStrictEqual(["https://h.test/b.png"]);
+    }),
+  );
+
+  const never = Effect.never;
+  const slots = (title: string, said: string, expected: ReadonlyArray<string>) =>
+    test(
+      title,
+      Effect.gen(function* () {
+        const handler = replyEmbeds({
+          type,
+          homedir: "/home",
+          embed: (file) => (file.includes("stuck") ? never : Effect.succeed("local")),
+          web: (url) => (url.pathname.includes("stuck") ? never : Effect.succeed("web")),
+        });
+        const running = yield* Effect.forkChild(handler(reply(said)));
+        yield* settle;
+        yield* TestClock.adjust("5 seconds");
+        const { embeds } = yield* Fiber.join(running);
+        expect(embeds.map(({ path }) => path)).toStrictEqual(expected);
+      }),
+    );
+
+  const four = [1, 2, 3, 4];
+  slots(
+    "keeps a local embed when four web addresses never answer",
+    `${four.map((n) => `![](https://h.test/stuck${n}.png)`).join(" ")} ![](good.png)`,
+    ["good.png"],
+  );
+  slots(
+    "keeps a web embed when four files never read",
+    `${four.map((n) => `![](stuck${n}.png)`).join(" ")} ![](https://h.test/good.png)`,
+    ["https://h.test/good.png"],
+  );
+
+  test(
+    "keeps the embeds of the other addresses when web fails for one",
+    Effect.gen(function* () {
+      const handler = replyEmbeds({
+        type,
+        homedir: "/home",
+        embed: () => Effect.undefined,
+        web: (url) =>
+          url.pathname === "/bad.png" ? Effect.die("unreachable") : Effect.succeed("ok"),
+      });
+      const { embeds } = yield* handler(
+        reply("![](https://h.test/bad.png) ![](https://h.test/good.png)"),
+      );
+      expect(embeds).toStrictEqual([{ path: "https://h.test/good.png", type, data: "ok" }]);
+    }),
+  );
+
   it.effect("leaves a reply as it is while pico/markdown-ui is off", () =>
     withKernel(
       [["ui", Plugin.define(UiApi, { setup: () => Effect.succeed({}) })]],
       Effect.gen(function* () {
-        const { handler, tried } = over(["/w/a.png"]);
-        const given = reply("![a](a.png)");
+        const asked: Array<string> = [];
+        const handler = replyEmbeds({
+          type,
+          homedir: "/home",
+          embed: (file) => (asked.push(file), Effect.succeed("file")),
+          web: (url) => (asked.push(url.href), Effect.succeed("web")),
+        });
+        const given = reply("![a](a.png) ![b](https://h.test/b.png)");
         expect(yield* handler(given)).toStrictEqual(given);
-        expect(tried).toStrictEqual([]);
+        expect(asked).toStrictEqual([]);
       }),
     ),
   );

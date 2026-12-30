@@ -179,7 +179,7 @@ describe("parse", () => {
         text(" two "),
         image("/b c.png", "/b c.png", "b"),
         text(" three "),
-        { kind: "link", href: "https://example.com/a.png", children: [text("web")] },
+        image("https://example.com/a.png", "web"),
       ),
       block("2", "list", {
         ordered: false,

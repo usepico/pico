@@ -67,8 +67,8 @@ type Spans = ReadonlyArray<readonly [number, number]>;
 type Tier = (word: string, folded: Folded, nameAt: number) => Spans | undefined;
 
 const part = (word: string, key: string, from: number, to: number): Spans | undefined => {
-  const at = key.slice(0, to).indexOf(word, from);
-  return at < 0 ? undefined : [[at, at + word.length]];
+  const at = key.indexOf(word, from);
+  return at < 0 || at + word.length > to ? undefined : [[at, at + word.length]];
 };
 
 const letters = (word: string, key: string, from: number): Spans | undefined => {
@@ -116,7 +116,8 @@ const pieces: Tier = (word, { key }) => {
       if (segment > key.length) return undefined;
       const end = key.indexOf("/", segment);
       const stop = end < 0 ? key.length : end;
-      const at = key.slice(0, stop).indexOf(piece, segment);
+      const found = key.indexOf(piece, segment);
+      const at = found >= 0 && found + piece.length <= stop ? found : -1;
       segment = stop + 1;
       if (at >= 0) {
         spans.push([at, at + piece.length]);
@@ -148,11 +149,22 @@ const pathTiers: ReadonlyArray<Tier> = [
   (word, { key }) => letters(word, key, 0),
 ];
 
+const inOrder = (word: string, key: string) => {
+  let at = 0;
+  for (let index = 0; index < word.length; index++) {
+    at = key.indexOf(word[index] ?? "", at) + 1;
+    if (at === 0) return false;
+  }
+  return true;
+};
+
 const matchWord = (word: string, folded: Folded) => {
+  // Every tier needs the word's letters in order along the path, so a path without them is out at once.
+  if (!inOrder(word, folded.key)) return undefined;
   const tiers = word.includes("/") ? pathTiers : nameTiers;
   const nameAt = folded.key.lastIndexOf("/") + 1;
-  for (const [tier, match] of tiers.entries()) {
-    const spans = match(word, folded, nameAt);
+  for (let tier = 0; tier < tiers.length; tier++) {
+    const spans = tiers[tier]?.(word, folded, nameAt);
     if (spans !== undefined) return { tier, spans };
   }
   return undefined;

@@ -19,6 +19,7 @@ import {
   sidebar,
   statusOf,
 } from "../test/layout-window.ts";
+import { betweenPico } from "../test/new-session.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
@@ -125,6 +126,8 @@ const tableOf = ({ page }: Window) =>
         rows.map((row) => [...row.children].map((cell) => (cell.textContent ?? "").trim())),
       ),
   );
+
+const dump = (value: unknown) => JSON.stringify(value);
 
 const focusIsOn = (button: Locator) =>
   promise(() => button.evaluate((each) => each === each.ownerDocument.activeElement));
@@ -421,8 +424,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     now: Effect.Success<ReturnType<typeof geometry>>,
   ) => {
     expect(now.scrollTop, `${at}: scrollTop`).toBe(before);
-    expect(now.panel.top, `${at}: top`).toBeGreaterThanOrEqual(now.scroller.top - 1);
-    expect(now.panel.bottom, `${at}: bottom`).toBeLessThanOrEqual(now.scroller.bottom + 1);
+    expect(now.panel.top, `${at}: top ${JSON.stringify(now)}`).toBeGreaterThanOrEqual(
+      now.scroller.top - 1,
+    );
+    expect(now.panel.bottom, `${at}: bottom ${JSON.stringify(now)}`).toBeLessThanOrEqual(
+      now.scroller.bottom + 1,
+    );
   };
 
   it.effect(
@@ -434,6 +441,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const button = usage(footers.nth(6));
         const scroller = window.page.locator('[aria-label="Conversation"]');
         yield* promise(() => button.scrollIntoViewIfNeeded());
+        yield* Effect.sleep("500 millis");
         for (const [name, press] of [
           ["Enter", () => window.page.keyboard.press("Enter")],
           ["Space", () => window.page.keyboard.press("Space")],
@@ -462,11 +470,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const scroller = window.page.locator('[aria-label="Conversation"]');
         const last = usage(footers.nth(9));
         yield* promise(() => last.scrollIntoViewIfNeeded());
+        yield* Effect.sleep("500 millis");
         yield* promise(() => last.focus());
         yield* promise(() => window.page.keyboard.press("Enter"));
         const atBottom = yield* shown(window);
-        expect(atBottom.panel.top).toBeGreaterThanOrEqual(atBottom.scroller.top - 1);
-        expect(atBottom.panel.bottom).toBeLessThanOrEqual(atBottom.scroller.bottom + 1);
+        expect(atBottom.panel.top, dump(atBottom)).toBeGreaterThanOrEqual(
+          atBottom.scroller.top - 1,
+        );
+        expect(atBottom.panel.bottom, dump(atBottom)).toBeLessThanOrEqual(
+          atBottom.scroller.bottom + 1,
+        );
 
         const script = yield* scriptOn(picoHome.home);
         yield* script("pico/transcript/write", {
@@ -529,7 +542,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => panelOf(window).count()),
           (count) => count === 0,
         );
-        expect(yield* focusIsOn(button)).toBe(true);
+        yield* wait(focusIsOn(button), (focused) => focused);
 
         yield* promise(() => button.click());
         yield* wait(tableOf(window), (rows) => rows.length === 6);
@@ -546,6 +559,51 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(
           yield* promise(() => page.evaluate(() => String(getSelection()).length)),
         ).toBeGreaterThan(5);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+  it.effect(
+    "keeps the panel inside the conversation when pico answers late, on a slowed renderer",
+    () =>
+      Effect.gen(function* () {
+        const { window, footers, usage } = yield* openedWith(many, 10);
+        yield* resize(window, 1000, 560);
+        const pico = yield* betweenPico(window);
+        yield* wait(
+          promise(() => footers.count()),
+          (n) => n === 10,
+          "15 seconds",
+        );
+        const cdp = yield* promise(() => window.page.context().newCDPSession(window.page));
+        for (const rate of [1, 6]) {
+          yield* promise(() => cdp.send("Emulation.setCPUThrottlingRate", { rate }));
+          const last = usage(footers.nth(8));
+          yield* promise(() =>
+            last.evaluate((each) => {
+              const scroller = document.querySelector('[aria-label="Conversation"]');
+              if (scroller === null) throw new Error("no conversation");
+              for (let step = 0; step < 4; step++) {
+                const gap =
+                  scroller.getBoundingClientRect().bottom - each.getBoundingClientRect().bottom;
+                scroller.scrollTop -= gap - 110;
+              }
+              each.focus({ preventScroll: true });
+            }),
+          );
+          yield* Effect.sleep("300 millis");
+          yield* pico.hold("pico/usage-ui/usage");
+          yield* promise(() => window.page.keyboard.press("Enter"));
+          yield* Effect.sleep("1500 millis");
+          const early = yield* geometry(window);
+          yield* pico.release;
+          yield* wait(tableOf(window), (rows) => rows.length === 6, "30 seconds");
+          yield* Effect.sleep("1000 millis");
+          const late = yield* geometry(window);
+          const text = dump({ rate, early, late });
+          expect(late.panel.bottom, text).toBeLessThanOrEqual(late.scroller.bottom + 1);
+          expect(late.panel.top, text).toBeGreaterThanOrEqual(late.scroller.top - 1);
+          yield* closeByEscape(window);
+        }
       }).pipe(Effect.scoped),
     240_000,
   );

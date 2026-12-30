@@ -275,11 +275,18 @@ replace = ''''''
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view" }
 
 [[mutant]]
-id = 'usage-ui: a press on empty space leaves the focus on a container'
+id = 'usage-ui: the focus stays on the container a press on empty space gave it'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = '''document.activeElement.tabIndex < 0'''
+find = '''moved && !next.open && active !== button && active?.contains(button)'''
 replace = '''false'''
-catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "returns the focus to the button after a click on empty conversation space, and lets text be selected" }
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "after the panel closes with the focus on an ancestor of the button the press landed on, the focus ends on the button" }
+
+[[mutant]]
+id = 'usage-ui: the focus is taken from an element pico focused on purpose'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''active?.contains(button)'''
+replace = '''active !== null'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "after the panel closes with the focus on a heading outside the button's ancestors that pico focused on purpose, the focus ends on the heading" }
 
 [[mutant]]
 id = 'usage-ui: the popup takes the focus when it opens'

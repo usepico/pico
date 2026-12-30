@@ -125,6 +125,42 @@ describe("the usage item in the footer", () => {
     }).pipe(Effect.scoped),
   );
 
+  for (const [name, holder, ends] of [
+    ["an ancestor of the button the press landed on", "ancestor", "button"],
+    ["a heading outside the button's ancestors that pico focused on purpose", "heading", "heading"],
+  ] as const)
+    it.effect(
+      `after the panel closes with the focus on ${name}, the focus ends on the ${ends}`,
+      () =>
+        Effect.gen(function* () {
+          const double = yield* daemonDouble;
+          yield* double.answerWith(found(0.03, 0.09));
+          const { element, button, panel, cells } = yield* show(double);
+          yield* settled(() => button() !== null);
+          button()?.click();
+          yield* settled(() => cells().length === 6);
+          const heading = dom.document.createElement("h2");
+          heading.tabIndex = -1;
+          dom.document.body.append(heading);
+          element.tabIndex = -1;
+          element.dispatchEvent(
+            new dom.PointerEvent("pointerdown", {
+              bubbles: true,
+              isPrimary: true,
+              button: 0,
+              pointerType: "mouse",
+            }),
+          );
+          (holder === "ancestor" ? element : heading).focus();
+          element.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, detail: 1 }));
+          if (holder === "heading") heading.focus();
+          yield* settled(() => panel() === null);
+          yield* settled(() => false);
+          expect(dom.document.activeElement).toBe(holder === "ancestor" ? button() : heading);
+          heading.remove();
+        }).pipe(Effect.scoped),
+    );
+
   it.effect(
     "says why the usage could not be read when pico answers with a failure, and that a reply with no stored usage has none",
     () =>

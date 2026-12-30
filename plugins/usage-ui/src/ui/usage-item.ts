@@ -134,37 +134,33 @@ const UsageBody = Html.component({
   },
 });
 
-// A press on empty space in the conversation closes the panel and leaves the focus on a container that Tab
-// cannot reach. The focus then goes back to the button, but one a press put on a field or a link stays.
+// A press on empty space makes the browser focus the nearest focusable ancestor of what was pressed, so
+// once the close has settled the focus goes back to the button when it sits on such an ancestor.
 const ReturnFocus = Mount.make(
   "pico/usage-ui/ReturnFocus",
-  { args: { open: Schema.Boolean } },
+  { args: { open: Schema.Boolean, settled: Schema.Finite } },
   (button: HTMLElement, args, changes) =>
     Effect.gen(function* () {
-      let wasOpen = args.open;
+      let settled = args.settled;
       if (args.open) button.focus({ preventScroll: true });
-      yield* Stream.runForEach(changes, ({ open }) =>
+      yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
-          const closed = wasOpen && !open;
-          wasOpen = open;
-          if (!closed) return;
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              if (
-                button.isConnected &&
-                document.activeElement instanceof HTMLElement &&
-                document.activeElement.tabIndex < 0
-              )
-                button.focus({ preventScroll: true });
-            }),
-          );
+          const moved = next.settled !== settled;
+          settled = next.settled;
+          const active = document.activeElement;
+          if (moved && !next.open && active !== button && active?.contains(button))
+            button.focus({ preventScroll: true });
         }),
       );
       return Component.noop;
     }).pipe(Effect.scoped),
 );
 
-const ItemMessage = UiSchema.TaggedEnum({ Opened: {}, Closed: {} });
+const ItemMessage = UiSchema.TaggedEnum({
+  Opened: {},
+  Closed: {},
+  Settled: { open: Schema.Boolean },
+});
 
 // A footer carries a plain button until its panel is first opened, so that the thousand footers of a long
 // session carry no popover. From then on the popover stays mounted and its trigger is the one button,
@@ -174,15 +170,16 @@ const Phase = Schema.Literals(["Idle", "Open", "Shut"]);
 export const UsageItem = Html.component({
   name: "UsageItem",
   props: UsageFooter.props,
-  model: Schema.Struct({ phase: Phase }),
+  model: Schema.Struct({ phase: Phase, settled: Schema.Finite }),
   message: ItemMessage,
 }).make({
-  init: () => ({ phase: "Idle" as const }),
+  init: () => ({ phase: "Idle" as const, settled: 0 }),
   update: {
     Opened: ($) => $.evolve({ phase: () => "Open" as const }),
     Closed: ($) => $.evolve({ phase: () => "Shut" as const }),
+    Settled: ($, { open }) => (open ? $.model : $.evolve({ settled: (n) => n + 1 })),
   },
-  view: (h, { phase }) => {
+  view: (h, { phase, settled }) => {
     const glyph = icon(h, "chart-no-axes-column", styles.icon);
     if (phase === "Idle")
       return h.button
@@ -204,7 +201,7 @@ export const UsageItem = Html.component({
       onEmit: {
         RequestedOpen: () => ItemMessage.Opened(),
         RequestedClose: () => ItemMessage.Closed(),
-        Settled: () => undefined,
+        Settled: ({ open }) => ItemMessage.Settled({ open }),
       },
       view: (popover) =>
         h.span.class(styles.item).children(
@@ -213,7 +210,7 @@ export const UsageItem = Html.component({
             .trigger({ element: h.button })
             .class(styles.button)
             .attrs({ type: "button", "aria-label": "Usage" })
-            .onMount(ReturnFocus({ open: phase === "Open" }))
+            .onMount(ReturnFocus({ open: phase === "Open", settled }))
             .children(glyph),
           popover.portal(h.div)?.children(
             popover.positioner(h.div.class(styles.positioner)).children(

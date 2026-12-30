@@ -258,13 +258,6 @@ replace = ''
 catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "hold 32 once pico/devices has them and 16 more while they are dialed, and never cost pico its connection to the relay when 100 come at the same moment, so a paired phone gets in" }
 
 [[mutant]]
-id = "relay: a dial waits for the ticket as long as it takes"
-file = 'plugins/relay/src/connections.ts'
-find = 'const dialLimit = "10 seconds";'
-replace = 'const dialLimit = "10 hours";'
-catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = "are given up when the ticket's websocket is not open within 10 seconds of the dial, which lets the next one be dialed" }
-
-[[mutant]]
 id = "relay: a device's connection is dialed without the route secret"
 file = 'plugins/relay/src/connections.ts'
 find = 'new WebSocket(url, { headers })'

@@ -168,7 +168,7 @@ describe("the answer to a pairing", { timeout: 20_000 }, () => {
       Effect.gen(function* () {
         const { pico } = yield* booted;
         const link = yield* pico.link;
-        yield* computer("darwin", "sleep 3; echo Harbor");
+        yield* computer("darwin", "/bin/sleep 3; echo Harbor");
         yield* Effect.scoped(pair(pico, link, "dropper").pipe(Effect.timeoutOption("600 millis")));
         expect((yield* pico.devices).map(({ name }) => name)).toStrictEqual(["dropper"]);
         expect(yield* rejection(pair(pico, link))).toBe("unknown");

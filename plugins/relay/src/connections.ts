@@ -11,9 +11,6 @@ import { attach, pipe } from "./pipe.ts";
 // Half the 32 handshakes that pico/devices holds, so that a device gets its handshake done before later
 // dials end it.
 const maxDials = 16;
-// What a dial may take until the ticket's websocket is open, which is where pico/devices starts to count
-// the handshake and its deadline.
-const dialLimit = "10 seconds";
 
 interface Options<R> {
   readonly route: ServerRoute;
@@ -53,7 +50,7 @@ export const makeConnections = <R>({ route, ticketUrl }: Options<R>) =>
             closedBy,
           );
           return { relayEnd, ticketEnd: yield* attach(ticket) };
-        }).pipe(Effect.timeout(dialLimit));
+        });
         yield* Scope.close(dialing, Exit.void);
         yield* Effect.raceFirst(
           pipe(ends.relayEnd, ends.ticketEnd),

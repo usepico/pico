@@ -83,7 +83,6 @@ export const openDevices = (dir: string, hostName: Effect.Effect<string>) =>
       if (offered?.secretHash !== secretHash) return rejected("unknown");
       if (now >= offered.expiresAt) return rejected("expired");
       offered = undefined;
-      const host = yield* hostName;
       const id = DeviceId.make(yield* newUlid);
       const token = yield* newSecret;
       const proven = yield* track(id);
@@ -91,6 +90,7 @@ export const openDevices = (dir: string, hostName: Effect.Effect<string>) =>
         .insert({ id, name, pairedAt: now, lastSeenAt: now }, yield* hash(token))
         .pipe(Effect.andThen(changed), Effect.uninterruptible);
       yield* proven;
+      const host = yield* hostName;
       return { _tag: "Paired", deviceId: id, token, hostName: host } satisfies Verdict;
     });
 

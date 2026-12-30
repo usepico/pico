@@ -38,8 +38,9 @@ export const devices = Plugin.define(DevicesApi, {
       const keyPair = kept ?? (yield* createIdentity(data));
       // Listens only once a transport asks for a ticket, so that a pico with no transport opens no port
       // of its own.
-      // The connections run with the services of the started hook, because the call that asks for the first
-      // ticket ends long before they do.
+      // A connection asks pico/server for its ticket with the services of the started hook, because the
+      // call that asks for the first ticket ends long before the connection does, and a transport may ask
+      // inside its own handler of that hook, before this one ran.
       const services =
         yield* Deferred.make<Context.Context<Actions | Uses<typeof ServerApi.name>>>();
       yield* Hooks.on(
@@ -50,14 +51,14 @@ export const devices = Plugin.define(DevicesApi, {
           ).pipe(Effect.asVoid),
         { stage: "final" },
       );
-      const listening = yield* Effect.cached(
-        Effect.flatMap(Deferred.await(services), (given) =>
-          listen({
-            keyPair,
-            devices: store,
-            serverUrl: Effect.map(Actions.call(ServerApi.actions.ticket, {}), ({ url }) => url),
-          }).pipe(Effect.provideContext(given), Scope.provide(scope)),
+      const serverUrl = Effect.flatMap(Deferred.await(services), (given) =>
+        Effect.provideContext(
+          Effect.map(Actions.call(ServerApi.actions.ticket, {}), ({ url }) => url),
+          given,
         ),
+      );
+      const listening = yield* Effect.cached(
+        listen({ keyPair, devices: store, serverUrl }).pipe(Scope.provide(scope)),
       );
       return {
         offer: {

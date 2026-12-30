@@ -53,13 +53,21 @@ const makeDesk = Effect.gen(function* () {
   return { definition, run };
 });
 
-// A transport of the test's own: the routes it adds, and nothing else.
-const makeTransport = (routes: ReadonlyArray<Route>) =>
+// A transport of the test's own: the routes it adds and, when asked to, a ticket it asks for as pico starts.
+const makeTransport = (routes: ReadonlyArray<Route>, ticketAtStart: boolean) =>
   Plugin.define(TransportApi, {
     requires: [KernelApi, DevicesApi],
     setup: () =>
-      Hooks.on(DevicesApi.hooks.routes, (known) => Effect.succeed([...known, ...routes]), {
-        stage: "extend",
+      Effect.gen(function* () {
+        yield* Hooks.on(DevicesApi.hooks.routes, (known) => Effect.succeed([...known, ...routes]), {
+          stage: "extend",
+        });
+        if (ticketAtStart)
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () => Effect.asVoid(Actions.call(DevicesApi.actions.ticket, {})),
+            { stage: "extend" },
+          );
       }),
   });
 
@@ -69,12 +77,19 @@ interface Where {
   readonly homedir?: string;
   // In place of pico/server.
   readonly server?: typeof server;
+  // The transport asks for a ticket in its handler of pico/kernel/started.
+  readonly ticketAtStart?: boolean;
 }
 
 export const boot = (
   root: string,
   routes: ReadonlyArray<Route> = [relayRoute],
-  { home = root, homedir = `${root}/home`, server: picoServer = server }: Where = {},
+  {
+    home = root,
+    homedir = `${root}/home`,
+    server: picoServer = server,
+    ticketAtStart = false,
+  }: Where = {},
 ) =>
   Effect.gen(function* () {
     const desk = yield* makeDesk;
@@ -82,7 +97,7 @@ export const boot = (
     const plugins = [
       { dir: "server", definition: picoServer },
       { dir: "devices", definition: devices },
-      { dir: "transport", definition: makeTransport(routes) },
+      { dir: "transport", definition: makeTransport(routes, ticketAtStart) },
       { dir: "probe", definition: probe.definition },
       { dir: "desk", definition: desk.definition },
     ];

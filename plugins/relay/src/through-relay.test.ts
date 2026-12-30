@@ -20,7 +20,7 @@ import {
 import { ProbeApi } from "../test/probe.ts";
 import { relayProxy } from "../test/proxy.ts";
 import { tappingTickets } from "../test/tickets.ts";
-import { until } from "../test/time.ts";
+import { settled, until } from "../test/time.ts";
 
 const { echo, feed } = ProbeApi.actions;
 
@@ -76,6 +76,23 @@ describe("a device that reaches pico through the relay", { timeout: 30_000 }, ()
       yield* until(() => proxy.open("server").length === 0);
       expect(Date.now() - revokedAt).toBeLessThan(1000);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "loses its connection to the relay for its oldest connection once it has 8 newer ones, and keeps the 8",
+    () =>
+      Effect.gen(function* () {
+        const { pico, proxy } = yield* paired;
+        const link = yield* pico.link;
+        const oldest = yield* pairClient(link);
+        for (let count = 1; count <= 8; count++) yield* resumeClient(link, oldest.credential);
+        yield* until(() => proxy.open("server").length === 8);
+        yield* settled;
+        expect(proxy.open("server")).toHaveLength(8);
+        expect((yield* Effect.exit(oldest.call(echo.name, { text: "still here" })))._tag).toBe(
+          "Failure",
+        );
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

@@ -300,6 +300,13 @@ replace = 'Effect.flatMap(from.pull, ([first]) => to.writeAll([first]))'
 catcher = { test = 'plugins/relay/src/pipe.test.ts', title = "passes what each end sends to the other in order, also what the relay sent before the ticket's websocket opened" }
 
 [[mutant]]
+id = "relay: a connection that pico/devices ended stays open at the relay"
+file = 'plugins/relay/src/pipe.ts'
+find = 'pass(ticket, relay).pipe('
+replace = 'Effect.catch(pass(ticket, relay), () => Effect.never).pipe('
+catcher = { test = 'plugins/relay/src/through-relay.test.ts', title = "loses its connection to the relay for its oldest connection once it has 8 newer ones, and keeps the 8" }
+
+[[mutant]]
 id = "relay: nothing reaches the relay"
 file = 'plugins/relay/src/pipe.ts'
 find = 'pass(ticket, relay).pipe('

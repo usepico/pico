@@ -240,7 +240,7 @@ catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'hangs
 id = 'accept: a malformed auth message is quoted in the failure'
 file = 'packages/device-channel/src/channel.ts'
 find = 'new HandshakeFailed({ detail: "the auth message is malformed" })'
-replace = 'new HandshakeFailed({ detail: text })'
+replace = 'new HandshakeFailed({ detail: String(frame) })'
 catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth frame of an unknown kind' }
 
 [[mutant]]

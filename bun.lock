@@ -366,7 +366,6 @@
         "@effect/platform-bun": "catalog:",
         "@usepico/device-channel": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
-        "@usepico/relay-channel": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/sqlite": "workspace:*",
         "@usepico/ulid": "workspace:*",

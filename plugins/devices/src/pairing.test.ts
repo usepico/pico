@@ -111,7 +111,7 @@ describe("pairing", { timeout: 20_000 }, () => {
       Effect.gen(function* () {
         const { pico } = yield* booted;
         const inTime = yield* pico.link;
-        yield* TestClock.adjust("541999 millis");
+        yield* TestClock.adjust("599999 millis");
         yield* pair(pico, inTime);
         const late = yield* pico.link;
         yield* TestClock.adjust("10 minutes");
@@ -162,6 +162,19 @@ describe("a pico with no transport", { timeout: 20_000 }, () => {
 });
 
 describe("the answer to a pairing", { timeout: 20_000 }, () => {
+  it.live(
+    "lists a device that dropped while pico read the computer's name, and spends the link",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* booted;
+        const link = yield* pico.link;
+        yield* computer("darwin", "sleep 3; echo Harbor");
+        yield* Effect.scoped(pair(pico, link, "dropper").pipe(Effect.timeoutOption("600 millis")));
+        expect((yield* pico.devices).map(({ name }) => name)).toStrictEqual(["dropper"]);
+        expect(yield* rejection(pair(pico, link))).toBe("unknown");
+      }).pipe(Effect.scoped),
+  );
+
   it.live("holds the name of the host, the computer's name and then the home's folder", () =>
     Effect.gen(function* () {
       const { pico, root } = yield* booted;

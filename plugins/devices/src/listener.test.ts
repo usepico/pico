@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "@effect/vitest";
 import { networkInterfaces } from "node:os";
 import * as Effect from "effect/Effect";
-import { booted } from "../test/pico.ts";
+import { tempDir } from "@usepico/kernel/testing";
+import { boot, booted, pairClient } from "../test/pico.ts";
 
 // Whether a websocket to the URL opens.
 const opens = (url: string) =>
@@ -32,6 +33,17 @@ describe("pico/devices/ticket", { timeout: 20_000 }, () => {
         expect(yield* opens(`${url.split("/channel")[0]}/channel`)).toBe(false);
         expect(yield* opens((yield* pico.ticket).replace("/channel", "/other"))).toBe(false);
         expect(yield* opens(yield* pico.ticket)).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers a ticket asked for in a plugin's handler of pico/kernel/started, and pairs a device over its connection",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const pico = yield* boot(root, undefined, { ticketAtStart: true });
+        yield* pairClient(pico, yield* pico.link);
+        expect(yield* pico.devices).toHaveLength(1);
       }).pipe(Effect.scoped),
   );
 

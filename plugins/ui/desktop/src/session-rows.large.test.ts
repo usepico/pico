@@ -178,17 +178,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }),
           );
         yield* promise(() => page.evaluate(() => Reflect.set(globalThis, "copied", undefined)));
-        yield* touch("touchStart");
-        yield* touch("touchEnd");
+        // Both messages go out at once: the menu opens at a touch that lasts 500 ms, and a tap whose two
+        // messages wait for each other's answers can last that long on a loaded runner.
+        yield* promise(() =>
+          Promise.all([
+            cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] }),
+            cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
+          ]),
+        );
         yield* promise(() =>
           page
             .waitForFunction(() => Reflect.get(globalThis, "copied") !== undefined, undefined, {
               timeout: 5_000,
             })
-            .catch((cause: unknown) => {
-              throw new Error("the tap right after the menu closed did not run the button", {
-                cause,
-              });
+            .catch(async (cause: unknown) => {
+              const state = await page.evaluate(() => ({
+                menuOpen: document.querySelector("[role=menu]") !== null,
+                popupOpenRows: document.querySelectorAll("nav [data-popup-open]").length,
+              }));
+              throw new Error(
+                `the tap right after the menu closed did not run the button: ${JSON.stringify(state)}`,
+                { cause },
+              );
             }),
         );
         expect(yield* copiedIn(window)).toBe(firstId);

@@ -9,7 +9,7 @@ export const stylesheetOf = (exports: unknown) =>
     ? exports["pico/ui/stylesheet"]
     : "";
 
-export const uiPluginOf = (plugin: string, exports: unknown): UiPlugin.Defined | Failure => {
+export const uiPluginOf = (plugin: string, exports: unknown): UiPlugin.AnyDefined | Failure => {
   const defined = Predicate.hasProperty(exports, "default") ? exports.default : undefined;
   if (!UiPlugin.isDefined(defined))
     return {

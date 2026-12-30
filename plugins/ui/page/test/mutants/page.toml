@@ -330,9 +330,62 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "holds the layer
 [[mutant]]
 id = "page plugins: the window gives a plugin no other plugin's hook handlers"
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
-find = '    handlers: loaded.flatMap(({ plugin, hooks }) =>'
-replace = '    handlers: loaded.slice(0, 1).flatMap(({ plugin, hooks }) =>'
+find = '''    ...plugins.flatMap((each) => {'''
+replace = '''    ...plugins.slice(0, 1).flatMap((each) => {'''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off" }
+
+[[mutant]]
+id = 'page live hooks: a Stream that dies logs nothing'
+file = 'plugins/ui/page/src/service/contributions/handlers.ts'
+find = '''Effect.logWarning(`the hooks of ${plugin} failed`, cause).pipe('''
+replace = '''Effect.void.pipe('''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream that ends keeps its last list, and one that dies does too and logs one warning naming its plugin" }
+
+[[mutant]]
+id = 'page live hooks: the warning of a Stream that dies leaves out the plugin annotation'
+file = 'plugins/ui/page/src/service/contributions/handlers.ts'
+find = '''Effect.annotateLogs({ plugin }),'''
+replace = '''Effect.annotateLogs({ other: plugin }),'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream that ends keeps its last list, and one that dies does too and logs one warning naming its plugin" }
+
+[[mutant]]
+id = 'page live hooks: each reader runs the Stream of its own'
+file = 'plugins/ui/page/src/service/contributions/handlers.ts'
+find = '''return SubscriptionRef.changes(given);'''
+replace = '''return Stream.provideContext(hooks, own);'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream of handlers replaces its handlers with each list it gives, without a new list of plugins, and runs once" }
+
+[[mutant]]
+id = 'page live hooks: a Stream that gives a new list adds to the old one'
+file = 'plugins/ui/page/src/service/contributions/handlers.ts'
+find = '''SubscriptionRef.set(given, next),'''
+replace = '''SubscriptionRef.update(given, (last) => [...last, ...next]),'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream of handlers replaces its handlers with each list it gives, without a new list of plugins, and runs once" }
+
+[[mutant]]
+id = 'page live hooks: the handlers of a plugin are those of its first list only'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = '''Stream.map(Stream.isStream(hooks) ? hooks : Stream.succeed(hooks), (handlers) =>'''
+replace = '''Stream.map(Stream.isStream(hooks) ? Stream.take(hooks, 1) : Stream.succeed(hooks), (handlers) =>'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream of handlers replaces its handlers with each list it gives, without a new list of plugins, and runs once" }
+
+[[mutant]]
+id = 'page live hooks: a new list of a Stream republishes nothing but is not read by the hooks'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = '''      Stream.switchMap(plugins, (list) =>
+        Stream.map(handlersIn(list), (handlers) => ({ list, handlers })),
+      ),'''
+replace = '''      Stream.switchMap(plugins, (list) =>
+        Stream.map(Stream.take(handlersIn(list), 1), (handlers) => ({ list, handlers })),
+      ),'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream of handlers replaces its handlers with each list it gives, without a new list of plugins, and runs once" }
+
+[[mutant]]
+id = 'page live hooks: the Stream of a plugin runs in the window scope, not the plugin scope'
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = '''handlersOf(plugin, ui.hooks, own, scope)'''
+replace = '''handlersOf(plugin, ui.hooks, own, outer)'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "when its plugin leaves the list, a Stream's handlers are gone and the Stream has ended, with nothing logged" }
 
 [[mutant]]
 id = "page plugins: a plugin's query answers are not kept on the device"
@@ -2462,8 +2515,8 @@ catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = 'a plu
 [[mutant]]
 id = 'page presets: the first-open hook is read over no plugin'
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
-find = 'Effect.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),'
-replace = 'Effect.provideContext(loadedFrom(Stream.succeed([]), Stream.succeed([]))),'
+find = 'Stream.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([])))'
+replace = 'Stream.provideContext(loadedFrom(Stream.succeed([]), Stream.succeed([])))'
 catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "firstOpenIn gives the first-open hook's value over one list of plugins alone" }
 
 [[mutant]]
@@ -2721,8 +2774,8 @@ catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', titl
 [[mutant]]
 id = 'page new tab: the hook value is not read from the plugins'
 file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
-find = 'idIn(NewTab, plugins)'
-replace = 'idIn(NewTab, [])'
+find = 'idsIn(NewTab, plugins)'
+replace = 'idsIn(NewTab, [])'
 catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "the new-tab hook over a list of plugins is null until a handler names an id" }
 
 [[mutant]]
@@ -2829,3 +2882,10 @@ file = 'plugins/ui/page/src/service/contributions/module.ts'
 find = 'reason: `it declares its plugin as ${defined.api.name}, not ${plugin}`,'
 replace = 'reason: `it declares its plugin as ${plugin}, not ${plugin}`,'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "tells every plugin through UiPlugin.LoadFailures why each plugin whose code failed to load did not, in a line with no stack, and says nothing of one that loads or that pico lists as off" }
+
+[[mutant]]
+id = 'page live hooks: the Stream of a plugin starts after the plugin is listed'
+file = 'plugins/ui/page/src/service/contributions/handlers.ts'
+find = '''Effect.forkIn(scope, { startImmediately: true }),'''
+replace = '''Effect.forkIn(scope),'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "handlers a Stream gives at once are in the first list of plugins that holds it, and a Stream that gives nothing yet adds none and holds nothing back" }

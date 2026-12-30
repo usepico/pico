@@ -3,7 +3,7 @@ import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import type * as Feature from "effect/ui/Feature";
-import type { UiHook, UiPlugin } from "@usepico/ui/client";
+import type { UiPlugin } from "@usepico/ui/client";
 import type { OwnMark, OwnTitle } from "../../titles.ts";
 import type { ReadyPreset } from "./presets.ts";
 
@@ -24,7 +24,7 @@ export type Plugin =
       readonly sidebars: ReadonlyArray<OfferedFeature>;
       readonly titles: ReadonlyArray<OwnTitle>;
       readonly marks: ReadonlyArray<OwnMark>;
-      readonly hooks: ReadonlyArray<UiHook.Handler>;
+      readonly hooks: UiPlugin.Handlers;
       readonly commands: ReadonlyArray<UiPlugin.Ready>;
       readonly presets: ReadonlyArray<ReadyPreset>;
       readonly bar: ReadonlyArray<OfferedFeature>;

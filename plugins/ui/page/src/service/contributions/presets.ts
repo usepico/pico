@@ -7,7 +7,7 @@ import { FirstOpen, type ShownTab, type UiPlugin } from "@usepico/ui/client";
 import { offeredTabs } from "../../menu.ts";
 import type { Tab } from "../../tab.ts";
 import type { Plugin } from "../plugins.ts";
-import { idIn } from "./loaded.ts";
+import { idsIn } from "./loaded.ts";
 
 export class PresetFailed extends Data.TaggedError("pico/ui-page/PresetFailed")<{
   readonly label: string;
@@ -33,7 +33,7 @@ export interface ReadyPreset {
 
 export const readyPresets = (
   plugin: string,
-  ui: UiPlugin.Defined,
+  ui: UiPlugin.AnyDefined,
   hold: Effect.Effect<boolean, never, Scope.Scope>,
   own: Context.Context<UiPlugin.Services | Query.Cache>,
 ): ReadonlyArray<ReadyPreset> =>
@@ -62,5 +62,6 @@ export const presetsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<ReadyPr
 export const stillLoading = (plugins: ReadonlyArray<Plugin>) =>
   plugins.some((plugin) => plugin._tag === "Broken" && plugin.loading !== false);
 
-// The value of the pico/ui/first-open hook over this list of plugins alone.
-export const firstOpenIn = (plugins: ReadonlyArray<Plugin>) => idIn(FirstOpen, plugins);
+// The value of the pico/ui/first-open hook over this list of plugins alone, now and after each change of a
+// handler.
+export const firstOpenIn = (plugins: ReadonlyArray<Plugin>) => idsIn(FirstOpen, plugins);

@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { NewTab, type NewTabRequest, PanelId } from "@usepico/ui/client";
 import { makeNewTabListeners, newTabIn, type Plugin } from "@usepico/ui-page/front-end";
@@ -10,6 +11,9 @@ const request = (panel: string): NewTabRequest => ({
   panel: PanelId.make(panel),
   tabs: [],
 });
+
+const first = (values: Stream.Stream<string | null>) =>
+  Effect.map(Stream.runHead(values), Option.getOrNull);
 
 const idle = Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
 
@@ -101,8 +105,8 @@ const plugin = (picks: string | null): Plugin => ({
 
 it.effect("the new-tab hook over a list of plugins is null until a handler names an id", () =>
   Effect.gen(function* () {
-    expect(yield* newTabIn([])).toBeNull();
-    expect(yield* newTabIn([plugin(null)])).toBeNull();
-    expect(yield* newTabIn([plugin("acme/mine/box")])).toBe("acme/mine/box");
+    expect(yield* first(newTabIn([]))).toBeNull();
+    expect(yield* first(newTabIn([plugin(null)]))).toBeNull();
+    expect(yield* first(newTabIn([plugin("acme/mine/box")]))).toBe("acme/mine/box");
   }),
 );

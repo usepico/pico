@@ -5,7 +5,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { NewTab, type NewTabRequest, NewTabRequests } from "@usepico/ui/client";
 import type { Plugin } from "../plugins.ts";
-import { idIn } from "./loaded.ts";
+import { idsIn } from "./loaded.ts";
 
 export class NewTabListeners extends Context.Service<
   NewTabListeners,
@@ -54,5 +54,5 @@ export const NewTabListenersLive = Layer.unwrap(
   }),
 );
 
-// The value of the NewTab hook over this list of plugins alone.
-export const newTabIn = (plugins: ReadonlyArray<Plugin>) => idIn(NewTab, plugins);
+// The value of the NewTab hook over this list of plugins alone, now and after each change of a handler.
+export const newTabIn = (plugins: ReadonlyArray<Plugin>) => idsIn(NewTab, plugins);

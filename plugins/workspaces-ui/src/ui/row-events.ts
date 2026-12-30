@@ -4,6 +4,7 @@ import * as Stream from "effect/Stream";
 import * as Mount from "effect/ui/Mount";
 import { SessionId } from "@usepico/transcript/api";
 import { isMod } from "@usepico/ui/client";
+import type { Focus } from "../fold.ts";
 import styles from "./tree.module.css";
 
 // A session's own button, which a plugin's content cannot be mistaken for.
@@ -19,7 +20,14 @@ const ownButtonOfRow = (element: Element) =>
 export type RowEvent =
   | { readonly _tag: "Open"; readonly session: SessionId }
   | { readonly _tag: "Archive"; readonly session: SessionId }
-  | { readonly _tag: "Hover"; readonly over: boolean };
+  | { readonly _tag: "Hover"; readonly over: boolean }
+  | { readonly _tag: "Focus"; readonly focus: Focus | null }
+  | {
+      readonly _tag: "Asking";
+      readonly asking: { readonly count: number; readonly up: boolean } | null;
+    };
+
+const asking = `button.${styles.opener}[data-mark="needs you"]:not([aria-current="true"])`;
 
 // What the whole list hears, once, as its rows are made by plugins:
 // - Whether the pointer is over the list, as the list has it when it is made and at each enter and leave. A
@@ -32,6 +40,9 @@ export type RowEvent =
 //   finger of a long press lifts, and the kit's menu cannot stop it from running a plugin's button.
 // - A row that moves to another group is made again, and pico gives the focus it had to the session's own
 //   button in the new place, only when the element that had it is gone from the page and the page's focus is on no element.
+// - The session or the button of a group that has the focus, so that the list never takes that row or button away.
+// - How many drawn sessions that need the user lie out of view, and whether the nearest is above, and a press on
+//   the pill, which scrolls to that session and gives it the focus.
 export const RowEvents = Mount.makeStream(
   "pico/workspaces-ui/RowEvents",
   { args: {} },
@@ -40,7 +51,65 @@ export const RowEvents = Mount.makeStream(
       const controller = new AbortController();
       const { signal } = controller;
       let focused: { readonly element: Element; readonly session: string | null } | null = null;
+      const outOfView = new Map<Element, boolean>();
+      const nearest = () => {
+        const root = node.getBoundingClientRect();
+        const away = [...outOfView].flatMap(([row, visible]) => {
+          if (visible) return [];
+          const box = row.getBoundingClientRect();
+          return box.top < root.top
+            ? [{ row, up: true, gap: root.top - box.bottom }]
+            : [{ row, up: false, gap: box.top - root.bottom }];
+        });
+        return { away, first: away.toSorted((a, b) => a.gap - b.gap)[0] };
+      };
+      let focusKey: string | null = null;
+      const tell = (session: SessionId | null, more: string | null) => {
+        const key = `${session}|${more}`;
+        if (key === focusKey) return;
+        focusKey = key;
+        Queue.offerUnsafe(queue, {
+          _tag: "Focus",
+          focus: session === null && more === null ? null : { session, more },
+        });
+      };
+      let told: string | null = null;
+      const report = () => {
+        const { away, first } = nearest();
+        const next = first === undefined ? null : { count: away.length, up: first.up };
+        const key = JSON.stringify(next);
+        if (key === told) return;
+        told = key;
+        Queue.offerUnsafe(queue, { _tag: "Asking", asking: next });
+      };
+      const seen = new IntersectionObserver(
+        (entries) => {
+          for (const { target, intersectionRatio } of entries)
+            if (outOfView.has(target)) outOfView.set(target, intersectionRatio >= 0.5);
+          report();
+        },
+        { root: node, threshold: [0, 0.5, 1] },
+      );
+      const scan = () => {
+        const rows = new Set<Element>(
+          [...node.querySelectorAll(asking)].flatMap(
+            (button) => button.closest<HTMLElement>("li") ?? [],
+          ),
+        );
+        for (const row of outOfView.keys())
+          if (!rows.has(row)) {
+            seen.unobserve(row);
+            outOfView.delete(row);
+          }
+        for (const row of rows)
+          if (!outOfView.has(row)) {
+            outOfView.set(row, true);
+            seen.observe(row);
+          }
+        report();
+      };
       const observer = new MutationObserver(() => {
+        scan();
         if (focused === null || focused.element.isConnected) return;
         const { activeElement } = node.ownerDocument;
         if (activeElement !== null && activeElement !== node.ownerDocument.body) {
@@ -78,7 +147,9 @@ export const RowEvents = Mount.makeStream(
               if (
                 target instanceof Element &&
                 node.contains(target) &&
-                target.closest(`.${styles.content}`)?.parentElement?.hasAttribute("data-popup-open")
+                (
+                  target.closest(`.${styles.content}`) ?? target.closest(`.${styles.heading}`)
+                )?.parentElement?.hasAttribute("data-popup-open")
               ) {
                 click.preventDefault();
                 click.stopPropagation();
@@ -101,6 +172,18 @@ export const RowEvents = Mount.makeStream(
             "click",
             (click) => {
               const { target } = click;
+              if (target instanceof Element && target.closest("[data-pill]") !== null) {
+                const row = nearest().first?.row;
+                if (row === undefined) return;
+                row.scrollIntoView({
+                  block: "center",
+                  behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                    ? "auto"
+                    : "smooth",
+                });
+                ownButtonOfRow(row)?.focus({ preventScroll: true });
+                return;
+              }
               const button =
                 target instanceof Element
                   ? target.closest<HTMLElement>(`button.${styles.archive}`)
@@ -126,6 +209,10 @@ export const RowEvents = Mount.makeStream(
                 element: target,
                 session: own === null ? null : (own.dataset.session ?? null),
               };
+              tell(
+                focused.session === null ? null : SessionId.make(focused.session),
+                target.closest<HTMLElement>("[data-more]")?.dataset.more ?? null,
+              );
             },
             { signal },
           );
@@ -135,14 +222,23 @@ export const RowEvents = Mount.makeStream(
             ({ target }) =>
               queueMicrotask(() => {
                 if (focused?.element === target && focused.element.isConnected) focused = null;
+                if (!node.contains(node.ownerDocument.activeElement)) tell(null, null);
               }),
             { signal },
           );
-          observer.observe(node, { childList: true, subtree: true });
+          observer.observe(node, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["data-mark", "aria-current"],
+          });
+          node.addEventListener("scroll", report, { signal, passive: true });
+          scan();
         }),
         () =>
           Effect.sync(() => {
             observer.disconnect();
+            seen.disconnect();
             controller.abort();
           }),
       );

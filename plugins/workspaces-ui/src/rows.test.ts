@@ -191,6 +191,8 @@ describe("a session row", () => {
         yield* daemon.set.titles(all.map(titled));
         yield* daemon.set.states(all.map((id, n) => ended(id, ages[n] ?? 0)));
         const element = yield* show(daemon.layer);
+        yield* settled(() => element.querySelector("[data-more]") !== null);
+        click(element, "[data-more]");
         yield* settled(() => rowsOf(element).length === all.length);
         expect(rowsOf(element).map((text, n) => text?.slice(`Title ${n}`.length))).toStrictEqual([
           "now",

@@ -175,11 +175,13 @@ describe("the session tree", () => {
       Effect.gen(function* () {
         const { element } = yield* oneSession;
         const icons = [...element.querySelectorAll("svg")];
-        expect(icons.map((icon) => icon.closest("li, nav > button")?.tagName)).toStrictEqual([
+        expect(icons.map((icon) => icon.closest("li, nav > button, h2")?.tagName)).toStrictEqual([
           "BUTTON",
+          "H2",
           "LI",
         ]);
         expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toStrictEqual([
+          "true",
           "true",
           "true",
         ]);

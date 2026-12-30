@@ -14,7 +14,9 @@ import { SessionTree } from "../api.ts";
 import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
-import { folded, Held, heldOf, withHeld } from "../hold.ts";
+import { Focus, rowsOf, type Seen } from "../fold.ts";
+import { entered, folded, Held, orderOf, reworked, withHeld } from "../hold.ts";
+import { FoldsQuery, SetFold } from "./folds.ts";
 import { Now } from "./times/clock.ts";
 import { Groups, Lists } from "./draft-rows.ts";
 import {
@@ -28,7 +30,7 @@ import {
 import { IsRunning } from "./menu-commands.ts";
 import { icon } from "@usepico/ui/client";
 import { RowEvents } from "./row-events.ts";
-import { groupSection, opener, TreeMessage } from "./rows.ts";
+import { groupSection, opener, pill, TreeMessage } from "./rows.ts";
 import { failure, Notice, noticeView, TreeRoot, undoable } from "./notice.ts";
 import { choiceOf, itemsOf, menuOf, Target } from "./row-menu.ts";
 import styles from "./tree.module.css";
@@ -47,6 +49,40 @@ const askToArchive = (groups: ReadonlyArray<Group>, session: SessionId) => {
   );
 };
 
+const noGroups = { groups: [] as ReadonlyArray<Group> };
+const noFolds = { collapsed: [] as ReadonlyArray<string>, more: [] as ReadonlyArray<string> };
+
+type Queried<A> = AsyncResult.AsyncResult<A, unknown>;
+const currentOf = (current: Queried<SessionId | null>) =>
+  AsyncResult.getOrElse(current, () => null);
+const bringOf = (current: Queried<SessionId | null>) => {
+  const session = currentOf(current);
+  return new Set(session === null ? [] : [session]);
+};
+const seenOf = (current: Queried<SessionId | null>, focus: Focus | null): Seen => ({
+  current: currentOf(current),
+  focus,
+});
+
+const reheld = (
+  held: Held | null,
+  queries: {
+    readonly groups: Queried<{ readonly groups: ReadonlyArray<Group> }>;
+    readonly current: Queried<SessionId | null>;
+  },
+  group: string,
+  focus: Focus | null,
+) =>
+  held === null
+    ? null
+    : reworked(
+        AsyncResult.getOrElse(queries.groups, () => noGroups).groups,
+        held,
+        group,
+        bringOf(queries.current),
+        seenOf(queries.current, focus),
+      );
+
 export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
@@ -62,11 +98,19 @@ export const Tree = Html.component({
     ),
     confirming: Schema.NullOr(Schema.Struct({ session: SessionId, title: Schema.String })),
     held: Schema.NullOr(Held),
+    focus: Schema.NullOr(Focus),
+    asking: Schema.NullOr(Schema.Struct({ count: Schema.Finite, up: Schema.Boolean })),
+    draftsSeen: Schema.NullOr(Schema.Array(SessionId)),
   }),
   message: TreeMessage,
   queries: {
     lists: { query: Lists, args: () => ({}) },
-    current: { query: Current, args: () => ({}) },
+    current: {
+      query: Current,
+      args: () => ({}),
+      onChange: () => TreeMessage.CurrentChanged(),
+    },
+    folds: { query: FoldsQuery, args: () => ({}) },
     now: { query: Now, args: () => ({}) },
     groups: {
       query: Groups,
@@ -74,7 +118,15 @@ export const Tree = Html.component({
       onChange: (result) =>
         Option.match(AsyncResult.value(result), {
           onNone: () => undefined,
-          onSome: ({ groups }) => TreeMessage.GroupsChanged({ groups: heldOf(groups) }),
+          onSome: ({ groups }) =>
+            TreeMessage.GroupsChanged({
+              groups: orderOf(groups),
+              drafts: groups.flatMap(({ id, sessions }) =>
+                sessions
+                  .filter(({ draft }) => draft)
+                  .map(({ id: session }) => ({ session, group: id })),
+              ),
+            }),
         }),
     },
     discarded: {
@@ -95,6 +147,9 @@ export const Tree = Html.component({
     editing: null,
     confirming: null,
     held: null,
+    focus: null,
+    asking: null,
+    draftsSeen: null,
   }),
   update: {
     // The kit's long press does not stop the click that some browsers send once the finger lifts, and the menu is
@@ -165,15 +220,58 @@ export const Tree = Html.component({
       const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
-    GroupsChanged: ($, { groups }) => $.evolve({ held: folded($.model.held, groups) }),
-    Hovered: ($, { over }) =>
-      over
-        ? $.model.held === null
-          ? $.evolve({
-              held: heldOf(AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups),
-            })
-          : $.model
-        : $.evolve({ held: null }),
+    GroupsChanged: ($, { groups, drafts }) => {
+      const { held, draftsSeen } = $.model;
+      const { collapsed } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
+      const known = new Set(draftsSeen);
+      const open = drafts.flatMap(({ session, group }) =>
+        draftsSeen !== null && !known.has(session) && collapsed.includes(group) ? [group] : [],
+      );
+      const step = $.evolve({
+        held: held && folded(held, groups, bringOf($.queries.current)),
+        draftsSeen: drafts.map(({ session }) => session),
+      });
+      return open.length === 0
+        ? step
+        : step.run(
+            SetFold.make({ kind: "collapsed", groups: open, on: false }).pipe(Command.asNoop),
+          );
+    },
+    CurrentChanged: ($) => {
+      const { held } = $.model;
+      const { groups } = AsyncResult.getOrElse($.queries.groups, () => noGroups);
+      return held === null
+        ? $.model
+        : $.evolve({ held: folded(held, orderOf(groups), bringOf($.queries.current)) });
+    },
+    Hovered: ($, { over }) => {
+      if (!over) return $.evolve({ held: null });
+      if ($.model.held !== null) return $.model;
+      const { groups } = AsyncResult.getOrElse($.queries.groups, () => noGroups);
+      const { more } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
+      return $.evolve({
+        held: entered(groups, new Set(more), seenOf($.queries.current, $.model.focus)),
+      });
+    },
+    ClickedHeading: ($, { group }) => {
+      if ($.model.menu.open) return $.model;
+      const { collapsed } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
+      return $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
+        SetFold.make({ kind: "collapsed", groups: [group], on: !collapsed.includes(group) }).pipe(
+          Command.asNoop,
+        ),
+      );
+    },
+    ClickedMore: ($, { group }) => {
+      const { more } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
+      return $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
+        SetFold.make({ kind: "more", groups: [group], on: !more.includes(group) }).pipe(
+          Command.asNoop,
+        ),
+      );
+    },
+    Focused: ($, { focus }) => $.evolve({ focus }),
+    Asking: ($, { asking }) => $.evolve({ asking }),
     Checked: ($, { session, title, running }) =>
       running
         ? $.evolve({ confirming: { session, title } })
@@ -190,8 +288,12 @@ export const Tree = Html.component({
     CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },
-  view: (h, { notice, restored, menu, editing, confirming, held }) => {
-    const current = AsyncResult.getOrElse(h.queries.current, () => null);
+  view: (h, { notice, restored, menu, editing, confirming, held, focus, asking }) => {
+    const current = currentOf(h.queries.current);
+    const folds = AsyncResult.getOrElse(h.queries.folds, () => noFolds);
+    const collapsed = new Set(folds.collapsed);
+    const expanded = new Set(folds.more);
+    const seen = seenOf(h.queries.current, focus);
     const groups = AsyncResult.value(h.queries.groups);
     const draftOf = new Map(
       Option.getOrElse(groups, () => ({ drafts: [] })).drafts.map(
@@ -240,8 +342,9 @@ export const Tree = Html.component({
               },
               view: (parts) => {
                 const shown = withHeld(
-                  Option.getOrElse(groups, () => ({ groups: [] })).groups,
+                  Option.getOrElse(groups, () => noGroups).groups,
                   held,
+                  bringOf(h.queries.current),
                 );
                 const now = AsyncResult.getOrElse(h.queries.now, () => null);
                 return h.div
@@ -253,23 +356,24 @@ export const Tree = Html.component({
                           ? TreeMessage.ClickedSession({ session: event.session, where: "beside" })
                           : event._tag === "Archive"
                             ? TreeMessage.ClickedArchive({ session: event.session })
-                            : TreeMessage.Hovered({ over: event.over }),
+                            : event._tag === "Focus"
+                              ? TreeMessage.Focused({ focus: event.focus })
+                              : event._tag === "Asking"
+                                ? TreeMessage.Asking({ asking: event.asking })
+                                : TreeMessage.Hovered({ over: event.over }),
                       ),
                     ),
                   )
                   .children(
                     shown.length === 0 && h.p.class(styles.note).children("No sessions yet"),
-                    ...shown.map((group) =>
+                    ...shown.map(({ group, drawn, retained }) =>
                       groupSection(
                         h,
                         (target, opens) => {
                           // A row has its button to take the focus, and only a heading needs one of its own.
                           const id = h.id(target._tag, target.id);
                           triggers.set(id, target);
-                          const row = h.div
-                            .class(styles.row)
-                            .attr("id", id)
-                            .attr("tabindex", target._tag === "Workspace" ? "0" : "-1");
+                          const row = h.div.class(styles.row).attr("id", id).attr("tabindex", "-1");
                           return parts.trigger(
                             opens === undefined
                               ? row
@@ -277,13 +381,23 @@ export const Tree = Html.component({
                           );
                         },
                         group,
-                        restored,
-                        current,
-                        draftOf,
-                        now,
+                        rowsOf(group.id, group.sessions, {
+                          expanded: expanded.has(group.id),
+                          drawn,
+                          retained,
+                          seen,
+                        }),
+                        {
+                          collapsed: collapsed.has(group.id),
+                          restored,
+                          current,
+                          drafts: draftOf,
+                          now,
+                        },
                       ),
                     ),
                     menuOf(h, parts, menu.target),
+                    pill(h, asking),
                   );
               },
             }),

@@ -12,7 +12,8 @@ import { SessionRow } from "../api.ts";
 import { ageLabel, sinceLine } from "../age.ts";
 import type { Group, Session } from "../groups.ts";
 import type { DraftNode } from "../tree.ts";
-import { Held } from "../hold.ts";
+import { Focus, markCounts, type Rows } from "../fold.ts";
+import { Order } from "../hold.ts";
 import { Now } from "./times/clock.ts";
 import { Choice, Target } from "./row-menu.ts";
 import { Notice, Undo } from "./notice.ts";
@@ -36,7 +37,15 @@ export const TreeMessage = UiSchema.TaggedEnum({
   Hovered: { over: Schema.Boolean },
   ClickedUndo: { undo: Undo },
   TookFocus: {},
-  GroupsChanged: { groups: Held },
+  GroupsChanged: {
+    groups: Order,
+    drafts: Schema.Array(Schema.Struct({ session: SessionId, group: Schema.String })),
+  },
+  CurrentChanged: {},
+  ClickedHeading: { group: Schema.String },
+  ClickedMore: { group: Schema.String },
+  Focused: { focus: Schema.NullOr(Focus) },
+  Asking: { asking: Schema.NullOr(Schema.Struct({ count: Schema.Finite, up: Schema.Boolean })) },
   DiscardedChanged: { sessions: Schema.Array(SessionId) },
   OpenedMenu: { target: Schema.NullOr(Target) },
   ClosedMenu: {},
@@ -103,11 +112,11 @@ export type Trigger = (
   opens?: ReturnType<typeof rowOpens>,
 ) => ReturnType<H["div"]["attr"]>;
 
-const slotOf = <Msg>(h: Html.H<Msg>, { mark, lastMessage }: Session, now: number | null) => {
-  if (mark === null) return now === null ? "" : ageLabel(lastMessage, now);
-  if (mark === "needs you") return h.span.class(styles.asks).children("?");
-  return h.span.class(styles[mark]);
-};
+const shapeOf = <Msg>(h: Html.H<Msg>, mark: Mark) =>
+  mark === "needs you" ? h.span.class(styles.asks).children("?") : h.span.class(styles[mark]);
+
+const slotOf = <Msg>(h: Html.H<Msg>, { mark, lastMessage }: Session, now: number | null) =>
+  mark === null ? (now === null ? "" : ageLabel(lastMessage, now)) : shapeOf(h, mark);
 
 const ownContent = <Msg>(h: Html.H<Msg>, session: Session, now: number | null) => {
   const { id, title, mark } = session;
@@ -216,35 +225,105 @@ const draftItem = (
 
 const isWorkspace = Schema.is(WorkspaceId);
 
+// A click on a heading folds the group. Control+click is a right click on a Mac, which opens the menu.
+const folds = (message: typeof TreeMessage.Type) => (click: Html.PointerPayload) =>
+  click.ctrl && !isMod(click) ? undefined : message;
+
+const heading = (h: H, { id, title, sessions }: Group, collapsed: boolean) =>
+  h.h2.class(styles.heading).children(
+    h.button
+      .key("fold")
+      .class(styles.fold)
+      .attrs({ type: "button", "aria-expanded": collapsed ? "false" : "true" })
+      .on("click", folds(TreeMessage.ClickedHeading({ group: id })))
+      .children(
+        h.span.class(styles.headingName).children(title),
+        icon(h, "chevron-down", styles.chevron),
+        collapsed &&
+          h.span.class(styles.counts).children(
+            ...markCounts(sessions).map(({ mark, count }) =>
+              h.span.class(styles.count).children(
+                h.span
+                  .class(styles.countShape)
+                  .attr("aria-hidden", "true")
+                  .children(shapeOf(h, mark), count > 1 && String(count)),
+                h.span.class(styles.visuallyHidden).children(` ${count} ${markWords[mark]}`),
+              ),
+            ),
+          ),
+      ),
+  );
+
 export const groupSection = (
   h: H,
   trigger: Trigger,
-  { id, title, sessions }: Group,
-  restored: SessionId | null,
-  current: SessionId | null,
-  drafts: ReadonlyMap<SessionId, DraftNode>,
-  now: number | null,
-) =>
-  h.section
+  group: Group,
+  { rows, button }: Rows,
+  options: {
+    readonly collapsed: boolean;
+    readonly restored: SessionId | null;
+    readonly current: SessionId | null;
+    readonly drafts: ReadonlyMap<SessionId, DraftNode>;
+    readonly now: number | null;
+  },
+) => {
+  const { id, title, sessions } = group;
+  const { collapsed, restored, current, drafts, now } = options;
+  return h.section
     .key(id)
     .class(styles.group)
     .attr("aria-label", title)
     .children(
-      (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div).children(
-        h.h2.class(styles.heading).children(h.span.class(styles.headingName).children(title)),
-      ),
-      sessions.length === 0
-        ? h.p.class(styles.note).children("No sessions")
-        : h.ul.class(styles.sessions).children(
-            ...sessions.map((session) => {
-              if (!session.draft)
-                return sessionItem(h, trigger, session, session.id === current, now);
-              const node = drafts.get(session.id);
-              return (
-                node !== undefined &&
-                draftItem(h, trigger, node, node.id === restored, node.id === current)
-              );
-            }),
+      (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div)
+        .key("heading")
+        .children(heading(h, group, collapsed)),
+      collapsed
+        ? null
+        : sessions.length === 0
+          ? h.p.class(styles.note).children("No sessions")
+          : h.ul.class(styles.sessions).children(
+              ...rows.map((session) => {
+                if (!session.draft)
+                  return sessionItem(h, trigger, session, session.id === current, now);
+                const node = drafts.get(session.id);
+                return (
+                  node !== undefined &&
+                  draftItem(h, trigger, node, node.id === restored, node.id === current)
+                );
+              }),
+              button !== null &&
+                h.li
+                  .key("more")
+                  .class(styles.listed)
+                  .children(
+                    h.button
+                      .class(styles.more)
+                      .attrs({ type: "button", "data-more": id })
+                      .on("click", TreeMessage.ClickedMore({ group: id }))
+                      .children(button),
+                  ),
+            ),
+    );
+};
+
+// A press on it scrolls to the nearest session that needs the user and is drawn but out of view, which RowEvents
+// does, as it watches the rows. Its row is always there, so that the room it takes at the end of the list does
+// not come and go.
+export const pill = (h: H, asking: { readonly count: number; readonly up: boolean } | null) =>
+  h.div
+    .key("pill")
+    .class(styles.pillRow)
+    .children(
+      asking !== null &&
+        h.button
+          .key("pill")
+          .class(styles.pill)
+          .attrs({ type: "button", "data-pill": asking.up ? "up" : "down" })
+          .children(
+            h.span.class(styles.asks).attr("aria-hidden", "true").children("?"),
+            asking.count === 1 ? "Needs you" : `${asking.count} need you`,
+            h.span.class(styles.visuallyHidden).children(asking.up ? ", above" : ", below"),
+            icon(h, "arrow-up", styles.icon),
           ),
     );
 

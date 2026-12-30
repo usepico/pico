@@ -2692,3 +2692,10 @@ file = 'plugins/ui/desktop/scripts/package-app.ts'
 find = 'CFBundleName: "pico",'
 replace = 'CFBundleName: "Electron",'
 catcher = { test = 'plugins/ui/desktop/scripts/package-app.test.ts', title = "renamedPlist > names the app pico at the release's version, with an identifier of its own and the executable the package renames" }
+
+[[mutant]]
+id = "desktop focus: a tab a Panel's + menu opens does not ask for the focus"
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = 'where: "tab", caller: null, focus: true }'
+replace = 'where: "tab", caller: null }'
+catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from Mod+T and Enter on New session" }

@@ -85,6 +85,7 @@ describe("the command that starts an automation", () => {
           ...execution(started),
           where: "beside",
           from: page("harbor/nightly-tests"),
+          focus: true,
         });
       }),
   );
@@ -142,6 +143,7 @@ describe("the command that starts an automation", () => {
           ...handed,
           where: "reuse",
           from: handed,
+          focus: true,
         });
       }),
   );
@@ -159,6 +161,7 @@ describe("the command that starts an automation", () => {
           ...page("harbor/release"),
           where: "reuse",
           from: execution(id),
+          focus: true,
         });
       }),
   );

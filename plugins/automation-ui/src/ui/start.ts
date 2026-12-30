@@ -72,13 +72,14 @@ export const startAutomation: UiPlugin.Command<"pico/automation-ui/start"> = {
           props: { execution: id },
           where: yield* placeAmongTabs,
           from,
+          focus: true as const,
         };
       case "Expired":
         return yield* new UiPlugin.CommandFailed({ message: expired });
       case "NoAutomation":
         return yield* new UiPlugin.CommandFailed({ message: noAutomation });
       case "InvalidPayload":
-        return page;
+        return { ...page, focus: true as const };
     }
   }),
 };

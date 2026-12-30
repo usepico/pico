@@ -14,6 +14,6 @@ export const newSessionCommand = (
     const { all } = yield* Tabs;
     const { panel } = Option.getOrThrow(yield* Stream.runHead(all));
     const open = yield* newSession;
-    return { ...conversationOf(yield* open(panel)), where: "tab" as const };
+    return { ...conversationOf(yield* open(panel)), where: "tab" as const, focus: true as const };
   }).pipe(Effect.provide(members)),
 });

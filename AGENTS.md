@@ -149,12 +149,14 @@ A PR that moves tests between files shows `bun run split-proof <base> <head>` wi
 or removed.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
-(`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior catches it. The `mutants` check passes only when all four `mutant-shards` jobs succeeded. Each runs
-`bun run mutate changed --direct --shard <i>/4 <base>`, catchwire's `changed`, on its share of the mutants: it fails when a source file
-ends with more code lines than at the merge base and no added or changed mutant points at that file. Together the shards run every
-added or changed mutant. They run with `--direct`, so they also rerun the mutants whose files or catcher tests the PR touches, but
-not those only a `select` glob reaches; the daily run runs every mutant and catches a change
-that weakens a mutant's catcher through another file.
+(`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior
+catches it. The `mutants` check passes only when all four `mutant-shards` jobs succeeded. Each runs
+`bun run mutate changed --direct --shard <i>/4 <base>`, catchwire's `changed`, on its share of the
+mutants: it fails when a source file ends with more code lines than at the merge base and no added
+or changed mutant points at that file. Together the shards run every added or changed mutant. They
+run with `--direct`, so they also rerun the mutants whose files or catcher tests the PR touches, but
+not those only a `select` glob reaches; the daily run runs every mutant and catches a change that
+weakens a mutant's catcher through another file.
 Later pushes to a PR reuse the caught verdicts that any shard of its earlier runs saved in the Actions
 cache, so a mutant whose inputs are unchanged does not run again; a change to a helper that a catcher
 imports can leave a cached caught verdict that the daily run then finds.

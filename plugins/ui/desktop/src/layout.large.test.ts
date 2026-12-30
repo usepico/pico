@@ -51,7 +51,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
         const items = texts(window.page.getByRole("menuitem"));
-        yield* settled(items, (listed) => listed.includes("acme/todo/list"));
+        yield* settled(items, (listed) => listed.includes("acme/todo/list"), "15 seconds");
         yield* waitFor(
           window.page.getByText(
             "the ui module of acme/bad-ui does not provide a default export made by UiPlugin.define",

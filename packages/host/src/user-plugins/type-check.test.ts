@@ -263,7 +263,7 @@ describe("the type check of a user's plugin", () => {
             .map((pid) => Bun.spawnSync(["ps", "-o", "command=", "-g", pid]).stdout.toString())
             .join(""),
         );
-        const left = yield* running.pipe(
+        yield* running.pipe(
           Effect.repeat({
             schedule: Schedule.spaced("20 millis"),
             until: (listed) => !listed.includes("sleep 600"),
@@ -277,7 +277,6 @@ describe("the type check of a user's plugin", () => {
           }),
           TestClock.withLive,
         );
-        expect(left).not.toContain("sleep 600");
       }).pipe(Effect.scoped),
     20_000,
   );

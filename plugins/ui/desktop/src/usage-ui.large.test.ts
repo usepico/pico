@@ -8,7 +8,7 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import type { TranscriptApi } from "@usepico/transcript/api";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import { openFromTree, panels, promise, settled, statusOf } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
@@ -124,7 +124,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* opened;
+        const { window, daemon, picoHome, footers, usage } = yield* opened;
         const [first, last, old] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
         expect(yield* promise(() => footers.locator('button[aria-label="Usage"]').count())).toBe(3);
         expect(yield* promise(() => panelOf(window).count())).toBe(0);
@@ -139,9 +139,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["Output", "8,000", "14,000"],
           ["Estimated cost", "$0.04", "$0.07"],
         ]);
-        expect(
-          yield* promise(() => panelOf(window).getByText("Claude Fable 5").count()),
-        ).toBeGreaterThanOrEqual(0);
+        expect(yield* promise(() => panelOf(window).locator("p").first().textContent())).toMatch(
+          /fable/iu,
+        );
         expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("true");
         expect(yield* promise(() => panelOf(window).getByRole("columnheader").count())).toBe(3);
 
@@ -155,6 +155,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => usage(first).click());
         yield* settled(tableOf(window), (rows) => rows.length === 6);
         expect((yield* tableOf(window)).at(1)).toStrictEqual(["Input", "1,000", "1,000"]);
+        yield* promise(() => window.page.mouse.move(0, 0));
+        yield* Effect.sleep("600 millis");
+        expect(
+          yield* promise(() => first.evaluate((each) => Number(getComputedStyle(each).opacity))),
+        ).toBe(1);
         yield* promise(() => window.page.mouse.click(2, 2));
         yield* settled(
           promise(() => panelOf(window).count()),
@@ -171,6 +176,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Cache write",
           "Output",
         ]);
+        yield* promise(() => window.page.keyboard.press("Escape"));
+        yield* settled(
+          promise(() => panelOf(window).count()),
+          (count) => count === 0,
+        );
+
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        yield* promise(() => usage(last).click());
+        yield* settled(
+          promise(() => panelOf(window).textContent()),
+          (text) => text?.includes("could not be read") === true,
+        );
+        expect(yield* promise(() => panelOf(window).textContent())).toMatch(
+          /^The usage could not be read: pico is not reachable/u,
+        );
+        yield* promise(() => window.page.keyboard.press("Escape"));
+        yield* startDaemon(picoHome);
+        yield* settled(statusOf(window), (status) => status !== "Disconnected", "30 seconds");
+        yield* promise(() => usage(last).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 6, "30 seconds");
+        expect((yield* tableOf(window)).at(-1)).toStrictEqual(["Estimated cost", "$0.04", "$0.07"]);
       }).pipe(Effect.scoped),
     240_000,
   );

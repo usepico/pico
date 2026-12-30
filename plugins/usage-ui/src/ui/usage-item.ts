@@ -5,7 +5,9 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
+import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
+import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as Popover from "effect/ui/kit/Popover";
 import { modelLabel, ModelName } from "@usepico/models-ui/api";
 import { icon, Daemon } from "@usepico/ui/client";
@@ -138,6 +140,12 @@ const UsageBody = Html.component({
 
 const ItemMessage = UiSchema.TaggedEnum({ Opened: {}, Closed: {} });
 
+const ButtonRef = Html.ref("UsageButton", "button");
+
+const focusButton = HtmlCommand.focus(ButtonRef, () => Component.noop);
+
+// The popover is mounted only while the panel is open, so that the thousand footers of a long session
+// carry a button each and no popover.
 export const UsageItem = Html.component({
   name: "UsageItem",
   props: UsageFooter.props,
@@ -146,35 +154,51 @@ export const UsageItem = Html.component({
 }).make({
   init: () => ({ open: false }),
   update: {
-    Opened: ($) => $.evolve({ open: true }),
-    Closed: ($) => $.evolve({ open: false }),
+    Opened: ($) => $.evolve({ open: true }).run(focusButton),
+    Closed: ($) => $.evolve({ open: false }).run(focusButton),
   },
-  view: (h, { open }) =>
-    Popover.Popover(h, {
+  view: (h, { open }) => {
+    const glyph = icon(h, "chart-no-axes-column", styles.icon);
+    if (!open)
+      return h.span
+        .class(styles.item)
+        .children(
+          h.button
+            .ref(ButtonRef)
+            .class(styles.button)
+            .attrs({ type: "button", "aria-label": "Usage", "aria-expanded": "false" })
+            .on("click", ItemMessage.Opened())
+            .children(glyph),
+        );
+    return Popover.Popover(h, {
       props: { open, side: "bottom", align: "start", sideOffset: 4 },
       onEmit: {
-        RequestedOpen: () => ItemMessage.Opened(),
+        RequestedOpen: () => undefined,
         RequestedClose: () => ItemMessage.Closed(),
         Settled: () => undefined,
       },
       view: (popover) =>
-        h.span.class(styles.item).children(
-          popover
-            .trigger({ element: h.button })
-            .class(styles.button)
-            .attrs({ type: "button", "aria-label": "Usage" })
-            .children(icon(h, "chart-no-axes-column", styles.icon)),
-          popover
-            .portal(h.div)
-            ?.children(
-              popover
-                .positioner(h.div.class(styles.positioner))
-                .children(
-                  popover
-                    .popup(h.div.class(styles.popup))
-                    .children(UsageBody(h, { key: "body", props: h.props })),
-                ),
-            ),
-        ),
-    }),
+        h.span
+          .class(styles.item)
+          .children(
+            popover
+              .trigger({ element: h.button })
+              .ref(ButtonRef)
+              .class(styles.button)
+              .attrs({ type: "button", "aria-label": "Usage" })
+              .children(glyph),
+            popover
+              .portal(h.div)
+              ?.children(
+                popover
+                  .positioner(h.div.class(styles.positioner))
+                  .children(
+                    popover
+                      .popup(h.div.class(styles.popup))
+                      .children(UsageBody(h, { key: "body", props: h.props })),
+                  ),
+              ),
+          ),
+    });
+  },
 });

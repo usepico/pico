@@ -1,18 +1,18 @@
 import * as Effect from "effect/Effect";
 import type { Listing } from "./listing.ts";
 
-export interface Range {
+interface Range {
   readonly from: number;
   readonly to: number;
 }
 
-export interface Hit {
+interface Hit {
   readonly inside: string;
   readonly folder: boolean;
   readonly ranges: ReadonlyArray<Range>;
 }
 
-export interface Found {
+interface Found {
   readonly hits: ReadonlyArray<Hit>;
   readonly more: boolean;
 }
@@ -32,7 +32,7 @@ const isSubsequence = (word: string, text: string, from: number) => {
   return true;
 };
 
-// 0 whole name or whole path, 1 prefix, 2 contains, 3 subsequence of the name, 4 subsequence of the
+// 0 whole path, 1 prefix, 2 contains, 3 subsequence of the name, 4 subsequence of the
 // folders and name; -1 no match. A word with "/" is matched along the path and has no tier 3.
 const tierOf = (word: string, key: string, nameAt: number) => {
   if (word.includes("/")) {
@@ -41,8 +41,6 @@ const tierOf = (word: string, key: string, nameAt: number) => {
     if (key.includes(word)) return 2;
     return isSubsequence(word, key, 0) ? 3 : -1;
   }
-  const length = key.length - nameAt;
-  if (length === word.length && key.startsWith(word, nameAt)) return 0;
   if (key.startsWith(word, nameAt)) return 1;
   if (key.indexOf(word, nameAt) >= 0) return 2;
   if (isSubsequence(word, key, nameAt)) return 3;
@@ -53,7 +51,8 @@ const merged = (ranges: Array<Range>) => {
   const out: Array<Range> = [];
   for (const range of ranges.toSorted((a, b) => a.from - b.from || a.to - b.to)) {
     const last = out.at(-1);
-    if (last !== undefined && range.from <= last.to) out[out.length - 1] = { from: last.from, to: Math.max(last.to, range.to) };
+    if (last !== undefined && range.from <= last.to)
+      out[out.length - 1] = { from: last.from, to: Math.max(last.to, range.to) };
     else out.push(range);
   }
   return out;
@@ -115,22 +114,23 @@ const yieldLoop = Effect.callback<void>((resume) => {
 
 export const find = (listing: Listing, query: string, limit: number) =>
   Effect.gen(function* () {
-    const words = keyOf(query).split(/\s+/u).filter((word) => word !== "");
+    const words = keyOf(query)
+      .split(/\s+/u)
+      .filter((word) => word !== "");
     const kept: Array<Candidate> = [];
     let total = 0;
     let sliceStart = performance.now();
     const { paths, folders } = listing;
-    for (let at = 0; at < paths.length; at++) {
+    for (const [at, path] of paths.entries()) {
       if (at % checkEvery === 0 && performance.now() - sliceStart > sliceMs) {
         yield* yieldLoop;
         sliceStart = performance.now();
       }
-      const path = paths[at]!;
       const nameAt = path.lastIndexOf("/") + 1;
       let candidate: Candidate | undefined;
       if (words.length === 0) {
         total += 1;
-        if (kept.length < limit || depthOf(path) <= kept[kept.length - 1]!.a)
+        if (kept.length < limit || depthOf(path) <= (kept.at(-1)?.a ?? 0))
           candidate = {
             at,
             a: depthOf(path),
@@ -152,8 +152,7 @@ export const find = (listing: Listing, query: string, limit: number) =>
         }
         if (worst < 0) continue;
         total += 1;
-        const last = kept[kept.length - 1];
-        if (kept.length < limit || worst <= last!.a)
+        if (kept.length < limit || worst <= (kept.at(-1)?.a ?? 0))
           candidate = { at, a: worst, b: path.length - nameAt, c: depthOf(path), name: "", path };
       }
       if (candidate === undefined) continue;
@@ -161,7 +160,8 @@ export const find = (listing: Listing, query: string, limit: number) =>
       let high = kept.length;
       while (low < high) {
         const mid = (low + high) >> 1;
-        if (compare(kept[mid]!, candidate) <= 0) low = mid + 1;
+        const probe = kept[mid];
+        if (probe !== undefined && compare(probe, candidate) <= 0) low = mid + 1;
         else high = mid;
       }
       if (low >= limit) continue;
@@ -171,7 +171,7 @@ export const find = (listing: Listing, query: string, limit: number) =>
     return {
       hits: kept.map(({ at, path }) => ({
         inside: path,
-        folder: folders[at]!,
+        folder: folders[at] === true,
         ranges: rangesOf(words, path),
       })),
       more: total > limit,

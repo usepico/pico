@@ -7,7 +7,7 @@ import { SessionId } from "@usepico/transcript/api";
 import { editGrammarText, editText } from "./edit-text.ts";
 import { answerLimit, outputLimit, readLimit } from "./limits.ts";
 import { Reader } from "./reader.ts";
-import { findText } from "./find-text.ts";
+import { findText } from "./find/text.ts";
 
 export { Reader, ReaderAnswer, ReaderInput } from "./reader.ts";
 
@@ -37,7 +37,9 @@ export const findLimit = { default: 50, max: 200 } as const;
 
 export const FileMatch = Schema.Struct({
   path: Schema.String.annotate({ description: "Absolute path" }),
-  inside: Schema.String.annotate({ description: "Path relative to the folder, with `/` separators" }),
+  inside: Schema.String.annotate({
+    description: "Path relative to the folder, with `/` separators",
+  }),
   folder: Schema.Boolean,
   ranges: Schema.Array(Schema.Struct({ from: Schema.Int, to: Schema.Int })).annotate({
     description:

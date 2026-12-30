@@ -1,6 +1,6 @@
-import { natives } from "./natives.ts";
+import { entryCap } from "../limits.ts";
+import { natives } from "../natives.ts";
 
-export const entryCap = 200_000;
 const fullWalkMs = 1500;
 const budgetMs = 3000;
 const depthRounds = [1, 2, 4, 8, 16, 32];
@@ -34,10 +34,12 @@ export class RootFailed extends Error {
   }
 }
 
-const notEntered = (home: string) => [...homeProtected.map((name) => `${home}/${name}`), ...systemTrees];
+const notEntered = (home: string) => [
+  ...homeProtected.map((name) => `${home}/${name}`),
+  ...systemTrees,
+];
 
-const inside = (root: string, path: string) =>
-  path.startsWith(root === "/" ? "/" : `${root}/`);
+const inside = (root: string, path: string) => path.startsWith(root === "/" ? "/" : `${root}/`);
 
 const relative = (root: string, path: string) =>
   path === root ? "" : `${path.slice(root === "/" ? 1 : root.length + 1)}/`;
@@ -84,7 +86,13 @@ const split = async (root: string, skip: ReadonlyArray<string>, signal: AbortSig
   const units: Array<string> = [];
   const visit = async (dir: string) => {
     const prefix = relative(root, dir);
-    const children = await globIn(dir, prefix, { pattern: "*", recursive: false }, signal, entryCap + 1);
+    const children = await globIn(
+      dir,
+      prefix,
+      { pattern: "*", recursive: false },
+      signal,
+      entryCap + 1,
+    );
     rows.push(...children);
     for (const child of children) {
       if (!child.folder) continue;
@@ -146,7 +154,7 @@ const checkRoot = async (root: string, signal: AbortSignal) => {
       );
     });
   if (!info.isDirectory()) throw new RootFailed("not-a-folder");
-  await globIn(root, "", { pattern: "*", recursive: false }, signal, 1).catch((error) => {
+  await globIn(root, "", { pattern: "*", recursive: false }, signal, 1).catch(() => {
     signal.throwIfAborted();
     throw new RootFailed("unreadable");
   });
@@ -164,7 +172,13 @@ export const walk = async (root: string, home: string, signal: AbortSignal): Pro
   if (skip.length > 0) ({ rows: base, units } = await split(root, skip, signal));
   else {
     try {
-      rows = await rowsOf(root, units, base, { pattern: "**/*", recursive: true, timeoutMs: fullWalkMs }, signal);
+      rows = await rowsOf(
+        root,
+        units,
+        base,
+        { pattern: "**/*", recursive: true, timeoutMs: fullWalkMs },
+        signal,
+      );
       complete = true;
     } catch (error) {
       if (!(error instanceof Over) && !String(error).includes("Timeout")) throw error;

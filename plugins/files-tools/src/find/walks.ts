@@ -5,8 +5,8 @@ import * as Duration from "effect/Duration";
 import { ActionFailed } from "@usepico/kernel-api";
 import { type Listing, RootFailed, walk } from "./listing.ts";
 
-export const listingLifetime = Duration.seconds(5);
-export const idleGrace = Duration.seconds(2);
+const listingLifetime = Duration.seconds(5);
+const idleGrace = Duration.seconds(2);
 const keptFolders = 4;
 
 interface Running {

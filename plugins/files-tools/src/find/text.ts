@@ -1,4 +1,4 @@
-import { entryCap } from "./listing.ts";
+import { entryCap } from "../limits.ts";
 
 export const findText = [
   "Find the files and folders of an absolute `folder` whose names match `query`, the text a person typed after @. It searches names, not contents; to read a file use `read`.",

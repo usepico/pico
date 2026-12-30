@@ -51,9 +51,16 @@ catcher = { test = 'plugins/titles/src/title.test.ts', title = 'cuts a first cha
 [[mutant]]
 id = 'titles: a notice names its session'
 file = 'plugins/titles/src/title.ts'
-find = 'input?.notice !== true'
-replace = 'true'
+find = 'first === undefined && !isNotice(data)'
+replace = 'first === undefined'
 catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is the title of the first input that is not a notice, whatever entries and later inputs come' }
+
+[[mutant]]
+id = 'titles: a notice cut to its first line names its session'
+file = 'plugins/titles/src/title.ts'
+find = 'const isNotice = Schema.is(Schema.Struct({ notice: Schema.Literal(true) }));'
+replace = 'const isNotice = Schema.is(Schema.Struct({ notice: Schema.Literal(true), text: Schema.String }));'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'passes over a notice the outline cut to its first line, which has no text' }
 
 [[mutant]]
 id = 'titles: a later input names a session whose first input nobody can read'

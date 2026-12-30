@@ -28,6 +28,7 @@ export const titleOf = ({
 };
 
 const decodeInput = Schema.decodeUnknownOption(Input);
+const isNotice = Schema.is(Schema.Struct({ notice: Schema.Literal(true) }));
 
 // The stored title of a session, else the title of its first input that is not a notice. undefined
 // while neither exists. It reads the entries only as far as it needs: a session with a stored title ends
@@ -38,9 +39,9 @@ export const titleIn = (entries: ReadonlyArray<Entry>): string | null | undefine
     if (kind === titleKind) {
       const stored = storedIn(data);
       if (stored !== undefined) return stored;
-    } else if (kind === "input" && first === undefined) {
+    } else if (kind === "input" && first === undefined && !isNotice(data)) {
       const input = Option.getOrNull(decodeInput(data));
-      if (input?.notice !== true) first = input && titleOf(input);
+      first = input && titleOf(input);
     }
   }
   return first;

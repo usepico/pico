@@ -17,7 +17,7 @@ import { rowsOf, textLine } from "./row-list.ts";
 import { ToggleMessage } from "./toggle.ts";
 import { ToolCallView, ToolContentView } from "./tool/call.ts";
 import styles from "./row-views.module.css";
-import { missingText, readsContent, StepsContent } from "./steps-content.ts";
+import { contentProblem, missingText, readsContent, StepsContent } from "./steps-content.ts";
 import { User } from "./user-row.ts";
 
 const RowProps = Schema.Struct({ session: SessionId, row: Row });
@@ -142,21 +142,7 @@ const StepsView = Html.component({
               .class(styles.steps)
               .children(
                 rowsOf(h, "steps", h.props.session, data.items),
-                request?._tag === "Offline" &&
-                  h.p
-                    .class(styles.action)
-                    .attr("role", "status")
-                    .children("Available when connected to pico"),
-                request?._tag === "Failed" &&
-                  h.div
-                    .class(styles.problem)
-                    .children(
-                      h.p
-                        .class(styles.failed)
-                        .attr("role", "alert")
-                        .children(`The content could not be loaded: ${request.message}`),
-                      retry(h.button.class(styles.retry)).children("Retry"),
-                    ),
+                contentProblem(h, request, retry),
               ),
         }),
     );

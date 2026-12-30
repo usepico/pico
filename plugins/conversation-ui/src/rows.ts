@@ -49,6 +49,11 @@ const loopEntryOf = (seq: Seq, seed: typeof SeedData.Type) => {
   return entry === undefined || ("seq" in entry && isForeign(entry)) ? undefined : entry;
 };
 
+type Seen = Exclude<ReturnType<typeof loopEntryOf>, undefined>;
+type Cut = Extract<Seen, { readonly data: { readonly firstLine: string } }>;
+
+const isCut = (entry: Seen): entry is Cut => entry.kind === "input" && "firstLine" in entry.data;
+
 type Item = {
   readonly key: string;
   readonly type: ActionName;
@@ -128,7 +133,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
     if (seed.kind === titleKind) continue;
     const at = seed.at;
     const entry = loopEntryOf(seq, seed);
-    if (entry !== undefined) turn = turnAfter(turn, entry);
+    if (entry !== undefined && !isCut(entry)) turn = turnAfter(turn, entry);
     if (entry === undefined) shown(each, at);
     else if (entry.kind === "input") {
       if (entry.data.notice !== true) {
@@ -137,7 +142,14 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       }
       shown(
         entry.data.notice === true
-          ? row(rowTypes.notice, each.key, each.seqs, Struct.pick(entry.data, ["from", "text"]))
+          ? row(
+              rowTypes.notice,
+              each.key,
+              each.seqs,
+              isCut(entry)
+                ? Struct.pick(entry.data, ["from", "firstLine"])
+                : Struct.pick(entry.data, ["from", "text"]),
+            )
           : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
         at,
       );

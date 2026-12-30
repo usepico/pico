@@ -13,8 +13,10 @@ import * as Socket from "effect/socket/Socket";
 import * as Kernel from "@usepico/kernel";
 import { tempDir } from "@usepico/kernel/testing";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
+import { devices } from "@usepico/devices";
+import { DeviceId, DevicesApi, OfferLink } from "@usepico/devices/api";
 import { relay } from "@usepico/relay";
-import { DeviceId, OfferLink, RelayApi } from "@usepico/relay/api";
+import { RelayApi } from "@usepico/relay/api";
 import { type AuthFrame, connect } from "@usepico/device-channel";
 import { clientUrl } from "@usepico/relay-channel";
 import { server } from "@usepico/server";
@@ -37,13 +39,13 @@ const note = {
   default: "",
 } as const;
 
-type DeskServices = Actions | Uses<typeof RelayApi.name> | Uses<typeof SettingsApi.name>;
+type DeskServices = Actions | Uses<typeof DevicesApi.name> | Uses<typeof SettingsApi.name>;
 
 // A plugin of the test's own, which runs the test's action calls.
 const makeDesk = Effect.gen(function* () {
   const services = yield* Deferred.make<Context.Context<DeskServices>>();
   const definition = Plugin.define(DeskApi, {
-    requires: [KernelApi, RelayApi, SettingsApi],
+    requires: [KernelApi, DevicesApi, SettingsApi],
     setup: () =>
       Effect.andThen(
         Setting.define(note),
@@ -62,7 +64,12 @@ const makeDesk = Effect.gen(function* () {
   return { definition, run };
 });
 
-export const boot = (root: string, url: string | undefined, picoServer = server) =>
+export const boot = (
+  root: string,
+  url: string | undefined,
+  picoServer = server,
+  picoDevices = devices,
+) =>
   Effect.gen(function* () {
     yield* seedSettings(`${root}/settings`, url === undefined ? {} : { "pico/relay/url": url });
     const desk = yield* makeDesk;
@@ -70,6 +77,7 @@ export const boot = (root: string, url: string | undefined, picoServer = server)
     const plugins = [
       { dir: "settings", definition: settings },
       { dir: "server", definition: picoServer },
+      { dir: "devices", definition: picoDevices },
       { dir: "relay", definition: relay },
       { dir: "probe", definition: probe.definition },
       { dir: "desk", definition: desk.definition },
@@ -93,11 +101,11 @@ export const boot = (root: string, url: string | undefined, picoServer = server)
     return {
       status,
       probe,
-      offer: desk.run(Actions.call(RelayApi.actions.offer, {})),
-      link: desk.run(Effect.map(Actions.call(RelayApi.actions.offer, {}), ({ link }) => link)),
-      devices: desk.run(Actions.call(RelayApi.actions.devices, {})),
+      offer: desk.run(Actions.call(DevicesApi.actions.offer, {})),
+      link: desk.run(Effect.map(Actions.call(DevicesApi.actions.offer, {}), ({ link }) => link)),
+      devices: desk.run(Actions.call(DevicesApi.actions.devices, {})),
       watch: Effect.flatMap(Effect.scope, (scope) =>
-        desk.run(Actions.subscribe(RelayApi.actions.watch, {}).pipe(Scope.provide(scope))),
+        desk.run(Actions.subscribe(DevicesApi.actions.watch, {}).pipe(Scope.provide(scope))),
       ),
       url: desk.run(Actions.call(SettingsApi.actions.get, { key: "pico/relay/url" })),
       saveOther: desk.run(
@@ -109,7 +117,7 @@ export const boot = (root: string, url: string | undefined, picoServer = server)
           Actions.call(SettingsApi.actions.save, { set: { "pico/relay/url": address }, reset: [] }),
         ),
       revoke: (id: string) =>
-        desk.run(Actions.call(RelayApi.actions.revoke, { id: DeviceId.make(id) })),
+        desk.run(Actions.call(DevicesApi.actions.revoke, { id: DeviceId.make(id) })),
       stop: Scope.close(scope, Exit.void),
     };
   }).pipe(Effect.provide(BunFileSystem.layer));
@@ -123,19 +131,22 @@ export const paired = Effect.gen(function* () {
   return { root, proxy, pico, direct };
 });
 
-export const dial = (
+const dial = (
   link: string,
   auth: (secret: string) => AuthFrame,
   relay?: string,
   hostKey?: Uint8Array,
 ) =>
   Effect.gen(function* () {
-    const { secret, serverKey, ...offer } = yield* Effect.orDie(
-      Schema.decodeEffect(OfferLink)(link),
-    );
+    const {
+      secret,
+      hostKey: key,
+      routes,
+    } = yield* Effect.orDie(Schema.decodeEffect(OfferLink)(link));
+    const [route] = routes;
     return yield* connect({
-      url: clientUrl(relay ?? offer.relay, offer.serverId),
-      hostKey: hostKey ?? serverKey,
+      url: clientUrl(relay ?? route.relay, route.serverId),
+      hostKey: hostKey ?? key,
       auth: auth(secret),
     });
   }).pipe(Effect.provide(BunSocket.layerWebSocketConstructor));

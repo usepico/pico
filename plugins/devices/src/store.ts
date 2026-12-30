@@ -39,4 +39,4 @@ const store = (sql: SqlClient.SqlClient) => ({
 });
 
 export const openStore = (dir: string) =>
-  Effect.map(Sqlite.open(`${dir}/relay.db`, { "0001_devices": devicesTable }), store);
+  Effect.map(Sqlite.open(`${dir}/devices.db`, { "0001_devices": devicesTable }), store);

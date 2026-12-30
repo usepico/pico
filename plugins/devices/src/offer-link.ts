@@ -8,11 +8,19 @@ const base64UrlOf32Bytes = Schema.String.check(
 
 export const Key = base64UrlOf32Bytes.pipe(Schema.decodeTo(Schema.Uint8ArrayFromBase64Url));
 
+const ServerId = Schema.String.check(Schema.isPattern(/^[\w-]{1,64}$/u)).pipe(
+  Schema.brand("ServerId"),
+);
+
+export const Route = Schema.Union([
+  Schema.TaggedStruct("Relay", { relay: RelayUrl, serverId: ServerId }),
+]);
+export type Route = typeof Route.Type;
+
 const PairingOffer = Schema.Struct({
-  relay: RelayUrl,
-  serverId: base64UrlOf32Bytes.pipe(Schema.brand("ServerId")),
-  serverKey: Key,
+  hostKey: Key,
   secret: base64UrlOf32Bytes,
+  routes: Schema.NonEmptyArray(Route),
 });
 export type PairingOffer = typeof PairingOffer.Type;
 

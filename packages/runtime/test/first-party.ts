@@ -19,6 +19,7 @@ const plugins = [
   "context-window-ui",
   "conversation-ui",
   "daemon",
+  "devices",
   "edit-ui",
   "fetch",
   "files-tools",

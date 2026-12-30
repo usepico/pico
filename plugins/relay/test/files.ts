@@ -35,16 +35,17 @@ const strings = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Int]))),
 );
 
-// The keys and tokens pico/relay and pico/server keep in their files.
+// The keys, the route secret and the token that pico/devices, pico/relay and pico/server keep in their files.
 export const secretsIn = (root: string) =>
   Effect.gen(function* () {
     const files = yield* filesIn(root);
-    const identity = yield* strings(files["relay/identity.json"]);
+    const identity = yield* strings(files["devices/identity.json"]);
+    const route = yield* strings(files["relay/route-secret.json"]);
     const { token } = yield* strings(files["server/server.json"]);
     return {
       publicKey: String(identity["publicKey"]),
       secretKey: String(identity["secretKey"]),
-      routeSecret: String(identity["routeSecret"]),
+      routeSecret: String(route["routeSecret"]),
       serverToken: String(token),
     };
   }).pipe(Effect.orDie);

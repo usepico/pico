@@ -4,7 +4,7 @@ import * as Stream from "effect/Stream";
 import * as Mount from "effect/ui/Mount";
 import { SessionId } from "@usepico/transcript/api";
 import { isMod } from "@usepico/ui/client";
-import type { Focus } from "../fold.ts";
+import { type Focus, pillOf } from "../fold.ts";
 import styles from "./tree.module.css";
 
 // A session's own button, which a plugin's content cannot be mistaken for.
@@ -52,17 +52,15 @@ export const RowEvents = Mount.makeStream(
       const { signal } = controller;
       let focused: { readonly element: Element; readonly session: string | null } | null = null;
       const outOfView = new Map<Element, boolean>();
-      const nearest = () => {
-        const root = node.getBoundingClientRect();
-        const away = [...outOfView].flatMap(([row, visible]) => {
-          if (visible) return [];
-          const box = row.getBoundingClientRect();
-          return box.top < root.top
-            ? [{ row, up: true, gap: root.top - box.bottom }]
-            : [{ row, up: false, gap: box.top - root.bottom }];
-        });
-        return { away, first: away.toSorted((a, b) => a.gap - b.gap)[0] };
-      };
+      const nearest = () =>
+        pillOf(
+          node.getBoundingClientRect(),
+          [...outOfView].map(([row, visible]) => ({
+            row,
+            box: row.getBoundingClientRect(),
+            visible,
+          })),
+        );
       let focusKey: string | null = null;
       const tell = (session: SessionId | null, more: string | null) => {
         const key = `${session}|${more}`;
@@ -75,8 +73,8 @@ export const RowEvents = Mount.makeStream(
       };
       let told: string | null = null;
       const report = () => {
-        const { away, first } = nearest();
-        const next = first === undefined ? null : { count: away.length, up: first.up };
+        const near = nearest();
+        const next = near === null ? null : { count: near.count, up: near.up };
         const key = JSON.stringify(next);
         if (key === told) return;
         told = key;
@@ -173,7 +171,7 @@ export const RowEvents = Mount.makeStream(
             (click) => {
               const { target } = click;
               if (target instanceof Element && target.closest("[data-pill]") !== null) {
-                const row = nearest().first?.row;
+                const row = nearest()?.row;
                 if (row === undefined) return;
                 row.scrollIntoView({
                   block: "center",

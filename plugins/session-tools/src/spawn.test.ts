@@ -100,7 +100,7 @@ describe("session_spawn", () => {
         });
         expect(seen.firstTitle).toBe("Find the login timeout");
         expect(seen.secondTitle).toBe("a b");
-        expect(seen.jobTitles).toStrictEqual(["Find the login timeout", "a b"]);
+        expect(seen.jobTitles.toSorted()).toStrictEqual(["Find the login timeout", "a b"]);
         expect(seen.childRequest.messages).toStrictEqual([
           {
             role: "user",

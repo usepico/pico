@@ -55,6 +55,7 @@
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
+  overflow-x: auto;
   background: var(--popover, var(--background));
   color: var(--foreground);
   font-size: 13px;
@@ -84,9 +85,13 @@
 
 .table th,
 .table td {
-  padding: 3px 0;
+  padding: 3px 0 3px 12px;
   text-align: right;
   font-weight: 400;
+}
+
+.table td {
+  white-space: nowrap;
 }
 
 .table thead th {
@@ -95,6 +100,7 @@
 }
 
 .table th[scope="row"] {
+  padding-left: 0;
   color: var(--muted-foreground);
   text-align: left;
 }

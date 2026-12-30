@@ -5,7 +5,14 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { openFromTree, panels, promise, resize, settled } from "../test/layout-window.ts";
+import {
+  openFromTree,
+  panels,
+  promise,
+  resize,
+  resizedTo,
+  settled,
+} from "../test/layout-window.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -60,14 +67,7 @@ const startWith = (off: string) =>
     yield* promise(() => window.page.reload());
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromTree(window, s1);
-    yield* resize(window, 1500, 900);
-    yield* promise(() =>
-      window.page
-        .locator(".dv-tab", { hasText: "Sessions" })
-        .getByRole("button", { name: /^Close/u })
-        .click(),
-    );
-    yield* settled(panels(window), (shown) => shown.length === 1 && shown[0]?.length === 1);
+    yield* resizedTo(window, 1500, 900);
     const tray = window.page.locator('section[aria-label="Running jobs"]');
     return { home, daemon, script, project, window, tray, sent, arrived };
   });

@@ -1,9 +1,10 @@
 export const memo = <Args extends ReadonlyArray<unknown>, A>(
-  kept: number,
+  limits: { readonly entries: number; readonly characters: number },
   compute: (...args: Args) => A,
   keyOf: (...args: NoInfer<Args>) => string,
 ) => {
   const known = new Map<string, A>();
+  let characters = 0;
   return (...args: Args): A => {
     const key = keyOf(...args);
     if (known.has(key)) {
@@ -14,7 +15,13 @@ export const memo = <Args extends ReadonlyArray<unknown>, A>(
     }
     const value = compute(...args);
     known.set(key, value);
-    if (known.size > kept) known.delete(known.keys().next().value as string);
+    characters += key.length;
+    for (const oldest of known.keys()) {
+      if (known.size <= 1 || (known.size <= limits.entries && characters <= limits.characters))
+        break;
+      known.delete(oldest);
+      characters -= oldest.length;
+    }
     return value;
   };
 };

@@ -464,7 +464,7 @@ describe("a conversation that is given a place", () => {
                     .children(
                       RowView(row.type).render(h, {
                         key,
-                        props: { row },
+                        props: { session: h.props.session, row },
                         fallback: () => h.p("row"),
                       }),
                     );

@@ -1,0 +1,148 @@
+/* The approved look: 28 px high items, 6 px under the text, the first item's icon in line with the text. */
+.footer {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 6px 0 0 -7px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+
+/* Until the hook's list has arrived the footer keeps its 28 px, so that the rows below do not jump. An item
+   that renders nothing is an empty span; any other element, empty or not, is something to show. */
+.footer[data-pending] {
+  min-height: 28px;
+}
+
+.footer:not([data-pending]):not(:has(> :not(span:empty))) {
+  display: none;
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+
+.button:hover,
+.button[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--primary);
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.time {
+  padding: 0 7px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The full date and time, laid out only while it shows, against the footer and within its width, so that it
+   adds nothing to the scroller while hidden. It shows on hover and while the focus is a keyboard focus
+   anywhere in the footer, so the time takes no tab stop of its own. */
+.time::after {
+  content: attr(data-full);
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover, var(--background));
+  color: var(--foreground);
+  font-size: 12px;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.time:hover::after,
+.footer:has(:focus-visible) .time::after {
+  display: block;
+}
+
+/* The footer of a text that is not the last of its run shows while the pointer is on its parent, the
+   element RowFooter is drawn in, or a keyboard focus is in it, and stays while an item is expanded or an
+   alert is in it. Where there is no hover every footer shows. will-change keeps the opacity change off the
+   main thread's paint while rows pass under a resting pointer; a transition costs a style recalc per frame. */
+.footer[data-footer="earlier"] {
+  opacity: 0;
+  will-change: opacity;
+}
+
+/* A shown footer has a z-index of its own, since will-change makes each earlier footer a stacking context
+   that a later row would otherwise paint over. An expanded item, whose panel lies over the rows below,
+   stays above a footer that a hover on a later row shows. */
+:hover > .footer[data-footer],
+.footer[data-footer]:has(:focus-visible, [role="alert"]) {
+  z-index: 1;
+  opacity: 1;
+}
+
+.footer[data-footer]:has([aria-expanded="true"]) {
+  z-index: 2;
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .footer[data-footer] {
+    opacity: 1;
+  }
+}
+
+.alert {
+  padding: 0 7px;
+  color: var(--destructive);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .button {
+    justify-content: center;
+    height: 40px;
+    min-width: 40px;
+  }
+}

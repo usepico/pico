@@ -54,6 +54,7 @@
   },
   "type": "module",
   "scripts": {
+    "prepare": "[ ! -e .git ] || lefthook install || echo \"pre-push hook not installed, see the lefthook message above\"",
     "absence": "bun scripts/check-absence.ts",
     "build:release": "bun scripts/release.ts",
     "check:rust:windows": "rustup target add x86_64-pc-windows-msvc && cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings",
@@ -91,6 +92,7 @@
     "@usepico/page-build": "workspace:*",
     "effect": "catalog:",
     "knip": "6.57.0",
+    "lefthook": "2.2.2",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",

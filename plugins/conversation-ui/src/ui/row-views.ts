@@ -6,6 +6,7 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { ImageRef } from "@usepico/images/api";
+import { SessionId } from "@usepico/transcript/api";
 import { Image } from "@usepico/images-ui/api";
 import { Markdown } from "@usepico/markdown-ui/api";
 import { Row, RowView, rowTypes } from "../api.ts";
@@ -20,7 +21,7 @@ import styles from "./row-views.module.css";
 import { missingText, readsContent, StepsContent } from "./steps-content.ts";
 import { User } from "./user-row.ts";
 
-const RowProps = Schema.Struct({ row: Row });
+const RowProps = Schema.Struct({ session: SessionId, row: Row });
 
 const Thought = Schema.Struct({ text: Schema.optionalKey(Schema.String) });
 const Steps = Schema.Struct({
@@ -243,7 +244,7 @@ const StepsView = Html.component({
             h.div
               .class(styles.steps)
               .children(
-                rowsOf(h, "steps", data.items),
+                rowsOf(h, "steps", h.props.session, data.items),
                 request?._tag === "Offline" &&
                   h.p
                     .class(styles.action)

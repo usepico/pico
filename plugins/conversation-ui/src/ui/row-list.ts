@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import { type Row, RowList, rowAttributes, RowView } from "../api.ts";
+import type { SessionId } from "@usepico/transcript/api";
+import { type Row, RowFooter, RowList, rowAttributes, RowView } from "../api.ts";
 import { textOf } from "../rows.ts";
 import styles from "./row-list.module.css";
 
@@ -20,19 +21,34 @@ export const RowListView = Html.component({
     h.ol.class(styles.rows).children(
       h.props.rows.map((row) => {
         const key = `${row.type} ${row.key}`;
+        const { session } = h.props;
         return h.li
           .key(key)
           .attrs({ class: styles.row, ...rowAttributes(row) })
           .children(
-            RowView(row.type).render(h, { key, props: { row }, fallback: () => textLine(h, row) }),
+            RowView(row.type).render(h, {
+              key,
+              props: { session, row },
+              fallback: () => textLine(h, row),
+            }),
+            RowFooter.render(h, {
+              key: `${key} footer`,
+              props: { session, row },
+              fallback: () => h.span,
+            }),
           );
       }),
     ),
 });
 
-export const rowsOf = <M>(h: Html.H<M>, key: string, rows: ReadonlyArray<Row>) =>
+export const rowsOf = <M>(
+  h: Html.H<M>,
+  key: string,
+  session: SessionId,
+  rows: ReadonlyArray<Row>,
+) =>
   RowList.render(h, {
     key,
-    props: { rows },
-    fallback: () => RowListView(h, { key: `${key} fallback`, props: { rows } }),
+    props: { session, rows },
+    fallback: () => RowListView(h, { key: `${key} fallback`, props: { session, rows } }),
   });

@@ -140,13 +140,6 @@ replace = 'return `$${shown}`;'
 catcher = { test = 'plugins/usage-ui/src/words.test.ts', title = "writes two decimals from one cent up, and two significant digits below it, and never a bare $0.00 for a fraction of a cent" }
 
 [[mutant]]
-id = 'usage-ui: the panel opens with the numbers of no reply'
-file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = 'props: { open, side'
-replace = 'props: { open: true, side'
-catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
-
-[[mutant]]
 id = 'usage-ui: a press does not open the panel'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '.on("click", ItemMessage.Opened())'

@@ -15,8 +15,8 @@ import type { Window } from "happy-dom";
 import usageUi from "@usepico/usage-ui/ui";
 import { UsageFooter } from "@usepico/usage-ui/api";
 
-export const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
-export const seq = Seq.make(7);
+const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
+const seq = Seq.make(7);
 
 const dom = globalThis as unknown as Window;
 

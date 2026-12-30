@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { dollars, tokens } from "./words.ts";
+import { dollars, tokens } from "@usepico/usage-ui/words";
 
 describe("the words of the usage panel", () => {
   it("writes token counts as whole numbers with group separators", () => {

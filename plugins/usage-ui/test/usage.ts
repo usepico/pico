@@ -6,7 +6,7 @@ import { type Script, withKernel } from "@usepico/kernel/testing";
 import type { ModelRef, Usage } from "@usepico/models/api";
 import { transcript } from "@usepico/transcript";
 import ui from "@usepico/ui";
-import { type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import usageUi from "@usepico/usage-ui";
 import { UsageUiApi } from "@usepico/usage-ui/api";
 
@@ -87,6 +87,8 @@ export const inSession = <A, E>(
       ),
     ),
   );
+
+export const seqAt = (seqs: ReadonlyArray<Seq>, at: number): Seq => Seq.make(seqs[at] ?? -1);
 
 export const usageOf = (session: SessionId, seq: Seq) =>
   Actions.call(UsageUiApi.actions.usage, { session, seq });

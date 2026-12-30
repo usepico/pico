@@ -1,11 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
+import { vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { ScratchApi } from "./api.ts";
 import { SessionsApi } from "@usepico/sessions/api";
-import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   archive,
   asUi,
@@ -13,7 +16,6 @@ import {
   create,
   exists,
   macrotasks,
-  manyFiles,
   modeOf,
   namesIn,
   opened,
@@ -31,10 +33,62 @@ import {
   warningsInto,
 } from "../test/scratch.ts";
 
-const untilMovedAway = (dir: string, session: SessionId) =>
-  Effect.repeat(namesIn(`${dir}/scratch`), {
-    until: (names) => names.some((name) => name.startsWith(`${session}.`)),
+// A remove that has begun goes on until the gate opens, as fs.rm goes on after its fiber is interrupted,
+// so the test decides how long the disk takes.
+const disk = vi.hoisted(() => ({
+  gate: undefined as Promise<void> | undefined,
+  started: 0,
+  parent: "",
+  listed: 0,
+  running: 0,
+  mostAtOnce: 0,
+}));
+
+// oxlint-disable-next-line eslint/no-restricted-properties -- the disk is the external boundary, and no other seam makes a remove take as long as the test wants
+vi.mock("@effect/platform-bun/BunFileSystem", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@effect/platform-bun/BunFileSystem")>();
+  return {
+    ...original,
+    layer: Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(Effect.provide(FileSystem.FileSystem, original.layer), (fs) => ({
+        ...fs,
+        readDirectory: (path, options) =>
+          Effect.tap(fs.readDirectory(path, options), () =>
+            Effect.sync(() => {
+              if (path === disk.parent) disk.listed++;
+            }),
+          ),
+        remove: (path, options) => {
+          const { gate } = disk;
+          if (gate === undefined || !path.includes(".removing-")) return fs.remove(path, options);
+          return Effect.andThen(
+            Effect.promise(async () => {
+              disk.started++;
+              disk.mostAtOnce = Math.max(disk.mostAtOnce, ++disk.running);
+              await gate;
+              disk.running--;
+            }),
+            fs.remove(path, options),
+          );
+        },
+      })),
+    ),
+  };
+});
+
+const holdDisk = (dir: string) => {
+  let release = () => {};
+  Object.assign(disk, {
+    parent: `${dir}/scratch`,
+    started: 0,
+    listed: 0,
+    running: 0,
+    mostAtOnce: 0,
   });
+  disk.gate = new Promise<void>((resolve) => (release = resolve));
+  return release;
+};
 
 describe("deleting a session", () => {
   it.effect(
@@ -169,39 +223,44 @@ describe("deleting a session", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
+        const release = holdDisk(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
-          // Two removes of one tree at a time do not clash every time, so one session proves little.
-          Effect.forEach(["A", "B", "C", "D", "E"], (last) =>
-            Effect.gen(function* () {
-              const session = SessionId.make(`${S1.slice(0, -1)}${last}`);
-              yield* opened(session);
-              yield* manyFiles(scratchOf(dir, session), 1500);
-              yield* archive(session);
-              const deleting = yield* Effect.forkScoped(Effect.result(remove(session)));
-              yield* untilMovedAway(dir, session);
-              yield* TestClock.adjust("119 seconds");
-              yield* macrotasks;
-              const early = deleting.pollUnsafe();
-              yield* TestClock.adjust("1 second");
-              const { _tag: first } = yield* Fiber.join(deleting);
-              const kept = yield* Actions.call(TranscriptApi.actions.session, { session });
-              const { _tag: second } = yield* remove(session);
-              const left = yield* namesIn(`${dir}/scratch`);
-              return { early, first, kept: kept?.id === session, second, left };
-            }),
-          ),
-        );
-        expect(seen).toStrictEqual(
-          Array.from({ length: 5 }, () => ({
-            early: undefined,
-            first: "Failure",
-            kept: true,
-            second: "Deleted",
-            left: [],
-          })),
-        );
+          Effect.gen(function* () {
+            yield* swept;
+            yield* opened(S1);
+            yield* put(`${scratchOf(dir, S1)}/file`);
+            yield* archive(S1);
+            const deleting = yield* Effect.forkScoped(Effect.result(remove(S1)));
+            yield* Effect.repeat(macrotasks, { until: () => disk.started > 0 });
+            yield* TestClock.adjust("119 seconds");
+            yield* macrotasks;
+            const early = deleting.pollUnsafe();
+            yield* TestClock.adjust("1 second");
+            const { _tag: first } = yield* Fiber.join(deleting);
+            const kept = yield* Actions.call(TranscriptApi.actions.session, { session: S1 });
+            const listed = disk.listed;
+            const again = yield* Effect.forkScoped(remove(S1));
+            yield* Effect.repeat(macrotasks, { until: () => disk.listed > listed });
+            yield* macrotasks;
+            const waiting = again.pollUnsafe();
+            const atOnce = disk.mostAtOnce;
+            release();
+            const { _tag: second } = yield* Fiber.join(again);
+            const left = yield* namesIn(`${dir}/scratch`);
+            return { early, first, kept: kept?.id === S1, waiting, atOnce, second, left };
+          }),
+        ).pipe(Effect.ensuring(Effect.sync(() => (disk.gate = undefined))));
+        expect(seen).toStrictEqual({
+          early: undefined,
+          first: "Failure",
+          kept: true,
+          waiting: undefined,
+          atOnce: 1,
+          second: "Deleted",
+          left: [],
+        });
       }).pipe(Effect.scoped),
     60_000,
   );
@@ -237,26 +296,41 @@ describe("deleting a session", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const lines: Array<string> = [];
+        const release = holdDisk(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
           Effect.gen(function* () {
+            yield* swept;
             yield* opened(S1);
-            yield* manyFiles(scratchOf(dir, S1), 3000);
+            yield* put(`${scratchOf(dir, S1)}/file`);
             yield* archive(S1);
             yield* TestClock.adjust("3 days");
+            yield* swept;
             const pruning = yield* Effect.forkScoped(
               Actions.call(ScratchApi.actions.prune, { archivedForDays: 3 }),
             );
-            yield* untilMovedAway(dir, S1);
-            const { _tag } = yield* remove(S1);
+            yield* Effect.repeat(macrotasks, { until: () => disk.started > 0 });
+            const listed = disk.listed;
+            const deleting = yield* Effect.forkScoped(remove(S1));
+            yield* Effect.repeat(macrotasks, { until: () => disk.listed > listed });
+            yield* macrotasks;
+            const waiting = deleting.pollUnsafe();
+            const atOnce = disk.mostAtOnce;
+            release();
+            const { _tag } = yield* Fiber.join(deleting);
             const left = yield* namesIn(`${dir}/scratch`);
             const pruned = yield* Fiber.join(pruning);
-            return { _tag, left, pruned };
+            return { waiting, atOnce, _tag, left, pruned };
           }),
-        ).pipe(Effect.provide(warningsInto(lines)));
+        ).pipe(
+          Effect.provide(warningsInto(lines)),
+          Effect.ensuring(Effect.sync(() => (disk.gate = undefined))),
+        );
         expect(lines).toStrictEqual([]);
         expect(seen).toStrictEqual({
+          waiting: undefined,
+          atOnce: 1,
           _tag: "Deleted",
           left: [],
           pruned: { deleted: 1, failed: 0 },

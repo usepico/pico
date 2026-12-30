@@ -150,7 +150,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "loses no letter that its message field took while it opened the new page, and until then loads what is left of the old one",
     () =>
       Effect.gen(function* () {
-        const { home, daemon } = yield* project();
+        const { home, daemon } = yield* project(paletteOff);
         yield* daemon.stop;
         const later = (text: string) => ({
           ...panel("clock", {

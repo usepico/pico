@@ -14,14 +14,15 @@ import {
   promise,
   settled,
 } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 const notesOnly = `
 [plugins."@acme/settings-notes"]
 enabled = true
 `;
 
-const launched = (toml: string) => Effect.flatMap(picoHomeWith(toml), (home) => launchedOn(home));
+const launched = (toml: string) =>
+  Effect.flatMap(picoHomeWith(paletteOff + toml), (home) => launchedOn(home));
 
 const launchedOn = (home: Effect.Success<ReturnType<typeof picoHomeWith>>) =>
   Effect.gen(function* () {

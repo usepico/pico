@@ -13,7 +13,7 @@ import {
   settled,
   tabIn,
 } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -23,7 +23,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith("");
+        const home = yield* picoHomeWith(paletteOff);
         yield* startDaemon(home);
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,

@@ -109,7 +109,16 @@ const Hello = Html.component({
       h.props.times > 1 &&
         h.div
           .attrs({ "aria-label": "Notes", contenteditable: "true" })
-          .children(h.p("first line"), h.p("second line")),
+          .children(
+            h.p("first line"),
+            h.props.times > 2
+              ? h.p(
+                  "second ",
+                  h.span.attrs({ contenteditable: "false" }).children("@a-long-chip"),
+                  " line",
+                )
+              : h.p("second line"),
+          ),
     ),
 });
 

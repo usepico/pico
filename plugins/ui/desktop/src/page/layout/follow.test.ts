@@ -150,6 +150,44 @@ describe("a tab of a draft that moved to another id", () => {
   );
 
   it.effect(
+    "counts an element the user cannot edit in a line as one character when it gives a field its selection back",
+    () =>
+      Effect.gen(function* () {
+        const context = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(context, Drafts);
+        const window = yield* showWith(
+          (plugins) => Stream.make(plugins),
+          Layer.succeedContext(context),
+        );
+        yield* Queue.offer(window.requests, {
+          feature: hello,
+          props: { name: old, times: "3" },
+          where: "tab",
+          caller: null,
+        });
+        const notes = () => window.container.querySelector<HTMLElement>("[aria-label=Notes]");
+        yield* settled(() => notes() !== null);
+        const second = notes()?.querySelectorAll("p")[1];
+        const after = second?.lastChild;
+        if (after == null) throw new Error("no line");
+        notes()?.focus();
+        getSelection()?.setBaseAndExtent(second ?? after, 2, after, 3);
+        yield* drafts.begin(old, workspace);
+        yield* drafts.move(old, fresh);
+        yield* settled(() => window.container.textContent?.includes(`Hello ${fresh}`) === true);
+        yield* settled(() => document.activeElement === notes());
+        const selection = getSelection();
+        const line = notes()?.querySelectorAll("p")[1];
+        expect([
+          selection?.anchorNode === line?.lastChild,
+          selection?.anchorOffset,
+          selection?.focusNode === line?.lastChild,
+          selection?.focusOffset,
+        ]).toStrictEqual([true, 0, true, 3]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "follows each of several moves made while it is busy with the first, and one of an id that is no longer a draft's, also through two moves",
     () =>
       Effect.gen(function* () {

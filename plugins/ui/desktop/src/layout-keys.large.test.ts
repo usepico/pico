@@ -24,6 +24,7 @@ import {
   fieldValue,
   launch,
   newSpace,
+  openFromMenu,
   panel,
   panels,
   promise,
@@ -32,7 +33,7 @@ import {
   spaces,
 } from "../test/layout-window.ts";
 import { flat, menuOf, defaultMenu } from "../test/menu-of.ts";
-import { FirstParty, picoHomeWith } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith } from "../test/pico.ts";
 
 // Starts waiting for the window to close now, and answers an Effect that ends once it has.
 const closed = (window: Window) => {
@@ -332,7 +333,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "open the Panel's menu on Mod+T at its + button without a second menu, return the focus on Escape, name keys in tooltips, take a French digit key, and leave the dialog and a Space's name typed alone",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithAutomations();
+        const { home } = yield* homeWithAutomations(paletteOff);
         const window = yield* launchWithKeys(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -482,10 +483,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .click(),
         );
         yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* promise(async () => {
-          await plus(window, 1).click();
-          await window.page.getByRole("menuitem", { name: "acme/todo/list", exact: true }).click();
-        });
+        yield* openFromMenu(window, 1, "acme/todo/list");
         yield* settled(
           panels(window),
           (shown) =>

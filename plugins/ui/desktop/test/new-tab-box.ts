@@ -6,8 +6,6 @@ import type { Files } from "./user-plugins.ts";
 import { launchWithKeys, mod, press } from "./keys-home.ts";
 import { promise, settled } from "./layout-window.ts";
 
-export const paletteOff = '[plugins."@usepico/palette-ui"]\nenabled = false\n';
-
 export const tabBox = ({ page }: Window) => page.getByRole("dialog", { name: "New tab" });
 export const searchBox = ({ page }: Window) => page.getByRole("dialog", { name: "Search" });
 

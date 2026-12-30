@@ -28,13 +28,12 @@ import {
   intruder,
   launchWithTabBox,
   notesInNewTab,
-  paletteOff,
   shoot,
   searchBox,
   tabBox,
   typeIn,
 } from "../test/new-tab-box.ts";
-import { FirstParty } from "../test/pico.ts";
+import { FirstParty, paletteOff } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -47,7 +46,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { home, script, workspace } = yield* homeWithMessages;
         yield* script("pico/workspaces/create", { name: "dune", projects: [`${home.dir}/dune`] });
         const window = yield* launchWithTabBox(home.home, yield* tempDir);
-        const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* pickSidebar(window, "Sessions");
         yield* press(window, mod("n"));

@@ -36,7 +36,7 @@ export interface Ask {
   readonly isOpen: (tab: ShownTab) => boolean;
 }
 
-export const goToOpenTab = "Go to open tab";
+const goToOpenTab = "Go to open tab";
 
 const rowsOf = (
   items: ReadonlyArray<Item>,

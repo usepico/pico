@@ -3,6 +3,7 @@ import {
   DefaultTab,
   type DockviewApi,
   type DockviewGroupPanel,
+  type IDockviewGroupPanel,
   type IDockviewPanel,
   type SerializedDockview,
   themeLight,
@@ -10,6 +11,7 @@ import {
   type IWatermarkRenderer,
 } from "dockview";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
@@ -25,6 +27,16 @@ import {
   sidebarComponent,
   sidebarContent,
 } from "./sidebar/sidebar.ts";
+
+export const TabId = Schema.String.pipe(Schema.brand("TabId"));
+export type TabId = typeof TabId.Type;
+
+export const GroupId = Schema.String.pipe(Schema.brand("GroupId"));
+export type GroupId = typeof GroupId.Type;
+
+export const noGroup = GroupId.make("");
+
+export const groupIdOf = (group: IDockviewGroupPanel) => GroupId.make(group.id);
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.
@@ -114,12 +126,12 @@ export const panelsOf = (space: Space) => {
   const [first, ...rest] = groupsOf(space)
     .toSorted((a, b) => rank(a) - rank(b))
     .map((group) => ({
-      id: group.id,
-      active: group.activePanel?.id,
+      id: groupIdOf(group),
+      active: group.activePanel === undefined ? undefined : TabId.make(group.activePanel.id),
       tabs: group.panels.flatMap((panel) =>
         Option.match(tabOf(panel), {
           onNone: () => [],
-          onSome: (tab) => [{ id: panel.id, ...tab, identity: identityOf(tab) }],
+          onSome: (tab) => [{ id: TabId.make(panel.id), ...tab, identity: identityOf(tab) }],
         }),
       ),
     }));

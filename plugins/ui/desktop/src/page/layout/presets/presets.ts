@@ -19,7 +19,7 @@ import { areaOf, layoutOf, pictureOf } from "./picture.ts";
 import { sidebarOf } from "../sidebar/sidebar.ts";
 import { holdsPanel, panelId, shownIn } from "../open.ts";
 import { makeNewTab } from "./new-tab.ts";
-import { addButtonOf, panelsOf, type Space } from "../space.ts";
+import { addButtonOf, type GroupId, groupIdOf, panelsOf, type Space } from "../space.ts";
 
 interface Running {
   fiber: Fiber.Fiber<unknown, unknown> | undefined;
@@ -93,7 +93,7 @@ export const makePresets = (host: {
     return host.run(opened(panel, make));
   };
 
-  const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) =>
+  const start = (space: Space, group: GroupId, make: UiPlugin.Opener["open"]) =>
     startFor(panelId(space.id, group), make);
 
   // The openers as a plugin runs them for any Panel of the window, in the window's own fiber as a choice in
@@ -298,7 +298,7 @@ export const makePresets = (host: {
     // The click on the + of a Panel: the components that listen for what the hook names, else the menu.
     ask: (space: Space, group: DockviewGroupPanel, anchor: HTMLElement) =>
       newTab.ask(space, group, () =>
-        host.menu.show(anchor, (make) => start(space, group.id, make)),
+        host.menu.show(anchor, (make) => start(space, groupIdOf(group), make)),
       ),
     offerNewTab: newTab.offer,
     readyOpeners,

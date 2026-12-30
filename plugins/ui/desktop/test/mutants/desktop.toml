@@ -2659,8 +2659,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "a
 [[mutant]]
 id = "desktop layout: a caller that is no open tab starts the request"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'if (open.some((tab) => tab.id === caller)) return caller;'
-replace = 'if (caller !== null) return caller;'
+find = 'if (called !== undefined) return called.id;'
+replace = 'if (caller !== null) return caller as never;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "takes the open tab a command names as the caller of its request, unless the request has a caller that is an open tab" }
 
 [[mutant]]
@@ -2788,7 +2788,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop new tab: the request names the Panel by its number in the Space'
 file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
-find = 'const panel = panelId(space.id, group.id);'
+find = 'const panel = panelId(space.id, groupIdOf(group));'
 replace = 'const panel = group.id as never;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens in the Panel of the Space the id names, and shows that Space" }
 

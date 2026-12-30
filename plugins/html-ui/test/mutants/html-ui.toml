@@ -1,0 +1,168 @@
+select = ['plugins/html-ui/**', '!plugins/html-ui/test/mutants/**']
+
+[[mutant]]
+id = "html-ui: a name in capitals is not html"
+file = 'plugins/html-ui/src/ui.ts'
+find = '/\.html?$/iu'
+replace = '/\.html?$/u'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
+
+[[mutant]]
+id = "html-ui: a .htm file is not html"
+file = 'plugins/html-ui/src/ui.ts'
+find = '/\.html?$/iu'
+replace = '/\.html$/iu'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
+
+[[mutant]]
+id = "html-ui: a file over a mebibyte runs its page"
+file = 'plugins/html-ui/src/ui.ts'
+find = '''
+          truncated
+            ?'''
+replace = '''
+          false
+            ?'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
+
+[[mutant]]
+id = "html-ui: a file over a mebibyte says it is cut and not shown"
+file = 'plugins/html-ui/src/ui.ts'
+find = '{ foot: false }'
+replace = '{}'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
+
+[[mutant]]
+id = "html-ui: a file page shows its page in a frame of the content's height"
+file = 'plugins/html-ui/src/ui.ts'
+find = 'height: "fill",'
+replace = 'height: "content",'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
+
+[[mutant]]
+id = "html-ui: a page may read the storage of its frame's origin"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = '"allow-scripts allow-forms"'
+replace = '"allow-scripts allow-forms allow-same-origin"'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "load a script, a stylesheet, a font and pictures over https and http, read the answer of an http API and echo a websocket, show a site on this machine in a frame of its own, and keep a page out of pico's data and its frame on the page, with nothing sent to the pages' links, forms, redirects or windows and no referrer sent" }
+
+[[mutant]]
+id = "html-ui: a form of the page cannot run its submit handler"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = '"allow-scripts allow-forms"'
+replace = '"allow-scripts"'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "load a script, a stylesheet, a font and pictures over https and http, read the answer of an http API and echo a websocket, show a site on this machine in a frame of its own, and keep a page out of pico's data and its frame on the page, with nothing sent to the pages' links, forms, redirects or windows and no referrer sent" }
+
+[[mutant]]
+id = "html-ui: a changed theme token never reaches an open page"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'attributeFilter: ["style"]'
+replace = 'attributeFilter: ["data-none"]'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "give a page the window's colors in light and dark, follow the system appearance and a changed or added token without a reload, and let the page's own rules win" }
+
+[[mutant]]
+id = "html-ui: a new version of a page starts at the top"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'scroll = report.top;'
+replace = 'scroll = 0;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
+
+[[mutant]]
+id = "html-ui: a frame waiting to replace the old one takes clicks"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'frame.inert = replacing;'
+replace = 'frame.inert = false;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
+
+[[mutant]]
+id = "html-ui: a new version replaces the old one before it has loaded"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'else if (report.kind === "loaded") promote(slot);'
+replace = 'else if (report.kind === "loaded") undefined;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
+
+[[mutant]]
+id = "html-ui: a page is not sent the window's font"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = '''
+            font,
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "load a script, a stylesheet, a font and pictures over https and http, read the answer of an http API and echo a websocket, show a site on this machine in a frame of its own, and keep a page out of pico's data and its frame on the page, with nothing sent to the pages' links, forms, redirects or windows and no referrer sent" }
+
+[[mutant]]
+id = "html-ui: a page has no maximum height"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'Math.min(height, maxContentHeight)'
+replace = 'height'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+
+[[mutant]]
+id = "html-ui: the maximum height is a pixel more"
+file = 'plugins/html-ui/src/api.ts'
+find = 'maxContentHeight = 2000'
+replace = 'maxContentHeight = 2001'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+
+[[mutant]]
+id = "html-ui: the page's window starts a pixel higher"
+file = 'plugins/html-ui/src/api.ts'
+find = 'contentViewportHeight = 600'
+replace = 'contentViewportHeight = 601'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+
+[[mutant]]
+id = "html-ui: it is on without pico/files-ui"
+file = 'plugins/html-ui/src/index.ts'
+find = 'requires: [UiApi, FilesUiApi]'
+replace = 'requires: [UiApi]'
+catcher = { test = 'plugins/html-ui/src/requires.test.ts', title = "is on beside pico/ui and pico/files-ui, and off without pico/files-ui" }
+
+[[mutant]]
+id = "html-ui: a new version waits for ever for its load"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'const replaceAfter = 10_000;'
+replace = 'const replaceAfter = 100_000_000;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
+
+[[mutant]]
+id = "html-ui: a frame that left its page is not shown again"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'if (slot.loads <= slot.reports || recovered || !slot.frame.isConnected) return;'
+replace = 'return;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "load a script, a stylesheet, a font and pictures over https and http, read the answer of an http API and echo a websocket, show a site on this machine in a frame of its own, and keep a page out of pico's data and its frame on the page, with nothing sent to the pages' links, forms, redirects or windows and no referrer sent" }
+
+[[mutant]]
+id = "html-ui: a page that says ready to its parent is written again"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (!written) {'
+replace = 'if (true) {'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "write a page once and keep it: a page that says ready to its parent is not written again, and what was typed in it is still there some seconds later" }
+
+[[mutant]]
+id = "html-ui: the old version's scroll place is not handed to the waiting one"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'waiting?.frame.contentWindow?.postMessage(command, "*");'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
+
+[[mutant]]
+id = "html-ui: a frame waiting is dropped when the one in view leaves"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'if (slot === shown && waiting !== undefined) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
+
+[[mutant]]
+id = "html-ui: a page that asks for its page is sent the page that is to replace it"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'html: page.html,'
+replace = 'html: current.html,'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "answer the ready of a page only with the page it was opened for, so that a page that asks again and again never sees the page that is to replace it" }
+
+[[mutant]]
+id = "html-ui: a page that is busy at its start is shown again"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'if (slot.loads <= slot.reports ||'
+replace = 'if (slot.reports >= 2 ||'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "run a page that is busy at its start once: its frame is not shown again for the time it took" }

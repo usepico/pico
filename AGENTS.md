@@ -197,7 +197,8 @@ docs, fixtures, and screenshots. Use invented names, paths, and messages; number
 ## Network
 
 Unless the user opts in, pico reaches only the model provider the user configured, whatever the
-model's tools reach, and the web pictures a model's reply shows, over http or https.
+model's tools reach, and the web pictures a model's reply shows, over http or https. The pages the
+model writes and the `.html` files the user opens load what they ask for from the network.
 Anything else that leaves the machine (telemetry, update checks, remote catalogs, default endpoints)
 is a setting that defaults to off, and the PR that adds it adds a test that nothing leaves the
 machine while it is off.

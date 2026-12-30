@@ -1,16 +1,20 @@
 import type { Shell } from "@usepico/page-build/shell";
 import { wasm, worker } from "@usepico/ui-page/device-db-files";
 import { iconStyles } from "@usepico/ui-page/icon-styles";
+import { frameFile } from "@usepico/ui/frame";
+import { scheme } from "./launch.ts";
 
-const contentSecurityPolicy = [
-  "default-src 'none'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "worker-src 'self'",
-  "connect-src 'self' ws://127.0.0.1:*",
-  "style-src 'unsafe-inline'",
-  "img-src blob:",
-  "font-src 'self'",
-].join("; ");
+const contentSecurityPolicy = (id: string) =>
+  [
+    "default-src 'none'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "worker-src 'self'",
+    "connect-src 'self' ws://127.0.0.1:*",
+    "style-src 'unsafe-inline'",
+    "img-src blob:",
+    "font-src 'self'",
+    `frame-src ${scheme}://pico/${id}/${frameFile}`,
+  ].join("; ");
 
 const styles = (id: string) => `
   @font-face { font-family: "Onest"; src: url("/${id}/onest.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -218,6 +222,8 @@ const geistMono = Bun.resolveSync(
 );
 const geistMonoLicence = Bun.resolveSync("@fontsource-variable/geist-mono/LICENSE", here);
 
+const frameFileSource = Bun.resolveSync("@usepico/ui/frame.html", here);
+
 const dockviewCss = Bun.resolveSync("dockview/dist/styles/dockview.css", here);
 
 // The page is at /index.html and its files under /<id>/, so a window that reloads gets the page of the
@@ -227,6 +233,7 @@ export default {
   worker,
   files: {
     "wa-sqlite.wasm": wasm,
+    [frameFile]: frameFileSource,
     "onest.woff2": onest,
     "onest-LICENSE.txt": onestLicence,
     "geist-mono.woff2": geistMono,
@@ -236,7 +243,7 @@ export default {
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
+    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(content.id)}" />
     <title>pico</title>
     <style>${await Bun.file(dockviewCss).text()}</style>
     <style>${styles(content.id)}</style>

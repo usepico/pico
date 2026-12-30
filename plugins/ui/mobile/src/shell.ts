@@ -1,6 +1,7 @@
 import type { Shell } from "@usepico/page-build/shell";
 import { wasm, worker } from "@usepico/ui-page/device-db-files";
 import { iconStyles } from "@usepico/ui-page/icon-styles";
+import { frameFile } from "@usepico/ui/frame";
 
 // A pico on this machine or a relay, which may be on any host, and nothing else.
 export const contentSecurityPolicy = [
@@ -11,6 +12,9 @@ export const contentSecurityPolicy = [
   "style-src 'unsafe-inline'",
   "img-src blob:",
 ].join("; ");
+
+// The page pico builds also frames the one file that runs the pages of html files, which sits at the root of the app's origin.
+const pagePolicy = [contentSecurityPolicy, `frame-src app://pico/${frameFile}`].join("; ");
 
 export const styles = `
   :root { color-scheme: light dark; }
@@ -59,12 +63,15 @@ export const viewport = "width=device-width, initial-scale=1, maximum-scale=1, v
 export default {
   page: `${import.meta.dirname}/page/page.ts`,
   worker,
-  files: { "wa-sqlite.wasm": wasm },
+  files: {
+    "wa-sqlite.wasm": wasm,
+    [frameFile]: Bun.resolveSync("@usepico/ui/frame.html", import.meta.dirname),
+  },
   html: async (content) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
+    <meta http-equiv="Content-Security-Policy" content="${pagePolicy}" />
     <meta name="viewport" content="${viewport}" />
     <title>pico</title>
     <style>${styles}</style>

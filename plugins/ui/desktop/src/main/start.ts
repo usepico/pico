@@ -41,6 +41,16 @@ interface AppWindow {
     ) => void;
     readonly executeJavaScript: (code: string) => Promise<unknown>;
     readonly mainFrame: unknown;
+    readonly session: {
+      readonly setPermissionRequestHandler: (
+        handler: (
+          contents: unknown,
+          permission: string,
+          callback: (granted: boolean) => void,
+          details: { readonly isMainFrame: boolean },
+        ) => void,
+      ) => void;
+    };
     readonly ipc: {
       readonly handle: (
         channel: string,
@@ -142,6 +152,10 @@ export const start = <W extends AppWindow>(
       if (event.url !== url) event.preventDefault();
     });
     window.webContents.setWindowOpenHandler(openOutside(openExternal));
+    // Electron grants every permission a handler does not refuse, and a page that runs in a frame may ask.
+    window.webContents.session.setPermissionRequestHandler(
+      (_contents, _permission, answer, { isMainFrame }) => answer(isMainFrame),
+    );
     const chooseFolder = folderDialog((options) => showOpenDialog(window, options));
     window.webContents.ipc.handle(chooseFolderChannel, async ({ senderFrame }) => {
       if (senderFrame !== window.webContents.mainFrame)

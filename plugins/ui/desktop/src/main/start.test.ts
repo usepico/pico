@@ -58,6 +58,11 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
   const navigations: Array<Parameters<ReturnType<Parts["openWindow"]>["webContents"]["on"]>[1]> =
     [];
   const loaded: Array<string> = [];
+  const permissionHandlers: Array<
+    Parameters<
+      ReturnType<Parts["openWindow"]>["webContents"]["session"]["setPermissionRequestHandler"]
+    >[0]
+  > = [];
   const mainFrame = {};
   const parts: Parts = {
     app: {
@@ -81,6 +86,9 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
           executeJavaScript: () => Promise.resolve(),
           mainFrame,
+          session: {
+            setPermissionRequestHandler: (handler) => void permissionHandlers.push(handler),
+          },
           ipc: {
             handle: (channel, ask) => {
               if (channel === "pico:choose-folder") asks.push(ask);
@@ -107,6 +115,14 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
     opened,
     openHandlers,
     navigations,
+    // Asks for a permission as the page itself or as a frame of it, and answers what was decided.
+    permission: (isMainFrame: boolean) => {
+      const answers: Array<boolean> = [];
+      permissionHandlers[0]?.({}, "notifications", (granted) => answers.push(granted), {
+        isMainFrame,
+      });
+      return answers;
+    },
     loaded,
     made,
     dialogs,
@@ -171,6 +187,20 @@ describe("the desktop app's main process", () => {
         titleBarOverlay: undefined,
         trafficLightPosition: undefined,
       },
+    ]);
+  });
+
+  it("grants a permission to the page itself and refuses it to any frame of the page", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    expect([electron.permission(true), electron.permission(false)]).toStrictEqual([
+      [true],
+      [false],
     ]);
   });
 

@@ -214,10 +214,18 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.leaveLimit, execute: timer)
     }
 
+    // The one file a frame of the page may load: the document that runs an HTML page in a frame of its own. Its
+    // name is frameFile in plugins/ui/src/frame.ts.
+    private static let frameDocument = "/frame.html"
+
     // A link opened in a new window has no target frame.
     override func shouldOverrideLoad(_ action: WKNavigationAction) -> NSNumber? {
         guard let url = action.request.url else { return true }
         if let frame = action.targetFrame {
+            if !frame.isMainFrame, let start = bridge?.config.appStartServerURL,
+               url.scheme == start.scheme, url.host == start.host, url.path == Self.frameDocument {
+                return NSNumber(value: false)
+            }
             return NSNumber(value: !frame.isMainFrame || url != bridge?.config.appStartServerURL)
         }
         if let scheme = url.scheme?.lowercased(), Self.external.contains(scheme) {

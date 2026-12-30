@@ -28,6 +28,7 @@ const plugins = [
   "guide",
   "history",
   "history-ui",
+  "html-ui",
   "images",
   "images-ui",
   "instructions",

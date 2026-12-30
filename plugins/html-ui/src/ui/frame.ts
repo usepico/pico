@@ -1,0 +1,204 @@
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Mount from "effect/ui/Mount";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+import { type FrameCommand, FrameReport, frameFile } from "@usepico/ui/client";
+import { contentViewportHeight, HtmlView, maxContentHeight } from "../api.ts";
+import styles from "./view.module.css";
+
+const answerWithin = 3000;
+
+const replaceAfter = 10_000;
+
+const frameUrl = new URL(frameFile, import.meta.url).href;
+
+// The frame has no origin of its own, so it cannot load the window's font and is sent its bytes. A shell
+// that serves none has the page use the fonts of the system.
+// @effect-diagnostics-next-line globalFetch:off -- one plain read of a static file of the window's own origin
+const fontBytes = fetch(new URL("onest.woff2", import.meta.url))
+  .then((response) => (response.ok ? response.arrayBuffer() : null))
+  .then((bytes) => (bytes === null ? null : new Uint8Array(bytes)))
+  .catch(() => null);
+
+const decode = Schema.decodeUnknownOption(FrameReport);
+
+const Message = UiSchema.TaggedEnum({ Height: { height: Schema.Finite } });
+
+// The tokens on the window's root, which a theme plugin may add to, and the color-scheme it has.
+const themeOf = () => {
+  const root = document.documentElement;
+  const tokens: Record<string, string> = {};
+  for (const name of root.style)
+    if (name.startsWith("--")) tokens[name] = root.style.getPropertyValue(name);
+  return { tokens, scheme: getComputedStyle(root).colorScheme };
+};
+
+interface Page {
+  readonly html: string;
+  readonly mode: "content" | "fill";
+}
+
+// A frame has the page it was opened for, and is sent no other, since a page in it may ask for its page at any
+// time. loads and reports count what the browser and the page have said of it.
+interface Slot {
+  readonly frame: HTMLIFrameElement;
+  readonly page: Page;
+  loads: number;
+  reports: number;
+}
+
+// Keeps one frame showing the page. A new html gets a new frame, since a page written into a frame that has
+// run another keeps that one's names and timers. It replaces the old one when it has loaded, or after ten
+// seconds, and takes over the scroll place the old one has by then. A frame that loads again, as when its
+// tab moves to another Panel, is a new document and is sent its page again.
+const ShowFrame = Mount.makeStream(
+  "ShowFrame",
+  {
+    args: { html: Schema.String, title: Schema.String, mode: Schema.Literals(["content", "fill"]) },
+  },
+  (node: HTMLElement, first, changes) =>
+    Stream.callback<typeof Message.Type>((heights) =>
+      Effect.gen(function* () {
+        let current = first;
+        let scroll = 0;
+        let shown: Slot | undefined;
+        let waiting: Slot | undefined;
+        let held: number | undefined;
+        let recovered = false;
+        const font = yield* Effect.promise(() => fontBytes);
+        const open = (page: Page) => {
+          const frame = document.createElement("iframe");
+          const slot: Slot = { frame, page, loads: 0, reports: 0 };
+          frame.setAttribute("sandbox", "allow-scripts allow-forms");
+          frame.setAttribute("referrerpolicy", "no-referrer");
+          frame.title = current.title;
+          const replacing = shown !== undefined;
+          frame.inert = replacing;
+          // A healthy frame loads twice, once as its document and once when the page is written into it, and
+          // says ready and loaded. One that has loaded more often has been taken to an address it may not
+          // load, and what loads there is an error page that never answers.
+          frame.addEventListener("load", () => {
+            slot.loads += 1;
+            // @effect-diagnostics-next-line globalTimers:off -- a DOM event handler outside any Effect
+            setTimeout(() => lost(slot), answerWithin);
+          });
+          // @effect-diagnostics-next-line globalTimers:off -- a DOM event handler outside any Effect
+          if (replacing) setTimeout(() => promote(slot), replaceAfter);
+          frame.src = frameUrl;
+          node.append(frame);
+          return slot;
+        };
+        const send = ({ frame, page }: Slot) => {
+          const command: FrameCommand = {
+            kind: "page",
+            html: page.html,
+            scroll,
+            mode: page.mode,
+            font,
+            ...themeOf(),
+          };
+          frame.contentWindow?.postMessage(command, "*");
+        };
+        // A page that sets location, or refreshes, takes its frame to an address the window does not allow it. The
+        // page is shown again, once.
+        const lost = (slot: Slot) => {
+          if (slot.loads <= slot.reports || recovered || !slot.frame.isConnected) return;
+          if (slot === shown && waiting !== undefined) return;
+          recovered = true;
+          if (slot === waiting) waiting.frame.remove();
+          waiting = open(slot.page);
+        };
+        const promote = (slot: Slot) => {
+          if (slot !== waiting) return;
+          shown?.frame.remove();
+          shown = slot;
+          waiting = undefined;
+          slot.frame.inert = false;
+          if (held !== undefined) Queue.offerUnsafe(heights, Message.Height({ height: held }));
+        };
+        const onMessage = (event: MessageEvent) => {
+          const slot = [shown, waiting].find((each) => each?.frame.contentWindow === event.source);
+          if (slot === undefined) return;
+          const report = Option.getOrUndefined(decode(event.data));
+          if (report === undefined) return;
+          if (report.kind === "ready" || report.kind === "loaded") slot.reports += 1;
+          if (report.kind === "ready") send(slot);
+          else if (report.kind === "loaded") promote(slot);
+          else if (report.kind === "height") {
+            if (slot === waiting) held = report.height;
+            if (shown === undefined) promote(slot);
+            if (slot === shown)
+              Queue.offerUnsafe(heights, Message.Height({ height: report.height }));
+          } else if (report.kind === "scroll" && slot === shown) {
+            scroll = report.top;
+            const command: FrameCommand = { kind: "scroll", top: scroll };
+            waiting?.frame.contentWindow?.postMessage(command, "*");
+          }
+        };
+        const retheme = () => {
+          const command: FrameCommand = { kind: "theme", ...themeOf() };
+          for (const slot of [shown, waiting]) slot?.frame.contentWindow?.postMessage(command, "*");
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            addEventListener("message", onMessage);
+            const observer = new MutationObserver(retheme);
+            observer.observe(document.documentElement, {
+              attributes: true,
+              attributeFilter: ["style"],
+            });
+            waiting = open(first);
+            return observer;
+          }),
+          (observer) =>
+            Effect.sync(() => {
+              removeEventListener("message", onMessage);
+              observer.disconnect();
+              shown?.frame.remove();
+              waiting?.frame.remove();
+            }),
+        );
+        yield* Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            const same = next.html === current.html && next.mode === current.mode;
+            current = next;
+            for (const slot of [shown, waiting])
+              if (slot !== undefined) slot.frame.title = next.title;
+            if (same) return;
+            waiting?.frame.remove();
+            held = undefined;
+            recovered = false;
+            waiting = open(next);
+          }),
+        );
+      }),
+    ),
+);
+
+export const FrameView = Html.component({
+  name: "HtmlFrame",
+  props: HtmlView.props,
+  model: Schema.Struct({ height: Schema.NullOr(Schema.Finite) }),
+  message: Message,
+}).make({
+  init: () => ({ height: null }),
+  update: { Height: ($, { height }) => $.evolve({ height: () => height }) },
+  view: (h, { height }) => {
+    const { html, title } = h.props;
+    const mode = h.props.height === "fill" ? "fill" : "content";
+    return h.span
+      .class(styles.frame, mode === "fill" ? styles.fill : styles.content)
+      .style(
+        mode === "fill"
+          ? {}
+          : height === null
+            ? { height: "0px", "--html-ui-frame": `${contentViewportHeight}px` }
+            : { height: `${Math.min(height, maxContentHeight)}px` },
+      )
+      .onMount(ShowFrame({ html, title, mode }));
+  },
+});

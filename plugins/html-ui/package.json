@@ -1,0 +1,20 @@
+{
+  "name": "@usepico/html-ui",
+  "private": true,
+  "description": "Draws HTML in a sandboxed frame in pico's theme, and shows .html files rendered.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/files-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*"
+  }
+}

@@ -2951,3 +2951,25 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = '.pico-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--popover); color: var(--popover-foreground); border: 0; border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.08), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08)), 0 12px 36px -8px var(--shadow);'
 replace = '.pico-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--popover); color: var(--popover-foreground); border: 0; border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.08), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08)), 0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }
+
+[[mutant]]
+id = "desktop shell: the page may frame any file of its own origin"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '`frame-src ${scheme}://pico/${id}/${frameFile}`'
+replace = '''
+"frame-src 'self'"'''
+catcher = { test = 'plugins/ui/desktop/src/shell.test.ts', title = "lets the window's page frame the one frame document of its own id, and no other address" }
+
+[[mutant]]
+id = "desktop shell: the frame document is not served"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '[frameFile]: frameFileSource,'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/shell.test.ts', title = "lets the window's page frame the one frame document of its own id, and no other address" }
+
+[[mutant]]
+id = "desktop main: a frame is granted the permissions it asks for"
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'answer(isMainFrame)'
+replace = 'answer(true)'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "grants a permission to the page itself and refuses it to any frame of the page" }

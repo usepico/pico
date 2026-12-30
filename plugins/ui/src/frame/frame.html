@@ -1,0 +1,121 @@
+<!doctype html><meta charset="utf-8" />
+<script>
+  (() => {
+    let written = false;
+    let wanted = 0;
+    const post = (report) => parent.postMessage(report, "*");
+    const spacing = {
+      fill: "body{margin:0;padding:16px}",
+      content: "body{margin:0}body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}",
+    };
+    const base = (mode) =>
+      "@layer pico{:root{color-scheme:light dark}" +
+      "html{color:var(--foreground);font:15px/1.55 var(--font-sans);-webkit-text-size-adjust:100%}" +
+      spacing[mode] +
+      "code,kbd,pre,samp{font-family:var(--font-mono)}" +
+      "a{color:var(--primary)}" +
+      "table{border-collapse:collapse}th,td{border:1px solid var(--border);padding:.35em .7em}" +
+      "button{font:inherit;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:var(--radius);padding:.3em .8em}}";
+    const theme = (tokens, scheme) => {
+      const rule = document.getElementById("pico-theme").sheet.cssRules[0].cssRules[0];
+      rule.style.cssText = "";
+      for (const name of Object.keys(tokens)) rule.style.setProperty(name, tokens[name]);
+      rule.style.setProperty("color-scheme", scheme);
+    };
+    const bottom = () => {
+      const root = document.documentElement;
+      if (root.scrollHeight > root.clientHeight) return root.scrollHeight;
+      let low = Math.max(
+        root.getBoundingClientRect().bottom,
+        document.body ? document.body.getBoundingClientRect().bottom : 0,
+      );
+      for (const child of document.body ? document.body.children : []) {
+        if (getComputedStyle(child).position !== "fixed")
+          low = Math.max(low, child.getBoundingClientRect().bottom);
+      }
+      return Math.ceil(low + scrollY);
+    };
+    let last = -1;
+    let overflow = -1;
+    let timer = 0;
+    const measure = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const root = document.documentElement;
+        if (innerHeight === 0) return;
+        const excess = root.scrollHeight - root.clientHeight;
+        if (excess > 0 && excess === overflow) return;
+        overflow = excess;
+        const height = bottom();
+        if (height !== last) post({ kind: "height", height: (last = height) });
+      }, 0);
+    };
+    const listen = () => addEventListener("message", on);
+    const write = ({ html, tokens, scheme, scroll, mode, font }) => {
+      wanted = scroll;
+      if (font) document.fonts.add(new FontFace("Onest", font, { weight: "100 900" }));
+      document.open();
+      document.write(
+        '<!doctype html><style id="pico-theme">@layer pico{:root{}}</style><style>' +
+          base(mode) +
+          "</style>",
+      );
+      theme(tokens, scheme);
+      document.write(html);
+      document.close();
+      listen();
+      addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
+          event.preventDefault();
+      });
+      addEventListener("submit", (event) => event.preventDefault());
+      last = -1;
+      overflow = -1;
+      let loaded = false;
+      const settle = () => {
+        if (loaded) return;
+        loaded = true;
+        clearInterval(watch);
+        measure();
+        if (wanted > 0) scrollTo(0, wanted);
+        post({ kind: "loaded" });
+      };
+      const watch = setInterval(() => {
+        if (document.readyState === "complete") settle();
+      }, 100);
+      const observer = new ResizeObserver(measure);
+      observer.observe(document.documentElement);
+      if (document.body) observer.observe(document.body);
+      new MutationObserver(measure).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      addEventListener("resize", measure);
+      let pending = 0;
+      addEventListener("scroll", () => {
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => post({ kind: "scroll", top: scrollY }));
+      });
+      if (wanted > 0) scrollTo(0, wanted);
+      measure();
+    };
+    function on(event) {
+      const data = event.data;
+      if (event.source !== parent || !data) return;
+      if (data.kind === "page") {
+        if (!written) {
+          written = true;
+          write(data);
+        }
+      } else if (data.kind === "scroll") {
+        wanted = data.top;
+        scrollTo(0, wanted);
+      } else if (data.kind === "theme") theme(data.tokens, data.scheme);
+    }
+    listen();
+    post({ kind: "ready" });
+  })();
+</script>

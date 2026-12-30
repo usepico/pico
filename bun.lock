@@ -524,6 +524,18 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/html-ui": {
+      "name": "@usepico/html-ui",
+      "dependencies": {
+        "@usepico/files-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
     "plugins/images": {
       "name": "@usepico/images",
       "dependencies": {
@@ -2480,6 +2492,8 @@
     "@usepico/history-ui": ["@usepico/history-ui@workspace:plugins/history-ui"],
 
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
+
+    "@usepico/html-ui": ["@usepico/html-ui@workspace:plugins/html-ui"],
 
     "@usepico/images": ["@usepico/images@workspace:plugins/images"],
 

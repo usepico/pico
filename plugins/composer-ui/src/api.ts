@@ -5,6 +5,8 @@ import { ActionName, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 
+export { Popup as PopupHandler, type Opened, type PopupImpl, type Row } from "./key.ts";
+
 export const ComposerUiApi = Plugin.api("pico/composer-ui", {});
 
 export const ComposerEvent = UiSchema.TaggedEnum({ NeedsWorkspace: { ask: Schema.Int } });
@@ -19,9 +21,16 @@ export class Composer extends Feature.Service<Composer>()("pico/composer-ui/comp
   events: ComposerEvent,
 }) {}
 
+export class MessageText extends Feature.Service<MessageText>()("pico/composer-ui/message-text", {
+  props: Schema.Struct({ text: Schema.String }),
+}) {}
+
 // A panel's or control's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
 export const Panel = Schema.Struct({ type: ActionName });
 export type Panel = typeof Panel.Type;
+
+export const Popup = Schema.Struct({ type: ActionName });
+export type Popup = typeof Popup.Type;
 
 export const Control = Schema.Struct({ type: ActionName });
 export type Control = typeof Control.Type;
@@ -43,6 +52,14 @@ export const Panels = UiHook.define({
   value: Schema.Array(Panel),
   onFailure: "skip",
   check: outsideOwnTypes("panel"),
+});
+
+export const Popups = UiHook.define({
+  description:
+    "The popups a composer may open over its message field, in order, each as { type }. The value starts empty. A handler may keep, reorder or drop any popup, and adds popups only of types under its own plugin name, such as acme/notes-ui/words for acme/notes-ui; a handler that adds a popup of another plugin's type, lists a type twice, throws or returns popups the schema rejects is skipped. The plugin that owns a type provides its popup with `PopupHandler(type).toLayer({ open, rows })` in the `features` of its UI plugin. `open({ text, caret })` runs in the task of each change of the text, the caret or the focus, and answers at once `{ from, to, query, next }` or null: `[from, to)` is the range of `text` that a pick replaces, `query` is what the user typed to ask for the list, and `next` is the character of `text` at `to`, or \"\" at its end. Offsets count UTF-16 code units of the draft's text, which holds a mention as its marker. The first popup in the list whose `open` answers a range owns the list for it. `rows(opened, session)` answers a Stream that never fails of whole lists of rows `{ id, label, detail?, group?, text? }`, each replacing the one before, and the next range interrupts it. A row with `text` can be picked, which replaces `[from, to)` with that text; a row without `text` is a line of information that the list shows and never picks. The composer draws the rows as a listbox in the order given, with a heading each time `group` changes, and owns Up, Down, Enter, Tab and Escape while the list shows. Enter and Tab pick the active row, and a key that comes before the first answer for its range waits for it: Enter sends the text when the answer holds no row to pick or 1 second passes, and Tab then does nothing. Typing, a click or a pick cancels a waiting key. After a change of the range the earlier rows stay, unpickable, until the answer comes or 200 ms pass, and the list then says it is loading. Escape closes the list until the range ends. A popup that throws, answers a range outside the text or sends rows the schema rejects is skipped from then on, with one warning that names its plugin.",
+  value: Schema.Array(Popup),
+  onFailure: "skip",
+  check: outsideOwnTypes("popup"),
 });
 
 export const Controls = UiHook.define({
@@ -108,6 +125,6 @@ export const ControlView = <const T extends string>(
 };
 
 export const ComposerUi = UiPlugin.api("pico/composer-ui", {
-  features: [Composer],
-  hooks: { panels: Panels, controls: Controls },
+  features: [Composer, MessageText],
+  hooks: { panels: Panels, controls: Controls, popups: Popups },
 });

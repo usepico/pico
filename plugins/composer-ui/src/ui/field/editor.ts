@@ -1,4 +1,6 @@
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -7,16 +9,21 @@ import * as Html from "effect/ui/html/Html";
 import { history, redo, undo } from "prosemirror-history";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
+import { PopupHandler } from "../../api.ts";
+import { PopupHost } from "./popup-host.ts";
 import { SessionId } from "@usepico/transcript/api";
+import { deleteBesideChip, deleteKey, type Key, leftToPage, onMac } from "./keys.ts";
+import { makePointing } from "./pointing.ts";
+import { type Handler, makePopup } from "./popup.ts";
 import {
   docOf,
   offsetAt,
   offsetIn,
   posAt,
   sliceOf,
-  snappedToWord,
   takesDraft,
   textOf,
+  textOfSlice,
 } from "./text.ts";
 
 // The element of the message field. The editor reports on it by events of its own, which the page's event
@@ -50,49 +57,6 @@ const newline = (view: EditorView) => {
   view.dispatch(tr.split(tr.selection.from).scrollIntoView());
 };
 
-// ProseMirror's own check of a Mac, which includes the iPhone and the iPad.
-const onMac = () => /Mac|iP(hone|[oa]d)/u.test(navigator.platform);
-
-type Key = {
-  readonly key: string;
-  readonly shiftKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly altKey: boolean;
-  readonly metaKey: boolean;
-};
-
-// Which way a key deletes: -1 backward, 1 forward, 0 not a deletion. Ctrl+H and Ctrl+D delete on a Mac only.
-const deletes = (event: Key) => {
-  if (event.key === "Backspace") return -1;
-  if (event.key === "Delete") return event.shiftKey || event.metaKey ? 0 : 1;
-  if (!onMac() || !event.ctrlKey || event.altKey || event.metaKey) return 0;
-  return event.key === "h" ? -1 : event.key === "d" ? 1 : 0;
-};
-
-// ProseMirror cancels a deletion at the edge of a line and across lines and leaves the deleting to a keymap,
-// and a textarea does it for every key that deletes: Backspace, Delete and the Alt, Cmd and Ctrl variants.
-const deleteKey = (view: EditorView, event: Key & { readonly preventDefault: () => void }) => {
-  const dir = deletes(event);
-  if (dir === 0) return false;
-  const { selection, doc } = view.state;
-  const tr = view.state.tr;
-  if (!selection.empty) tr.deleteSelection();
-  else {
-    const { $from } = selection;
-    if (dir < 0 && $from.parentOffset === 0 && $from.index(0) > 0) tr.join($from.before());
-    else if (
-      dir > 0 &&
-      $from.parentOffset === $from.parent.content.size &&
-      $from.index(0) < doc.childCount - 1
-    )
-      tr.join($from.after());
-    else return false;
-  }
-  event.preventDefault();
-  view.dispatch(tr.scrollIntoView());
-  return true;
-};
-
 // Run by ProseMirror after it has read the selection the browser made, which a handler of the DOM event
 // would see late. Undo and redo are keys of the page's field because the browser's own undo knows none of
 // the changes ProseMirror makes, such as a paste or a join of lines, and fires no redo for an undo of its own.
@@ -109,18 +73,6 @@ const plugins = [history()];
 
 // The number of each change reported, which no two editors of a page share.
 let reported = 0;
-
-// ProseMirror cancels these keys itself, which hides them from the page's shortcuts. The beforeinput handler
-// refuses the formatting the browser does for Mod+B and Mod+I.
-const leftToPage = (event: {
-  readonly metaKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly altKey: boolean;
-  readonly key: string;
-}) =>
-  (event.metaKey || event.ctrlKey) &&
-  !event.altKey &&
-  (/^[bi]$/iu.test(event.key) || (onMac() && /^y$/iu.test(event.key)));
 
 const emptyDoc = (doc: { readonly content: { readonly size: number } }) => doc.content.size === 2;
 
@@ -141,10 +93,13 @@ export const MessageEditor = Mount.make(
           }),
         );
       let latest = 0;
-      let touchedAt = 0;
+      const pointing = makePointing();
       const ended = yield* Queue.unbounded<void>();
       let shown = args;
       let session = args.session;
+      const host = yield* PopupHost;
+      const context = yield* Effect.context<never>();
+      let handlers: ReadonlyArray<Handler> = [];
 
       const stateOf = (text: string, anchor?: number, head?: number) => {
         const doc = docOf(text);
@@ -156,6 +111,7 @@ export const MessageEditor = Mount.make(
         });
       };
 
+      let popup: ReturnType<typeof makePopup> | undefined;
       const view = yield* Effect.acquireRelease(
         Effect.sync(
           () =>
@@ -166,41 +122,25 @@ export const MessageEditor = Mount.make(
                 attributes: (state) => (emptyDoc(state.doc) ? { "data-empty": "" } : {}),
                 handleKeyDown: keyDown,
                 clipboardTextParser: sliceOf,
-                clipboardTextSerializer: (slice) =>
-                  slice.content.textBetween(0, slice.content.size, "\n"),
+                clipboardTextSerializer: textOfSlice,
                 handleDOMEvents: {
                   keydown: (editor, event) => {
+                    const typing = editor.composing || event.isComposing || event.keyCode === 229;
+                    if (event.key === "Escape" && !typing && popup?.key(event) === true)
+                      return true;
                     if (event.key === "Escape" || leftToPage(event)) return true;
-                    if (editor.composing || event.isComposing || event.keyCode === 229)
-                      return false;
+                    if (typing) return false;
                     keyIsNotAReset(editor);
                     read(editor);
+                    if (popup?.key(event) === true) return true;
                     if (event.key !== "Enter") return false;
                     event.preventDefault();
                     if (event.shiftKey) newline(editor);
                     else emit("entered", { held: event.repeat });
                     return true;
                   },
-                  touchstart: (_editor, event) => {
-                    touchedAt = event.timeStamp;
-                    return false;
-                  },
-                  // iOS puts the caret of a tap inside a word at the end of the word, and ProseMirror leaves the
-                  // tap to it. A textarea puts it at the start in the first fifth of the word, as measured on iOS 18.
-                  mousedown: (editor, event) => {
-                    if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;
-                    const at = editor.posAtCoords({ left: event.clientX, top: event.clientY });
-                    if (at !== null) {
-                      const $at = editor.state.doc.resolve(at.pos);
-                      const snapped = snappedToWord($at.parent.textContent, $at.parentOffset);
-                      editor.dispatch(
-                        editor.state.tr.setSelection(
-                          TextSelection.near(editor.state.doc.resolve($at.start() + snapped)),
-                        ),
-                      );
-                    }
-                    return false;
-                  },
+                  touchstart: (_editor, event) => pointing.touchstart(event),
+                  mousedown: (editor, event) => pointing.mousedown(editor, event),
                   paste: (editor, event) => {
                     if (event.defaultPrevented) return true;
                     if (editor.composing) return false;
@@ -218,8 +158,33 @@ export const MessageEditor = Mount.make(
                     return true;
                   },
                   drop: () => true,
-                  beforeinput: (_editor, event) => {
-                    if (!event.inputType.startsWith("format")) return false;
+                  focus: () => {
+                    popup?.refresh();
+                    return false;
+                  },
+                  blur: () => {
+                    popup?.refresh();
+                    return false;
+                  },
+                  // The on-screen keyboard of a phone may delete with a beforeinput and no keydown that tells which key.
+                  beforeinput: (editor, event) => {
+                    if (event.inputType.startsWith("format")) {
+                      event.preventDefault();
+                      return true;
+                    }
+                    const dir = event.inputType.endsWith("Backward")
+                      ? -1
+                      : event.inputType.endsWith("Forward")
+                        ? 1
+                        : 0;
+                    if (
+                      dir === 0 ||
+                      !event.inputType.startsWith("delete") ||
+                      editor.composing ||
+                      event.isComposing ||
+                      !deleteBesideChip(editor, dir, event.inputType.includes("Line"))
+                    )
+                      return false;
                     event.preventDefault();
                     return true;
                   },
@@ -236,12 +201,35 @@ export const MessageEditor = Mount.make(
                     latest = ++reported;
                     emit("typed", { session, text: after, n: latest });
                   }
+                  if (pointing.tapped(view, tr)) return;
+                  popup?.refresh();
                 },
               },
             ),
         ),
         (editor) => Effect.sync(() => editor.destroy()),
       );
+
+      popup = makePopup({
+        view,
+        handlers: () => handlers,
+        skipped: host.skipped,
+        session: () => session,
+        run: Effect.runForkWith(context),
+        enter: () => emit("entered", { held: false }),
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => popup?.destroy()));
+      yield* Stream.runForEach(host.list, (list) =>
+        Effect.sync(() => {
+          handlers = list.flatMap(({ type }) =>
+            Option.match(Context.getOption(context, PopupHandler(type)), {
+              onNone: () => [],
+              onSome: (service) => [{ type, service }],
+            }),
+          );
+          popup?.refresh();
+        }),
+      ).pipe(Effect.forkScoped);
 
       // ProseMirror writes "true", which makes the accessibility tree call the field rich text.
       view.dom.setAttribute("contenteditable", "plaintext-only");
@@ -290,7 +278,14 @@ export const MessageEditor = Mount.make(
 
       yield* Stream.fromQueue(ended).pipe(
         Stream.runForEach(() =>
-          Effect.sleep("30 millis").pipe(Effect.andThen(Effect.sync(reconcile))),
+          Effect.sleep("30 millis").pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                reconcile();
+                popup?.refresh();
+              }),
+            ),
+          ),
         ),
         Effect.forkScoped,
       );

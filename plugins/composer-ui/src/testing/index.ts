@@ -20,9 +20,11 @@ export {
   offsetAt,
   offsetIn,
   posAt,
+  sliceOf,
   snappedToWord,
   takesDraft,
   textOf,
+  textOfSlice,
 } from "../ui/field/text.ts";
 
 // What the composers of a window change and show its drafts through. type and submit are the bodies of
@@ -245,6 +247,9 @@ export const typeInto = (field: object, text: string) => {
     }),
   );
   for (const observer of observers) observer.deliver();
+  const last = (field as DomElement).lastElementChild?.lastChild;
+  if (dom.document.activeElement === field && last != null)
+    dom.getSelection().collapse(last, last.textContent?.length ?? 0);
 };
 
 // Presses a key in the field, and answers whether the page cancelled the browser's own handling of it.

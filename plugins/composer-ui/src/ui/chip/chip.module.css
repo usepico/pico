@@ -1,0 +1,21 @@
+.chip {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 1px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  color: var(--foreground);
+  font-size: 0.93em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.chip[contenteditable] {
+  user-select: none;
+  -webkit-user-select: none;
+}

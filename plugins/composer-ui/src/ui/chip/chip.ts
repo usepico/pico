@@ -1,0 +1,68 @@
+import * as Effect from "effect/Effect";
+import * as Mount from "effect/ui/Mount";
+import type * as Html from "effect/ui/html/Html";
+import { parseMentions } from "@usepico/mentions/api";
+import styles from "./chip.module.css";
+
+export const chipClass = styles.chip ?? "";
+
+const chipAttributes = (label: string) => ({
+  "data-mention": "",
+  dir: "auto",
+  role: "img",
+  "aria-label": label,
+});
+
+// The drawing of a mention in the message field.
+export const chipSpec = (label: string) =>
+  [
+    "span",
+    { class: chipClass, ...chipAttributes(label), contenteditable: "false" },
+    `@${label}`,
+  ] as const;
+
+// The text of a message with a chip in place of each mention it holds, drawn the same as in the field. A chip
+// keeps its marker, which the copy of a selection across it gives.
+export const withChips = <Msg>(h: Html.H<Msg>, text: string) => {
+  const pieces: Array<string | { readonly label: string; readonly marker: string }> = [];
+  let at = 0;
+  for (const { start, end, label } of parseMentions(text)) {
+    if (start > at) pieces.push(text.slice(at, start));
+    pieces.push({ label, marker: text.slice(start, end) });
+    at = end;
+  }
+  if (at < text.length) pieces.push(text.slice(at));
+  return pieces.map((piece) => {
+    if (typeof piece === "string") return piece;
+    let chip = h.span.class(chipClass);
+    for (const [name, value] of Object.entries({
+      ...chipAttributes(piece.label),
+      "data-marker": piece.marker,
+    }))
+      chip = chip.attr(name, value);
+    return chip.children(`@${piece.label}`);
+  });
+};
+
+// A copy of text drawn by withChips gives the markers of the chips it covers, so that pasting it in a message
+// field gives the chips back. A selection that leaves the element is copied as the browser does.
+export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const listener = (event: ClipboardEvent) => {
+        const selection = node.ownerDocument.getSelection();
+        if (selection === null || selection.rangeCount === 0 || selection.isCollapsed) return;
+        const range = selection.getRangeAt(0);
+        if (!node.contains(range.commonAncestorContainer)) return;
+        const copy = range.cloneContents();
+        for (const chip of copy.querySelectorAll("[data-marker]"))
+          chip.replaceWith(chip.getAttribute("data-marker") ?? "");
+        event.clipboardData?.setData("text/plain", copy.textContent ?? "");
+        event.preventDefault();
+      };
+      node.addEventListener("copy", listener);
+      return listener;
+    }),
+    (listener) => Effect.sync(() => node.removeEventListener("copy", listener)),
+  ).pipe(Effect.andThen(Effect.never)),
+);

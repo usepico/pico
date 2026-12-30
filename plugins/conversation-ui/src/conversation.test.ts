@@ -195,6 +195,18 @@ describe("the conversation", () => {
               name: "session_spawn",
               input: { prompt: "Read the migration", title: "Review the migration" },
             },
+            {
+              type: "call",
+              id: "c11",
+              name: "bash",
+              input: { command: "echo hello", title: "\nDeploy completed" },
+            },
+            {
+              type: "call",
+              id: "c12",
+              name: "session_spawn",
+              input: { title: " ", prompt: "Read the migration" },
+            },
           ]),
           reply(6_000, [{ type: "text", text: "done" }]),
           entry(s1, "run-end", { _tag: "Done" }, null, 6_100),
@@ -202,7 +214,7 @@ describe("the conversation", () => {
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length === 3);
         clickText(element, "Worked for 6s");
-        yield* settled(() => argumentsOf(element).length === 10);
+        yield* settled(() => argumentsOf(element).length === 12);
         yield* settled(() => argumentsOf(element)[0] !== "");
         expect(argumentsOf(element)).toStrictEqual([
           "ls -l",
@@ -215,6 +227,8 @@ describe("the conversation", () => {
           "Say hi",
           "echo plain",
           "Review the migration",
+          "Deploy completed",
+          "Read the migration",
         ]);
       }).pipe(Effect.scoped),
   );

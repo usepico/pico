@@ -1203,8 +1203,22 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 [[mutant]]
 id = 'conversation-ui: a tool call shows a blank title'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
-find = 'typeof value === "string" && value.trim() !== ""'
-replace = 'typeof value === "string"'
+find = 'typeof value === "string" && value.trim() !== "" ? [value.trim()] : []'
+replace = 'typeof value === "string" ? [value.trim()] : []'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows a blank text when it has no title, command, path or url'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = 'texts(Object.keys(values))[0]'
+replace = 'Object.values(values).find((value): value is string => typeof value === "string")'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
+
+[[mutant]]
+id = 'conversation-ui: a tool call shows its text with the line break before it'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
+find = '[value.trim()] : []'
+replace = '[value] : []'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
@@ -1217,8 +1231,8 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 [[mutant]]
 id = 'conversation-ui: a tool call shows no argument when its input has no command, path or url'
 file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
-find = 'Object.values(values).find((value): value is string => typeof value === "string");'
-replace = 'undefined;'
+find = 'texts(Object.keys(values))[0]'
+replace = 'undefined'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the title, command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]

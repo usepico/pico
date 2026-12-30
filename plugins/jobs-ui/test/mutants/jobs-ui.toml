@@ -304,3 +304,10 @@ find = '''
 replace = '''
               element.checkVisibility({ visibilityProperty: true }),'''
 catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "ends the subscription while another page covers it, keeps the row open with its lines, and follows again, with the newest lines, when it is shown" }
+
+[[mutant]]
+id = 'jobs-ui: the tray is on without pico/jobs'
+file = 'plugins/jobs-ui/src/index.ts'
+find = 'requires: [UiApi, ComposerUiApi, ConversationUiApi, JobsApi],'
+replace = 'requires: [UiApi, ComposerUiApi, ConversationUiApi],'
+catcher = { test = 'plugins/jobs-ui/src/requires.test.ts', title = "is on beside the plugins whose actions and features its tray needs, off without any of them, and on without the page of automations, which only a click on a row of an automation opens" }

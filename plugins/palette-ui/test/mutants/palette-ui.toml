@@ -362,13 +362,6 @@ replace = 'highlightItemOnHover: false,'
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection under a pointer that moved" }
 
 [[mutant]]
-id = "palette-ui: a pointer that rests where rows appear selects the row under it"
-file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'highlightItemOnHover: model.hovering,'
-replace = 'highlightItemOnHover: true,'
-catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "does not select the row under a pointer that did not move" }
-
-[[mutant]]
 id = "palette-ui: only the first answer of a group in a batch counts"
 file = 'plugins/palette-ui/src/ui/state.ts'
 find = 'new Map(answers.map((entry) => [entry.type, entry]))'

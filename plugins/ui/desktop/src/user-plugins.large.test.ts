@@ -142,4 +142,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
       }).pipe(Effect.scoped),
     180_000,
   );
+  it.effect(
+    "shows a view that gives two siblings the same key as its fallback, and the other tabs keep working",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        const dup = panel("dup");
+        const source = dup["src/ui.ts"] ?? "";
+        const ui = source.replace(
+          "h.p(told),",
+          'h.p(told), h.p.key("same").children("one"), h.p.key("same").children("two"),',
+        );
+        expect(ui).not.toBe(source);
+        yield* written(home.home, "dup", { ...dup, "src/ui.ts": ui });
+        yield* written(home.home, "works", panel("works"));
+        yield* startDaemon(home);
+
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "me/dup/panel");
+        yield* shows(yield* shownIn(window, 0), /two siblings share the key/u);
+        yield* openFromMenu(window, 0, "me/works/panel");
+        const works = yield* shownIn(window, 0);
+        yield* click(works, "Ask");
+        yield* shows(works, "asked 1");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

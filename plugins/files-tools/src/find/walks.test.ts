@@ -109,7 +109,7 @@ describe("find's listing", () => {
           yield* settled;
           const early = signal?.aborted;
           yield* TestClock.adjust(Duration.millis(200));
-          yield* settled;
+          yield* Effect.repeat(settle, { until: () => signal?.aborted === true });
           return { early, late: signal?.aborted };
         }),
       );
@@ -155,7 +155,6 @@ describe("find's listing", () => {
             held.release();
             const refreshed = yield* Effect.repeat(Effect.andThen(settle, at("")), {
               until: (names) => names.includes("b.txt"),
-              times: 500,
             });
             yield* writeText(`${dir}/r/c.txt`, "");
             yield* TestClock.adjust(Duration.seconds(11));
@@ -254,7 +253,7 @@ describe("find's listing", () => {
     Effect.gen(function* () {
       const dir = yield* tempDir;
       for (const name of ["a", "b", "c", "d"]) yield* writeText(`${dir}/${name}/x.txt`, "");
-      const calls = yield* globDouble((options, real) => real(options));
+      yield* globDouble((options, real) => real(options));
       const { result } = yield* withFiles(
         dir,
         Effect.gen(function* () {
@@ -262,12 +261,11 @@ describe("find's listing", () => {
             find({ folder: `${dir}/${name}`, query: "" }).pipe(Effect.map(insides));
           yield* Effect.forEach(["a", "b", "c", "d"], at);
           yield* TestClock.adjust(Duration.millis(3500));
+          yield* writeText(`${dir}/b/new.txt`, "");
           yield* at("b");
-          yield* Effect.repeat(settle, {
-            until: () => calls.filter(walkOf).length === 5,
-            times: 500,
+          yield* Effect.repeat(Effect.andThen(settle, at("b")), {
+            until: (names) => names.includes("new.txt"),
           });
-          yield* Effect.repeat(settle, { times: 200 });
           yield* writeText(`${dir}/a/new.txt`, "");
           return yield* at("a");
         }),

@@ -20,23 +20,29 @@ export const MessageField = Html.customElement({
   },
 });
 
-// Enter is decided in the DOM event, before ProseMirror has read the selection the browser made in the same
-// task, so the break goes where the browser's selection is.
+type Inner = {
+  readonly domObserver: { readonly forceFlush: (always: boolean) => void };
+  readonly input: { lastFocus: number };
+};
+
+// ProseMirror reads the text and the selection the browser made in a mutation callback and on selectionchange,
+// which come after the task of the key that made them. It offers no public way to read them sooner, and it
+// reads them itself only after a handler of ours has run.
+const read = (view: EditorView) => (view as unknown as Inner).domObserver.forceFlush(true);
+
+// A selection at the start of the document within 200 ms of a focus is taken for the browser's reset of it
+// and put back where the state has it. A key pressed in the field is not that reset.
+const keyIsNotAReset = (view: EditorView) => {
+  (view as unknown as Inner).input.lastFocus = 0;
+};
+
 const newline = (view: EditorView) => {
-  const range = view.dom.ownerDocument.getSelection();
-  const tr = view.state.tr;
-  if (range?.anchorNode && range.focusNode && view.dom.contains(range.anchorNode))
-    tr.setSelection(
-      TextSelection.between(
-        tr.doc.resolve(view.posAtDOM(range.anchorNode, range.anchorOffset)),
-        tr.doc.resolve(view.posAtDOM(range.focusNode, range.focusOffset)),
-      ),
-    );
-  tr.deleteSelection();
+  const tr = view.state.tr.deleteSelection();
   view.dispatch(tr.split(tr.selection.from).scrollIntoView());
 };
 
-const onMac = () => /Mac/u.test(navigator.platform);
+// ProseMirror's own check of a Mac, which includes the iPhone and the iPad.
+const onMac = () => /Mac|iP(hone|[oa]d)/u.test(navigator.platform);
 
 type Key = {
   readonly key: string;
@@ -126,6 +132,7 @@ export const MessageEditor = Mount.make(
           }),
         );
       let latest = 0;
+      let touchedAt = 0;
       const ended = yield* Queue.unbounded<void>();
       let shown = args;
       let session = args.session;
@@ -157,11 +164,30 @@ export const MessageEditor = Mount.make(
                     if (event.key === "Escape" || leftToPage(event)) return true;
                     if (editor.composing || event.isComposing || event.keyCode === 229)
                       return false;
+                    keyIsNotAReset(editor);
+                    read(editor);
                     if (event.key !== "Enter") return false;
                     event.preventDefault();
                     if (event.shiftKey) newline(editor);
                     else emit("entered", { held: event.repeat });
                     return true;
+                  },
+                  touchstart: (_editor, event) => {
+                    touchedAt = event.timeStamp;
+                    return false;
+                  },
+                  // iOS puts the caret of a tap at the edge of the nearest word, ProseMirror leaves a tap to it,
+                  // and a textarea puts the caret where the finger is.
+                  mousedown: (editor, event) => {
+                    if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;
+                    const at = editor.posAtCoords({ left: event.clientX, top: event.clientY });
+                    if (at !== null)
+                      editor.dispatch(
+                        editor.state.tr.setSelection(
+                          TextSelection.near(editor.state.doc.resolve(at.pos)),
+                        ),
+                      );
+                    return false;
                   },
                   paste: (editor, event) => {
                     if (event.defaultPrevented) return true;
@@ -218,6 +244,26 @@ export const MessageEditor = Mount.make(
             ),
         ),
         (editor) => Effect.sync(() => editor.destroy()),
+      );
+
+      // ProseMirror writes "true", which makes the accessibility tree call the field rich text.
+      view.dom.setAttribute("contenteditable", "plaintext-only");
+
+      // A textarea gives a copy, a cut and a drag the text and nothing else, and ProseMirror adds its own HTML.
+      // This listener comes after ProseMirror's, which the view added when it was made.
+      const plain = (event: Event) => {
+        const { clipboardData, dataTransfer } = event as {
+          readonly clipboardData?: { readonly clearData: (format: string) => void } | null;
+          readonly dataTransfer?: { readonly clearData: (format: string) => void } | null;
+        };
+        (clipboardData ?? dataTransfer)?.clearData("text/html");
+      };
+      const plainOf = ["copy", "cut", "dragstart"] as const;
+      for (const type of plainOf) view.dom.addEventListener(type, plain);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const type of plainOf) view.dom.removeEventListener(type, plain);
+        }),
       );
 
       function reconcile() {

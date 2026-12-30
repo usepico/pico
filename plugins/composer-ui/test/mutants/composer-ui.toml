@@ -1469,21 +1469,21 @@ id = 'composer-ui: in the window Backspace at the start of a line is left to the
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'if (dir < 0 && $from.parentOffset === 0 && $from.index(0) > 0) tr.join($from.before());'
 replace = 'if (false) tr.join($from.before());'
-catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it" }
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
 
 [[mutant]]
 id = 'composer-ui: in the window Delete at the end of a line joins nothing'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = '      tr.join($from.after());'
 replace = '      void 0;'
-catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it" }
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
 
 [[mutant]]
 id = 'composer-ui: in the window Shift+Backspace leaves a selection across lines to the browser'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'if (!selection.empty) tr.deleteSelection();'
 replace = 'if (!selection.empty) return false;'
-catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it" }
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
 
 [[mutant]]
 id = 'composer-ui: Mod+Z does not undo'
@@ -1500,8 +1500,43 @@ replace = 'false'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on MacIntel" }
 
 [[mutant]]
-id = 'composer-ui: Shift+Enter breaks the line at the editor state, not the browser selection'
+id = 'composer-ui: a key is decided after ProseMirror has read the browser selection and text'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
-find = 'if (range?.anchorNode && range.focusNode && view.dom.contains(range.anchorNode))'
-replace = 'if (false)'
-catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "breaks the line and deletes where the browser's selection is, also when a key comes in the task that set it" }
+find = 'read(editor);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "sends the text an input put in the field in the same task as the Enter that follows it" }
+
+[[mutant]]
+id = 'composer-ui: a key pressed within 200 ms of a focus is not taken for the browser reset of the selection'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'keyIsNotAReset(editor);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "moves the caret of a field with the keys, as a textarea does, after the other view of the session changed the draft" }
+
+[[mutant]]
+id = 'composer-ui: the iPhone and the iPad are a Mac for the keys of undo, redo and deleting'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '/Mac|iP(hone|[oa]d)/u'
+replace = '/Mac/u'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on iPhone" }
+
+[[mutant]]
+id = 'composer-ui: a copy, a cut and a drag give plain text only'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'for (const type of plainOf) view.dom.addEventListener(type, plain);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted and dropped text as plain text with its line breaks, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines" }
+
+[[mutant]]
+id = 'composer-ui: a tap puts the caret where the finger is'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;'
+replace = 'return false;'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "puts the caret of a tap where the finger is, as a textarea does, though the browser put it at the edge of a word" }
+
+[[mutant]]
+id = 'composer-ui: the field is plain text editing for the accessibility tree'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'view.dom.setAttribute("contenteditable", "plaintext-only");'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "is a multiline text box named Message that shows its placeholder while it is empty" }

@@ -175,11 +175,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it",
+    "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open",
     () =>
       Effect.gen(function* () {
-        const { window, field } = yield* opened;
+        const { window } = yield* opened;
         const { page } = window;
+        const field = page.locator('[data-message-field][aria-label="Message"]:visible');
+        // A second view of the session, in another Space, as the keys of the first one see it.
+        yield* newSpace(window);
+        yield* showTree(window);
+        yield* promise(async () => {
+          await sessionRow(window, a).click();
+          await field.waitFor();
+          await page.locator(".pico-space-title").nth(0).click();
+          await field.waitFor();
+        });
         const text = "alpha\nbeta\ngamma";
         const blank = "alpha\n\ngamma";
         // What each key left in a textarea at Chromium: the text and the caret as offsets into it.
@@ -317,6 +327,131 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.keyboard.press("Shift+Enter");
         });
         expect(yield* promise(() => field.evaluate((e) => e.textContent))).toBe("hello worldx");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "sends the text an input put in the field in the same task as the Enter that follows it",
+    () =>
+      Effect.gen(function* () {
+        const { home, window, field } = yield* opened;
+        const { page } = window;
+        const sentCount = (count: number) =>
+          settled(inputsOf(home.home, a), (messages) => messages.length === count);
+        const insertThenEnter = (text: string) =>
+          promise(() =>
+            field.evaluate((element, inserted) => {
+              element.focus();
+              document.execCommand("insertText", false, inserted);
+              element.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  key: "Enter",
+                  code: "Enter",
+                  keyCode: 13,
+                  bubbles: true,
+                  cancelable: true,
+                }),
+              );
+            }, text),
+          );
+        yield* promise(async () => {
+          await field.click();
+          await page.keyboard.insertText("prefix");
+        });
+        yield* Effect.sleep("300 millis");
+        yield* insertThenEnter("-suffix");
+        expect(yield* sentCount(1)).toStrictEqual(["prefix-suffix +0"]);
+        expect(yield* settled(fieldValue(field), (text) => text === "")).toBe("");
+        yield* insertThenEnter("again");
+        expect(yield* sentCount(2)).toStrictEqual(["prefix-suffix +0", "again +0"]);
+        expect(yield* settled(fieldValue(field), (text) => text === "")).toBe("");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "moves the caret of a field with the keys, as a textarea does, after the other view of the session changed the draft",
+    () =>
+      Effect.gen(function* () {
+        const { window } = yield* opened;
+        const { page } = window;
+        const field = page.locator('[data-message-field][aria-label="Message"]:visible');
+        const space = (n: number) =>
+          promise(() => page.locator(".pico-space-title").nth(n).click());
+        yield* newSpace(window);
+        yield* showTree(window);
+        yield* promise(async () => {
+          await sessionRow(window, a).click();
+          await field.waitFor();
+          await field.click();
+          await page.keyboard.insertText("abcdef");
+        });
+        yield* space(0);
+        yield* settled(fieldValue(field), (text) => text === "abcdef");
+        yield* Effect.sleep("800 millis");
+        yield* promise(async () => {
+          await field.click();
+          await page.keyboard.press("Home");
+          for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+          await page.keyboard.insertText("X");
+        });
+        expect(yield* settled(fieldValue(field), (text) => text === "abcXdef")).toBe("abcXdef");
+        yield* space(1);
+        yield* settled(fieldValue(field), (text) => text === "abcXdef");
+        yield* Effect.sleep("800 millis");
+        yield* promise(async () => {
+          await field.click();
+          await page.keyboard.press("Home");
+          await page.keyboard.press("ArrowRight");
+          await page.keyboard.insertText("Y");
+        });
+        expect(yield* settled(fieldValue(field), (text) => text === "aYbcXdef")).toBe("aYbcXdef");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "puts the caret of a tap where the finger is, as a textarea does, though the browser put it at the edge of a word",
+    () =>
+      Effect.gen(function* () {
+        const { window, field } = yield* opened;
+        const { page } = window;
+        yield* promise(async () => {
+          await field.click();
+          await page.keyboard.insertText("hello world");
+        });
+        yield* Effect.sleep("300 millis");
+        const tap = promise(() =>
+          field.evaluate((element) => {
+            const text = element.querySelector("p")?.firstChild as Text;
+            const at = (offset: number) => {
+              const range = document.createRange();
+              range.setStart(text, offset);
+              range.collapse(true);
+              const box = range.getBoundingClientRect();
+              return { x: box.left, y: box.top + box.height / 2 };
+            };
+            // iOS has put the caret at the end of "hello" for a tap between "e" and "l".
+            getSelection()?.collapse(text, 5);
+            const { x, y } = at(2);
+            element.dispatchEvent(new Event("touchstart", { bubbles: true }));
+            element.dispatchEvent(
+              new MouseEvent("mousedown", {
+                bubbles: true,
+                cancelable: true,
+                detail: 1,
+                clientX: x,
+                clientY: y,
+              }),
+            );
+          }),
+        );
+        yield* tap;
+        yield* promise(() => page.keyboard.insertText("X"));
+        expect(yield* settled(fieldValue(field), (value) => value.includes("X"))).toBe(
+          "heXllo world",
+        );
       }).pipe(Effect.scoped),
     180_000,
   );

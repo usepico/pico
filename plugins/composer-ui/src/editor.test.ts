@@ -81,7 +81,7 @@ describe("the message field", () => {
           ["role", "aria-multiline", "aria-label", "aria-placeholder", "contenteditable"].map(
             (name) => field.getAttribute(name),
           ),
-        ).toStrictEqual(["textbox", "true", "Message", "Message pico", "true"]);
+        ).toStrictEqual(["textbox", "true", "Message", "Message pico", "plaintext-only"]);
         expect(field.hasAttribute("data-empty")).toBe(true);
         typeInto(field, "x");
         yield* idle;
@@ -286,6 +286,8 @@ describe("the message field", () => {
   for (const [system, mod, redoWithY] of [
     ["Linux x86_64", { ctrlKey: true }, true],
     ["MacIntel", { metaKey: true }, false],
+    ["iPhone", { metaKey: true }, false],
+    ["iPad", { metaKey: true }, false],
   ] as const)
     it.effect(
       `undoes with Mod+Z, redoes with Mod+Shift+Z, and ${redoWithY ? "also redoes" : "leaves to the page"} Mod+Y on ${system}`,
@@ -408,6 +410,7 @@ describe("the message field", () => {
       try {
         for (const [system, joined] of [
           ["MacIntel", true],
+          ["iPhone", true],
           ["Linux x86_64", false],
         ] as const) {
           Object.defineProperty(navigator, "platform", { value: system, configurable: true });

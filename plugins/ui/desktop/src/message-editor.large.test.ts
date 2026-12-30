@@ -312,7 +312,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   cancelable: true,
                 }),
               );
-              return transfer.getData("text/plain");
+              return { text: transfer.getData("text/plain"), types: [...transfer.types] };
             }, type),
           );
         yield* promise(async () => {
@@ -320,9 +320,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.keyboard.press("ControlOrMeta+a");
           await page.waitForTimeout(100);
         });
-        expect(yield* copyOrCut("copy")).toBe("dropped\nlines");
+        expect(yield* copyOrCut("copy")).toStrictEqual({
+          text: "dropped\nlines",
+          types: ["text/plain"],
+        });
         expect(yield* value("dropped\nlines")).toBe("dropped\nlines");
-        expect(yield* copyOrCut("cut")).toBe("dropped\nlines");
+        expect(yield* copyOrCut("cut")).toStrictEqual({
+          text: "dropped\nlines",
+          types: ["text/plain"],
+        });
         expect(yield* value("")).toBe("");
 
         yield* clipboard({ file: true });
@@ -371,7 +377,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }));
         });
         expect(nodes).toHaveLength(1);
-        expect(nodes[0]?.properties).toMatchObject({ multiline: true, readonly: false });
+        expect(nodes[0]?.properties).toMatchObject({
+          multiline: true,
+          readonly: false,
+          editable: "plaintext",
+        });
         const attributes = yield* promise(() =>
           field.evaluate((element) => ({
             spellcheck: (element as HTMLElement).spellcheck,

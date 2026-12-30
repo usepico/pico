@@ -563,19 +563,15 @@ catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.p
 [[mutant]]
 id = "install.ps1: the old binaries are not put back"
 file = 'scripts/release/install.ps1'
-find = 'if (Test-Path -LiteralPath $old) {'
-replace = 'if ($false) {'
+find = '''try { Move-Retry $old ([IO.Path]::Combine($home_, 'bin', $name)) }'''
+replace = 'try { }'
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > puts the old binaries back and starts the previous version again when it fails to stage after stopping pico" }
 
 [[mutant]]
 id = "install.ps1: pico is not started again after a failure"
 file = 'scripts/release/install.ps1'
-find = '''
-if ($stopped) {
-        Write-Host 'starting pico again''''
-replace = '''
-if ($false) {
-        Write-Host 'starting pico again''''
+find = 'if ($stopped) {'
+replace = 'if ($false) {'
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > puts the old binaries back and starts the previous version again when it fails to stage after stopping pico" }
 
 [[mutant]]
@@ -667,17 +663,52 @@ replace = '''$hadExit = $true
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > reads LASTEXITCODE under strict mode, and leaves it absent when the caller never set it" }
 
 [[mutant]]
-id = "install.ps1: a launcher that outlives a failed start is not stopped before the old binaries go back"
+id = "install.ps1: a launcher that outlives a failed start is not killed before the old binaries go back"
 file = 'scripts/release/install.ps1'
-find = '''if ($replaced.Count -gt 0 -and (Launcher-Alive)) {'''
-replace = '''if ($false) {'''
-catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > stops a launcher that outlives a failed start before it puts the old binaries back, then starts the previous version again" }
+find = '''Stop-Process -Id $id -Force -ErrorAction SilentlyContinue'''
+replace = ''''''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > kills a launcher that outlives a failed start by its pid, and does not ask the new pico to stop it, before it puts the old binaries back" }
+
+[[mutant]]
+id = "install.ps1: recovery asks the pico that just failed to stop"
+file = 'scripts/release/install.ps1'
+find = '''Stop-Launcher $(if (Test-Path -LiteralPath $oldLauncher) { $oldLauncher } else { Launcher-Exe })'''
+replace = '''Stop-Pico'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > kills a launcher that outlives a failed start by its pid, and does not ask the new pico to stop it, before it puts the old binaries back" }
+
+[[mutant]]
+id = "install.ps1: recovery reads the status with the launcher that just failed"
+file = 'scripts/release/install.ps1'
+find = '''Stop-Launcher $(if (Test-Path -LiteralPath $oldLauncher) { $oldLauncher } else { Launcher-Exe })'''
+replace = '''Stop-Launcher (Launcher-Exe)'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > asks the old launcher for the status in recovery, and recovers when the new launcher cannot report one" }
+
+[[mutant]]
+id = "install.ps1: the temporary directory with the only old binary is deleted"
+file = 'scripts/release/install.ps1'
+find = '''-ErrorAction SilentlyContinue).Count -gt 0) {'''
+replace = '''-ErrorAction SilentlyContinue).Count -gt 99) {'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > keeps its temporary directory, says where the old binary is, and restores the caller's session when it cannot put a binary back and cannot start pico" }
+
+[[mutant]]
+id = "install.ps1: a binary that could not be put back is not named"
+file = 'scripts/release/install.ps1'
+find = '''; the old one is $old"'''
+replace = '''"'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > keeps its temporary directory, says where the old binary is, and restores the caller's session when it cannot put a binary back and cannot start pico" }
+
+[[mutant]]
+id = "install.ps1: something that throws in recovery skips the caller's restore"
+file = 'scripts/release/install.ps1'
+find = '''} catch { Write-Host "error: $_" }'''
+replace = '''} catch { throw }'''
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > keeps its temporary directory, says where the old binary is, and restores the caller's session when it cannot put a binary back and cannot start pico" }
 
 [[mutant]]
 id = "install.ps1: a failure before anything is replaced stops pico"
 file = 'scripts/release/install.ps1'
-find = '''$replaced.Count -gt 0 -and '''
-replace = ''''''
+find = '''if ($replaced.Count -gt 0) {'''
+replace = '''if ($true) {'''
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > does not stop a running pico when it fails before it replaces anything" }
 
 [[mutant]]

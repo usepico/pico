@@ -18,21 +18,30 @@ export const tempDir = () => {
 export const written = (path: string, text: string, mode = 0o755) =>
   writeFileSync(path, text, { mode });
 
+// The launcher is a real process, a sleep, so that an installer that kills it by pid is seen doing so.
+const aliveFunction = `alive() {
+  pid=$(cat "$state/launcher" 2>/dev/null)
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$(ps -o stat= -p "$pid" | cut -c1)" != Z ]
+}
+`;
+
 export const launcherStub = `#!/bin/sh
 [ -c /dev/stdin ] || echo launcher >> "$HOME/stdin-was-the-script"
 cmd=$1
 home=$3
 state="$home/state"
-case $cmd in
+${aliveFunction}case $cmd in
   status)
+    tail -n 1 "$0" >> "$state/status-by" 2>/dev/null
     current=$(cat "$state/current" 2>/dev/null)
-    running=$(cat "$state/running" 2>/dev/null)
+    running=
+    alive && running=$(cat "$state/running" 2>/dev/null)
     staged=null
     [ -s "$state/staged" ] && staged="{\\"version\\":\\"$(cat "$state/staged")\\",\\"attempts\\":0}"
     runningjson=null
     launcher=null
     [ -n "$running" ] && runningjson="\\"$running\\""
-    if [ -n "$running" ] || [ -s "$state/launcher" ]; then launcher='{"pid":1}'; fi
+    alive && launcher="{\\"pid\\":$(cat "$state/launcher"),\\"daemon\\":null,\\"stopping\\":false}"
     printf '{"current":"%s","previous":null,"staged":%s,"running":%s,"launcher":%s,"exited":null}\\n' "$current" "$staged" "$runningjson" "$launcher"
     ;;
   stage)
@@ -44,6 +53,7 @@ case $cmd in
       chmod 555 "$locked"
       if [ -f "$release/unlock-soon" ]; then (sleep 2; chmod 755 "$locked") </dev/null >/dev/null 2>&1 & fi
     fi
+    [ -f "$release/lock-bin" ] && chmod 555 "$home/bin"
     if [ -f "$release/refuse-stage" ]; then
       echo "pico-launcher: refused to stage" >&2
       exit 1
@@ -69,10 +79,12 @@ export const picoStub = `#!/bin/sh
 [ -c /dev/stdin ] || echo pico >> "$HOME/stdin-was-the-script"
 home=$2
 state="$home/state"
+${aliveFunction}launch() { alive || { sleep 100 </dev/null >/dev/null 2>&1 & echo $! > "$state/launcher"; }; }
 case $3 in
   start)
     mkdir -p "$state"
-    [ -s "$state/launcher" ] && echo start >> "$state/start-while-launcher-alive"
+    alive && echo start >> "$state/start-while-launcher-alive"
+    alive || rm -f "$state/running"
     if [ -s "$state/running" ]; then
       if [ -f "$state/starting" ]; then sleep 1; rm "$state/starting"; fi
       echo "pico is already running"
@@ -87,6 +99,7 @@ case $3 in
       if [ -f "$home/versions/$staged/fail-start" ]; then
         rm "$home/versions/$staged/fail-start"
         echo "$staged" > "$state/running"
+        launch
         exit 1
       fi
       if [ -f "$home/versions/$staged/fail-trial" ]; then
@@ -98,15 +111,16 @@ case $3 in
     else
       cp "$state/current" "$state/running"
     fi
+    launch
     echo "pico is running"
     ;;
   stop)
-    tail -n 1 "$home"/bin/pico-launcher* >> "$state/launcher-at-stops" 2>/dev/null
     echo stop >> "$state/stops"
+    if grep -q "hang""-stop" "$0"; then sleep 20; exit 1; fi
     rm -f "$state/running"
-    if [ -f "$state/linger" ]; then
-      echo alive > "$state/launcher"
-      (sleep 2; rm -f "$state/launcher") </dev/null >/dev/null 2>&1 &
+    if alive; then
+      if [ -f "$state/linger" ]; then (sleep 2; kill "$(cat "$state/launcher")") </dev/null >/dev/null 2>&1 &
+      else kill "$(cat "$state/launcher")"; fi
     fi
     echo "pico stopped"
     ;;

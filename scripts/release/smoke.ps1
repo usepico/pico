@@ -20,7 +20,7 @@ foreach ($tool in 'bun', 'cargo', 'node') {
 $parts = $Version.Split('.')
 $next = ($parts[0..1] + ([int]$parts[2] + 1)) -join '.'
 $broken = ($parts[0..1] + ([int]$parts[2] + 2)) -join '.'
-$unstartable = ($parts[0..1] + ([int]$parts[2] + 3)) -join '.'
+$hung = ($parts[0..1] + ([int]$parts[2] + 3)) -join '.'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('pico-smoke-' + [IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $work | Out-Null
 $Stage = (Resolve-Path -LiteralPath $Stage).Path
@@ -81,8 +81,8 @@ function FileHashes($dir) {
 }
 
 # Every version gets binaries of its own bytes, so that the installer really replaces and restores them. Bytes
-# appended to an executable are never run. $client replaces pico.exe with a program that fails on every command.
-function Package($version, $out, $client = $null) {
+# appended to an executable are never run.
+function Package($version, $out) {
   $bin = Join-Path $work "bin-$version"
   Copy-Item -LiteralPath $Binaries -Destination $bin -Recurse
   foreach ($name in 'pico.exe', 'pico-launcher.exe') {
@@ -90,7 +90,6 @@ function Package($version, $out, $client = $null) {
     $stream = [IO.File]::Open($file, 'Append')
     try { $bytes = [Text.Encoding]::ASCII.GetBytes("`n# $version"); $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
   }
-  if ($client) { Copy-Item -LiteralPath $client -Destination (Join-Path $bin 'pico.exe') -Force }
   Set-Content -LiteralPath (Join-Path $Stage 'release\release.json') -Value ('{"version":"' + $version + '"}') -Encoding ascii
   & $bun (Join-Path $PSScriptRoot '..\release-package.ts') --target windows-x64 --stage $Stage --binaries $bin --version $version --repo $Repo --out $out | Out-Host
   if ($LASTEXITCODE -ne 0) { Fail "could not package $version" }
@@ -191,9 +190,13 @@ function Expect-Page($home_) {
 $packages = Join-Path $work 'packages'
 $server = $null
 try {
-  Write-Host "== package $next, $unstartable and $broken, which are only built here and never published"
+  Write-Host "== package $next, $hung and $broken, which are only built here and never published"
   $hashesNext = Package $next (Join-Path $packages 'next')
-  $null = Package $unstartable (Join-Path $packages 'unstartable') (Join-Path $system 'whoami.exe')
+  # $hung answers the version check and hangs on every other command, `pico stop` included, as a release can.
+  $entry = Join-Path $Stage 'release\packages\runtime\src\main.ts'
+  $realEntry = Get-Content -Raw -LiteralPath $entry
+  Set-Content -LiteralPath $entry -Encoding ascii -Value ('if (process.argv.includes("version")) console.log("' + $hung + '"); else setInterval(() => {}, 1000)')
+  try { $null = Package $hung (Join-Path $packages 'hung') } finally { Set-Content -LiteralPath $entry -Encoding ascii -Value $realEntry }
   Remove-Item -LiteralPath (Join-Path $Stage 'release\pico-runtime.exe')
   $null = Package $broken (Join-Path $packages 'broken')
   $hashesFirst = FileHashes $Binaries
@@ -215,7 +218,7 @@ try {
   $homeB = Join-Path $work "it's pwsh home"
   $homes = @($homeA, $homeB)
 
-  foreach ($case in @(@{ shell = $powershellExe; home = $homeA; name = 'Windows PowerShell 5.1' }, @{ shell = $pwshExe; home = $homeB; name = 'pwsh' })) {
+  foreach ($case in @(@{ shell = $powershellExe; home = $homeA; name = 'Windows PowerShell 5.1' }, @{ shell = $pwshExe; home = $homeB; name = 'pwsh'; hang = $true })) {
     $shellExe = $case.shell
     $home_ = $case.home
     Write-Host "== $($case.name): irm $serverUrl/first/install.ps1 | iex installs $Version into an empty home"
@@ -248,12 +251,13 @@ try {
     Expect-Hashes $home_ $hashesNext "the failed upgrade to $broken"
     if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
 
-    Write-Host "== $($case.name): $unstartable stages, its pico.exe fails to start, and the $next binaries come back"
-    Expect-Refused $shellExe $home_ (Join-Path $packages 'unstartable') 'pico did not start'
-    Expect-Hashes $home_ $hashesNext "the upgrade to $unstartable that did not start"
-    $running = Running $home_
-    if ($running -ne $next -and $running -ne $unstartable) { Fail "pico runs $running after the upgrade that did not start" }
-    if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
+    # The wait for the daemon that never answers is two minutes, so only one shell runs it.
+    if ($case.hang) {
+      Write-Host "== $($case.name): $hung stages and hangs on every command, and the $next binaries come back with the hung pico stopped"
+      Expect-Refused $shellExe $home_ (Join-Path $packages 'hung') 'pico did not start'
+      Expect-Hashes $home_ $hashesNext "the upgrade to $hung that hangs"
+      if (Get-ChildItem -LiteralPath $home_ -Force -Filter '.install-*') { Fail 'an installer left its temporary directory in the home' }
+    }
 
     Write-Host "== $($case.name): stop"
     Pico-Ok $home_ 'stop'

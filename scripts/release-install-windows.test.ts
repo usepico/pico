@@ -18,11 +18,12 @@ const packaged = (
   version: string,
   markers: ReadonlyArray<string> = [],
   pico = `${picoStub}# ${version}\n`,
+  launcher = `${launcherStub}# ${version}\n`,
 ) => {
   const root = tempDir();
   mkdirSync(join(root, "binaries"));
   written(join(root, "binaries", "pico.exe"), pico);
-  written(join(root, "binaries", "pico-launcher.exe"), `${launcherStub}# ${version}\n`);
+  written(join(root, "binaries", "pico-launcher.exe"), launcher);
   const release = join(root, "stage", "release");
   mkdirSync(release, { recursive: true });
   writeFileSync(join(release, "release.json"), `{"version":"${version}","commit":"abc"}\n`);
@@ -152,6 +153,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(files.map((file) => statSync(file).ino)).toEqual(before);
     expect(state(home, "stops")).toBe("");
     expect(state(home, "running")).toBe("2026.1229.0");
+    expect(() => process.kill(Number(state(home, "launcher")), 0)).not.toThrow();
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -195,34 +197,95 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(leftovers(home)).toEqual([]);
   });
 
-  it("stops a launcher that outlives a failed start before it puts the old binaries back, then starts the previous version again", () => {
+  it("kills a launcher that outlives a failed start by its pid, and does not ask the new pico to stop it, before it puts the old binaries back", () => {
     const { home, env } = setup();
     expect(install(packaged("2026.1229.0"), env).code).toBe(0);
-    const run = install(packaged("2026.1229.1", ["fail-start"]), env);
+    const run = install(
+      packaged("2026.1229.1", ["fail-start"], `${picoStub}# 2026.1229.1 hang-stop\n`),
+      env,
+    );
     expect(run.code).not.toBe(0);
     expect(run.stderr).toContain("pico did not start");
     expect(run.stdout).not.toContain("could not put back");
-    expect(state(home, "launcher-at-stops").split("\n")).toEqual([
-      "# 2026.1229.0",
-      "# 2026.1229.1",
-    ]);
+    expect(state(home, "stops")).toBe("stop");
+    expect(state(home, "start-while-launcher-alive")).toBe("");
     expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(state(home, "running")).not.toBe("");
     expect(leftovers(home)).toEqual([]);
   });
 
+  it("asks the old launcher for the status in recovery, and recovers when the new launcher cannot report one", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const pkg = packaged(
+      "2026.1229.1",
+      ["fail-start"],
+      undefined,
+      `${launcherStub.replace("status)", "status) exit 126 ;;\n  unreported)")}# 2026.1229.1\n`,
+    );
+    const run = powershell(
+      `$global:LASTEXITCODE = 7
+       $failed = 0
+       $tls = [Net.ServicePointManager]::SecurityProtocol
+       try { iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}')) } catch { [Console]::Error.WriteLine($_.Exception.Message); $failed = 1 }
+       "exit=$LASTEXITCODE tls=$($tls -eq [Net.ServicePointManager]::SecurityProtocol) failed=$failed"`,
+      { PICO_RELEASE_URL: `file://${pkg.out}`, ...env },
+    );
+    expect(run.stdout).toContain("exit=7 tls=True failed=1");
+    expect(run.stdout).toContain("starting pico again");
+    expect(state(home, "start-while-launcher-alive")).toBe("");
+    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(state(home, "running")).not.toBe("");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("keeps its temporary directory, says where the old binary is, and restores the caller's session when it cannot put a binary back and cannot start pico", () => {
+    const { home, env } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const pkg = packaged(
+      "2026.1229.1",
+      ["lock-bin", "refuse-stage"],
+      "#!/nonexistent/interpreter\n# 2026.1229.1\n",
+    );
+    const run = powershell(
+      `$global:LASTEXITCODE = 7
+       $failed = 0
+       $tls = [Net.ServicePointManager]::SecurityProtocol
+       try { iex ([IO.File]::ReadAllText('${join(pkg.out, "install.ps1")}')) } catch { [Console]::Error.WriteLine($_.Exception.Message); $failed = 1 }
+       "exit=$LASTEXITCODE tls=$($tls -eq [Net.ServicePointManager]::SecurityProtocol) failed=$failed"`,
+      { PICO_RELEASE_URL: `file://${pkg.out}`, ...env },
+    );
+    try {
+      expect(run.stdout).toContain("exit=7 tls=True failed=1");
+      const [left] = leftovers(home);
+      expect(left).toBeDefined();
+      const kept = join(home, left ?? "", "old", "pico.exe");
+      expect(run.stdout).toContain(`could not put back pico.exe; the old one is ${kept}`);
+      expect(run.stdout).toContain(`keeping ${join(home, left ?? "")}`);
+      expect(readFileSync(kept, "utf8")).toContain("# 2026.1229.0");
+    } finally {
+      chmodSync(join(home, "bin"), 0o755);
+    }
+  });
+
   it("stops a launcher that has no running version yet, and waits for it to exit before it replaces anything", () => {
     const { home, env } = setup();
     expect(install(packaged("2026.1229.0"), env).code).toBe(0);
-    writeFileSync(join(home, "state", "running"), "");
-    writeFileSync(join(home, "state", "launcher"), "alive");
-    writeFileSync(join(home, "state", "linger"), "");
-    const run = install(packaged("2026.1229.1"), env);
-    expect(run.code).toBe(0);
-    expect(state(home, "stops")).toBe("stop");
-    expect(state(home, "start-while-launcher-alive")).toBe("");
-    expect(state(home, "running")).toBe("2026.1229.1");
+    const launcher = Bun.spawn(["sleep", "100"]);
+    try {
+      writeFileSync(join(home, "state", "running"), "");
+      writeFileSync(join(home, "state", "launcher"), String(launcher.pid));
+      writeFileSync(join(home, "state", "linger"), "");
+      const run = install(packaged("2026.1229.1"), env);
+      expect(run.code).toBe(0);
+      expect(state(home, "stops")).toBe("stop");
+      expect(state(home, "start-while-launcher-alive")).toBe("");
+      expect(state(home, "running")).toBe("2026.1229.1");
+    } finally {
+      launcher.kill();
+    }
   });
 
   it("does not stop a running pico when it fails before it replaces anything", () => {
@@ -235,6 +298,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.code).not.toBe(0);
     expect(state(home, "stops")).toBe("");
     expect(state(home, "running")).toBe("2026.1229.0");
+    expect(() => process.kill(Number(state(home, "launcher")), 0)).not.toThrow();
   });
 
   it.each([

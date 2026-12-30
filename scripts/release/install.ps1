@@ -27,8 +27,24 @@
     return ''
   }
 
+  function Launcher-Exe { [IO.Path]::Combine($home_, 'bin', 'pico-launcher.exe') }
+
   # While a launcher is alive, pico-launcher.exe cannot be replaced, even when it has no running version yet.
-  function Launcher-Alive { (Launcher-Status) -match '"launcher":\{' }
+  function Launcher-Pid($exe = (Launcher-Exe)) {
+    if (-not (Test-Path -LiteralPath $exe)) { return $null }
+    try { return ((& $exe status --home $home_ 2>$null | Out-String) | ConvertFrom-Json).launcher.pid } catch { return $null }
+  }
+
+  function Launcher-Alive { $null -ne (Launcher-Pid) }
+
+  # Recovery asks the launcher it is putting back and kills it by pid, because the release that just failed may hang on every command, `pico stop` included.
+  function Stop-Launcher($exe) {
+    $id = Launcher-Pid $exe
+    if ($null -eq $id) { return }
+    Write-Host 'stopping pico'
+    Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+    for ($try = 0; $null -ne (Launcher-Pid $exe) -and $try -lt 60; $try++) { Start-Sleep -Milliseconds 500 }
+  }
 
   function Stop-Pico {
     Write-Host 'stopping pico'
@@ -156,20 +172,25 @@
     if ($custom) { Write-Host ('  [Environment]::SetEnvironmentVariable(''PICO_HOME'', ' + (Quote $home_) + ', ''User'')') }
   } finally {
     if (-not $finished -and $tmp) {
-      $replaced = @('pico.exe', 'pico-launcher.exe' | Where-Object { Test-Path -LiteralPath ([IO.Path]::Combine($tmp, 'old', $_)) })
-      if ($replaced.Count -gt 0 -and (Launcher-Alive)) {
-        if (-not (Stop-Pico)) { Write-Host 'error: could not stop pico' }
-      }
-      foreach ($name in $replaced) {
-        $old = [IO.Path]::Combine($tmp, 'old', $name)
-        if (Test-Path -LiteralPath $old) {
-          try { Move-Retry $old ([IO.Path]::Combine($home_, 'bin', $name)) } catch { Write-Host "error: could not put back $name" }
+      try {
+        $replaced = @('pico.exe', 'pico-launcher.exe' | Where-Object { Test-Path -LiteralPath ([IO.Path]::Combine($tmp, 'old', $_)) })
+        if ($replaced.Count -gt 0) {
+          $oldLauncher = [IO.Path]::Combine($tmp, 'old', 'pico-launcher.exe')
+          Stop-Launcher $(if (Test-Path -LiteralPath $oldLauncher) { $oldLauncher } else { Launcher-Exe })
         }
-      }
-      if ($stopped) {
-        Write-Host 'starting pico again'
-        & ([IO.Path]::Combine($home_, 'bin', 'pico.exe')) --home $home_ start
-        if ($LASTEXITCODE -ne 0) { Write-Host "error: could not start it; run: pico --home $(Quote $home_) start" }
+        foreach ($name in $replaced) {
+          $old = [IO.Path]::Combine($tmp, 'old', $name)
+          try { Move-Retry $old ([IO.Path]::Combine($home_, 'bin', $name)) } catch { Write-Host "error: could not put back $name; the old one is $old" }
+        }
+        if ($stopped) {
+          Write-Host 'starting pico again'
+          & ([IO.Path]::Combine($home_, 'bin', 'pico.exe')) --home $home_ start
+          if ($LASTEXITCODE -ne 0) { Write-Host "error: could not start it; run: pico --home $(Quote $home_) start" }
+        }
+      } catch { Write-Host "error: $_" }
+      if (@(Get-ChildItem -LiteralPath ([IO.Path]::Combine($tmp, 'old')) -ErrorAction SilentlyContinue).Count -gt 0) {
+        Write-Host "warning: the old binaries are still in $([IO.Path]::Combine($tmp, 'old')); keeping $tmp"
+        $tmp = $null
       }
     }
     if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Tree $tmp }

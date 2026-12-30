@@ -1,4 +1,4 @@
-import type { AddPanelPositionOptions, IDockviewPanel } from "dockview";
+import type { AddPanelPositionOptions, DockviewGroupPanel, IDockviewPanel } from "dockview";
 import * as Effect from "effect/Effect";
 import type * as Fiber from "effect/Fiber";
 import type { PanelId, UiPlugin } from "@usepico/ui/client";
@@ -18,6 +18,7 @@ import { type Growth, grow } from "./grow.ts";
 import { areaOf, layoutOf, pictureOf } from "./picture.ts";
 import { sidebarOf } from "../sidebar/sidebar.ts";
 import { holdsPanel, panelId, shownIn } from "../open.ts";
+import { makeNewTab } from "./new-tab.ts";
 import { addButtonOf, panelsOf, type Space } from "../space.ts";
 
 interface Running {
@@ -96,6 +97,8 @@ export const makePresets = (host: {
     ...presets.filter(({ id }) => id === named),
     ...presets.filter(({ id }) => id !== named),
   ];
+
+  const newTab = makeNewTab(host);
 
   const empty = makeEmptyPanels({
     docks: host.docks,
@@ -270,6 +273,12 @@ export const makePresets = (host: {
     touched: endFirstOpen,
     drop,
     start,
+    // The click on the + of a Panel: the picker the hook names, else the menu.
+    ask: (space: Space, group: DockviewGroupPanel, anchor: HTMLElement) =>
+      newTab.ask(space, group, () =>
+        host.menu.show(anchor, (make) => start(space, group.id, make)),
+      ),
+    offerPicker: newTab.offer,
     readyOpeners,
     chevron: (anchor: HTMLElement) => host.menu.showRows(anchor, rows),
     offer: (plugins: ReadonlyArray<Plugin>) => {

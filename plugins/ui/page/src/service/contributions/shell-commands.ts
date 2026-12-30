@@ -12,13 +12,3 @@ export const ShellCommandsLive = Layer.effect(
   ShellCommands,
   SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([]),
 );
-
-export class ShellOpeners extends Context.Service<
-  ShellOpeners,
-  SubscriptionRef.SubscriptionRef<ReadonlyArray<UiPlugin.ReadyOpener>>
->()("pico/ui-page/ShellOpeners") {}
-
-export const ShellOpenersLive = Layer.effect(
-  ShellOpeners,
-  SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]),
-);

@@ -15,7 +15,8 @@ import { DraftsLive } from "./drafts/drafts.ts";
 import { EntriesLive } from "./entries/entries.ts";
 import { LayoutLive, type OpenRequest } from "./layout.ts";
 import type { Leaving } from "./leaving.ts";
-import { ShellCommandsLive, ShellOpenersLive } from "./contributions/shell-commands.ts";
+import { ShellCommandsLive } from "./contributions/shell-commands.ts";
+import { ShellOpenersLive } from "./contributions/shell-openers.ts";
 import { OpenRequestsLive } from "./contributions/open-requests.ts";
 import { Plugins } from "./plugins.ts";
 import type { PluginSource } from "./plugin-source.ts";
@@ -37,15 +38,11 @@ export {
   type RelayFailure,
   type RelayRoute,
 } from "./relay.ts";
-export {
-  ShellCommands,
-  ShellCommandsLive,
-  ShellOpeners,
-  ShellOpenersLive,
-} from "./contributions/shell-commands.ts";
+export { ShellCommands, ShellCommandsLive } from "./contributions/shell-commands.ts";
+export { ShellOpeners, ShellOpenersLive } from "./contributions/shell-openers.ts";
 export { OpenRequests, OpenRequestsLive } from "./contributions/open-requests.ts";
 export { type Plugin, Plugins } from "./plugins.ts";
-export { newTabIn, type ReadyPicker, pickerOf } from "./contributions/pickers.ts";
+export { newTabIn, type ReadyPicker, pickerOf, readyPickers } from "./contributions/pickers.ts";
 export {
   firstOpenIn,
   PresetFailed,

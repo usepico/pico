@@ -5,7 +5,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { NewTab, type NewTabRequest, type PanelId } from "@usepico/ui/client";
 import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
-import { deviceStore, entriesIn, settled, showWith, shownIn } from "../../../test/spaces.ts";
+import { deviceStore, entriesIn, settled, showWith, shownIn } from "../../../../test/spaces.ts";
 
 const asked: Array<NewTabRequest> = [];
 

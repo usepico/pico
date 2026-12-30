@@ -1,8 +1,8 @@
 import type { DockviewGroupPanel } from "dockview";
 import * as Effect from "effect/Effect";
 import { type Plugin, pickerOf, type ReadyPicker, newTabIn } from "@usepico/ui-page/front-end";
-import { panelId } from "./open.ts";
-import type { Space } from "./space.ts";
+import { panelId } from "../open.ts";
+import type { Space } from "../space.ts";
 
 // What answers the + of a Panel: the picker the NewTab hook names over the latest list of plugins, if a
 // loaded plugin offers it, and else the menu the caller gives. A plugin that leaves gives the next list,

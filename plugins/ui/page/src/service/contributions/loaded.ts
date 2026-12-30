@@ -1,11 +1,14 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Stream from "effect/Stream";
 import { UiPlugin, type UiHook } from "@usepico/ui/client";
 import { sidebarsOf, tabsOf } from "../../menu.ts";
 import { nameOf } from "../../titles.ts";
 import type { Plugin } from "../plugins.ts";
+import { ShellCommands } from "./shell-commands.ts";
+import { ShellOpeners } from "./shell-openers.ts";
 
 const contributionsOf = (
   plugins: ReadonlyArray<Plugin>,
@@ -45,3 +48,13 @@ export const idIn = (hook: UiHook.Hook<string | null>, plugins: ReadonlyArray<Pl
     Effect.map(Option.getOrNull),
     Effect.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),
   );
+
+// loadedFrom over the commands and openers the shell hands to the plugins.
+export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =>
+  Effect.gen(function* () {
+    return loadedFrom(
+      plugins,
+      SubscriptionRef.changes(yield* ShellCommands),
+      SubscriptionRef.changes(yield* ShellOpeners),
+    );
+  });

@@ -6,7 +6,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Stream from "effect/Stream";
 import { warningsInto } from "@usepico/kernel/testing";
 import { NewTab, type NewTabRequest, PanelId, UiPlugin } from "@usepico/ui/client";
-import { newTabIn, type Plugin, pickerOf } from "@usepico/ui-page/front-end";
+import { newTabIn, type Plugin, pickerOf, readyPickers } from "@usepico/ui-page/front-end";
 import { picoHome, startServer } from "@usepico/ui-page/testing";
 import {
   bundles,
@@ -18,7 +18,6 @@ import {
   textA,
   uiModule,
 } from "../../test/plugins.ts";
-import { readyPickers } from "./contributions/pickers.ts";
 
 const request: NewTabRequest = {
   panel: PanelId.make("space-1/2"),

@@ -30,13 +30,12 @@ import {
 import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
-import { readyCommands } from "./contributions/commands.ts";
 import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
-import { readyPickers, type ReadyPicker } from "./contributions/pickers.ts";
-import { readyPresets, type ReadyPreset } from "./contributions/presets.ts";
-import { loadedFrom } from "./contributions/loaded.ts";
+import type { ReadyPicker } from "./contributions/pickers.ts";
+import type { ReadyPreset } from "./contributions/presets.ts";
+import { readyOf } from "./contributions/ready.ts";
+import { loadedFromShell } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
-import { ShellCommands, ShellOpeners } from "./contributions/shell-commands.ts";
 import { isCode, keyOf, type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
@@ -128,11 +127,7 @@ export class Plugins extends Context.Service<
             Layout,
             Tabs,
           )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
-          loadedFrom(
-            published,
-            SubscriptionRef.changes(yield* ShellCommands),
-            SubscriptionRef.changes(yield* ShellOpeners),
-          ),
+          yield* loadedFromShell(published),
         ).pipe(Context.add(FolderDialog, yield* FolderDialog));
         const source = yield* PluginSource;
         const connection = yield* Connection;
@@ -211,9 +206,7 @@ export class Plugins extends Context.Service<
               titles,
               marks,
               hooks: ui.hooks,
-              commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),
-              pickers: readyPickers(plugin, ui, lease.hold, own),
-              presets: readyPresets(plugin, ui, lease.hold, own),
+              ...readyOf(plugin, ui, lease.hold, own, yield* OpenRequests),
               bar: ui.bar,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,

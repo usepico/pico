@@ -76,8 +76,6 @@ const boxOf = (window: Window, n: number) =>
 const dropdownShown = ({ page }: Window) =>
   promise(() => page.locator(".pico-menu:popover-open").count());
 
-const closeDropdown = ({ page }: Window) => promise(() => page.keyboard.press("Escape"));
-
 const open = (window: Window, feature: string, where: string, into: string) =>
   demo(
     window,
@@ -91,16 +89,9 @@ const plus = (window: Window, n: number) =>
   promise(() => panel(window, n).getByRole("button", { name: "Open a tab" }).click());
 
 const loadedDemo = (window: Window) =>
-  Effect.tapCause(
-    settled(
-      promise(() => window.page.evaluate(() => typeof Reflect.get(globalThis, "demo"))),
-      (type) => type === "object",
-    ),
-    () =>
-      Effect.gen(function* () {
-        yield* plus(window, 0);
-        console.log("PROBE", yield* promise(() => window.page.locator(".pico-menu").innerText()));
-      }),
+  settled(
+    promise(() => window.page.evaluate(() => typeof Reflect.get(globalThis, "demo"))),
+    (type) => type === "object",
   );
 
 const homeWith = (hook: string, more: Record<string, ReturnType<typeof pluginPanel>> = {}) =>

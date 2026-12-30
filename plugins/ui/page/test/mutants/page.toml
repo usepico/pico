@@ -2397,8 +2397,8 @@ catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a co
 
 [[mutant]]
 id = "ui page: a loaded plugin offers no command"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),'
+file = 'plugins/ui/page/src/service/contributions/ready.ts'
+find = 'commands: readyCommands(plugin, ui, hold, own, requests),'
 replace = 'commands: [],'
 catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
 
@@ -2688,7 +2688,44 @@ catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loa
 
 [[mutant]]
 id = 'page plugins: the openers the shell hands on do not reach the plugins'
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
 find = 'SubscriptionRef.changes(yield* ShellOpeners),'
 replace = 'Stream.empty,'
 catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loaded plugin's picker runs with the plugin's own services, which give the openers the shell hands on, and a picker that dies is warned about and ends quietly" }
+
+[[mutant]]
+id = 'page ready: a plugin offers no pickers'
+file = 'plugins/ui/page/src/service/contributions/ready.ts'
+find = 'pickers: readyPickers(plugin, ui, hold, own),'
+replace = 'pickers: [],'
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loaded plugin's picker runs with the plugin's own services, which give the openers the shell hands on, and a picker that dies is warned about and ends quietly" }
+
+[[mutant]]
+id = 'page front end: the plugins start with openers'
+file = 'plugins/ui/page/src/service/contributions/shell-openers.ts'
+find = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]),'
+replace = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([{ plugin: "", label: "Ghost", run: () => Effect.void }]),'
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loaded plugin's picker runs with the plugin's own services, which give the openers the shell hands on, and a picker that dies is warned about and ends quietly" }
+
+[[mutant]]
+id = 'page front end: the plugins get no openers ref'
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = '''
+    Layer.provideMerge(ShellOpenersLive),
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loaded plugin's picker runs with the plugin's own services, which give the openers the shell hands on, and a picker that dies is warned about and ends quietly" }
+
+[[mutant]]
+id = 'page menu: an opener is offered without its plugin'
+file = 'plugins/ui/page/src/menu.ts'
+find = '''
+      all.map(({ label, open }): OfferedOpener => ({
+        plugin,
+'''
+replace = '''
+      all.map(({ label, open }): OfferedOpener => ({
+        plugin: "",
+'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "opens its tab in that Panel, as choosing it in that Panel's menu does" }

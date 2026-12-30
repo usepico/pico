@@ -223,4 +223,79 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "keeps the tray, a long command and long lines within bounds at both widths, and reaches every row by keyboard",
+    () =>
+      Effect.gen(function* () {
+        const { script, project, window, tray } = yield* start;
+        const { page } = window;
+        const long = `: "${"c".repeat(5000)}"; while :; do for n in 1 2 3 4 5 6; do printf '%s\\n' "$(head -c 200 /dev/zero | tr '\\0' $n)"; done; sleep 1; done`;
+        for (let pr = 1; pr <= 29; pr++)
+          yield* script("pico/automation-tools/start", {
+            automation,
+            payload: { repo: "acme/shop", pr },
+            session: s1,
+          });
+        yield* Effect.forkChild(
+          script("pico/shell/run", { command: long, title: shellTitle, cwd: project, session: s1 }),
+        );
+        const shell = tray.getByRole("button", { name: shellTitle });
+        yield* promise(() => tray.getByRole("button", { name: /more running/ }).click());
+        yield* promise(() => shell.waitFor({ timeout: 90_000 }));
+        const list = tray.locator(":scope > div");
+        const box = (locator: import("playwright").Locator) =>
+          promise(async () => (await locator.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 });
+        const field = page.locator("[data-message-field]").first();
+        const within = Effect.gen(function* () {
+          expect((yield* box(list)).height).toBeLessThanOrEqual(401);
+          const composer = yield* box(field);
+          const viewport = yield* promise(() =>
+            page.evaluate(() => (globalThis as unknown as { innerHeight: number }).innerHeight),
+          );
+          expect(composer.y + composer.height).toBeLessThanOrEqual(viewport);
+          expect((yield* box(tray)).y).toBeGreaterThan(0);
+        });
+        yield* within;
+        yield* promise(() => page.locator("body").focus());
+        yield* promise(() => tray.getByRole("button").first().focus());
+        const focusedName = () =>
+          promise(() => page.evaluate(() => document.activeElement?.textContent ?? ""));
+        for (let tries = 0; tries < 60 && !(yield* focusedName()).includes(shellTitle); tries++)
+          yield* promise(() => page.keyboard.press("Tab"));
+        expect(yield* focusedName()).toContain(shellTitle);
+        const listBox = yield* box(list);
+        const rowBox = yield* box(shell);
+        expect(rowBox.y).toBeGreaterThanOrEqual(listBox.y - 1);
+        expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(listBox.y + listBox.height + 1);
+        yield* promise(() => page.keyboard.press("Enter"));
+        const output = tray.locator('[aria-label="Latest output"]');
+        yield* promise(() => output.locator("p").nth(5).waitFor({ timeout: 10_000 }));
+        const command = tray.locator('[aria-label="Command"]');
+        const bounded = Effect.gen(function* () {
+          yield* within;
+          expect((yield* box(command)).height).toBeLessThanOrEqual(160);
+          expect(
+            yield* promise(() => command.evaluate((el) => el.scrollHeight > el.clientHeight)),
+          ).toBe(true);
+          const tailBox = yield* box(output);
+          for (let n = 0; n < 6; n++) {
+            const line = yield* box(output.locator("p").nth(n));
+            expect(line.height).toBeLessThan(24);
+            expect(line.y + line.height).toBeLessThanOrEqual(tailBox.y + tailBox.height);
+          }
+        });
+        yield* bounded;
+        yield* promise(() => command.focus());
+        expect(
+          yield* promise(() =>
+            page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+          ),
+        ).toBe("Command");
+        yield* resize(window, 800, 844);
+        yield* Effect.sleep("1500 millis");
+        yield* bounded;
+      }).pipe(Effect.scoped),
+    400_000,
+  );
 });

@@ -238,3 +238,59 @@ file = 'plugins/jobs-ui/src/ui/words.ts'
 find = 'pico is not reachable (${failed.reason})'
 replace = 'pico is not reachable'
 catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'shows a line in the row when pico cannot say which session it is' }
+
+[[mutant]]
+id = 'jobs-ui: the first paint of a job counts from the epoch'
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = '''
+          Stream.fromEffect(Clock.currentTimeMillis).pipe(
+            Stream.map((now) => Message.Ticked({ now })),
+          ),
+        ),
+        running'''
+replace = '''
+          Stream.empty,
+        ),
+        running'''
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "counts up the time a job has run, in the format of the conversation's durations" }
+
+[[mutant]]
+id = 'jobs-ui: a command that scrolls cannot take the focus'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = 'role: "region", "aria-label": "Command", tabindex: "0"'
+replace = 'role: "region", "aria-label": "Command"'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes' }
+
+[[mutant]]
+id = 'jobs-ui: the latest output is a bare label'
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = 'role: "group", "aria-label": "Latest output"'
+replace = '"aria-label": "Latest output"'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes' }
+
+[[mutant]]
+id = 'jobs-ui: the list of rows has no height limit'
+file = 'plugins/jobs-ui/src/ui/tray.module.css'
+find = '''
+  max-height: 400px;'''
+replace = '''
+  max-height: none;'''
+catcher = { test = 'plugins/ui/desktop/src/jobs-ui.large.test.ts', harness = 'vitest-large', title = 'keeps the tray, a long command and long lines within bounds at both widths, and reaches every row by keyboard' }
+
+[[mutant]]
+id = 'jobs-ui: a long command has no height limit'
+file = 'plugins/jobs-ui/src/ui/tray.module.css'
+find = '''
+  max-height: 9em;'''
+replace = '''
+  max-height: none;'''
+catcher = { test = 'plugins/ui/desktop/src/jobs-ui.large.test.ts', harness = 'vitest-large', title = 'keeps the tray, a long command and long lines within bounds at both widths, and reaches every row by keyboard' }
+
+[[mutant]]
+id = 'jobs-ui: a long output line wraps and pushes the newest lines out'
+file = 'plugins/jobs-ui/src/ui/tray.module.css'
+find = '''
+  white-space: pre;'''
+replace = '''
+  white-space: pre-wrap;'''
+catcher = { test = 'plugins/ui/desktop/src/jobs-ui.large.test.ts', harness = 'vitest-large', title = 'keeps the tray, a long command and long lines within bounds at both widths, and reaches every row by keyboard' }

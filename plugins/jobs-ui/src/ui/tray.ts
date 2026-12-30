@@ -138,47 +138,50 @@ const viewOver = (daemon: typeof Daemon.Service) => {
           .class(styles.tray)
           .attr("aria-label", "Running jobs")
           .children(
-            ...rows.map((job) => {
-              const kind = kindOf(job.owner);
-              const inPlace = kind === "shell" || kind === "other";
-              const open = opened.includes(job.id);
-              return h.div
-                .key(job.id)
-                .class(styles.job)
-                .attr("data-open", inPlace && open ? "" : undefined)
-                .children(
-                  h.button
-                    .class(styles.line)
-                    .attrs({
-                      type: "button",
-                      "aria-expanded": inPlace ? (open ? "true" : "false") : undefined,
-                    })
-                    .on(
-                      "click",
-                      inPlace
-                        ? Message.Pressed({ job: job.id })
-                        : Message.Entered({ job: job.id, kind: kind as "child" | "execution" }),
-                    )
-                    .children(
-                      h.span.class(styles.mark),
-                      h.b.children(job.title),
-                      h.time.children(duration(now - job.started)),
-                      icon(
-                        h,
-                        inPlace ? (open ? "chevron-up" : "chevron-down") : "chevron-right",
-                        styles.icon,
+            h.div.class(styles.list).children(
+              ...rows.map((job) => {
+                const kind = kindOf(job.owner);
+                const entered = kind === "child" || kind === "execution" ? kind : null;
+                const inPlace = entered === null;
+                const open = opened.includes(job.id);
+                return h.div
+                  .key(job.id)
+                  .class(styles.job)
+                  .attr("data-open", inPlace && open ? "" : undefined)
+                  .children(
+                    h.button
+                      .class(styles.line)
+                      .attrs({
+                        type: "button",
+                        "aria-expanded": inPlace ? (open ? "true" : "false") : undefined,
+                      })
+                      .on(
+                        "click",
+                        entered === null
+                          ? Message.Pressed({ job: job.id })
+                          : Message.Entered({ job: job.id, kind: entered }),
+                      )
+                      .children(
+                        h.span.class(styles.mark),
+                        h.b.children(job.title),
+                        h.time.children(duration(now - job.started)),
+                        icon(
+                          h,
+                          inPlace ? (open ? "chevron-up" : "chevron-down") : "chevron-right",
+                          styles.icon,
+                        ),
                       ),
-                    ),
-                  inPlace &&
-                    open &&
-                    Peek(h, {
-                      key: job.id,
-                      props: { session: h.props.session, job: job.id, live: kind === "shell" },
-                    }),
-                  problems[job.id] !== undefined &&
-                    h.p.class(styles.problem).attr("role", "alert").children(problems[job.id]),
-                );
-            }),
+                    inPlace &&
+                      open &&
+                      Peek(h, {
+                        key: job.id,
+                        props: { session: h.props.session, job: job.id, live: kind === "shell" },
+                      }),
+                    problems[job.id] !== undefined &&
+                      h.p.class(styles.problem).attr("role", "alert").children(problems[job.id]),
+                  );
+              }),
+            ),
             line !== null &&
               h.button
                 .class(styles.line, styles.summary)

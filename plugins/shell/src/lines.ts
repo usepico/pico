@@ -6,6 +6,8 @@ const escapes = new RegExp(
   `${esc}(?:\\[[0-?]*[ -/]*[@-~]|\\][^${bell}${esc}]*(?:${bell}|${esc}\\\\)?|[@-Z\\\\-_])`,
   "gu",
 );
+const eraseLine = new RegExp(`${esc}\\[([012]?)K`, "gu");
+const erases = ["\uE000", "\uE001", "\uE002"] as const;
 const controlCodes = new Set([
   ...Array.from({ length: 9 }, (_, code) => code),
   0x0b,
@@ -20,13 +22,16 @@ const withoutControls = (text: string) =>
 const graphemes = new Intl.Segmenter();
 
 const overwritten = (line: string) => {
-  const shown: Array<string> = [];
+  let shown: Array<string> = [];
   let column = 0;
   for (const char of line) {
     if (char === "\r") column = 0;
+    else if (char === erases[0]) shown = shown.slice(0, column);
+    else if (char === erases[1]) shown = shown.map((each, at) => (at <= column ? " " : each));
+    else if (char === erases[2]) shown = [];
     else shown[column++] = char;
   }
-  return shown.join("");
+  return Array.from(shown, (char) => char ?? " ").join("");
 };
 
 const within = (line: string) => {
@@ -50,7 +55,9 @@ const unbroken = (bytes: Uint8Array) => {
 
 export const lastLines = (bytes: Uint8Array, fromStart: boolean): ReadonlyArray<string> => {
   const text = fromStart ? new TextDecoder().decode(bytes) : unbroken(bytes);
-  const lines = withoutControls(text.replace(escapes, ""))
+  const lines = withoutControls(
+    text.replace(eraseLine, (_, mode: string) => erases[Number(mode)] ?? "").replace(escapes, ""),
+  )
     .replaceAll("\r\n", "\n")
     .split("\n")
     .map(overwritten);

@@ -87,6 +87,10 @@ describe("a shell row", () => {
         yield* settled(() => tailText(element).length === 2);
         expect(commandText(element)).toBe("cd harbor && bun run test:large");
         expect(tailText(element)).toStrictEqual(["a", "b"]);
+        expect(element.querySelector("[aria-label='Command']")?.getAttribute("tabindex")).toBe("0");
+        expect(element.querySelector("[aria-label='Latest output']")?.getAttribute("role")).toBe(
+          "group",
+        );
         yield* double.feed(jobId(1), { lines: ["b", "c"] });
         yield* settled(() => tailText(element)[1] === "c");
         expect(commandText(element)).toBe("cd harbor && bun run test:large");

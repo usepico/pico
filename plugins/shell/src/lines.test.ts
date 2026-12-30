@@ -20,12 +20,20 @@ describe("lastLines", () => {
 
   it("removes colour codes and other escape sequences", () => {
     expect(
-      shown("\u001b[1;31mFAIL\u001b[0m src/a.ts\n\u001b]0;title\u0007ok\u001b[2K\n"),
+      shown("\u001b[1;31mFAIL\u001b[0m src/a.ts\n\u001b]0;title\u0007ok\u001b[0m\n"),
     ).toStrictEqual(["FAIL src/a.ts", "ok"]);
   });
 
   it("drops control characters that a terminal does not show", () => {
     expect(shown("a\u0000b\u0008c\td\n")).toStrictEqual(["abc\td"]);
+  });
+
+  it("applies the erase-line codes at the column of the cursor", () => {
+    expect(shown("Building 100%\r\u001b[Kdone\n")).toStrictEqual(["done"]);
+    expect(shown("Progress 99%\r\u001b[2Kok")).toStrictEqual(["ok"]);
+    expect(shown("abcdef\r\u001b[0Kxy")).toStrictEqual(["xy"]);
+    expect(shown("abcdef\rxy\u001b[1Kz")).toStrictEqual(["  zdef"]);
+    expect(shown("abcdef\rxy\u001b[1K")).toStrictEqual(["   def"]);
   });
 
   it("shows a line as a terminal does after carriage returns", () => {

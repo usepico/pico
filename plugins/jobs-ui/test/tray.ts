@@ -221,7 +221,7 @@ export const click = (target: DomElement | null) => {
 };
 
 const rowsOf = (element: DomElement) => [
-  ...element.querySelectorAll("section[aria-label='Running jobs'] > div"),
+  ...element.querySelectorAll("section[aria-label='Running jobs'] > div > div"),
 ];
 
 export const rows = (element: DomElement) =>

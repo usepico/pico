@@ -726,15 +726,15 @@ catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'cuts a line to 20
 [[mutant]]
 id = 'shell: escape sequences show in the tail'
 file = 'plugins/shell/src/lines.ts'
-find = 'withoutControls(text.replace(escapes, ""))'
-replace = 'withoutControls(text)'
+find = '.replace(escapes, "")'
+replace = ''
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'removes colour codes and other escape sequences' }
 
 [[mutant]]
 id = 'shell: control characters show in the tail'
 file = 'plugins/shell/src/lines.ts'
-find = 'withoutControls(text.replace(escapes, ""))'
-replace = 'text.replace(escapes, "")'
+find = 'const lines = withoutControls('
+replace = 'const lines = ('
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'drops control characters that a terminal does not show' }
 
 [[mutant]]
@@ -845,3 +845,31 @@ file = 'plugins/shell/src/model-text.ts'
 find = 'the last ${liveLines} lines'
 replace = 'the last 5 lines'
 catcher = { test = 'plugins/shell/src/tail.test.ts', title = 'tells the model the number of lines and the width it gets' }
+
+[[mutant]]
+id = 'shell: erase to the end of the line keeps the end'
+file = 'plugins/shell/src/lines.ts'
+find = 'else if (char === erases[0]) shown = shown.slice(0, column);'
+replace = 'else if (char === erases[0]) shown = shown;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'applies the erase-line codes at the column of the cursor' }
+
+[[mutant]]
+id = 'shell: erase to the start of the line spares the cursor'
+file = 'plugins/shell/src/lines.ts'
+find = '(at <= column ? " " : each)'
+replace = '(at < column ? " " : each)'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'applies the erase-line codes at the column of the cursor' }
+
+[[mutant]]
+id = 'shell: erase of the whole line keeps the line'
+file = 'plugins/shell/src/lines.ts'
+find = 'else if (char === erases[2]) shown = [];'
+replace = 'else if (char === erases[2]) shown = shown;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'applies the erase-line codes at the column of the cursor' }
+
+[[mutant]]
+id = 'shell: every erase code erases to the end'
+file = 'plugins/shell/src/lines.ts'
+find = 'erases[Number(mode)] ?? ""'
+replace = 'erases[0]'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'applies the erase-line codes at the column of the cursor' }

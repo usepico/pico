@@ -11,6 +11,11 @@
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
+.list {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
 .job {
   border-radius: 11px;
 }
@@ -42,7 +47,7 @@
 }
 
 .line:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--ring);
 }
 
 .line b {
@@ -88,27 +93,35 @@
 }
 
 .command {
-  display: block;
+  max-height: 9em;
   margin: 0 0 8px;
+  overflow-y: auto;
   font: 12.5px/1.45 var(--font-mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
+.command code {
+  font: inherit;
+}
+
+.command:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
 .tail {
-  max-height: 10em;
   margin-bottom: 8px;
   padding: 8px 10px;
-  overflow: hidden;
   border-radius: 8px;
   background: color-mix(in oklab, var(--foreground) 4.5%, var(--background));
   font: 12px/1.5 var(--font-mono);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .tail p {
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
 }
 
 .actions {
@@ -139,7 +152,7 @@
 }
 
 .stop:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--ring);
 }
 
 .problem {

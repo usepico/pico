@@ -70,11 +70,15 @@ export const peekOver = (daemon: typeof Daemon.Service) => {
     ],
     view: (h, { command, lines, stopping, problem }) =>
       h.div.class(styles.peek).children(
-        command !== null && h.code.class(styles.command).children(command),
+        command !== null &&
+          h.div
+            .class(styles.command)
+            .attrs({ role: "region", "aria-label": "Command", tabindex: "0" })
+            .children(h.code.children(command)),
         h.props.live &&
           h.div
             .class(styles.tail)
-            .attr("aria-label", "Latest output")
+            .attrs({ role: "group", "aria-label": "Latest output" })
             .children(
               lines === null
                 ? h.p.children("Loading…")

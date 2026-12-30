@@ -535,9 +535,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const first = usage(footers.nth(0));
         yield* promise(() => first.focus());
         const before = yield* promise(() => scroller.evaluate((each) => each.scrollTop));
+        const samples: Array<number> = [];
         yield* promise(() => window.page.keyboard.press("Enter"));
+        for (let tick = 0; tick < 12; tick++) {
+          samples.push(yield* promise(() => scroller.evaluate((each) => each.scrollTop)));
+          yield* Effect.sleep("100 millis");
+        }
         const top = yield* shown(window);
-        expect(top.scrollTop).toBe(before);
+        expect(top.scrollTop, `${dump({ before, samples, top })}`).toBe(before);
         expect(top.panel.top).toBeGreaterThanOrEqual(top.scroller.top - 1);
         expect(top.panel.bottom).toBeLessThanOrEqual(top.scroller.bottom + 1);
       }).pipe(Effect.scoped),

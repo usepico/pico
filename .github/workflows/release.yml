@@ -12,6 +12,7 @@ on:
       - packages/launcher/**
       - Cargo.toml
       - Cargo.lock
+      - .cargo/**
 
 permissions:
   contents: read
@@ -55,6 +56,11 @@ jobs:
         include:
           - target: darwin-arm64
             runner: macos-15
+          - target: windows-x64
+            runner: windows-latest
+    defaults:
+      run:
+        shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
       REPO: ${{ github.repository }}
@@ -66,11 +72,23 @@ jobs:
         with:
           rust: true
       - run: cargo build --release --locked --bin pico --bin pico-launcher
+      - if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: scripts/release/no-vcruntime.ps1 target\release\pico.exe target\release\pico-launcher.exe
       - run: bun scripts/release.ts --out "$RUNNER_TEMP/stage/release" --version "$VERSION"
       - run: >-
-          bun scripts/release-package.ts --stage "$RUNNER_TEMP/stage" --binaries target/release
-          --version "$VERSION" --repo "$REPO" --out dist
-      - run: scripts/release/smoke.sh "$RUNNER_TEMP/stage" target/release dist "$VERSION" "$REPO"
+          bun scripts/release-package.ts --target "$TARGET" --stage "$RUNNER_TEMP/stage"
+          --binaries target/release --version "$VERSION" --repo "$REPO" --out dist
+        env:
+          TARGET: ${{ matrix.target }}
+      - if: matrix.target == 'darwin-arm64'
+        run: scripts/release/smoke.sh "$RUNNER_TEMP/stage" target/release dist "$VERSION" "$REPO"
+      - if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: scripts/release/smoke.ps1 -Stage "$env:RUNNER_TEMP\stage" -Binaries target\release -Dist dist -Version $env:VERSION -Repo $env:REPO
+      - if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: scripts/release/smoke-developer-mode.ps1 -Package dist -Version $env:VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.target }}
@@ -96,6 +114,8 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: dist
-      - run: >-
-          gh release create "$VERSION" dist/* --prerelease --latest=false --target "$SHA"
-          --title "$VERSION" --notes "Install or upgrade on macOS (Apple silicon): \`curl -fsSL https://github.com/$GH_REPO/releases/download/$VERSION/install.sh | sh\`"
+      - run: |
+          url="https://github.com/$GH_REPO/releases/download/$VERSION"
+          notes="Install or upgrade on macOS (Apple silicon): \`curl -fsSL $url/install.sh | sh\`"
+          notes="$notes"$'\n\n'"Install or upgrade on Windows (x64, with Developer Mode on), in PowerShell: \`irm $url/install.ps1 | iex\`"
+          gh release create "$VERSION" dist/* --prerelease --latest=false --target "$SHA" --title "$VERSION" --notes "$notes"

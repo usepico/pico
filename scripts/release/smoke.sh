@@ -44,7 +44,7 @@ running "$version"
 echo "== package $next, which is only built here and never published"
 cp -R "$stage" "$work/stage"
 printf '{"version":"%s"}\n' "$next" >"$work/stage/release/release.json"
-bun "$(dirname "$0")/../release-package.ts" --stage "$work/stage" --binaries "$binaries" \
+bun "$(dirname "$0")/../release-package.ts" --target darwin-arm64 --stage "$work/stage" --binaries "$binaries" \
   --version "$next" --repo "$repo" --out "$work/next"
 
 echo "== a package with one changed byte is refused and $version keeps running"

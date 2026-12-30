@@ -6,7 +6,22 @@ import { parseArgs } from "node:util";
 import { publishedVersionPattern } from "./release/published.ts";
 
 const usage =
-  "usage: bun scripts/release-package.ts --stage <dir with release/> --binaries <dir> --version <version> --repo <owner/name> --out <dir>";
+  "usage: bun scripts/release-package.ts --target <darwin-arm64|windows-x64> --stage <dir with release/> --binaries <dir> --version <version> --repo <owner/name> --out <dir>";
+
+const targets = {
+  "darwin-arm64": { binaries: ["pico", "pico-launcher"], installer: "install.sh" },
+  "windows-x64": { binaries: ["pico.exe", "pico-launcher.exe"], installer: "install.ps1" },
+} as const;
+
+export type Target = keyof typeof targets;
+
+export const isTarget = (name: string): name is Target => Object.hasOwn(targets, name);
+
+// Git for Windows puts its own tar first on PATH, and only the system one restores symlinks.
+const tarProgram = () =>
+  process.platform === "win32"
+    ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+    : "tar";
 
 export interface Packaged {
   readonly archive: string;
@@ -14,13 +29,15 @@ export interface Packaged {
 }
 
 export const packageRelease = (options: {
+  readonly target: Target;
   readonly stage: string;
   readonly binaries: string;
   readonly version: string;
   readonly repo: string;
   readonly out: string;
 }): Packaged => {
-  const { stage, binaries, version, repo, out } = options;
+  const { target, stage, binaries, version, repo, out } = options;
+  const { binaries: names, installer } = targets[target];
   if (!publishedVersionPattern.test(version))
     throw new Error(`${version} is not a version of the form YYYY.MMDD.N`);
   const built = (
@@ -31,22 +48,22 @@ export const packageRelease = (options: {
   if (built !== version)
     throw new Error(`${join(stage, "release")} is version ${built}, not ${version}`);
   mkdirSync(join(stage, "bin"), { recursive: true });
-  for (const name of ["pico", "pico-launcher"]) {
+  for (const name of names) {
     copyFileSync(join(binaries, name), join(stage, "bin", name));
   }
   mkdirSync(out, { recursive: true });
-  const asset = `pico-${version}-darwin-arm64.tar.gz`;
+  const asset = `pico-${version}-${target}.tar.gz`;
   const archive = join(out, asset);
-  const tar = spawnSync("tar", ["-czf", archive, "-C", stage, "bin", "release"], {
+  const tar = spawnSync(tarProgram(), ["-czf", archive, "-C", stage, "bin", "release"], {
     env: { ...process.env, COPYFILE_DISABLE: "1" },
     stdio: ["ignore", "inherit", "inherit"],
   });
   if (tar.status !== 0) throw new Error(`tar could not write ${archive}`);
   const sha256 = createHash("sha256").update(readFileSync(archive)).digest("hex");
   writeFileSync(`${archive}.sha256`, `${sha256}  ${asset}\n`);
-  const template = readFileSync(join(import.meta.dirname, "release", "install.sh"), "utf8");
+  const template = readFileSync(join(import.meta.dirname, "release", installer), "utf8");
   writeFileSync(
-    join(out, "install.sh"),
+    join(out, installer),
     template.replace("@version@", version).replace("@sha256@", sha256).replace("@repo@", repo),
     { mode: 0o755 },
   );
@@ -56,6 +73,7 @@ export const packageRelease = (options: {
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
+      target: { type: "string" },
       stage: { type: "string" },
       binaries: { type: "string" },
       version: { type: "string" },
@@ -63,8 +81,10 @@ if (import.meta.main) {
       out: { type: "string" },
     },
   });
-  const { stage, binaries, version, repo, out } = values;
+  const { target, stage, binaries, version, repo, out } = values;
   if (
+    target === undefined ||
+    !isTarget(target) ||
     stage === undefined ||
     binaries === undefined ||
     version === undefined ||
@@ -75,6 +95,7 @@ if (import.meta.main) {
     process.exit(64);
   }
   const { archive, sha256 } = packageRelease({
+    target,
     stage: resolve(stage),
     binaries: resolve(binaries),
     version,

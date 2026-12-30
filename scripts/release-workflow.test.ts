@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 interface Step {
+  readonly if?: string;
   readonly uses?: string;
   readonly run?: string;
   readonly with?: Record<string, unknown>;
@@ -10,6 +11,11 @@ interface Step {
 
 interface Job {
   readonly name?: string;
+  readonly strategy?: {
+    readonly matrix: {
+      readonly include: ReadonlyArray<{ readonly target: string; readonly runner: string }>;
+    };
+  };
   readonly needs?: string | ReadonlyArray<string>;
   readonly if?: string;
   readonly permissions?: Record<string, string>;
@@ -40,12 +46,39 @@ describe("release workflow", () => {
     expect(publish?.if).toBe(
       "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
     );
-    const order = (build?.steps ?? []).map((step) => step.uses ?? step.run ?? "");
-    const smoke = order.findIndex((step) => step.includes("scripts/release/smoke.sh"));
-    const upload = order.findIndex((step) => step.startsWith("actions/upload-artifact@"));
-    expect(smoke).toBeGreaterThan(-1);
-    expect(upload).toBeGreaterThan(smoke);
     expect(build?.if).toBeUndefined();
+    expect(build?.strategy?.matrix.include.map((entry) => entry.target)).toEqual([
+      "darwin-arm64",
+      "windows-x64",
+    ]);
+    const order = (build?.steps ?? []).map((step) => step.uses ?? step.run ?? "");
+    const upload = order.findIndex((step) => step.startsWith("actions/upload-artifact@"));
+    for (const [target, script] of [
+      ["darwin-arm64", "scripts/release/smoke.sh"],
+      ["windows-x64", "scripts/release/smoke.ps1"],
+      ["windows-x64", "scripts/release/smoke-developer-mode.ps1"],
+    ] as const) {
+      const smoke = (build?.steps ?? []).findIndex(
+        (step) => step.run?.startsWith(script) && step.if === `matrix.target == '${target}'`,
+      );
+      expect(smoke).toBeGreaterThan(-1);
+      expect(upload).toBeGreaterThan(smoke);
+    }
+  });
+
+  it("checks the Windows binaries for the Visual C++ runtime before it packages them", () => {
+    const order = (release.jobs.build?.steps ?? []).map((step) => step.run ?? "");
+    const check = order.findIndex((run) => run.startsWith("scripts/release/no-vcruntime.ps1"));
+    const packaged = order.findIndex((run) => run.includes("scripts/release-package.ts"));
+    expect(check).toBeGreaterThan(-1);
+    expect(packaged).toBeGreaterThan(check);
+  });
+
+  it("publishes one release with both installers and both commands in its notes", () => {
+    const publish = release.jobs.publish?.steps.map((step) => step.run ?? "").join("\n") ?? "";
+    expect(publish).toContain("dist/*");
+    expect(publish).toContain("install.sh | sh");
+    expect(publish).toContain("install.ps1 | iex");
   });
 
   it("gives write access to the publishing job alone", () => {

@@ -39,12 +39,16 @@ const parentOf = (path: string) => path.replace(/[\\/]+$/u, "").replace(/[\\/][^
 // What a device shows for this pico: the computer's name, and the home's folder when it is not the
 // default one, so that two homes on one computer differ.
 export const hostNameOf = (home: string, userHome: string) =>
-  Effect.map(process.platform === "darwin" ? computerName : Effect.sync(hostname), (name) => {
-    const folder =
-      home
-        .replace(/[\\/]+$/u, "")
-        .split(/[\\/]/u)
-        .pop() ?? "";
-    const isDefault = folder === defaultHome && parentOf(home) === userHome.replace(/[\\/]+$/u, "");
-    return isDefault ? name : `${name}/${folder.replace(/^\./u, "")}`;
-  });
+  Effect.map(
+    Effect.suspend(() => (process.platform === "darwin" ? computerName : Effect.sync(hostname))),
+    (name) => {
+      const folder =
+        home
+          .replace(/[\\/]+$/u, "")
+          .split(/[\\/]/u)
+          .pop() ?? "";
+      const isDefault =
+        folder === defaultHome && parentOf(home) === userHome.replace(/[\\/]+$/u, "");
+      return isDefault ? name : `${name}/${folder.replace(/^\./u, "")}`;
+    },
+  );

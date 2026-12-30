@@ -34,7 +34,8 @@ describe("the usage item in the footer", () => {
       yield* settled(() => false);
       expect(double.calls).toStrictEqual([]);
       expect(button()?.getAttribute("aria-label")).toBe("Usage");
-      expect(button()?.getAttribute("aria-expanded")).toBe("false");
+      expect(button()?.getAttribute("aria-haspopup")).toBe("dialog");
+      expect(button()?.hasAttribute("aria-expanded")).toBe(false);
       button()?.click();
       yield* settled(() => cells().length === 6);
       expect(button()?.getAttribute("aria-expanded")).toBe("true");

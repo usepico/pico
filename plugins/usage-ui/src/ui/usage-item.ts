@@ -187,7 +187,7 @@ export const UsageItem = Html.component({
     if (phase === "Idle")
       return h.button
         .class(styles.button)
-        .attrs({ type: "button", "aria-label": "Usage", "aria-expanded": "false" })
+        .attrs({ type: "button", "aria-label": "Usage", "aria-haspopup": "dialog" })
         .on("click", ItemMessage.Opened())
         .children(glyph);
     const anchor = h.id("anchor");

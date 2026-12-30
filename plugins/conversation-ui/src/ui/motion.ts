@@ -60,7 +60,6 @@ export const keepInPlace = (scroller: HTMLElement) =>
       button.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     const watch = new ResizeObserver(() => {
       if (held === null || performance.now() - held.at > 1000) return;
-      if (!held.button.isConnected) return release();
       const moved = offset(held.button) - held.stood;
       if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;
     });

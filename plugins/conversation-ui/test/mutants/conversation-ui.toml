@@ -2409,10 +2409,3 @@ file = 'plugins/conversation-ui/src/ui/conversation.module.css'
 find = '''    animation-name: arrived-steady;'''
 replace = '''    animation-name: arrived;'''
 catcher = { test = 'plugins/conversation-ui/src/mark-style.test.ts', title = "shades a marked row of any list in the column, with reduced motion true" }
-
-[[mutant]]
-id = 'conversation-ui: a step button that was replaced still moves the scroll'
-file = 'plugins/conversation-ui/src/ui/motion.ts'
-find = '''if (!held.button.isConnected) return release();'''
-replace = ''''''
-catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view" }

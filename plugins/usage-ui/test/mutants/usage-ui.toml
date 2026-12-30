@@ -156,8 +156,8 @@ catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "closes on Esca
 [[mutant]]
 id = 'usage-ui: the button has another name'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = '"aria-label": "Usage", "aria-expanded": "false"'
-replace = '"aria-label": "Stats", "aria-expanded": "false"'
+find = '"aria-label": "Usage", "aria-haspopup": "dialog"'
+replace = '"aria-label": "Stats", "aria-haspopup": "dialog"'
 catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
 
 [[mutant]]
@@ -282,8 +282,15 @@ replace = '''false'''
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "returns the focus to the button after a click on empty conversation space, and lets text be selected" }
 
 [[mutant]]
-id = 'usage-ui: the first opening takes the focus into the popup'
+id = 'usage-ui: the popup takes the focus when it opens'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '''initialFocus: false,'''
-replace = '''initialFocus: true,'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view" }
+
+[[mutant]]
+id = 'usage-ui: the closed button says it is collapsed'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '"aria-haspopup": "dialog"'
+replace = '"aria-expanded": "false"'
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view" }

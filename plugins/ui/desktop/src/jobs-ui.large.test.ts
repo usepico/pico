@@ -38,31 +38,34 @@ const frames = (window: { readonly page: import("playwright").Page }) => {
 const slow =
   "printf '\\033[32mgreen\\033[0m\\n'; for i in 10 50 100; do printf \"progress $i%%\\r\"; done; echo; until [ -e go ]; do sleep 0.2; done; echo late; sleep 600";
 
-const start = Effect.gen(function* () {
-  const home = yield* picoHomeWith('[plugins."@acme/automations"]\nenabled = true\n');
-  const daemon = yield* startDaemon(home);
-  const script = yield* scriptOn(home.home);
-  const project = `${home.dir}/harbor`;
-  yield* makeDirectory(project);
-  const { id } = (yield* script("pico/workspaces/create", {
-    name: "harbor",
-    projects: [project],
-  })) as { readonly id: string };
-  yield* script("pico/loop/create", { id: s1, cwd: project, model });
-  yield* script("pico/workspaces/open", { workspace: id, session: s1 });
-  const window = yield* openApp(yield* BuiltApp, {
-    userData: yield* tempDir,
-    args: ["--home", home.home],
-    env: envWith(yield* tempDir),
+const startWith = (off: string) =>
+  Effect.gen(function* () {
+    const home = yield* picoHomeWith(`[plugins."@acme/automations"]\nenabled = true\n${off}`);
+    const daemon = yield* startDaemon(home);
+    const script = yield* scriptOn(home.home);
+    const project = `${home.dir}/harbor`;
+    yield* makeDirectory(project);
+    const { id } = (yield* script("pico/workspaces/create", {
+      name: "harbor",
+      projects: [project],
+    })) as { readonly id: string };
+    yield* script("pico/loop/create", { id: s1, cwd: project, model });
+    yield* script("pico/workspaces/open", { workspace: id, session: s1 });
+    const window = yield* openApp(yield* BuiltApp, {
+      userData: yield* tempDir,
+      args: ["--home", home.home],
+      env: envWith(yield* tempDir),
+    });
+    const { sent, arrived } = frames(window);
+    yield* promise(() => window.page.reload());
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* openFromTree(window, s1);
+    yield* resize(window, 1500, 900);
+    const tray = window.page.locator('section[aria-label="Running jobs"]');
+    return { home, daemon, script, project, window, tray, sent, arrived };
   });
-  const { sent, arrived } = frames(window);
-  yield* promise(() => window.page.reload());
-  yield* settled(panels(window), (shown) => shown.length === 1);
-  yield* openFromTree(window, s1);
-  yield* resize(window, 1500, 900);
-  const tray = window.page.locator('section[aria-label="Running jobs"]');
-  return { home, daemon, script, project, window, tray, sent, arrived };
-});
+
+const start = startWith("");
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -240,6 +243,33 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(seconds.size).toBeGreaterThanOrEqual(arrived.length - 1);
       }).pipe(Effect.scoped),
     300_000,
+  );
+
+  it.effect(
+    "goes on when the page of automations is off: a click on an automation's row opens a tab that says no plugin provides the page",
+    () =>
+      Effect.gen(function* () {
+        const { script, window, tray } = yield* startWith(
+          '[plugins."@usepico/automation-ui"]\nenabled = false\n',
+        );
+        const { page } = window;
+        yield* script("pico/automation-tools/start", {
+          automation,
+          payload: { repo: "acme/shop", pr: 7 },
+          session: s1,
+        });
+        const row = tray.getByRole("button", { name: automation });
+        yield* promise(() => row.waitFor({ timeout: 20_000 }));
+        yield* promise(() => row.click());
+        yield* promise(() =>
+          page.getByText("no plugin provides pico/automation-ui/execution").waitFor(),
+        );
+        yield* promise(() => row.waitFor());
+        expect(yield* promise(() => page.locator("[data-message-field]").count())).toBeGreaterThan(
+          0,
+        );
+      }).pipe(Effect.scoped),
+    120_000,
   );
 
   it.effect(

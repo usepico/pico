@@ -5,6 +5,7 @@ import { type ActionName, Kernel } from "@usepico/kernel-api";
 import type { LoopApi } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { closest } from "./closest.ts";
+import { ToolRunInput } from "./api.ts";
 import {
   failedText,
   found,
@@ -26,10 +27,6 @@ type Warn = (warning: string) => Effect.Effect<void>;
 export type How = "run" | "resume";
 
 const SearchInput = Schema.Struct({ query: Schema.String });
-const RunInput = Schema.Struct({
-  name: Schema.String,
-  args: Schema.Record(Schema.String, Schema.Json),
-});
 
 const searchLimit = 5;
 
@@ -138,7 +135,7 @@ export const answer = (registry: Registry, value: ToolCall, warn: Warn, how: How
     );
   }
   if (name === toolRun.name) {
-    const call = decoded(RunInput, name, input);
+    const call = decoded(ToolRunInput, name, input);
     if (Result.isFailure(call)) return Effect.succeed(call.failure);
     const tool = named(call.success.name);
     if (tool !== undefined) return run(tool, call.success.args, value, warn, how);

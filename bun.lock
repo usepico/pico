@@ -333,10 +333,25 @@
         "@usepico/models": "workspace:*",
         "@usepico/models-ui": "workspace:*",
         "@usepico/titles": "workspace:*",
+        "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/unread": "workspace:*",
         "@usepico/workspaces": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
+    "plugins/edit-ui": {
+      "name": "@usepico/edit-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/files-tools": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -1217,6 +1232,16 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/diff-ui": {
+      "name": "@acme/diff-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/dock-ui": {
       "name": "@acme/dock-ui",
       "dependencies": {
@@ -1401,6 +1426,16 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/shell-ui": {
+      "name": "@acme/shell-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/side-preset-ui": {
       "name": "@acme/side-preset-ui",
       "dependencies": {
@@ -1497,6 +1532,16 @@
       "name": "@acme/token-thief-ui",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/tool-rows-ui": {
+      "name": "@acme/tool-rows-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -1627,6 +1672,8 @@
 
     "@acme/db-ui": ["@acme/db-ui@workspace:plugins/ui/test/fixtures/db-ui"],
 
+    "@acme/diff-ui": ["@acme/diff-ui@workspace:plugins/ui/test/fixtures/diff-ui"],
+
     "@acme/dock-ui": ["@acme/dock-ui@workspace:plugins/ui/test/fixtures/dock-ui"],
 
     "@acme/drafts-ui": ["@acme/drafts-ui@workspace:plugins/ui/test/fixtures/drafts-ui"],
@@ -1669,6 +1716,8 @@
 
     "@acme/setup-throws": ["@acme/setup-throws@workspace:plugins/ui/test/fixtures/setup-throws"],
 
+    "@acme/shell-ui": ["@acme/shell-ui@workspace:plugins/ui/test/fixtures/shell-ui"],
+
     "@acme/side-preset-ui": ["@acme/side-preset-ui@workspace:plugins/ui/test/fixtures/side-preset-ui"],
 
     "@acme/solarized-ui": ["@acme/solarized-ui@workspace:plugins/ui/test/fixtures/solarized-ui"],
@@ -1692,6 +1741,8 @@
     "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
 
     "@acme/token-thief-ui": ["@acme/token-thief-ui@workspace:plugins/ui/test/fixtures/token-thief-ui"],
+
+    "@acme/tool-rows-ui": ["@acme/tool-rows-ui@workspace:plugins/ui/test/fixtures/tool-rows-ui"],
 
     "@babel/helper-string-parser": ["@babel/helper-string-parser@8.1.5", "", {}, "sha512-Bum324sUteUXxK0d5sAEyeuXxevfBamn+SmZL6PCD9dn7qq7kjItMBIPl4Eh2lrg/Geuzncz/VSb4gAh5EmDVA=="],
 
@@ -2242,6 +2293,8 @@
     "@usepico/conversation-ui": ["@usepico/conversation-ui@workspace:plugins/conversation-ui"],
 
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
+
+    "@usepico/edit-ui": ["@usepico/edit-ui@workspace:plugins/edit-ui"],
 
     "@usepico/fetch": ["@usepico/fetch@workspace:plugins/fetch"],
 

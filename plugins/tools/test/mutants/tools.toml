@@ -834,3 +834,10 @@ file = 'plugins/tools/src/index.ts'
 find = 'Effect.forEach(plugins, collect, { concurrency: "unbounded" })'
 replace = 'Effect.forEach([...plugins, ...plugins], collect, { concurrency: "unbounded" })'
 catcher = { test = 'plugins/tools/src/register.test.ts', title = "drops a tool a handler leaves out, and a changed description reaches the request, search and tool_search" }
+
+[[mutant]]
+id = "tools: tool_run has another name"
+file = 'plugins/tools/src/api.ts'
+find = 'export const toolRunName = "tool_run";'
+replace = 'export const toolRunName = "tool_run_";'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = "adds each eager tool with its action's description and input schema, and tool_search, tool_run and a part listing the groups of deferred tools, after what an earlier handler added" }

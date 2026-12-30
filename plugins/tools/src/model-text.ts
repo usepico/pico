@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ImageRef } from "@usepico/images/api";
 import { type Tool, ToolName } from "@usepico/models/api";
+import { toolRunName } from "./api.ts";
 import { isJsonObject } from "./json-object.ts";
 import type { RegisteredGroup, RegisteredTool } from "./registry.ts";
 
@@ -12,7 +13,7 @@ export const toolSearch: Tool = {
 };
 
 export const toolRun: Tool = {
-  name: ToolName.make("tool_run"),
+  name: ToolName.make(toolRunName),
   description: "Run a tool by name.",
   input: {
     type: "object",

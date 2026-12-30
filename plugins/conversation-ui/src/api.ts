@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import * as UiSchema from "effect/ui/UiSchema";
 import { Action, ActionName, Plugin } from "@usepico/kernel-api";
+import { ImageRef } from "@usepico/images/api";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
@@ -155,6 +156,100 @@ export const FooterView = <const T extends string>(type: T): ReturnType<typeof f
   return view;
 };
 
+// A tool is named by its name, not its action: the action is known only once the result has loaded.
+export const ToolEntry = Schema.Struct({ tool: Schema.String, type: ActionName });
+export type ToolEntry = typeof ToolEntry.Type;
+
+const outsideOwnViews = ({
+  plugin,
+  input,
+  output,
+}: UiHook.Ran<ReadonlyArray<ToolEntry>>): string | undefined => {
+  const id = ({ tool, type }: ToolEntry) => `${tool}\0${type}`;
+  const known = new Set(input.map(id));
+  const added = output.find(
+    (entry) => !known.has(id(entry)) && !entry.type.startsWith(`${plugin}/`),
+  );
+  if (added !== undefined)
+    return `added the type ${added.type} for the tool ${added.tool}, which is outside ${plugin}/`;
+  const repeated = output.find((entry, at) => output.findIndex((p) => id(p) === id(entry)) !== at);
+  return repeated === undefined
+    ? undefined
+    : `lists the tool ${repeated.tool} with the type ${repeated.type} twice`;
+};
+
+export const Tools = UiHook.define({
+  description:
+    "The views that draw a tool's calls in the conversation, one entry for each tool name. The value starts empty; pico/edit-ui adds its view of edit at init. A tool without an entry is drawn by pico/conversation-ui as the tool's name, its argument and its input and result as text. An entry names the view type, which provides ToolView(type) for the opened call, ToolLine(type) for the line of the call, or both; a type that provides one gets pico/conversation-ui's drawing for the other. The key is the name the model called, and the action behind it is known only once a result has loaded: a ToolView that depends on the shape of the output checks result.action, decodes result.output, and renders ToolContent with its own props for every call it cannot draw. A call through tool_run is drawn by the view of the inner tool, with the inner name and its args as input, and its props also carry through, the call as the model made it (tool_run and its input); ToolContent draws that call, so a view passes its props on unchanged. A handler may keep, drop or reorder any entry, and adds entries only of types under its own plugin name, such as acme/diff-ui/edit for acme/diff-ui; a handler that adds an entry of another plugin's type, lists a tool with the same type twice, throws or returns entries the schema rejects is skipped with a warning that names the plugin. When two entries remain for one tool, the later one shows, and pico/conversation-ui logs a warning naming the tool, both types and the one that shows; a plugin that means to take a tool drops the other entry, and a plugin that means to share it lists one. The hook runs again when the UI plugins change, not once for each call.",
+  value: Schema.Array(ToolEntry),
+  onFailure: "skip",
+  check: outsideOwnViews,
+});
+
+const ToolResult = {
+  failed: Schema.Boolean,
+  images: Schema.optionalKey(Schema.Array(ImageRef)),
+  action: Schema.optionalKey(Schema.String),
+  output: Schema.optionalKey(Schema.Json),
+};
+
+export const ToolViewProps = Schema.Struct({
+  session: SessionId,
+  name: Schema.String,
+  input: Schema.Json,
+  result: Schema.NullOr(Schema.Struct({ ...ToolResult, text: Schema.String })),
+  through: Schema.optionalKey(Schema.Struct({ name: Schema.String, input: Schema.Json })),
+});
+
+export const ToolLineProps = Schema.Struct({
+  session: SessionId,
+  name: Schema.String,
+  input: Schema.optionalKey(Schema.Json),
+  result: Schema.NullOr(Schema.Struct({ ...ToolResult, text: Schema.optionalKey(Schema.String) })),
+});
+
+declare const ToolViewType: unique symbol;
+export interface ToolViewOf<T extends string> {
+  readonly [ToolViewType]: T;
+  readonly key: `feature/${T}/tool-view`;
+}
+
+declare const ToolLineType: unique symbol;
+export interface ToolLineOf<T extends string> {
+  readonly [ToolLineType]: T;
+  readonly key: `feature/${T}/tool-line`;
+}
+
+const toolViewOf = <T extends string>(type: T) =>
+  Feature.Service<ToolViewOf<T>>()(`${type}/tool-view`, { props: ToolViewProps });
+
+const toolLineOf = <T extends string>(type: T) =>
+  Feature.Service<ToolLineOf<T>>()(`${type}/tool-line`, { props: ToolLineProps });
+
+const toolViews = new Map<string, unknown>();
+const toolLines = new Map<string, unknown>();
+
+export const ToolView = <const T extends string>(type: T): ReturnType<typeof toolViewOf<T>> => {
+  const known = toolViews.get(type);
+  if (known !== undefined) return known as ReturnType<typeof toolViewOf<T>>;
+  const view = toolViewOf(type);
+  toolViews.set(type, view);
+  return view;
+};
+
+export const ToolLine = <const T extends string>(type: T): ReturnType<typeof toolLineOf<T>> => {
+  const known = toolLines.get(type);
+  if (known !== undefined) return known as ReturnType<typeof toolLineOf<T>>;
+  const line = toolLineOf(type);
+  toolLines.set(type, line);
+  return line;
+};
+
+export class ToolContent extends Feature.Service<ToolContent>()(
+  "pico/conversation-ui/tool-content",
+  { props: ToolViewProps },
+) {}
+
 export class Conversation extends Feature.Service<Conversation>()(
   "pico/conversation-ui/conversation",
   { props: Schema.Struct({ session: SessionId }) },
@@ -204,6 +299,7 @@ export const ConversationUi = UiPlugin.api("pico/conversation-ui", {
     NewWorkspace,
     RowList,
     RowFooter,
+    ToolContent,
     FooterView(footerTypes.copy),
     FooterView(footerTypes.time),
     RowView(rowTypes.user),
@@ -215,5 +311,5 @@ export const ConversationUi = UiPlugin.api("pico/conversation-ui", {
     RowView(rowTypes.modelSwitch),
     RowView(rowTypes.runEnd),
   ],
-  hooks: { rows: Rows, footer: Footers },
+  hooks: { rows: Rows, footer: Footers, tools: Tools },
 });

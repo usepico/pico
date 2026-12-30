@@ -137,6 +137,11 @@ const readPrefix = "read: ";
 
 const askPrefix = "ask: ";
 
+const editPrefix = "edit: ";
+
+// The message the fake answers by calling the edit tool with the patch that follows.
+export const editing = (patch: string) => `${editPrefix}${patch}`;
+
 // The message the fake answers by calling the ask tool with the JSON that follows.
 export const asking = (questions: ReadonlyArray<Schema.Json>) =>
   `${askPrefix}${JSON.stringify({ questions })}`;
@@ -156,6 +161,8 @@ const scripted = (body: unknown, at: number): Reply => {
     ];
   if (text.startsWith(readPrefix))
     return [called(`toolu_${at + 1}`, "read", { path: text.slice(readPrefix.length) })];
+  if (text.startsWith(editPrefix))
+    return [called(`toolu_${at + 1}`, "edit", { input: text.slice(editPrefix.length) })];
   if (text.startsWith(askPrefix))
     return [called(`toolu_${at + 1}`, "ask", JSON.parse(text.slice(askPrefix.length)))];
   if (text.startsWith(failPrefix)) return overloaded;

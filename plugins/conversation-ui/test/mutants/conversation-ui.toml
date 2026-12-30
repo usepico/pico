@@ -105,8 +105,8 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'keeps th
 
 [[mutant]]
 id = "conversation-ui: a tool call shows no action or output"
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = 'data.result?.output !== undefined &&'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'result?.output !== undefined &&'
 replace = 'false &&'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
@@ -211,7 +211,7 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 
 [[mutant]]
 id = "conversation-ui: a tool call shows no result"
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = 'return resultFailed(result) ? `Failed: ${result.text}` : result.text;'
 replace = 'return "";'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
@@ -465,7 +465,7 @@ catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 
 
 [[mutant]]
 id = "conversation-ui: a tool result's images are left out"
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = '''      images: Schema.optionalKey(Schema.Array(ImageRef)),
 '''
 replace = ''
@@ -473,28 +473,28 @@ catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "s
 
 [[mutant]]
 id = 'conversation-ui: an image that is twice in a result shows once'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = 'key: `image ${index}`'
 replace = 'key: image.hash'
 catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "shows the images of a tool result in the opened row, right after the result's text and in the result's order, also one that is there twice, and reads none of them while the row is closed" }
 
 [[mutant]]
 id = 'conversation-ui: an image of a tool result does not name the tool'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = 'alt: `Image from ${data.name}`'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'alt: `Image from ${name}`'
 replace = 'alt: ""'
 catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "shows the images of a tool result in the opened row, right after the result's text and in the result's order, also one that is there twice, and reads none of them while the row is closed" }
 
 [[mutant]]
 id = "conversation-ui: a tool result's image shows nothing while images-ui is off"
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = '() => h.p.class(styles.action).children("The image is not available")'
 replace = '() => null'
 catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = "waits for pico when the row is opened while it is away and shows the picture once it is back, says when the image's file is gone, and shows the result's text and one line in the picture's place once pico/images-ui is off" }
 
 [[mutant]]
 id = 'conversation-ui: a row opened before its images came is not drawn'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = '      images: Schema.optionalKey(Schema.Array(ImageRef)),'
 replace = '      images: Schema.Array(ImageRef),'
 catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "shows the images of a row that was opened before its result's content came" }
@@ -1181,42 +1181,42 @@ catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "s
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows no argument'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = '.children(argumentOf(data.input))'
-replace = '.children(undefined)'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'const argument = argumentOf(data.input);'
+replace = 'const argument = undefined;'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows its path before its command'
-file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'const preferred = ["command", "path", "url"] as const;'
 replace = 'const preferred = ["path", "command", "url"] as const;'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows no url'
-file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'const preferred = ["command", "path", "url"] as const;'
 replace = 'const preferred = ["command", "path"] as const;'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows no argument when its input has no command, path or url'
-file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'Object.values(values).find((value): value is string => typeof value === "string");'
 replace = 'undefined;'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call shows its argument before its content is loaded'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = '.children(argumentOf(data.input))'
-replace = '.children(argumentOf(data.input) ?? "…")'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'const argument = argumentOf(data.input);'
+replace = 'const argument = argumentOf(data.input) ?? "…";'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = "shows a tool's argument beside its name once the content of its batch is there, and nothing before" }
 
 [[mutant]]
 id = 'conversation-ui: a tool call button is named by its argument too'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = '"aria-label": data.name,'
 replace = '"aria-label": undefined,'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
@@ -1244,14 +1244,14 @@ catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "l
 
 [[mutant]]
 id = 'conversation-ui: a bash call has the icon of a web fetch'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = '["bash", "terminal"],'
 replace = '["bash", "globe"],'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
 
 [[mutant]]
 id = 'conversation-ui: an unknown tool has no wrench'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = '?? "wrench"'
 replace = '?? "terminal"'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology' }
@@ -1265,28 +1265,28 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = '
 
 [[mutant]]
 id = 'conversation-ui: a tool argument shows every line of its text'
-file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'const line = text.split(/\r?\n/u, 1)[0] ?? "";'
 replace = 'const line = text;'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool argument has no length limit'
-file = 'plugins/conversation-ui/src/ui/tool-argument.ts'
+file = 'plugins/conversation-ui/src/ui/tool/argument.ts'
 find = 'line.length > longest ? `${line.slice(0, longest)}…` : line'
 replace = 'line'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the command, path or url of a tool call, else the first text of its input, beside the tool's name" }
 
 [[mutant]]
 id = 'conversation-ui: a tool named like an inherited property gets that property as its icon'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = 'toolIcons.get(data.name) ?? "wrench"'
 replace = 'Reflect.get(Object.fromEntries(toolIcons), data.name) ?? "wrench"'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws thinking and each tool with an icon of its own kind, wrench for a tool it does not know, and every icon hidden from assistive technology" }
 
 [[mutant]]
 id = 'conversation-ui: read and edit draw each other'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
 find = '''  ["read", "file-text"],
   ["edit", "pencil-line"],'''
 replace = '''  ["read", "pencil-line"],

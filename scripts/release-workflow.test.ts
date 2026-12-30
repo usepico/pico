@@ -132,9 +132,14 @@ describe("release workflow", () => {
     const shards = pullRequest.jobs["mutant-shards"];
     const restored = (shards?.steps ?? [])
       .filter((step) => step.uses?.startsWith("actions/cache/restore@"))
-      .map((step) => step.with?.path);
+      .map((step) => step.with);
+    const prefix = "${{ steps.cache.outputs.prefix }}";
     expect(restored).toEqual(
-      shards?.strategy?.matrix.shard.map((n) => `~/.cache/catchwire-shards/${n}`),
+      shards?.strategy?.matrix.shard.map((n) => ({
+        path: `~/.cache/catchwire-shards/${n}`,
+        key: `${prefix}-${n}-\${{ github.run_id }}-\${{ github.run_attempt }}`,
+        "restore-keys": `${prefix}-${n}-`,
+      })),
     );
   });
 

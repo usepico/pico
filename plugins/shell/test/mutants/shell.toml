@@ -66,7 +66,7 @@ catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-
 [[mutant]]
 id = 'shell: long output is never cut'
 file = 'plugins/shell/src/commands.ts'
-find = 'const cut = take < size || decoded.length > shownLimit;'
+find = 'const cut = !whole || decoded.length > shownLimit;'
 replace = 'const cut = false;'
 catcher = { test = 'plugins/shell/src/run.test.ts', title = 'output past 30000 characters shows its last 30000' }
 

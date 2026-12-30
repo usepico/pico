@@ -190,7 +190,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press("Delete");
         yield* shape("a ");
         yield* press("ControlOrMeta+z");
-        yield* shape("a [kelp-notes]");
+        yield* shape("a [kelp-notes] ");
         yield* press("Meta+Backspace");
         yield* shape("");
         yield* clear;

@@ -92,7 +92,10 @@ describe("a daemon restart", () => {
           models,
           Effect.gen(function* () {
             yield* started(cwd);
-            yield* answer(models, calls("bash", { command: gated("bg"), title: "Wait for the server" }));
+            yield* answer(
+              models,
+              calls("bash", { command: gated("bg"), title: "Wait for the server" }),
+            );
             yield* reply(yield* nextRequest(models), text("ok"));
             yield* until(S1, runEnds(1));
             yield* create(S2, cwd);

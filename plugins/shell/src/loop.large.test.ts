@@ -63,7 +63,11 @@ describe("the bash tool", () => {
         const log = `${command?.path}/out`;
         const ended = yield* modified(`${command?.path}/exit`);
         const bash = seen.first.input.tools?.find(({ name }) => name === "bash");
-        expect(Object.keys(bash?.input.properties ?? {})).toStrictEqual(["command", "title", "timeout"]);
+        expect(Object.keys(bash?.input.properties ?? {})).toStrictEqual([
+          "command",
+          "title",
+          "timeout",
+        ]);
         expect(bash?.input.required).toStrictEqual(["command"]);
         expect(seen.millis).toBeGreaterThanOrEqual(29_000);
         expect(seen.millis).toBeLessThan(32_000);
@@ -126,10 +130,15 @@ describe("the bash tool", () => {
         );
         const [command] = yield* commandDirs(dir);
         const job = command?.path.split("/").at(-1) ?? "";
-        expect(toolResults(seen).find(({ call }) => call === "call_2")?.text).toBe(
-          `${job}  running  pico/shell "Wait for the server"  running for 0s`,
+        expect(toolResults(seen)).toContainEqual(
+          expect.objectContaining({
+            call: "call_2",
+            text: `${job}  running  pico/shell "Wait for the server"  running for 0s`,
+          }),
         );
-        expect(notices(seen).map(({ data }) => (data as { readonly text: string }).text)).toStrictEqual([
+        expect(
+          notices(seen).map(({ data }) => (data as { readonly text: string }).text),
+        ).toStrictEqual([
           `"Wait for the server" done (pico/shell, job ${job})\nup\n[exit code 0]\n[output: ${command?.path}/out]`,
         ]);
       }).pipe(Effect.scoped),

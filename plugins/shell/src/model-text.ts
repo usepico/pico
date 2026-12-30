@@ -13,7 +13,7 @@ export const runText = {
   ].join(" "),
   timeout: `Seconds the command may run, also in the background, before it is killed; defaults to ${defaultTimeout}`,
   title:
-    "A short phrase in plain words that says what the command does, for a person who does not see the command, such as \"Run the slow test suite\". It is shown in place of the command, also as the job's title.",
+    'A short phrase in plain words that says what the command does, for a person who does not see the command, such as "Run the slow test suite". It is shown in place of the command, also as the job\'s title.',
   session:
     "The session whose job the command becomes when it runs past 30 seconds; without one, the call waits until the command ends",
   call: "The id of the tool call that runs the command, which pico/tools fills in for the tool. A call of pico/tools/run has no tool call, so there call is absent. With a call, pico/shell/resume can find the command again after pico restarts.",
@@ -31,7 +31,8 @@ export const resumeText = {
     "The session of the call; pico/shell/resume looks for the command among this session's commands",
   timeout:
     "Has no effect on resume, which does not run the command; give the value the call to run had, if any",
-  title: "Has no effect on resume, which finds the command without it; give the value the call to run had, if any",
+  title:
+    "Has no effect on resume, which finds the command without it; give the value the call to run had, if any",
   call: "The id of the tool call whose command to find",
   running: (job: string, log: string) =>
     `[now job ${job}, whose report arrives as a notice when the command ends; its output goes to ${log}]`,

@@ -20,11 +20,11 @@ const joined = (chunks: ReadonlyArray<Uint8Array>) =>
 const isRedirect = (status: number) => [301, 302, 303, 307, 308].includes(status);
 
 const permitted = ({ protocol, username, password }: URL) =>
-  protocol === "https:" && username === "" && password === "";
+  (protocol === "https:" || protocol === "http:") && username === "" && password === "";
 
 const firstSentence = (message: string) => message.split(/\.\s/u)[0] ?? message;
 
-// Bytes of a picture served at an https address, or undefined when the first bytes are none. At most
+// Bytes of a picture served at an http or https address, or undefined when the first bytes are none. At most
 // sourceLimit + 1 bytes are read, which is enough for add to refuse a picture that is too large.
 export const downloadPicture = (start: URL) =>
   Effect.suspend(() => {
@@ -61,7 +61,7 @@ export const downloadPicture = (start: URL) =>
       for (let redirects = 0; ; redirects++) {
         if (!permitted(url))
           return yield* ActionFailed.failed(
-            "it is not an https address without a user name or password",
+            "it is not an http or https address without a user name or password",
           );
         const answered = yield* answer;
         if ("data" in answered) return answered.data;

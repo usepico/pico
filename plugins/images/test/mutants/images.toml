@@ -405,25 +405,32 @@ replace = 'homedir: "/nowhere",'
 catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "find a path that starts with ~/ in the home folder of pico, not of the cwd" }
 
 [[mutant]]
-id = 'images: a picture at a plain http address is requested'
+id = 'images: a picture at an address of another scheme is requested'
 file = 'plugins/images/src/web-picture.ts'
-find = 'protocol === "https:" &&'
+find = '(protocol === "https:" || protocol === "http:") &&'
 replace = 'protocol.length > 0 &&'
-catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect' }
+
+[[mutant]]
+id = 'images: a picture at an http address is left a link'
+file = 'plugins/images/src/web-picture.ts'
+find = ' || protocol === "http:"'
+replace = ''
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are downloaded from an http address too, and through a redirect from http to https and from https to http' }
 
 [[mutant]]
 id = 'images: a picture at an address with a user name or a password is requested'
 file = 'plugins/images/src/web-picture.ts'
 find = 'username === "" && password === ""'
 replace = 'true'
-catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect' }
 
 [[mutant]]
 id = 'images: only the first address of a download is checked, not its redirect targets'
 file = 'plugins/images/src/web-picture.ts'
 find = '        if (!permitted(url))'
 replace = '        if (!permitted(url) && redirects === 0)'
-catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect' }
 
 [[mutant]]
 id = 'images: a download follows redirects without ever stopping'
@@ -488,4 +495,4 @@ id = 'images: a redirect is followed by the client without the address check'
 file = 'plugins/images/src/web-picture.ts'
 find = '{ redirect: "manual" }'
 replace = '{ redirect: "follow" }'
-catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect' }

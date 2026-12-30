@@ -93,7 +93,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the images of a reply in the desktop window", (it) => {
   it.effect(
-    "show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while an http image stays a link that nothing requests",
+    "show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while an http image that answers 404 stays a link that pico requested once",
     () =>
       Effect.gen(function* () {
         const { web, requested } = yield* recordingServer;
@@ -145,12 +145,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startDaemon(home);
         expect(yield* shownWith(yield* launch(home.home), 4)).toStrictEqual(shown);
 
-        expect(requested).toStrictEqual([]);
+        expect(requested).toStrictEqual(["/a.png"]);
         yield* HttpClient.get(`${web}/a.png`).pipe(
           Effect.provide(FetchHttpClient.layer),
           Effect.orDie,
         );
-        expect(requested).toStrictEqual(["/a.png"]);
+        expect(requested).toStrictEqual(["/a.png", "/a.png"]);
       }).pipe(Effect.scoped),
     180_000,
   );

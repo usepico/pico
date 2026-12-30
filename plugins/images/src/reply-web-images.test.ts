@@ -43,7 +43,7 @@ describe("the web pictures of a reply", () => {
             type: "pico/images-ui/image",
             data: {
               session: S1,
-              hash: (result.embeds?.[0]?.data as { hash: string }).hash,
+              hash: ((result.embeds ?? [])[0]?.data as { hash?: string } | undefined)?.hash,
               mime: "image/jpeg",
               width: 40,
               height: 20,
@@ -132,7 +132,6 @@ describe("the web pictures of a reply", () => {
           },
           "/loop": redirect("/loop"),
         });
-        const plain = yield* plainSite({ "/a.png": yield* lamp });
         const names = [
           "missing.png",
           "page.png",
@@ -145,8 +144,6 @@ describe("the web pictures of a reply", () => {
         const said = [
           ...names.map((name) => `![${name}](${at}/${name})`),
           `![gone](https://pico-test.invalid/x.png)`,
-          `![plain](${plain.at}/a.png)`,
-          `![to plain](${at}/to-plain)`,
           `![good](${at}/good.jpg)`,
         ].join(" ");
         const result = yield* saying(said);
@@ -155,33 +152,69 @@ describe("the web pictures of a reply", () => {
         yield* Deferred.await(aborted);
         yield* Deferred.await(stopped);
         expect(sent.megabytes).toBeLessThan(40);
-        expect(plain.seen).toStrictEqual([]);
         expect(seen.filter(({ path }) => path === "/loop")).toHaveLength(6);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect",
+    "are downloaded from an http address too, and through a redirect from http to https and from https to http",
     () =>
       Effect.gen(function* () {
-        const plain = yield* plainSite({ "/a.png": yield* lamp });
-        const secure = yield* secureSite({ "/a.png": yield* lamp });
+        const secure = yield* secureSite({ "/lamp.jpg": yield* lamp });
+        const plainOne = yield* plainSite({ "/lamp.jpg": yield* lamp });
+        const { at: secureAt } = secure;
+        const { at: plainAt } = plainOne;
+        const sites = {
+          secure: yield* secureSite({ "/to-plain": redirect(`${plainAt}/lamp.jpg`) }),
+          plain: yield* plainSite({ "/to-secure": redirect(`${secureAt}/lamp.jpg`) }),
+        };
+        const addresses = [
+          `${plainAt}/lamp.jpg`,
+          `${secureAt}/lamp.jpg`,
+          `${sites.secure.at}/to-plain`,
+          `${sites.plain.at}/to-secure`,
+        ];
+        const result = yield* saying(addresses.map((address) => `![x](${address})`).join(" "));
+        expect(pathsOf(result)).toStrictEqual(addresses);
+        expect(plainOne.seen.map(({ path }) => path)).toStrictEqual(["/lamp.jpg", "/lamp.jpg"]);
+        expect(secure.seen.map(({ path }) => path)).toStrictEqual(["/lamp.jpg", "/lamp.jpg"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const file = `${dir}/real.png`;
+        yield* writeBytes(file, yield* drawn(plain(4, 4)));
+        const plainSite_ = yield* plainSite({ "/a.png": yield* lamp });
+        const withUser = (at: string) => `${at.replace("//", "//user:pw@")}/a.png`;
         const { at, seen } = yield* secureSite({
-          "/to-plain": redirect(`${plain.at}/a.png`),
-          "/to-user": redirect(secure.at.replace("https://", "https://user:pw@") + "/a.png"),
+          "/to-user": redirect(withUser(plainSite_.at)),
+          "/to-file": redirect(`file://${file}`),
+          "/to-ftp": redirect("ftp://127.0.0.1/a.png"),
+          "/loop": redirect("/loop"),
         });
         const result = yield* saying(
           [
-            `![x](${plain.at}/a.png)`,
-            `![x](${secure.at.replace("https://", "https://user:pw@")}/a.png)`,
-            `![x](${at}/to-plain)`,
+            `![x](${withUser(plainSite_.at)})`,
+            `![x](${withUser(at)})`,
+            `![x](file://${file})`,
             `![x](${at}/to-user)`,
+            `![x](${at}/to-file)`,
+            `![x](${at}/to-ftp)`,
+            `![x](${at}/loop)`,
           ].join(" "),
         );
         expect(result).not.toHaveProperty("embeds");
-        expect(plain.seen).toStrictEqual([]);
-        expect(secure.seen).toStrictEqual([]);
-        expect(seen.map(({ path }) => path)).toStrictEqual(["/to-plain", "/to-user"]);
+        expect(plainSite_.seen).toStrictEqual([]);
+        expect(
+          seen
+            .map(({ path }) => path)
+            .filter((path) => path !== "/loop")
+            .toSorted(),
+        ).toStrictEqual(["/to-file", "/to-ftp", "/to-user"]);
       }).pipe(Effect.scoped),
   );
 
@@ -245,7 +278,9 @@ describe("the web pictures of a reply", () => {
       const result = yield* withReplies(dir, (models) =>
         Effect.gen(function* () {
           const reply = yield* replied(models, dir, `![](${at}/lamp.jpg)`);
-          const { hash } = reply.embeds?.[0]?.data as { hash: string };
+          const hash = String(
+            ((reply.embeds ?? [])[0]?.data as { hash?: string } | undefined)?.hash,
+          );
           const { mime } = yield* read({ session: S1, hash } as Parameters<typeof read>[0]);
           return mime;
         }),

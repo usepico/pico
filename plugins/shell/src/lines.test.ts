@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { lastLines } from "./lines.ts";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const shown = (text: string) => lastLines(bytes(text), true);
+
+describe("lastLines", () => {
+  it("keeps the last 6 lines, oldest first, and leaves out trailing blank lines", () => {
+    expect(shown("1\n2\n3\n4\n5\n6\n7\n8\n\n  \n")).toStrictEqual(["3", "4", "5", "6", "7", "8"]);
+  });
+
+  it("counts the unfinished last line as a line", () => {
+    expect(shown("a\nb\nprogress 40%")).toStrictEqual(["a", "b", "progress 40%"]);
+  });
+
+  it("has no lines for no output", () => {
+    expect(shown("")).toStrictEqual([]);
+    expect(shown("\n\n")).toStrictEqual([]);
+  });
+
+  it("removes colour codes and other escape sequences", () => {
+    expect(
+      shown("\u001b[1;31mFAIL\u001b[0m src/a.ts\n\u001b]0;title\u0007ok\u001b[2K\n"),
+    ).toStrictEqual(["FAIL src/a.ts", "ok"]);
+  });
+
+  it("shows a line as a terminal does after carriage returns", () => {
+    expect(shown("10%\r50%\r100%\nnext\r\n")).toStrictEqual(["100%", "next"]);
+    expect(shown("abcdef\rXY\n")).toStrictEqual(["XYcdef"]);
+  });
+
+  it("cuts a line to 200 characters between graphemes", () => {
+    const family = "👨‍👩‍👧";
+    const [line] = shown(`${"a".repeat(198)}${family}\n`);
+    expect(line).toBe("a".repeat(198));
+    expect(shown("é".repeat(300))[0]).toBe("é".repeat(200));
+  });
+
+  it("starts at a whole line when the window starts inside the output", () => {
+    expect(lastLines(bytes("lf\u001b[31mred\nfull\n"), false)).toStrictEqual(["full"]);
+  });
+
+  it("skips the broken half of a character at the start of the window", () => {
+    const all = bytes("é");
+    expect(lastLines(all.subarray(1), false)).toStrictEqual([]);
+    expect(lastLines(new Uint8Array([...all.subarray(1), ...bytes("ok")]), false)).toStrictEqual([
+      "ok",
+    ]);
+  });
+
+  it("starts a window with no line break at its first escape sequence", () => {
+    expect(lastLines(bytes("1;31mold \u001b[32mgreen\u001b[0m tail"), false)).toStrictEqual([
+      "green tail",
+    ]);
+  });
+});

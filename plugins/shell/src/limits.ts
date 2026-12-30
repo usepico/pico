@@ -21,3 +21,7 @@ export const resumeWait = Duration.sum(
   Duration.sum(Duration.times(jobCallTimeout, 2), Duration.seconds(5)),
 );
 export const deleteWait = Duration.minutes(2);
+export const liveLines = 6;
+export const liveWidth = 200;
+export const liveWindow = 65536;
+export const livePoll = Duration.seconds(1);

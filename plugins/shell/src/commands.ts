@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { JobId } from "@usepico/jobs/api";
 import { SessionId } from "@usepico/transcript/api";
 import { type Ending, lost, parseEnding } from "./ending.ts";
-import { shownLimit } from "./limits.ts";
+import { liveWindow, shownLimit } from "./limits.ts";
 
 export const Meta = Schema.Struct({
   command: Schema.String,
@@ -182,6 +182,23 @@ export const store = (root: string) => {
         );
         yield* fs.remove(temporary, { force: true });
       }).pipe(Effect.orDie),
+    window: (dir: string) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = outPath(dir);
+          if (!(yield* fs.exists(path))) return { bytes: new Uint8Array(), fromStart: true };
+          const size = Number((yield* fs.stat(path)).size);
+          const take = Math.min(size, liveWindow);
+          const file = yield* fs.open(path);
+          yield* file.seek(BigInt(size - take), "start");
+          const bytes = yield* file.readAlloc(take);
+          return {
+            bytes: bytes._tag === "Some" ? bytes.value : new Uint8Array(),
+            fromStart: take === size,
+          };
+        }),
+      ).pipe(Effect.orDie),
     tail: (dir: string) =>
       Effect.scoped(
         Effect.gen(function* () {

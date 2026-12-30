@@ -8,6 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import {
   ActionFailed,
   Actions,
@@ -32,11 +33,13 @@ import {
   deleteWait,
   foregroundWait,
   jobCallTimeout,
+  livePoll,
   resumeWait,
 } from "./limits.ts";
 import { cwdText, deletedText, runningText, stopText } from "./model-text.ts";
 import { shellName, spawn, toolName } from "./platform.ts";
 import { keeper } from "./keeper.ts";
+import { lastLines } from "./lines.ts";
 import { doneOf, resumed } from "./resume.ts";
 import { sessionStates } from "./sessions.ts";
 
@@ -275,6 +278,34 @@ export const shell = Plugin.define(ShellApi, {
         resume: {
           timeout: () => Duration.sum(resumeWait, callMargin),
           run: (input) => resumed(commands, input).pipe(Effect.provide(BunFileSystem.layer)),
+        },
+        tail: {
+          run: ({ job }) =>
+            Effect.gen(function* () {
+              const entry = (yield* commands.unsettled).find(({ id }) => id === job);
+              const meta =
+                entry === undefined ? undefined : yield* commands.meta(entry.session, job);
+              if (entry === undefined || meta === undefined) return Stream.empty;
+              const dir = commands.dir(entry.session, job);
+              return Stream.paginate(
+                { first: true, shown: undefined as ReadonlyArray<string> | undefined },
+                (state) =>
+                  Effect.gen(function* () {
+                    if (!state.first) yield* Effect.sleep(livePoll);
+                    const over = !(yield* commands.isLive(job)) || (yield* commands.ended(dir));
+                    const { bytes, fromStart } = yield* commands.window(dir);
+                    const lines = lastLines(bytes, fromStart);
+                    const changed = state.first || lines.join("\n") !== state.shown?.join("\n");
+                    const items = !changed
+                      ? []
+                      : [state.first ? { command: meta.command, lines } : { lines }];
+                    return [
+                      items,
+                      over ? Option.none() : Option.some({ first: false, shown: lines }),
+                    ] as const;
+                  }).pipe(Effect.provide(BunFileSystem.layer)),
+              );
+            }).pipe(Effect.provide(BunFileSystem.layer)),
         },
         stop: {
           run: ({ job }) =>

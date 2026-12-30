@@ -2738,3 +2738,17 @@ file = 'plugins/ui/page/src/service/contributions/loaded.ts'
 find = 'SubscriptionRef.changes(yield* ShellOpeners),'
 replace = 'Stream.empty,'
 catcher = { test = 'plugins/ui/page/src/service/shell-openers.test.ts', title = "gives a plugin's layer the openers the shell hands on, as they are now and after each change" }
+
+[[mutant]]
+id = 'page new tab: only the first stream of an id gets a request'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'listeners?.forEach((listener) => listener(request));'
+replace = '[...(listeners ?? [])].slice(0, 1).forEach((listener) => listener(request));'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "gives a request to the streams of its id only, and says whether one got it" }
+
+[[mutant]]
+id = 'page new tab: a busy stream loses the requests that come while it works'
+file = 'plugins/ui/page/src/service/contributions/new-tab-listeners.ts'
+find = 'Queue.unbounded<NewTabRequest>()'
+replace = 'Queue.dropping<NewTabRequest>(1)'
+catcher = { test = 'plugins/ui/page/src/service/new-tab-listeners.test.ts', title = "keeps every request for a stream that is busy, in the order sent" }

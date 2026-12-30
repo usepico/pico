@@ -100,8 +100,9 @@ export const decide = (
   }
 };
 
-// A Space as the choice of its place sees it. dockview numbers the groups of each Space from 1, so a
-// Panel is named across the window by its Space and its own id.
+// A Space as the choice of its place sees it. A group id is unique in its Space only, and a layout saved
+// before ids were generated numbers the groups of every Space from 1, so a Panel is named across the
+// window by its Space and its own id.
 export interface SpaceState {
   readonly id: string;
   readonly panels: ReadonlyArray<PanelState>;

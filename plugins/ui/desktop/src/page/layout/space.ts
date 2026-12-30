@@ -176,6 +176,7 @@ export const makeSpace = ({
       theme,
       defaultRenderer: "always",
       closeEmptyGroups: false,
+      groupIdGenerator: () => crypto.randomUUID(),
       disableFloatingGroups: true,
       noPanelsOverlay: "emptyGroup",
       createWatermarkComponent: () => watermark(() => made),

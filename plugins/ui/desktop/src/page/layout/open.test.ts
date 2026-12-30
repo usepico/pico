@@ -126,7 +126,7 @@ describe("where Layout.open puts a tab", () => {
   });
 });
 
-// dockview numbers the Panels of each Space from 1, so both Spaces have a Panel "1".
+// Layouts saved before ids were generated number the Panels of each Space from 1, so both Spaces have a Panel "1".
 const one = (id: string, tabs: PanelState["tabs"] = []): PanelState => ({
   id,
   active: tabs[0]?.id,

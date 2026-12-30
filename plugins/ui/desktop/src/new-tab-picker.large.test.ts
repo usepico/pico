@@ -227,6 +227,8 @@ const focusInPanel = (window: Window, n: number) =>
 
 // What has the focus now: its tag and label, whether it is the field a test marked as old, and the number of
 // the Panel that holds it.
+type Focus = { tag: string; label: string | null; old: boolean; panel: number };
+
 const active = ({ page }: Window) =>
   promise(() =>
     page.evaluate(() => {
@@ -272,11 +274,30 @@ const homeWith = (hook: string, more: Record<string, ReturnType<typeof pluginPan
     return home;
   });
 
+// PICO_CPU_THROTTLE=4 slows the page's CPU four times, to run these tests as a slow computer would.
+const throttled = ({ page }: Window) =>
+  promise(async () => {
+    const rate = Number(process.env.PICO_CPU_THROTTLE ?? "1");
+    if (rate <= 1) return;
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setCPUThrottlingRate", { rate });
+  });
+
+// Waits until the focus is where `want` says, and checks that it stays there for half a second.
+const lands = (window: Window, want: (now: Focus) => boolean) =>
+  Effect.gen(function* () {
+    const there = yield* settled(active(window), want, "15 seconds");
+    yield* promise(() => window.page.waitForTimeout(500));
+    expect(yield* active(window)).toStrictEqual(there);
+    return there;
+  });
+
 const started = (home: Effect.Success<ReturnType<typeof homeWith>>) =>
   Effect.gen(function* () {
     yield* startDaemon(home);
     const window = yield* launch(home.home, yield* tempDir);
     yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* throttled(window);
     return window;
   });
 
@@ -386,6 +407,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* demo(window, "demo.modal = true;");
         yield* press(window, mod("t"));
         yield* settled(asked(window), (all) => all.length === 3);
+        yield* promise(() => window.page.locator("dialog[open]").waitFor());
         yield* press(window, mod("t"));
         yield* settled(asked(window), (all) => all.length === 4);
       }).pipe(Effect.scoped),
@@ -493,10 +515,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* dialogRow(window, "Page");
         yield* settled(panels(window), (shown) => shown[0]?.length === 2);
-        yield* promise(() => window.page.waitForTimeout(500));
+        const afterPage = yield* lands(window, (now) => now.tag === "INPUT" && !now.old);
         const [first, second] = (yield* panels(window))[0] ?? [];
         expect([first?.endsWith("*"), second?.endsWith("*")]).toStrictEqual([false, true]);
-        const afterPage = yield* active(window);
         expect(afterPage).toStrictEqual({ tag: "INPUT", label: "Note", old: false, panel: 0 });
         expect(yield* promise(() => noteField(window).inputValue())).toBe("");
 
@@ -506,9 +527,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.locator("dialog[open]").waitFor());
         yield* dialogRow(window, "Session");
         yield* settled(panels(window), (shown) => shown[0]?.length === 3);
-        yield* promise(() => window.page.waitForTimeout(500));
+        const afterSession = yield* lands(window, (now) => now.tag === "TEXTAREA");
         expect((yield* panels(window))[0]?.[2]).toBe("New session *");
-        const afterSession = yield* active(window);
         expect(afterSession).toStrictEqual({
           tag: "TEXTAREA",
           label: "Message",

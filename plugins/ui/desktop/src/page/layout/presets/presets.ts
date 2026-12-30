@@ -64,24 +64,42 @@ export const makePresets = (host: {
   let pending = false;
   const running = new Map<string, Running>();
 
-  // Runs an opener of the + menu for a Panel, and opens the tab it answers in that Panel.
-  const opened = (space: Space, panel: PanelId, make: UiPlugin.Opener["open"]) =>
-    Effect.flatMap(
-      make(shownIn((panelsOf(space) ?? []).filter(({ id }) => panelId(space.id, id) === panel))),
-      (tab) => host.open(space, { ...tab, where: "tab", caller: null, focus: true, into: panel }),
-    );
+  // Where a Panel is now: its Space, else the current one, and the tabs of the Panel, else those of the Panel
+  // in use.
+  const placeOf = (panel: PanelId) => {
+    const space = host.spaces().find((each) => holdsPanel(each, panel)) ?? host.current();
+    if (space === undefined) return undefined;
+    const panels = panelsOf(space) ?? [];
+    const named = panels.filter(({ id }) => panelId(space.id, id) === panel);
+    return { space, tabs: shownIn(named.length > 0 ? named : panels.slice(0, 1)) };
+  };
 
-  const startFor = (space: Space, panel: PanelId, make: UiPlugin.Opener["open"]) => {
+  // Runs an opener of the + menu for a Panel, and opens the tab it answers in that Panel, or in the Panel in
+  // use once that is gone. The place is looked up again when the tab is ready, and the window stays in its
+  // Space.
+  const opened = (panel: PanelId, make: UiPlugin.Opener["open"]) =>
+    Effect.suspend(() => {
+      const start = placeOf(panel);
+      if (start === undefined) return Effect.void;
+      return Effect.flatMap(make(start.tabs), (tab) => {
+        const end = placeOf(panel);
+        return end === undefined
+          ? Effect.void
+          : host.open(end.space, { ...tab, where: "tab", caller: null, focus: true, into: panel });
+      });
+    });
+
+  const startFor = (panel: PanelId, make: UiPlugin.Opener["open"]) => {
     endFirstOpen();
-    return host.run(opened(space, panel, make));
+    return host.run(opened(panel, make));
   };
 
   const start = (space: Space, group: string, make: UiPlugin.Opener["open"]) =>
-    startFor(space, panelId(space.id, group), make);
+    startFor(panelId(space.id, group), make);
 
   // The openers as a plugin runs them for any Panel of the window, in the window's own fiber as a choice in
-  // the menu is, so that it finishes when its caller is interrupted. A Panel that is gone means the Panel in
-  // use, and one of a Space that is not shown shows that Space first.
+  // the menu is, so that it finishes when its caller is interrupted. A Panel of a Space that is not shown
+  // shows that Space first.
   const readyOpeners = (
     offered: ReadonlyArray<OfferedOpener>,
   ): ReadonlyArray<UiPlugin.ReadyOpener> =>
@@ -90,10 +108,10 @@ export const makePresets = (host: {
       label,
       run: (panel) =>
         Effect.suspend(() => {
-          const space = host.spaces().find((each) => holdsPanel(each, panel)) ?? host.current();
+          const space = placeOf(panel)?.space;
           if (space === undefined) return Effect.void;
           if (space !== host.current()) host.switchTo(space);
-          return Effect.asVoid(Fiber.await(startFor(space, panel, open)));
+          return Effect.asVoid(Fiber.await(startFor(panel, open)));
         }),
     }));
 

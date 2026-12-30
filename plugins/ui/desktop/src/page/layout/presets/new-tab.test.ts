@@ -5,10 +5,12 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { NewTab, type NewTabRequest, PanelId } from "@usepico/ui/client";
+import { NewTab, type NewTabRequest, PanelId, type ShownTab } from "@usepico/ui/client";
 import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import {
   deviceStore,
+  layoutKey,
   entriesIn,
   pick,
   settled,
@@ -21,7 +23,13 @@ const asked: Array<NewTabRequest> = [];
 // The first plugin of the list, whose hook names the id as given, and which offers the opener New item once
 // opening is set. gate holds the opener back until it is done.
 const picking =
-  (named: string | null, opening = false, gate?: Deferred.Deferred<void>, throwing = false) =>
+  (
+    named: string | null,
+    opening = false,
+    gate?: Deferred.Deferred<void>,
+    throwing = false,
+    given?: Array<ReadonlyArray<ShownTab>>,
+  ) =>
   (plugins: ReadonlyArray<Plugin>) =>
     Stream.make(
       plugins.map((plugin, at) =>
@@ -36,11 +44,16 @@ const picking =
                 ? Stream.make([
                     {
                       label: "New item",
-                      open: () =>
-                        Effect.as(gate === undefined ? Effect.void : Deferred.await(gate), {
-                          feature: "acme/todo/item",
-                          props: { id: "7" },
-                        }),
+                      open: (tabs) =>
+                        Effect.as(
+                          Effect.sync(() => void given?.push(tabs)).pipe(
+                            Effect.andThen(gate === undefined ? Effect.void : Deferred.await(gate)),
+                          ),
+                          {
+                            feature: "acme/todo/item",
+                            props: { id: "7" },
+                          },
+                        ),
                     },
                   ])
                 : Stream.empty,
@@ -282,6 +295,73 @@ describe("a request to open that names a Panel", () => {
   );
 });
 
+const leaf = (id: string) => ({ type: "leaf", data: { views: [], id }, size: 50 });
+const restored = JSON.stringify({
+  current: "space-1",
+  spaces: [
+    {
+      id: "space-1",
+      title: "Space 1",
+      dock: {
+        grid: {
+          root: { type: "branch", data: [leaf("1"), leaf("2")], size: 100 },
+          width: 100,
+          height: 100,
+          orientation: "HORIZONTAL",
+        },
+        panels: {},
+        activeGroup: "1",
+      },
+      recent: [],
+    },
+  ],
+});
+
+describe("a Panel id after the layout is restored", () => {
+  it.effect(
+    "never names the Panel made after a closed one that had the same number, so that an old request opens in the Panel in use",
+    () =>
+      Effect.gen(function* () {
+        asked.length = 0;
+        yield* Effect.flatMap(KeyValueStore.KeyValueStore, (store) =>
+          store.set(layoutKey, restored),
+        );
+        const { container, requests, listen } = yield* showWith(picking("acme/todo/box"));
+        yield* listening(listen, "acme/todo/box");
+        yield* settled(() => shownIn(container).panels.length === 2);
+        const old = yield* panelAsked(container, 1);
+        container
+          .querySelectorAll<HTMLElement>(
+            ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+          )[1]
+          ?.querySelector<HTMLElement>('[aria-label="Close Panel"]')
+          ?.click();
+        yield* settled(() => shownIn(container).panels.length === 1);
+        yield* Queue.offer(requests, item("1", "tab"));
+        yield* Queue.offer(requests, item("2", "beside"));
+        yield* settled(() => shownIn(container).panels.length === 2);
+        yield* idle;
+        const fresh = yield* panelAsked(container, 1);
+        expect(fresh).not.toBe(old);
+        yield* Queue.offer(requests, item("3", "tab", yield* panelAsked(container, 0)));
+        yield* settled(() => shownIn(container).panels[0]?.length === 2);
+        const inUse = [
+          ...container.querySelectorAll(
+            ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+          ),
+        ].findIndex((group) => group.classList.contains("dv-active-group"));
+        expect(inUse).toBe(0);
+        const before = shownIn(container).panels.map((panel) => panel.length);
+        yield* Queue.offer(requests, item("4", "tab", old));
+        yield* settled(() => shownIn(container).panels.flat().length === 4);
+        const after = shownIn(container).panels.map((panel) => panel.length);
+        expect(after.map((n, at) => n - (before[at] ?? 0))).toStrictEqual(
+          before.map((_, at) => (at === inUse ? 1 : 0)),
+        );
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
 describe("an opener of the + menu run for a Panel", () => {
   it.effect("opens its tab in that Panel, as choosing it in that Panel's menu does", () =>
     Effect.gen(function* () {
@@ -383,5 +463,76 @@ describe("an opener of the + menu run for a Panel", () => {
       yield* idle;
       expect(shownIn(container).spaces).toStrictEqual(["Space 1", "Space 2 *"]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
+const closePanel = (container: HTMLElement, at: number) =>
+  container
+    .querySelectorAll<HTMLElement>(
+      ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+    )
+    [at]?.querySelector<HTMLElement>('[aria-label="Close Panel"]')
+    ?.click();
+
+describe("an opener that is slow, for a Panel", () => {
+  for (const via of ["a choice in the menu", "a ready opener"] as const)
+    for (const closing of ["the Panel", "its Space"] as const)
+      it.effect(
+        `puts its tab in the Space in use, without moving the window, when ${closing} is closed meanwhile, through ${via}`,
+        () =>
+          Effect.gen(function* () {
+            asked.length = 0;
+            const gate = yield* Deferred.make<void>();
+            const { container, requests, openers, listen } = yield* showWith(
+              picking(via === "a ready opener" ? "acme/todo/box" : null, true, gate),
+            );
+            yield* twoPanels(requests, container);
+            yield* listening(listen, "acme/todo/box");
+            if (via === "a ready opener") {
+              const right = yield* panelAsked(container, 1);
+              const [opener] = yield* openers;
+              if (opener === undefined) return yield* Effect.die("nothing offered");
+              yield* Effect.forkScoped(opener.run(right));
+            } else {
+              plusOf(container, 1).click();
+              yield* settled(() => entriesIn(container).length > 0);
+              pick(container, "New item");
+            }
+            yield* idle;
+            if (closing === "the Panel") closePanel(container, 1);
+            yield* Queue.offer(requests, item("8", "space"));
+            yield* settled(() => shownIn(container).spaces.length === 2);
+            if (closing === "its Space") {
+              container.querySelector<HTMLElement>('[aria-label="Close Space 1"]')?.click();
+              yield* settled(() => shownIn(container).spaces.length === 1);
+            }
+            yield* Deferred.succeed(gate, undefined);
+            yield* settled(() => shownIn(container).panels.flat().length === 2);
+            expect(shownIn(container)).toStrictEqual({
+              spaces: closing === "the Panel" ? ["Space 1", "Space 2 *"] : ["Space 2 *"],
+              panels: [["acme/todo/item", "acme/todo/item"]],
+            });
+          }).pipe(Effect.provide(deviceStore), Effect.scoped),
+      );
+
+  it.effect(
+    "gives the opener the tabs of the Panel in use when the Panel it is run for is closed",
+    () =>
+      Effect.gen(function* () {
+        asked.length = 0;
+        const given: Array<ReadonlyArray<ShownTab>> = [];
+        const { container, requests, openers, listen } = yield* showWith(
+          picking("acme/todo/box", true, undefined, false, given),
+        );
+        yield* twoPanels(requests, container);
+        yield* listening(listen, "acme/todo/box");
+        const right = yield* panelAsked(container, 1);
+        closePanel(container, 1);
+        yield* settled(() => shownIn(container).panels.length === 1);
+        const [opener] = yield* openers;
+        if (opener === undefined) return yield* Effect.die("nothing offered");
+        yield* opener.run(right);
+        expect(given).toStrictEqual([[{ feature: "acme/todo/item", props: { id: "1" } }]]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

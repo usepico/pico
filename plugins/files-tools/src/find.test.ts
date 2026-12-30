@@ -91,7 +91,7 @@ describe("find", () => {
         true,
         true,
       ]);
-      expect(insides(result.limited)).toStrictEqual(["docs", "pkg"]);
+      expect(insides(result.limited)).toStrictEqual([".github", "docs"]);
       expect(result.limited.more).toBe(true);
       expect(result.main.more).toBe(false);
       expect(result.main.complete).toBe(true);

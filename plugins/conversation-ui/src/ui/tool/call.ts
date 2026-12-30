@@ -104,13 +104,9 @@ const drawnAs = ({ name, input }: { name: string; input?: Schema.Json | undefine
     name === toolRunName && input !== undefined
       ? Option.getOrUndefined(decodeRun(input))
       : undefined;
-  return inner === undefined
+  return inner === undefined || input === undefined
     ? { name, input, through: undefined }
-    : {
-        name: inner.name,
-        input: inner.args,
-        through: { name, ...(input !== undefined && { input }) },
-      };
+    : { name: inner.name, input: inner.args, through: { name, input } };
 };
 
 export const ToolCallView = Html.component({
@@ -179,7 +175,7 @@ export const ToolCallView = Html.component({
                         .children(...kind, h.span.class(styles.argument).children(argument)),
                   }),
                 ),
-                h.span.class(styles.hidden).attr("id", argumentId).children(argument),
+                h.span.attr("hidden", "").attr("id", argumentId).children(argument),
               ]),
           icon(h, "chevron-right", styles.icon, styles.chevron),
         ),

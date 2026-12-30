@@ -197,6 +197,7 @@ describe("the views of tools in a conversation", () => {
           `[id="${bash()?.getAttribute("aria-describedby")}"]`,
         );
         expect(described?.textContent).toBe("ls -la");
+        expect(described?.hasAttribute("hidden")).toBe(true);
         expect(bash()?.getAttribute("aria-expanded")).toBe("false");
         const read = element.querySelector('button[aria-label="read"]');
         expect(read?.querySelector("b")?.textContent).toBe("read");
@@ -321,7 +322,7 @@ describe("the views of tools in a conversation", () => {
   );
 
   it.effect(
-    "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other",
+    "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other, and one again when the conflict returns",
     () => {
       const warnings: Array<string> = [];
       return Effect.gen(function* () {
@@ -359,6 +360,12 @@ describe("the views of tools in a conversation", () => {
         );
         yield* idle;
         expect(ours()).toHaveLength(0);
+        yield* load([first, second]);
+        yield* settled(
+          () => element.querySelector("[data-view]")?.getAttribute("data-view") === "b",
+        );
+        yield* idle;
+        expect(ours()).toHaveLength(1);
       }).pipe(Effect.provide(warningsInto(warnings)), Effect.scoped);
     },
   );

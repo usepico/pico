@@ -46,7 +46,7 @@ export const EditView = Html.component({
         props: h.props,
         fallback: () => h.span,
       });
-    const digits = Math.max(1, ...diff.rows.map(({ line }) => String(line).length));
+    const digits = diff.rows.reduce((most, { line }) => Math.max(most, String(line).length), 1);
     return h.div.class(styles.edit).children(
       h.p
         .class(styles.header)
@@ -60,7 +60,7 @@ export const EditView = Html.component({
           .attrs({ role: "region", "aria-label": "Diff", tabindex: "0" })
           .style({ "--digits": String(digits) })
           .children(
-            ...diff.rows.flatMap((each, index) => [
+            diff.rows.flatMap((each, index) => [
               each.jump && h.div.key(`gap ${index}`).class(styles.gap).attr("role", "separator"),
               rowOf(h, each, `row ${index}`),
             ]),

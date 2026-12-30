@@ -192,9 +192,7 @@ export const ToolViewProps = Schema.Struct({
   name: Schema.String,
   input: Schema.Json,
   result: Schema.NullOr(Schema.Struct({ ...ToolResult, text: Schema.String })),
-  through: Schema.optionalKey(
-    Schema.Struct({ name: Schema.String, input: Schema.optionalKey(Schema.Json) }),
-  ),
+  through: Schema.optionalKey(Schema.Struct({ name: Schema.String, input: Schema.Json })),
 });
 
 export const ToolLineProps = Schema.Struct({
@@ -225,8 +223,6 @@ const toolLineOf = <T extends string>(type: T) =>
 const toolViews = new Map<string, unknown>();
 const toolLines = new Map<string, unknown>();
 
-// The Feature that draws a call of a tool whose entry has this type, once it is open and its input
-// and result text have loaded. The plugin that owns the type provides it.
 export const ToolView = <const T extends string>(type: T): ReturnType<typeof toolViewOf<T>> => {
   const known = toolViews.get(type);
   if (known !== undefined) return known as ReturnType<typeof toolViewOf<T>>;
@@ -235,8 +231,6 @@ export const ToolView = <const T extends string>(type: T): ReturnType<typeof too
   return view;
 };
 
-// The Feature that draws the line of a call in place of the icon, name and argument on the call's
-// button, with what has loaded so far. It holds no controls: the button is pico/conversation-ui's.
 export const ToolLine = <const T extends string>(type: T): ReturnType<typeof toolLineOf<T>> => {
   const known = toolLines.get(type);
   if (known !== undefined) return known as ReturnType<typeof toolLineOf<T>>;
@@ -245,8 +239,6 @@ export const ToolLine = <const T extends string>(type: T): ReturnType<typeof too
   return line;
 };
 
-// The opened content of a call as pico/conversation-ui draws it without a view: the input, the
-// result, the images, the action and the output. A ToolView renders it for a call it cannot draw.
 export class ToolContent extends Feature.Service<ToolContent>()(
   "pico/conversation-ui/tool-content",
   { props: ToolViewProps },

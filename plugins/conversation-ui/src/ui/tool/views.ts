@@ -13,8 +13,6 @@ export class ToolViewList extends Query.StreamService<ToolViewList>()(
   },
 ) {}
 
-// One entry for each tool: the later of two shows. The second part names each tool left with more
-// than one.
 const winners = (entries: ReadonlyArray<ToolEntry>) => {
   const all = new Map<string, Array<ToolEntry["type"]>>();
   for (const { tool, type } of entries) all.set(tool, [...(all.get(tool) ?? []), type]);
@@ -32,19 +30,17 @@ const winners = (entries: ReadonlyArray<ToolEntry>) => {
   return { shown, conflicts };
 };
 
-// The tools hook's value, run again each time the UI plugins change, with a warning for each tool
-// that two views claim.
 export const toolViewList = ToolViewList.toLayer(
   Effect.map(
     ConversationUi.hooks.tools.runner,
     (run) => () =>
       Stream.suspend(() => {
-        const warned = new Set<string>();
+        let warned = new Set<string>();
         return run(Stream.succeed<ReadonlyArray<ToolEntry>>([])).pipe(
           Stream.mapEffect((entries) => {
             const { shown, conflicts } = winners(entries);
             const fresh = conflicts.filter((message) => !warned.has(message));
-            for (const message of fresh) warned.add(message);
+            warned = new Set(conflicts);
             return Effect.as(
               Effect.forEach(fresh, (message) => Effect.logWarning(message)),
               shown,

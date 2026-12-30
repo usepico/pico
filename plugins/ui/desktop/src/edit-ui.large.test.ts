@@ -84,6 +84,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const tree = yield* promise(() => region.ariaSnapshot());
             expect(tree).toContain("deletion");
             expect(tree).toContain("insertion");
+            const button = window.page.locator('button[aria-label="edit"]').first();
+            const described = yield* promise(() =>
+              button.evaluate((el) => {
+                const target = document.getElementById(el.getAttribute("aria-describedby") ?? "");
+                return { text: target?.textContent ?? "", hidden: target?.hidden ?? false };
+              }),
+            );
+            expect(described).toStrictEqual({ text: "[a.txt#D818]", hidden: true });
+            const shown = yield* promise(() => button.innerText());
+            expect(shown.split("a.txt#D818").length).toBe(2);
             return { work, region };
           });
         yield* check(window);

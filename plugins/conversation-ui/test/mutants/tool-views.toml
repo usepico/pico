@@ -19,21 +19,28 @@ id = "conversation-ui: the earlier of two views for a tool shows"
 file = 'plugins/conversation-ui/src/ui/tool/views.ts'
 find = 'types.at(-1)'
 replace = 'types.at(0)'
-catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other" }
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other, and one again when the conflict returns" }
 
 [[mutant]]
 id = "conversation-ui: two views for one tool get no warning"
 file = 'plugins/conversation-ui/src/ui/tool/views.ts'
 find = 'if (types.length > 1)'
 replace = 'if (types.length > 9)'
-catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other" }
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other, and one again when the conflict returns" }
 
 [[mutant]]
 id = "conversation-ui: the warning of two views repeats at every run of the hook"
 file = 'plugins/conversation-ui/src/ui/tool/views.ts'
 find = 'const fresh = conflicts.filter((message) => !warned.has(message));'
 replace = 'const fresh = conflicts;'
-catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other" }
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other, and one again when the conflict returns" }
+
+[[mutant]]
+id = "conversation-ui: a conflict that went away is not warned about when it returns"
+file = 'plugins/conversation-ui/src/ui/tool/views.ts'
+find = 'warned = new Set(conflicts);'
+replace = 'for (const message of conflicts) warned.add(message);'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows the later of two views for one tool with one warning that names the tool, both types and the one that shows, and no warning once a plugin drops the other, and one again when the conflict returns" }
 
 [[mutant]]
 id = "conversation-ui: a call through tool_run is drawn as tool_run"
@@ -63,8 +70,15 @@ catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "dr
 [[mutant]]
 id = "conversation-ui: a line leaves the button without its description"
 file = 'plugins/conversation-ui/src/ui/tool/call.ts'
-find = 'h.span.class(styles.hidden).attr("id", argumentId).children(argument)'
-replace = 'h.span.class(styles.hidden).children(argument)'
+find = 'h.span.attr("hidden", "").attr("id", argumentId).children(argument)'
+replace = 'h.span.attr("hidden", "").children(argument)'
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws the line of a call in place of its icon, name and argument, keeps the button, its name, its description and the chevron, and opens today's content when only the line is given" }
+
+[[mutant]]
+id = "conversation-ui: the description of a line shows beside the line"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = 'h.span.attr("hidden", "").attr("id", argumentId).children(argument)'
+replace = 'h.span.attr("id", argumentId).children(argument)'
 catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws the line of a call in place of its icon, name and argument, keeps the button, its name, its description and the chevron, and opens today's content when only the line is given" }
 
 [[mutant]]

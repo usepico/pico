@@ -17,10 +17,8 @@ export interface ParsedDiff {
 const row = /^([ +-])(\d+)\|(.*)$/su;
 const marker = /^\[diff cut: (\d+) of (\d+) characters shown\]$/u;
 
-// The rows of the string pico/files-tools stores as an edit's diff, or undefined when a row does
-// not read as `<sign><line>|<text>`. A context row and a removed row carry the line of the old
-// file, an added row the line of the new one. A cut diff ends in a marker after the last row, which
-// is dropped when it does not read as a row, because the cut fell inside its sign or number.
+// A context row and a removed row carry the line of the old file, an added row the line of the new
+// one. A cut diff ends in a marker after a prefix of its last row.
 export const parseDiff = (diff: string): ParsedDiff | undefined => {
   if (diff === "") return { rows: [], cut: undefined };
   const lines = diff.split("\n");

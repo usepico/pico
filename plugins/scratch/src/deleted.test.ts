@@ -39,6 +39,7 @@ import {
 const disk = vi.hoisted(() => ({
   gate: undefined as Promise<void> | undefined,
   started: 0,
+  listed: 0,
   running: 0,
   mostAtOnce: 0,
 }));
@@ -52,6 +53,8 @@ vi.mock("@effect/platform-bun/BunFileSystem", async (importOriginal) => {
       FileSystem.FileSystem,
       Effect.map(Effect.provide(FileSystem.FileSystem, original.layer), (fs) => ({
         ...fs,
+        readDirectory: (path, options) =>
+          Effect.tap(fs.readDirectory(path, options), () => Effect.sync(() => disk.listed++)),
         remove: (path, options) => {
           const { gate } = disk;
           if (gate === undefined || !path.includes(".removing-")) return fs.remove(path, options);
@@ -227,7 +230,9 @@ describe("deleting a session", () => {
             yield* TestClock.adjust("1 second");
             const { _tag: first } = yield* Fiber.join(deleting);
             const kept = yield* Actions.call(TranscriptApi.actions.session, { session: S1 });
+            const listed = disk.listed;
             const again = yield* Effect.forkScoped(remove(S1));
+            yield* Effect.repeat(macrotasks, { until: () => disk.listed > listed });
             yield* macrotasks;
             const waiting = again.pollUnsafe();
             const atOnce = disk.mostAtOnce;

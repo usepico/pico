@@ -557,6 +557,25 @@
         "@usepico/models": "workspace:*",
       },
     },
+    "plugins/jobs-ui": {
+      "name": "@usepico/jobs-ui",
+      "dependencies": {
+        "@usepico/automation-ui": "workspace:*",
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/sessions": "workspace:*",
+        "@usepico/shell": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/keys-ui": {
       "name": "@usepico/keys-ui",
       "dependencies": {
@@ -2364,6 +2383,8 @@
     "@usepico/instructions": ["@usepico/instructions@workspace:plugins/instructions"],
 
     "@usepico/jobs": ["@usepico/jobs@workspace:plugins/jobs"],
+
+    "@usepico/jobs-ui": ["@usepico/jobs-ui@workspace:plugins/jobs-ui"],
 
     "@usepico/kernel": ["@usepico/kernel@workspace:packages/kernel"],
 

@@ -57,7 +57,7 @@ export const openMentions = (
             sidebars: [],
             tabs: [],
           }),
-          (loaded) => ({ changes: SubscriptionRef.changes(loaded) }),
+          (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.empty }),
         ),
       ),
     );

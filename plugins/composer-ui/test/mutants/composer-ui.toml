@@ -1528,6 +1528,13 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "takes pasted text as plain text with its line breaks, leaves a dropped text alone, copies and cuts it so, attaches pasted image files with their text, and handles 5000 lines" }
 
 [[mutant]]
+id = 'composer-ui: a selection dragged out of the field carries HTML'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'const plainOf = ["copy", "cut", "dragstart"] as const;'
+replace = 'const plainOf = ["copy", "cut"] as const;'
+catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "moves nothing when a selection is dragged inside the field, and Escape in a composition is left to the page as for a textarea" }
+
+[[mutant]]
 id = 'composer-ui: a tap puts the caret where the finger is'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;'

@@ -96,7 +96,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps a text put in the field after the Enter of the same task, which the empty draft of the sent message does not replace",
     () =>
       Effect.gen(function* () {
-        const { window, field } = yield* opened;
+        const { home, window, field } = yield* opened;
         const { page } = window;
         yield* promise(() => field.click());
         yield* promise(() =>
@@ -116,6 +116,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* Effect.sleep("1 second");
         expect(yield* settled(fieldValue(field), (text) => text === "hellox")).toBe("hellox");
+        expect(yield* settled(inputsOf(home.home, a), (sent) => sent.length === 1)).toStrictEqual([
+          "hello +0",
+        ]);
         expect(yield* promise(() => page.locator("[data-message-field]").count())).toBe(1);
       }).pipe(Effect.scoped),
     180_000,
@@ -142,12 +145,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() =>
             field.evaluate((element) => {
               const transfer = new DataTransfer();
-              const start = new DragEvent("dragstart", {
-                dataTransfer: transfer,
-                bubbles: true,
-                cancelable: true,
-              });
-              element.dispatchEvent(start);
+              let typesDragged: string[] = [];
+              const selected = getSelection()?.getRangeAt(0).getBoundingClientRect();
+              const over = {
+                clientX: (selected?.left ?? 0) + 5,
+                clientY: (selected?.top ?? 0) + 5,
+              };
+              element.dispatchEvent(
+                new DragEvent("dragstart", {
+                  dataTransfer: transfer,
+                  ...over,
+                  bubbles: true,
+                  cancelable: true,
+                }),
+              );
+              typesDragged = [...transfer.types];
               const box = element.getBoundingClientRect();
               element.dispatchEvent(
                 new DragEvent("drop", {
@@ -158,10 +170,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   cancelable: true,
                 }),
               );
-              return [...element.querySelectorAll("p")].map((line) => line.textContent).join("\n");
+              return {
+                text: [...element.querySelectorAll("p")].map((line) => line.textContent).join("\n"),
+                types: typesDragged,
+              };
             }),
           ),
-        ).toBe("hello world");
+        ).toStrictEqual({ text: "hello world", types: ["text/plain"] });
         yield* promise(async () => {
           await page.keyboard.press("ControlOrMeta+a");
           await page.keyboard.press("Backspace");

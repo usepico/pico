@@ -234,11 +234,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           cdp.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 }),
         );
-        yield* promise(() =>
+        const notPrevented = yield* promise(() =>
           field.evaluate((element) => {
             const transfer = new DataTransfer();
             transfer.setData("text/plain", "X");
-            element.dispatchEvent(
+            return element.dispatchEvent(
               new ClipboardEvent("paste", {
                 clipboardData: transfer,
                 bubbles: true,
@@ -247,6 +247,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             );
           }),
         );
+        expect(notPrevented).toBe(true);
         yield* promise(() => cdp.send("Input.insertText", { text: "\u4f60" }));
         yield* Effect.sleep("300 millis");
         expect(yield* settled(fieldValue(field), (text) => text === "\u4f60")).toBe("\u4f60");

@@ -249,16 +249,16 @@ export const MessageEditor = Mount.make(
       // The element takes the focus before it has any text, and the browser puts its caret at the start.
       if (node.ownerDocument.activeElement === node) view.focus();
 
-      // A textarea gives a copy and a cut the text and nothing else, and ProseMirror adds its own HTML.
+      // A textarea gives a copy, a cut and a drag out of it the text and nothing else, and ProseMirror adds its own HTML.
       // This listener comes after ProseMirror's, which the view added when it was made.
       const plain = (event: Event) => {
-        (
-          event as {
-            readonly clipboardData?: { readonly clearData: (format: string) => void } | null;
-          }
-        ).clipboardData?.clearData("text/html");
+        const { clipboardData, dataTransfer } = event as {
+          readonly clipboardData?: { readonly clearData: (format: string) => void } | null;
+          readonly dataTransfer?: { readonly clearData: (format: string) => void } | null;
+        };
+        (clipboardData ?? dataTransfer)?.clearData("text/html");
       };
-      const plainOf = ["copy", "cut"] as const;
+      const plainOf = ["copy", "cut", "dragstart"] as const;
       for (const type of plainOf) view.dom.addEventListener(type, plain);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {

@@ -68,21 +68,21 @@ id = "workspaces-ui: Enter with the Mod key does nothing"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'press.key === "Enter" && isMod(press)'
 replace = 'press.key === ""'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "opens a draft and the New session button beside at Enter with the key that a click takes for it" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "opens a draft and the New session button beside at Enter with the key that a click takes for it" }
 
 [[mutant]]
 id = "workspaces-ui: any key with the Mod key opens the session"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'press.key === "Enter" && isMod(press)'
 replace = 'isMod(press)'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "opens a draft and the New session button beside at Enter with the key that a click takes for it" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "opens a draft and the New session button beside at Enter with the key that a click takes for it" }
 
 [[mutant]]
 id = "workspaces-ui: Enter with the Mod key also clicks the row"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'options: { preventDefault: true } as const,'
 replace = 'options: {} as const,'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "opens a draft and the New session button beside at Enter with the key that a click takes for it" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "opens a draft and the New session button beside at Enter with the key that a click takes for it" }
 
 [[mutant]]
 id = 'workspaces-ui: pico/workspaces-ui stays on without pico/ui'
@@ -1304,7 +1304,7 @@ id = 'workspaces-ui: a session record has no mark'
 file = 'plugins/workspaces-ui/src/groups.ts'
 find = 'mark: marks.get(id) ?? null,'
 replace = 'mark: null,'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'draws its own two lines and a button beside the one control that opens the session, which a click or Enter on the button does not press' }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = 'draws its own two lines and a button beside the one control that opens the session, which a click or Enter on the button does not press' }
 
 [[mutant]]
 id = "workspaces-ui: a session record's created time is zero"
@@ -1318,7 +1318,7 @@ id = "workspaces-ui: Command+Enter on a plugin's button opens the session"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'isOpener(press.target) ? press.target.dataset.session : undefined'
 replace = 'press.target instanceof Element ? press.target.closest("[data-session]")?.getAttribute("data-session") : undefined'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "opens nothing at Command+Enter on a plugin's button or content that carries data-session" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "opens nothing at Command+Enter on a plugin's button or content that carries data-session" }
 
 [[mutant]]
 id = 'workspaces-ui: the groups hook keeps no rule of its own'
@@ -1332,7 +1332,7 @@ id = 'workspaces-ui: pico draws no content in a row that no plugin replaces'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'view: (h) => ownContent(h, h.props.session),'
 replace = 'view: (h) => h.span,'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "draws pico's own content in the row of each session while no plugin replaces it" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "draws pico's own content in the row of each session while no plugin replaces it" }
 
 [[mutant]]
 id = "workspaces-ui: Enter with the Mod key on a session's button does nothing"
@@ -1391,28 +1391,28 @@ id = "workspaces-ui: a plugin's button runs with the click that a long press sen
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'click.stopPropagation();'
 replace = 'void 0;'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "does not run a plugin's button with the click that a browser sends when the finger of a long press lifts" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "does not run a plugin's button with the click that a browser sends when the finger of a long press lifts" }
 
 [[mutant]]
 id = 'workspaces-ui: a row that moves to another group keeps no focus'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'if (focused === null || focused.element.isConnected) return;'
 replace = 'return;'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "gives the focus of the row's button to the button in its new place" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of the row's button to the button in its new place" }
 
 [[mutant]]
 id = 'workspaces-ui: the focus of a plugin button in a row that moves is not given to the row button'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'session: own === null ? null : (own.dataset.session ?? null),'
 replace = 'session: target.matches(`button.${styles.opener}`) ? (target.getAttribute("data-session") ?? null) : null,'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "gives the focus of the plugin's button in the row to the row's own button" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "gives the focus of the plugin's button in the row to the row's own button" }
 
 [[mutant]]
 id = 'workspaces-ui: a row that moves takes the focus from an element that the focus went to'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'if (focused?.element === target && focused.element.isConnected) focused = null;'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "takes no focus from an element outside the list that the row's focus went to" }
+catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "takes no focus from an element outside the list that the row's focus went to" }
 
 [[mutant]]
 id = 'workspaces-ui: a draft that a handler left out is put back from no group'

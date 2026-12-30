@@ -1,5 +1,4 @@
-// Ends the commands a test left running, through pico, before the test's daemon stops: a command that a
-// daemon started goes on after the daemon and its home are gone.
+// A command that a daemon started goes on after the daemon and its home are gone.
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

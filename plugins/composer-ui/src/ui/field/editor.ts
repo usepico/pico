@@ -23,7 +23,7 @@ export const MessageField = Html.customElement({
 // Enter is decided in the DOM event, before ProseMirror has read the selection the browser made in the same
 // task, so the break goes where the browser's selection is.
 const newline = (view: EditorView) => {
-  const range = view.root.getSelection();
+  const range = view.dom.ownerDocument.getSelection();
   const tr = view.state.tr;
   if (range?.anchorNode && range.focusNode && view.dom.contains(range.anchorNode))
     tr.setSelection(

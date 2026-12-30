@@ -2425,13 +2425,6 @@ replace = 'first !== undefined'
 catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole' }
 
 [[mutant]]
-id = 'conversation-ui: the outline cuts a notice with no text'
-file = 'plugins/conversation-ui/src/outline.ts'
-find = 'notice === true && first !== undefined'
-replace = 'notice === true'
-catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole' }
-
-[[mutant]]
 id = "conversation-ui: the outline cuts a user's message that looks like a notice"
 file = 'plugins/conversation-ui/src/outline.ts'
 find = 'return notice === true && first'

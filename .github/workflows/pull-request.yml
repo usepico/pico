@@ -14,8 +14,8 @@ concurrency:
 # These jobs are required checks, and GitHub counts a skipped required job as passed: give no job an
 # `if`, and the trigger no path filter. The exceptions are `tests` and `mutants`, which gather the
 # `test-shards` and `mutant-shards` jobs: each has `if: always()` so that a failed, cancelled or
-# skipped shard cannot make it skip, and each fails unless every shard succeeded. HEAD is the merge of the PR into its base, so HEAD^1 is the
-# commit to compare with.
+# skipped shard cannot make it skip, and each fails unless every shard succeeded. HEAD is the merge
+# of the PR into its base, so HEAD^1 is the commit to compare with.
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -130,8 +130,11 @@ jobs:
           key: ${{ steps.cache.outputs.prefix }}-4-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ steps.cache.outputs.prefix }}-4-
       - run: |
-          mkdir -p ~/.cache/catchwire ~/.cache/catchwire-shards
-          find ~/.cache/catchwire-shards -name '*.json' -exec cp -pu {} ~/.cache/catchwire \;
+          shopt -s nullglob
+          mkdir -p ~/.cache/catchwire
+          for dir in ~/.cache/catchwire-shards/*/; do
+            find "$dir" -name '*.json' -exec cp -pu -t ~/.cache/catchwire {} +
+          done
           ls ~/.cache/catchwire > "$RUNNER_TEMP/before"
       - run: bun run mutate changed --direct --shard ${{ matrix.shard }}/${{ strategy.job-total }} HEAD^1
       # A cache is immutable, so each run saves its own; a failed run saves too, because its caught verdicts stay valid.

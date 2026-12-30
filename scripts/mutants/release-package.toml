@@ -4,6 +4,7 @@ select = [
   'scripts/release/install.sh',
   'scripts/release/install.ps1',
   '.github/workflows/release.yml',
+  '.github/workflows/pull-request.yml',
 ]
 
 [[mutant]]
@@ -745,3 +746,23 @@ file = 'scripts/release/install.ps1'
 find = '''if ($stopped -or $replaced.Count -gt 0) {'''
 replace = '''if ($replaced.Count -gt 0) {'''
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > stops the failed release's launcher before it starts pico again when the new package has the same binaries" }
+
+[[mutant]]
+id = "pull request workflow: the mutants gate always passes"
+file = '.github/workflows/pull-request.yml'
+find = 'test "$SHARDS" = success'
+replace = 'true'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > fails `mutants` unless every mutant shard succeeded, and runs it even when a shard did not" }
+
+[[mutant]]
+id = "pull request workflow: a mutant shard does not restore the cache of shard 4"
+file = '.github/workflows/pull-request.yml'
+find = '''
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/catchwire-shards/4
+          key: ${{ steps.cache.outputs.prefix }}-4-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.cache.outputs.prefix }}-4-
+'''
+replace = ''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > restores the cache of every mutant shard in each shard" }

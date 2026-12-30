@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -127,15 +128,23 @@ describe("release workflow", () => {
     for (const step of steps) expect(step.run ?? "").not.toContain("${{");
   });
 
-  it("restores the cache of every mutant shard in each shard, and fails `mutants` unless every shard succeeded", () => {
-    const { "mutant-shards": shards, mutants } = pullRequest.jobs;
+  it("restores the cache of every mutant shard in each shard", () => {
+    const shards = pullRequest.jobs["mutant-shards"];
     const restored = (shards?.steps ?? [])
       .filter((step) => step.uses?.startsWith("actions/cache/restore@"))
       .map((step) => step.with?.path);
     expect(restored).toEqual(
       shards?.strategy?.matrix.shard.map((n) => `~/.cache/catchwire-shards/${n}`),
     );
+  });
+
+  it("fails `mutants` unless every mutant shard succeeded, and runs it even when a shard did not", () => {
+    const { mutants } = pullRequest.jobs;
     expect(mutants?.needs).toBe("mutant-shards");
     expect(mutants?.if).toBe("${{ always() }}");
+    const gate = mutants?.steps.find((step) => step.run !== undefined)?.run ?? "";
+    const exitCode = (result: string) =>
+      spawnSync("bash", ["-e", "-c", gate], { env: { ...process.env, SHARDS: result } }).status;
+    expect(["success", "failure", "cancelled", "skipped"].map(exitCode)).toEqual([0, 1, 1, 1]);
   });
 });

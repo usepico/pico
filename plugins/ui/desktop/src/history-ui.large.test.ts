@@ -15,7 +15,15 @@ import {
   watchMarks,
 } from "../test/history-home.ts";
 import { mod, press } from "../test/keys-home.ts";
-import { closeTab, newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
+import {
+  closeTab,
+  newSpace,
+  panels,
+  promise,
+  settled,
+  spaces,
+  textIn,
+} from "../test/layout-window.ts";
 import { boxOf, launchWithBox, rowsOf, sessions } from "../test/palette-home.ts";
 import { FirstParty } from "../test/pico.ts";
 
@@ -43,7 +51,7 @@ const messagesFor = (window: Window, query: string, rows: number) =>
 const inMessage = ({ page }: Window, id: string) =>
   page.evaluate(
     (session) =>
-      document.activeElement?.matches("textarea") === true &&
+      document.activeElement?.matches("[data-message-field]") === true &&
       document.activeElement.closest(`section[aria-label="Session ${session}"]`) !== null,
     id,
   );
@@ -223,10 +231,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(Math.abs(landed?.off ?? 9999)).toBeLessThan(60);
         expect(
           yield* promise(() =>
-            page
-              .locator(`section[aria-label="Session ${longSession}"]`)
-              .getByRole("textbox", { name: "Message" })
-              .inputValue(),
+            textIn(
+              page
+                .locator(`section[aria-label="Session ${longSession}"]`)
+                .getByRole("textbox", { name: "Message" }),
+            ),
           ),
         ).toBe(typed);
 

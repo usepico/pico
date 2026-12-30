@@ -13,6 +13,7 @@ import {
   sessionRow,
   settled,
   spaces,
+  textIn,
 } from "../test/layout-window.ts";
 import { newPage } from "../test/new-session.ts";
 import {
@@ -30,7 +31,7 @@ const [layoutId] = sessions.layout;
 const inMessage = ({ page }: Window, id: string) =>
   page.evaluate(
     (session) =>
-      document.activeElement?.matches("textarea") === true &&
+      document.activeElement?.matches("[data-message-field]") === true &&
       document.activeElement.closest(`section[aria-label="Session ${session}"]`) !== null,
     id,
   );
@@ -125,7 +126,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
-        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("half a sentence");
+        expect(yield* promise(() => textIn(newPage(window).field))).toBe("half a sentence");
         yield* settled(
           promise(() => newPage(window).field.evaluate((e) => e === document.activeElement)),
           (focused) => focused,
@@ -133,7 +134,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("k"));
         yield* press(window, "Escape");
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
-        expect(yield* promise(() => newPage(window).field.inputValue())).toBe("half a sentence");
+        expect(yield* promise(() => textIn(newPage(window).field))).toBe("half a sentence");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -169,7 +170,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() => page.keyboard.type("typed after the choice"));
         expect(
-          yield* promise(() => section.getByRole("textbox", { name: "Message" }).inputValue()),
+          yield* promise(() => textIn(section.getByRole("textbox", { name: "Message" }))),
         ).toBe("typed after the choice");
 
         const toggle = page.getByRole("button", { name: "Toggle sidebar" });
@@ -358,7 +359,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() => page.keyboard.type("typed at once"));
         expect(
-          yield* promise(() => section.getByRole("textbox", { name: "Message" }).inputValue()),
+          yield* promise(() => textIn(section.getByRole("textbox", { name: "Message" }))),
         ).toBe("typed at once");
 
         yield* promise(() => page.locator(".dv-tab").first().focus());

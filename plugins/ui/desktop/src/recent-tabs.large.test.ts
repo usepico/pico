@@ -15,7 +15,7 @@ import {
   press,
   show,
 } from "../test/keys-home.ts";
-import { newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
+import { newSpace, panels, promise, settled, spaces, textIn } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 
 const rows = ({ page }: Window) =>
@@ -82,9 +82,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(show(window), (tabs) => tabs === "Automations, Settings *, New session");
         yield* press(window, "Control+Tab");
         yield* settled(show(window), (tabs) => tabs === "Automations, Settings, New session *");
-        yield* settled(focused(window), (is) => is?.startsWith("textarea") === true);
+        yield* settled(focused(window), (is) => is?.startsWith("textbox") === true);
         yield* promise(() => page.keyboard.type("harbor"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("harbor");
+        expect(yield* promise(() => textIn(message(window)))).toBe("harbor");
         expect(yield* promise(() => page.locator(".pico-recent:not([hidden])").count())).toBe(0);
 
         yield* newSpace(window);
@@ -171,9 +171,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* release(window, "Control");
         yield* promise(() => page.waitForTimeout(300));
         expect(yield* show(window)).toBe("Automations, Settings, a *");
-        expect(yield* focused(window)).toBe("textarea Message");
+        expect(yield* focused(window)).toBe("textbox Message");
         yield* promise(() => page.keyboard.type("b"));
-        expect(yield* promise(() => message(window).inputValue())).toBe("ab");
+        expect(yield* promise(() => textIn(message(window)))).toBe("ab");
       }).pipe(Effect.scoped),
     240_000,
   );

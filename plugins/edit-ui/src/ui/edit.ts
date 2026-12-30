@@ -21,7 +21,7 @@ const rowOf = (h: Html.H<never>, { sign, line, text }: DiffRow, key: string) => 
     .children(
       h.span.class(styles.number).children(String(line)),
       h.span.class(styles.sign).children(sign),
-      h.span.class(styles.text).children(text),
+      h.span.children(text),
     );
 };
 

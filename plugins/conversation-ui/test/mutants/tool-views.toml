@@ -79,8 +79,8 @@ catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "sh
 [[mutant]]
 id = "conversation-ui: ToolContent shows no blocks"
 file = 'plugins/conversation-ui/src/ui/tool/call.ts'
-find = 'view: (h) => h.div.class(styles.content).children(...blocks(h, h.props, "")),'
-replace = 'view: (h) => h.div.class(styles.content),'
+find = 'return h.div.class(styles.content).children(...blocks(h, { ...call, result }, ""));'
+replace = 'return h.div.class(styles.content);'
 catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "lets a view render today's content for a call it cannot draw, through ToolContent with its own props" }
 
 [[mutant]]
@@ -96,3 +96,10 @@ file = 'plugins/conversation-ui/src/ui/toggle.ts'
 find = 'Toggled: {}'
 replace = 'Untoggled: {}'
 catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "draws one tool with a view that renders Markdown, and leaves the other as before" }
+
+[[mutant]]
+id = "conversation-ui: ToolContent draws the inner call of a tool_run call"
+file = 'plugins/conversation-ui/src/ui/tool/call.ts'
+find = '''      through === undefined ? { name, input } : { name: through.name, input: through.input };'''
+replace = '''      { name, input };'''
+catcher = { test = 'plugins/conversation-ui/src/tool-views.test.ts', title = "shows a failed and a running call through tool_run as the model made them when its view renders ToolContent" }

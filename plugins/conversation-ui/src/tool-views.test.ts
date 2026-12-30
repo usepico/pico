@@ -508,6 +508,48 @@ describe("the views of tools in a conversation", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+  it.effect(
+    "shows a failed and a running call through tool_run as the model made them when its view renders ToolContent",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([
+          said("go", 1_000),
+          reply(2_000, [
+            {
+              type: "call",
+              id: "a",
+              name: "tool_run",
+              input: { name: "todo_add", args: { n: 1 } },
+            },
+            {
+              type: "call",
+              id: "b",
+              name: "tool_run",
+              input: { name: "todo_add", args: { n: 2 } },
+            },
+          ]),
+          entry(s1, "tool-result", { call: "a", failed: true, text: "exit 1" }, null, 2_100),
+        ]);
+        const todo = looks("acme/todo-ui", {
+          todo_add: {
+            view: (h, props) =>
+              ToolContent.render(h, { key: "content", props, fallback: () => h.p("no content") }),
+          },
+        });
+        const { element } = yield* show(daemon, s1, [todo]);
+        yield* open(element, 2);
+        yield* settled(
+          () => blocksOf(element).length === 4 && !blocksOf(element).join().includes("Not loaded"),
+        );
+        expect(blocksOf(element)).toStrictEqual([
+          'Input: {\n  "name": "todo_add",\n  "args": {\n    "n": 1\n  }\n}',
+          "Result: Failed: exit 1",
+          'Input: {\n  "name": "todo_add",\n  "args": {\n    "n": 2\n  }\n}',
+          "Result: No result yet",
+        ]);
+      }).pipe(Effect.scoped),
+  );
 });
 
 const finishedRun = (at: number) => entry(s1, "run-end", { _tag: "Done" }, null, at);

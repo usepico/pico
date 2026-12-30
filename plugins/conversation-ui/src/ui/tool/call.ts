@@ -90,7 +90,12 @@ export const ToolContentView = Html.component({
 }).make({
   init: () => ({}),
   update: ($) => $.model,
-  view: (h) => h.div.class(styles.content).children(...blocks(h, h.props, "")),
+  view: (h) => {
+    const { through, name, input, result } = h.props;
+    const call =
+      through === undefined ? { name, input } : { name: through.name, input: through.input };
+    return h.div.class(styles.content).children(...blocks(h, { ...call, result }, ""));
+  },
 });
 
 // The tool a call is drawn as: a call through tool_run is the inner tool, with its args as input.
@@ -99,7 +104,13 @@ const drawnAs = ({ name, input }: { name: string; input?: Schema.Json | undefine
     name === toolRunName && input !== undefined
       ? Option.getOrUndefined(decodeRun(input))
       : undefined;
-  return inner === undefined ? { name, input } : { name: inner.name, input: inner.args };
+  return inner === undefined
+    ? { name, input, through: undefined }
+    : {
+        name: inner.name,
+        input: inner.args,
+        through: { name, ...(input !== undefined && { input }) },
+      };
 };
 
 export const ToolCallView = Html.component({
@@ -177,7 +188,12 @@ export const ToolCallView = Html.component({
           ? h.div.class(styles.detail).children(
               ToolView(type).render(h, {
                 key: "view",
-                props: { session, name: call.name, ...drawn },
+                props: {
+                  session,
+                  name: call.name,
+                  ...drawn,
+                  ...(call.through !== undefined && { through: call.through }),
+                },
                 fallback: () =>
                   h.div
                     .class(styles.content)

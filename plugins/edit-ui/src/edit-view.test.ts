@@ -183,19 +183,28 @@ describe("the diff of an edit", () => {
   );
 
   it.effect(
-    "shows the whole rows of a cut diff, leaves out the row the cut may have split, and says the diff is cut",
+    "shows every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut",
     () =>
       Effect.gen(function* () {
-        const cut = `-1|one\n-2|two\n-3|th\n[diff cut: 30000 of 41234 characters shown]`;
-        const { element } = yield* show(edit({ path: "/work/big.txt", diff: cut }));
-        yield* later(() => element.querySelector("[data-sign]") !== null);
-        expect(rowsOf(element).map(({ number, text }) => [number, text])).toStrictEqual([
-          ["1", "one"],
-          ["2", "two"],
-        ]);
-        expect([...element.querySelectorAll("p")].at(-1)?.textContent).toBe(
-          "Diff cut: 30000 of 41234 characters shown",
-        );
+        for (const [last, shown] of [
+          ["-3|th", 3],
+          ["-3|", 3],
+          ["-3", 2],
+          ["-", 2],
+          ["", 2],
+        ] as const) {
+          yield* Effect.gen(function* () {
+            const cut = `-1|one\n-2|two\n${last}\n[diff cut: 30000 of 41234 characters shown]`;
+            const { element } = yield* show(edit({ path: "/work/big.txt", diff: cut }));
+            yield* later(() => element.querySelector("[data-sign]") !== null);
+            expect(rowsOf(element).map(({ number }) => number)).toStrictEqual(
+              ["1", "2", "3"].slice(0, shown),
+            );
+            expect([...element.querySelectorAll("p")].at(-1)?.textContent).toBe(
+              "Diff cut: 30000 of 41234 characters shown",
+            );
+          }).pipe(Effect.scoped);
+        }
       }).pipe(Effect.scoped),
   );
 

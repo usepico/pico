@@ -91,9 +91,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* check(window);
 
         yield* daemon.stop;
-        yield* startDaemon(home);
+        const second = yield* startDaemon(home);
         yield* promise(() => window.page.reload());
         yield* check(window);
+
+        yield* second.stop;
+        yield* promise(() => window.page.reload());
+        yield* check(window);
+        const unopened = yield* openCall(window, 1);
+        yield* promise(() =>
+          unopened
+            .getByText("Available when connected to pico")
+            .first()
+            .waitFor({ timeout: 10_000 }),
+        );
+        expect(yield* promise(() => unopened.getByRole("region", { name: "Diff" }).count())).toBe(
+          0,
+        );
+        yield* startDaemon(home);
+        yield* promise(() => window.page.reload());
 
         const failedWork = yield* openCall(window, 1);
         yield* promise(() =>

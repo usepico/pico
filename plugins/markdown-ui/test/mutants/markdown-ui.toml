@@ -181,7 +181,7 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'markdown-ui: markdown shows no blocks'
 file = 'plugins/markdown-ui/src/ui/markdown.ts'
-find = 'props: { blocks: parsed(h.props.text, h.props.images) }'
+find = 'props: { blocks: parsed(h.props.text, h.props.embeds) }'
 replace = 'props: { blocks: parsed("") }'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "skips a handler that adds a block of markdown-ui's type and draws the rest" }
 
@@ -202,7 +202,7 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = "markdown-ui: an image's label is its alt as written"
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'const alt = plain(inlines(known.tokens, noImages)) || known.href;'
+find = 'const alt = plain(inlines(known.tokens, noEmbeds)) || known.href;'
 replace = 'const alt = known.text || known.href;'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone" }
 
@@ -270,29 +270,29 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps a lin
 [[mutant]]
 id = 'markdown-ui: an image is found by its destination as written'
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'images.get(href)'
-replace = 'images.get(known.href)'
+find = 'embeds.get(href)'
+replace = 'embeds.get(known.href)'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
 
 [[mutant]]
 id = 'markdown-ui: an image in an alt text loses its words'
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'plain(inlines(known.tokens, noImages))'
-replace = 'plain(inlines(known.tokens, images))'
+find = 'plain(inlines(known.tokens, noEmbeds))'
+replace = 'plain(inlines(known.tokens, embeds))'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
 
 [[mutant]]
 id = "markdown-ui: a list item's images stay links"
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'children: blocks(item.tokens, images),'
-replace = 'children: blocks(item.tokens, noImages),'
+find = 'children: blocks(item.tokens, embeds),'
+replace = 'children: blocks(item.tokens, noEmbeds),'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
 
 [[mutant]]
 id = "markdown-ui: a table's images stay links"
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'row.map((cell) => inlines(cell.tokens, images))'
-replace = 'row.map((cell) => inlines(cell.tokens, noImages))'
+find = 'row.map((cell) => inlines(cell.tokens, embeds))'
+replace = 'row.map((cell) => inlines(cell.tokens, noEmbeds))'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
 
 [[mutant]]
@@ -307,14 +307,14 @@ id = 'markdown-ui: an image shows no text in its link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
 find = 'children: [{ kind: "text", text: each.alt }]'
 replace = 'children: []'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin draws its embed' }
 
 [[mutant]]
 id = 'markdown-ui: an image in a link is a link in a link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
 find = 'if (inLink) return h.span.children(each.alt);'
 replace = 'if (false) return h.span.children(each.alt);'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin draws its embed' }
 
 [[mutant]]
 id = 'markdown-ui: images in two inline elements share a key'
@@ -354,7 +354,7 @@ catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness 
 id = 'markdown-ui: a block with an image is not read'
 file = 'plugins/markdown-ui/src/api.ts'
 find = '''
-    kind: Schema.tag("image"),
+    kind: Schema.tag("embed"),
     href: Schema.String,
 '''
 replace = '''
@@ -442,3 +442,149 @@ file = 'plugins/markdown-ui/src/ui/markdown.ts'
 find = 'props: { base: h.props.base ?? null },'
 replace = 'props: { base: null },'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a handler the href and the base the text has" }
+
+[[mutant]]
+id = "markdown-ui: a reply's embeds come in the order they were made"
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'const added = [...paths].flatMap((path) => {'
+replace = 'const added = [...found.keys()].flatMap((path) => {'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "keeps the embeds made within 5 seconds, in the text's order, when the read of another one hangs and cannot be interrupted, and the reads still going are stopped" }
+
+[[mutant]]
+id = 'markdown-ui: ~ in a reply is a folder of the cwd'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'if (path.startsWith("~/")) return `${options.homedir}/${path.slice(2)}`;'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "reads a destination from the cwd, the home folder or an absolute path, and tries the file as written before its percent-decoded name" }
+
+[[mutant]]
+id = 'markdown-ui: a relative path in a reply starts at the root'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = '`${reply.cwd}/${path}`'
+replace = '`/${path}`'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "reads a destination from the cwd, the home folder or an absolute path, and tries the file as written before its percent-decoded name" }
+
+[[mutant]]
+id = 'markdown-ui: a percent-encoded path in a reply is not decoded'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'new Set([located(path), located(percentDecoded(path))])'
+replace = 'new Set([located(path)])'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "reads a destination from the cwd, the home folder or an absolute path, and tries the file as written before its percent-decoded name" }
+
+[[mutant]]
+id = 'markdown-ui: a percent-encoded path in a reply is decoded first'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'new Set([located(path), located(percentDecoded(path))])'
+replace = 'new Set([located(percentDecoded(path)), located(path)])'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "reads a destination from the cwd, the home folder or an absolute path, and tries the file as written before its percent-decoded name" }
+
+[[mutant]]
+id = 'markdown-ui: a stray percent sign costs a reply its embeds'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = '''
+  try {
+    return decodeURIComponent(destination);
+  } catch {
+    return destination;
+  }'''
+replace = '  return decodeURIComponent(destination);'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "reads a destination from the cwd, the home folder or an absolute path, and tries the file as written before its percent-decoded name" }
+
+[[mutant]]
+id = 'markdown-ui: an embed that cannot be made costs a reply its other embeds'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = '''
+          Effect.catchCause(embed(path), (cause) =>
+            Effect.logWarning(`the destination ${path} of a reply stays a link`, cause),
+          ),'''
+replace = '          embed(path),'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'asks for nothing named by a destination with a scheme, in code or in no image syntax' }
+
+[[mutant]]
+id = 'markdown-ui: a destination with a scheme is a path'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = '[...paths].filter((path) => !hasScheme(path)),'
+replace = '[...paths],'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'asks for nothing named by a destination with a scheme, in code or in no image syntax' }
+
+[[mutant]]
+id = 'markdown-ui: a reply waits until each of its embeds is made'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'Effect.timeoutOption(Fiber.join(fiber), budget)'
+replace = 'Fiber.join(fiber)'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'keeps the embeds made within 5 seconds when another one is not' }
+
+[[mutant]]
+id = 'markdown-ui: a reply waits for a read that cannot be interrupted'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = '''
+      yield* Effect.acquireUseRelease(
+        Effect.forkDetach(embedding),
+        (fiber) => Effect.timeoutOption(Fiber.join(fiber), budget),
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
+      );'''
+replace = '      yield* Effect.timeoutOption(embedding, budget);'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "keeps the embeds made within 5 seconds, in the text's order, when the read of another one hangs and cannot be interrupted, and the reads still going are stopped" }
+
+[[mutant]]
+id = 'markdown-ui: the embedding of a reply goes on after its handler ended'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = '(fiber) => Effect.sync(() => fiber.interruptUnsafe()),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'stops embedding when the handler is interrupted, though a read hangs' }
+
+[[mutant]]
+id = 'markdown-ui: an image in the alt text of another gets an embed'
+file = 'plugins/markdown-ui/src/destinations.ts'
+find = 'if (!inAlt.has(token)) found'
+replace = 'found'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
+
+[[mutant]]
+id = 'markdown-ui: a destination keeps its entities'
+file = 'plugins/markdown-ui/src/destinations.ts'
+find = 'decodeHTMLStrict(known.href)'
+replace = 'known.href'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
+
+[[mutant]]
+id = "markdown-ui: a table is read by other rules than the window's"
+file = 'plugins/markdown-ui/src/marked.ts'
+find = 'gfm: true, breaks: true'
+replace = 'gfm: false'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
+
+[[mutant]]
+id = 'markdown-ui: a path that already has an embed gets another'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'listed.filter((path) => !taken.has(path))'
+replace = 'listed'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "leaves alone a path that already has an embed, also another plugin's, and adds the others after it" }
+
+[[mutant]]
+id = "markdown-ui: a reply's embeds are dropped when the handler adds some"
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'embeds: [...reply.embeds, ...added]'
+replace = 'embeds: added'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "leaves alone a path that already has an embed, also another plugin's, and adds the others after it" }
+
+[[mutant]]
+id = 'markdown-ui: the destinations action finds no destination'
+file = 'plugins/markdown-ui/src/index.ts'
+find = 'Effect.succeed(destinations(texts))'
+replace = 'Effect.succeed([])'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "adds one embed of its type for each distinct path whose file gives data, in the order the text has them, and leaves the content as it is" }
+
+[[mutant]]
+id = 'markdown-ui: the destinations action reads no text'
+file = 'plugins/markdown-ui/src/plugin-api.ts'
+find = 'input: Schema.Struct({ texts: Schema.Array(Schema.String) }),'
+replace = 'input: Schema.Struct({ texts: Schema.Array(Schema.Never) }),'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "adds one embed of its type for each distinct path whose file gives data, in the order the text has them, and leaves the content as it is" }
+
+[[mutant]]
+id = 'markdown-ui: a reply is handled while pico/markdown-ui is off'
+file = 'plugins/markdown-ui/src/reply-embeds.ts'
+find = 'if (Option.isNone(destinations)) return reply;'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'leaves a reply as it is while pico/markdown-ui is off' }

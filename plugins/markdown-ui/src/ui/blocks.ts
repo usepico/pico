@@ -6,9 +6,18 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
-import { Image } from "@usepico/images-ui/api";
+import type { ActionName } from "@usepico/kernel-api";
 import { isMod, Layout, Links, UiPlugin } from "@usepico/ui/client";
-import { type Block, BlockData, type BlockName, BlockView, blockTypes, Inline } from "../api.ts";
+import {
+  type Block,
+  BlockData,
+  type BlockName,
+  BlockView,
+  blockTypes,
+  EmbedView,
+  type EmbedViewOf,
+  Inline,
+} from "../api.ts";
 import { codeElement } from "./code.ts";
 import { LevelView } from "./level.ts";
 import { readsBase } from "./link-base.ts";
@@ -109,7 +118,7 @@ const inlines = <M>(
   h: H<M>,
   list: ReadonlyArray<Inline>,
   { key, inLink, base }: Place,
-): ReadonlyArray<View.Content<M, Image | Layout | UiPlugin.Loaded> | string> =>
+): ReadonlyArray<View.Content<M, EmbedViewOf<ActionName> | Layout | UiPlugin.Loaded> | string> =>
   list.map((each, index) => {
     const at = { key: `${key} ${index}`, inLink, base };
     switch (each.kind) {
@@ -130,11 +139,11 @@ const inlines = <M>(
               props: { href: each.href, base, children: each.children },
             })
           : linkTo(h, each.href).children(...inlines(h, each.children, { ...at, inLink: true }));
-      case "image":
+      case "embed":
         return h.span.class(styles.image).children(
-          Image.render(h, {
+          EmbedView(each.type).render(h, {
             key: at.key,
-            props: { image: each.image, alt: each.alt },
+            props: { data: each.data, alt: each.alt },
             fallback: () => {
               if (inLink) return h.span.children(each.alt);
               return webHref(each.href) === undefined
@@ -162,7 +171,11 @@ const level = (h: H, blocks: ReadonlyArray<Block>, key: string) =>
   LevelView(h, { key, props: { blocks } });
 
 // What a block view needs: the blocks hook and the BlockViews of the nested level it draws.
-type Needs = View.Requirements<ReturnType<typeof level>> | Image | Layout | UiPlugin.Loaded;
+type Needs =
+  | View.Requirements<ReturnType<typeof level>>
+  | EmbedViewOf<ActionName>
+  | Layout
+  | UiPlugin.Loaded;
 
 const views: {
   readonly [N in BlockName]: (

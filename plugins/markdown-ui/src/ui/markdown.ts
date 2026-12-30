@@ -22,7 +22,7 @@ export const MarkdownView = Html.component({
         view: () =>
           LevelView(h, {
             key: "blocks",
-            props: { blocks: parsed(h.props.text, h.props.images) },
+            props: { blocks: parsed(h.props.text, h.props.embeds) },
           }),
       }),
     ),

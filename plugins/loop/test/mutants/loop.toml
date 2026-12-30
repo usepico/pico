@@ -1856,48 +1856,48 @@ replace = '''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }
 
 [[mutant]]
-id = 'loop: a reply is written without the images its handlers add'
+id = 'loop: a reply is written without the embeds its handlers add'
 file = 'plugins/loop/src/run/run.ts'
-find = '...(images.length === 0 ? {} : { images }),'
+find = '...(embeds.length === 0 ? {} : { embeds }),'
 replace = ''
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no images before the reply is written; the model-result keeps the images the last handler returns and the content as the model wrote it, and the next request carries neither the images nor a sign of them" }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them" }
 
 [[mutant]]
 id = 'loop: the reply hook gets no cwd'
 file = 'plugins/loop/src/run/run.ts'
-find = '{ session, cwd, content: reply.content, images: [] }'
-replace = '{ session, cwd: "", content: reply.content, images: [] }'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no images before the reply is written; the model-result keeps the images the last handler returns and the content as the model wrote it, and the next request carries neither the images nor a sign of them" }
+find = '{ session, cwd, content: reply.content, embeds: [] }'
+replace = '{ session, cwd: "", content: reply.content, embeds: [] }'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them" }
 
 [[mutant]]
-id = 'loop: a reply without images stores an empty list'
+id = 'loop: a reply without embeds stores an empty list'
 file = 'plugins/loop/src/run/run.ts'
-find = '...(images.length === 0 ? {} : { images })'
-replace = 'images'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an images field when no handler adds one or a handler fails, and does not run for a model error' }
+find = '...(embeds.length === 0 ? {} : { embeds })'
+replace = 'embeds'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an embeds field when no handler adds one or a handler fails, and does not run for a model error' }
 
 [[mutant]]
 id = 'loop: a model error runs the reply hook'
 file = 'plugins/loop/src/run/run.ts'
 find = 'if (result._tag === "Reply") yield* keepReply'
 replace = '''
-if (result._tag === "Error") yield* Hooks.run(LoopApi.hooks.reply, { session, cwd, content: [], images: [] }, { plugins });
+if (result._tag === "Error") yield* Hooks.run(LoopApi.hooks.reply, { session, cwd, content: [], embeds: [] }, { plugins });
       if (result._tag === "Reply") yield* keepReply'''
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an images field when no handler adds one or a handler fails, and does not run for a model error' }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an embeds field when no handler adds one or a handler fails, and does not run for a model error' }
 
 [[mutant]]
 id = 'loop: an interrupt during the reply hook loses the reply'
 file = 'plugins/loop/src/run/held-replies.ts'
 find = 'return entries.length === 0 ?'
 replace = 'return entries.length < 0 ?'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without embeds right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
 
 [[mutant]]
 id = "loop: an interrupt during the reply hook answers the reply's seq"
 file = 'plugins/loop/src/run/run-marks.ts'
 find = 'answer.seqs.slice(ending.length - 1)'
 replace = 'answer.seqs'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without embeds right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
 
 [[mutant]]
 id = 'loop: an archive during the reply hook loses the reply'
@@ -1917,23 +1917,23 @@ catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interr
 id = 'loop: a reply handler that fails costs the reply'
 file = 'plugins/loop/src/api.ts'
 find = '''
-        images: Schema.Array(ReplyImage),
+        embeds: Schema.Array(ReplyEmbed),
       }),
       onFailure: "skip",
 '''
 replace = '''
-        images: Schema.Array(ReplyImage),
+        embeds: Schema.Array(ReplyEmbed),
       }),
       onFailure: "fail",
 '''
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an images field when no handler adds one or a handler fails, and does not run for a model error' }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an embeds field when no handler adds one or a handler fails, and does not run for a model error' }
 
 [[mutant]]
 id = 'loop: an interrupt does not see the reply a run holds'
 file = 'plugins/loop/src/run/run-fibers.ts'
 find = 'drive(run, offer, held)'
 replace = 'drive(run, offer, heldReplies())'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without embeds right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
 
 [[mutant]]
 id = 'loop: send drops the images'
@@ -2530,7 +2530,7 @@ id = 'loop: a held reply written by an interrupt loses its startedAt'
 file = 'plugins/loop/src/run/run.ts'
 find = '{ session, start: run.start, reply: { ...reply, seen, startedAt } },'
 replace = '{ session, start: run.start, reply: { ...reply, seen } },'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without embeds right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
 
 [[mutant]]
 id = 'loop: a tool-result has no startedAt'
@@ -2573,10 +2573,10 @@ file = 'plugins/loop/src/run/run.ts'
 find = '''
             seen,
             startedAt,
-            ...(images.length'''
+            ...(embeds.length'''
 replace = '''
             seen,
-            ...(images.length'''
+            ...(embeds.length'''
 catcher = { test = 'plugins/loop/src/run/started-at.test.ts', title = 'a model-result has the time its request started, before the 500 ms it took' }
 
 [[mutant]]
@@ -2676,3 +2676,10 @@ file = "plugins/loop/src/api.ts"
 find = "tools: readTools,"
 replace = "tools: readRuns,"
 catcher = { test = "plugins/loop/src/stats.test.ts", title = "answer one record per input, ended run, model result and tool result, with the entry's time, null where the entry has no start or action, and nothing for entries that are not those kinds" }
+
+[[mutant]]
+id = "loop: a reply's embed holds no data"
+file = 'plugins/loop/src/entry.ts'
+find = '  data: Schema.Json,'
+replace = '  data: Schema.Null,'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them" }

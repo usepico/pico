@@ -1,17 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Schema from "effect/Schema";
-import { MarkdownImage } from "@usepico/markdown-ui/api";
+import { ActionName } from "@usepico/kernel-api";
 import { parse, parsed } from "@usepico/markdown-ui/parse";
 
-const imageOf = (hash: string) => ({
-  session: "01KDVDNA006WS0A7AS7VS1T4T1",
-  hash: hash.repeat(64),
-  mime: "image/png" as const,
-  width: 40,
-  height: 20,
-});
-const at = (path: string, hash = "a") =>
-  Schema.decodeSync(MarkdownImage)({ path, ...imageOf(hash) });
+const frame = ActionName.make("acme/frame-ui/frame");
+const at = (path: string, mark = "a") => ({ path, type: frame, data: mark });
 
 const text = (value: string) => ({ kind: "text", text: value });
 const block = (key: string, name: string, data: unknown) => ({
@@ -158,11 +150,12 @@ describe("parse", () => {
   });
 
   it("puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link", () => {
-    const image = (href: string, alt: string, hash = "a") => ({
-      kind: "image",
+    const image = (href: string, alt: string, mark = "a") => ({
+      kind: "embed",
       href,
       alt,
-      image: imageOf(hash),
+      type: frame,
+      data: mark,
     });
     expect(
       parse(

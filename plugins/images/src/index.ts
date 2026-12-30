@@ -4,13 +4,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { FilesToolsApi } from "@usepico/files-tools/api";
-import { ActionFailed, Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, ActionName, Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { Archive, LoopApi } from "@usepico/loop/api";
+import { replyEmbeds } from "@usepico/markdown-ui/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { ImageHash, type ImageRef, ImagesApi } from "./api.ts";
+import { ImageHash, type ImageRef, ImagesApi, imageEmbedType } from "./api.ts";
 import { fitted } from "./fit.ts";
 import { readFile } from "./read-file.ts";
-import { copyReplyImages } from "./reply-images.ts";
 
 const hashOf = (data: Uint8Array) =>
   ImageHash.make(new Bun.CryptoHasher("sha256").update(data).digest("hex"));
@@ -103,7 +103,12 @@ export const images = Plugin.define(ImagesApi, {
       );
       yield* Hooks.on(
         LoopApi.hooks.reply,
-        copyReplyImages(yield* Paths.homedir, (path, session) => readFile(fs, add, path, session)),
+        replyEmbeds({
+          type: ActionName.make(imageEmbedType),
+          homedir: yield* Paths.homedir,
+          embed: (file, session) =>
+            Effect.map(readFile(fs, add, file, session), (read) => read?.images[0]),
+        }),
         { stage: "extend" },
       );
       return {

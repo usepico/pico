@@ -116,9 +116,9 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
     held.during(
       { session, start: run.start, reply: { ...reply, seen, startedAt } },
       Effect.gen(function* () {
-        const { images } = yield* Hooks.run(
+        const { embeds } = yield* Hooks.run(
           LoopApi.hooks.reply,
-          { session, cwd, content: reply.content, images: [] },
+          { session, cwd, content: reply.content, embeds: [] },
           { plugins },
         );
         yield* write(() => [
@@ -126,7 +126,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
             ...reply,
             seen,
             startedAt,
-            ...(images.length === 0 ? {} : { images }),
+            ...(embeds.length === 0 ? {} : { embeds }),
           }),
         ]);
       }),

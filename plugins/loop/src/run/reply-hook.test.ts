@@ -3,9 +3,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Hooks } from "@usepico/kernel-api";
-import { ImageHash } from "@usepico/images/api";
-import { LoopApi, type ReplyImage } from "@usepico/loop/api";
+import { ActionName, Actions, Hooks } from "@usepico/kernel-api";
+import { LoopApi, type ReplyEmbed } from "@usepico/loop/api";
 import { type Reply, ToolCallId, ToolName } from "@usepico/models/api";
 import { transcript } from "@usepico/transcript";
 import {
@@ -37,15 +36,12 @@ type Value = typeof replyHook.value.Type;
 const onReply = (handler: (value: Value) => Effect.Effect<Value, unknown>) => () =>
   Hooks.on(replyHook, handler, { stage: "extend" });
 
-const imageAt = (path: string, hash = "a"): ReplyImage => ({
+const embedAt = (path: string, hash = "a"): ReplyEmbed => ({
   path,
-  session: S1,
-  hash: ImageHash.make(hash.repeat(64)),
-  mime: "image/png",
-  width: 40,
-  height: 20,
+  type: ActionName.make("acme/shot-ui/shot"),
+  data: { hash, width: 40, height: 20 },
 });
-const shot = imageAt("/tmp/shot.png");
+const shot = embedAt("/tmp/shot.png");
 const shotText = "Here: ![shot](/tmp/shot.png) done";
 
 const content = (said: string): Reply["content"] => [
@@ -75,7 +71,7 @@ const holding = Effect.gen(function* () {
     Effect.gen(function* () {
       yield* Queue.offer(events, "reached");
       yield* Effect.onInterrupt(Deferred.await(release), () => Queue.offer(events, "interrupted"));
-      return { ...value, images: [...value.images, shot] };
+      return { ...value, embeds: [...value.embeds, shot] };
     }),
   );
   return { events, release, more };
@@ -96,7 +92,7 @@ const heldReply = (
 
 describe("the reply hook", () => {
   it.effect(
-    "gets the reply's session, cwd and content with no images before the reply is written; the model-result keeps the images the last handler returns and the content as the model wrote it, and the next request carries neither the images nor a sign of them",
+    "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -114,15 +110,15 @@ describe("the reply hook", () => {
             more: onReply((value) =>
               Effect.sync(() => {
                 values.push(value);
-                return { ...value, content: [], images: [shot] };
+                return { ...value, content: [], embeds: [shot] };
               }),
             ),
           },
         );
         const said = [{ type: "text", text: shotText }] as const;
-        expect(values).toStrictEqual([{ session: S1, cwd: "/tmp/w", content: said, images: [] }]);
+        expect(values).toStrictEqual([{ session: S1, cwd: "/tmp/w", content: said, embeds: [] }]);
         expect(resultsIn(seen.entries)).toStrictEqual([
-          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0, images: [shot] },
+          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0, embeds: [shot] },
         ]);
         expect(seen.next.input.messages).toStrictEqual([
           user("打印机打印不了"),
@@ -133,7 +129,7 @@ describe("the reply hook", () => {
   );
 
   it.effect(
-    "leaves the model-result without an images field when no handler adds one or a handler fails, and does not run for a model error",
+    "leaves the model-result without an embeds field when no handler adds one or a handler fails, and does not run for a model error",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -198,7 +194,7 @@ describe("the reply hook", () => {
   );
 
   it.effect(
-    "a handler that runs past its 10 seconds costs the reply its images, and the run goes on: the calls of the reply are answered and the next request is sent",
+    "a handler that runs past its 10 seconds costs the reply its embeds, and the run goes on: the calls of the reply are answered and the next request is sent",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -240,7 +236,7 @@ describe("the reply hook", () => {
   );
 
   it.effect(
-    "an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted",
+    "an interrupt during it stops the handler, writes the reply without embeds right before the run-end, and runs none of its calls, which the next request answers as interrupted",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -334,7 +330,7 @@ describe("the reply hook", () => {
   );
 
   it.effect(
-    "an input sent during it neither loses nor doubles the reply, which keeps its images, and the next run reads the input",
+    "an input sent during it neither loses nor doubles the reply, which keeps its embeds, and the next run reads the input",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -358,7 +354,7 @@ describe("the reply hook", () => {
           "run-start",
         ]);
         expect(resultsIn(seen.entries)).toStrictEqual([
-          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0, images: [shot] },
+          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0, embeds: [shot] },
         ]);
         expect(seen.messages.at(-1)).toStrictEqual(user("还有墨盒"));
       }).pipe(Effect.scoped),
@@ -396,11 +392,11 @@ describe("the reply hook", () => {
           }),
           {
             transcript: slow,
-            more: onReply((value) => Effect.succeed({ ...value, images: [shot] })),
+            more: onReply((value) => Effect.succeed({ ...value, embeds: [shot] })),
           },
         );
         expect(kinds(entries).slice(2)).toStrictEqual(["run-start", "model-result", "run-end"]);
-        expect(resultsIn(entries)).toMatchObject([{ images: [shot] }]);
+        expect(resultsIn(entries)).toMatchObject([{ embeds: [shot] }]);
       }).pipe(Effect.scoped),
   );
 

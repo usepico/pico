@@ -3,9 +3,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
-import { ImageHash } from "@usepico/images/api";
-import { LoopApi, type ReplyImage } from "@usepico/loop/api";
+import { ActionName, Actions, Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
+import { LoopApi, type ReplyEmbed } from "@usepico/loop/api";
 import { ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -34,13 +33,10 @@ const pluginsOn = LoopApi.actions["plugins-on"];
 
 const PrintApi = Plugin.api("acme/print", {});
 
-const shot = (session: SessionId): ReplyImage => ({
+const shot = (session: SessionId): ReplyEmbed => ({
   path: "/tmp/shot.png",
-  session,
-  hash: ImageHash.make("a".repeat(64)),
-  mime: "image/png",
-  width: 40,
-  height: 20,
+  type: ActionName.make("acme/shot-ui/shot"),
+  data: { session, width: 40, height: 20 },
 });
 
 // acme/print adds a system part, an image to each reply and a result to each tool call, and puts
@@ -61,7 +57,7 @@ const printPlugin = () => {
         );
         yield* Hooks.on(
           LoopApi.hooks.reply,
-          (value) => Effect.succeed({ ...value, images: [...value.images, shot(value.session)] }),
+          (value) => Effect.succeed({ ...value, embeds: [...value.embeds, shot(value.session)] }),
           { stage: "extend" },
         );
         yield* Hooks.on(
@@ -187,21 +183,21 @@ describe("a plugin the plugins hook takes out for a session", () => {
             listed: others,
             sent: ["Be brief."],
             rendered: ["Be brief."],
-            printed: expect.not.objectContaining({ images: expect.anything() }),
+            printed: expect.not.objectContaining({ embeds: expect.anything() }),
             called: expect.objectContaining({
               call: "call_1",
               failed: true,
               text: "no plugin ran the tool print",
             }),
-            said: expect.not.objectContaining({ images: expect.anything() }),
+            said: expect.not.objectContaining({ embeds: expect.anything() }),
           },
           {
             listed: every,
             sent: ["You can print.", "Be brief."],
             rendered: ["You can print.", "Be brief."],
-            printed: expect.objectContaining({ images: [shot(S2)] }),
+            printed: expect.objectContaining({ embeds: [shot(S2)] }),
             called: expect.objectContaining({ call: "call_1", failed: false, text: "printed" }),
-            said: expect.objectContaining({ images: [shot(S2)] }),
+            said: expect.objectContaining({ embeds: [shot(S2)] }),
           },
         ]);
       }).pipe(Effect.scoped),
@@ -226,7 +222,7 @@ describe("a plugin the plugins hook takes out for a session", () => {
           { acme: printPlugin().plugin, more },
         );
         expect(entries.slice(0, 2)).toStrictEqual([
-          expect.objectContaining({ images: [shot(S1)] }),
+          expect.objectContaining({ embeds: [shot(S1)] }),
           expect.objectContaining({
             call: "call_1",
             failed: true,
@@ -331,7 +327,7 @@ describe("a plugins hook that fails", () => {
           { acme: printPlugin().plugin, more },
         );
         expect(after(entries)).toStrictEqual([
-          expect.objectContaining({ content: print.content, images: [shot(S1)] }),
+          expect.objectContaining({ content: print.content, embeds: [shot(S1)] }),
           { _tag: "Failed", error: listFailed },
         ]);
       }).pipe(Effect.scoped),

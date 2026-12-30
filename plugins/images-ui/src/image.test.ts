@@ -119,3 +119,29 @@ describe("ImageView", () => {
       }),
   );
 });
+
+describe("the embed of pico/images-ui/image", () => {
+  it.effect("draws the image its data is the reference of, as ImageView does", () =>
+    Effect.gen(function* () {
+      const { element, asked, answer } = yield* show(null, chart);
+      yield* answer(read);
+      yield* settled(() => element.querySelector("img") !== null);
+      expect(element.querySelector("img")?.getAttribute("alt")).toBe("A chart");
+      expect(asked).toStrictEqual([
+        ["pico/images/read", { session: chart.session, hash: chart.hash }],
+      ]);
+    }),
+  );
+
+  it.effect("shows the alt text, and reads nothing, when its data is no image reference", () =>
+    Effect.gen(function* () {
+      const { element, asked } = yield* show(null, { hash: "short", width: "wide" });
+      yield* settled(() => element.textContent !== "");
+      expect([element.textContent, element.querySelector("img"), asked]).toStrictEqual([
+        "A chart",
+        null,
+        [],
+      ]);
+    }),
+  );
+});

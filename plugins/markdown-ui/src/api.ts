@@ -1,10 +1,10 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
-import { ImageRef } from "@usepico/images/api";
-import { ActionName, Plugin } from "@usepico/kernel-api";
+import { ActionName } from "@usepico/kernel-api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 
-export const MarkdownUiApi = Plugin.api("pico/markdown-ui", {});
+export { MarkdownUiApi } from "./plugin-api.ts";
+export { type EmbedOf, replyEmbeds } from "./reply-embeds.ts";
 
 // A block's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
 export const Block = Schema.Struct({ key: Schema.String, type: ActionName, data: Schema.Json });
@@ -18,10 +18,11 @@ export type Inline =
   | { readonly kind: "code"; readonly text: string }
   | { readonly kind: "link"; readonly href: string; readonly children: ReadonlyArray<Inline> }
   | {
-      readonly kind: "image";
+      readonly kind: "embed";
       readonly href: string;
       readonly alt: string;
-      readonly image: ImageRef;
+      readonly type: ActionName;
+      readonly data: Schema.Json;
     }
   | { readonly kind: "break" };
 
@@ -35,10 +36,11 @@ export const Inline = Schema.Union([
   Schema.Struct({ kind: Schema.tag("code"), text: Schema.String }),
   Schema.Struct({ kind: Schema.tag("link"), href: Schema.String, children: Inlines }),
   Schema.Struct({
-    kind: Schema.tag("image"),
+    kind: Schema.tag("embed"),
     href: Schema.String,
     alt: Schema.String,
-    image: ImageRef,
+    type: ActionName,
+    data: Schema.Json,
   }),
   Schema.Struct({ kind: Schema.tag("break") }),
 ]);
@@ -127,14 +129,34 @@ export const BlockView = <const T extends string>(type: T): ReturnType<typeof bl
   return view;
 };
 
-// An image of pico/images that stands in the text where an image's destination is path.
-export const MarkdownImage = Schema.Struct({ path: Schema.String, ...ImageRef.fields });
-export type MarkdownImage = typeof MarkdownImage.Type;
+declare const EmbedViewType: unique symbol;
+export interface EmbedViewOf<T extends string> {
+  readonly [EmbedViewType]: T;
+  readonly key: `feature/${T}/embed-view`;
+}
+
+const embedViewOf = <T extends string>(type: T) =>
+  Feature.Service<EmbedViewOf<T>>()(`${type}/embed-view`, {
+    props: Schema.Struct({ data: Schema.Json, alt: Schema.String }),
+  });
+
+const embedViews = new Map<string, unknown>();
+
+export const EmbedView = <const T extends string>(type: T): ReturnType<typeof embedViewOf<T>> => {
+  const known = embedViews.get(type);
+  if (known !== undefined) return known as ReturnType<typeof embedViewOf<T>>;
+  const view = embedViewOf(type);
+  embedViews.set(type, view);
+  return view;
+};
+
+export const Embed = Schema.Struct({ path: Schema.String, type: ActionName, data: Schema.Json });
+export type Embed = typeof Embed.Type;
 
 export class Markdown extends Feature.Service<Markdown>()("pico/markdown-ui/markdown", {
   props: Schema.Struct({
     text: Schema.String,
-    images: Schema.optionalKey(Schema.Array(MarkdownImage)),
+    embeds: Schema.optionalKey(Schema.Array(Embed)),
     base: Schema.optionalKey(Schema.String),
   }),
 }) {}

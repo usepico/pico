@@ -187,7 +187,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             scale: "css",
           }),
         );
-        expect(pixelOf(center)).toStrictEqual(textColor);
+        // The macOS screenshot of #5e5e68 reads back as 94, 94, 103.
+        const painted = pixelOf(center);
+        expect(painted).toHaveLength(3);
+        painted.forEach((channel, at) =>
+          expect(Math.abs(channel - (textColor[at] ?? NaN))).toBeLessThanOrEqual(1),
+        );
 
         const loads = { count: 0 };
         window.page.on("load", () => void (loads.count += 1));

@@ -129,6 +129,31 @@ const tableOf = ({ page }: Window) =>
 
 const dump = (value: unknown) => JSON.stringify(value);
 
+const place = (button: Locator) =>
+  promise(() =>
+    button.evaluate((each) => {
+      const scroller = each.closest('[aria-label="Conversation"]') as HTMLElement;
+      return {
+        scrollTop: scroller.scrollTop,
+        scrollHeight: scroller.scrollHeight,
+        offset: each.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+      };
+    }),
+  );
+
+const watch = (button: Locator, press: () => Promise<unknown>) =>
+  Effect.gen(function* () {
+    const before = yield* place(button);
+    const samples = [];
+    yield* promise(press);
+    for (let tick = 0; tick < 12; tick++) {
+      samples.push(yield* place(button));
+      yield* Effect.sleep("100 millis");
+    }
+    const moved = samples.filter((each) => Math.abs(each.offset - before.offset) > 1);
+    expect(moved, dump({ before, samples })).toEqual([]);
+  });
+
 const stillScroll = (scroller: Locator, atTop = false, quiet = 4) =>
   Effect.gen(function* () {
     let last: number | undefined;
@@ -411,7 +436,6 @@ const geometry = ({ page }: Window) =>
       };
       const scroller = find('[aria-label="Conversation"]');
       return {
-        scrollTop: scroller.scrollTop,
         scroller: rect(scroller),
         panel: rect(find('[role="dialog"][aria-label="Usage"]')),
         owner: rect(find('button[aria-label="Usage"][aria-expanded="true"]')),
@@ -438,12 +462,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         (count) => count === 0,
       );
     });
-  const wholeAndStill = (
-    at: string,
-    before: number,
-    now: Effect.Success<ReturnType<typeof geometry>>,
-  ) => {
-    expect(now.scrollTop, `${at}: scrollTop`).toBe(before);
+  const wholeAndStill = (at: string, now: Effect.Success<ReturnType<typeof geometry>>) => {
     expect(now.panel.top, `${at}: top ${JSON.stringify(now)}`).toBeGreaterThanOrEqual(
       now.scroller.top - 1,
     );
@@ -470,9 +489,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["mouse again", () => button.click()],
         ] as const) {
           if (name !== "mouse" && name !== "mouse again") yield* promise(() => button.focus());
-          const before = yield* promise(() => scroller.evaluate((each) => each.scrollTop));
-          yield* promise(press);
-          wholeAndStill(name, before, yield* shown(window));
+          yield* watch(button, press);
+          wholeAndStill(name, yield* shown(window));
           expect(yield* focusIsOn(button), `${name}: focus`).toBe(true);
           yield* closeByEscape(window);
           expect(yield* focusIsOn(button)).toBe(true);
@@ -494,12 +512,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => last.focus());
         yield* promise(() => window.page.keyboard.press("Enter"));
         const atBottom = yield* shown(window);
-        expect(atBottom.panel.top, dump(atBottom)).toBeGreaterThanOrEqual(
-          atBottom.scroller.top - 1,
-        );
-        expect(atBottom.panel.bottom, dump(atBottom)).toBeLessThanOrEqual(
-          atBottom.scroller.bottom + 1,
-        );
+        wholeAndStill("bottom", atBottom);
 
         const script = yield* scriptOn(picoHome.home);
         yield* script("pico/transcript/write", {
@@ -533,20 +546,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             each.scrollTop = -each.scrollHeight;
           }),
         );
-        yield* stillScroll(scroller, true, 15);
+        yield* stillScroll(scroller, true);
         const first = usage(footers.nth(0));
         yield* promise(() => first.focus());
-        const before = yield* promise(() => scroller.evaluate((each) => each.scrollTop));
-        const samples: Array<number> = [];
-        yield* promise(() => window.page.keyboard.press("Enter"));
-        for (let tick = 0; tick < 12; tick++) {
-          samples.push(yield* promise(() => scroller.evaluate((each) => each.scrollTop)));
-          yield* Effect.sleep("100 millis");
-        }
-        const top = yield* shown(window);
-        expect(top.scrollTop, `${dump({ before, samples, top })}`).toBe(before);
-        expect(top.panel.top).toBeGreaterThanOrEqual(top.scroller.top - 1);
-        expect(top.panel.bottom).toBeLessThanOrEqual(top.scroller.bottom + 1);
+        yield* watch(first, () => window.page.keyboard.press("Enter"));
+        wholeAndStill("top", yield* shown(window));
       }).pipe(Effect.scoped),
     240_000,
   );

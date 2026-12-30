@@ -685,7 +685,8 @@
 
 .pillRow {
   position: sticky;
-  bottom: 46px;
+  bottom: -10px;
+  margin-top: 10px;
   display: flex;
   justify-content: center;
   height: 0;

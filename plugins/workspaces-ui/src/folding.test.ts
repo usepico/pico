@@ -2,7 +2,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { SessionId } from "@usepico/transcript/api";
-import { Plugins, click, daemonDouble, settled, show, titled } from "../test/tree.ts";
+import {
+  Plugins,
+  click,
+  daemonDouble,
+  platform,
+  rightClick,
+  send,
+  settled,
+  show,
+  titled,
+} from "../test/tree.ts";
 import { extend, loadedWith, plugin } from "../test/groups.ts";
 import { demo } from "../test/menus.ts";
 import type { Element as DomElement, Window } from "happy-dom";
@@ -305,5 +315,71 @@ describe("a new session begun in a collapsed group", () => {
       yield* settled(() => false, 20);
       expect(heading(element)?.getAttribute("aria-expanded")).toBe("false");
     }).pipe(Effect.scoped),
+  );
+});
+
+const tabOf = (n: number) => ({
+  feature: "pico/conversation-ui/conversation",
+  props: { session: idOf(n) },
+});
+
+describe("the open session in a group", () => {
+  it.effect(
+    "is drawn at once, also while the pointer is on the list, and stays drawn until it leaves",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* many(12);
+        pointer(element, "pointerenter");
+        yield* daemon.set.tabs([tabOf(9)]);
+        yield* settled(() => titlesOf(element).length === 6);
+        expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
+        yield* daemon.set.tabs([tabOf(1)]);
+        yield* settled(() => false, 20);
+        expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
+        pointer(element, "pointerleave");
+        yield* settled(() => titlesOf(element).length === 5);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("leaves a collapsed group at its heading", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* many(12);
+      click(element, "h2 button");
+      yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+      yield* daemon.set.tabs([tabOf(2)]);
+      yield* settled(() => false, 20);
+      expect(titlesOf(element)).toStrictEqual([]);
+      expect(heading(element)?.getAttribute("aria-expanded")).toBe("false");
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a click on a heading", () => {
+  it.effect(
+    "folds with Command on a Mac and with Control elsewhere, and not with Control on a Mac",
+    () =>
+      Effect.gen(function* () {
+        yield* platform("MacIntel");
+        const { element } = yield* many(3);
+        send(element, "h2 button", "click", { ctrlKey: true });
+        yield* settled(() => false, 20);
+        expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
+        send(element, "h2 button", "click", { metaKey: true });
+        yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
+        expect(heading(element)?.getAttribute("aria-expanded")).toBe("false");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not fold while the menu of the heading is open, as the click after a long press",
+    () =>
+      Effect.gen(function* () {
+        const { element } = yield* many(3);
+        rightClick(element, "section > div");
+        yield* settled(() => element.querySelector('[role="menu"]') !== null);
+        click(element, "h2 button");
+        yield* settled(() => false, 20);
+        expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
+      }).pipe(Effect.scoped),
   );
 });

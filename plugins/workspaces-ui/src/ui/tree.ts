@@ -267,7 +267,8 @@ export const Tree = Html.component({
       });
     },
     ClickedHeading: ($, { group }) => {
-      if ($.model.menu.open) return $.model;
+      const { open } = $.model.menu;
+      if (open) return $.model;
       const { collapsed } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
       return $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
         SetFold.make({ kind: "collapsed", groups: [group], on: !collapsed.includes(group) }).pipe(

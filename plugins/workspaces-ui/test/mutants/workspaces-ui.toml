@@ -1561,8 +1561,8 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a ses
 
 [[mutant]]
 id = 'workspaces-ui: a session drawn after the pointer entered is not held'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'held && settled(held, now)'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'held && folded(held, groups, bringOf($.queries.current))'
 replace = 'held'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the place of a session drawn after the pointer entered, when a message moves it" }
 
@@ -1712,3 +1712,192 @@ file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'title: "Archive",'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives an idle session without opening it, and has none on a session that runs or asks" }
+
+[[mutant]]
+id = 'workspaces-ui: a group draws six rows'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'export const LIMIT = 5;'
+replace = 'export const LIMIT = 6;'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws five and the rest behind a button that shows them and hides them again' }
+
+[[mutant]]
+id = 'workspaces-ui: a session with a mark can be folded'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'session.draft || session.mark !== null || session.id === current'
+replace = 'session.draft || session.id === current'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws every session with a mark, every draft and the current session in its place' }
+
+[[mutant]]
+id = 'workspaces-ui: the current session can be folded'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'session.id === current || session.id === focus?.session'
+replace = 'session.id === focus?.session'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws every session with a mark, every draft and the current session in its place' }
+
+[[mutant]]
+id = 'workspaces-ui: a draft can be folded'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'session.draft || session.mark'
+replace = 'session.mark'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws every session with a mark, every draft and the current session in its place' }
+
+[[mutant]]
+id = 'workspaces-ui: the focused session can be folded'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = ' || session.id === focus?.session;'
+replace = ';'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws the focused session' }
+
+[[mutant]]
+id = 'workspaces-ui: an open group shows no button to close it'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'const wanted = expanded ? closed.length < sessions.length : hidden > 0;'
+replace = 'const wanted = hidden > 0;'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'has no button when nothing is hidden, and Show less when every row is drawn' }
+
+[[mutant]]
+id = 'workspaces-ui: a held group draws what it did not draw before'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'drawn.has(id) || id === seen.current'
+replace = 'id === seen.current'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws only what a held group drew, and the current and focused sessions' }
+
+[[mutant]]
+id = 'workspaces-ui: a held group has no button once nothing is hidden'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'const kept = retained || seen.focus?.more === group;'
+replace = 'const kept = seen.focus?.more === group;'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'keeps the button when the rows it hid are gone, while the group is held or the button has the focus' }
+
+[[mutant]]
+id = 'workspaces-ui: a button with the focus goes when nothing is hidden'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'const kept = retained || seen.focus?.more === group;'
+replace = 'const kept = retained;'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'keeps the button when the rows it hid are gone, while the group is held or the button has the focus' }
+
+[[mutant]]
+id = 'workspaces-ui: a collapsed heading counts the marks in another order'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = '["needs you", "failed", "unread", "running"]'
+replace = '["running", "unread", "failed", "needs you"]'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'lists needs you, failed, unread and running, each with its count, and leaves out the rest' }
+
+[[mutant]]
+id = 'workspaces-ui: the pill points to the farthest row'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'a.gap - b.gap'
+replace = 'b.gap - a.gap'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'counts the rows out of view and points to the nearest, below or above' }
+
+[[mutant]]
+id = 'workspaces-ui: the pill points up for a row below'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = 'box.top < root.top'
+replace = 'box.top > root.top'
+catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'counts the rows out of view and points to the nearest, below or above' }
+
+[[mutant]]
+id = 'workspaces-ui: a session that is new to pico is folded while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '|| !known.has(session) ||'
+replace = '||'
+catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'draws a session that no group had before, and leaves a folded one folded' }
+
+[[mutant]]
+id = 'workspaces-ui: a session that is new to pico is folded while the pointer is on the list, in the rows drawn'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '|| !known.has(session) ||'
+replace = '||'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'keeps a row drawn when a new session pushes it to sixth place, and draws the new one at once' }
+
+[[mutant]]
+id = 'workspaces-ui: a drawn session moved to another group is folded'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'wasDrawn.has(session) ||'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'keeps a session drawn that moves to another group when its own group is gone' }
+
+[[mutant]]
+id = 'workspaces-ui: the open session is not brought in while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '|| bring.has(session)'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'draws the sessions it is asked to bring, and keeps them drawn' }
+
+[[mutant]]
+id = 'workspaces-ui: a click on a heading leaves the group as it was held'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'drawn: [...closed.map((session) => session.id), ...gone],'
+replace = 'drawn: each.drawn,'
+catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'works that group out anew and leaves the others as they are held' }
+
+[[mutant]]
+id = 'workspaces-ui: a click on a heading works every group out anew'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'if (each.id !== group) return each;'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'works that group out anew and leaves the others as they are held' }
+
+[[mutant]]
+id = 'workspaces-ui: the button of a held group goes when its rows go'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'retained: more,'
+replace = 'retained: false,'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'keeps the button when the rows it hides all go, and says Show more' }
+
+[[mutant]]
+id = 'workspaces-ui: the button of a group is not kept when the pointer enters'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'more: button !== null,'
+replace = 'more: false,'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'keeps the button when the rows it hides all go, and says Show more' }
+
+[[mutant]]
+id = 'workspaces-ui: the closed groups are not kept on the device'
+file = 'plugins/workspaces-ui/src/ui/folds.ts'
+find = 'if (kind === "collapsed") yield* save(next.collapsed);'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }
+
+[[mutant]]
+id = 'workspaces-ui: the closed groups are not read from the device'
+file = 'plugins/workspaces-ui/src/ui/folds.ts'
+find = 'collapsed: load(), more: []'
+replace = 'collapsed: [], more: []'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }
+
+[[mutant]]
+id = 'workspaces-ui: a draft of the start opens its group'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'draftsSeen !== null && !known.has(session) && collapsed.includes(group)'
+replace = 'collapsed.includes(group)'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'opens the group once, and a draft that was there at the start does not' }
+
+[[mutant]]
+id = 'workspaces-ui: a new draft does not open its group'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'groups: open, on: false'
+replace = 'groups: open, on: true'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'opens the group once, and a draft that was there at the start does not' }
+
+[[mutant]]
+id = 'workspaces-ui: a click after a long press folds the group'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'if (open) return $.model;'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "does not fold while the menu of the heading is open, as the click after a long press" }
+
+[[mutant]]
+id = 'workspaces-ui: Control+click on a Mac folds the group'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'click.ctrl && !isMod(click) ? undefined : message'
+replace = 'message'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'folds with Command on a Mac and with Control elsewhere, and not with Control on a Mac' }
+
+[[mutant]]
+id = 'workspaces-ui: a heading does not say whether it is open'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = '"aria-expanded": collapsed ? "false" : "true"'
+replace = '"aria-expanded": "true"'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }

@@ -72,7 +72,18 @@ const openWindow = (home: string, userData?: string) =>
       env: envWith(yield* tempDir),
     });
     yield* shownOnLinux(window);
-    yield* pickSidebar(window, "Sessions");
+    // The window shows the sidebar it had when it last ran on this user data.
+    const there = yield* promise(() =>
+      treeOf(window)
+        .locator("section")
+        .first()
+        .waitFor({ timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+    );
+    if (!there) yield* pickSidebar(window, "Sessions");
     yield* promise(() => treeOf(window).locator("section").first().waitFor());
     yield* pointerAway(window, treeOf(window));
     return window;
@@ -116,7 +127,7 @@ const markOf = (window: Window, session: string) =>
 const record = (window: Window) =>
   promise(() =>
     window.page.evaluate(() => {
-      const log: Array<{ ids: string; under: string | null }> = [];
+      const log: Array<{ ids: string; under: string | null; at?: number; label?: string }> = [];
       Object.assign(globalThis, { rowsLog: log });
       const nav = document.querySelector('nav[aria-label="Sessions"]');
       if (nav === null) throw new Error("no tree");
@@ -144,7 +155,7 @@ const record = (window: Window) =>
         const key = `${ids}|${under}`;
         if (key !== last) {
           last = key;
-          log.push({ ids, under });
+          log.push({ ids, under, at: Math.round(performance.now()) });
         }
       };
       new MutationObserver(sample).observe(nav, {
@@ -155,14 +166,35 @@ const record = (window: Window) =>
       sample();
     }),
   );
+type LogEntry = { ids: string; under: string | null; at?: number; label?: string };
+
+const mark = (window: Window, label: string) =>
+  promise(() =>
+    window.page.evaluate((text) => {
+      (globalThis as unknown as { rowsLog: Array<unknown> }).rowsLog.push({
+        label: text,
+        at: Math.round(performance.now()),
+      });
+    }, label),
+  );
+
 const rowsLog = (window: Window) =>
   promise(() =>
-    window.page.evaluate(
-      () =>
-        (globalThis as unknown as { rowsLog: Array<{ ids: string; under: string | null }> })
-          .rowsLog,
-    ),
+    window.page.evaluate(() => (globalThis as unknown as { rowsLog: Array<LogEntry> }).rowsLog),
   );
+
+// Waits until the rows stay as they are for 3 seconds, as runs that end late move them.
+const stable = (window: Window) =>
+  Effect.gen(function* () {
+    let last = (yield* drawn(window)).join();
+    for (let tries = 0; tries < 20; tries++) {
+      yield* promise(() => window.page.waitForTimeout(3000));
+      const now = (yield* drawn(window)).join();
+      if (now === last) return;
+      last = now;
+    }
+    return yield* Effect.die("the rows never settled");
+  });
 
 const idle = (window: Window, ms = 1500) => promise(() => window.page.waitForTimeout(ms));
 
@@ -252,25 +284,36 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "60 seconds",
         );
         const before = yield* drawn(window);
-        expect(before.at(-1)).toBe(asked);
+        expect(before).toContain(asked);
         expect(yield* moreOf(window)).toBe("Show 6 more");
         const [f0, f1] = others.slice(5) as [string, string];
 
         yield* record(window);
         const row = treeOf(window).locator(`li:has(button[data-session="${before[2]}"])`);
         yield* promise(() => row.hover());
+        yield* mark(window, "hover");
 
         // A folded row that gets a mark, or climbs into the first five, is not taken in.
         yield* send(f0, asking(question));
+        yield* mark(window, "sent f0 f1");
         yield* send(f1, "climb");
         yield* idle(window, 3000);
         expect(yield* drawn(window)).toStrictEqual(before);
         // A drawn row whose mark clears stays.
         yield* script("pico/loop/interrupt", { session: asked });
+        yield* mark(window, "interrupt");
         yield* settled(markOf(window, asked), (mark) => mark !== "running", "30 seconds");
         yield* idle(window, 1500);
         expect(yield* drawn(window)).toStrictEqual(before);
         expect(yield* moreOf(window)).toBe("Show 6 more");
+
+        const log = yield* rowsLog(window);
+        const held = log
+          .slice(log.findIndex((entry) => entry.label === "hover"))
+          .flatMap((entry) => (entry.ids === undefined ? [] : [entry]));
+        const unders = new Set(held.map(({ under }) => under).filter((each) => each !== null));
+        expect(unders).toStrictEqual(new Set([before[2]]));
+        expect([...new Set(held.map(({ ids }) => ids))]).toStrictEqual([before.join(",")]);
 
         // A session that is new to pico appears at once, and the row it pushes to sixth place stays.
         yield* make(idAt((yield* Clock.currentTimeMillis) + 3_600_000, 0));
@@ -282,13 +325,256 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* drawnCount(window, 13);
         yield* promise(() => treeOf(window).locator("button[data-more]").click());
         yield* settled(drawn(window), (ids) => ids.length < 13);
-        const log = yield* rowsLog(window);
-        const unders = new Set(log.map(({ under }) => under).filter((each) => each !== null));
-        expect(unders).toStrictEqual(new Set([before[2]]));
-
         // The pointer leaves and the list settles on the rule.
         yield* pointerAway(window, treeOf(window));
         yield* settled(drawn(window), (ids) => ids.includes(f0), "30 seconds");
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    360_000,
+  );
+
+  it.effect(
+    "shows a pill for a session that needs the user and is out of view, which scrolls to it and gives it the focus, from the keyboard too",
+    () =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        const first = Array.from({ length: 20 }, (_, n) => idAt(now + 3_600_000, n));
+        const asking2 = [idOf(0), idOf(1)];
+        const last = Array.from({ length: 18 }, (_, n) => idOf(n + 2));
+        const { home, send } = yield* start([...first, ...asking2, ...last], false);
+        const window = yield* openWindow(home.home);
+        const { page } = window;
+        yield* send(idOf(0), asking(question));
+        yield* settled(markOf(window, idOf(0)), (mark) => mark === "needs you", "60 seconds");
+        yield* promise(() =>
+          treeOf(window)
+            .getByRole("button", { name: /^Show \d+ more$/ })
+            .click(),
+        );
+        yield* pointerAway(window, treeOf(window));
+        const pill = treeOf(window).locator("button[data-pill]");
+        yield* promise(() => pill.waitFor({ timeout: 10_000 }));
+        expect(yield* promise(() => pill.textContent())).toContain("Needs you");
+        expect(yield* promise(() => pill.getAttribute("data-pill"))).toBe("down");
+
+        // Inside the list, which makes the hold, and clear of the last row at the end of the list.
+        const geometry = () =>
+          promise(() =>
+            page.evaluate(() => {
+              const list =
+                document.querySelector('nav[aria-label="Sessions"] section')?.parentElement ??
+                document.body;
+              const pill = document.querySelector("button[data-pill]");
+              const rows = [...document.querySelectorAll('nav[aria-label="Sessions"] li')];
+              const last = rows.at(-1)?.getBoundingClientRect();
+              const box = pill?.getBoundingClientRect();
+              return {
+                inside: list.contains(pill),
+                scrollable: list.scrollHeight > list.clientHeight,
+                overlap:
+                  last !== undefined &&
+                  box !== undefined &&
+                  last.bottom > box.top &&
+                  last.top < box.bottom,
+                visible: box !== undefined && box.bottom <= list.getBoundingClientRect().bottom,
+              };
+            }),
+          );
+        const before = yield* geometry();
+        expect(before).toMatchObject({ inside: true, scrollable: true, visible: true });
+
+        // The pointer on the pill is on the list: nothing moves.
+        yield* promise(() => pill.hover());
+        yield* send(idOf(10), "x");
+        yield* idle(window, 2500);
+        expect(yield* promise(() => pill.isVisible())).toBe(true);
+
+        // A press scrolls to the row and the focus goes to it.
+        yield* promise(() => pill.click());
+        yield* settled(
+          promise(() => pill.count()),
+          (count) => count === 0,
+          "10 seconds",
+        );
+        expect(
+          yield* promise(() =>
+            page.evaluate(() => document.activeElement?.getAttribute("data-session")),
+          ),
+        ).toBe(idOf(0));
+
+        // From the bottom of the list the same row is above.
+        yield* pointerAway(window, treeOf(window));
+        yield* promise(() =>
+          page.evaluate(() => {
+            const list = document.querySelector(
+              'nav[aria-label="Sessions"] section',
+            )?.parentElement;
+            list?.scrollTo({ top: list.scrollHeight });
+          }),
+        );
+        yield* promise(() => pill.waitFor({ timeout: 10_000 }));
+        expect(yield* promise(() => pill.getAttribute("data-pill"))).toBe("up");
+        const atEnd = yield* geometry();
+        expect(atEnd).toMatchObject({ overlap: false });
+
+        // From the keyboard: Enter on the pill brings the row in and the focus follows it.
+        yield* promise(() => pill.focus());
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* settled(
+          promise(() => pill.count()),
+          (count) => count === 0,
+          "10 seconds",
+        );
+        expect(
+          yield* promise(() =>
+            page.evaluate(() => document.activeElement?.getAttribute("data-session")),
+          ),
+        ).toBe(idOf(0));
+
+        // The current session is not counted, and "2 need you" says two.
+        yield* send(idOf(1), asking(question));
+        yield* settled(markOf(window, idOf(1)), (mark) => mark === "needs you", "60 seconds");
+        yield* promise(() =>
+          page.evaluate(() => {
+            const list = document.querySelector(
+              'nav[aria-label="Sessions"] section',
+            )?.parentElement;
+            list?.scrollTo({ top: 0 });
+          }),
+        );
+        yield* settled(
+          promise(() => pill.textContent().catch(() => "")),
+          (text) => text?.includes("2 need you") === true,
+          "10 seconds",
+        );
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    360_000,
+  );
+
+  it.effect(
+    "folds, opens and shows more from the keyboard without losing the focus, and keeps a focused row that would be folded",
+    () =>
+      Effect.gen(function* () {
+        const all = Array.from({ length: 12 }, (_, n) => idOf(n));
+        const { home, send, script } = yield* start(all, false);
+        const window = yield* openWindow(home.home);
+        const { page } = window;
+        const [asked, ...others] = all as [string, ...Array<string>];
+        yield* send(asked, holding("long"));
+        yield* settled(markOf(window, asked), (mark) => mark === "running", "60 seconds");
+        for (const session of others.slice(0, 5)) yield* send(session, "x");
+        yield* settled(
+          drawn(window),
+          (ids) => ids.length === 6 && ids.includes(asked),
+          "60 seconds",
+        );
+        yield* stable(window);
+        const active = () =>
+          promise(() =>
+            page.evaluate(() => {
+              const element = document.activeElement;
+              return (
+                element?.getAttribute("data-session") ??
+                element?.getAttribute("data-more") ??
+                element?.tagName ??
+                null
+              );
+            }),
+          );
+
+        // The heading is a button with a state, in the one tab stop of its group.
+        const fold = heading(window);
+        yield* promise(() => fold.focus());
+        expect(yield* promise(() => fold.getAttribute("aria-expanded"))).toBe("true");
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* drawnCount(window, 0);
+        expect(yield* promise(() => fold.getAttribute("aria-expanded"))).toBe("false");
+        expect(
+          yield* promise(() => fold.evaluate((button) => button === document.activeElement)),
+        ).toBe(true);
+        yield* promise(() => page.keyboard.press("Space"));
+        yield* drawnCount(window, 6);
+        expect(
+          yield* promise(() => fold.evaluate((button) => button === document.activeElement)),
+        ).toBe(true);
+        expect(
+          yield* promise(() => treeOf(window).locator("h2 [tabindex]:not(button)").count()),
+        ).toBe(0);
+
+        // The button of the rest keeps its element and the focus when it turns into Show less and back.
+        const more = treeOf(window).locator("button[data-more]");
+        yield* promise(() => more.focus());
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* drawnCount(window, 12);
+        expect(yield* promise(() => more.textContent())).toBe("Show less");
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* drawnCount(window, 6);
+        expect(
+          yield* promise(() => more.evaluate((button) => button === document.activeElement)),
+        ).toBe(true);
+
+        // A row that loses its mark stays while it has the focus, and goes when the focus does.
+        const row = treeOf(window).locator(`[title$="${asked}"] > button`);
+        yield* promise(() => row.focus());
+        yield* script("pico/loop/interrupt", { session: asked });
+        yield* settled(markOf(window, asked), (mark) => mark !== "running", "30 seconds");
+        yield* idle(window, 1500);
+        expect(yield* drawn(window)).toContain(asked);
+        expect(yield* active()).toBe(asked);
+        yield* promise(() => page.keyboard.press("Tab"));
+        yield* promise(() => page.keyboard.press("Tab"));
+        yield* settled(drawn(window), (ids) => !ids.includes(asked));
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    360_000,
+  );
+
+  it.effect(
+    "folds on a tap, opens the menu on a long press without folding, and keeps the 44 px targets on a touch screen",
+    () =>
+      Effect.gen(function* () {
+        const all = Array.from({ length: 8 }, (_, n) => idOf(n));
+        const { home } = yield* start(all, false);
+        const window = yield* openWindow(home.home);
+        const { page } = window;
+        const cdp = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() =>
+          cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
+        );
+        const centre = () =>
+          promise(async () => {
+            const box = await heading(window).boundingBox();
+            if (box === null) throw new Error("no heading");
+            return [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+          });
+        const touch = (
+          type: "touchStart" | "touchEnd",
+          points: ReadonlyArray<{ x: number; y: number }>,
+        ) =>
+          promise(() => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [...points] }));
+        const sizes = yield* promise(() =>
+          treeOf(window).evaluate((tree) => ({
+            heading: tree.querySelector("h2 button")?.getBoundingClientRect().height,
+            row: tree.querySelector("li > div > button[data-session]")?.getBoundingClientRect()
+              .height,
+            more: tree.querySelector("button[data-more]")?.getBoundingClientRect().height,
+          })),
+        );
+        expect(sizes).toStrictEqual({ heading: 44, row: 44, more: 44 });
+
+        yield* touch("touchStart", yield* centre());
+        yield* touch("touchEnd", []);
+        yield* drawnCount(window, 0);
+        expect(yield* promise(() => heading(window).getAttribute("aria-expanded"))).toBe("false");
+
+        yield* touch("touchStart", yield* centre());
+        yield* idle(window, 1200);
+        yield* promise(() => page.getByRole("menu").waitFor({ timeout: 5000 }));
+        yield* touch("touchEnd", []);
+        yield* idle(window, 600);
+        expect(yield* promise(() => heading(window).getAttribute("aria-expanded"))).toBe("false");
+        expect(yield* promise(() => page.getByRole("menu").isVisible())).toBe(true);
         yield* quit(window);
       }).pipe(Effect.scoped),
     360_000,

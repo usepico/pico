@@ -74,6 +74,14 @@ describe("what a held group draws", () => {
     expect(shown.find((each) => each.group.id === "c")?.group.sessions).toHaveLength(0);
   });
 
+  it("keeps a session drawn that moves to another group when its own group is gone", () => {
+    const held = start();
+    const now = orderOf([group("a", ...range(0, 8), session(8), session(9))]);
+    const next = folded(held, now, none);
+    expect(next.map((each) => each.id)).toStrictEqual(["a"]);
+    expect(drawnIn(next, "a")).toStrictEqual(ids([0, 1, 2, 3, 4, 8, 9]));
+  });
+
   it("keeps the place and the drawn mark of an archived session for an Undo", () => {
     const held = start();
     const gone = folded(

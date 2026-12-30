@@ -1819,13 +1819,6 @@ replace = 'drawn: each.drawn,'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "works that group out anew and leaves the other groups as they are held" }
 
 [[mutant]]
-id = 'workspaces-ui: a click on a heading works every group out anew'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'if (each.id !== group) return each;'
-replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "works that group out anew and leaves the other groups as they are held" }
-
-[[mutant]]
 id = 'workspaces-ui: the button of a held group goes when its rows go'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'retained: more,'

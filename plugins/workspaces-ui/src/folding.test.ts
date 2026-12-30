@@ -333,14 +333,23 @@ describe("the open session in a group", () => {
       Effect.gen(function* () {
         const { daemon, element } = yield* many(12);
         pointer(element, "pointerenter");
+        yield* daemon.set.unread([marked(11, "unread")]);
+        yield* settled(() => false, 20);
+        expect(titlesOf(element)).toHaveLength(5);
         yield* daemon.set.tabs([tabOf(9)]);
         yield* settled(() => titlesOf(element).length === 6);
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
         yield* daemon.set.tabs([tabOf(1)]);
-        yield* settled(() => false, 20);
+        yield* settled(
+          () =>
+            element
+              .querySelector(`[title$="${idOf(1)}"] > button`)
+              ?.getAttribute("aria-current") === "true",
+        );
         expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 9));
         pointer(element, "pointerleave");
-        yield* settled(() => titlesOf(element).length === 5);
+        yield* settled(() => !titlesOf(element).includes("Title 9"));
+        expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 11));
       }).pipe(Effect.scoped),
   );
 

@@ -305,3 +305,12 @@ file = 'packages/device-channel/src/link.ts'
 find = 'const reader = yield* socket.reader.pipe(Effect.mapError((error) => notOpened(error, url)));'
 replace = 'const reader = yield* socket.reader.pipe(Effect.orDie);'
 catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'fails with WebSocketNotOpened for a websocket that is already closed' }
+
+[[mutant]]
+id = 'channel: a pairing answer leaves out the name of the host'
+file = 'packages/device-channel/src/auth.ts'
+find = '''
+    hostName: Schema.String,
+'''
+replace = ''
+catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'the client receives the credential and the host name a Paired reply carries' }

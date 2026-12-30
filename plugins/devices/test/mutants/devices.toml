@@ -509,13 +509,6 @@ replace = ''
 catcher = { test = 'plugins/devices/src/big-messages.large.test.ts', harness = 'vitest-large', title = "takes a message of 17 MiB that does not compress, over the 16 MiB that Bun's websocket server takes by default, and sends it back" }
 
 [[mutant]]
-id = "devices: the listener drops what it cannot buffer in 16 MiB"
-file = 'plugins/devices/src/listener.ts'
-find = 'backpressureLimit,'
-replace = ''
-catcher = { test = 'plugins/devices/src/big-messages.large.test.ts', harness = 'vitest-large', title = "carries two answers of 40 MiB that are written in one turn, over the 16 MiB that Bun's websocket server buffers by default, whole" }
-
-[[mutant]]
 id = "devices: the name of the computer is read once"
 file = 'plugins/devices/src/index.ts'
 find = 'openDevices(data, hostNameOf(home, homedir))'

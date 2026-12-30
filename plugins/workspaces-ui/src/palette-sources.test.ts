@@ -27,7 +27,7 @@ const row = (session: ReturnType<typeof sessionId>, end: number | null, running 
   session,
   running,
   needsUser: false,
-  end: end === null ? null : { seq: end, tag: "Done" as const, at: end },
+  end: end === null ? null : { seq: end, tag: "Done" as const },
 });
 
 describe("the Sessions source of the search box", () => {

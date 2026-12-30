@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -35,7 +36,9 @@ interface Workflow {
 const workflowsDir = join(import.meta.dirname, "..", ".github", "workflows");
 const load = (name: string) => Bun.YAML.parse(readFileSync(join(workflowsDir, name), "utf8"));
 const release = load("release.yml") as Workflow;
-const pullRequest = load("pull-request.yml") as { jobs: Record<string, Job> };
+const pullRequest = load("pull-request.yml") as {
+  jobs: Record<string, Omit<Job, "strategy"> & { strategy?: { matrix: { shard: number[] } } }>;
+};
 
 const steps = Object.values(release.jobs).flatMap((job) => job.steps);
 
@@ -108,7 +111,7 @@ describe("release workflow", () => {
   });
 
   it("names no job like a required check of pull-request.yml", () => {
-    const names = (jobs: Record<string, Job>) =>
+    const names = (jobs: Record<string, { readonly name?: string }>) =>
       Object.entries(jobs).map(([id, job]) => job.name ?? id);
     const required = names(pullRequest.jobs);
     expect(required).toContain("checks");
@@ -123,5 +126,30 @@ describe("release workflow", () => {
         expect(step.with?.["persist-credentials"]).toBe(false);
     }
     for (const step of steps) expect(step.run ?? "").not.toContain("${{");
+  });
+
+  it("restores the cache of every mutant shard in each shard", () => {
+    const shards = pullRequest.jobs["mutant-shards"];
+    const restored = (shards?.steps ?? [])
+      .filter((step) => step.uses?.startsWith("actions/cache/restore@"))
+      .map((step) => step.with);
+    const prefix = "${{ steps.cache.outputs.prefix }}";
+    expect(restored).toEqual(
+      shards?.strategy?.matrix.shard.map((n) => ({
+        path: `~/.cache/catchwire-shards/${n}`,
+        key: `${prefix}-${n}-\${{ github.run_id }}-\${{ github.run_attempt }}`,
+        "restore-keys": `${prefix}-${n}-`,
+      })),
+    );
+  });
+
+  it("fails `mutants` unless every mutant shard succeeded, and runs it even when a shard did not", () => {
+    const { mutants } = pullRequest.jobs;
+    expect(mutants?.needs).toBe("mutant-shards");
+    expect(mutants?.if).toBe("${{ always() }}");
+    const gate = mutants?.steps.find((step) => step.run !== undefined)?.run ?? "";
+    const exitCode = (result: string) =>
+      spawnSync("bash", ["-e", "-c", gate], { env: { ...process.env, SHARDS: result } }).status;
+    expect(["success", "failure", "cancelled", "skipped"].map(exitCode)).toEqual([0, 1, 1, 1]);
   });
 });

@@ -12,10 +12,10 @@ concurrency:
   cancel-in-progress: true
 
 # These jobs are required checks, and GitHub counts a skipped required job as passed: give no job an
-# `if`, and the trigger no path filter. The one exception is `tests`, which gathers the `test-shards`
-# jobs: it has `if: always()` so that a failed, cancelled or skipped shard cannot make it skip, and it
-# fails unless every shard succeeded. HEAD is the merge of the PR into its base, so HEAD^1 is the
-# commit to compare with.
+# `if`, and the trigger no path filter. The exceptions are `tests` and `mutants`, which gather the
+# `test-shards` and `mutant-shards` jobs: each has `if: always()` so that a failed, cancelled or
+# skipped shard cannot make it skip, and each fails unless every shard succeeded. HEAD is the merge
+# of the PR into its base, so HEAD^1 is the commit to compare with.
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -87,9 +87,13 @@ jobs:
           # shellcheck disable=SC2086 # each file is an argument of its own
           bun run test:large $FILES
 
-  mutants:
+  mutant-shards:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,15 +103,65 @@ jobs:
         with:
           rust: true
           display: true
+      - id: cache
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SETUP: ${{ hashFiles('.github/actions/setup/action.yml') }}
+        run: echo "prefix=mutants-$PR-$SETUP" >> "$GITHUB_OUTPUT"
+      # Each shard saves its verdicts under its own key and restores the newest save of every shard number, because catchwire moves a catcher to another shard when the mutants change. The newest file of a name wins the merge.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/catchwire
-          key: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('.github/actions/setup/action.yml') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('.github/actions/setup/action.yml') }}-
-      - run: bun run mutate changed --direct HEAD^1
-      # A cache is immutable, so each run saves under its own key; a failed run saves too, because its caught verdicts stay valid.
+          path: ~/.cache/catchwire-shards/1
+          key: ${{ steps.cache.outputs.prefix }}-1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.cache.outputs.prefix }}-1-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/catchwire-shards/2
+          key: ${{ steps.cache.outputs.prefix }}-2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.cache.outputs.prefix }}-2-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/catchwire-shards/3
+          key: ${{ steps.cache.outputs.prefix }}-3-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.cache.outputs.prefix }}-3-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/catchwire-shards/4
+          key: ${{ steps.cache.outputs.prefix }}-4-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.cache.outputs.prefix }}-4-
+      - run: |
+          shopt -s nullglob
+          mkdir -p ~/.cache/catchwire
+          for dir in ~/.cache/catchwire-shards/*/; do
+            find "$dir" -name '*.json' -exec cp -pu -t ~/.cache/catchwire {} +
+          done
+          ls ~/.cache/catchwire > "$RUNNER_TEMP/before"
+      - run: bun run mutate changed --direct --shard ${{ matrix.shard }}/${{ strategy.job-total }} HEAD^1
+      # A cache is immutable, so each run saves its own; a failed run saves too, because its caught verdicts stay valid.
+      # catchwire deletes a verdict that a failing catcher contradicts, but the other shards' saves still hold it. An empty file counts as no verdict, and it is newer than those copies, so it wins the next merge.
+      - if: ${{ !cancelled() }}
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          cd ~/.cache/catchwire
+          comm -23 "$RUNNER_TEMP/before" <(ls) | while read -r name; do : > "$name"; done
+          rm -rf ~/.cache/catchwire-shards/"$SHARD"
+          mkdir -p ~/.cache/catchwire-shards/"$SHARD"
+          find . -name '*.json' -exec cp -p -t ~/.cache/catchwire-shards/"$SHARD" {} +
       - if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/catchwire
-          key: mutants-${{ github.event.pull_request.number }}-${{ hashFiles('.github/actions/setup/action.yml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ~/.cache/catchwire-shards/${{ matrix.shard }}
+          key: ${{ steps.cache.outputs.prefix }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  mutants:
+    needs: mutant-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - env:
+          SHARDS: ${{ needs.mutant-shards.result }}
+        run: |
+          echo "mutant-shards: $SHARDS"
+          test "$SHARDS" = success

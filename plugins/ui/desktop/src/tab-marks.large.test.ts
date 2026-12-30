@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, pixelOf, shownOnLinux } from "../test/electron.ts";
 import {
+  chosen,
   openFromMenu,
   panel,
   panels,
@@ -12,7 +13,7 @@ import {
   settled,
   tabIn,
 } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -22,7 +23,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "is a dot in the place of the close button that leaves the name and the width of the tab where they are, gives way to the close button under the pointer, and is whole on a tab too narrow for its name",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith("");
+        const home = yield* picoHomeWith(paletteOff);
         yield* startDaemon(home);
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,
@@ -114,7 +115,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(promise(dotOf(plugins)), (shown) => shown?.cross === 0);
         yield* promise(() => settings.click());
         yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
-        const entries = yield* promise(() => page.getByRole("menuitem").allInnerTexts());
+        yield* promise(() => chosen(window, "Plugins").waitFor());
+        const entries = yield* promise(() =>
+          page.getByRole("option").or(page.getByRole("menuitem")).allInnerTexts(),
+        );
         expect(entries).toEqual(expect.arrayContaining(["Settings", "Plugins"]));
         yield* promise(() => page.keyboard.press("Escape"));
         yield* promise(() => page.reload());

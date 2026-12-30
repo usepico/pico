@@ -28,7 +28,6 @@ export const pieces = <Msg>(h: Html.H<Msg>, { label, marks }: Row) => {
 };
 
 export interface Drawn {
-  readonly sources: ReadonlyArray<Source>;
   readonly answers: Readonly<
     Record<
       string,
@@ -41,8 +40,8 @@ export interface Drawn {
   readonly query: string;
 }
 
-export const groupsOf = (model: Drawn) => {
-  const groups = model.sources.map((source) => {
+export const groupsOf = (model: Drawn, sources: ReadonlyArray<Source>) => {
+  const groups = sources.map((source) => {
     const held = model.answers[source.type];
     const fresh = held?.search === model.search;
     const answer = held?.answer;

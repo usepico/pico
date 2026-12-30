@@ -17,7 +17,7 @@ import {
   sidebar,
   texts,
 } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { ownEffect, panel, written } from "../test/user-plugins.ts";
 
 const shows = (where: ReturnType<typeof panelIn>, text: string | RegExp) =>
@@ -93,7 +93,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
     "fails alone: one that cannot be bundled is off, and the + menu says so with file and line, as it does of one that throws as it loads; one that throws as it draws or at a click fails in its own tab; every other tab works",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith(paletteOff);
         const plugins = {
           files: panel("files", { imports: 'import * as fs from "node:fs";\nvoid fs;' }),
           gone: panel("gone", { imports: '// @ts-ignore\nimport "./gone.ts";' }),

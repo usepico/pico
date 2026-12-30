@@ -6,6 +6,7 @@ import { BuiltApp, quit, shownOnLinux, type Window } from "../test/electron.ts";
 import { kept } from "../test/drafts.ts";
 import { keysButton, mod, press } from "../test/keys-home.ts";
 import {
+  chosen,
   launch,
   panels,
   promise,
@@ -232,9 +233,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
           ([page]) => page?.includes("Start from a layout") ?? false,
         );
         yield* press(window, mod("t"));
-        yield* promise(() =>
-          window.page.getByRole("menuitem", { name: "Sessions", exact: true }).waitFor(),
-        );
+        yield* promise(() => chosen(window, "Sessions").waitFor());
         yield* press(window, "Escape");
         yield* promise(() => window.page.locator(".pico-preset", { hasText: "Chat" }).click());
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
@@ -247,9 +246,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* press(window, mod("Shift+T"));
         yield* settled(panels(window), (shown) => shown[0]?.[0] === "New session *");
         yield* press(window, mod("t"));
-        yield* promise(() =>
-          window.page.getByRole("menuitem", { name: "Sessions", exact: true }).waitFor(),
-        );
+        yield* promise(() => chosen(window, "Sessions").waitFor());
         yield* press(window, "Escape");
         expect(yield* spaces(window)).toStrictEqual(["Space 1", "Space 2 *"]);
       }).pipe(Effect.scoped),

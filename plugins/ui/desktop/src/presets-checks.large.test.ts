@@ -5,6 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, quit, shownOnLinux } from "../test/electron.ts";
 import { mod, press } from "../test/keys-home.ts";
 import {
+  chosen,
   launch,
   panels,
   promise,
@@ -133,9 +134,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* newSpaceFrom(window, "Notes beside");
         yield* showsPanels(window, [[], ["Notes *"]]);
         yield* press(window, mod("t"));
-        yield* promise(() =>
-          window.page.getByRole("menuitem", { name: "Sessions", exact: true }).waitFor(),
-        );
+        yield* promise(() => chosen(window, "Sessions").waitFor());
         yield* press(window, "Escape");
         yield* press(window, mod("1"));
         yield* promise(() => tabIn(window, 1, "Notes").click({ button: "right" }));

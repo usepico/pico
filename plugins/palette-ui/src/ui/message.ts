@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as UiSchema from "effect/ui/UiSchema";
-import { Where } from "@usepico/ui/client";
+import { PanelId, Where } from "@usepico/ui/client";
 import { Source } from "../api.ts";
 import { Row } from "./search.ts";
 
@@ -16,9 +16,24 @@ export const Answered = Schema.Union([
   Schema.TaggedStruct("Failed", { text: Schema.String }),
 ]);
 
+const Tabs = Schema.Array(Schema.Struct({ feature: Schema.String, props: Schema.Unknown }));
+
+const Place = Schema.Struct({
+  left: Schema.Finite,
+  top: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
+
+export const Why = Schema.Union([
+  Schema.TaggedStruct("Search", {}),
+  Schema.TaggedStruct("NewTab", { panel: PanelId, tabs: Tabs, at: Place }),
+]);
+
 export const Message = UiSchema.TaggedEnum({
-  Synced: { sources: Schema.Array(Source) },
+  Synced: { search: Schema.Array(Source), newTab: Schema.Array(Source) },
   Opened: {},
+  Requested: { panel: PanelId, tabs: Tabs, at: Place },
   Cancelled: {},
   Closed: {},
   Typed: { query: Schema.String },
@@ -36,5 +51,9 @@ export const Message = UiSchema.TaggedEnum({
   },
   PointerMoved: {},
   NoticeEnded: {},
-  Ran: { opened: Schema.NullOr(Opened), problem: Schema.NullOr(Schema.String) },
+  Ran: {
+    opened: Schema.NullOr(Opened),
+    problem: Schema.NullOr(Schema.String),
+    into: Schema.NullOr(PanelId),
+  },
 });

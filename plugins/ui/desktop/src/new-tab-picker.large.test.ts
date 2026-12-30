@@ -13,7 +13,7 @@ import {
   spaces,
 } from "../test/layout-window.ts";
 import { focused, mod, press } from "../test/keys-home.ts";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { readFile, writeFile } from "@usepico/ui-page/testing";
 import { panel as pluginPanel, written } from "../test/user-plugins.ts";
 
@@ -263,7 +263,7 @@ const dialogRow = ({ page }: Window, name: string) =>
 
 const homeWith = (hook: string, more: Record<string, ReturnType<typeof pluginPanel>> = {}) =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith();
+    const home = yield* picoHomeWith(paletteOff);
     yield* written(home.home, "demo", demoFiles(hook));
     for (const [name, files] of Object.entries({
       other: pluginPanel("other"),

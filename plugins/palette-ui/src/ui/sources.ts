@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { UiPlugin } from "@usepico/ui/client";
-import { commandsType, matchItems, openId, PaletteSource, pagesType } from "../api.ts";
+import { commandsType, matchItems, openersType, openId, PaletteSource, pagesType } from "../api.ts";
 
 const loaded = Stream.unwrap(Effect.map(UiPlugin.Loaded, ({ changes }) => changes));
 
@@ -37,10 +37,31 @@ const pages = PaletteSource(pagesType).toLayer({
         tabs.map(({ feature, props, title }) => ({
           id: feature,
           label: title,
+          tab: { feature, props },
           run: Effect.succeed({ feature, props, where: "reveal" as const }),
         })),
       ),
     ),
 });
 
-export const builtIn = Layer.mergeAll(commands, pages);
+const openers = PaletteSource(openersType).toLayer({
+  search: (query, asker) =>
+    asker === undefined
+      ? Stream.make([])
+      : Stream.unwrap(
+          Effect.map(UiPlugin.Loaded, ({ openers }) =>
+            Stream.map(openers, (listed) =>
+              matchItems(
+                query,
+                listed.map(({ plugin, label, run }, at) => ({
+                  id: `${plugin}/${label}/${at}`,
+                  label,
+                  run: Effect.as(run(asker.panel), null),
+                })),
+              ),
+            ),
+          ),
+        ),
+});
+
+export const builtIn = Layer.mergeAll(commands, pages, openers);

@@ -6,7 +6,7 @@ import type { CDPSession, Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../test/electron.ts";
-import { panel, promise, sessionRow, sidebarToggle } from "../test/layout-window.ts";
+import { openFromMenu, panel, promise, sessionRow, sidebarToggle } from "../test/layout-window.ts";
 import {
   asking,
   failing,
@@ -176,11 +176,7 @@ const pickTree = (window: Window) =>
     await entry.evaluate((item) => (item as HTMLElement).click());
   });
 
-const openTab = (window: Window, feature: string) =>
-  Effect.andThen(
-    press(panel(window, 0).getByRole("button", { name: "Open a tab" })),
-    press(window.page.getByRole("menuitem", { name: feature, exact: true })),
-  );
+const openTab = (window: Window, feature: string) => openFromMenu(window, 0, feature);
 
 const conversationOf = (window: Window, session: string) =>
   window.page.locator(`section[aria-label="Session ${session}"]`);

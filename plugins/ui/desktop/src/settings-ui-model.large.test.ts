@@ -557,10 +557,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.getByRole("button", { name: /^Model: Claude Opus 4.8/ }).waitFor(),
         );
         yield* promise(() => page.getByRole("button", { name: "Open a tab" }).first().click());
-        yield* promise(() => page.getByRole("menuitem").first().waitFor());
+        yield* promise(() =>
+          page.getByRole("option").or(page.getByRole("menuitem")).first().waitFor(),
+        );
         expect(
           yield* promise(() =>
-            page.getByRole("menuitem", { name: "Settings", exact: true }).count(),
+            page
+              .getByRole("option", { name: "Settings", exact: true })
+              .or(page.getByRole("menuitem", { name: "Settings", exact: true }))
+              .count(),
           ),
         ).toBe(0);
       }).pipe(Effect.scoped),

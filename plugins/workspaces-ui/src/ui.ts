@@ -31,6 +31,11 @@ import { paletteSources, used } from "./ui/palette.ts";
 import { OwnRow } from "./ui/rows.ts";
 import { Tree } from "./ui/tree.ts";
 
+const searchGroups = [
+  { type: ActionName.make(sessionsType), title: "Sessions" },
+  { type: ActionName.make(workspacesType), title: "Workspaces" },
+];
+
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
 
@@ -210,11 +215,8 @@ export default UiPlugin.define(WorkspacesUi, {
       ...all,
       { key: "Mod+N", command: starting.id, sidebar: SessionTree[Feature.TypeId].name },
     ]),
-    PaletteUi.hooks.sources.on("extend", (all) => [
-      { type: ActionName.make(sessionsType), title: "Sessions" },
-      { type: ActionName.make(workspacesType), title: "Workspaces" },
-      ...all,
-    ]),
+    PaletteUi.hooks.sources.on("extend", (all) => [...searchGroups, ...all]),
+    PaletteUi.hooks["new-tab"].on("extend", (all) => [...searchGroups, ...all]),
   ],
   sidebars: [SessionTree],
   tabs: [SessionTree],

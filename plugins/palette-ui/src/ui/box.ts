@@ -1,16 +1,25 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
 import * as Subscription from "effect/ui/Subscription";
 import * as Html from "effect/ui/html/Html";
 import * as Autocomplete from "effect/ui/kit/Autocomplete";
 import { KeyHint, KeysNotice } from "@usepico/keys-ui/api";
-import { Layout } from "@usepico/ui/client";
-import { commandsType, openId, PaletteBox, Source } from "../api.ts";
+import { Layout, NewTabRequests } from "@usepico/ui/client";
+import {
+  commandsType,
+  newTabId,
+  openersType,
+  openId,
+  openTabId,
+  PaletteBox,
+  Source,
+} from "../api.ts";
+import { askOf } from "./ask.ts";
 import { Holding, dropOlder } from "./holding.ts";
 import { listing } from "./listing.ts";
-import { Answered, Message } from "./message.ts";
+import { Message } from "./message.ts";
+import { fieldsOf, initial, Model, sync } from "./model.ts";
 import { opens } from "./open.ts";
 import { groupsOf, pickedOf, pieces, valueOf } from "./groups.ts";
 import { Run, runs } from "./run.ts";
@@ -18,76 +27,48 @@ import { type Row, searching } from "./search.ts";
 import * as State from "./state.ts";
 import styles from "./palette.module.css";
 
+const centerOf = ({ left, width }: { left: number; width: number }) => left + width / 2;
+
 const waitFor = "200 millis";
 const noticeFor = "3 seconds";
 const batchFor = "8 millis";
 
-const fieldsOf = (next: State.Core) => ({
-  query: next.query,
-  search: next.search,
-  pin: next.pin,
-  chosen: next.chosen,
-  hovering: next.hovering,
-  answers: next.answers,
-  waited: next.waited,
-  picked: next.picked,
-});
-
-const sync = <Step, Model extends State.Core>(
-  $: { readonly model: Model; readonly evolve: (fields: ReturnType<typeof fieldsOf>) => Step },
-  next: State.Core,
-) => (next === $.model ? $.model : $.evolve(fieldsOf(next)));
-
 export const BoxView = Html.component({
   name: "PaletteBox",
   props: PaletteBox.props,
-  model: Schema.Struct({
-    open: Schema.Boolean,
-    query: Schema.String,
-    search: Schema.Int,
-    pin: Schema.Int,
-    chosen: Schema.NullOr(Schema.Struct({ type: Schema.String, id: Schema.String })),
-    hovering: Schema.Boolean,
-    sources: Schema.Array(Source),
-    answers: Schema.Record(
-      Schema.String,
-      Schema.Struct({ search: Schema.Int, seq: Schema.Int, answer: Answered }),
-    ),
-    waited: Schema.Boolean,
-    picked: Schema.NullOr(
-      Schema.Struct({ type: Schema.String, id: Schema.String, seq: Schema.Int }),
-    ),
-    notice: Schema.NullOr(Schema.String),
-    notices: Schema.Int,
-  }),
+  model: Model,
   message: Message,
 })
   .make({
-    init: () => ({
-      open: false,
-      query: "",
-      search: 0,
-      pin: 0,
-      chosen: null,
-      hovering: false,
-      sources: [],
-      answers: {},
-      waited: false,
-      picked: null,
-      notice: null,
-      notices: 0,
-    }),
+    init: initial,
     update: {
-      Synced: ($, { sources }) => $.evolve({ sources: () => sources }),
+      Synced: ($, { search, newTab }) =>
+        $.evolve({ searchSources: () => search, newTabSources: () => newTab }),
       Opened: ($) =>
         $.model.open
           ? $.evolve({ open: () => false })
-          : $.evolve({ ...fieldsOf(State.opened($.model)), open: true }),
+          : $.evolve({
+              ...fieldsOf(State.opened($.model)),
+              why: () => ({ _tag: "Search" }),
+              open: true,
+            }),
+      Requested: ($, { panel, tabs, at }) =>
+        $.model.open
+          ? $.evolve({ open: () => false })
+          : $.evolve({
+              ...fieldsOf(State.opened($.model)),
+              why: () => ({ _tag: "NewTab", panel, tabs, at }),
+              open: true,
+            }),
       Cancelled: ($) => $.evolve({ open: () => false }),
       Closed: ($) => {
         const { picked } = $.model;
         return $.evolve({ open: () => false, picked: () => null }).run(
-          Run.make({ seq: picked?.seq ?? 0, id: picked?.id ?? "" }),
+          Run.make({
+            seq: picked?.seq ?? 0,
+            id: picked?.id ?? "",
+            into: $.model.why._tag === "NewTab" ? $.model.why.panel : null,
+          }),
         );
       },
       Typed: ($, { query }) => sync($, State.typed($.model, query)),
@@ -100,49 +81,70 @@ export const BoxView = Html.component({
         const next = State.picked($.model, type, id);
         return next === $.model ? $.model : $.evolve({ ...fieldsOf(next), open: false });
       },
-      Ran: ($, { opened, problem }) =>
+      Ran: ($, { opened, problem, into }) =>
         problem !== null
           ? $.evolve({ notice: () => problem, notices: (n) => n + 1 })
           : opened === null
             ? $.model
-            : $.run(Layout.make(opened)),
+            : $.run(Layout.make(into === null ? opened : { ...opened, where: "reveal", into })),
     },
-    subscriptions: ({ model }) => [
-      Subscription.make("sources", listing),
-      Subscription.make("opens", opens.pipe(Stream.map(() => Message.Opened()))),
-      model.open
-        ? Subscription.make(
-            "search",
-            [model.search, model.sources.map(({ type }) => type).join(" ")],
-            () =>
-              Stream.unwrap(
-                Effect.gen(function* () {
-                  const held = yield* Holding;
-                  held.runs.clear();
-                  return searching(model.sources, model.query, held).pipe(
-                    Stream.groupedWithin(Math.max(1, model.sources.length), batchFor),
-                    Stream.map((answers) => {
-                      dropOlder(held.runs, answers);
-                      return Message.Answered({ search: model.search, answers });
-                    }),
-                  );
-                }),
+    subscriptions: ({ model }) => {
+      const { why } = model;
+      const sources = why._tag === "Search" ? model.searchSources : model.newTabSources;
+      return [
+        Subscription.make("sources", listing),
+        Subscription.make("opens", opens.pipe(Stream.map(() => Message.Opened()))),
+        Subscription.make(
+          "requests",
+          Stream.unwrap(
+            Effect.map(NewTabRequests, (requests) =>
+              requests(newTabId).pipe(
+                Stream.map(({ panel, tabs, at }) => Message.Requested({ panel, tabs, at })),
               ),
-          )
-        : null,
-      model.open
-        ? Subscription.make("waiting", model.search, () =>
-            Stream.fromEffect(Effect.sleep(waitFor).pipe(Effect.as(Message.Waited()))),
-          )
-        : null,
-      model.notice === null
-        ? null
-        : Subscription.make("notice", model.notices, () =>
-            Stream.fromEffect(Effect.sleep(noticeFor).pipe(Effect.as(Message.NoticeEnded()))),
+            ),
           ),
-    ],
+        ),
+        model.open
+          ? Subscription.make(
+              "search",
+              [model.search, sources.map(({ type }) => type).join(" ")],
+              () =>
+                Stream.unwrap(
+                  Effect.gen(function* () {
+                    const held = yield* Holding;
+                    held.runs.clear();
+                    const ask = why._tag === "NewTab" ? yield* askOf(why) : null;
+                    return searching(sources, model.query, held, ask).pipe(
+                      Stream.groupedWithin(Math.max(1, sources.length), batchFor),
+                      Stream.map((answers) => {
+                        dropOlder(held.runs, answers);
+                        return Message.Answered({ search: model.search, answers });
+                      }),
+                    );
+                  }),
+                ),
+            )
+          : null,
+        model.open
+          ? Subscription.make("waiting", model.search, () =>
+              Stream.fromEffect(Effect.sleep(waitFor).pipe(Effect.as(Message.Waited()))),
+            )
+          : null,
+        model.notice === null
+          ? null
+          : Subscription.make("notice", model.notices, () =>
+              Stream.fromEffect(Effect.sleep(noticeFor).pipe(Effect.as(Message.NoticeEnded()))),
+            ),
+      ];
+    },
     view: (h, model) => {
-      const { groups, items, lit, noMatch } = groupsOf(model);
+      const newTab = model.why._tag === "NewTab";
+      const { groups, items, lit, noMatch } = groupsOf(
+        model,
+        newTab ? model.newTabSources : model.searchSources,
+      );
+      const heading = (source: Source) =>
+        source.type === openersType ? [styles.heading, styles.unseen] : [styles.heading];
       const content = (source: Source, row: Row) => [
         h.span.class(styles.label).children(...pieces(h, row)),
         row.detail !== undefined && h.span.class(styles.detail).children(row.detail),
@@ -156,8 +158,12 @@ export const BoxView = Html.component({
       return h.div.class(styles.root).children(
         h.dialog
           .modal(model.open)
-          .class(styles.sheet)
-          .attrs({ "aria-label": "Search", "data-command": openId })
+          .class(styles.sheet, newTab && styles.over)
+          .attrs({
+            "aria-label": newTab ? "New tab" : "Search",
+            "data-command": newTab ? openTabId : openId,
+          })
+          .style(model.why._tag === "NewTab" ? { "--over": `${centerOf(model.why.at)}px` } : {})
           .on("cancel", Message.Cancelled())
           .on("close", Message.Closed())
           .children(
@@ -188,11 +194,15 @@ export const BoxView = Html.component({
               view: (ac) =>
                 h.div.class(styles.box).children(
                   ac.inputGroup(h.div.class(styles.field)).children(
+                    newTab &&
+                      h.span.class(styles.marker).attr("aria-hidden", "true").children("New tab"),
                     ac.input(
                       h.input.class(styles.input).attrs({
                         type: "text",
-                        placeholder: "Search sessions and commands",
-                        "aria-label": "Search",
+                        placeholder: newTab
+                          ? "Search sessions and pages"
+                          : "Search sessions and commands",
+                        "aria-label": newTab ? "Open a new tab" : "Search",
                         spellcheck: "false",
                         autocomplete: "off",
                       }),
@@ -208,7 +218,7 @@ export const BoxView = Html.component({
                             .key(source.type)
                             .class(styles.group)
                             .children(
-                              h.div.class(styles.heading).children(source.title),
+                              h.div.class(...heading(source)).children(source.title),
                               h.p.class(styles.line).attr("role", "status").children(shown.text),
                             );
                         if (!shown.live)
@@ -217,7 +227,7 @@ export const BoxView = Html.component({
                             .class(styles.group)
                             .attr("aria-hidden", "true")
                             .children(
-                              h.div.class(styles.heading).children(source.title),
+                              h.div.class(...heading(source)).children(source.title),
                               ...shown.rows.map((row, at) =>
                                 h.div
                                   .key(row.id)
@@ -237,7 +247,7 @@ export const BoxView = Html.component({
                           .children(
                             ac
                               .groupLabel({ element: h.div, group: source.type })
-                              .class(styles.heading)
+                              .class(...heading(source))
                               .children(source.title),
                             ...shown.rows.map((row) =>
                               ac

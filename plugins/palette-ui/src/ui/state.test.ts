@@ -13,7 +13,6 @@ const random = (seed: number) => () => {
 };
 
 const empty: State.Core = {
-  sources,
   answers: {},
   search: 0,
   pin: 0,
@@ -33,7 +32,7 @@ describe("the selection of the palette box", () => {
       let core = State.opened(empty);
       let selected: string | null = null;
       let blurred = false;
-      const items = () => groupsOf(core).items.map(({ value }) => value);
+      const items = () => groupsOf(core, sources).items.map(({ value }) => value);
       const settle = () => {
         if (blurred) return;
         const now = items();

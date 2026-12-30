@@ -7,6 +7,10 @@ import { settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { clickText, daemonDouble, entry, idle, show } from "../test/conversation.ts";
 
+const report = '"Run the slow test suite" failed (pico/shell, job 7)';
+const long = `${report}\nFAILED-LINE-1\nFAILED-LINE-2`;
+const detailOf = (row: DomElement) => row.querySelector("div > div")?.textContent;
+
 describe("the conversation", () => {
   describe("a notice", () => {
     it("is made from a notice the outline cut with the sending plugin and the first line only, and from a user's message that looks like one as a user row", () => {
@@ -95,10 +99,6 @@ describe("the conversation", () => {
           ]);
         }).pipe(Effect.scoped),
     );
-
-    const report = '"Run the slow test suite" failed (pico/shell, job 7)';
-    const long = `${report}\nFAILED-LINE-1\nFAILED-LINE-2`;
-    const detailOf = (row: DomElement) => row.querySelector("div > div")?.textContent;
 
     it.effect(
       "fetches the rest of a notice when it opens, says Loading… until then, shows the sender with it, and asks once however often it is opened",

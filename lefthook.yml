@@ -1,7 +1,7 @@
 # Without a file template, lefthook skips every job when a push only deletes files.
 pre-push:
   parallel: true
-  files: echo lefthook.yml
+  files: echo package.json
   jobs:
     - name: typecheck
       run: "bun run typecheck # {files}"

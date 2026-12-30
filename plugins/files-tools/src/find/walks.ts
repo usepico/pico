@@ -1,4 +1,5 @@
 import * as Clock from "effect/Clock";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
@@ -22,6 +23,8 @@ interface Held {
   readonly begun: number;
   readonly expiry: Fiber.Fiber<void>;
 }
+
+class ListFailed extends Data.TaggedError("ListFailed")<{ readonly message: string }> {}
 
 const failureOf = (root: string, error: unknown) =>
   error instanceof RootFailed
@@ -64,8 +67,15 @@ export const makeWalks = (home: string) =>
         const begun = yield* Clock.currentTimeMillis;
         const fiber = yield* Effect.tryPromise({
           try: (signal) => walk(root, home, signal),
-          catch: (error) => failureOf(root, error),
+          catch: (error): RootFailed | ListFailed =>
+            error instanceof RootFailed ? error : new ListFailed({ message: String(error) }),
         }).pipe(
+          Effect.tapError((error) =>
+            error instanceof RootFailed
+              ? Effect.void
+              : Effect.logWarning(`the listing of ${root} failed: ${error.message}`),
+          ),
+          Effect.mapError((error) => failureOf(root, error)),
           Effect.tap((listing) => keep(root, listing, begun)),
           Effect.ensuring(
             Effect.sync(() => {

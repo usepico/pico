@@ -132,9 +132,7 @@ const pieces: Tier = (word, { key }) => {
 
 // From best to worst; a word's tier is the position of the first that matches. The first set is for
 // a word without "/", which matches the name; the second is for a word with "/", which matches
-// along the path. A whole name is the shortest prefix match, and the shorter name wins a tie; a whole
-// path needs a tier of its own, because the tie there goes by the name's length and puts the files
-// inside a typed folder before the folder.
+// along the path. A whole name is the shortest prefix match, and the shorter name wins a tie.
 const nameTiers: ReadonlyArray<Tier> = [
   (word, { key }, nameAt) =>
     key.startsWith(word, nameAt) ? [[nameAt, nameAt + word.length]] : undefined,
@@ -146,7 +144,6 @@ const nameTiers: ReadonlyArray<Tier> = [
 ];
 
 const pathTiers: ReadonlyArray<Tier> = [
-  (word, { key }) => (key === word ? [[0, word.length]] : undefined),
   (word, { key }) => (key.startsWith(word) ? [[0, word.length]] : undefined),
   (word, { key }) => part(word, key, 0, key.length),
   pieces,
@@ -221,9 +218,10 @@ const yieldLoop = Effect.callback<void>((resume) => {
 
 export const find = (listing: Listing, query: string, limit: number) =>
   Effect.gen(function* () {
-    const words = keyOf(query)
-      .split(/\s+/u)
+    const words = fold(query)
+      .key.split(/\s+/u)
       .filter((word) => word !== "");
+    const typed = words.some((word) => word.includes("/"));
     const kept: Array<Candidate> = [];
     let total = 0;
     let sliceStart = performance.now();
@@ -248,19 +246,24 @@ export const find = (listing: Listing, query: string, limit: number) =>
           };
       } else {
         const folded = fold(path);
-        let worst = 0;
+        let sum = 0;
         for (const word of words) {
           const matched = matchWord(word, folded);
           if (matched === undefined) {
-            worst = -1;
+            sum = -1;
             break;
           }
-          worst = Math.max(worst, matched.tier);
+          sum += matched.tier;
         }
-        if (worst < 0) continue;
+        if (sum < 0) continue;
         total += 1;
-        if (kept.length < limit || worst <= (kept.at(-1)?.a ?? 0))
-          candidate = { at, a: worst, b: path.length - nameAt, c: depthOf(path), name: "", path };
+        if (kept.length < limit || sum <= (kept.at(-1)?.a ?? 0)) {
+          const long = path.length - nameAt;
+          const deep = depthOf(path);
+          candidate = typed
+            ? { at, a: sum, b: deep, c: long, name: "", path }
+            : { at, a: sum, b: long, c: deep, name: "", path };
+        }
       }
       if (candidate === undefined) continue;
       let low = 0;

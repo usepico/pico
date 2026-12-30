@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import type * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { nativeGlob, replaceGlob } from "@usepico/files-tools/testing";
@@ -275,9 +276,11 @@ describe("find's listing", () => {
     }).pipe(Effect.scoped),
   );
 
+  const protectedNames = ["Library", "Documents", "Desktop"];
+
   const homeWith = (dir: string, names: ReadonlyArray<string>) =>
     Effect.gen(function* () {
-      yield* writeText(`${dir}/home/Library/x.txt`, "");
+      for (const name of protectedNames) yield* writeText(`${dir}/home/${name}/deep/f.txt`, "");
       for (const name of names) yield* writeText(`${dir}/home/${name}/deep/f.txt`, "");
     });
 
@@ -306,33 +309,43 @@ describe("find's listing", () => {
   );
 
   it.effect(
-    "enters folders whose names hold glob characters, once, in a whole walk and level by level, and never a folder that is not entered",
+    "enters folders whose names hold glob characters, once, in a whole walk and level by level, and asks native to open no folder that is not entered",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const names = [
           "Work, misc",
           "[archive]",
-          "back\\slash",
           "back-slash",
           "a{b}",
           "star*x",
           "!bang",
           "q?m",
           "plain",
-          "Librar\\",
+          "Document{",
+          "Document}",
+          "Librar[",
         ];
-        yield* homeWith(dir, names);
+        const unreachable = ["back\\slash", "Librar\\y"];
+        yield* homeWith(dir, [...names, ...unreachable]);
+        // The patterns are run on a folder that holds only the folders that are not entered, so what
+        // they would open there is what native is asked to open.
+        const probe = `${dir}/probe`;
+        for (const name of protectedNames) yield* writeText(`${probe}/${name}/deep/f.txt`, "");
+        const opened: Array<string> = [];
         let levels = false;
-        yield* globDouble(async (options, real) =>
-          levels ? timesOut(options, real) : real(options),
-        );
+        yield* globDouble(async (options, real) => {
+          const { matches } = await real({ ...options, path: probe });
+          opened.push(...matches.map(({ path }) => path).filter((path) => path.includes("/")));
+          return levels ? timesOut(options, real) : real(options);
+        });
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
             const at = Effect.all({
               files: find({ folder: `${dir}/home`, query: "f.txt" }),
               barred: find({ folder: `${dir}/home`, query: "Library" }),
+              held: find({ folder: `${dir}/home`, query: "back" }),
             });
             const whole = yield* at;
             levels = true;
@@ -343,8 +356,53 @@ describe("find's listing", () => {
         const expected = names.map((name) => `${name}/deep/f.txt`).toSorted();
         for (const each of [result.whole, result.levels]) {
           expect(insides(each.files).toSorted()).toStrictEqual(expected);
-          expect(insides(each.barred)).toStrictEqual(["Library"]);
+          expect(insides(each.barred)).toStrictEqual(["Library", "Librar\\y"]);
+          expect(insides(each.held)).toContain("back\\slash");
+          expect(each.files.complete).toBe(false);
         }
+        expect(opened).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not enter a folder with a brace in its name that holds the home folder, nor a folder beside it that a glob for the same name would open",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        for (const file of [
+          "we{ird/home/Library/x.txt",
+          "we{ird/home/a.txt",
+          "we}ird/f.txt",
+          "plain/f.txt",
+        ])
+          yield* writeText(`${dir}/${file}`, "");
+        yield* Effect.promise(async () => {
+          const { symlink } = await import("node:fs/promises");
+          await symlink(`${dir}/we{ird/home`, `${dir}/home`);
+        });
+        const probe = yield* tempDir;
+        yield* writeText(`${probe}/we{ird/home/Library/x.txt`, "");
+        const opened: Array<string> = [];
+        yield* globDouble(async (options, real) => {
+          const { matches } = await real({ ...options, path: probe });
+          opened.push(
+            ...matches.map(({ path }) => path).filter((path) => path.includes("Library")),
+          );
+          return real(options);
+        });
+        const { result } = yield* withFiles(
+          dir,
+          Effect.all({
+            files: find({ folder: dir, query: "f.txt" }),
+            rows: find({ folder: dir, query: "ird" }),
+          }),
+        );
+        expect(insides(result.files)).toStrictEqual(["plain/f.txt"]);
+        expect(insides(result.rows).filter((each) => each.startsWith("we"))).toStrictEqual([
+          "we{ird",
+          "we}ird",
+        ]);
+        expect(opened).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 
@@ -356,31 +414,102 @@ describe("find's listing", () => {
         if (options.maxResults === 1) return real(options);
         throw new Error(`Invalid glob pattern: {${"u/*,".repeat(500)}}`);
       });
+      const warnings: Array<string> = [];
       const { result } = yield* withFiles(
         dir,
-        failureOf(find({ folder: `${dir}/home`, query: "" })),
+        Effect.gen(function* () {
+          const missing = yield* failureOf(find({ folder: `${dir}/nothing`, query: "" }));
+          const message = yield* failureOf(find({ folder: `${dir}/home`, query: "" }));
+          return { missing, message };
+        }),
+      ).pipe(
+        Effect.provide(
+          Logger.layer([
+            Logger.make<unknown, void>(({ logLevel, message }) => {
+              if (logLevel === "Warn") warnings.push(String(message));
+            }),
+          ]),
+        ),
       );
-      expect(result).toContain("cannot list");
-      expect(result.length).toBeLessThan(200);
-      expect(result).not.toContain("{");
+      expect(result.message).toContain("cannot list");
+      expect(result.message.length).toBeLessThan(200);
+      expect(result.message).not.toContain("{");
+      expect(result.missing).toContain("does not exist");
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("Invalid glob pattern");
     }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "lists a folder once when a name with a backslash also matches another unit's glob",
+    "lists a folder once when a name with a brace also matches the glob of another unit",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const fillers = Array.from(
-          { length: 150 },
-          (_, at) => `back-t${String(at).padStart(3, "0")}`,
-        );
-        yield* homeWith(dir, ["back-slash", ...fillers, "back\\slash"]);
+        const fillers = Array.from({ length: 150 }, (_, at) => `a|t${String(at).padStart(3, "0")}`);
+        yield* homeWith(dir, ["a{b", ...fillers, "a}b"]);
         const { result } = yield* withFiles(
           dir,
-          find({ folder: `${dir}/home`, query: "back-slash/deep/f.txt" }),
+          Effect.all({
+            open: find({ folder: `${dir}/home`, query: "a{b/deep/f.txt" }),
+            close: find({ folder: `${dir}/home`, query: "a}b/deep/f.txt" }),
+          }),
         );
-        expect(insides(result)).toStrictEqual(["back-slash/deep/f.txt"]);
+        expect(insides(result.open)).toStrictEqual(["a{b/deep/f.txt"]);
+        expect(insides(result.close)).toStrictEqual(["a}b/deep/f.txt"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the rows of the root that were listed when a listing of a folder inside times out",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* writeText(`${dir}/other.txt`, "");
+        yield* writeText(`${dir}/home/a.txt`, "");
+        yield* writeText(`${dir}/home/Library/x.txt`, "");
+        yield* globDouble(async (options, real) => {
+          if (options.pattern === "home/*") throw new Error("Timeout: operation timed out");
+          return real(options);
+        });
+        const { result } = yield* withFiles(dir, find({ folder: dir, query: "" }));
+        expect(insides(result)).toContain("other.txt");
+        expect(insides(result)).toContain("home");
+        expect(result.complete).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "holds at most 200000 rows in all, however many each listing of a split root returns",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* writeText(`${dir}/home/a.txt`, "");
+        yield* writeText(`${dir}/home/Library/x.txt`, "");
+        yield* globDouble(async (options, real) => {
+          const pattern = String(options.pattern);
+          if (pattern !== "*" && pattern !== "home/*") return real(options);
+          const prefix = pattern === "*" ? "" : "home/";
+          return {
+            matches: Array.from({ length: Number(options.maxResults) }, (_, at) =>
+              prefix === "" && at === 0
+                ? { path: "home", fileType: 2 }
+                : { path: `${prefix}r${at}.txt`, fileType: 1 },
+            ),
+            totalMatches: 0,
+          };
+        });
+        const { result } = yield* withFiles(
+          dir,
+          Effect.all({
+            last: find({ folder: dir, query: `r${entryCap - 1}.txt` }),
+            over: find({ folder: dir, query: `r${entryCap}.txt` }),
+            inside: find({ folder: dir, query: "home/r1.txt" }),
+          }),
+        );
+        expect(insides(result.last)).toStrictEqual([`r${entryCap - 1}.txt`]);
+        expect(insides(result.over)).toStrictEqual([]);
+        expect(insides(result.inside)).toStrictEqual([]);
+        expect(result.last.complete).toBe(false);
       }).pipe(Effect.scoped),
   );
 });

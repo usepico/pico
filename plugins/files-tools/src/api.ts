@@ -43,7 +43,7 @@ export const FileMatch = Schema.Struct({
   folder: Schema.Boolean,
   ranges: Schema.Array(Schema.Struct({ from: Schema.Int, to: Schema.Int })).annotate({
     description:
-      "The parts of `inside` the query matched, as UTF-16 offsets from, to (exclusive); empty for an empty query, and for a name whose Unicode form differs in length from its lowercase composed form",
+      "The parts of `inside` the query matched, as UTF-16 offsets from, to (exclusive), in the text as it is, whatever its Unicode form; empty for an empty query",
   }),
 });
 
@@ -104,7 +104,7 @@ export const FilesToolsApi = Plugin.api("pico/files-tools", {
         more: Schema.Boolean.annotate({ description: "There are more matches than `limit`" }),
         complete: Schema.Boolean.annotate({
           description:
-            "False when the list of the folder the query searched is partial; true says no file of the folder is missing from it",
+            "False when the list was cut short by a limit or leaves out folders it does not enter; true when it was cut nowhere, so only what the action always leaves out is missing",
         }),
       }),
     }),

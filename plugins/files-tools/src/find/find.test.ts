@@ -189,10 +189,18 @@ describe("find", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        for (const file of ["a/bcdefgh", "q/a/bcdef", "a1/zz/bc9", "ax/yb/c"])
+        for (const file of ["a/bcdefgh", "a/bc/d/e", "q/a/bcdef", "a1/zz/bc9", "ax/yb/c"])
           yield* writeText(`${dir}/r/${file}`, "");
         const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "a/bc" }));
-        expect(insides(result)).toStrictEqual(["a/bcdefgh", "q/a/bcdef", "a1/zz/bc9", "ax/yb/c"]);
+        expect(insides(result)).toStrictEqual([
+          "a/bc",
+          "a/bcdefgh",
+          "a/bc/d",
+          "a/bc/d/e",
+          "q/a/bcdef",
+          "a1/zz/bc9",
+          "ax/yb/c",
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -394,6 +402,68 @@ describe("find", () => {
         yield* writeText(`${dir}/r/${file}`, "");
       const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "src/util" }));
       expect(insides(result)).toStrictEqual(["src/util", "src/util/x.c", "src/util/y.ts"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("finds a name in capitals with a query in capitals, as one in lower case", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      for (const file of ["a/ΟΣ.txt", "b/οσ.txt"]) yield* writeText(`${dir}/r/${file}`, "");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all({
+          capitals: find({ folder: `${dir}/r`, query: "ΟΣ" }),
+          small: find({ folder: `${dir}/r`, query: "οσ" }),
+        }),
+      );
+      expect(insides(result.capitals).toSorted()).toStrictEqual(["a/ΟΣ.txt", "b/οσ.txt"]);
+      expect(insides(result.small).toSorted()).toStrictEqual(["a/ΟΣ.txt", "b/οσ.txt"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers a typed folder with its direct children before deeper entries", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      for (const file of ["kernel/bpf/x.c", "kernel/trace/rv/y.c"])
+        yield* writeText(`${dir}/r/${file}`, "");
+      const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "kernel/" }));
+      expect(insides(result)).toStrictEqual([
+        "kernel/bpf",
+        "kernel/trace",
+        "kernel/trace/rv",
+        "kernel/bpf/x.c",
+        "kernel/trace/rv/y.c",
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ranks several words by the total of their places, so a folder beats what lies in it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        for (const file of ["kernel/sched/ext/x", "kernel/sched/rt.c"])
+          yield* writeText(`${dir}/r/${file}`, "");
+        const { result } = yield* withFiles(
+          dir,
+          find({ folder: `${dir}/r`, query: "kernel sched" }),
+        );
+        expect(insides(result)).toStrictEqual([
+          "kernel/sched",
+          "kernel/sched/ext/x",
+          "kernel/sched/ext",
+          "kernel/sched/rt.c",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("leaves out a folder with a junk name and what lies in it", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      for (const file of [".DS_Store/leaked.txt", "a/Thumbs.db/leaked.txt", "a/kept.txt"])
+        yield* writeText(`${dir}/r/${file}`, "");
+      const { result } = yield* withFiles(dir, find({ folder: `${dir}/r`, query: "" }));
+      expect(insides(result)).toStrictEqual(["a", "a/kept.txt"]);
     }).pipe(Effect.scoped),
   );
 });

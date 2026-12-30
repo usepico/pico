@@ -18,7 +18,7 @@ const homeProtected = [
   "Public",
 ];
 const systemTrees = ["/System", "/Volumes", "/dev", "/proc", "/sys", "/private", "/cores"];
-const junkNames = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+const junk = /(?:^|\/)(?:\.DS_Store|Thumbs\.db|desktop\.ini)(?:\/|$)/u;
 
 export interface Listing {
   readonly paths: ReadonlyArray<string>;
@@ -78,16 +78,15 @@ const globIn = async (
   }));
 };
 
-// Native glob has no escape for its special characters: a character in a class matches itself, a
-// "?" matches any one character, and a "{" or "}" breaks a class inside an alternation. So "{", "}"
-// and "\\" become "?", and the rows that match by luck are dropped by `unitRows`.
+// Native glob has no escape for its special characters, so a character goes in a class, where it
+// matches itself: "*", "?", "[", "]" and "," each alone, and "{" and "}" together, so that "a[{}]b"
+// also matches "a}b", and `unitRows` keeps a row once. A backslash has no exact form: native
+// matches no name against a pattern with one, so such a folder is not entered.
+const hasBrace = (path: string) => /[{}]/u.test(path);
+
 const escaped = (path: string) =>
   Array.from(path, (char) =>
-    char === "\\" || char === "{" || char === "}"
-      ? "?"
-      : "*?[],".includes(char)
-        ? `[${char}]`
-        : char,
+    char === "{" || char === "}" ? "[{}]" : "*?[],".includes(char) ? `[${char}]` : char,
   ).join("");
 
 // Native refuses a pattern of about 300 alternatives.
@@ -104,17 +103,20 @@ const unitPattern = (unit: string, shape: Shape) => {
     : `${at}${"*/".repeat(shape.below - 1)}*`;
 };
 
-// A folder holding one that is not entered cannot be globbed whole: its children are listed, and
-// the ones that hold such a folder are listed in turn. The rest are globbed whole from the real
-// root, so one set of ignore files applies everywhere.
+// A folder holding one that is not entered cannot be globbed whole: its children are listed into
+// `base`, and the ones that hold such a folder are listed in turn. The rest become `units`, globbed
+// whole from the real root, so one set of ignore files applies everywhere. `base` and `units` are
+// filled as it goes, so a timeout leaves what was listed. A folder with a brace in its name stays a
+// row when it holds one not entered, and when it lies beside one that does, because the pattern for
+// its name would open that one too. Such a list is never complete.
 const split = async (
   skip: ReadonlyArray<string>,
   root: string,
   left: () => number,
   signal: AbortSignal,
+  base: Array<Row>,
+  units: Array<string>,
 ) => {
-  const base: Array<Row> = [];
-  const units: Array<string> = [];
   const visit = async (dir: string) => {
     const children = await globIn(
       root,
@@ -124,20 +126,27 @@ const split = async (
       entryCap + 1,
     );
     base.push(...children);
+    const holders = children.filter(
+      ({ path, folder }) =>
+        folder && skip.some((each) => inside(`${root === "/" ? "" : root}/${path}`, each)),
+    );
+    const braced = holders.some(({ path }) => hasBrace(path));
     for (const { path, folder } of children) {
       if (!folder) continue;
       const full = `${root === "/" ? "" : root}/${path}`;
       if (skip.includes(full)) continue;
-      if (skip.some((each) => inside(full, each))) await visit(path);
+      const holder = holders.some((each) => each.path === path);
+      if (holder ? hasBrace(path) : braced && hasBrace(path)) continue;
+      if (holder) await visit(path);
       else units.push(path);
     }
   };
   await visit("");
-  return { base, units };
 };
 
-// Rows of the units at one shape, by as many globs as the units need. A "?" can match a name other
-// than the unit's, so a row is kept once and only when it is not inside a folder that is not entered.
+// Rows of the units at one shape, by as many globs as the units need, at most `room` and one more,
+// which tells the caller there were more. A brace in a name can match a name that differs in the
+// other brace, so a row is kept once.
 const unitRows = async (
   real: string,
   units: ReadonlyArray<string>,
@@ -145,9 +154,7 @@ const unitRows = async (
   end: number,
   signal: AbortSignal,
   room: number,
-  skip: ReadonlyArray<string>,
 ) => {
-  const barred = skip.map((path) => `${path.slice(real === "/" ? 1 : real.length + 1)}/`);
   const seen = new Set<string>();
   const rows: Array<Row> = [];
   for (let from = 0; from < units.length; from += alternativesPerGlob) {
@@ -164,7 +171,7 @@ const unitRows = async (
       room + 1,
     );
     for (const row of found) {
-      if (seen.has(row.path) || barred.some((prefix) => row.path.startsWith(prefix))) continue;
+      if (seen.has(row.path)) continue;
       seen.add(row.path);
       rows.push(row);
     }
@@ -228,42 +235,33 @@ export const walk = async (root: string, home: string, signal: AbortSignal): Pro
   const left = () => Math.max(1, budgetMs - (performance.now() - started));
   const real = await realOf(root);
   const skip = notEntered(await realOf(home)).filter((path) => inside(real, path));
-  let base: ReadonlyArray<Row> = [];
-  let units: ReadonlyArray<string> = [""];
-  let rows: ReadonlyArray<Row> = [];
+  const base: Array<Row> = [];
+  const units: Array<string> = skip.length > 0 ? [] : [""];
+  let rows: ReadonlyArray<Row> = base;
   let complete = false;
   try {
-    if (skip.length > 0) ({ base, units } = await split(skip, real, left, signal));
-    rows = base;
+    if (skip.length > 0) await split(skip, real, left, signal, base, units);
+    if (base.length > entryCap) base.length = entryCap;
     const room = entryCap - base.length;
-    const whole = await unitRows(
+    const together = await unitRows(
       real,
       units,
       "whole",
       performance.now() + Math.min(fullWalkMs, left()),
       signal,
       room,
-      skip,
     ).catch((error: unknown) => {
       if (error instanceof Timeout) return undefined;
       throw error;
     });
-    if (whole !== undefined && whole.length <= room) {
-      rows = [...base, ...whole];
+    if (together !== undefined && together.length <= room) {
+      rows = [...base, ...together];
       complete = skip.length === 0;
     } else {
       // Level by level, so the entries nearest the folder come first and a stop keeps them.
       const end = started + budgetMs;
       for (let below = 1; ; below++) {
-        const level = await unitRows(
-          real,
-          units,
-          { below },
-          end,
-          signal,
-          entryCap - rows.length,
-          skip,
-        );
+        const level = await unitRows(real, units, { below }, end, signal, entryCap - rows.length);
         if (level.length === 0) {
           complete = skip.length === 0;
           break;
@@ -281,7 +279,7 @@ export const walk = async (root: string, home: string, signal: AbortSignal): Pro
   const paths: Array<string> = [];
   const folders: Array<boolean> = [];
   for (const { path, folder, link } of all) {
-    if (junkNames.has(path.slice(path.lastIndexOf("/") + 1))) continue;
+    if (junk.test(path)) continue;
     const target = link ? targets.get(path) : folder;
     if (target === undefined) continue;
     paths.push(path);

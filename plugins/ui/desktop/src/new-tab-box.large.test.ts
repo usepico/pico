@@ -15,6 +15,7 @@ import {
   resize,
   sessionRow,
   settled,
+  showsPanels,
   sidebarToggle,
   spaces,
   textIn,
@@ -301,7 +302,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => panel(window, 0).getByRole("tab").first().click());
-        const before = yield* panels(window);
+        const before = yield* showsPanels(window, [
+          ["Fix flaky layout test *"],
+          ["Check the tide tables *"],
+        ]);
         const box = tabBox(window);
         const detailOf = (title: string) =>
           groupsIn(box).pipe(

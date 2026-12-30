@@ -50,12 +50,14 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* promise(() => window.page.locator(".pico-tab").count())).toBe(0);
 
         yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
-        expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual(["acme/todo/list"]);
+        const items = texts(window.page.getByRole("menuitem"));
+        yield* settled(items, (listed) => listed.includes("acme/todo/list"));
         yield* waitFor(
           window.page.getByText(
             "the ui module of acme/bad-ui does not provide a default export made by UiPlugin.define",
           ),
         );
+        expect(yield* items).toStrictEqual(["acme/todo/list"]);
         yield* promise(() => window.page.getByRole("menuitem", { name: "acme/todo/list" }).click());
         yield* waitFor(todoList(yield* shownIn(window, 0)));
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"]]);

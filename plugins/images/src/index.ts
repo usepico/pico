@@ -10,10 +10,11 @@ import { replyEmbeds } from "@usepico/markdown-ui/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { ImageHash, type ImageRef, ImagesApi, imageEmbedType } from "./api.ts";
 
-type AddOutput = typeof ImagesApi.actions.add.output.Type;
 import { fitted } from "./fit.ts";
 import { readFile } from "./read-file.ts";
 import { downloadPicture } from "./web-picture.ts";
+
+type AddOutput = typeof ImagesApi.actions.add.output.Type;
 
 const hashOf = (data: Uint8Array) =>
   ImageHash.make(new Bun.CryptoHasher("sha256").update(data).digest("hex"));

@@ -449,8 +449,8 @@ catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'show 
 [[mutant]]
 id = 'images: a download reads on after the first bytes show no picture'
 file = 'plugins/images/src/web-picture.ts'
-find = 'if (size >= signatureLength && imageFormat(joined(chunks)) === undefined)'
-replace = 'if (false)'
+find = 'if (!looked && size >= signatureLength) {'
+replace = 'if (false) {'
 catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'stay links, with the rest of the reply and the pictures beside them intact, when the answer is no picture' }
 
 [[mutant]]
@@ -496,3 +496,10 @@ file = 'plugins/images/src/web-picture.ts'
 find = '{ redirect: "manual" }'
 replace = '{ redirect: "follow" }'
 catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect' }
+
+[[mutant]]
+id = 'images: the embed of a web picture keeps the source field of a picture that was made smaller'
+file = 'plugins/images/src/index.ts'
+find = 'return image;'
+replace = 'return added;'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are kept without the source of a picture that was made smaller' }

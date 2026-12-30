@@ -22,10 +22,8 @@ const isRedirect = (status: number) => [301, 302, 303, 307, 308].includes(status
 const permitted = ({ protocol, username, password }: URL) =>
   (protocol === "https:" || protocol === "http:") && username === "" && password === "";
 
-const firstSentence = (message: string) => message.split(/\.\s/u)[0] ?? message;
-
-// Bytes of a picture served at an http or https address, or undefined when the first bytes are none. At most
-// sourceLimit + 1 bytes are read, which is enough for add to refuse a picture that is too large.
+// Bytes of a picture served at an http or https address, or undefined when the first bytes are none. Reading
+// stops once there are more than sourceLimit bytes, which is enough for add to refuse the picture.
 export const downloadPicture = (start: URL) =>
   Effect.suspend(() => {
     let url = start;
@@ -39,23 +37,24 @@ export const downloadPicture = (start: URL) =>
       const chunks: Array<Uint8Array> = [];
       let size = 0;
       let isPicture = true;
+      let looked = false;
       // Ending the read here closes the connection, so the rest of a large body is never fetched.
       yield* Stream.runForEachWhile(response.stream, (chunk) =>
         Effect.sync(() => {
           chunks.push(chunk);
           size += chunk.length;
-          if (size >= signatureLength && imageFormat(joined(chunks)) === undefined)
-            isPicture = false;
+          if (!looked && size >= signatureLength) {
+            looked = true;
+            isPicture = imageFormat(joined(chunks)) !== undefined;
+          }
           return isPicture && size <= sourceLimit;
         }),
       );
-      const data = joined(chunks).subarray(0, sourceLimit + 1);
+      const data = joined(chunks);
       return { data: isPicture && imageFormat(data) !== undefined ? data : undefined };
     }).pipe(
       Effect.scoped,
-      Effect.catchTag("HttpClientError", ({ cause, message }) =>
-        ActionFailed.failed(firstSentence(cause instanceof Error ? cause.message : message)),
-      ),
+      Effect.catchTag("HttpClientError", ({ message }) => ActionFailed.failed(message)),
     );
     return Effect.gen(function* () {
       for (let redirects = 0; ; redirects++) {

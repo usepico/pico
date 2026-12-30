@@ -156,7 +156,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "show a picture of an https address between the words, also after the server is gone and pico and the window start again, while pages, errors, vectors, huge bodies and hosts that do not resolve stay links",
+    "show a picture of an https address between the words, also after the server serves another picture or is gone and pico and the window start again, while pages, errors, vectors, huge bodies and hosts that do not resolve stay links",
     () =>
       Effect.gen(function* () {
         const cut = Promise.withResolvers<void>();
@@ -247,11 +247,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
 
+        served.picture = Uint8Array.from(yield* drawn(plain(40, 40), "jpeg"));
         yield* daemon.stop;
+        const second = yield* startDaemon(withCertificate);
+        showsLamp(yield* shownWith(yield* launch(home.home), 1));
+        expect(lampRequests()).toBe(1);
+
+        yield* second.stop;
         yield* site.stop;
         yield* startDaemon(withCertificate);
         showsLamp(yield* shownWith(yield* launch(home.home), 1));
-        expect(lampRequests()).toBe(1);
       }).pipe(Effect.scoped),
     180_000,
   );

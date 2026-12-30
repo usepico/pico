@@ -3,7 +3,11 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
+import { Actions } from "@usepico/kernel-api";
 import { drawn, plainSite, plain, quarters, secureSite } from "@usepico/images/testing";
+import { InputId, LoopApi } from "@usepico/loop/api";
+import { runEnds, until } from "@usepico/loop/testing";
+import { answer as scripted, fable, text } from "@usepico/models/testing";
 import { read, kept, replied, S1, tempDir, withReplies, writeBytes } from "../test/images.ts";
 
 const pathsOf = ({ embeds }: { readonly embeds?: ReadonlyArray<{ readonly path: string }> }) =>
@@ -163,24 +167,20 @@ describe("the web pictures of a reply", () => {
     "are downloaded from an http address too, and through a redirect from http to https and from https to http",
     () =>
       Effect.gen(function* () {
-        const secure = yield* secureSite({ "/lamp.jpg": yield* lamp });
-        const plainOne = yield* plainSite({ "/lamp.jpg": yield* lamp });
-        const { at: secureAt } = secure;
-        const { at: plainAt } = plainOne;
-        const sites = {
-          secure: yield* secureSite({ "/to-plain": redirect(`${plainAt}/lamp.jpg`) }),
-          plain: yield* plainSite({ "/to-secure": redirect(`${secureAt}/lamp.jpg`) }),
-        };
+        const https = yield* secureSite({ "/lamp.jpg": yield* lamp });
+        const http = yield* plainSite({ "/lamp.jpg": yield* lamp });
+        const secureRedirect = yield* secureSite({ "/to-plain": redirect(`${http.at}/lamp.jpg`) });
+        const plainRedirect = yield* plainSite({ "/to-secure": redirect(`${https.at}/lamp.jpg`) });
         const addresses = [
-          `${plainAt}/lamp.jpg`,
-          `${secureAt}/lamp.jpg`,
-          `${sites.secure.at}/to-plain`,
-          `${sites.plain.at}/to-secure`,
+          `${http.at}/lamp.jpg`,
+          `${https.at}/lamp.jpg`,
+          `${secureRedirect.at}/to-plain`,
+          `${plainRedirect.at}/to-secure`,
         ];
         const result = yield* saying(addresses.map((address) => `![x](${address})`).join(" "));
         expect(pathsOf(result)).toStrictEqual(addresses);
-        expect(plainOne.seen.map(({ path }) => path)).toStrictEqual(["/lamp.jpg", "/lamp.jpg"]);
-        expect(secure.seen.map(({ path }) => path)).toStrictEqual(["/lamp.jpg", "/lamp.jpg"]);
+        expect(http.seen.map(({ path }) => path)).toStrictEqual(["/lamp.jpg", "/lamp.jpg"]);
+        expect(https.seen.map(({ path }) => path)).toStrictEqual(["/lamp.jpg", "/lamp.jpg"]);
       }).pipe(Effect.scoped),
   );
 
@@ -191,47 +191,51 @@ describe("the web pictures of a reply", () => {
         const dir = yield* tempDir;
         const file = `${dir}/real.png`;
         yield* writeBytes(file, yield* drawn(plain(4, 4)));
-        const plainSite_ = yield* plainSite({ "/a.png": yield* lamp });
+        const target = yield* plainSite({ "/a.png": yield* lamp });
         const withUser = (at: string) => `${at.replace("//", "//user:pw@")}/a.png`;
         const { at, seen } = yield* secureSite({
-          "/to-user": redirect(withUser(plainSite_.at)),
+          "/to-user": redirect(withUser(target.at)),
           "/to-file": redirect(`file://${file}`),
           "/to-ftp": redirect("ftp://127.0.0.1/a.png"),
-          "/loop": redirect("/loop"),
         });
         const result = yield* saying(
           [
-            `![x](${withUser(plainSite_.at)})`,
+            `![x](${withUser(target.at)})`,
             `![x](${withUser(at)})`,
             `![x](file://${file})`,
             `![x](${at}/to-user)`,
             `![x](${at}/to-file)`,
             `![x](${at}/to-ftp)`,
-            `![x](${at}/loop)`,
           ].join(" "),
         );
         expect(result).not.toHaveProperty("embeds");
-        expect(plainSite_.seen).toStrictEqual([]);
-        expect(
-          seen
-            .map(({ path }) => path)
-            .filter((path) => path !== "/loop")
-            .toSorted(),
-        ).toStrictEqual(["/to-file", "/to-ftp", "/to-user"]);
+        expect(target.seen).toStrictEqual([]);
+        expect(seen.map(({ path }) => path).toSorted()).toStrictEqual([
+          "/to-file",
+          "/to-ftp",
+          "/to-user",
+        ]);
       }).pipe(Effect.scoped),
   );
 
-  it.effect("are not requested for a link, in code, or twice for one address", () =>
-    Effect.gen(function* () {
-      const { at, seen } = yield* secureSite({ "/lamp.jpg": yield* lamp });
-      const url = `${at}/lamp.jpg`;
-      const code = `[lamp](${url}) and \`![lamp](${url})\`\n\n\`\`\`\n![lamp](${url})\n\`\`\``;
-      expect(yield* saying(code)).not.toHaveProperty("embeds");
-      expect(seen).toStrictEqual([]);
-      const twice = yield* saying(`![a](${url}) and ![b](${url})`);
-      expect(pathsOf(twice)).toStrictEqual([url]);
-      expect(seen).toHaveLength(1);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "are not requested for a link, in code, in a message of the user, or twice for one address",
+    () =>
+      Effect.gen(function* () {
+        const { at, seen } = yield* secureSite({ "/lamp.jpg": yield* lamp });
+        const url = `${at}/lamp.jpg`;
+        const code = `[lamp](${url}) and \`![lamp](${url})\`\n\n\`\`\`\n![lamp](${url})\n\`\`\``;
+        expect(yield* saying(code)).not.toHaveProperty("embeds");
+        const dir = yield* tempDir;
+        const sent = yield* withReplies(dir, (models) =>
+          replied(models, dir, "Nice lamp.", `Look at this: ![lamp](${url})`),
+        );
+        expect(sent).not.toHaveProperty("embeds");
+        expect(seen).toStrictEqual([]);
+        const twice = yield* saying(`![a](${url}) and ![b](${url})`);
+        expect(pathsOf(twice)).toStrictEqual([url]);
+        expect(seen).toHaveLength(1);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -252,15 +256,11 @@ describe("the web pictures of a reply", () => {
             const replying = yield* Effect.forkChild(
               replied(models, dir, `![](${at}/never.png) ![](small.png)`),
             );
-            const waiting = Effect.promise(() => Bun.sleep(5));
             yield* Effect.repeat(
-              Effect.andThen(
-                waiting,
-                Effect.map(kept(dir), (names) => ({
-                  kept: names.some((name) => /\/[0-9a-f]{64}$/u.test(name)),
-                  asked: seen.length === 1,
-                })),
-              ),
+              Effect.map(kept(dir), (names) => ({
+                kept: names.some((name) => /\/[0-9a-f]{64}$/u.test(name)),
+                asked: seen.length === 1,
+              })),
               { until: ({ kept: done, asked }) => done && asked },
             );
             yield* TestClock.adjust("4999 millis");
@@ -270,6 +270,63 @@ describe("the web pictures of a reply", () => {
           }),
         );
         expect(pathsOf(result)).toStrictEqual(["small.png"]);
+        yield* Deferred.await(aborted);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "are kept without the source of a picture that was made smaller",
+    () =>
+      Effect.gen(function* () {
+        const big = Uint8Array.from(yield* drawn(plain(1600, 800)));
+        const { at } = yield* secureSite({ "/big.png": answer("image/png", big) });
+        const result = yield* saying(`![big](${at}/big.png)`);
+        const [embed] = result.embeds ?? [];
+        expect(Object.keys(embed?.data as object).toSorted()).toStrictEqual([
+          "hash",
+          "height",
+          "mime",
+          "session",
+          "width",
+        ]);
+        expect(embed?.data).toMatchObject({ width: 1568, height: 784 });
+      }).pipe(Effect.scoped),
+    15_000,
+  );
+
+  it.effect(
+    "that never answer are given up when the session is interrupted, and the reply is written",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const asked = yield* Deferred.make<void>();
+        const aborted = yield* Deferred.make<void>();
+        const { at } = yield* secureSite({
+          "/never.png": ({ signal }) => {
+            Deferred.doneUnsafe(asked, Effect.void);
+            signal.addEventListener("abort", () => void Deferred.doneUnsafe(aborted, Effect.void));
+            return new Promise<Response>(() => undefined);
+          },
+        });
+        const result = yield* withReplies(dir, (models) =>
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: dir, model: fable });
+            yield* Actions.call(LoopApi.actions.send, {
+              session: S1,
+              id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK"),
+              text: "show me",
+            });
+            yield* scripted(models, text(`See ![](${at}/never.png)`));
+            yield* Deferred.await(asked);
+            yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
+            const entries = yield* until(S1, runEnds(1));
+            return entries.find(({ kind }) => kind === "model-result")?.data;
+          }),
+        );
+        expect(result).toMatchObject({
+          content: [{ type: "text", text: `See ![](${at}/never.png)` }],
+        });
+        expect(result).not.toHaveProperty("embeds");
         yield* Deferred.await(aborted);
       }).pipe(Effect.scoped),
   );

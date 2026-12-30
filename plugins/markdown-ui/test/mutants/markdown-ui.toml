@@ -337,7 +337,7 @@ find = '''
   max-width: 40cqi;
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while an http image that answers 404 stays a link that pico requested once' }
 
 [[mutant]]
 id = 'markdown-ui: a table in a task item is as narrow as the item text'
@@ -348,7 +348,7 @@ find = '''
 }
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while an http image that answers 404 stays a link that pico requested once' }
 
 [[mutant]]
 id = 'markdown-ui: a block with an image is not read'

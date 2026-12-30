@@ -351,7 +351,7 @@ describe("the reply hook handler", () => {
         const handler = replyEmbeds({
           type,
           homedir: "/home",
-          embed: () => Effect.succeed("file"),
+          embed: (file) => (asked.push(file), Effect.succeed("file")),
           web: (url) => (asked.push(url.href), Effect.succeed("web")),
         });
         const given = reply("![a](a.png) ![b](https://h.test/b.png)");

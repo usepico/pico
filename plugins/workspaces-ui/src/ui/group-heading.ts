@@ -3,7 +3,7 @@ import { icon, isMod } from "@usepico/ui/client";
 import { markCounts } from "../fold.ts";
 import type { Group } from "../groups.ts";
 import { markWords, shapeOf } from "./mark-shapes.ts";
-import { TreeMessage } from "./model/tree-message.ts";
+import { TreeMessage } from "./tree-model.ts";
 import styles from "./tree.module.css";
 
 type H = Html.H<typeof TreeMessage.Type>;

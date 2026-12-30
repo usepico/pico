@@ -1760,14 +1760,14 @@ id = 'workspaces-ui: a held group draws what it did not draw before'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'drawn.has(id) || id === seen.current'
 replace = 'id === seen.current'
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "does not take in a folded session that gets a mark, and does when the pointer leaves" }
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = "does not take in a folded session that gets a mark, and does when the pointer leaves" }
 
 [[mutant]]
 id = 'workspaces-ui: a held group has no button once nothing is hidden'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'const kept = retained || seen.focus?.more === group;'
 replace = 'const kept = seen.focus?.more === group;'
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "keeps the button when the rows it hides all go, and says Show more" }
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = "keeps the button when the rows it hides all go, and says Show more" }
 
 [[mutant]]
 id = 'workspaces-ui: a button with the focus goes when nothing is hidden'
@@ -1793,21 +1793,21 @@ catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harne
 [[mutant]]
 id = 'workspaces-ui: a session that is new to pico is folded while the pointer is on the list, in the rows drawn'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '|| !known.has(session) ||'
-replace = '||'
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'keeps a row drawn when a new session pushes it to sixth place, and draws the new one at once' }
+find = '|| !known.has(session)'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'keeps a row drawn when a new session pushes it to sixth place, and draws the new one at once' }
 
 [[mutant]]
 id = 'workspaces-ui: a drawn session moved to another group is folded'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'wasDrawn.has(session) ||'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "keeps a drawn session drawn when its group goes and a handler lists it in another" }
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = "keeps a drawn session drawn when its group goes and a handler lists it in another" }
 
 [[mutant]]
 id = 'workspaces-ui: the open session is not brought in while the pointer is on the list'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '|| bring.has(session)'
+find = '...sessions.filter((session) => bring.has(session)),'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "is drawn at once, also while the pointer is on the list, and stays drawn until it leaves" }
 
@@ -1816,21 +1816,21 @@ id = 'workspaces-ui: a click on a heading leaves the group as it was held'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'drawn: [...closed.map((session) => session.id), ...gone],'
 replace = 'drawn: each.drawn,'
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "works that group out anew and leaves the other groups as they are held" }
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = "works that group out anew and leaves the other groups as they are held" }
 
 [[mutant]]
 id = 'workspaces-ui: the button of a held group goes when its rows go'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'retained: more,'
 replace = 'retained: false,'
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'keeps the button when the rows it hides all go, and says Show more' }
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'keeps the button when the rows it hides all go, and says Show more' }
 
 [[mutant]]
 id = 'workspaces-ui: the button of a group is not kept when the pointer enters'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'more: button !== null,'
 replace = 'more: false,'
-catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'keeps the button when the rows it hides all go, and says Show more' }
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'keeps the button when the rows it hides all go, and says Show more' }
 
 [[mutant]]
 id = 'workspaces-ui: the closed groups are not kept on the device'
@@ -1880,3 +1880,112 @@ file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
 find = '"aria-expanded": collapsed ? "false" : "true"'
 replace = '"aria-expanded": "true"'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }
+
+[[mutant]]
+id = 'workspaces-ui: the folds are not provided to the trees'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''
+      clock,
+      folds,
+'''
+replace = '''
+      clock,
+'''
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws five and the rest behind a button that shows them and hides them again' }
+
+[[mutant]]
+id = 'workspaces-ui: a heading speaks the mark of a session that needs the user in other words'
+file = 'plugins/workspaces-ui/src/ui/mark-shapes.ts'
+find = '"needs you": "Needs you"'
+replace = '"needs you": "Asking"'
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }
+
+[[mutant]]
+id = 'workspaces-ui: a workspace menu cannot change the folder'
+file = 'plugins/workspaces-ui/src/ui/tree-model.ts'
+find = '"rename", "folder"'
+replace = '"rename"'
+catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = 'changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied' }
+
+[[mutant]]
+id = 'workspaces-ui: a session moved out of its group by a handler is not drawn when it is opened while held'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '...sessions.filter((session) => bring.has(session)),'
+replace = '...mine.filter((session) => bring.has(session)),'
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'draws a session a handler moved out of its group when it is opened, and keeps it when another session is' }
+
+[[mutant]]
+id = 'workspaces-ui: a group that goes while held forgets what it drew'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '''
+    now.map(({ id }) => id),
+    true,
+'''
+replace = '''
+    now.map(({ id }) => id),
+    false,
+'''
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'brings a group back with the rows it drew, not all its sessions' }
+
+[[mutant]]
+id = 'workspaces-ui: a group that goes while held keeps the sessions that moved to another group'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'exists || !listed.has(session)'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'draws a session once when its group is merged away while held and comes back' }
+
+[[mutant]]
+id = 'workspaces-ui: a group with no sessions loses its button that has the focus'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'sessions.length === 0 && button === null'
+replace = 'sessions.length === 0'
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'keeps the button of a group whose sessions all go, held or with the focus, and drops it after' }
+
+[[mutant]]
+id = 'workspaces-ui: the focus on the pill falls to the page when the pill goes'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = 'if (pillRow !== null) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'goes when the session is answered, and the focus on it goes to the row' }
+
+[[mutant]]
+id = 'workspaces-ui: a click on a heading sets the group from the folds the tree had last'
+file = 'plugins/workspaces-ui/src/ui/folds/folds.ts'
+find = '(on === "flip" ? !list.includes(group) : on)'
+replace = '(on === "flip" ? true : on)'
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'flips the group twice' }
+
+[[mutant]]
+id = 'workspaces-ui: the pill scrolls smoothly under reduced motion'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = '''matchMedia("(prefers-reduced-motion: reduce)").matches
+                    ? "auto"
+                    : "smooth"'''
+replace = '"smooth"'
+catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'scrolls to the row with an animation, and without one under reduced motion' }
+
+[[mutant]]
+id = 'workspaces-ui: the chevron of a heading is hidden where nothing hovers'
+file = 'plugins/workspaces-ui/src/ui/tree.module.css'
+find = '''
+@media (hover: none) {
+  .chevron {
+    opacity: 1;
+  }
+}
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harness = 'vitest-large', title = 'folds on a tap, opens the menu on a long press without folding, and keeps the 44 px targets on a touch screen' }
+
+[[mutant]]
+id = 'workspaces-ui: the chevron of a heading turns under reduced motion'
+file = 'plugins/workspaces-ui/src/ui/tree.module.css'
+find = '''
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harness = 'vitest-large', title = 'folds on a tap, opens the menu on a long press without folding, and keeps the 44 px targets on a touch screen' }

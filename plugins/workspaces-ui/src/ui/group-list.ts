@@ -6,11 +6,11 @@ import { rowsOf, type Seen } from "../fold.ts";
 import type { Shown } from "../hold.ts";
 import type { DraftNode } from "../tree.ts";
 import { pill } from "./group-heading.ts";
-import type { Target } from "./model/menu-choice.ts";
+import type { Target } from "./tree-model.ts";
 import { menuOf } from "./menu/row-menu.ts";
 import { type RowEvent, RowEvents } from "./row-events.ts";
 import { groupSection } from "./rows.ts";
-import { TreeMessage } from "./model/tree-message.ts";
+import { TreeMessage } from "./tree-model.ts";
 import styles from "./tree.module.css";
 
 export interface GroupList {

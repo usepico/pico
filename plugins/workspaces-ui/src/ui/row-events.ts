@@ -50,7 +50,11 @@ export const RowEvents = Mount.makeStream(
     Stream.callback<RowEvent>((queue) => {
       const controller = new AbortController();
       const { signal } = controller;
-      let focused: { readonly element: Element; readonly session: string | null } | null = null;
+      let focused: {
+        readonly element: Element;
+        readonly session: string | null;
+        readonly pillRow: Element | null;
+      } | null = null;
       const outOfView = new Map<Element, boolean>();
       const nearest = () =>
         pillOf(
@@ -114,8 +118,15 @@ export const RowEvents = Mount.makeStream(
           focused = null;
           return;
         }
-        const { session } = focused;
+        const { session, pillRow } = focused;
         focused = null;
+        if (pillRow !== null) {
+          // The pill went away with the focus on it: the row it pointed to is the place to go on from, or the
+          // first session of the list.
+          const own = pillRow.isConnected ? ownButtonOfRow(pillRow) : null;
+          (own ?? node.querySelector<HTMLElement>(ownButtons))?.focus();
+          return;
+        }
         if (session === null) return;
         for (const button of node.querySelectorAll<HTMLElement>(ownButtons)) {
           if (button.dataset.session === session) button.focus();
@@ -206,6 +217,7 @@ export const RowEvents = Mount.makeStream(
               focused = {
                 element: target,
                 session: own === null ? null : (own.dataset.session ?? null),
+                pillRow: target.closest("[data-pill]") === null ? null : (nearest()?.row ?? null),
               };
               tell(
                 focused.session === null ? null : SessionId.make(focused.session),

@@ -24,7 +24,7 @@ import {
   undoable,
   UndoButton,
 } from "../notice.ts";
-import { TreeMessage } from "../model/tree-message.ts";
+import { TreeMessage } from "../tree-model.ts";
 
 export const focusUndo = HtmlCommand.focus(UndoButton, () => Component.noop);
 

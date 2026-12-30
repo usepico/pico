@@ -14,8 +14,8 @@ import type { Rows } from "../fold.ts";
 import { Now } from "./times/clock.ts";
 import { heading } from "./group-heading.ts";
 import { markWords, shapeOf } from "./mark-shapes.ts";
-import type { Target } from "./model/menu-choice.ts";
-import { TreeMessage, type Where } from "./model/tree-message.ts";
+import type { Target } from "./tree-model.ts";
+import { TreeMessage, type Where } from "./tree-model.ts";
 import styles from "./tree.module.css";
 
 const TakeFocus = Mount.make(
@@ -206,7 +206,7 @@ export const groupSection = (
         .children(heading(h, group, collapsed)),
       collapsed
         ? null
-        : sessions.length === 0
+        : sessions.length === 0 && button === null
           ? h.p.class(styles.note).children("No sessions")
           : h.ul.class(styles.sessions).children(
               ...rows.map((session) => {

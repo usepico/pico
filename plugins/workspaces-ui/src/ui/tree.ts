@@ -36,10 +36,10 @@ import {
 import { icon } from "@usepico/ui/client";
 import { groupList } from "./group-list.ts";
 import { opener } from "./rows.ts";
-import { initial, TreeModel } from "./model/tree-model.ts";
-import { TreeMessage } from "./model/tree-message.ts";
+import { initial, TreeModel } from "./tree-model.ts";
+import { TreeMessage } from "./tree-model.ts";
 import { noticeView, TreeRoot, undoable } from "./notice.ts";
-import { Target } from "./model/menu-choice.ts";
+import { Target } from "./tree-model.ts";
 import { choiceOf, itemsOf } from "./menu/row-menu.ts";
 import styles from "./tree.module.css";
 
@@ -152,16 +152,18 @@ export const Tree = Html.component({
       const { held, draftsSeen } = $.model;
       const { collapsed } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
       const open = draftsToOpen(draftsSeen, drafts, collapsed);
-      const step = $.evolve({
+      const fresh = [
+        ...new Set(drafts.map(({ session }) => session).filter((id) => !draftsSeen?.includes(id))),
+      ];
+      const next = {
         held: held && folded(held, groups, bringOf($.queries.current)),
-        draftsSeen:
-          draftsSeen === null ? null : [...draftsSeen, ...drafts.map(({ session }) => session)],
-      });
-      return open.length === 0
-        ? step
-        : step.run(
-            SetFold.make({ kind: "collapsed", groups: open, on: false }).pipe(Command.asNoop),
-          );
+        draftsSeen: draftsSeen === null ? null : [...draftsSeen, ...fresh],
+      };
+      if (open.length > 0)
+        return $.evolve(next).run(
+          SetFold.make({ kind: "collapsed", groups: open, on: false }).pipe(Command.asNoop),
+        );
+      return held === null && fresh.length === 0 ? $.model : $.evolve(next);
     },
     // The drafts of the start are those of the first read, which comes after the first groups.
     DraftsRead: ($, { drafts }) =>
@@ -178,11 +180,11 @@ export const Tree = Html.component({
     },
     ClickedHeading: ($, { group }) =>
       $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
-        toggled("collapsed", group, $.queries.folds),
+        toggled("collapsed", group),
       ),
     ClickedMore: ($, { group }) =>
       $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
-        toggled("more", group, $.queries.folds),
+        toggled("more", group),
       ),
     Focused: ($, { focus }) => $.evolve({ focus }),
     Asking: ($, { asking }) => $.evolve({ asking }),

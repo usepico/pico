@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import type * as Html from "effect/ui/html/Html";
 import type * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { icon, type IconName } from "@usepico/ui/client";
-import { Choice, Target } from "../model/menu-choice.ts";
+import { Choice, Target } from "../tree-model.ts";
 import styles from "../tree.module.css";
 
 export const choiceOf = Schema.decodeUnknownOption(Choice);

@@ -642,6 +642,18 @@
   rotate: -90deg;
 }
 
+@media (hover: none) {
+  .chevron {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
+
 .counts {
   display: flex;
   flex: none;

@@ -61,8 +61,8 @@ const settle = <K>(held: ReadonlyArray<K>, now: ReadonlyArray<K>, keepGone: bool
   ];
 };
 
-// What is drawn after the groups change while the pointer is over the list. A group that is gone leaves. A
-// session stays in the group it was drawn in, as long as that group exists, whatever the groups say now; one
+// What is drawn after the groups change while the pointer is over the list. A group that is gone is not drawn, and
+// when it returns it has its place and its rows again, as have the sessions that left and return. A session stays in the group it was drawn in, as long as that group exists, whatever the groups say now; one
 // that is gone, such as an archived one, keeps its place, so that an Undo brings it back there. A session that
 // was drawn stays drawn. A session that no group had before is new to pico and is drawn, and so is each one in
 // `bring`; a session that a group had but did not draw stays folded, wherever it is now.
@@ -70,27 +70,33 @@ export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): H
   const before = new Map(held.map((group) => [group.id, group]));
   const known = new Set(held.flatMap(({ sessions }) => sessions));
   const wasDrawn = new Set(held.flatMap(({ drawn }) => drawn));
+  const listed = new Set(now.flatMap(({ sessions }) => sessions));
   const home = new Map<string, string>();
   for (const { id, sessions } of held)
     if (now.some((group) => group.id === id)) for (const session of sessions) home.set(session, id);
   return settle(
     held.map(({ id }) => id),
     now.map(({ id }) => id),
-    false,
+    true,
   ).map((id) => {
     const group = before.get(id);
     const mine = (now.find((each) => each.id === id)?.sessions ?? []).filter(
       (session) => (home.get(session) ?? id) === id,
     );
+    const exists = now.some((each) => each.id === id);
+    const sessions = settle(
+      (group?.sessions ?? []).filter((session) => exists || !listed.has(session)),
+      mine,
+      true,
+    );
     return {
       id,
-      sessions: settle(group?.sessions ?? [], mine, true),
+      sessions,
       drawn: [
         ...new Set([
           ...(group?.drawn ?? []),
-          ...mine.filter(
-            (session) => wasDrawn.has(session) || !known.has(session) || bring.has(session),
-          ),
+          ...mine.filter((session) => wasDrawn.has(session) || !known.has(session)),
+          ...sessions.filter((session) => bring.has(session)),
         ]),
       ],
       more: group?.more ?? false,

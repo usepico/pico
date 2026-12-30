@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -16,12 +15,14 @@ export class SetFold extends Command.Service<SetFold>()("pico/workspaces-ui/SetF
   args: {
     groups: Schema.Array(Schema.String),
     kind: Schema.Literals(["collapsed", "more"]),
-    on: Schema.Boolean,
+    on: Schema.Union([Schema.Boolean, Schema.Literal("flip")]),
   },
 }) {}
 
-const with_ = (list: ReadonlyArray<string>, group: string, on: boolean) =>
-  on ? [...new Set([...list, group])] : list.filter((each) => each !== group);
+const with_ = (list: ReadonlyArray<string>, group: string, on: boolean | "flip") =>
+  (on === "flip" ? !list.includes(group) : on)
+    ? [...new Set([...list, group])]
+    : list.filter((each) => each !== group);
 
 export const folds = Layer.mergeAll(
   FoldsQuery.toLayer(
@@ -45,15 +46,6 @@ export const folds = Layer.mergeAll(
   ),
 ).pipe(Layer.provide(FoldState.layer));
 
-// The command for a click that flips the group in the one set, from the folds as the tree has them.
-export const toggled = (
-  kind: "collapsed" | "more",
-  group: string,
-  folds: AsyncResult.AsyncResult<Folds, unknown>,
-) => {
-  const { [kind]: list } = AsyncResult.getOrElse<Folds, unknown, Folds>(folds, () => ({
-    collapsed: [],
-    more: [],
-  }));
-  return SetFold.make({ kind, groups: [group], on: !list.includes(group) }).pipe(Command.asNoop);
-};
+// A click flips the group in the state, so that two presses before the folds are read again flip it twice.
+export const toggled = (kind: "collapsed" | "more", group: string) =>
+  SetFold.make({ kind, groups: [group], on: "flip" }).pipe(Command.asNoop);

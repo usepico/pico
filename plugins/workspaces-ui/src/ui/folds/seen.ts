@@ -4,7 +4,7 @@ import type { SessionId } from "@usepico/transcript/api";
 import type { Focus, Seen } from "../../fold.ts";
 import type { Group } from "../../groups.ts";
 import { folded, type Held, orderOf, reworked } from "../../hold.ts";
-import { TreeMessage } from "../model/tree-message.ts";
+import { TreeMessage } from "../tree-model.ts";
 
 export const noGroups = { groups: [] as ReadonlyArray<Group> };
 export const noFolds = {

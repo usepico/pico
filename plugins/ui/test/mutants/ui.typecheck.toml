@@ -283,3 +283,21 @@ replace = ''
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  at: { row: 3 },',
 ] }
+
+[[mutant]]
+id = "ui client: a picker may be named under another plugin"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly pickers?: ReadonlyArray<Picker<`${A["name"]}/${string}`>>;'
+replace = 'readonly pickers?: ReadonlyArray<Picker>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error a picker named under another plugin',
+] }
+
+[[mutant]]
+id = "ui client: a command may open into any string"
+file = 'plugins/ui/src/command/command.ts'
+find = 'readonly into?: PanelId;'
+replace = 'readonly into?: string;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a Panel named by any string',
+] }

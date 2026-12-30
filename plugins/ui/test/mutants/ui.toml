@@ -500,3 +500,17 @@ file = 'plugins/ui/src/tabs/layout.ts'
 find = '...(options?.into === undefined ? {} : { into: options.into }),'
 replace = ''
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open into the Panel the caller names, and leaves into out when none is given" }
+
+[[mutant]]
+id = 'ui client: a Panel id is any number'
+file = 'plugins/ui/src/tabs/panel.ts'
+find = 'Schema.String.pipe(Schema.brand("PanelId"))'
+replace = 'Schema.Number.pipe(Schema.brand("PanelId"))'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open into the Panel the caller names, and leaves into out when none is given" }
+
+[[mutant]]
+id = 'ui plugin: define drops the pickers'
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'pickers: implementation.pickers ?? [],'
+replace = 'pickers: [],'
+catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "running a picker hands it the request, and does nothing once its plugin has left" }

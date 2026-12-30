@@ -2715,7 +2715,7 @@ find = '''
 '''
 replace = '''
 '''
-catcher = { test = 'plugins/ui/page/src/service/pickers.test.ts', title = "a loaded plugin's picker runs with the plugin's own services, which give the openers the shell hands on, and a picker that dies is warned about and ends quietly" }
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "connects to the one endpoint its source names and loads the plugins its source lists" }
 
 [[mutant]]
 id = 'page menu: an opener is offered without its plugin'

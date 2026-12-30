@@ -669,7 +669,7 @@ id = 'shell: a job takes a blank title'
 file = 'plugins/shell/src/keeper.ts'
 find = 'title: command.meta.title?.trim() || command.meta.command,'
 replace = 'title: command.meta.title ?? command.meta.command,'
-catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running, and each ends with one report after the next start, also when pico/jobs fails a finish' }
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'starts its job again when the answer to the first start is lost, keeps the command running, and the job ends with one report' }
 
 [[mutant]]
 id = 'shell: a command forgets its title when it is recorded'

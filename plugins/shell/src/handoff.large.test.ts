@@ -50,6 +50,7 @@ describe("moving a command to the background", () => {
             const from = yield* Clock.currentTimeMillis;
             const result = yield* Actions.call(ShellApi.actions.run, {
               command: gated("late"),
+              title: "  ",
               cwd,
               session: S1,
             });
@@ -70,9 +71,9 @@ describe("moving a command to the background", () => {
         expect(seen.millis).toBeGreaterThanOrEqual(34_000);
         expect(seen.millis).toBeLessThan(40_000);
         expect(seen.alive.length).toBeGreaterThan(0);
-        expect(seen.listed.jobs.map(({ id, state }) => ({ id, state }))).toStrictEqual([
-          { id: job, state: "running" },
-        ]);
+        expect(
+          seen.listed.jobs.map(({ id, state, title }) => ({ id, state, title })),
+        ).toStrictEqual([{ id: job, state: "running", title: gated("late") }]);
         expect(notices(seen.entries).map(({ data }) => data)).toStrictEqual([
           {
             from: "pico/jobs",

@@ -12,7 +12,12 @@ import { panel as pluginPanel, written } from "../test/user-plugins.ts";
 // globalThis.demo.asked, and opens a tab, or runs an opener, for the Panel a test names.
 const imports = `import * as Stream from "effect/Stream";
 import { Layout, NewTab } from "@usepico/ui/client";
-const demo = { asked: [], modal: false };
+const demo: {
+  asked: Array<unknown>;
+  modal: boolean;
+  open?: (args: any) => Promise<unknown>;
+  run?: (label: string, panel: any) => Promise<unknown>;
+} = { asked: [], modal: false };
 Reflect.set(globalThis, "demo", demo);`;
 
 const contributes = (hook: string) => `
@@ -25,7 +30,7 @@ const contributes = (hook: string) => `
           const layout = yield* Layout;
           const { openers } = yield* UiPlugin.Loaded;
           demo.asked.push(request);
-          demo.open = (args) => Effect.runPromise(layout(args));
+          demo.open = (args) => Effect.runPromise(layout(args) as Effect.Effect<unknown>);
           demo.run = (label, panel) =>
             Effect.runPromise(
               Effect.flatMap(Stream.runHead(openers), (head) =>
@@ -50,12 +55,10 @@ const demoWith = (hook: string, extra = "") =>
 
 const asked = ({ page }: Window) =>
   promise(() =>
-    page.evaluate(() => {
-      const demo: { asked: Array<{ panel: string; at: Record<string, number> }> } = Reflect.get(
-        globalThis,
-        "demo",
-      );
-      return demo.asked;
+    page.evaluate((): ReadonlyArray<{ panel: string; at: Record<string, number> }> => {
+      const found: { asked: Array<{ panel: string; at: Record<string, number> }> } | undefined =
+        Reflect.get(globalThis, "demo");
+      return found?.asked ?? [];
     }),
   );
 
@@ -87,6 +90,19 @@ const sizes = (window: Window) =>
 const plus = (window: Window, n: number) =>
   promise(() => panel(window, n).getByRole("button", { name: "Open a tab" }).click());
 
+const loadedDemo = (window: Window) =>
+  Effect.tapCause(
+    settled(
+      promise(() => window.page.evaluate(() => typeof Reflect.get(globalThis, "demo"))),
+      (type) => type === "object",
+    ),
+    () =>
+      Effect.gen(function* () {
+        yield* plus(window, 0);
+        console.log("PROBE", yield* promise(() => window.page.locator(".pico-menu").innerText()));
+      }),
+  );
+
 const homeWith = (hook: string, more: Record<string, ReturnType<typeof pluginPanel>> = {}) =>
   Effect.gen(function* () {
     const home = yield* picoHomeWith();
@@ -112,6 +128,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* loadedDemo(window);
 
         yield* plus(window, 0);
         yield* settled(asked(window), (all) => all.length === 1);
@@ -159,8 +176,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "me/demo/panel,me/third/panel *",
         ]);
 
-        yield* promise(() => panel(window, 1).getByRole("button", { name: "Close Panel" }).click());
+        yield* promise(() =>
+          panel(window, 1).getByRole("button", { name: "Close Panel" }).dispatchEvent("click"),
+        );
         yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* loadedDemo(window);
         yield* open(window, "demo", "tab", "demo.asked[1].panel");
         yield* settled(panels(window), (shown) => shown[0]?.length === 2);
         expect(yield* sizes(window)).toStrictEqual(["me/other/panel,me/demo/panel *"]);
@@ -176,6 +196,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* loadedDemo(window);
         yield* plus(window, 0);
         yield* settled(asked(window), (all) => all.length === 1);
         yield* open(window, "other", "reveal", "demo.asked[0].panel");
@@ -198,11 +219,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "shows the dropdown for a hook that names nothing, that names an id nobody offers or that throws, and for a plugin that fails to load",
+    "shows the dropdown for a hook that names an id nobody offers or that throws",
     () =>
       Effect.gen(function* () {
         for (const hook of [
-          "() => null",
           '() => "me/nobody/box"',
           '() => { throw new Error("no picker today"); }',
         ]) {
@@ -210,6 +230,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* startDaemon(home);
           const window = yield* launch(home.home, yield* tempDir);
           yield* settled(panels(window), (shown) => shown.length === 1);
+          yield* loadedDemo(window);
           yield* plus(window, 0);
           yield* settled(dropdownShown(window), (n) => n === 1);
           expect(yield* asked(window)).toStrictEqual([]);

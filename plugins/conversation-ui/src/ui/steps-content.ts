@@ -39,7 +39,7 @@ export const StepsContent = Html.component({
   }),
 });
 
-export const readsContent = { content: { owner: StepsContent, optional: true } } as const;
+export const readsContent = { content: { provider: StepsContent, optional: true } } as const;
 
 export const missingText = (content: { readonly loading: boolean } | undefined) =>
   content?.loading === true ? "Loading…" : "Not loaded";

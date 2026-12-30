@@ -31,7 +31,7 @@ describe("ImageView", () => {
           box()?.getAttribute("aria-busy"),
           box()?.getAttribute("style")?.replaceAll(/\s/gu, ""),
         ];
-        const style = "width:1568px;aspect-ratio:1568/980";
+        const style = "width:1568px;aspect-ratio:1568/980;";
         expect(size()).toStrictEqual(["true", style]);
         expect([element.textContent, element.querySelector("img")]).toStrictEqual(["", null]);
 

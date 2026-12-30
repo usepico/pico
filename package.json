@@ -14,11 +14,11 @@
       "@capacitor/cli": "9.2.1",
       "@capacitor/core": "9.2.1",
       "@capacitor/ios": "9.2.1",
-      "@effect/platform-bun": "4.2.0",
-      "@effect/sql-sqlite-bun": "4.2.0",
-      "@effect/sql-sqlite-wasm": "4.2.0",
+      "@effect/platform-bun": "4.2.3",
+      "@effect/sql-sqlite-bun": "4.2.3",
+      "@effect/sql-sqlite-wasm": "4.2.3",
       "@effect/tsgo": "0.74.4",
-      "@effect/vitest": "4.2.0",
+      "@effect/vitest": "4.2.3",
       "@effect/wa-sqlite": "0.1.2",
       "@fontsource-variable/geist-mono": "6.0.0",
       "@fontsource-variable/onest": "6.0.0",
@@ -35,7 +35,7 @@
       "@types/turndown": "5.0.6",
       "dockview": "8.11.1",
       "dompurify": "3.4.18",
-      "effect": "4.2.0",
+      "effect": "4.2.3",
       "electron": "45.8.2",
       "entities": "7.0.1",
       "happy-dom": "21.0.4",
@@ -104,6 +104,6 @@
     "@types/node": "26.6.11"
   },
   "patchedDependencies": {
-    "effect@4.2.0": "patches/effect@4.2.0.patch"
+    "effect@4.2.3": "patches/effect@4.2.3.patch"
   }
 }

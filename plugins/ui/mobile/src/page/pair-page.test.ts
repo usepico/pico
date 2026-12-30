@@ -272,7 +272,7 @@ describe("the pairing page of a phone that has a pico", () => {
       const scene = yield* over("HomeFile");
       scene
         .loaded("asked", { nth: 1, link })
-        .expect(Locator.text("bun run mobile started this app"))
+        .expect(Locator.text("bun run mobile started this app", { exact: false }))
         .toExist()
         .expect(linkField)
         .toBeAbsent()

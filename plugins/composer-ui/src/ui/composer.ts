@@ -60,10 +60,10 @@ export const ComposerView = Html.component({
   message: ComposerMessage,
   events: ComposerEvent,
   reads: {
-    draft: { owner: SessionDraft, select: (_model, { session }) => session },
-    refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
+    draft: { provider: SessionDraft, select: (_model, { session }) => session },
+    refusals: { provider: SessionRefusals, select: (_model, { session }) => session },
     stop: {
-      owner: RunStop,
+      provider: RunStop,
       select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
     },
   },

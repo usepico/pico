@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import type { Element as DomElement } from "happy-dom";
 import { UiPlugin } from "@usepico/ui/client";
 import { dom, key, settle, show, shownIn, sourceOf } from "../test/palette.ts";
 
@@ -20,6 +21,17 @@ describe("a group that answers again", () => {
     shownIn(element)
       .flatMap(({ rows }) => rows.filter((r) => r.selected))
       .map((r) => r.text);
+
+  // A moving mouse sends two moves: the first starts the box's hover gate, the second is the kit's.
+  const movePointerOver = (target: DomElement | undefined) =>
+    Effect.gen(function* () {
+      for (const movementX of [4, 4]) {
+        target?.dispatchEvent(
+          new dom.PointerEvent("pointermove", { pointerType: "mouse", movementX, bubbles: true }),
+        );
+        yield* settle;
+      }
+    });
 
   it.effect("keeps the selection on the row the user moved to", () =>
     Effect.gen(function* () {
@@ -73,10 +85,7 @@ describe("a group that answers again", () => {
       yield* run("pico/palette-ui/open");
       yield* settle;
       const rows = Array.from(element.querySelectorAll("[role=option]"));
-      rows[0]?.dispatchEvent(
-        new dom.PointerEvent("pointermove", { pointerType: "mouse", bubbles: true }),
-      );
-      yield* settle;
+      yield* movePointerOver(rows[0]);
       rows[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
       yield* settle;
       expect(selectedIn(element)).toStrictEqual(["Row b"]);
@@ -92,10 +101,7 @@ describe("a group that answers again", () => {
       yield* run("pico/palette-ui/open");
       yield* settle;
       const rows = Array.from(element.querySelectorAll("[role=option]"));
-      rows[0]?.dispatchEvent(
-        new dom.PointerEvent("pointermove", { pointerType: "mouse", bubbles: true }),
-      );
-      yield* settle;
+      yield* movePointerOver(rows[0]);
       rows[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
       yield* settle;
       expect(selectedIn(element)).toStrictEqual(["Row b"]);

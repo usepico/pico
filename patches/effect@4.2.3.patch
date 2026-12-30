@@ -1,5 +1,5 @@
 diff --git a/dist/ui/internal/boundRun.js b/dist/ui/internal/boundRun.js
-index 1929a2de4592f5395c7ec5304cfd38da9252468c..65c836e34ab11740f3eaaf02dbb429f2e4a79f76 100644
+index 6f38726ba29c0e9fc329025ac22947150e070d1c..0fef0596333de2086c597751f6712d82b7982de2 100644
 --- a/dist/ui/internal/boundRun.js
 +++ b/dist/ui/internal/boundRun.js
 @@ -238,9 +238,8 @@ const start = (owner, state, entry) => {
@@ -47,10 +47,10 @@ index 2e12647d204d69da9a5fdb468abc980c22820adb..f8c93a5fa0f2f81622cc4201acbd1484
  //# sourceMappingURL=closing.js.map
 \ No newline at end of file
 diff --git a/dist/ui/internal/kernel.js b/dist/ui/internal/kernel.js
-index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8864a92df 100644
+index 87196691314f0c36e350e5be8d3e01ef60792e29..c435b441fcd7b3b641f0de4cd43cfc7bd9831b3a 100644
 --- a/dist/ui/internal/kernel.js
 +++ b/dist/ui/internal/kernel.js
-@@ -657,12 +657,26 @@ const placersOf = record => {
+@@ -707,12 +707,26 @@ const placersOf = record => {
    return out;
  };
  /**
@@ -80,7 +80,7 @@ index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8
  /**
   * Shows `view`'s fallback in place of a child that can't be shown yet.
   *
-@@ -825,12 +839,7 @@ export const mountChild = (owner, rec, parent) => {
+@@ -891,12 +905,7 @@ export const mountChild = (owner, rec, parent) => {
      return view.bound.mount(owner, rec, parent);
    }
    let component = view.component;
@@ -94,7 +94,7 @@ index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8
    const at = slot;
    let held;
    const loaded = component["~load"] === undefined ? component : component["~load"](owner, rec, at);
-@@ -847,14 +856,15 @@ export const mountChild = (owner, rec, parent) => {
+@@ -917,14 +926,15 @@ export const mountChild = (owner, rec, parent) => {
      } else {
        const found = Context.getOrUndefined(ctx, component);
        if (found === undefined) {
@@ -115,9 +115,9 @@ index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8
 -        waiting: []
 -      };
      }
-   } else if (loaded === null || owner.tree.host.hold?.(owner, rec, at, component)) {
-     held = create(owner, heldText);
-@@ -1102,7 +1112,10 @@ export const patchChild = (inst, old, view) => {
+   }
+   // Held after a feature resolves, so its implementation's saved state can decode first.
+@@ -1218,7 +1228,10 @@ export const patchChild = (inst, old, view) => {
    if (shown !== undefined) {
      // The host settles a held child with the latest view.
      if (shown[0].v === heldText) return old;
@@ -129,3 +129,24 @@ index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8
      return old;
    }
    const changed = applyProps(child, view.props);
+diff --git a/dist/ui/internal/devOn.js b/dist/ui/internal/devOn.js
+index 32c9d17..6a39482 100644
+--- a/dist/ui/internal/devOn.js
++++ b/dist/ui/internal/devOn.js
+@@ -2,14 +2,8 @@ import { servicesOf } from "./fork.js";
+ import { checkChildPaths, checkContentPaths, checkFallbackPaths, childName } from "./paths.js";
+ import * as queryCore from "./queryCore.js";
+ import { InterruptedByRemount } from "./remount.js";
+-/** Off when `NODE_ENV` is `production`. Read bare, the only form bundlers replace. */
+-export const dev = /*#__PURE__*/(() => {
+-  try {
+-    return process.env.NODE_ENV !== "production";
+-  } catch {
+-    return true;
+-  }
+-})();
++// Pico's page is built with NODE_ENV=production, and the checks are how a plugin author sees a mistake in a view.
++export const dev = true;
+ export const checkKeys = (path, views) => {
+   let seen;
+   for (let index = 0; index < views.length; index++) {

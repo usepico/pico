@@ -403,3 +403,89 @@ file = 'plugins/images/src/index.ts'
 find = 'homedir: yield* Paths.homedir,'
 replace = 'homedir: "/nowhere",'
 catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "find a path that starts with ~/ in the home folder of pico, not of the cwd" }
+
+[[mutant]]
+id = 'images: a picture at a plain http address is requested'
+file = 'plugins/images/src/web-picture.ts'
+find = 'protocol === "https:" &&'
+replace = 'protocol.length > 0 &&'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }
+
+[[mutant]]
+id = 'images: a picture at an address with a user name or a password is requested'
+file = 'plugins/images/src/web-picture.ts'
+find = 'username === "" && password === ""'
+replace = 'true'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }
+
+[[mutant]]
+id = 'images: only the first address of a download is checked, not its redirect targets'
+file = 'plugins/images/src/web-picture.ts'
+find = '        if (!permitted(url))'
+replace = '        if (!permitted(url) && redirects === 0)'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }
+
+[[mutant]]
+id = 'images: a download follows redirects without ever stopping'
+file = 'plugins/images/src/web-picture.ts'
+find = 'if (redirects === redirectLimit)'
+replace = 'if (redirects === redirectLimit * 100)'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'stay links, with the rest of the reply and the pictures beside them intact, when the answer is no picture' }
+
+[[mutant]]
+id = 'images: a relative redirect is not resolved against the address that sent it'
+file = 'plugins/images/src/web-picture.ts'
+find = 'URL.parse(answered.location, url.href)'
+replace = 'URL.parse(answered.location)'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'show when the server calls the picture octet-stream, or its address has no extension or a query, or redirects' }
+
+[[mutant]]
+id = 'images: a download reads on after the first bytes show no picture'
+file = 'plugins/images/src/web-picture.ts'
+find = 'if (size >= signatureLength && imageFormat(joined(chunks)) === undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'stay links, with the rest of the reply and the pictures beside them intact, when the answer is no picture' }
+
+[[mutant]]
+id = 'images: a download reads far past the byte limit'
+file = 'plugins/images/src/web-picture.ts'
+find = 'size <= sourceLimit;'
+replace = 'size <= sourceLimit * 3;'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'stay links, with the rest of the reply and the pictures beside them intact, when the answer is no picture' }
+
+[[mutant]]
+id = 'images: a picture in an error answer is kept'
+file = 'plugins/images/src/web-picture.ts'
+find = 'if (response.status < 200 || response.status >= 300)'
+replace = 'if (false)'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'stay links, with the rest of the reply and the pictures beside them intact, when the answer is no picture' }
+
+[[mutant]]
+id = 'images: a picture request does not ask for the formats pico keeps'
+file = 'plugins/images/src/web-picture.ts'
+find = 'accept: "image/png, image/jpeg, image/gif, image/webp, */*;q=0.1",'
+replace = 'accept: "*/*",'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = "are asked for with the headers of a picture request and nothing of the user's" }
+
+[[mutant]]
+id = 'images: a picture request names the HTTP client of the runtime'
+file = 'plugins/images/src/web-picture.ts'
+find = '"user-agent": "pico",'
+replace = '"user-agent": "Bun",'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = "are asked for with the headers of a picture request and nothing of the user's" }
+
+[[mutant]]
+id = 'images: a picture request carries a cookie'
+file = 'plugins/images/src/web-picture.ts'
+find = '"user-agent": "pico",'
+replace = '''
+"user-agent": "pico",
+  cookie: "a=b",'''
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = "are asked for with the headers of a picture request and nothing of the user's" }
+
+[[mutant]]
+id = 'images: a redirect is followed by the client without the address check'
+file = 'plugins/images/src/web-picture.ts'
+find = '{ redirect: "manual" }'
+replace = '{ redirect: "follow" }'
+catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, also after a redirect, or is not https, also after a redirect' }

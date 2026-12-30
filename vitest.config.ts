@@ -6,6 +6,10 @@ import { textImports } from "./scripts/vitest-text-imports.ts";
 process.env.PI_CONFIG_DIR = `${"../".repeat(32)}dev/null/pico-tests`;
 for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete process.env[name];
 
+// Bun reads this when a process starts, so the test processes trust the certificate that
+// secureSite of @usepico/images/testing serves with.
+process.env.NODE_EXTRA_CA_CERTS = `${import.meta.dirname}/plugins/images/test/tls/cert.pem`;
+
 export default defineConfig({
   plugins: [textImports],
   test: {

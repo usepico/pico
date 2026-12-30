@@ -153,7 +153,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               " and ",
               { link: "file" },
               " and ",
-              { link: "web" },
+              { table: [["web"]] },
             ];
             expect(yield* shownIn(yield* launch(home.home), expected)).toStrictEqual(expected);
             expect(requested).toStrictEqual([]);

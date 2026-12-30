@@ -1,3 +1,4 @@
+import type * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -15,6 +16,11 @@ export type EmbedOf<E, R> = (
   session: SessionId,
 ) => Effect.Effect<Schema.Json | undefined, E, R>;
 
+export type WebEmbedOf<E, R> = (
+  url: URL,
+  session: SessionId,
+) => Effect.Effect<Schema.Json | undefined, E, R>;
+
 const budget = Duration.seconds(5);
 
 const hasScheme = (destination: string) => /^[a-z][a-z\d+.-]*:/iu.test(destination);
@@ -28,7 +34,12 @@ const percentDecoded = (destination: string) => {
 };
 
 export const replyEmbeds =
-  <E, R>(options: { type: ActionName; homedir: string; embed: EmbedOf<E, R> }) =>
+  <E, R, WebE = never, WebR = never>(options: {
+    type: ActionName;
+    homedir: string;
+    embed: EmbedOf<E, R>;
+    web?: WebEmbedOf<WebE, WebR>;
+  }) =>
   (reply: Reply) =>
     Effect.gen(function* () {
       const destinations = yield* Actions.find(MarkdownUiApi.actions.destinations);
@@ -51,13 +62,32 @@ export const replyEmbeds =
           return;
         }
       });
-      const embedding = Effect.forEach(
-        [...paths].filter((path) => !hasScheme(path)),
-        (path) =>
-          Effect.catchCause(embed(path), (cause) =>
-            Effect.logWarning(`the destination ${path} of a reply stays a link`, cause),
+      const embedWeb = Effect.fnUntraced(function* (path: string, web: WebEmbedOf<WebE, WebR>) {
+        const url = URL.parse(path);
+        if (url?.protocol !== "https:" && url?.protocol !== "http:") return;
+        const data = yield* web(url, reply.session);
+        if (data !== undefined) found.set(path, data);
+      });
+      const staysLink = (path: string) => (cause: Cause.Cause<unknown>) =>
+        Effect.logWarning(`the destination ${path} of a reply stays a link`, cause);
+      const { web } = options;
+      const embedding = Effect.all(
+        [
+          Effect.forEach(
+            [...paths].filter((path) => !hasScheme(path)),
+            (path) => Effect.catchCause(embed(path), staysLink(path)),
+            { concurrency: 4, discard: true },
           ),
-        { concurrency: 4, discard: true },
+          Effect.forEach(
+            [...paths].filter(hasScheme),
+            (path) =>
+              web === undefined
+                ? Effect.void
+                : Effect.catchCause(embedWeb(path, web), staysLink(path)),
+            { concurrency: 4, discard: true },
+          ),
+        ],
+        { concurrency: 2, discard: true },
       );
       // Opening a file on a hung mount cannot be interrupted, so nothing waits for the embedding to end.
       yield* Effect.acquireUseRelease(

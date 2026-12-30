@@ -4,7 +4,7 @@ import { ActionName } from "@usepico/kernel-api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 
 export { MarkdownUiApi } from "./plugin-api.ts";
-export { type EmbedOf, replyEmbeds } from "./reply-embeds.ts";
+export { type EmbedOf, replyEmbeds, type WebEmbedOf } from "./reply-embeds.ts";
 
 // A block's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
 export const Block = Schema.Struct({ key: Schema.String, type: ActionName, data: Schema.Json });

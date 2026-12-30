@@ -52,7 +52,7 @@ describe("a pico behind a relay", () => {
         const listed = Effect.scoped(
           Effect.gen(function* () {
             const { client } = yield* target.open;
-            return yield* client.call("pico/relay/devices", {});
+            return yield* client.call("pico/devices/devices", {});
           }),
         );
         expect(yield* listed).toMatchObject({ output: [{ name: "test phone" }] });
@@ -171,7 +171,10 @@ describe("a pico behind a relay", () => {
       const relay = yield* localRelay;
       const { secret: _secret, ...route } = yield* (yield* picoBehind(relay.url)).offer;
       const target = relayed(
-        { ...route, relay: `ws://127.0.0.1:${silent.port}` },
+        {
+          ...route,
+          routes: [{ ...route.routes[0], relay: `ws://127.0.0.1:${silent.port}` }],
+        },
         { deviceId: "device", token: "token" },
       );
       const dialing = yield* Effect.forkChild(Effect.scoped(target.open));

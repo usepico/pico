@@ -28,6 +28,7 @@
     "@effect/wa-sqlite": "catalog:",
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/device-channel": "workspace:*",
+    "@usepico/devices": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/page-build": "workspace:*",
     "@usepico/relay-channel": "workspace:*",

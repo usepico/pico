@@ -23,7 +23,7 @@ const offersOf = ({ page }: Window) =>
     const offers = { asked: 0, links: new Array<string>() };
     page.on("websocket", (socket) => {
       socket.on("framesent", ({ payload }) => {
-        if (String(payload).includes('"pico/relay/offer"')) offers.asked += 1;
+        if (String(payload).includes('"pico/devices/offer"')) offers.asked += 1;
       });
       socket.on("framereceived", ({ payload }) => {
         offers.links.push(...(String(payload).match(/usepico:\/\/pair\?offer=[\w-]+/gu) ?? []));

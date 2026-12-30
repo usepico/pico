@@ -1073,8 +1073,8 @@ catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "takes a
 [[mutant]]
 id = "page relay: a pairing effect run twice reuses its connection id"
 file = 'plugins/ui/page/src/service/relay.ts'
-find = '''Effect.suspend(() => connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth }))'''
-replace = '''connect({ url: clientUrl(relay, serverId), hostKey: serverKey, auth })'''
+find = '''Effect.suspend(() => connect({ url: clientUrl(relay, serverId), hostKey, auth }))'''
+replace = '''connect({ url: clientUrl(relay, serverId), hostKey, auth })'''
 catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "dials under a new connection id each time one pairing effect runs" }
 
 [[mutant]]
@@ -1108,7 +1108,7 @@ catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "is told
 [[mutant]]
 id = "page relay: a problem does not name the relay"
 file = 'plugins/ui/page/src/service/relay.ts'
-find = '''messageOf(failure, new URL(route.relay).host)'''
+find = '''messageOf(failure, new URL(route.routes[0].relay).host)'''
 replace = '''messageOf(failure, "")'''
 catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "is told apart from a relay that is gone and one that hangs up, both when a device pairs and when it comes back" }
 

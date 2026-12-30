@@ -23,6 +23,7 @@ import { Plugins } from "./plugins.ts";
 import type { PluginSource } from "./plugin-source.ts";
 import { TabsLive } from "./tabs.ts";
 
+export { HostId } from "@usepico/device-channel";
 export { chooseFeatures } from "./chosen.ts";
 export { Connection, type ConnectionSource } from "./connection.ts";
 export { DaemonLive } from "./daemon.ts";
@@ -37,7 +38,7 @@ export {
   pairThrough,
   relayed,
   type RelayFailure,
-  type RelayRoute,
+  type HostRoute,
 } from "./relay.ts";
 export { ShellCommands, ShellCommandsLive } from "./contributions/shell-commands.ts";
 export { ShellOpeners, ShellOpenersLive } from "./contributions/shell-openers.ts";

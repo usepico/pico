@@ -6,17 +6,16 @@ import * as Component from "effect/ui/Component";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import * as Locator from "effect/ui/testing/Locator";
-import { OfferLink } from "@usepico/relay/api";
+import { OfferLink } from "@usepico/devices/api";
 import { ServerId } from "@usepico/relay-channel";
 import { Pair, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
 import { PairPage } from "@usepico/ui-mobile/pair-page";
 
 const linkTo = (relay: string) =>
   Schema.encodeSync(OfferLink)({
-    relay,
-    serverId: ServerId.make("i".repeat(43)),
-    serverKey: new Uint8Array(32),
+    hostKey: new Uint8Array(32),
     secret: "s".repeat(43),
+    routes: [{ _tag: "Relay", relay, serverId: ServerId.make("i".repeat(43)) }],
   });
 const link = linkTo("wss://relay.example");
 const other = linkTo("wss://other.example:8443");

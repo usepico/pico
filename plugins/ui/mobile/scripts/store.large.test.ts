@@ -116,7 +116,7 @@ describe.skipIf(process.platform !== "darwin")("the pages the app stores", () =>
 
   describe("which pico", () => {
     const home = JSON.stringify({ serverDir: "/Users/x/.pico/server" });
-    const pairing = JSON.stringify({ serverId: "i".repeat(43) });
+    const pairing = JSON.stringify({ hostId: "i".repeat(43) });
     const resolved = async (homeRead: string, pairingRead: string) =>
       (await run("-", "resolve", homeRead, pairingRead)) as unknown as {
         identity: string;
@@ -126,7 +126,7 @@ describe.skipIf(process.platform !== "darwin")("the pages the app stores", () =>
     it("names the pico by the home file, else by the pairing, and says none only for a pairing that is absent", async () => {
       expect((await resolved(home, "absent")).identity).toBe("pico");
       expect((await resolved(home, pairing)).name).toBe((await resolved(home, "absent")).name);
-      const same = (text: string) => JSON.stringify({ serverDir: text, serverId: text });
+      const same = (text: string) => JSON.stringify({ serverDir: text, hostId: text });
       expect((await resolved(same("s"), "absent")).name).not.toBe(
         (await resolved("absent", same("s"))).name,
       );

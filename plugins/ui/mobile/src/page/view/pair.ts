@@ -246,7 +246,7 @@ export const PairPage = Html.component({
               .disabled(busy)
               .on("input", ({ value }) => Message.TypedLink({ link: value })),
           ),
-          offer !== undefined && h.p(`Relay: ${new URL(offer.relay).host}`),
+          offer !== undefined && h.p(`Relay: ${new URL(offer.routes[0].relay).host}`),
           offer === undefined && link.trim() !== "" && h.p.attr("role", "alert").children(notALink),
           h.button
             .key("scan")

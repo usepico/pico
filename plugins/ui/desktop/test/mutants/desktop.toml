@@ -1893,14 +1893,14 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.t
 [[mutant]]
 id = "desktop presets: the first open's preset goes on after the user opened a tab"
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'for (const space of host.spaces()) if (running.get(space.id)?.auto === true) drop(space);'
-replace = ''
+find = 'host.spaces().forEach((space) => running.get(space.id)?.auto === true && drop(space));'
+replace = 'host.spaces().forEach((space) => running.get(space.id)?.auto === true && undefined);'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "stops the preset still running for any change the user makes, a new Space, a name or a sidebar, and not only for a tab" }
 
 [[mutant]]
 id = 'desktop presets: a second choice runs the preset again'
 file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
-find = 'if (held !== undefined) return;'
+find = 'if (running.has(space.id)) return;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts', title = 'gives that Space its sidebar, Panels and tabs, makes no other Space, runs the preset once for a double click, and saves the Space as no longer blank' }
 
@@ -2172,8 +2172,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/presets.test.ts',
 [[mutant]]
 id = 'desktop plugin lists: the first open never settles'
 file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
-find = 'Effect.andThen(presets.offerNewTab(plugins), presets.resolve(plugins)),'
-replace = 'Effect.andThen(presets.offerNewTab(plugins), Effect.void),'
+find = 'Effect.all([presets.followNewTab(plugins), presets.followFirstOpen(plugins)], {'
+replace = 'Effect.all([Effect.void], {'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = 'lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand' }
 
 [[mutant]]
@@ -2330,6 +2330,47 @@ find = '''    stopFirstOpen();
     host.changed();'''
 replace = '    stopFirstOpen();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "ends at the choice of a preset that fails, so the next list does not run the hook's preset over it" }
+
+[[mutant]]
+id = 'desktop first open: a later list of handlers does not change which preset an empty Panel lists first'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''Stream.runForEach(firstOpenIn(plugins), (id) =>'''
+replace = '''Stream.runForEach(Stream.take(firstOpenIn(plugins), 1), (id) =>'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "does not lay the Space out again for a value that comes after it settled, and lists the preset it names first in an empty Panel" }
+
+[[mutant]]
+id = 'desktop first open: the first open ignores the id its hook names'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''resolveFirstOpen(plugins, id) : undefined;'''
+replace = '''resolveFirstOpen(plugins, null) : undefined;'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "counts the handlers the Stream gave while it waited for another plugin, and lays the preset out once that one has loaded" }
+
+[[mutant]]
+id = 'desktop first open: the first preset that prepares its tabs wins over the id named after it'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''if (pending) dropFirstOpenRuns();'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "lays out only the preset the Stream named last while the first one still prepares its tabs, and stops the first" }
+
+[[mutant]]
+id = 'desktop first open: the first preset keeps preparing when the Stream names another while a plugin loads'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''if (pending) dropFirstOpenRuns();'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "stops the first preset when the Stream names another while a plugin still loads, and lays the other out once that plugin has loaded" }
+
+[[mutant]]
+id = 'desktop first open: the same id again starts the preset over'
+file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
+find = '''          if (id !== named) {
+            named = id;
+            if (pending) dropFirstOpenRuns();
+            empty.refresh();
+          }'''
+replace = '''          named = id;
+          if (pending) dropFirstOpenRuns();
+          empty.refresh();'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "prepares the first preset once while a change of another handler gives the same id again" }
 
 [[mutant]]
 id = "desktop presets: typing in the name field does not end the first open"
@@ -2809,8 +2850,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 [[mutant]]
 id = 'desktop plugin lists: the new-tab hook is not read from the list'
 file = 'plugins/ui/desktop/src/page/layout/plugin-lists.ts'
-find = 'Effect.andThen(presets.offerNewTab(plugins), presets.resolve(plugins)),'
-replace = 'presets.resolve(plugins),'
+find = 'Effect.all([presets.followNewTab(plugins), presets.followFirstOpen(plugins)], {'
+replace = 'Effect.all([Effect.void], {'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the request once to the listener, with no menu and no tab" }
 
 [[mutant]]
@@ -2896,6 +2937,13 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'makeNewTab(host.send, (panel) => placeOf(panel)?.tabs ?? [])'
 replace = 'makeNewTab(host.send, () => placeOf("" as PanelId)?.tabs ?? [])'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the tabs of the Panel that asked, whichever Panel is in use" }
+
+[[mutant]]
+id = 'desktop new tab: a click uses the first id a Stream of handlers gave'
+file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
+find = '''Stream.runForEach(newTabIn(plugins), (id) =>'''
+replace = '''Stream.runForEach(Stream.take(newTabIn(plugins), 1), (id) =>'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "uses the handlers the Stream gave last, with no menu in between" }
 
 [[mutant]]
 id = "desktop shell: the menu casts a shadow of the foreground color"

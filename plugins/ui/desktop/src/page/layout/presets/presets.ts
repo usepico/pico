@@ -1,6 +1,7 @@
 import type { AddPanelPositionOptions, DockviewGroupPanel, IDockviewPanel } from "dockview";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 import type { NewTabRequest, PanelId, UiPlugin } from "@usepico/ui/client";
 import {
   firstOpenIn,
@@ -193,9 +194,12 @@ export const makePresets = (host: {
     if (!auto && id !== undefined) host.focusTab(id);
   };
 
+  const dropFirstOpenRuns = () =>
+    host.spaces().forEach((space) => running.get(space.id)?.auto === true && drop(space));
+
   const stopFirstOpen = () => {
     pending = false;
-    for (const space of host.spaces()) if (running.get(space.id)?.auto === true) drop(space);
+    dropFirstOpenRuns();
     empty.refresh();
   };
 
@@ -222,8 +226,7 @@ export const makePresets = (host: {
     auto = false,
   ) => {
     if (!auto) endFirstOpen();
-    const held = running.get(space.id);
-    if (held !== undefined) return;
+    if (running.has(space.id)) return;
     const entry: Running = { fiber: undefined, auto };
     running.set(space.id, entry);
     const finish = () => running.get(space.id) === entry && running.delete(space.id);
@@ -300,7 +303,29 @@ export const makePresets = (host: {
       newTab.ask(space, group, () =>
         host.menu.show(anchor, (make) => start(space, groupIdOf(group), make)),
       ),
-    offerNewTab: newTab.offer,
+    // Follows what the new-tab hook names over these plugins until it is interrupted, so that a click on
+    // the + uses the handlers given last.
+    followNewTab: newTab.follow,
+    // Follows what the first-open hook names over these plugins until it is interrupted: each change of a
+    // plugin's handlers changes which preset an empty Panel lists first. While the first open is pending,
+    // the last id named wins: another id stops the preset that is preparing, and each value settles it by
+    // laying out the preset the hook names, or ending it with the blank page, or waiting for the next list.
+    // Once it has ended, a value never lays a Space out.
+    followFirstOpen: (plugins: ReadonlyArray<Plugin>) =>
+      Stream.runForEach(firstOpenIn(plugins), (id) =>
+        Effect.sync(() => {
+          if (id !== named) {
+            named = id;
+            if (pending) dropFirstOpenRuns();
+            empty.refresh();
+          }
+          const resolved = pending ? resolveFirstOpen(plugins, id) : undefined;
+          const [space] = host.spaces();
+          if (resolved === undefined || resolved._tag === "Waiting" || space === undefined) return;
+          if (resolved._tag === "Blank") endFirstOpen();
+          else choose(space, resolved.preset, rectsOf(undefined), true);
+        }),
+      ),
     readyOpeners,
     chevron: (anchor: HTMLElement) => host.menu.showRows(anchor, rows),
     offer: (plugins: ReadonlyArray<Plugin>) => {
@@ -320,21 +345,5 @@ export const makePresets = (host: {
       stopFirstOpen();
       return false;
     },
-    // Settles the first open against this list of plugins: lays out the preset the hook names, or ends it
-    // with the blank page, or waits for the next list.
-    resolve: (plugins: ReadonlyArray<Plugin>) =>
-      Effect.gen(function* () {
-        const id = yield* firstOpenIn(plugins);
-        if (id !== named) {
-          named = id;
-          empty.refresh();
-        }
-        if (!pending) return;
-        const resolved = resolveFirstOpen(plugins, id);
-        const [space] = host.spaces();
-        if (resolved._tag === "Waiting" || space === undefined) return;
-        if (resolved._tag === "Blank") endFirstOpen();
-        else choose(space, resolved.preset, rectsOf(undefined), true);
-      }),
   };
 };

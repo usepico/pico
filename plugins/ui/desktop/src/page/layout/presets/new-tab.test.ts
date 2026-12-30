@@ -5,7 +5,14 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { NewTab, type NewTabRequest, PanelId, type ShownTab } from "@usepico/ui/client";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import {
+  NewTab,
+  type UiPlugin,
+  type NewTabRequest,
+  PanelId,
+  type ShownTab,
+} from "@usepico/ui/client";
 import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import {
@@ -81,6 +88,13 @@ const plusOf = (container: HTMLElement, at: number) => {
 
 // The plugins have arrived once the fibers that read their list have had their turn.
 const idle = Effect.yieldNow.pipe(Effect.repeat({ times: 200 }));
+
+const hooked = (hooks: UiPlugin.Handlers, plugins: ReadonlyArray<Plugin>) =>
+  plugins.map((plugin, at) =>
+    at === 0 && plugin._tag === "Loaded" ? { ...plugin, hooks } : plugin,
+  );
+
+const naming = (id: string | null) => [NewTab.on("final", () => id)];
 
 // A component that listens for the id until the returned fiber is interrupted.
 const listening = (listen: (id: string) => Stream.Stream<NewTabRequest>, id: string) =>
@@ -199,15 +213,19 @@ describe("a click on the + of a Panel", () => {
     () =>
       Effect.gen(function* () {
         asked.length = 0;
-        const lists = (plugins: ReadonlyArray<Plugin>) =>
-          Stream.concat(picking("acme/todo/box")(plugins), picking(null)(plugins));
-        const { container, listen } = yield* showWith(lists);
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins, listen } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, hooked(naming("acme/todo/box"), plugins));
         yield* listening(listen, "acme/todo/box");
+        plusOf(container, 0).click();
+        yield* settled(() => asked.length > 0);
+        expect(entriesIn(container)).toStrictEqual([]);
+        yield* Queue.offer(lists, hooked(naming(null), plugins));
         yield* idle;
         plusOf(container, 0).click();
         yield* settled(() => entriesIn(container).length > 0);
         expect(entriesIn(container)).toStrictEqual(menuRows);
-        expect(asked).toStrictEqual([]);
+        expect(asked).toHaveLength(1);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -230,6 +248,56 @@ describe("a click on the + of a Panel", () => {
       yield* settled(() => seen.length === 2);
       expect(seen).toHaveLength(2);
       expect(new Set(seen).size).toBe(2);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
+describe("a click on the + of a Panel over a plugin that gives its handlers as a Stream", () => {
+  const streaming = (hooks: UiPlugin.Handlers) => (plugins: ReadonlyArray<Plugin>) =>
+    Stream.make(hooked(hooks, plugins));
+
+  it.effect("uses the handlers the Stream gave last, with no menu in between", () =>
+    Effect.gen(function* () {
+      const reached: Array<string> = [];
+      const given = yield* SubscriptionRef.make(naming("acme/todo/box"));
+      const { container, listen } = yield* showWith(streaming(SubscriptionRef.changes(given)));
+      for (const id of ["acme/todo/box", "acme/todo/other"]) {
+        yield* Stream.runForEach(listen(id), () => Effect.sync(() => void reached.push(id))).pipe(
+          Effect.forkScoped,
+        );
+      }
+      yield* idle;
+      plusOf(container, 0).click();
+      yield* settled(() => reached.length > 0);
+      expect(reached).toStrictEqual(["acme/todo/box"]);
+      yield* SubscriptionRef.set(given, naming("acme/todo/other"));
+      yield* idle;
+      plusOf(container, 0).click();
+      yield* settled(() => reached.length > 1);
+      expect(reached).toStrictEqual(["acme/todo/box", "acme/todo/other"]);
+      expect(entriesIn(container)).toStrictEqual([]);
+      yield* SubscriptionRef.set(given, naming(null));
+      yield* idle;
+      plusOf(container, 0).click();
+      yield* settled(() => entriesIn(container).length > 0);
+      expect(entriesIn(container)).toStrictEqual(menuRows);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("keeps the id it had while the plugins change, so that no click gets the menu", () =>
+    Effect.gen(function* () {
+      asked.length = 0;
+      const given = yield* SubscriptionRef.make(naming("acme/todo/box"));
+      const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+      const { container, plugins, listen } = yield* showWith(() => Stream.fromQueue(lists));
+      const hooks = SubscriptionRef.changes(given);
+      yield* Queue.offer(lists, hooked(hooks, plugins));
+      yield* listening(listen, "acme/todo/box");
+      yield* idle;
+      yield* Queue.offer(lists, hooked(hooks, plugins));
+      plusOf(container, 0).click();
+      yield* settled(() => asked.length > 0);
+      expect(entriesIn(container)).toStrictEqual([]);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

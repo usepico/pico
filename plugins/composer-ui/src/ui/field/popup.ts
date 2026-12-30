@@ -92,14 +92,19 @@ export const makePopup = (host: {
     if (current?.handler === handler) close();
   };
 
-  // Skips the popup of the range on the screen and looks again at once, so that the next popup answers it and a key
-  // that waited goes on to that answer.
+  // Skips the popup of the range on the screen and looks again at once, so that the next popup answers it. A key that
+  // waited keeps the time it has left for that popup, and goes to the page when none is left.
   const drop = (handler: Handler, why: string) => {
-    const asked = pending?.key ?? null;
+    const held = pending;
+    pending = null;
     skip(handler, why);
-    if (current === null && asked !== null) {
-      refresh();
-      handOn(asked);
+    pending = held;
+    if (current !== null) return;
+    refresh();
+    if (current === null && pending !== null) {
+      const { key: asked } = pending;
+      cancelPending();
+      if (asked === "Enter") host.enter();
     }
   };
 
@@ -172,7 +177,6 @@ export const makePopup = (host: {
 
   const start = (next: Current) => {
     interrupt();
-    cancelPending();
     current = next;
     const mine = next;
     stopWaiting = later(staleFor, () => {
@@ -275,6 +279,7 @@ export const makePopup = (host: {
     const shown = display()._tag !== "Hidden";
     const plain = !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
     if (event.key === "Escape") {
+      if (current.answered && !shown) return false;
       dismissed = {
         type: current.handler.type,
         session: current.session,

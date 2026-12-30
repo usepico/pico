@@ -23,7 +23,7 @@ import {
   undone,
   window,
 } from "../test/popup.ts";
-import { choice, wordsPopup } from "../test/popup.ts";
+import { choice, wordsPopup, chipsAre } from "../test/popup.ts";
 
 describe("the list a popup opens over the message field", () => {
   it.effect(
@@ -46,7 +46,7 @@ describe("the list a popup opens over the message field", () => {
         expect(pressKey(field, "ArrowDown")).toBe(true);
         expect(pressKey(field, "ArrowUp")).toBe(true);
         expect(pressKey(field, "Enter")).toBe(true);
-        yield* settled(() => chips(element).length === 1);
+        yield* chipsAre(element, 1);
         expect(chips(element).map((chip) => chip.getAttribute("aria-label"))).toStrictEqual([
           "kelp",
         ]);
@@ -68,7 +68,7 @@ describe("the list a popup opens over the message field", () => {
         focus(field);
         typeInto(field, "@kel");
         expect(pressKey(field, "Enter")).toBe(true);
-        yield* settled(() => chips(element).length === 1);
+        yield* chipsAre(element, 1);
         expect(daemon.sent).toHaveLength(0);
         expect((yield* drafts.of(a)).text).toBe(`${marker("kelp")} `);
       }).pipe(Effect.scoped),
@@ -157,7 +157,7 @@ describe("the list a popup opens over the message field", () => {
         pressEnter(field, {});
         pressEnter(field, { repeat: true });
         pressEnter(field, { repeat: true });
-        yield* settled(() => chips(element).length === 1);
+        yield* chipsAre(element, 1);
         yield* TestClock.adjust("1 second");
         expect(daemon.sent).toHaveLength(0);
       }).pipe(Effect.scoped),
@@ -246,10 +246,10 @@ describe("the list a popup opens over the message field", () => {
         typeInto(field, "hi @ke");
         yield* settled(() => options().length === 1);
         (document.querySelector('[role="option"]') as HTMLElement).click();
-        yield* settled(() => chips(element).length === 1);
+        yield* chipsAre(element, 1);
         expect((yield* drafts.of(a)).text).toBe(`hi ${marker("kelp")} `);
         undone(field);
-        yield* settled(() => chips(element).length === 0);
+        yield* chipsAre(element, 0);
         expect((yield* drafts.of(a)).text).toBe("hi @ke");
         expect(fieldText(field)).toBe("hi @ke");
       }).pipe(Effect.scoped),
@@ -398,13 +398,13 @@ describe("the list a popup opens over the message field", () => {
         typeInto(one.field, "hi @k");
         yield* settled(() => options().length === 1);
         pressKey(one.field, "Enter");
-        yield* settled(() => chips(two.element).length === 1);
+        yield* chipsAre(two.element, 1);
         expect(chips(one.element)).toHaveLength(1);
         yield* settled(() => fieldText(two.field) === "hi @kelp ");
         undone(one.field);
-        yield* settled(() => chips(one.element).length === 0);
+        yield* chipsAre(one.element, 0);
         expect(fieldText(one.field)).toBe("hi @k");
-        yield* settled(() => chips(two.element).length === 0);
+        yield* chipsAre(two.element, 0);
         expect((yield* drafts.of(a)).text).toBe("hi @k");
       }).pipe(Effect.scoped),
   );
@@ -527,7 +527,7 @@ describe("the list a popup opens over the message field", () => {
       typeInto(field, "@k");
       yield* settled(() => options().length === 1);
       pressKey(field, "Enter");
-      yield* settled(() => chips(element).length === 1);
+      yield* chipsAre(element, 1);
       typeAfter(field, "more");
       yield* settled(() => fieldText(field) === "@kelp more");
       undone(field);

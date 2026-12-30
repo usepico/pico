@@ -4,7 +4,15 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { a, b, conversation, inputsOf, open, showTree } from "../test/drafts.ts";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
-import { click, newSpace, promise, sessionRow, settled, statusOf } from "../test/layout-window.ts";
+import {
+  click,
+  newSpace,
+  pickSidebar,
+  promise,
+  sessionRow,
+  settled,
+  statusOf,
+} from "../test/layout-window.ts";
 import {
   closed,
   explained,
@@ -110,7 +118,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pick("@kelp");
         yield* settled(shapeOf(field), (text) => text === "[kelp-notes] ");
         yield* newSpace(window);
-        yield* showTree(window);
+        yield* pickSidebar(window, "Sessions");
         const second = page.locator('[data-message-field][aria-label="Message"]:visible');
         yield* promise(async () => {
           await sessionRow(window, a).click();

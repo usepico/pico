@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
-import { sessionId } from "@usepico/composer-ui/testing";
+import { expect } from "@effect/vitest";
+import { sessionId, settled } from "@usepico/composer-ui/testing";
 import type { SessionId } from "@usepico/transcript/api";
 import { Drafts } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
@@ -12,6 +13,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { ComposerUi, PopupHandler, type Opened, type Row } from "@usepico/composer-ui/api";
+import { writeMention } from "@usepico/mentions/api";
 import { UiPlugin } from "@usepico/ui/client";
 
 export const wordsAt = ({ text, caret }: { readonly text: string; readonly caret: number }) => {
@@ -29,7 +31,7 @@ export const wordsAt = ({ text, caret }: { readonly text: string; readonly caret
 export const choice = (label: string, group?: string): Row => ({
   id: label,
   label,
-  text: `[@${label}](mention:acme/words/word?id=${label}) `,
+  text: `${marker(label)} `,
   ...(group === undefined ? {} : { group }),
 });
 
@@ -98,6 +100,11 @@ export const listbox = () => document.querySelector('[role="listbox"]:not([hidde
 export const options = () =>
   [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
 export const chips = (element: DomElement) => [...element.querySelectorAll("[data-mention]")];
+// Waits for the number of chips, and fails when it never comes, which `settled` does not.
+export const chipsAre = (element: DomElement, count: number) =>
+  settled(() => chips(element).length === count).pipe(
+    Effect.andThen(() => Effect.sync(() => expect(chips(element)).toHaveLength(count))),
+  );
 export const undone = (field: DomElement) =>
   field.dispatchEvent(
     new dom.InputEvent("beforeinput", {
@@ -107,7 +114,8 @@ export const undone = (field: DomElement) =>
     }),
   );
 export const focus = (field: object) => (field as { focus: () => void }).focus();
-export const marker = (label: string) => `[@${label}](mention:acme/words/word?id=${label})`;
+export const marker = (label: string) =>
+  writeMention({ label, type: "acme/words/word", id: label });
 
 export const rows = (...labels: ReadonlyArray<string>) => ({
   rows: labels.map((label) => choice(label)),

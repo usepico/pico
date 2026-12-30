@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { fieldText, pressKey, settled } from "@usepico/composer-ui/testing";
+import { fieldText, pressKey, settled, typeAfter } from "@usepico/composer-ui/testing";
 import type { Element as DomElement } from "happy-dom";
 import { paste } from "../test/composer.ts";
-import { a, chips, dom, focus, marker, undone, window } from "../test/popup.ts";
+import { a, chips, dom, focus, marker, undone, window, chipsAre } from "../test/popup.ts";
 
 describe("a chip in the field of a message", () => {
   const harbor = marker("harbor");
@@ -60,10 +60,10 @@ describe("a chip in the field of a message", () => {
         for (const details of [{}, { altKey: true }, { ctrlKey: true }]) {
           const { element, field, drafts } = yield* withDraft(`x ${harbor}`);
           expect(pressKey(field, "Backspace", details)).toBe(true);
-          yield* settled(() => chips(element).length === 0);
+          yield* chipsAre(element, 0);
           expect((yield* drafts.of(a)).text).toBe("x ");
           undone(field);
-          yield* settled(() => chips(element).length === 1);
+          yield* chipsAre(element, 1);
           expect((yield* drafts.of(a)).text).toBe(`x ${harbor}`);
         }
       }).pipe(Effect.scoped),
@@ -76,7 +76,7 @@ describe("a chip in the field of a message", () => {
         const forward = yield* withDraft(`a${harbor}x`);
         caretAt(forward.field, 1);
         expect(pressKey(forward.field, "Delete")).toBe(true);
-        yield* settled(() => chips(forward.element).length === 0);
+        yield* chipsAre(forward.element, 0);
         expect((yield* forward.drafts.of(a)).text).toBe("ax");
         const platform = Object.getOwnPropertyDescriptor(navigator, "platform");
         try {
@@ -88,7 +88,7 @@ describe("a chip in the field of a message", () => {
             const line = yield* withDraft(`abc ${harbor}`);
             expect(pressKey(line.field, "Backspace", { metaKey: true }), system).toBe(taken);
             if (taken) {
-              yield* settled(() => chips(line.element).length === 0);
+              yield* chipsAre(line.element, 0);
               expect((yield* line.drafts.of(a)).text).toBe("");
             } else expect(chips(line.element)).toHaveLength(1);
           }
@@ -114,6 +114,7 @@ describe("a chip in the field of a message", () => {
               }),
             ),
           selection: (field: DomElement) => {
+            focus(field);
             const range = document.createRange();
             range.selectNodeContents(field.querySelector("p") as never);
             dom.getSelection().removeAllRanges();
@@ -122,11 +123,14 @@ describe("a chip in the field of a message", () => {
             pressKey(field, "Backspace");
           },
           cut: (field: DomElement) => {
+            focus(field);
             const range = document.createRange();
             range.selectNodeContents(field.querySelector("p") as never);
             dom.getSelection().removeAllRanges();
             dom.getSelection().addRange(range as never);
             document.dispatchEvent(new dom.Event("selectionchange") as never);
+            // A key makes the editor read the selection at once; left alone it does after 20 ms of real time.
+            pressKey(field, "Shift");
             const event = new dom.Event("cut", { bubbles: true, cancelable: true });
             Object.assign(event, { clipboardData: { setData: () => {}, clearData: () => {} } });
             field.dispatchEvent(event);
@@ -137,11 +141,29 @@ describe("a chip in the field of a message", () => {
           paste(element, [], harbor);
           expect(chips(element), name).toHaveLength(1);
           remove(field);
-          yield* settled(() => chips(element).length === 0);
+          yield* chipsAre(element, 0);
           undone(field);
-          yield* settled(() => chips(element).length === 1);
+          yield* chipsAre(element, 1);
           expect(fieldText(field), name).toBe("@harbor");
         }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the deletion of a chip an undo step of its own when typing follows it at once, so that one undo takes back the typing only",
+    () =>
+      Effect.gen(function* () {
+        const { element, field } = yield* withDraft("");
+        paste(element, [], harbor);
+        pressKey(field, "Backspace");
+        yield* chipsAre(element, 0);
+        typeAfter(field, "x");
+        yield* settled(() => fieldText(field) === "x");
+        undone(field);
+        yield* settled(() => fieldText(field) === "");
+        expect(chips(element)).toHaveLength(0);
+        undone(field);
+        yield* chipsAre(element, 1);
       }).pipe(Effect.scoped),
   );
 
@@ -157,7 +179,7 @@ describe("a chip in the field of a message", () => {
         });
         field.dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
-        yield* settled(() => chips(element).length === 0);
+        yield* chipsAre(element, 0);
         expect((yield* drafts.of(a)).text).toBe("x ");
       }).pipe(Effect.scoped),
   );

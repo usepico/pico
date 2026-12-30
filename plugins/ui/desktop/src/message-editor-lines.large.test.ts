@@ -4,7 +4,14 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { a, conversation, inputsOf, open, project, showTree } from "../test/drafts.ts";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { fieldValue, newSpace, promise, sessionRow, settled } from "../test/layout-window.ts";
+import {
+  fieldValue,
+  newSpace,
+  pickSidebar,
+  promise,
+  sessionRow,
+  settled,
+} from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 
 const opened = Effect.gen(function* () {
@@ -50,7 +57,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             );
           });
         yield* newSpace(window);
-        yield* showTree(window);
+        yield* pickSidebar(window, "Sessions");
         yield* promise(async () => {
           await sessionRow(window, a).click();
           await field.waitFor();
@@ -227,7 +234,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const field = page.locator('[data-message-field][aria-label="Message"]:visible');
         // A second view of the session, in another Space, as the keys of the first one see it.
         yield* newSpace(window);
-        yield* showTree(window);
+        yield* pickSidebar(window, "Sessions");
         yield* promise(async () => {
           await sessionRow(window, a).click();
           await field.waitFor();
@@ -424,7 +431,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const space = (n: number) =>
           promise(() => page.locator(".pico-space-title").nth(n).click());
         yield* newSpace(window);
-        yield* showTree(window);
+        yield* pickSidebar(window, "Sessions");
         yield* promise(async () => {
           await sessionRow(window, a).click();
           await field.waitFor();

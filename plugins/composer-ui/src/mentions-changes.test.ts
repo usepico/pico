@@ -14,7 +14,7 @@ import {
   settled,
   typeInto,
 } from "@usepico/composer-ui/testing";
-import { a, chips, focus, listbox, marker, options, rows, window } from "../test/popup.ts";
+import { a, focus, listbox, marker, options, rows, window, chipsAre } from "../test/popup.ts";
 import { choice, wordsAt, wordsPopup } from "../test/popup.ts";
 
 describe("the list of a popup when the field changes under it", () => {
@@ -57,7 +57,7 @@ describe("the list of a popup when the field changes under it", () => {
         yield* TestClock.adjust("400 millis");
         yield* settled(() => options().length === 1);
         (document.querySelector('[role="option"]') as HTMLElement).click();
-        yield* settled(() => chips(element).length === 1);
+        yield* chipsAre(element, 1);
         expect((yield* drafts.of(a)).text).toBe(`zz ${marker("kelp")} `);
       }).pipe(Effect.scoped),
   );

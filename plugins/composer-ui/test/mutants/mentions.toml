@@ -394,8 +394,12 @@ catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "
 [[mutant]]
 id = 'composer-ui: a key that waited is lost when rows are bad'
 file = 'plugins/composer-ui/src/ui/field/popup.ts'
-find = 'if (current === null && asked !== null) {'
-replace = 'if (false as boolean) {'
+find = '''
+    pending = held;
+    if (current !== null) return;'''
+replace = '''
+    pending = null;
+    if (current !== null) return;'''
 catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "looks again at once when a popup's rows are bad, and a key that waited goes on to the next popup" }
 
 [[mutant]]
@@ -425,3 +429,42 @@ file = 'plugins/composer-ui/src/ui/field/popup-state.ts'
 find = 'a.from === b.from && a.to === b.to && a.query === b.query && a.next === b.next'
 replace = 'true'
 catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks again for the range of a text that another view changed, and picks into that range" }
+
+[[mutant]]
+id = 'composer-ui: typing right after the deletion of a chip joins its undo step'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'return closed.apply(closeHistory(closed.tr));'
+replace = 'return closed;'
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "keeps the deletion of a chip an undo step of its own when typing follows it at once, so that one undo takes back the typing only" }
+
+[[mutant]]
+id = 'composer-ui: rows that are bad with no key waiting do not look for the next popup'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+    if (current !== null) return;
+    refresh();'''
+replace = '''
+    if (current !== null || held === null) return;
+    refresh();'''
+catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "looks again at once when rows are bad and no key waits, so that the next popup lists its rows" }
+
+[[mutant]]
+id = 'composer-ui: a key gets a new second from the next popup after bad rows'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = '''
+    pending = held;
+    if (current !== null) return;'''
+replace = '''
+    if (held !== null) {
+      held.cancel();
+      wait(held.key);
+    }
+    if (current !== null) return;'''
+catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "gives the next popup only the time a key has left, so that a key waits one second in all" }
+
+[[mutant]]
+id = 'composer-ui: Escape on an answer with no rows closes that @ for good'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'if (current.answered && !shown) return false;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "leaves Escape to the page and the @ open when the answer has no rows, so that a corrected word lists its rows" }

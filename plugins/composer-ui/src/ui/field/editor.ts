@@ -85,10 +85,11 @@ const chipsIn = (doc: Transaction["doc"]) => {
 };
 
 // A change that takes a chip away is an undo step of its own, so that an undo brings the chip back whatever came
-// right before it, a paste of the chip included.
+// right before or after it, a paste of the chip or typing included.
 const apart = (state: EditorState, tr: Transaction) => {
   if (!tr.docChanged || chipsIn(tr.before) <= chipsIn(tr.doc)) return state.apply(tr);
-  return state.apply(closeHistory(state.tr)).apply(closeHistory(tr));
+  const closed = state.apply(closeHistory(state.tr)).apply(tr);
+  return closed.apply(closeHistory(closed.tr));
 };
 
 const emptyDoc = (doc: { readonly content: { readonly size: number } }) => doc.content.size === 2;

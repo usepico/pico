@@ -40,6 +40,30 @@ const commandDir = (root: string, session: SessionId | undefined, id: JobId) =>
 
 export const outPath = (dir: string) => `${dir}/out`;
 
+// The last bytes of a file, at most most of them, and whether they are the whole file. A file that
+// is gone reads as an empty one, as a command that ends and is cleaned up may remove it while a
+// reader looks.
+const lastBytes = (path: string, most: number) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const size = Number((yield* fs.stat(path)).size);
+      const take = Math.min(size, most);
+      const file = yield* fs.open(path);
+      yield* file.seek(BigInt(size - take), "start");
+      const bytes = yield* file.readAlloc(take);
+      return {
+        bytes: bytes._tag === "Some" ? bytes.value : new Uint8Array(),
+        whole: take === size,
+      };
+    }),
+  ).pipe(
+    Effect.catchIf(
+      (error) => error.reason._tag === "NotFound",
+      () => Effect.succeed({ bytes: new Uint8Array(), whole: true }),
+    ),
+  );
+
 const replaced = (fs: FileSystem.FileSystem, path: string, text: string) =>
   Effect.andThen(fs.writeFileString(`${path}.tmp`, text), fs.rename(`${path}.tmp`, path));
 
@@ -183,41 +207,17 @@ export const store = (root: string) => {
         yield* fs.remove(temporary, { force: true });
       }).pipe(Effect.orDie),
     window: (dir: string) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = outPath(dir);
-          if (!(yield* fs.exists(path))) return { bytes: new Uint8Array(), fromStart: true };
-          const size = Number((yield* fs.stat(path)).size);
-          const take = Math.min(size, liveWindow);
-          const file = yield* fs.open(path);
-          yield* file.seek(BigInt(size - take), "start");
-          const bytes = yield* file.readAlloc(take);
-          return {
-            bytes: bytes._tag === "Some" ? bytes.value : new Uint8Array(),
-            fromStart: take === size,
-          };
-        }),
-      ).pipe(Effect.orDie),
+      Effect.map(lastBytes(outPath(dir), liveWindow), ({ bytes, whole }) => ({
+        bytes,
+        fromStart: whole,
+      })).pipe(Effect.orDie),
+    // A character takes at most 4 bytes in UTF-8.
     tail: (dir: string) =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = outPath(dir);
-          if (!(yield* fs.exists(path))) return { text: "", cut: false } satisfies Tail;
-          const size = Number((yield* fs.stat(path)).size);
-          // A character takes at most 4 bytes in UTF-8.
-          const take = Math.min(size, shownLimit * 4);
-          const file = yield* fs.open(path);
-          yield* file.seek(BigInt(size - take), "start");
-          const bytes = yield* file.readAlloc(take);
-          const decoded = new TextDecoder().decode(
-            bytes._tag === "Some" ? bytes.value : new Uint8Array(),
-          );
-          const cut = take < size || decoded.length > shownLimit;
-          return { text: cut ? decoded.slice(-shownLimit) : decoded, cut } satisfies Tail;
-        }),
-      ).pipe(Effect.orDie),
+      Effect.map(lastBytes(outPath(dir), shownLimit * 4), ({ bytes, whole }): Tail => {
+        const decoded = new TextDecoder().decode(bytes);
+        const cut = !whole || decoded.length > shownLimit;
+        return { text: cut ? decoded.slice(-shownLimit) : decoded, cut };
+      }).pipe(Effect.orDie),
   };
 };
 

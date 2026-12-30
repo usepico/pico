@@ -65,4 +65,28 @@ describe("lastLines", () => {
       "green tail",
     ]);
   });
+
+  it("shows the end of a line longer than the window that ends in a line break", () => {
+    const window = bytes(`${"x".repeat(65_536)}\n`);
+    expect(lastLines(window, false)).toStrictEqual(["x".repeat(200)]);
+  });
+
+  it("leaves out an escape sequence that the output ends in the middle of", () => {
+    expect(shown("work\u001b[31")).toStrictEqual(["work"]);
+    expect(shown("work\u001b[")).toStrictEqual(["work"]);
+    expect(shown("work\u001b")).toStrictEqual(["work"]);
+    expect(shown("work\u001b]0;ti")).toStrictEqual(["work"]);
+  });
+
+  it("overwrites whole graphemes", () => {
+    expect(shown("e\u0301\rX\n")).toStrictEqual(["X"]);
+    expect(shown("👨\u200d👩\rab\n")).toStrictEqual(["ab"]);
+  });
+
+  it("keeps the characters of the private use area that icon fonts draw", () => {
+    expect(shown("\uE000 build\n\uE001\uE002 done\n")).toStrictEqual([
+      "\uE000 build",
+      "\uE001\uE002 done",
+    ]);
+  });
 });

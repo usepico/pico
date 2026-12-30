@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./commands": "./src/commands.ts",
     "./limits": "./src/limits.ts",
     "./lines": "./src/lines.ts",
     "./unix": "./src/unix.ts",

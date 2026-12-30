@@ -479,3 +479,10 @@ file = 'plugins/ui/src/tabs/arrivals.ts'
 find = 'defaultValue: () => Stream.empty'
 replace = 'defaultValue: () => Stream.make({ seq: 1 })'
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a tab no place to arrive at where the window gives none" }
+
+[[mutant]]
+id = 'ui icons: the chart-no-axes-column icon has other bars'
+file = 'plugins/ui/src/icons/icon-set.ts'
+find = '''"M5 21v-6", "M12 21V3", "M19 21V9"'''
+replace = '''"M18 20V10", "M12 20V4", "M6 20v-6"'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "draws chart-no-axes-column as Lucide's three bars, for the Usage button" }

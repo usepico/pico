@@ -1076,6 +1076,7 @@
         "@usepico/keys-ui": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
         "@usepico/settings": "workspace:*",
+        "@usepico/usage-ui": "workspace:*",
         "electron": "catalog:",
         "happy-dom": "catalog:",
         "playwright": "catalog:",
@@ -1558,6 +1559,24 @@
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+      },
+    },
+    "plugins/usage-ui": {
+      "name": "@usepico/usage-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/models-ui": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/workspaces": {
@@ -2409,6 +2428,8 @@
     "@usepico/ulid": ["@usepico/ulid@workspace:packages/ulid"],
 
     "@usepico/unread": ["@usepico/unread@workspace:plugins/unread"],
+
+    "@usepico/usage-ui": ["@usepico/usage-ui@workspace:plugins/usage-ui"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 

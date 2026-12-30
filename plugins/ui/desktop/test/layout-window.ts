@@ -103,6 +103,73 @@ export const resize = ({ app }: Window, width: number, height: number) =>
     ),
   );
 
+const sectionGap = 8;
+
+export const resizedTo = (win: Window, width: number, height: number) =>
+  Effect.gen(function* () {
+    const read = () =>
+      promise(() =>
+        win.page.evaluate(() => {
+          const box = document
+            .querySelector('section[aria-label^="Session "]')
+            ?.getBoundingClientRect();
+          return {
+            width: window.innerWidth,
+            height: window.innerHeight,
+            right: box ? window.innerWidth - box.right : Number.NaN,
+            bottom: box ? window.innerHeight - box.bottom : Number.NaN,
+            client: document.querySelector('[aria-label="Conversation"]')?.clientHeight ?? 0,
+          };
+        }),
+      );
+    yield* resize(win, width, height);
+    yield* settled(
+      read(),
+      (now) =>
+        now.width === width &&
+        now.height === height &&
+        Math.abs(now.right - sectionGap) <= 1 &&
+        Math.abs(now.bottom - sectionGap) <= 1,
+      "15 seconds",
+    );
+    let last = -1;
+    let same = 0;
+    let now = yield* read();
+    for (let tries = 0; tries < 120 && same < 3; tries++) {
+      yield* Effect.sleep("150 millis");
+      now = yield* read();
+      same = now.client === last ? same + 1 : 0;
+      last = now.client;
+    }
+    expect(
+      same,
+      `the conversation kept changing height after a resize: window ${now.width}x${now.height}, right ${now.right}, bottom ${now.bottom}, clientHeight ${now.client}`,
+    ).toBe(3);
+  });
+
+export const stillScroll = (scroller: Locator, atTop = false, quiet = 4) =>
+  Effect.gen(function* () {
+    let last: number | undefined;
+    let same = 0;
+    for (let tries = 0; tries < 120 && same < quiet; tries++) {
+      const now = yield* promise(() =>
+        scroller.evaluate((each, top) => {
+          if (top) each.scrollTop = -each.scrollHeight;
+          return each.scrollTop;
+        }, atTop),
+      );
+      same = now === last ? same + 1 : 0;
+      last = now;
+      yield* Effect.sleep("150 millis");
+    }
+    expect(same, `the conversation kept scrolling by itself: ${last}`).toBeGreaterThanOrEqual(
+      quiet,
+    );
+  });
+
+export const focusIsOn = (button: Locator) =>
+  promise(() => button.evaluate((each) => each === each.ownerDocument.activeElement));
+
 export const sidebarToggle = ({ page }: Window) =>
   page.getByRole("button", { name: "Toggle sidebar" });
 

@@ -63,6 +63,7 @@ const plugins = [
   "tree-ui",
   "ui",
   "unread",
+  "usage-ui",
   "workspaces",
   "workspaces-ui",
 ];

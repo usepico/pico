@@ -228,4 +228,11 @@ describe("the icons hook", () => {
     expect(Object.keys(Icons.defaults)).toContain("folder");
     expect(Theme.defaults["icon-stroke"]).toStrictEqual({ light: "1.7", dark: "1.7" });
   });
+
+  it("draws chart-no-axes-column as Lucide's three bars, for the Usage button", () => {
+    expect(Icons.defaults["chart-no-axes-column"]).toStrictEqual({
+      paint: "stroke",
+      paths: ["M5 21v-6", "M12 21V3", "M19 21V9"],
+    });
+  });
 });

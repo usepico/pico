@@ -1,0 +1,27 @@
+{
+  "name": "@usepico/usage-ui",
+  "private": true,
+  "description": "Adds a Usage button to the footer under each assistant text that shows the reply's tokens and cost.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts",
+    "./words": "./src/words.ts"
+  },
+  "dependencies": {
+    "@usepico/conversation-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/models-ui": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

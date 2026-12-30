@@ -165,7 +165,10 @@ describe("the New tab box", () => {
       Effect.gen(function* () {
         const { element, request, run } = yield* show({
           plugins: [heard([])],
-          shown: { near: [], others: [page] },
+          shown: {
+            near: [],
+            others: [page, { feature: "acme/other/note", props: { id: "2" } }],
+          },
         });
         yield* request(left);
         yield* settle;

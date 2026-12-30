@@ -889,3 +889,18 @@ file = 'plugins/automation-ui/src/ui/start.ts'
 find = 'return { ...page, focus: true as const };'
 replace = 'return page;'
 catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "keeps the focus in the window when Mod+N shows the page of an automation that needs a payload, over the tab the person types in" }
+
+[[mutant]]
+id = 'automation-ui new tab: an automation row names no tab'
+file = 'plugins/automation-ui/src/ui/palette.ts'
+find = '''                tab: { feature: AutomationPage[Feature.TypeId].name, props: { automation } },
+'''
+replace = ''
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = 'finds an automation by the words typed, beside its plugin, and opens its page where it is shown; and answers nothing for an empty query' }
+
+[[mutant]]
+id = 'automation-ui new tab: the group is not listed for Mod+T'
+file = 'plugins/automation-ui/src/ui.ts'
+find = 'PaletteUi.hooks["new-tab"].on("extend", (all) => [automationsGroup, ...all])'
+replace = 'PaletteUi.hooks["new-tab"].on("extend", (all) => all)'
+catcher = { test = 'plugins/automation-ui/src/palette.test.ts', title = 'lists its group of the new-tab hook of the search box before the others' }

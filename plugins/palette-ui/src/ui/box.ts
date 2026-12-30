@@ -145,7 +145,7 @@ export const BoxView = Html.component({
     },
     subscriptions: ({ model }) => {
       const { why } = model;
-      const sources = model.why._tag === "Search" ? model.searchSources : model.newTabSources;
+      const sources = why._tag === "Search" ? model.searchSources : model.newTabSources;
       return [
         Subscription.make("sources", listing),
         Subscription.make("opens", opens.pipe(Stream.map(() => Message.Opened()))),

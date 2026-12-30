@@ -203,7 +203,10 @@ export const sessionRow = ({ page }: Window, session: string) =>
 export const openFromMenu = (window: Window, n: number, feature: string) =>
   promise(async () => {
     await panel(window, n).getByRole("button", { name: "Open a tab" }).click();
-    await window.page.getByRole("menuitem", { name: feature, exact: true }).click();
+    await window.page
+      .getByRole("option", { name: feature, exact: true })
+      .or(window.page.getByRole("menuitem", { name: feature, exact: true }))
+      .click();
   });
 
 // Opens the session tree as a tab of the current Space's first Panel, and the session with a click in it.

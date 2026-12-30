@@ -65,6 +65,39 @@ describe("the Sessions source of the search box", () => {
       }),
   );
 
+  it.effect(
+    "leaves out the session the Panel that asked shows, and not the one the Panel in use shows",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const all = ids(3);
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, all);
+        yield* set.titles(all.map(titled));
+        yield* set.states(all.map((session, n) => row(session, 10 + n)));
+        const tab = (n: number) => ({
+          feature: "pico/conversation-ui/conversation",
+          props: { session: all[n] },
+        });
+        yield* set.tabs([tab(0)]);
+        const labels = (answer: ReadonlyArray<{ readonly label: string }> | undefined) =>
+          answer?.map(({ label }) => label);
+        expect(
+          labels(
+            yield* double.searched(sessionsType, "", {
+              panel: PanelId.make("right"),
+              tabs: [tab(1)],
+            }),
+          ),
+        ).toStrictEqual(["Title 3", "Title 1"]);
+        expect(labels(yield* double.searched(sessionsType, ""))).toStrictEqual([
+          "Title 3",
+          "Title 2",
+        ]);
+      }),
+  );
+
   it.effect("answers from the lists the window holds while pico sends no state of the loops", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;

@@ -146,10 +146,16 @@ export const leftToBrowser = ({ page }: Window, key: string) =>
 export const plus = (window: Window, n = 0) =>
   panelIn(window, n).getByRole("button", { name: "Open a tab" });
 
+// The entry of what the + opens, which is a row of the New tab box, or of the dropdown while palette-ui is off.
+export const chosen = ({ page }: Window, entry: string) =>
+  page
+    .getByRole("option", { name: entry, exact: true })
+    .or(page.getByRole("menuitem", { name: entry, exact: true }));
+
 export const openTab = (window: Window, entry: string) =>
   promise(async () => {
     await plus(window).click();
-    await window.page.getByRole("menuitem", { name: entry, exact: true }).click();
+    await chosen(window, entry).click();
   });
 
 // What has the focus, by its tag, or by role=textbox for the message field, and its label.

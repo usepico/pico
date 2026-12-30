@@ -1712,3 +1712,40 @@ file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'title: "Archive",'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives an idle session without opening it, and has none on a session that runs or asks" }
+
+[[mutant]]
+id = 'workspaces-ui new tab: a workspace row does not ask for the focus'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''                  focus: true,
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 'starts a new session in the workspace chosen, in the Panel in use' }
+
+[[mutant]]
+id = 'workspaces-ui new tab: a workspace row reuses the draft of the Panel in use'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = 'open(asker?.tabs ?? panel, id)'
+replace = 'open(panel, id)'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 'reuses the blank draft of the Panel that asked, and not the one the Panel in use shows' }
+
+[[mutant]]
+id = 'workspaces-ui new tab: a session row names no tab'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''                  tab: conversationOf(id),
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 'names the tab each row of the Sessions group opens' }
+
+[[mutant]]
+id = 'workspaces-ui new tab: the recent sessions leave out the one the Panel in use shows'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '(asker?.tabs ?? panel).slice(0, 1)'
+replace = 'panel.slice(0, 1)'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 'leaves out the session the Panel that asked shows, and not the one the Panel in use shows' }
+
+[[mutant]]
+id = 'workspaces-ui new tab: the groups are not listed for Mod+T'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'PaletteUi.hooks["new-tab"].on("extend", (all) => [...searchGroups, ...all])'
+replace = 'PaletteUi.hooks["new-tab"].on("extend", (all) => all)'
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 'lists its Sessions and Workspaces groups of the new-tab hook of the search box before the others' }

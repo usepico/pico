@@ -2,8 +2,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Html from "effect/ui/html/Html";
 import * as TestClock from "effect/testing/TestClock";
 import { ImageRef } from "@usepico/images/api";
+import { Image } from "@usepico/images-ui/api";
 import { settled, show } from "../test/image.ts";
 
 const imageOf = (hash: string, width: number, height: number) =>
@@ -129,6 +131,28 @@ describe("the embed of pico/images-ui/image", () => {
       expect(element.querySelector("img")?.getAttribute("alt")).toBe("A chart");
       expect(asked).toStrictEqual([
         ["pico/images/read", { session: chart.session, hash: chart.hash }],
+      ]);
+    }),
+  );
+
+  it.effect("draws through the Image another plugin provides in place of pico/images-ui's", () =>
+    Effect.gen(function* () {
+      const Replacement = Html.component({
+        name: "Replacement",
+        props: Image.props,
+        model: Schema.Struct({}),
+        message: Schema.Never,
+      }).make({
+        init: () => ({}),
+        update: ($) => $.model,
+        view: (h) => h.b.children(`Replaced: ${h.props.alt}`),
+      });
+      const { element, asked } = yield* show(null, chart, Image.toLayer(Replacement));
+      yield* settled(() => element.textContent !== "");
+      expect([element.textContent, element.querySelector("img"), asked]).toStrictEqual([
+        "Replaced: A chart",
+        null,
+        [],
       ]);
     }),
   );

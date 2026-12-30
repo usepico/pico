@@ -218,7 +218,7 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 
 [[mutant]]
 id = 'markdown-ui: a file link gets an href'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
+file = 'plugins/markdown-ui/src/web.ts'
 find = 'const web = new Set(["http:", "https:", "mailto:"]);'
 replace = 'const web = new Set(["http:", "https:", "mailto:", "file:"]);'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a link to an http, https or mailto URL that URL as its href, opening in a new window that the desktop app hands to the system, and leaves every other link without an href; each shows its target as its title" }
@@ -536,8 +536,8 @@ catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'stop
 [[mutant]]
 id = 'markdown-ui: an image in the alt text of another gets an embed'
 file = 'plugins/markdown-ui/src/destinations.ts'
-find = 'if (!inAlt.has(token)) found'
-replace = 'found'
+find = 'if (inAlt.has(token)) return;'
+replace = ''
 catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
 
 [[mutant]]
@@ -588,3 +588,17 @@ file = 'plugins/markdown-ui/src/reply-embeds.ts'
 find = 'if (Option.isNone(destinations)) return reply;'
 replace = ''
 catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'leaves a reply as it is while pico/markdown-ui is off' }
+
+[[mutant]]
+id = 'markdown-ui: an embed for a web address is drawn'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'webHref(href) === undefined ? embeds.get(href) : undefined'
+replace = 'embeds.get(href)'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link" }
+
+[[mutant]]
+id = 'markdown-ui: the destinations list the web addresses'
+file = 'plugins/markdown-ui/src/destinations.ts'
+find = 'if (webHref(href) === undefined) found.add(href);'
+replace = 'found.add(href);'
+catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "finds the images pico/markdown-ui shows for a text, and no other" }

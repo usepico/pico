@@ -26,6 +26,27 @@ export default Plugin.define(CsvUiApi, {
         }),
         { stage: "extend" },
       );
+      // Embeds of web addresses too, which markdown-ui must still draw as links.
+      yield* Hooks.on(
+        LoopApi.hooks.reply,
+        (reply) =>
+          Effect.succeed({
+            ...reply,
+            embeds: [
+              ...reply.embeds,
+              ...reply.content.flatMap((part) =>
+                part.type === "text"
+                  ? [...part.text.matchAll(/!\[[^\]]*\]\((https?:[^)\s]+)\)/gu)].map((match) => ({
+                      path: match[1] ?? "",
+                      type: ActionName.make(csvTable),
+                      data: { rows: [["web"]] },
+                    }))
+                  : [],
+              ),
+            ],
+          }),
+        { stage: "extend" },
+      );
       return {};
     }),
 });

@@ -122,8 +122,13 @@ replace = 'const image = undefined;'
 catcher = { test = 'plugins/images-ui/src/image.test.ts', title = 'draws the image its data is the reference of, as ImageView does' }
 
 [[mutant]]
-id = 'images-ui: the UI plugin does not declare its embed view'
-file = 'plugins/images-ui/src/api.ts'
-find = 'features: [Image, EmbedView(imageEmbedType)]'
-replace = 'features: [Image]'
-catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+id = "images-ui: an embed draws ImageView, not the Image Feature another plugin may replace"
+file = 'plugins/images-ui/src/ui/embed.ts'
+find = '''
+      : Image.render(h, {
+          key: "image",
+          props: { image, alt },
+          fallback: () => h.span.children(alt),
+        });'''
+replace = '      : h.span.children(alt);'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "draws through the Image another plugin provides in place of pico/images-ui's" }

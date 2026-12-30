@@ -1,6 +1,7 @@
 import { decodeHTMLStrict } from "entities/decode";
 import type { MarkedToken, Token } from "marked";
 import { marked } from "./marked.ts";
+import { webHref } from "./web.ts";
 
 export const destinations = (texts: ReadonlyArray<string>): ReadonlyArray<string> => {
   const found = new Set<string>();
@@ -11,7 +12,9 @@ export const destinations = (texts: ReadonlyArray<string>): ReadonlyArray<string
     void marked.walkTokens(marked.lexer(text), (token) => {
       const known = token as MarkedToken;
       if (known.type !== "image") return;
-      if (!inAlt.has(token)) found.add(decodeHTMLStrict(known.href));
+      if (inAlt.has(token)) return;
+      const href = decodeHTMLStrict(known.href);
+      if (webHref(href) === undefined) found.add(href);
       void marked.walkTokens(known.tokens, (inner) => void inAlt.add(inner));
     });
   }

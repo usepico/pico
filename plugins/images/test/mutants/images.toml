@@ -362,13 +362,6 @@ replace = 'Effect.succeed(undefined),'
 catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are copied as the reply is written, once per path in the reply's order, so its references read the picture after the file is overwritten or gone, until the session is deleted" }
 
 [[mutant]]
-id = "images: a reply's image is an embed of another type"
-file = 'plugins/images/src/index.ts'
-find = 'type: ActionName.make(imageEmbedType),'
-replace = 'type: ActionName.make("pico/images/image"),'
-catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are copied as the reply is written, once per path in the reply's order, so its references read the picture after the file is overwritten or gone, until the session is deleted" }
-
-[[mutant]]
 id = 'images: an image is kept for a session that does not exist'
 file = 'plugins/images/src/index.ts'
 find = 'return (yield* Actions.call(TranscriptApi.actions.session, { session })) !== null;'
@@ -402,4 +395,11 @@ id = "images: a reply's image embed has a type that pico/images-ui does not own"
 file = 'plugins/images/src/api.ts'
 find = 'export const imageEmbedType = "pico/images-ui/image";'
 replace = 'export const imageEmbedType = "pico/images/image";'
-catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are copied as the reply is written, once per path in the reply's order, so its references read the picture after the file is overwritten or gone, until the session is deleted" }
+
+[[mutant]]
+id = 'images: ~/ in a reply is a folder of the cwd'
+file = 'plugins/images/src/index.ts'
+find = 'homedir: yield* Paths.homedir,'
+replace = 'homedir: "/nowhere",'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "find a path that starts with ~/ in the home folder of pico, not of the cwd" }

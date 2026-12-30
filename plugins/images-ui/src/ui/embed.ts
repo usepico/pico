@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import { ImageRef, imageEmbedType } from "@usepico/images/api";
 import { EmbedView } from "@usepico/markdown-ui/api";
-import { ImageView } from "./image.ts";
+import { Image } from "../api.ts";
 
 const refOf = Schema.decodeUnknownOption(ImageRef);
 
@@ -20,6 +20,10 @@ export const ImageEmbed = Html.component({
     const image = Option.getOrUndefined(refOf(data));
     return image === undefined
       ? h.span.children(alt)
-      : ImageView(h, { key: "image", props: { image, alt } });
+      : Image.render(h, {
+          key: "image",
+          props: { image, alt },
+          fallback: () => h.span.children(alt),
+        });
   },
 });

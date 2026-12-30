@@ -22,15 +22,9 @@ import { codeElement } from "./code.ts";
 import { LevelView } from "./level.ts";
 import { readsBase } from "./link-base.ts";
 import styles from "./markdown.module.css";
+import { webHref } from "../web.ts";
 
 type H<M = never> = Html.H<M>;
-
-const web = new Set(["http:", "https:", "mailto:"]);
-
-const webHref = (target: string) => {
-  const url = URL.parse(target);
-  return url !== null && web.has(url.protocol) ? url.href : undefined;
-};
 
 const linkTo = <M>(h: H<M>, target: string) => {
   const href = webHref(target);

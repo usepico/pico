@@ -41,8 +41,8 @@ const corpus: ReadonlyArray<readonly [markdown: string, shown: ReadonlyArray<str
   ['<img src="/tag.png">\n\n<div>\n![a](/html.png)\n</div>', []],
   ["inline <b>![a](/between.png)</b>", ["/between.png"]],
   [
-    "![a](https://example.com/a.png) ![b](data:image/png;base64,AA==)",
-    ["https://example.com/a.png", "data:image/png;base64,AA=="],
+    "![a](https://example.com/a.png) ![w](HTTP://example.com/w.png) ![b](data:image/png;base64,AA==)",
+    ["data:image/png;base64,AA=="],
   ],
   ["![a](~/a.png) ![b](./b.png) ![c](../c.png)", ["~/a.png", "./b.png", "../c.png"]],
 ];
@@ -83,7 +83,10 @@ it.effect("finds the images pico/markdown-ui shows for a text, and no other", ()
       const written = "in fence indented code html tag gone"
         .split(" ")
         .map((name) => `/${name}.png`);
-      const candidates = [...new Set([...corpus.flatMap(([, paths]) => paths), ...written])];
+      const web = ["https://example.com/a.png", "HTTP://example.com/w.png"];
+      const candidates = [
+        ...new Set([...corpus.flatMap(([, paths]) => paths), ...written, ...web]),
+      ];
       const found = Object.fromEntries(
         yield* Effect.forEach(corpus, ([markdown]) =>
           Effect.map(

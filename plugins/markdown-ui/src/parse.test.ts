@@ -168,7 +168,7 @@ describe("parse", () => {
           "![out ![nested](/a.png)](/none.png)",
           "`![code](/a.png)`",
         ].join("\n\n"),
-        [at("/a.png"), at("/b c.png", "b")],
+        [at("/a.png"), at("/b c.png", "b"), at("https://example.com/a.png")],
       ),
     ).toStrictEqual([
       block("0", "heading", { level: 1, children: [image("/a.png", "h")] }),

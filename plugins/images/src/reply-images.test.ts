@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
-import { imageEmbedType } from "@usepico/images/api";
 import { black, colours, drawn, plain, quarters } from "@usepico/images/testing";
 import { LoopApi } from "@usepico/loop/api";
 import {
@@ -43,12 +42,12 @@ describe("the local images of a reply", () => {
             expect(result.embeds).toStrictEqual([
               {
                 path: shot,
-                type: imageEmbedType,
+                type: "pico/images-ui/image",
                 data: { session: S1, hash: first?.hash, mime: "image/png", width: 40, height: 20 },
               },
               {
                 path: dot,
-                type: imageEmbedType,
+                type: "pico/images-ui/image",
                 data: { session: S1, hash: second?.hash, mime: "image/png", width: 4, height: 4 },
               },
             ]);
@@ -102,6 +101,19 @@ describe("the local images of a reply", () => {
         expect(pathsOf(result)).toStrictEqual(["link.png", "good.png"]);
         expect(result.content).toStrictEqual([{ type: "text", text: said }]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("find a path that starts with ~/ in the home folder of pico, not of the cwd", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* makeFolder(`${dir}/home`);
+      yield* writeBytes(`${dir}/home/h.png`, yield* drawn(plain(4, 4)));
+      yield* makeFolder(`${dir}/cwd`);
+      const result = yield* withReplies(dir, (models) =>
+        replied(models, `${dir}/cwd`, "![](~/h.png) ![](~/none.png)"),
+      );
+      expect(pathsOf(result)).toStrictEqual(["~/h.png"]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("copy nothing for a path in code or a reply without images", () =>

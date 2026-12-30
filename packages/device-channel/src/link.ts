@@ -25,33 +25,28 @@ export const describe = (error: unknown): string => {
   return cause instanceof Error || cause instanceof ErrorEvent ? cause.message : reason.message;
 };
 
-const addressOf = (url: string) => {
+const hostOf = (url: string) => {
   try {
-    const { origin, pathname, host } = new URL(url);
-    return { host, address: `${origin}${pathname}` };
+    return new URL(url).host;
   } catch {
     return undefined;
   }
 };
 
-// A runtime's text for a failed dial quotes the whole URL, and the query of a URL can hold ids.
-const notOpened = (error: unknown, url?: string) => {
-  const where = url === undefined ? undefined : addressOf(url);
-  const detail = describe(error);
-  return new WebSocketNotOpened({
-    host: where?.host,
-    detail:
-      where === undefined || url === undefined ? detail : detail.replaceAll(url, where.address),
+// A runtime's text for a failed dial quotes the URL in its own spelling, and the query of a URL can hold ids.
+const withoutQuery = (text: string) => text.replace(/(wss?:\/\/[^\s'"?#]*)\?[^\s'"]*/gi, "$1");
+
+const notOpened = (error: unknown, url?: string) =>
+  new WebSocketNotOpened({
+    host: url === undefined ? undefined : hostOf(url),
+    detail: withoutQuery(describe(error)),
   });
-};
 
 export const adopt = Effect.fnUntraced(function* (
-  websocket: Socket.WebSocketLike,
+  acquire: Effect.Effect<Socket.WebSocketLike, WebSocketNotOpened>,
   url?: string,
 ): Effect.fn.Return<Link, WebSocketNotOpened, Scope.Scope> {
-  const ws = yield* Effect.acquireRelease(Effect.succeed(websocket), (ws) =>
-    Effect.sync(() => ws.close(1000)),
-  );
+  const ws = yield* Effect.acquireRelease(acquire, (ws) => Effect.sync(() => ws.close(1000)));
   const socket = yield* Socket.fromWebSocket(Effect.succeed(ws), { openTimeout: "10 seconds" });
   const reader = yield* socket.reader.pipe(Effect.mapError((error) => notOpened(error, url)));
   let queued: ReadonlyArray<Frame> = [];
@@ -79,9 +74,8 @@ export const dial = Effect.fnUntraced(function* (
   url: string,
 ): Effect.fn.Return<Link, WebSocketNotOpened, Scope.Scope | Socket.WebSocketConstructor> {
   const construct = yield* Socket.WebSocketConstructor;
-  const ws = yield* Effect.try({
-    try: () => construct(url),
-    catch: (error) => notOpened(error, url),
-  });
-  return yield* adopt(ws, url);
+  return yield* adopt(
+    Effect.try({ try: () => construct(url), catch: (error) => notOpened(error, url) }),
+    url,
+  );
 });

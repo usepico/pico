@@ -123,14 +123,19 @@ export const paired = Effect.gen(function* () {
   return { root, proxy, pico, direct };
 });
 
-const dial = (link: string, auth: (secret: string) => AuthFrame, relay?: string) =>
+export const dial = (
+  link: string,
+  auth: (secret: string) => AuthFrame,
+  relay?: string,
+  hostKey?: Uint8Array,
+) =>
   Effect.gen(function* () {
     const { secret, serverKey, ...offer } = yield* Effect.orDie(
       Schema.decodeEffect(OfferLink)(link),
     );
     return yield* connect({
       url: clientUrl(relay ?? offer.relay, offer.serverId),
-      hostKey: serverKey,
+      hostKey: hostKey ?? serverKey,
       auth: auth(secret),
     });
   }).pipe(Effect.provide(BunSocket.layerWebSocketConstructor));

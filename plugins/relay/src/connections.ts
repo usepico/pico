@@ -74,11 +74,19 @@ export const makeConnections = <R>({ route, keyPair, devices, serverUrl }: Optio
         yield* Scope.provide(dials.takeScoped(1), dialing);
         const place = yield* takePlace;
         const opened = yield* Deferred.make<WebSocket>();
-        const accepted = yield* Effect.suspend(() => {
+        const accepted = yield* Effect.gen(function* () {
           const { url, headers } = serverDial(route, connectionId);
-          const ws = new WebSocket(url, { headers });
-          ws.addEventListener("open", () => Deferred.doneUnsafe(opened, Effect.succeed(ws)));
-          return accept({ websocket: ws, keyPair });
+          const ws = yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              const dialed = new WebSocket(url, { headers });
+              dialed.addEventListener("open", () =>
+                Deferred.doneUnsafe(opened, Effect.succeed(dialed)),
+              );
+              return dialed;
+            }),
+            (dialed) => Effect.sync(() => dialed.close(1000)),
+          );
+          return yield* accept({ websocket: ws, keyPair });
         }).pipe(Effect.forkScoped);
         const websocket = yield* Effect.raceFirst(
           Deferred.await(opened),

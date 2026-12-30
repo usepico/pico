@@ -131,12 +131,8 @@ catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'fails
 [[mutant]]
 id = 'connect: an address the runtime refuses is a crash'
 file = 'packages/device-channel/src/link.ts'
-find = '''
-  const ws = yield* Effect.try({
-    try: () => construct(url),
-    catch: (error) => notOpened(error, url),
-  });'''
-replace = '  const ws = yield* Effect.sync(() => construct(url));'
+find = 'Effect.try({ try: () => construct(url), catch: (error) => notOpened(error, url) }),'
+replace = 'Effect.sync(() => construct(url)),'
 catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'fails with WebSocketNotOpened when the runtime refuses to dial the address' }
 
 [[mutant]]
@@ -262,18 +258,45 @@ replace = '"cannot open a websocket"'
 catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'fails with WebSocketNotOpened when the runtime refuses to dial the address' }
 
 [[mutant]]
-id = 'connect: a failure quotes the query of the address'
+id = 'connect: a failed dial says the query of the address'
 file = 'packages/device-channel/src/link.ts'
-find = 'detail.replaceAll(url, where.address)'
-replace = 'detail'
-catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'names the host but never the query of an address the runtime refuses' }
+find = 'detail: withoutQuery(describe(error)),'
+replace = 'detail: describe(error),'
+catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'never puts the query of wss://relay.test:8443/ws?serverId=secret-id&connectionId=other-id in what it says' }
+
+[[mutant]]
+id = 'connect: a failed dial strips the query of lowercase addresses only'
+file = 'packages/device-channel/src/link.ts'
+find = '/gi, "$1")'
+replace = '/g, "$1")'
+catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'never puts the query of WS://relay.test/ws?serverId=secret-id&connectionId=other-id in what it says' }
+
+[[mutant]]
+id = 'connect: a failed dial names no host'
+file = 'packages/device-channel/src/link.ts'
+find = 'host: url === undefined ? undefined : hostOf(url),'
+replace = 'host: undefined,'
+catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'names the host of an address the runtime refuses' }
+
+[[mutant]]
+id = 'connect: the websocket is built before its release is registered'
+file = 'packages/device-channel/src/link.ts'
+find = '''
+  return yield* adopt(
+    Effect.try({ try: () => construct(url), catch: (error) => notOpened(error, url) }),
+    url,
+  );'''
+replace = '''
+  const ws = yield* Effect.try({ try: () => construct(url), catch: (error) => notOpened(error, url) });
+  return yield* adopt(Effect.succeed(ws), url);'''
+catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'closes the websocket it dialed however early it is interrupted' }
 
 [[mutant]]
 id = 'accept: it starts reading a turn after it is run'
 file = 'packages/device-channel/src/channel.ts'
-find = 'const link = yield* adopt(websocket);'
+find = 'const link = yield* adopt(Effect.succeed(websocket));'
 replace = '''yield* Effect.promise(() => new Promise((done) => setTimeout(done, 20)));
-      const link = yield* adopt(websocket);'''
+      const link = yield* adopt(Effect.succeed(websocket));'''
 catcher = { test = 'packages/device-channel/src/websocket.test.ts', title = 'connect and accept complete a handshake over a local websocket server' }
 
 [[mutant]]

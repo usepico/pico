@@ -126,7 +126,7 @@ export const accept = ({
 > =>
   withinDeadline((scope) =>
     Effect.gen(function* () {
-      const link = yield* adopt(websocket);
+      const link = yield* adopt(Effect.succeed(websocket));
       const noise = yield* attempt(() =>
         createNoiseResponder({
           localStatic: keyPair,

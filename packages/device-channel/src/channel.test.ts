@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Scheduler from "effect/Scheduler";
 import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import * as TestClock from "effect/testing/TestClock";
@@ -165,23 +166,68 @@ describe("a client and a server end", () => {
 });
 
 describe("connect", () => {
-  it.effect("names the host but never the query of an address the runtime refuses", () =>
+  it.effect.each([
+    "wss://relay.test:8443/ws?serverId=secret-id&connectionId=other-id",
+    "WS://relay.test/ws?serverId=secret-id&connectionId=other-id",
+    "wss://relay.test:99999/ws?serverId=secret-id&connectionId=other-id",
+  ])("never puts the query of %s in what it says", (url) =>
+    connect({ url, hostKey: keyPair.publicKey, auth: resume }).pipe(
+      Effect.flip,
+      Effect.provideService(Socket.WebSocketConstructor, (refused) => {
+        throw new Error(`WebSocket connection to '${refused}' failed: Failed to connect`);
+      }),
+      Effect.map((error) => {
+        assert(error._tag === "WebSocketNotOpened");
+        assert.notInclude(error.message, "secret-id");
+        assert.notInclude(error.message, "other-id");
+        assert.include(error.message, "failed: Failed to connect");
+      }),
+    ),
+  );
+
+  it.effect("names the host of an address the runtime refuses", () =>
     connect({
-      url: "wss://relay.test:8443/ws?serverId=secret-id&connectionId=other-id",
+      url: "wss://relay.test:8443/ws?serverId=secret-id",
       hostKey: keyPair.publicKey,
       auth: resume,
     }).pipe(
       Effect.flip,
-      Effect.provideService(Socket.WebSocketConstructor, (url) => {
-        throw new Error(`WebSocket connection to '${url}' failed: Failed to connect`);
+      Effect.provideService(Socket.WebSocketConstructor, () => {
+        throw new Error("Failed to connect");
       }),
       Effect.map((error) => {
         assert.strictEqual(
           error.message,
-          "cannot open a websocket to relay.test:8443: WebSocket connection to 'wss://relay.test:8443/ws' failed: Failed to connect",
+          "cannot open a websocket to relay.test:8443: Failed to connect",
         );
       }),
     ),
+  );
+
+  it.effect("closes the websocket it dialed however early it is interrupted", () =>
+    Effect.gen(function* () {
+      const relay = pipeRelay();
+      const dialed: Array<{ readonly readyState: number }> = [];
+      for (let yields = 0; yields < 40; yields++) {
+        const fiber = yield* Effect.forkChild(
+          client().pipe(
+            Effect.provideService(Socket.WebSocketConstructor, (url) => {
+              const websocket = relay.construct(url);
+              dialed.push(websocket);
+              return websocket;
+            }),
+            Effect.scoped,
+          ),
+        );
+        for (let step = 0; step < yields; step++) yield* Effect.yieldNow;
+        yield* Fiber.interrupt(fiber);
+      }
+      assert.isAbove(dialed.length, 0);
+      assert.deepStrictEqual(
+        dialed.filter((websocket) => websocket.readyState < 2),
+        [],
+      );
+    }).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1)),
   );
 
   it.effect("fails with HandshakeFailed on the wrong server key, and sends no auth frame", () => {

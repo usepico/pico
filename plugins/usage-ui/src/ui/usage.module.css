@@ -59,7 +59,7 @@
   background: var(--popover, var(--background));
   color: var(--foreground);
   font-size: 13px;
-  box-shadow: 0 8px 24px -12px color-mix(in oklab, var(--foreground) 35%, transparent);
+  box-shadow: 0 8px 24px -12px var(--shadow);
 }
 
 .popup:focus-visible {

@@ -165,6 +165,7 @@ const workspaces = PaletteSource(workspacesType).toLayer<
                 return {
                   ...conversationOf(yield* open(asker?.tabs ?? panel, id)),
                   where: "tab" as const,
+                  focus: true,
                 };
               }),
             })),

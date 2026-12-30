@@ -72,3 +72,14 @@ export const shoot = ({ page }: Window, name: string) => {
     ? Effect.void
     : promise(() => page.screenshot({ path: `${shots}/${name}.png` }));
 };
+
+// Every message field of the window with its text and whether it has the focus.
+export const fieldsOf = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-message-field]")].map((field) => ({
+        text: [...field.children].map((line) => line.textContent).join("\n"),
+        focused: document.activeElement === field,
+      })),
+    ),
+  );

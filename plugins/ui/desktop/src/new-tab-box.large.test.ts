@@ -3,12 +3,23 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
+import { homeWithAutomations, launchWithKeys, mod, plus, press } from "../test/keys-home.ts";
 import { homeWithMessages } from "../test/history-home.ts";
-import { mod, press } from "../test/keys-home.ts";
-import { panels, pickSidebar, promise, settled, textIn } from "../test/layout-window.ts";
+import { homeWithSessions, sessions } from "../test/palette-home.ts";
+import {
+  panel,
+  panels,
+  pickSidebar,
+  promise,
+  resize,
+  sessionRow,
+  settled,
+  textIn,
+} from "../test/layout-window.ts";
 import { newPage } from "../test/new-session.ts";
 import {
   fieldFocused,
+  fieldsOf,
   fieldOf,
   groupsIn,
   headings,
@@ -128,5 +139,149 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(workspace).toBeDefined();
       }).pipe(Effect.scoped),
     300_000,
+  );
+
+  it.effect(
+    "opens the box over the Panel whose + was clicked, and a pick opens its tab there, a Settings page and a new session of a workspace, and leaves the Panel in use as it was",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithTabBox(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* resize(window, 1500, 800);
+        yield* settled(
+          promise(() => page.evaluate(() => window.innerWidth)),
+          (wide) => wide === 1500,
+        );
+        yield* pickSidebar(window, "Sessions");
+        yield* press(window, mod("n"));
+        yield* promise(() => newPage(window).field.waitFor());
+        yield* promise(() =>
+          sessionRow(window, sessions.layout[0]).click({ modifiers: ["ControlOrMeta"] }),
+        );
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        const left = yield* panels(window).pipe(Effect.map((shown) => shown[0]));
+        expect(left).toStrictEqual(["New session *"]);
+
+        yield* promise(() => plus(window, 1).click());
+        const box = tabBox(window);
+        yield* promise(() => box.waitFor());
+        yield* typeIn(box, "harbor");
+        yield* settled(groupsIn(box), (shown) => headings(shown).includes("Workspaces"), "20 seconds");
+        const over = yield* promise(async () => ({
+          box: await box.boundingBox(),
+          panel: await panel(window, 1).boundingBox(),
+        }));
+        const centre = (rect: { x: number; width: number } | null) =>
+          (rect?.x ?? 0) + (rect?.width ?? 0) / 2;
+        expect(Math.abs(centre(over.box) - centre(over.panel))).toBeLessThanOrEqual(1);
+        yield* shoot(window, "ntb-right");
+        const workspaces = yield* groupsIn(box).pipe(
+          Effect.map((shown) => shown.find(({ group }) => group === "Workspaces")),
+        );
+        expect(workspaces?.rows.map(({ text }) => text)).toStrictEqual(["harbor"]);
+        yield* promise(() => box.getByRole("option", { name: /^harbor/u }).click());
+        yield* settled(panels(window), (shown) => shown[1]?.length === 2, "20 seconds");
+        expect((yield* panels(window))[0]).toStrictEqual(left);
+        expect((yield* panels(window))[1]?.at(-1)).toBe("New session *");
+        expect(yield* promise(() => page.locator('section[aria-label="New session"]').count())).toBe(
+          2,
+        );
+
+        yield* promise(() => plus(window, 1).click());
+        yield* promise(() => box.waitFor());
+        yield* typeIn(box, "settings");
+        yield* settled(
+          groupsIn(box),
+          (shown) => shown.some(({ group, rows }) => group === "Pages" && rows.length > 0),
+          "20 seconds",
+        );
+        yield* press(window, "Enter");
+        yield* settled(
+          panels(window),
+          (shown) => shown[1]?.at(-1)?.startsWith("Settings") === true,
+          "20 seconds",
+        );
+        expect((yield* panels(window))[1]?.at(-1)).toBe("Settings *");
+        expect((yield* panels(window))[0]).toStrictEqual(left);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  const typingIn = (entrance: "tab-enter" | "palette-workspace" | "tab-workspace") =>
+    Effect.gen(function* () {
+      const { home, script, workspace } = yield* homeWithAutomations();
+      const model = { provider: "anthropic", model: "claude-fable-5" };
+      const id = sessions.launch[0];
+      yield* script("pico/loop/create", { id, cwd: `${home.dir}/harbor`, model });
+      yield* script("pico/workspaces/open", { workspace: workspace ?? "", session: id });
+      const window = yield* launchWithTabBox(home.home, yield* tempDir);
+      const { page } = window;
+      yield* settled(panels(window), (shown) => shown.length === 1);
+      yield* pickSidebar(window, "Sessions");
+      yield* promise(() => sessionRow(window, id).click());
+      const field = page.locator("[data-message-field]").first();
+      yield* promise(() => field.click());
+      yield* promise(() => page.keyboard.type("half a thought"));
+      if (entrance === "palette-workspace") {
+        yield* press(window, mod("k"));
+        yield* typeIn(searchBox(window), "harbor");
+        yield* settled(
+          groupsIn(searchBox(window)),
+          (shown) => shown.some(({ group, rows }) => group === "Workspaces" && rows.length > 0),
+          "20 seconds",
+        );
+        yield* promise(() =>
+          searchBox(window)
+            .getByRole("option", { name: /^harbor/u })
+            .click(),
+        );
+      } else {
+        yield* press(window, mod("t"));
+        const box = tabBox(window);
+        yield* promise(() => box.waitFor());
+        if (entrance === "tab-workspace") {
+          yield* typeIn(box, "harbor");
+          yield* settled(
+            groupsIn(box),
+            (shown) => shown.some(({ group, rows }) => group === "Workspaces" && rows.length > 0),
+            "20 seconds",
+          );
+          yield* promise(() => box.getByRole("option", { name: /^harbor/u }).click());
+        } else {
+          yield* settled(fieldFocused(box), (focused) => focused, "20 seconds");
+          yield* press(window, "Enter");
+        }
+      }
+      yield* settled(
+        fieldsOf(window),
+        (fields) => fields.length === 2 && fields[1]?.focused === true,
+        "20 seconds",
+      );
+      yield* promise(() => page.keyboard.type("found"));
+      expect(yield* fieldsOf(window)).toStrictEqual([
+        { text: "half a thought", focused: false },
+        { text: "found", focused: true },
+      ]);
+    }).pipe(Effect.scoped);
+
+  it.effect(
+    "takes the typing from Mod+T and Enter on New session",
+    () => typingIn("tab-enter"),
+    240_000,
+  );
+
+  it.effect(
+    "takes the typing from a workspace row picked in the Mod+K box",
+    () => typingIn("palette-workspace"),
+    240_000,
+  );
+
+  it.effect(
+    "takes the typing from a workspace row picked in the New tab box",
+    () => typingIn("tab-workspace"),
+    240_000,
   );
 });

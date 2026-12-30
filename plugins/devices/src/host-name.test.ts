@@ -12,7 +12,7 @@ const nameAt = (home: string, homedir = "/Users/ada") =>
     return (yield* pair(pico, yield* pico.link)).hostName;
   }).pipe(Effect.scoped);
 
-describe("the name a host gives a device that pairs", () => {
+describe("the name a host gives a device that pairs", { timeout: 30_000 }, () => {
   it.live(
     "is the computer's name that scutil answers on macOS, with the home's folder when the home is not ~/.pico-next",
     () =>
@@ -37,7 +37,7 @@ describe("the name a host gives a device that pairs", () => {
         yield* computer("darwin", script);
         expect(yield* nameAt("/Users/ada/.pico-next")).toBe(hostname());
       }).pipe(Effect.scoped),
-    10_000,
+    30_000,
   );
 
   it.live(

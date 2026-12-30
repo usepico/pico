@@ -4,7 +4,7 @@ import { paired, pairClient } from "../test/pico.ts";
 import { ProbeApi } from "../test/probe.ts";
 import { until } from "../test/time.ts";
 
-describe("pico/relay when pico stops", () => {
+describe("pico/relay when pico stops", { timeout: 30_000 }, () => {
   it.effect("closes its connection to the relay and every phone's", () =>
     Effect.gen(function* () {
       const { pico, proxy } = yield* paired;

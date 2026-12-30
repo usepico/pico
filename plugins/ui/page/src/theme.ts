@@ -50,7 +50,7 @@ export const showTheme = (root: HTMLElement, before: ReadonlySet<string>) =>
     yield* Effect.forkScoped(
       Stream.runForEach(runTheme(Stream.succeed(Theme.defaults)), (tokens) =>
         Effect.sync(() => {
-          written = writeTokens(root, { ...Theme.defaults, ...tokens }, written);
+          written = writeTokens(root, tokens, written);
         }),
       ),
     );

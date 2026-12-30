@@ -26,7 +26,8 @@
         "src/main/preload.ts",
         "src/page/page.ts",
         "test/blank-page.ts",
-        "test/electron-main.ts"
+        "test/electron-main.ts",
+        "test/leak-owner.ts"
       ]
     },
     "plugins/ui/page": { "entry": ["src/worker.ts"] }

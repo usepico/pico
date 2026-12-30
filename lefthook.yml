@@ -1,11 +1,13 @@
+# Without a file template, lefthook skips every job when a push only deletes files.
 pre-push:
   parallel: true
+  files: echo package.json
   jobs:
     - name: typecheck
-      run: bun run typecheck
+      run: "bun run typecheck # {files}"
     - name: fmt:check
-      run: bun run fmt:check
+      run: "bun run fmt:check # {files}"
     - name: lint:layout
-      run: bun run lint:layout
+      run: "bun run lint:layout # {files}"
     - name: lint:deps
-      run: bun run lint:deps
+      run: "bun run lint:deps # {files}"

@@ -32,12 +32,14 @@ restore_app() {
   [ -e "$tmp/app" ] || moved=1
   target=$(target_version)
   if [ -n "$moved" ] && [ "$target" = "$version" ]; then
+    rm -rf "$tmp/old/app"
     echo "pico runs $version, or starts it next, so its app stays. Run this command again to finish installing" >&2
     return
   fi
   if [ -n "$moved" ]; then rm -rf "$home/app"; fi
-  if [ -d "$tmp/old/app" ]; then mv "$tmp/old/app" "$home/app"; fi
-  echo "pico runs ${target:-no version}; the app is the one of that version" >&2
+  if [ -d "$tmp/old/app" ]; then
+    mv "$tmp/old/app" "$home/app" || echo "error: could not put back the app; the old one is $tmp/old/app" >&2
+  fi
 }
 
 finish() {
@@ -53,7 +55,11 @@ finish() {
     fi
     if [ -n "$unpacked" ]; then restore_app; fi
   fi
-  if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
+  if [ -n "$tmp" ] && [ -z "$finished" ] && [ -n "$(ls -A "$tmp/old" 2>/dev/null)" ]; then
+    echo "warning: the old binaries are still in $tmp/old; keeping $tmp" >&2
+  elif [ -n "$tmp" ]; then
+    rm -rf "$tmp"
+  fi
   exit "$code"
 }
 
@@ -61,11 +67,13 @@ running_version() {
   "$home/bin/pico-launcher" status --home "$home" 2>/dev/null | sed -n 's/.*"running":"\([^"]*\)".*/\1/p'
 }
 
-app_is_open() {
+check_window_closed() {
+  listing=$(ps -A -o command=) || fail "could not check whether pico's window is open: ps failed"
   for dir in "$home" "$(cd "$home" && pwd -P)"; do
-    ps -A -o command= | P="$dir/app/pico.app/Contents/" awk 'index($0, ENVIRON["P"]) == 1 { found = 1 } END { exit !found }' && return 0
+    if printf '%s\n' "$listing" | P="$dir/app/pico.app/Contents/" awk 'index($0, ENVIRON["P"]) == 1 { found = 1 } END { exit !found }'; then
+      fail "pico's window is open. Close it, then run this command again"
+    fi
   done
-  return 1
 }
 
 quote() {
@@ -118,9 +126,7 @@ main() {
   tar -xzf "$tmp/$asset" -C "$tmp" || fail "could not unpack $asset"
   unpacked=1
 
-  if app_is_open; then
-    fail "pico's window is open. Close it, then run this command again"
-  fi
+  check_window_closed
 
   running=$(running_version)
   if [ -n "$running" ] && [ "$running" != "$version" ]; then
@@ -141,9 +147,7 @@ main() {
   if [ -e "$home/app" ]; then
     mv "$home/app" "$tmp/old/app" || fail "could not move $home/app aside"
     # A window opened since the first check keeps its path in ps after the move.
-    if app_is_open; then
-      fail "pico's window is open. Close it, then run this command again"
-    fi
+    check_window_closed
   fi
   mv "$tmp/app" "$home/app" || fail "could not install $home/app"
   "$home/bin/pico-launcher" stage --home "$home" "$tmp/release" || fail "could not stage $version"

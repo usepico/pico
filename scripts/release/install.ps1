@@ -128,7 +128,6 @@
     if (Test-Path -LiteralPath $oldApp) {
       try { Move-Dir $oldApp $app } catch { Write-Host "error: could not put back the app; the old one is $oldApp" }
     }
-    Write-Host "pico runs $(if ($target) { $target } else { 'no version' }); the app is the one of that version"
   }
 
   function Same-File($a, $b) {

@@ -250,8 +250,10 @@ catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > inst
 [[mutant]]
 id = "install: the temporary directory stays after the run"
 file = 'scripts/release/install.sh'
-find = '  if [ -n "$tmp" ]; then rm -rf "$tmp"; fi'
-replace = '  true'
+find = '''  elif [ -n "$tmp" ]; then
+    rm -rf "$tmp"'''
+replace = '''  elif [ -n "$tmp" ]; then
+    true'''
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
 
 [[mutant]]
@@ -790,14 +792,10 @@ catcher = { test = 'scripts/release-package.test.ts', title = "packageRelease > 
 [[mutant]]
 id = "install: pico is stopped while the app is open"
 file = 'scripts/release/install.sh'
-find = '''if app_is_open; then
-    fail "pico's window is open. Close it, then run this command again"
-  fi
+find = '''check_window_closed
 
   running='''
-replace = '''if false; then
-    fail "pico's window is open. Close it, then run this command again"
-  fi
+replace = ''':
 
   running='''
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > refuses while the app of that home is open, before it stops pico or changes a file, and installs once the app is closed" }
@@ -812,8 +810,8 @@ catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > does
 [[mutant]]
 id = "install: the old app is not put back"
 file = 'scripts/release/install.sh'
-find = '''if [ -d "$tmp/old/app" ]; then mv "$tmp/old/app" "$home/app"; fi'''
-replace = '''true'''
+find = '''    mv "$tmp/old/app" "$home/app" || echo'''
+replace = '''    true || echo'''
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app back with the old binaries when the new pico fails after the app was replaced, and removes the new app when there was none" }
 
 [[mutant]]
@@ -897,8 +895,8 @@ catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow
 id = "install: a window that opens while the app is moved aside is not seen"
 file = 'scripts/release/install.sh'
 find = '''# A window opened since the first check keeps its path in ps after the move.
-    if app_is_open; then'''
-replace = '''if false; then'''
+    check_window_closed'''
+replace = ''':'''
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app and daemon back when a window opens after the first check, while the app is moved aside" }
 
 [[mutant]]
@@ -958,3 +956,26 @@ file = 'scripts/release/install.ps1'
 find = '''Get-CimInstance Win32_Process -ErrorAction Stop'''
 replace = '''Get-CimInstance Win32_Process'''
 catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > refuses before it changes anything when it cannot tell whether the window is open" }
+
+[[mutant]]
+id = "install: a failure to list processes counts as no window"
+file = 'scripts/release/install.sh'
+find = '''listing=$(ps -A -o command=) || fail "could not check whether pico's window is open: ps failed"'''
+replace = '''listing=$(ps -A -o command=) || :'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > refuses before it changes anything when it cannot list the processes" }
+
+[[mutant]]
+id = "install: the second window check ignores a failed process listing"
+file = 'scripts/release/install.sh'
+find = '''    check_window_closed
+  fi'''
+replace = '''    :
+  fi'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > puts the old app and daemon back when it cannot list the processes after the app was moved aside" }
+
+[[mutant]]
+id = "install: the old app is deleted with the temporary directory when it cannot be put back"
+file = 'scripts/release/install.sh'
+find = '''  if [ -n "$tmp" ] && [ -z "$finished" ] && [ -n "$(ls -A "$tmp/old" 2>/dev/null)" ]; then'''
+replace = '''  if false; then'''
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > keeps the old app and says where it is when it cannot put it back" }

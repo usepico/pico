@@ -500,6 +500,68 @@ describe("install.sh", { timeout: 60_000 }, () => {
     }
   });
 
+  // A ps that fails from its `from`th call on.
+  const failingPs = (user: string, from: number) => {
+    const bin = join(user, "ps-bin");
+    mkdirSync(bin);
+    written(
+      join(bin, "ps"),
+      `#!/bin/sh\nn=$(cat "${user}/ps-calls" 2>/dev/null || echo 0)\nn=$((n + 1))\necho $n > "${user}/ps-calls"\n[ "$n" -ge ${from} ] && exit 1\nexec /bin/ps "$@"\n`,
+    );
+    return bin;
+  };
+
+  it("refuses before it changes anything when it cannot list the processes", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1"), {
+      ...env,
+      PATH: `${failingPs(user, 1)}:${env.PATH}`,
+    });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("could not check whether pico's window is open");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(readFileSync(join(home, "bin", "pico"), "utf8")).toContain("# 2026.1229.0");
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("puts the old app and daemon back when it cannot list the processes after the app was moved aside", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const run = install(packaged("2026.1229.1"), {
+      ...env,
+      PATH: `${failingPs(user, 2)}:${env.PATH}`,
+    });
+    expect(run.code).not.toBe(0);
+    expect(run.stderr).toContain("could not check whether pico's window is open");
+    expect(state(home, "running")).toBe("2026.1229.0");
+    expect(appVersion(home)).toBe("2026.1229.0");
+    expect(existsSync(join(home, "app", "app"))).toBe(false);
+    expect(leftovers(home)).toEqual([]);
+  });
+
+  it("keeps the old app and says where it is when it cannot put it back", () => {
+    const { home, env, user } = setup();
+    expect(install(packaged("2026.1229.0"), env).code).toBe(0);
+    const bin = join(user, "mv-fail");
+    mkdirSync(bin);
+    written(
+      join(bin, "mv"),
+      `#!/bin/sh\ncase "$*" in\n  */.install-*/old/app?*/app) exit 1 ;;\nesac\nexec /bin/mv "$@"\n`,
+    );
+    const run = install(packaged("2026.1229.1", ["refuse-stage"]), {
+      ...env,
+      PATH: `${bin}:${env.PATH}`,
+    });
+    expect(run.code).not.toBe(0);
+    const kept = leftovers(home);
+    expect(kept).toHaveLength(1);
+    const old = join(home, kept[0] ?? "", "old", "app");
+    expect(run.stderr).toContain(`could not put back the app; the old one is ${old}`);
+    expect(existsSync(join(old, "pico.app"))).toBe(true);
+  });
+
   it("changes nothing about the app when the download is refused", () => {
     const { home, env } = setup();
     expect(install(packaged("2026.1229.0"), env).code).toBe(0);

@@ -162,7 +162,7 @@ describe("pico/devices/revoke", { timeout: 20_000 }, () => {
     Effect.gen(function* () {
       const { pico } = yield* booted;
       const link = yield* pico.link;
-      const { credential } = yield* pair(pico, link);
+      const credential = yield* pairAndLeave(pico, link);
       const gate = yield* pico.probe.shut;
       const phone = yield* Effect.forkChild(
         Effect.flatMap(resumeClient(pico, link, credential), (client) =>

@@ -11,12 +11,12 @@ const { noise } = ProbeApi.actions;
 
 describe("a connection behind a ticket", { timeout: 60_000 }, () => {
   it.effect(
-    "carries an answer of 28 MiB, over the 16 MiB that Bun's websocket server takes and buffers by default, whole",
+    "carries an answer of 40 MiB, over the 16 MiB that Bun's websocket server takes by default, whole",
     () =>
       Effect.gen(function* () {
         const { pico } = yield* booted;
         const phone = yield* pairClient(pico, yield* pico.link);
-        const large = yield* phone.call(noise.name, { bytes: 28 * 1024 * 1024 });
+        const large = yield* phone.call(noise.name, { bytes: 40 * 1024 * 1024 });
         yield* until(() => pico.probe.texts.length === 1);
         expect(large._tag === "Success" && large.output === pico.probe.texts[0]).toBe(true);
       }).pipe(Effect.scoped),

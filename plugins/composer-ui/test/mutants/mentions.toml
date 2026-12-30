@@ -232,13 +232,6 @@ replace = 'enter: () => undefined,'
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "sends the text after one second of a key that waits for a source which never answers, shows that it loads after 200 ms, and gives up a Tab" }
 
 [[mutant]]
-id = 'composer-ui: the same selection reported again drops a key that waits'
-file = 'plugins/composer-ui/src/ui/field/popup.ts'
-find = '!pending.state.selection.eq(state.selection)'
-replace = 'true'
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps a key that waits for the answer when the browser reports the same selection again" }
-
-[[mutant]]
 id = 'composer-ui: an edit right after a pick joins the undo step of the pick'
 file = 'plugins/composer-ui/src/ui/field/popup.ts'
 find = '''

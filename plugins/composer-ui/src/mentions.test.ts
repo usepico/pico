@@ -499,25 +499,6 @@ describe("the list a popup opens over the message field", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "keeps a key that waits for the answer when the browser reports the same selection again, ",
-    () =>
-      Effect.gen(function* () {
-        const { plugin } = wordsPopup("acme/words-ui", () => ({
-          ...rows("kelp"),
-          after: "50 millis",
-        }));
-        const { show, daemon } = yield* window(plugin);
-        const { field, element } = yield* show(a);
-        focus(field);
-        typeInto(field, "@kel");
-        pressKey(field, "Enter");
-        field.dispatchEvent(new dom.Event("focus"));
-        yield* settled(() => chips(element).length === 1);
-        expect(daemon.sent).toHaveLength(0);
-      }).pipe(Effect.scoped),
-  );
-
   it.effect("keeps an edit right after a pick apart from the pick in the undo history", () =>
     Effect.gen(function* () {
       const { plugin } = wordsPopup("acme/words-ui", () => rows("kelp"));

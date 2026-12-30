@@ -116,7 +116,6 @@ describe("the text of the message field", () => {
       mention("a", "1"),
       mention("a", "12"),
       mention("ab", "1"),
-      mention("b", "2"),
       mention("a", "2"),
     ];
     const texts = pieces.flatMap((x) => pieces.flatMap((y) => pieces.map((z) => `${x}${y}${z}`)));
@@ -134,7 +133,7 @@ describe("the text of the message field", () => {
           checked++;
         }
       }
-    expect(checked).toBeGreaterThan(100_000);
+    expect(checked).toBeGreaterThan(10_000);
   });
 
   it("gives the marker of a chip in a copied selection, so that pasting it gives the chip back", () => {

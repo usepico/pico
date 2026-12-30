@@ -21,7 +21,13 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@usepico/automation": "workspace:*",
     "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

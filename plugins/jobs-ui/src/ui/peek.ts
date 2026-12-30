@@ -70,7 +70,7 @@ export const peekOver = (daemon: typeof Daemon.Service) => {
     ],
     view: (h, { command, lines, stopping, problem }) =>
       h.div.class(styles.peek).children(
-        command !== null && h.p.class(styles.command).children(command),
+        command !== null && h.code.class(styles.command).children(command),
         h.props.live &&
           h.div
             .class(styles.tail)

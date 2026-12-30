@@ -88,6 +88,7 @@
 }
 
 .command {
+  display: block;
   margin: 0 0 8px;
   font: 12.5px/1.45 var(--font-mono);
   overflow-wrap: anywhere;

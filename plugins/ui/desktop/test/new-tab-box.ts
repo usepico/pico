@@ -9,6 +9,41 @@ import { promise, settled } from "./layout-window.ts";
 export const tabBox = ({ page }: Window) => page.getByRole("dialog", { name: "New tab" });
 export const searchBox = ({ page }: Window) => page.getByRole("dialog", { name: "Search" });
 
+// Opens a box, waits until its field has the focus and its place has stopped moving, reads its left, top
+// and width, and closes it.
+export const placeOf = (window: Window, box: Locator, open: () => Effect.Effect<unknown>) =>
+  Effect.gen(function* () {
+    yield* open();
+    yield* promise(() => box.waitFor());
+    yield* settled(fieldFocused(box), (focused) => focused, "20 seconds");
+    const read = () =>
+      promise(async () => {
+        const at = await box.boundingBox();
+        return {
+          left: at?.x ?? Number.NaN,
+          top: at?.y ?? Number.NaN,
+          width: at?.width ?? Number.NaN,
+        };
+      });
+    const found = yield* settled(
+      Effect.gen(function* () {
+        const before = yield* read();
+        yield* Effect.sleep("150 millis");
+        const after = yield* read();
+        return before.left === after.left &&
+          before.top === after.top &&
+          before.width === after.width
+          ? after
+          : null;
+      }),
+      (at) => at !== null,
+      "20 seconds",
+    );
+    yield* press(window, "Escape");
+    yield* promise(() => box.waitFor({ state: "hidden" }));
+    return found ?? { left: Number.NaN, top: Number.NaN, width: Number.NaN };
+  });
+
 export const fieldOf = (box: Locator) => box.getByRole("combobox");
 
 // The groups of an open box, each as its heading and its rows, with the selected rows marked.

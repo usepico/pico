@@ -272,15 +272,6 @@ describe("the New tab box", () => {
     }),
   );
 
-  it.effect("centres the box over the Panel that asked, whatever its box is", () =>
-    Effect.gen(function* () {
-      const { element, request } = yield* show({ plugins: [heard([])] });
-      yield* request(left, { at: { left: 300, top: 0, width: 500, height: 400 } });
-      yield* settle;
-      expect(dialog(element)?.getAttribute("style")).toContain("--over: 550px");
-    }),
-  );
-
   it.effect(
     "lists the openers of the + menu first, with a heading for assistive technology only",
     () =>

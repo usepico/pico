@@ -125,10 +125,59 @@ catcher = { test = 'plugins/images-ui/src/image.test.ts', title = 'draws the ima
 id = "images-ui: an embed draws ImageView, not the Image Feature another plugin may replace"
 file = 'plugins/images-ui/src/ui/embed.ts'
 find = '''
+import { Image } from "../api.ts";
+
+const refOf = Schema.decodeUnknownOption(ImageRef);
+
+export const ImageEmbed = Html.component({
+  name: "ImageEmbed",
+  props: EmbedView(imageEmbedType).props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => {
+    const { data, alt } = h.props;
+    const image = Option.getOrUndefined(refOf(data));
+    return image === undefined
+      ? h.span.children(alt)
       : Image.render(h, {
           key: "image",
           props: { image, alt },
           fallback: () => h.span.children(alt),
-        });'''
-replace = '      : h.span.children(alt);'
+        });
+  },
+});
+'''
+replace = '''
+import * as Component from "effect/ui/Component";
+import { ImageView } from "./image.ts";
+
+const refOf = Schema.decodeUnknownOption(ImageRef);
+
+export const ImageEmbed = Html.component({
+  name: "ImageEmbed",
+  props: EmbedView(imageEmbedType).props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  children: ({ props }) => {
+    const image = Option.getOrUndefined(refOf(props.data));
+    return {
+      image: image === undefined ? undefined : Component.child(ImageView, { key: "image", props: { image, alt: props.alt } }),
+    };
+  },
+  view: (h) => h.children.image({ fallback: () => h.span.children(h.props.alt) }) ?? h.span.children(h.props.alt),
+});
+'''
 catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "draws through the Image another plugin provides in place of pico/images-ui's" }
+
+[[mutant]]
+id = "images-ui: the UI plugin leaves out the embed view of the image"
+file = 'plugins/images-ui/src/ui.ts'
+find = 'features: Layer.mergeAll(Image.toLayer(ImageView), EmbedView(imageEmbedType).toLayer(ImageEmbed)),'
+replace = 'features: Layer.mergeAll(Image.toLayer(ImageView)),'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "draws the image its data is the reference of, as ImageView does" }

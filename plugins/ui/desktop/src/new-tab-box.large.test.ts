@@ -189,6 +189,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => page.locator('section[aria-label="New session"]').count()),
         ).toBe(2);
 
+        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
         yield* promise(() => plus(window, 1).click());
         yield* promise(() => box.waitFor());
         yield* typeIn(box, "settings");
@@ -347,10 +348,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { home } = yield* homeWithSessions();
         const window = yield* launchWithTabBox(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Sessions");
+        yield* press(window, mod("n"));
+        yield* promise(() => newPage(window).field.waitFor());
+        yield* promise(() =>
+          sessionRow(window, sessions.layout[0]).click({ modifiers: ["ControlOrMeta"] }),
+        );
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* promise(() =>
+          panel(window, 1)
+            .getByRole("button", { name: /^Close/u })
+            .first()
+            .click(),
+        );
+        yield* settled(panels(window), (shown) => shown[1]?.length === 0);
+        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        const left = (yield* panels(window))[0];
         const search = yield* placeOf(window, searchBox(window), () => press(window, mod("k")));
         const box = tabBox(window);
         const openIt = () =>
-          promise(() => panel(window, 0).getByRole("button", { name: "Open…" }).click());
+          promise(() => panel(window, 1).getByRole("button", { name: "Open…" }).click());
         expect(yield* placeOf(window, box, openIt)).toStrictEqual(search);
         yield* openIt();
         yield* promise(() => box.waitFor());
@@ -361,8 +378,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "20 seconds",
         );
         yield* press(window, "Enter");
-        yield* settled(panels(window), (shown) => shown[0]?.[0]?.startsWith("Settings") === true);
-        expect(yield* panels(window)).toStrictEqual([["Settings *"]]);
+        yield* settled(panels(window), (shown) => shown[1]?.[0]?.startsWith("Settings") === true);
+        expect(yield* panels(window)).toStrictEqual([left, ["Settings *"]]);
       }).pipe(Effect.scoped),
     240_000,
   );

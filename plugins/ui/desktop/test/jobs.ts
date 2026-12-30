@@ -54,15 +54,18 @@ const ended = (home: Home) =>
 
 const homes = new Set<Home>();
 
-// A test that ends the commands of its home when its scope closes, and a layer that ends those of every
-// home still left when the file's tests are over, which also covers a test that the runner interrupted
-// while its scope closed.
 export const endingCommands = (home: Home) =>
   Effect.andThen(
     Effect.sync(() => void homes.add(home)),
-    Effect.addFinalizer(() => Effect.ignore(Effect.exit(ended(home)))),
+    Effect.addFinalizer(() =>
+      Effect.andThen(
+        ended(home),
+        Effect.sync(() => void homes.delete(home)),
+      ),
+    ),
   );
 
+// The runner cuts the finalizer of a test that timed out short, and its home is still there for this.
 export const EndedCommands = Layer.effectDiscard(
   Effect.addFinalizer(() => Effect.forEach([...homes], ended, { discard: true })),
 );

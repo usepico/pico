@@ -1589,3 +1589,10 @@ file = 'plugins/composer-ui/src/ui/field/text.ts'
 find = '!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(segment)'
 replace = 'true'
 catcher = { test = 'plugins/composer-ui/src/text.test.ts', title = "puts a position in the first fifth of a word of letters at its start and the rest at its end, and leaves other positions" }
+
+[[mutant]]
+id = "composer-ui: the remove button of an attachment casts a shadow of the foreground color"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '0 12px 36px -8px var(--shadow)'
+replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

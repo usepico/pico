@@ -926,3 +926,10 @@ file = 'plugins/files-ui/src/ui/directory.ts'
 find = 'icon(h, model.up ? "chevron-up" : "chevron-down", styles.icon)'
 replace = 'icon(h, "chevron-down", styles.icon)'
 catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "writes the size of a file in bytes, kilobytes and megabytes, and draws each icon for the eye only" }
+
+[[mutant]]
+id = "files-ui: the menu casts a shadow of the foreground color"
+file = 'plugins/files-ui/src/ui/files.module.css'
+find = '0 8px 24px color-mix(in oklab, var(--shadow) 58%, transparent)'
+replace = '0 8px 24px color-mix(in oklab, var(--foreground) 14%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

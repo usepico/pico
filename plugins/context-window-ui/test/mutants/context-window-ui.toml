@@ -173,3 +173,10 @@ file = 'plugins/context-window-ui/src/ui/meter.ts'
 find = 'describesTrigger: true'
 replace = 'describesTrigger: false'
 catcher = { test = 'plugins/ui/desktop/src/context-window-ui.large.test.ts', harness = 'vitest-large', title = "opens its tooltip on keyboard focus and closes it on Escape, which does nothing else, while a click or Enter on the meter changes nothing and sends nothing" }
+
+[[mutant]]
+id = "context-window-ui: the popup casts a shadow of the foreground color"
+file = 'plugins/context-window-ui/src/ui/meter.module.css'
+find = '0 12px 36px -8px var(--shadow)'
+replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

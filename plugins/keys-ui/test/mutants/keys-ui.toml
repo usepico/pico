@@ -667,3 +667,17 @@ file = 'plugins/keys-ui/src/view.ts'
 find = 'modals.every('
 replace = 'modals.some('
 catcher = { test = 'plugins/keys-ui/src/view.test.ts', title = "takes a command's key only when every modal dialog that is open names that command, whichever is on top" }
+
+[[mutant]]
+id = "keys-ui: the shortcuts list darkens the window with the foreground color"
+file = 'plugins/keys-ui/src/ui/keys.module.css'
+find = 'background: var(--overlay)'
+replace = 'background: color-mix(in oklab, var(--foreground) 30%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }
+
+[[mutant]]
+id = "keys-ui: the shortcuts list casts a shadow of the foreground color"
+file = 'plugins/keys-ui/src/ui/keys.module.css'
+find = '0 24px 60px -12px var(--shadow)'
+replace = '0 24px 60px -12px color-mix(in oklab, var(--foreground) 35%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }

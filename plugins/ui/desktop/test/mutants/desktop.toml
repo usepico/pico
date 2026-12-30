@@ -2889,3 +2889,10 @@ file = 'plugins/ui/desktop/src/page/layout/presets/presets.ts'
 find = 'makeNewTab(host.send, (panel) => placeOf(panel)?.tabs ?? [])'
 replace = 'makeNewTab(host.send, () => placeOf("" as PanelId)?.tabs ?? [])'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the tabs of the Panel that asked, whichever Panel is in use" }
+
+[[mutant]]
+id = "desktop shell: the menu casts a shadow of the foreground color"
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '.pico-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--popover); color: var(--popover-foreground); border: 0; border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.08), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08)), 0 12px 36px -8px var(--shadow);'
+replace = '.pico-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--popover); color: var(--popover-foreground); border: 0; border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.08), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08)), 0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }

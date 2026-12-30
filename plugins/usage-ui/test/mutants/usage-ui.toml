@@ -301,3 +301,10 @@ file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '"aria-haspopup": "dialog"'
 replace = '"aria-expanded": "false"'
 catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view" }
+
+[[mutant]]
+id = "usage-ui: the popup casts a shadow of the foreground color"
+file = 'plugins/usage-ui/src/ui/usage.module.css'
+find = '0 8px 24px -12px var(--shadow)'
+replace = '0 8px 24px -12px color-mix(in oklab, var(--foreground) 35%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

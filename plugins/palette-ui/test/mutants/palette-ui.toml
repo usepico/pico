@@ -614,3 +614,17 @@ file = 'plugins/palette-ui/src/ui/sources.ts'
 find = 'id: `${plugin}/${label}/${at}`,'
 replace = 'id: `${plugin}/${label}`,'
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "lists two openers of one plugin with the same label as two rows" }
+
+[[mutant]]
+id = "palette-ui: the search box casts a shadow of the foreground color"
+file = 'plugins/palette-ui/src/ui/palette.module.css'
+find = '0 24px 60px -12px var(--shadow)'
+replace = '0 24px 60px -12px color-mix(in oklab, var(--foreground) 35%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }
+
+[[mutant]]
+id = "palette-ui: the search box darkens the window with the foreground color"
+file = 'plugins/palette-ui/src/ui/palette.module.css'
+find = 'background: var(--overlay)'
+replace = 'background: color-mix(in oklab, var(--foreground) 22%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }

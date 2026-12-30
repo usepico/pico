@@ -1,12 +1,14 @@
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
-import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { MentionsApi } from "@usepico/mentions/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { FilesToolsApi, fileMention } from "./api.ts";
+import { FilesToolsApi, fileMention, findLimit } from "./api.ts";
 import { edit } from "./edit.ts";
-import { placeOf } from "./paths.ts";
+import { find } from "./find/rank.ts";
+import { makeWalks } from "./find/walks.ts";
+import { localOf, placeOf } from "./paths.ts";
 import { read } from "./read.ts";
 import { sessionReads } from "./reads.ts";
 import { write } from "./write.ts";
@@ -83,7 +85,29 @@ export const filesTools = Plugin.define(FilesToolsApi, {
           ),
         { stage: "extend" },
       );
+      const listingOf = yield* makeWalks(home);
       return {
+        find: {
+          run: ({ folder, query, limit = findLimit.default }) => {
+            const root = localOf({ home, cwd: undefined }, folder);
+            return root === undefined
+              ? Effect.fail(
+                  ActionFailed.failed(
+                    `${folder} is not an absolute path. Give the absolute path of a folder.`,
+                  ),
+                )
+              : Effect.flatMap(listingOf(root), (listing) =>
+                  Effect.map(find(listing, query, limit), (found) => ({
+                    matches: found.hits.map((hit) => ({
+                      path: `${root === "/" ? "" : root}/${hit.inside}`,
+                      ...hit,
+                    })),
+                    more: found.more,
+                    complete: listing.complete,
+                  })),
+                );
+          },
+        },
         read: {
           run: ({ cwd, session, raw = false, ...input }) =>
             Effect.gen(function* () {

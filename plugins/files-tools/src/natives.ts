@@ -20,3 +20,16 @@ const load = (): typeof PiNatives => {
 let loaded: typeof PiNatives | undefined;
 
 export const natives = () => (loaded ??= load());
+
+type Glob = typeof PiNatives.glob;
+
+let replacement: Glob | undefined;
+
+export const nativeGlob: Glob = (options) => natives().glob(options);
+
+// find lists folders through this, so a test can stand in for the native module at its one call.
+export const glob: Glob = (options) => (replacement ?? nativeGlob)(options);
+
+export const replaceGlob = (next: Glob | undefined) => {
+  replacement = next;
+};

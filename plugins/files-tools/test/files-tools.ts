@@ -43,6 +43,9 @@ export const readImage = (input: typeof FilesToolsApi.actions.read.input.Type) =
     "images" in output ? Effect.succeed(output) : Effect.die(new Error(`${input.path} is text`)),
   );
 
+export const find = (input: typeof FilesToolsApi.actions.find.input.Type) =>
+  Actions.call(FilesToolsApi.actions.find, input);
+
 export const edit = (input: typeof FilesToolsApi.actions.edit.input.Type) =>
   Actions.call(FilesToolsApi.actions.edit, input);
 

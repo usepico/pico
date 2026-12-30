@@ -185,6 +185,8 @@ const searchable = Layer.mergeAll(draftRows, used, archivedIds).pipe(
 );
 
 export default UiPlugin.define(WorkspacesUi, {
+  // The tree draws a row through the Feature host, so that a plugin's replacement of SessionRow wins over this one.
+  // @effect-diagnostics-next-line layerMergeAllWithDependencies:off
   features: Layer.mergeAll(SessionTree.toLayer(Tree), SessionRow.toLayer(OwnRow)).pipe(
     Layer.provide([
       Layer.provideMerge(

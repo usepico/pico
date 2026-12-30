@@ -608,3 +608,17 @@ replace = '''value: Schema.Array(Source),
 
 export class PaletteBox'''
 catcher = { test = 'plugins/palette-ui/src/api.test.ts', title = 'skips a handler that adds a type of another plugin, as the sources hook does' }
+
+[[mutant]]
+id = 'palette-ui new tab: a request carries no tabs'
+file = 'plugins/palette-ui/src/ui/message.ts'
+find = 'Requested: { panel: PanelId, tabs: Tabs, at: Place },'
+replace = 'Requested: { panel: PanelId, tabs: Schema.Array(Schema.Never), at: Place },'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "asks each source for the Panel that asked and its tabs, and Search asks for none" }
+
+[[mutant]]
+id = 'palette-ui new tab: the model forgets which row was picked'
+file = 'plugins/palette-ui/src/ui/model.ts'
+find = '  picked: next.picked,\n'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by the words typed, and runs the selected one after the box has closed" }

@@ -20,7 +20,7 @@ import {
   settled,
   statusOf,
 } from "../test/layout-window.ts";
-import { FirstParty, paletteOff, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -29,7 +29,7 @@ const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = $
 
 const demoHome = (extraToml = "") =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(paletteOff + extraToml);
+    const home = yield* picoHomeWith(extraToml);
     const daemon = yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const project = `${home.dir}/demo`;

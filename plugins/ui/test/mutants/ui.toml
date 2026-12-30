@@ -514,3 +514,10 @@ file = 'plugins/ui/src/tabs/new-tab.ts'
 find = 'value: Schema.NullOr(Schema.String),'
 replace = 'value: Schema.Unknown as never,'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "skips a handler whose value is no id and answers with the others" }
+
+[[mutant]]
+id = 'ui new-tab: the hook value cannot be null'
+file = 'plugins/ui/src/tabs/new-tab.ts'
+find = 'value: Schema.NullOr(Schema.String),'
+replace = 'value: Schema.String,'
+catcher = { test = 'plugins/ui/src/new-tab.test.ts', title = "is pico/ui/new-tab and starts as null, the window's own menu" }

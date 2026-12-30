@@ -14,6 +14,18 @@ const loadingText = "Loading\u2026";
 
 let lists = 0;
 
+// The id of each option follows its row, so that a screen reader hears of the active row changing only when it does,
+// and not when rows come in before it.
+const optionIds = (list: string, rows: ReadonlyArray<Row>) => {
+  const seen = new Map<string, number>();
+  return rows.map((row) => {
+    const base = `${list}-${encodeURIComponent(row.id)}`;
+    const times = seen.get(base) ?? 0;
+    seen.set(base, times + 1);
+    return times === 0 ? base : `${base}~${times}`;
+  });
+};
+
 export const isChoice = (row: Row) => row.text !== undefined;
 
 // The listbox that a popup draws in the document of its field, and the attributes the field has while it shows
@@ -79,7 +91,8 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     dom.setAttribute("aria-haspopup", "listbox");
     dom.setAttribute("aria-expanded", "true");
     dom.setAttribute("aria-controls", id);
-    if (display.active >= 0) dom.setAttribute("aria-activedescendant", `${id}-${display.active}`);
+    const active = optionIds(id, display.rows)[display.active];
+    if (active !== undefined) dom.setAttribute("aria-activedescendant", active);
     else dom.removeAttribute("aria-activedescendant");
   };
 
@@ -91,7 +104,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     return line;
   };
 
-  const optionOf = (row: Row, at: number, display: Display) => {
+  const optionOf = (row: Row, at: number, optionId: string, display: Display) => {
     const option = doc.createElement("div");
     option.className = c("option");
     const label = doc.createElement("span");
@@ -115,7 +128,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
       option.append(detail);
     }
     if (display._tag !== "Live") return option;
-    option.id = `${id}-${at}`;
+    option.id = optionId;
     option.setAttribute("role", "option");
     option.setAttribute("aria-selected", String(at === display.active));
     option.addEventListener("mousedown", (event: { readonly preventDefault: () => void }) =>
@@ -129,6 +142,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
     const parts: Array<Node> = [];
     let group: string | undefined;
     let box = list;
+    const ids = optionIds(id, display.rows);
     display.rows.forEach((row, at) => {
       if (row.group !== group) {
         group = row.group;
@@ -146,7 +160,7 @@ export const makeList = (view: EditorView, pick: (row: Row) => void) => {
           box = section;
         }
       }
-      const item = isChoice(row) ? optionOf(row, at, display) : lineOf(row.label);
+      const item = isChoice(row) ? optionOf(row, at, ids[at] ?? "", display) : lineOf(row.label);
       if (box === list) parts.push(item);
       else box.append(item);
     });

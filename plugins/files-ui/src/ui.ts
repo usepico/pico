@@ -24,8 +24,8 @@ export default UiPlugin.define(FilesUi, {
   ),
   hooks: [
     claimPaths,
-    // Handlers of one stage run by plugin name, which would put Files before pico/skills-ui's Skills.
-    MentionsUi.hooks.sources.on("final", (all) => [
+    // pico/skills-ui adds Skills in the init stage, so Files follows it here and a filter handler can still drop it.
+    MentionsUi.hooks.sources.on("extend", (all) => [
       ...all,
       { type: ActionName.make(filesSourceType), title: "Files" },
     ]),

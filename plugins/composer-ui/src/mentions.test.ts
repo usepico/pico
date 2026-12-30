@@ -3,7 +3,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { warningsInto } from "@usepico/kernel/testing";
-import { fieldText, pressEnter, pressKey, settled, typeInto } from "@usepico/composer-ui/testing";
+import {
+  fieldText,
+  pressEnter,
+  pressKey,
+  settled,
+  typeAfter,
+  typeInto,
+} from "@usepico/composer-ui/testing";
 import {
   a,
   chips,
@@ -323,7 +330,7 @@ describe("the list a popup opens over the message field", () => {
   );
 
   it.effect(
-    "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable",
+    "skips a popup that throws in open or in rows, answers nothing, a string or a range with a field missing, a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable",
     () =>
       Effect.gen(function* () {
         const warnings: Array<string> = [];
@@ -338,6 +345,11 @@ describe("the list a popup opens over the message field", () => {
           }),
           wordsPopup("acme/backwards-ui", () => rows("x"), {
             open: ({ caret }) => ({ from: caret, to: 0, query: "", next: "" }),
+          }),
+          wordsPopup("acme/undefined-ui", () => rows("x"), { open: () => undefined as never }),
+          wordsPopup("acme/string-ui", () => rows("x"), { open: () => "@k" as never }),
+          wordsPopup("acme/missing-ui", () => rows("x"), {
+            open: ({ caret }) => ({ from: 0, to: caret, query: "" }) as never,
           }),
           wordsPopup("acme/rows-ui", () => ({ rows: [{ id: 1 } as never] })),
           wordsPopup("acme/rows-throws-ui", () => {
@@ -358,10 +370,13 @@ describe("the list a popup opens over the message field", () => {
         expect(options()).toStrictEqual(["kelp"]);
         expect(warnings.map((line) => line.split(":")[0]).toSorted()).toStrictEqual([
           "acme/backwards-ui",
+          "acme/missing-ui",
           "acme/outside-ui",
           "acme/rows-throws-ui",
           "acme/rows-ui",
+          "acme/string-ui",
           "acme/throws-ui",
+          "acme/undefined-ui",
         ]);
         pressKey(field, "Escape");
         typeInto(field, "plain");
@@ -513,7 +528,7 @@ describe("the list a popup opens over the message field", () => {
       yield* settled(() => options().length === 1);
       pressKey(field, "Enter");
       yield* settled(() => chips(element).length === 1);
-      typeInto(field, `${marker("kelp")} more`);
+      typeAfter(field, "more");
       yield* settled(() => fieldText(field) === "@kelp more");
       undone(field);
       yield* settled(() => fieldText(field) === "@kelp ");

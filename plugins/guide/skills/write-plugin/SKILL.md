@@ -129,6 +129,83 @@ export default Plugin.define(Plugin.api("me/reviews", {}), {
 });
 ```
 
+### Bring an @-mention
+
+A mention has two halves. The daemon half turns a picked item into text for the model. The page half lists the items when the user types @ in the message field. Add `"./ui": "./src/ui.ts"` to `exports` in `package.json`, beside `"."`, and require `UiApi` and `MentionsUiApi`, so that the page half loads with the daemon half.
+
+`src/index.ts` writes the text the model gets for each mention of the type. A mention of a type no plugin expands stays as its marker in the request.
+
+```ts
+import * as Effect from "effect/Effect";
+import { Hooks, Plugin } from "@usepico/kernel-api";
+import { MentionsApi } from "@usepico/mentions/api";
+import { MentionsUiApi } from "@usepico/mentions-ui/api";
+import { UiApi } from "@usepico/ui/api";
+
+export const ticketMention = "acme/tickets-ui/ticket";
+
+export default Plugin.define(Plugin.api("acme/tickets-ui", {}), {
+  requires: [UiApi, MentionsUiApi],
+  setup: () =>
+    Effect.as(
+      Hooks.on(
+        MentionsApi.hooks.expand,
+        (items) =>
+          Effect.succeed(
+            items.map((item) =>
+              item.type === ticketMention
+                ? { ...item, text: `https://tickets.example.com/${item.id}` }
+                : item,
+            ),
+          ),
+        { stage: "extend" },
+      ),
+      {},
+    ),
+});
+```
+
+`src/ui.ts` has the group of the list. `MentionSource` and `UiPlugin.api` take the type as a string, and the `sources` hook takes it as `ActionName.make(type)`. `search` answers a Stream of whole lists, each replacing the group's rows. An item's `type` is the mention type the daemon half expands, which is not the type of the source.
+
+```ts
+import * as Stream from "effect/Stream";
+import { ActionName } from "@usepico/kernel-api";
+import { MentionSource, MentionsUi } from "@usepico/mentions-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+const type = "acme/tickets-ui/tickets";
+
+const tickets = [
+  { id: "T-101", title: "Dock lights flicker", state: "open" },
+  { id: "T-102", title: "Kelp survey", state: "closed" },
+];
+
+export default UiPlugin.define(
+  UiPlugin.api("acme/tickets-ui", { features: [MentionSource(type)] }),
+  {
+    features: MentionSource(type).toLayer({
+      search: (query) =>
+        Stream.make(
+          tickets
+            .filter(({ id, title }) => `${id} ${title}`.toLowerCase().includes(query.toLowerCase()))
+            .map(({ id, title, state }) => ({
+              type: "acme/tickets-ui/ticket",
+              id,
+              label: `${id} ${title}`,
+              detail: state,
+            })),
+        ),
+    }),
+    hooks: [
+      MentionsUi.hooks.sources.on("extend", (all) => [
+        ...all,
+        { type: ActionName.make(type), title: "Tickets" },
+      ]),
+    ],
+  },
+);
+```
+
 ## 3. Check, then restart
 
 Run both in one command:

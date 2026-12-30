@@ -11,6 +11,8 @@ import { writeMention } from "@usepico/mentions/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 import { Daemon, Drafts, UiPlugin } from "@usepico/ui/client";
+import { checked } from "./items.ts";
+import { stops } from "./punctuation.ts";
 
 type Env = Daemon | Drafts;
 import {
@@ -24,7 +26,8 @@ import {
 
 const silentFor = "10 seconds";
 const retryAfter = "1 second";
-const closing = /^[\s\p{Pe}\p{Pf}.,;:!?\u3001\u3002\uFF0C\uFF1B\uFF1A\uFF01\uFF1F"']$/u;
+const firstGroupWaits = "100 millis";
+const closing = new RegExp(`^[\\s\\p{Pe}\\p{Pf}.,;:!?"'${stops}]$`, "u");
 
 type Group =
   | { readonly _tag: "Pending" }
@@ -44,50 +47,6 @@ const warnOnce = (type: string, message: string) =>
     warned.add(type);
     return warn(pluginOf(type), message);
   });
-
-const marksFit = (label: string, marks: unknown) => {
-  if (!Array.isArray(marks)) return false;
-  let end = 0;
-  for (const mark of marks as ReadonlyArray<unknown>) {
-    if (!Array.isArray(mark)) return false;
-    const [from, to] = mark as ReadonlyArray<unknown>;
-    if (!Number.isInteger(from) || !Number.isInteger(to)) return false;
-    if (
-      (from as number) < end ||
-      (from as number) >= (to as number) ||
-      (to as number) > label.length
-    )
-      return false;
-    end = to as number;
-  }
-  return true;
-};
-
-const checked = (items: ReadonlyArray<Item>) => {
-  const seen = new Set<string>();
-  const kept: Array<Item> = [];
-  const repeated: Array<string> = [];
-  for (const item of items) {
-    const { type, id, label, detail, marks } = (item ?? {}) as Partial<Item>;
-    if (
-      typeof type !== "string" ||
-      type === "" ||
-      typeof id !== "string" ||
-      id === "" ||
-      typeof label !== "string" ||
-      (detail !== undefined && typeof detail !== "string") ||
-      (marks !== undefined && !marksFit(label, marks))
-    )
-      return { problem: "an item is not { type, id, label, detail?, marks? }" } as const;
-    const key = `${type}\u0000${id}`;
-    if (seen.has(key)) repeated.push(id);
-    else {
-      seen.add(key);
-      kept.push(item);
-    }
-  }
-  return { kept, repeated } as const;
-};
 
 const answers = (
   source: Source,
@@ -168,10 +127,11 @@ const answers = (
     return Stream.merge(main, watchdog, { haltStrategy: "left" });
   });
 
-const resolveWhere = (session: SessionId) =>
+type Draft = Effect.Success<ReturnType<Drafts["Service"]["of"]>>;
+
+const resolveWhere = (session: SessionId, draft: Draft) =>
   Effect.gen(function* () {
     const daemon = yield* Daemon;
-    const draft = yield* (yield* Drafts).of(session);
     const call = Effect.mapError(commandFailed);
     if (draft.start === null)
       return {
@@ -193,6 +153,7 @@ const whereLasts = 5000;
 let opening: {
   readonly daemon: Daemon["Service"];
   readonly session: SessionId;
+  readonly chosen: string | null | undefined;
   readonly at: number;
   readonly found: Deferred.Deferred<Where, UiPlugin.CommandFailed>;
 } | null = null;
@@ -208,18 +169,21 @@ const whereOf = (session: SessionId): Effect.Effect<Where, UiPlugin.CommandFaile
     const now = yield* Clock.currentTimeMillis;
     const context = yield* Effect.context<Env>();
     const daemon = Context.get(context, Daemon);
+    const draft = yield* (yield* Drafts).of(session);
+    const chosen = draft.start === null ? undefined : draft.start.workspace;
     if (
       opening === null ||
       opening.daemon !== daemon ||
       opening.session !== session ||
+      opening.chosen !== chosen ||
       now - opening.at > whereLasts
     ) {
       const found = yield* Deferred.make<Where, UiPlugin.CommandFailed>();
-      const mine = { daemon, session, at: now, found };
+      const mine = { daemon, session, chosen, at: now, found };
       opening = mine;
       // The call goes on when the letter that started it is replaced by the next, which asks the same.
       yield* Effect.forkDetach(
-        Effect.exit(resolveWhere(session)).pipe(
+        Effect.exit(resolveWhere(session, draft)).pipe(
           Effect.tap((exit) =>
             Effect.sync(() => {
               if (Exit.isFailure(exit) && opening === mine) opening = null;
@@ -242,9 +206,9 @@ const rowOf = (opened: Opened, title: string, item: Item): Row => ({
   text: `${writeMention({ label: item.label, type: item.type, id: item.id })}${closing.test(opened.next) ? "" : " "}`,
 });
 
-// The rows of the groups in the order of `sources`. Nothing is sent until a group has a row that can be chosen or every
-// group has answered or failed, so that a key which waits for the answer does not decide on a list a slow group is
-// still adding to.
+// The rows of the groups in the order of `sources`. The first list comes when every group has answered or failed, or
+// 100 ms after the first group with a row, whichever is first, so that groups that answer close together reach the
+// field as one list, and a key that waits for the answer does not decide on a list a slow group is still adding to.
 export const rowsOf = (sources: ReadonlyArray<Source>, opened: Opened, session: SessionId) =>
   Stream.unwrap(
     Effect.gen(function* () {
@@ -273,16 +237,39 @@ export const rowsOf = (sources: ReadonlyArray<Source>, opened: Opened, session: 
       const pending: ReadonlyArray<Group> = provided.map((service): Group =>
         Option.isSome(service) ? { _tag: "Pending" } : { _tag: "Rows", items: [] },
       );
-      return Stream.mergeAll(searches, { concurrency: "unbounded" }).pipe(
+      const armed = yield* Deferred.make<void>();
+      type Event = { readonly at: number; readonly group: Group } | "released";
+      const events = Stream.mergeAll(searches, { concurrency: "unbounded" }).pipe(
+        Stream.tap(({ group }) =>
+          group._tag === "Rows" && group.items.length > 0
+            ? Deferred.succeed(armed, undefined)
+            : Effect.void,
+        ),
+        Stream.map((event): Event => event),
+      );
+      const release = Stream.fromEffect(
+        Deferred.await(armed).pipe(
+          Effect.andThen(Effect.sleep(firstGroupWaits)),
+          Effect.as<Event>("released"),
+        ),
+      );
+      return Stream.merge(events, release, { haltStrategy: "left" }).pipe(
         Stream.scan(
-          () => pending,
-          (state, { at, group }) => state.map((was, index) => (index === at ? group : was)),
+          () => ({ groups: pending, released: false }),
+          (state, event) =>
+            event === "released"
+              ? { ...state, released: true }
+              : {
+                  ...state,
+                  groups: state.groups.map((was, index) =>
+                    index === event.at ? event.group : was,
+                  ),
+                },
         ),
         Stream.filter(
-          (state) =>
-            state.every(({ _tag }) => _tag !== "Pending") ||
-            state.some((group) => group._tag === "Rows" && group.items.length > 0),
+          ({ groups, released }) => released || groups.every(({ _tag }) => _tag !== "Pending"),
         ),
+        Stream.map(({ groups }) => groups),
         Stream.map((state) =>
           state.flatMap((group, at): ReadonlyArray<Row> => {
             const source = sources[at];

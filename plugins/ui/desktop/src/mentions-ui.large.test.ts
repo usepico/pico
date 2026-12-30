@@ -168,6 +168,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press("Backspace");
         yield* shape("");
         yield* press("ControlOrMeta+z");
+        yield* shape("[kelp-notes]");
+        yield* press("ControlOrMeta+z");
         yield* shape("[kelp-notes] ");
         yield* press("ControlOrMeta+z");
         yield* shape("@kelp");
@@ -180,7 +182,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* press(keys);
           yield* shape("");
           yield* press("ControlOrMeta+z");
-          yield* shape("[kelp-notes] ");
+          yield* shape("[kelp-notes]");
           yield* clear;
         }
         yield* type("a ");
@@ -190,8 +192,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press("Delete");
         yield* shape("a ");
         yield* press("ControlOrMeta+z");
-        yield* shape("a [kelp-notes] ");
+        yield* shape("a [kelp-notes]");
         if (process.platform === "darwin") {
+          yield* press("End");
           yield* press("Meta+Backspace");
           yield* shape("");
         }
@@ -211,16 +214,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* type("and ");
         yield* pick("@kelp");
         yield* shape("[harbor-review] and [kelp-notes] ");
+        // Events with a clipboard of their own, so that the clipboard of the person who runs the file stays as it is.
+        const clip = (kind: "copy" | "cut" | "paste", text?: string) =>
+          promise(() =>
+            field.evaluate(
+              (element, [type, given]) => {
+                const data = new DataTransfer();
+                if (given !== undefined) data.setData("text/plain", given);
+                element.dispatchEvent(
+                  new ClipboardEvent(type as string, {
+                    clipboardData: data,
+                    bubbles: true,
+                    cancelable: true,
+                  }),
+                );
+                return data.getData("text/plain");
+              },
+              [kind, text] as const,
+            ),
+          );
         yield* press("ControlOrMeta+a");
-        yield* press("ControlOrMeta+c");
+        yield* promise(() => page.waitForTimeout(100));
+        const copied = yield* clip("copy");
+        expect(copied).toContain("](mention:pico/skills/skill?id=");
         yield* press("Backspace");
         yield* shape("");
-        yield* press("ControlOrMeta+v");
+        yield* clip("paste", copied);
         yield* shape("[harbor-review] and [kelp-notes] ");
         yield* press("ControlOrMeta+a");
-        yield* press("ControlOrMeta+x");
+        yield* promise(() => page.waitForTimeout(100));
+        expect(yield* clip("cut")).toBe(copied);
         yield* shape("");
-        yield* press("ControlOrMeta+v");
+        yield* clip("paste", copied);
         yield* shape("[harbor-review] and [kelp-notes] ");
         yield* press("ControlOrMeta+z");
         yield* clear;

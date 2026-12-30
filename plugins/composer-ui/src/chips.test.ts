@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { fieldText, pressKey, settled } from "@usepico/composer-ui/testing";
 import type { Element as DomElement } from "happy-dom";
+import { paste } from "../test/composer.ts";
 import { a, chips, dom, focus, marker, undone, window } from "../test/popup.ts";
 
 describe("a chip in the field of a message", () => {
@@ -36,6 +37,19 @@ describe("a chip in the field of a message", () => {
         ["img", "kelp"],
       ]);
       expect(fieldText(field)).toBe("a @harbor@kelp b");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows a long name cut to 32 characters, and names the chip by the whole name", () =>
+    Effect.gen(function* () {
+      const long = "k".repeat(40);
+      const { element } = yield* withDraft(`${marker(long)} ${marker("short")}`);
+      expect(
+        chips(element).map((chip) => [chip.textContent, chip.getAttribute("aria-label")]),
+      ).toStrictEqual([
+        [`@${"k".repeat(31)}\u2026`, long],
+        ["@short", "short"],
+      ]);
     }).pipe(Effect.scoped),
   );
 
@@ -81,6 +95,52 @@ describe("a chip in the field of a message", () => {
         } finally {
           if (platform === undefined) Reflect.deleteProperty(navigator, "platform");
           else Object.defineProperty(navigator, "platform", platform);
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "makes the deletion of a chip an undo step of its own, so that undo brings the chip back right after a paste, with a key, the on-screen keyboard, a selection that holds it, and a cut",
+    () =>
+      Effect.gen(function* () {
+        const deleteWith = {
+          backspace: (field: DomElement) => pressKey(field, "Backspace"),
+          beforeinput: (field: DomElement) =>
+            field.dispatchEvent(
+              new dom.InputEvent("beforeinput", {
+                inputType: "deleteContentBackward",
+                bubbles: true,
+                cancelable: true,
+              }),
+            ),
+          selection: (field: DomElement) => {
+            const range = document.createRange();
+            range.selectNodeContents(field.querySelector("p") as never);
+            dom.getSelection().removeAllRanges();
+            dom.getSelection().addRange(range as never);
+            document.dispatchEvent(new dom.Event("selectionchange") as never);
+            pressKey(field, "Backspace");
+          },
+          cut: (field: DomElement) => {
+            const range = document.createRange();
+            range.selectNodeContents(field.querySelector("p") as never);
+            dom.getSelection().removeAllRanges();
+            dom.getSelection().addRange(range as never);
+            document.dispatchEvent(new dom.Event("selectionchange") as never);
+            const event = new dom.Event("cut", { bubbles: true, cancelable: true });
+            Object.assign(event, { clipboardData: { setData: () => {}, clearData: () => {} } });
+            field.dispatchEvent(event);
+          },
+        };
+        for (const [name, remove] of Object.entries(deleteWith)) {
+          const { element, field } = yield* withDraft("");
+          paste(element, [], harbor);
+          expect(chips(element), name).toHaveLength(1);
+          remove(field);
+          yield* settled(() => chips(element).length === 0);
+          undone(field);
+          yield* settled(() => chips(element).length === 1);
+          expect(fieldText(field), name).toBe("@harbor");
         }
       }).pipe(Effect.scoped),
   );

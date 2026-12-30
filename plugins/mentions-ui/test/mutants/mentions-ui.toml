@@ -50,13 +50,13 @@ catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "lists the
 [[mutant]]
 id = 'mentions-ui: the list shows before a group has a row'
 file = 'plugins/mentions-ui/src/rows.ts'
-find = 'state.every(({ _tag }) => _tag !== "Pending") ||'
-replace = 'true ||'
+find = 'released || groups.every(({ _tag }) => _tag !== "Pending")'
+replace = 'true'
 catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "answers nothing while no group has a row to choose and a source is still answering" }
 
 [[mutant]]
 id = 'mentions-ui: an id sent twice shows twice'
-file = 'plugins/mentions-ui/src/rows.ts'
+file = 'plugins/mentions-ui/src/items.ts'
 find = '''
 if (seen.has(key)) repeated.push(id);
     else {'''
@@ -106,8 +106,8 @@ catcher = { test = 'plugins/ui/desktop/src/mentions-ui.large.test.ts', harness =
 
 [[mutant]]
 id = 'mentions-ui: an @ after full-width punctuation does not open the list'
-file = 'plugins/mentions-ui/src/trigger.ts'
-find = '\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF01\uFF1F\u2026\u2014\uFF5E'
+file = 'plugins/mentions-ui/src/punctuation.ts'
+find = '\\u3001\\u3002\\uFF0C'
 replace = ''
 catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip" }
 
@@ -120,14 +120,14 @@ catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "gives the ma
 
 [[mutant]]
 id = 'mentions-ui: marks beyond the label are taken'
-file = 'plugins/mentions-ui/src/rows.ts'
+file = 'plugins/mentions-ui/src/items.ts'
 find = '(to as number) > label.length'
 replace = 'false as boolean'
 catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "treats an item whose marks leave the label, overlap or are not whole numbers as one of another shape" }
 
 [[mutant]]
 id = 'mentions-ui: marks that overlap are taken'
-file = 'plugins/mentions-ui/src/rows.ts'
+file = 'plugins/mentions-ui/src/items.ts'
 find = '(from as number) < end ||'
 replace = ''
 catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "treats an item whose marks leave the label, overlap or are not whole numbers as one of another shape" }
@@ -159,3 +159,59 @@ file = 'plugins/mentions-ui/src/ui.ts'
 find = 'if (opened === null) forgetWhere();'
 replace = ''
 catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "asks pico for where only once while the list stays open and for 5 seconds at most, and again after the list closed" }
+
+[[mutant]]
+id = 'mentions-ui: an item of no mention type is offered'
+file = 'plugins/mentions-ui/src/items.ts'
+find = '!writable({ type, id, label })'
+replace = 'false'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "says a source could not be searched when it throws, dies or sends an item of another shape, shows an id sent twice once, and warns with the plugin's name" }
+
+[[mutant]]
+id = 'mentions-ui: the first list waits for every group'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'released || groups.every'
+replace = 'groups.every'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "sends its first list when every group answered or 100 ms after the first group with a row, so groups that answer close together come as one list" }
+
+[[mutant]]
+id = 'mentions-ui: the first list never waits for a group'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'released || groups.every(({ _tag }) => _tag !== "Pending")'
+replace = 'true'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "sends its first list when every group answered or 100 ms after the first group with a row, so groups that answer close together come as one list" }
+
+[[mutant]]
+id = 'mentions-ui: where is kept for another workspace'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'opening.chosen !== chosen ||'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "tells the workspace a draft chose last, even when the list was open a moment before" }
+
+[[mutant]]
+id = 'mentions-ui: an @ after a full stop of full width does not open'
+file = 'plugins/mentions-ui/src/punctuation.ts'
+find = '\\uFF0E'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip" }
+
+[[mutant]]
+id = 'mentions-ui: an @ after a middle dot does not open'
+file = 'plugins/mentions-ui/src/punctuation.ts'
+find = '\\u30FB'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip" }
+
+[[mutant]]
+id = 'mentions-ui: an @ after a closing half-width bracket does not open'
+file = 'plugins/mentions-ui/src/punctuation.ts'
+find = '\\uFF63'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "opens for an @ at a line start, after white space, opening punctuation, a Han, Hiragana, Katakana or Hangul character, CJK punctuation and a chip" }
+
+[[mutant]]
+id = 'mentions-ui: a space is added before a full-width full stop'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'closing.test(opened.next) ? "" : " "'
+replace = '" "'
+catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "lists the groups in the order of the hook, each row picking its mention, with a space after it unless white space or closing punctuation follows" }

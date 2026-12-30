@@ -225,7 +225,7 @@ describe("the list of a popup when the field changes under it", () => {
   );
 
   it.effect(
-    "highlights the first row of the list while the user has not moved, also when rows come before it",
+    "keeps the highlight on the row that was first when rows come before it, though the user has not moved",
     () =>
       Effect.gen(function* () {
         const { plugin } = wordsPopup("acme/words-ui", () => ({
@@ -245,7 +245,7 @@ describe("the list of a popup when the field changes under it", () => {
         expect(active()).toBe("kelp");
         yield* TestClock.adjust("400 millis");
         yield* settled(() => options().length === 2);
-        expect(active()).toBe("harbor");
+        expect(active()).toBe("kelp");
       }).pipe(Effect.scoped),
   );
 });

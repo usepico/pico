@@ -50,4 +50,19 @@ describe("pico/guide", () => {
       ]);
     }).pipe(Effect.scoped),
   );
+
+  it("shows the mention example of write-plugin as the fixture plugin that the repo type checks", async () => {
+    const skill = await Bun.file(
+      import.meta.dirname.replace(/src$/u, "skills/write-plugin/SKILL.md"),
+    ).text();
+    const blocks = [...skill.matchAll(/^```ts\n(.+?)^```$/gmsu)].map(([, code = ""]) => code);
+    const fixture = (file: string) =>
+      Bun.file(
+        import.meta.dirname.replace(/guide\/src$/u, `ui/test/fixtures/tickets-ui/src/${file}`),
+      ).text();
+    expect(blocks.at(-2)).toBe(
+      (await fixture("index.ts")).replace("  defaultEnabled: false,\n", ""),
+    );
+    expect(blocks.at(-1)).toBe(await fixture("ui.ts"));
+  });
 });

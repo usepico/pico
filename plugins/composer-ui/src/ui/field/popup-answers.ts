@@ -29,11 +29,18 @@ export const rowsOf = (answered: unknown): ReadonlyArray<Row> | undefined => {
   return rows?.every(marksFit) === true ? rows : undefined;
 };
 
-export const isRange = (text: string, opened: Opened) =>
-  Number.isInteger(opened.from) &&
-  Number.isInteger(opened.to) &&
-  opened.from >= 0 &&
-  opened.from <= opened.to &&
-  opened.to <= text.length &&
-  typeof opened.query === "string" &&
-  typeof opened.next === "string";
+export const isRange = (text: string, opened: unknown): opened is Opened => {
+  if (typeof opened !== "object" || opened === null) return false;
+  const { from, to, query, next } = opened as Partial<Record<keyof Opened, unknown>>;
+  return (
+    typeof from === "number" &&
+    typeof to === "number" &&
+    Number.isInteger(from) &&
+    Number.isInteger(to) &&
+    from >= 0 &&
+    from <= to &&
+    to <= text.length &&
+    typeof query === "string" &&
+    typeof next === "string"
+  );
+};

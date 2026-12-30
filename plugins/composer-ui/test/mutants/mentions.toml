@@ -1,8 +1,12 @@
 [[mutant]]
 id = 'composer-ui: an Enter typed in the task of a letter sends the text before the popup answers'
 file = 'plugins/composer-ui/src/ui/field/popup.ts'
-find = 'if (!current.answered) {'
-replace = 'if (false as boolean) {'
+find = '''
+    if (!current.answered) {
+      wait(event.key);'''
+replace = '''
+    if (false as boolean) {
+      wait(event.key);'''
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "decides Enter in the task of its keydown: a letter and Enter typed in one task pick the row the popup answers later, and send nothing" }
 
 [[mutant]]
@@ -62,23 +66,23 @@ find = '''
     host.skipped.add(handler.service);
 '''
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers nothing, a string or a range with a field missing, a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
 
 [[mutant]]
 id = 'composer-ui: a range outside the text is taken'
 file = 'plugins/composer-ui/src/ui/field/popup-answers.ts'
 find = '''
-  opened.to <= text.length &&
+    to <= text.length &&
 '''
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers nothing, a string or a range with a field missing, a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
 
 [[mutant]]
 id = 'composer-ui: malformed rows reach the list'
 file = 'plugins/composer-ui/src/ui/field/popup-answers.ts'
 find = 'const rows = Option.getOrUndefined(decodeRows(answered));'
 replace = 'const rows = answered as ReadonlyArray<Row>;'
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers nothing, a string or a range with a field missing, a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
 
 [[mutant]]
 id = 'composer-ui: the rows of an earlier range can be chosen'
@@ -92,8 +96,8 @@ catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "keeps th
 [[mutant]]
 id = 'composer-ui: the field does not name the row that Enter takes'
 file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
-find = 'if (display.active >= 0) dom.setAttribute'
-replace = 'if (display.active < 0) dom.setAttribute'
+find = 'if (active !== undefined) dom.setAttribute'
+replace = 'if (active === undefined) dom.setAttribute'
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "gives the field the attributes of a combobox while the list shows its rows, and takes them away with the list" }
 
 [[mutant]]
@@ -294,7 +298,7 @@ id = 'composer-ui: a popup that throws in rows is not skipped'
 file = 'plugins/composer-ui/src/key.ts'
 find = 'Stream.suspend(() => popup.rows(opened, session)).pipe(Stream.provideContext(context))'
 replace = 'popup.rows(opened, session).pipe(Stream.provideContext(context))'
-catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers nothing, a string or a range with a field missing, a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
 
 [[mutant]]
 id = 'composer-ui: a popup another plugin lists is kept'
@@ -367,8 +371,57 @@ replace = 'const kept = -1;'
 catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "keeps the active row where it is when a later list adds rows before it, and draws the marks of a label" }
 
 [[mutant]]
-id = 'composer-ui: the highlight stays on a row that is no longer the first'
+id = 'composer-ui: an answer that is no object is read as a range'
+file = 'plugins/composer-ui/src/ui/field/popup-answers.ts'
+find = 'if (typeof opened !== "object" || opened === null) return false;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "skips a popup that throws in open or in rows, answers nothing, a string or a range with a field missing, a range outside the text, a range that ends before it starts or malformed rows, with one warning that names its plugin, and the field stays usable" }
+
+[[mutant]]
+id = 'composer-ui: the active row is forgotten when rows arrive'
 file = 'plugins/composer-ui/src/ui/field/popup.ts'
-find = 'mine.active = kept === -1 || !mine.moved ? rows.findIndex(isChoice) : kept;'
-replace = 'mine.active = kept === -1 ? rows.findIndex(isChoice) : kept;'
-catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "highlights the first row of the list while the user has not moved, also when rows come before it" }
+find = 'const was = mine.answered ? mine.rows[mine.active]?.id : undefined;'
+replace = 'const was = undefined;'
+catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "keeps the active row the same row, by its id, when rows arrive before it, so that Enter takes what the user saw and a screen reader is told of no change" }
+
+[[mutant]]
+id = 'composer-ui: an option is named by its place'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = '`${list}-${encodeURIComponent(row.id)}`'
+replace = '`${list}-${rows.indexOf(row)}`'
+catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "keeps the active row the same row, by its id, when rows arrive before it, so that Enter takes what the user saw and a screen reader is told of no change" }
+
+[[mutant]]
+id = 'composer-ui: a key that waited is lost when rows are bad'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'if (current === null && asked !== null) {'
+replace = 'if (false as boolean) {'
+catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "looks again at once when a popup's rows are bad, and a key that waited goes on to the next popup" }
+
+[[mutant]]
+id = 'composer-ui: the page does not get the Escape of a list on its way'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'if (shown) event.preventDefault();'
+replace = 'event.preventDefault();'
+catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "closes a list that is on its way on Escape, lets the page have the key, and keeps that @ closed when the rows come" }
+
+[[mutant]]
+id = 'composer-ui: the deletion of a chip joins the step before it'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (!tr.docChanged || chipsIn(tr.before) <= chipsIn(tr.doc)) return state.apply(tr);'
+replace = 'return state.apply(tr);'
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "makes the deletion of a chip an undo step of its own, so that undo brings the chip back right after a paste, with a key, the on-screen keyboard, a selection that holds it, and a cut" }
+
+[[mutant]]
+id = 'composer-ui: a long chip name is shown whole'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'letters.length <= shownLength'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "shows a long name cut to 32 characters, and names the chip by the whole name" }
+
+[[mutant]]
+id = 'composer-ui: a range that changed is taken for the same'
+file = 'plugins/composer-ui/src/ui/field/popup-state.ts'
+find = 'a.from === b.from && a.to === b.to && a.query === b.query && a.next === b.next'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks again for the range of a text that another view changed, and picks into that range" }

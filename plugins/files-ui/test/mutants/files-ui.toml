@@ -1013,6 +1013,13 @@ catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "lists the F
 [[mutant]]
 id = 'files-ui: Files comes before Skills'
 file = 'plugins/files-ui/src/ui.ts'
-find = 'MentionsUi.hooks.sources.on("final",'
-replace = 'MentionsUi.hooks.sources.on("extend",'
+find = 'MentionsUi.hooks.sources.on("extend"'
+replace = 'MentionsUi.hooks.sources.on("init"'
 catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "lists the Files group after the Skills group of pico/skills-ui" }
+
+[[mutant]]
+id = 'files-ui: Files is added after the filter stage'
+file = 'plugins/files-ui/src/ui.ts'
+find = 'MentionsUi.hooks.sources.on("extend"'
+replace = 'MentionsUi.hooks.sources.on("final"'
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "leaves the Files group to a filter handler of another plugin, which may drop or reorder it" }

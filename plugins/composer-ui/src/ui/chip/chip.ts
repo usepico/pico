@@ -13,12 +13,22 @@ const chipAttributes = (label: string) => ({
   "aria-label": label,
 });
 
+const shownLength = 32;
+
+// The name a chip shows. A long one is cut, since a chip that cuts it by its width has no baseline to sit on the line.
+const shownName = (label: string) => {
+  const letters = Array.from(label);
+  return letters.length <= shownLength
+    ? label
+    : `${letters.slice(0, shownLength - 1).join("")}\u2026`;
+};
+
 // The drawing of a mention in the message field.
 export const chipSpec = (label: string) =>
   [
     "span",
     { class: chipClass, ...chipAttributes(label), contenteditable: "false" },
-    `@${label}`,
+    `@${shownName(label)}`,
   ] as const;
 
 // The text of a message with a chip in place of each mention it holds, drawn the same as in the field. A chip
@@ -40,7 +50,7 @@ export const withChips = <Msg>(h: Html.H<Msg>, text: string) => {
       "data-marker": piece.marker,
     }))
       chip = chip.attr(name, value);
-    return chip.children(`@${piece.label}`);
+    return chip.children(`@${shownName(piece.label)}`);
   });
 };
 

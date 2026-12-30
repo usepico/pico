@@ -6,15 +6,16 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
-import { history, redo, undo } from "prosemirror-history";
-import { EditorState, TextSelection } from "prosemirror-state";
+import { closeHistory, history, redo, undo } from "prosemirror-history";
+import { EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { PopupHandler } from "../../api.ts";
 import { PopupHost } from "./popup-host.ts";
 import { SessionId } from "@usepico/transcript/api";
 import { deleteBesideChip, deleteKey, type Key, leftToPage, onMac } from "./keys.ts";
 import { makePointing } from "./pointing.ts";
-import { type Handler, makePopup } from "./popup.ts";
+import { makePopup } from "./popup.ts";
+import type { Handler } from "./popup-state.ts";
 import {
   docOf,
   offsetAt,
@@ -73,6 +74,22 @@ const plugins = [history()];
 
 // The number of each change reported, which no two editors of a page share.
 let reported = 0;
+
+const chipsIn = (doc: Transaction["doc"]) => {
+  let count = 0;
+  doc.descendants((node) => {
+    if (node.type.name === "mention") count++;
+    return true;
+  });
+  return count;
+};
+
+// A change that takes a chip away is an undo step of its own, so that an undo brings the chip back whatever came
+// right before it, a paste of the chip included.
+const apart = (state: EditorState, tr: Transaction) => {
+  if (!tr.docChanged || chipsIn(tr.before) <= chipsIn(tr.doc)) return state.apply(tr);
+  return state.apply(closeHistory(state.tr)).apply(closeHistory(tr));
+};
 
 const emptyDoc = (doc: { readonly content: { readonly size: number } }) => doc.content.size === 2;
 
@@ -195,7 +212,7 @@ export const MessageEditor = Mount.make(
                 },
                 dispatchTransaction: (tr) => {
                   const before = textOf(view.state.doc);
-                  view.updateState(view.state.apply(tr));
+                  view.updateState(apart(view.state, tr));
                   const after = textOf(view.state.doc);
                   if (tr.docChanged && after !== before) {
                     latest = ++reported;

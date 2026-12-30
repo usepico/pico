@@ -1,8 +1,11 @@
 import { parseMentions } from "@usepico/mentions/api";
 import type { Opened } from "@usepico/composer-ui/api";
+import { closers, stops } from "./punctuation.ts";
 
-const opening =
-  /[\p{Ps}\p{Pi}"'\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\s\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF01\uFF1F\u2026\u2014\uFF5E\u3009\u300B\u300D\u300F\u3011\u3015\u3017\u3019\u301B\uFF09\uFF3D\uFF5D]/u;
+const opening = new RegExp(
+  `[\\p{Ps}\\p{Pi}"'\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\s${stops}${closers}]`,
+  "u",
+);
 
 // The @ the caret is in the word of, and what follows it. An @ opens the list at a line start, after white space or an
 // opening mark, and right after a character of a script written without spaces or after full-width and CJK punctuation, since that text has no space after it; a chip counts as white space.

@@ -32,7 +32,7 @@ const source = MentionSource(skillsSourceType).toLayer({
 export default UiPlugin.define(SkillsUi, {
   features: source,
   hooks: [
-    MentionsUi.hooks.sources.on("extend", (all) => [
+    MentionsUi.hooks.sources.on("init", (all) => [
       ...all,
       { type: ActionName.make(skillsSourceType), title: "Skills" },
     ]),

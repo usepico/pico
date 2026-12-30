@@ -10,45 +10,11 @@ import type { SessionId } from "@usepico/transcript/api";
 import type { Opened, PopupService, Row } from "../../key.ts";
 import { type Display, isChoice, makeList } from "./popup-list.ts";
 import { isRange, rowsOf } from "./popup-answers.ts";
+import { type Current, type Handler, type Key, pluginOf, sameRange } from "./popup-state.ts";
 import { offsetAt, posAt, sliceOf, textOf } from "./text.ts";
-
-export interface Handler {
-  readonly type: string;
-  readonly service: PopupService;
-}
 
 const staleFor = "200 millis";
 const keyWaitsFor = "1 second";
-
-interface Current {
-  readonly handler: Handler;
-  readonly opened: Opened;
-  readonly session: SessionId;
-  // The rows the popup answered for `opened`, or the earlier range's while `answered` is false.
-  rows: ReadonlyArray<Row>;
-  answered: boolean;
-  // 200 ms passed without an answer: the earlier rows are gone and the list says it is loading.
-  waited: boolean;
-  // The index in `rows` of the row Enter takes, or -1 when no row can be chosen.
-  active: number;
-  // The user moved the active row with Up or Down, so later rows keep it where it is instead of the first choice.
-  moved: boolean;
-}
-
-export interface Key {
-  readonly key: string;
-  readonly shiftKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly altKey: boolean;
-  readonly metaKey: boolean;
-  readonly repeat: boolean;
-  readonly preventDefault: () => void;
-}
-
-const sameRange = (a: Opened, b: Opened) =>
-  a.from === b.from && a.to === b.to && a.query === b.query && a.next === b.next;
-
-const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));
 
 // The popup over the message field. It lives beside ProseMirror's view because a key must be decided in the task of
 // its keydown, from the text the field holds then and the rows that answered its range.
@@ -126,6 +92,28 @@ export const makePopup = (host: {
     if (current?.handler === handler) close();
   };
 
+  // Skips the popup of the range on the screen and looks again at once, so that the next popup answers it and a key
+  // that waited goes on to that answer.
+  const drop = (handler: Handler, why: string) => {
+    const asked = pending?.key ?? null;
+    skip(handler, why);
+    if (current === null && asked !== null) {
+      refresh();
+      handOn(asked);
+    }
+  };
+
+  const wait = (asked: "Enter" | "Tab") => {
+    pending = {
+      state: view.state,
+      key: asked,
+      cancel: later(keyWaitsFor, () => {
+        pending = null;
+        if (asked === "Enter") host.enter();
+      }),
+    };
+  };
+
   function pick(row: Row) {
     if (current === null || !current.answered || row.text === undefined) return;
     const { from, to } = current.opened;
@@ -143,30 +131,43 @@ export const makePopup = (host: {
     view.focus();
   }
 
+  // Takes the key that waited for an answer on to the rows that are there now, or to the page.
+  const handOn = (asked: "Enter" | "Tab" | null) => {
+    if (asked === null) return;
+    if (current === null) {
+      if (asked === "Enter") host.enter();
+      return;
+    }
+    if (!current.answered) {
+      wait(asked);
+      return;
+    }
+    const chosen = current.rows[current.active];
+    if (chosen !== undefined) pick(chosen);
+    else if (asked === "Enter") host.enter();
+  };
+
   const answer = (mine: Current, answered: unknown) => {
     if (current !== mine) return;
     const rows = rowsOf(answered);
     if (rows === undefined) {
-      skip(
+      drop(
         mine.handler,
         "its rows are not { id, label, detail?, group?, text?, marks? }, with marks inside the label, in order and apart",
       );
       return;
     }
-    const was = mine.rows[mine.active]?.id;
+    const was = mine.answered ? mine.rows[mine.active]?.id : undefined;
     mine.rows = rows;
     mine.answered = true;
     stopWaiting?.();
     stopWaiting = null;
     const kept = was === undefined ? -1 : rows.findIndex((row) => row.id === was && isChoice(row));
-    mine.active = kept === -1 || !mine.moved ? rows.findIndex(isChoice) : kept;
+    mine.active = kept === -1 ? rows.findIndex(isChoice) : kept;
     const asked = pending?.key ?? null;
     cancelPending();
     draw();
-    if (asked === null) return;
-    const chosen = rows[mine.active];
-    if (chosen !== undefined) pick(chosen);
-    else if (asked === "Enter") host.enter();
+    handOn(asked);
   };
 
   const start = (next: Current) => {
@@ -185,7 +186,7 @@ export const makePopup = (host: {
       ).pipe(
         Effect.catchCause((cause) =>
           Effect.sync(() => {
-            if (current === mine) skip(mine.handler, Cause.pretty(cause));
+            if (current === mine) drop(mine.handler, Cause.pretty(cause));
           }),
         ),
       ),
@@ -252,7 +253,6 @@ export const makePopup = (host: {
       answered: false,
       waited: false,
       active: -1,
-      moved: false,
     });
     draw();
   };
@@ -266,7 +266,6 @@ export const makePopup = (host: {
       if (rows[at] !== undefined && isChoice(rows[at] as Row)) break;
     }
     current.active = at;
-    current.moved = true;
     draw();
   };
 
@@ -276,15 +275,15 @@ export const makePopup = (host: {
     const shown = display()._tag !== "Hidden";
     const plain = !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
     if (event.key === "Escape") {
-      if (!shown) return false;
       dismissed = {
         type: current.handler.type,
         session: current.session,
         pos: posAt(view.state.doc, current.opened.from),
       };
-      event.preventDefault();
+      // With nothing on the screen yet, Escape closes the @ the list is on its way for and the page gets the key too.
+      if (shown) event.preventDefault();
       close();
-      return true;
+      return shown;
     }
     if (!plain) return false;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -299,15 +298,7 @@ export const makePopup = (host: {
       return true;
     }
     if (!current.answered) {
-      const asked = event.key;
-      pending = {
-        state: view.state,
-        key: asked,
-        cancel: later(keyWaitsFor, () => {
-          pending = null;
-          if (asked === "Enter") host.enter();
-        }),
-      };
+      wait(event.key);
       event.preventDefault();
       return true;
     }

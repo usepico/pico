@@ -56,7 +56,8 @@ describe("the groups of the list", () => {
           broken("c-malformed", () => Stream.make([{ type: "t/x", id: "m", label: 3 as never }])),
           broken("d-repeats", () => Stream.make([item("one"), item("one")])),
           broken("e-ends", () => Stream.empty),
-          sourceOf("acme/f-words-ui/words", "Words", () => Stream.make([item("kelp")])),
+          broken("f-type", () => Stream.make([{ type: "not-a-type", id: "m", label: "Memo" }])),
+          sourceOf("acme/g-words-ui/words", "Words", () => Stream.make([item("kelp")])),
         ]).pipe(Effect.provide(warningsInto(warnings)));
         const answered = yield* rowsFor("@");
         expect(answered?.lists.at(-1)?.map(({ label, group }) => [group, label])).toStrictEqual([
@@ -64,6 +65,7 @@ describe("the groups of the list", () => {
           ["Broken b-dies", "Broken b-dies could not be searched."],
           ["Broken c-malformed", "Broken c-malformed could not be searched."],
           ["Broken d-repeats", "one"],
+          ["Broken f-type", "Broken f-type could not be searched."],
           ["Words", "kelp"],
         ]);
         expect(warnings.map((line) => line.split(":")[0]).toSorted()).toStrictEqual([
@@ -72,7 +74,29 @@ describe("the groups of the list", () => {
           "acme/c-malformed-ui",
           "acme/d-repeats-ui",
           "acme/e-ends-ui",
+          "acme/f-type-ui",
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends its first list when every group answered or 100 ms after the first group with a row, so groups that answer close together come as one list",
+    () =>
+      Effect.gen(function* () {
+        const after = (millis: number, label: string) => () =>
+          Stream.fromEffect(Effect.as(Effect.sleep(`${millis} millis`), [item(label)]));
+        const close = yield* openMentions([
+          sourceOf("acme/a-first-ui/first", "First", after(0, "skill")),
+          sourceOf("acme/b-second-ui/second", "Second", after(60, "file")),
+        ]);
+        const together = yield* close.rowsFor("@", "500 millis");
+        expect(together?.lists.map(labels)).toStrictEqual([["skill", "file"]]);
+        const far = yield* openMentions([
+          sourceOf("acme/a-first-ui/first", "First", after(0, "skill")),
+          sourceOf("acme/b-second-ui/second", "Second", after(300, "file")),
+        ]);
+        const apart = yield* far.rowsFor("@", "500 millis");
+        expect(apart?.lists.map(labels)).toStrictEqual([["skill"], ["skill", "file"]]);
       }).pipe(Effect.scoped),
   );
 
@@ -243,6 +267,35 @@ describe("what a source is told", () => {
         yield* rowsFor("kelp");
         yield* rowsFor("@");
         expect(asked).toBe(3);
+      }),
+  );
+  it.effect(
+    "tells the workspace a draft chose last, even when the list was open a moment before",
+    () =>
+      Effect.gen(function* () {
+        const other = {
+          ...workspace,
+          id: WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W2"),
+          name: "dock",
+        };
+        const seen: Array<string | undefined> = [];
+        const source = sourceOf("acme/a-words-ui/words", "Words", (_query, where) => {
+          seen.push(where.workspace?.name);
+          return Stream.make([item("kelp")]);
+        });
+        const { rowsFor, drafts } = yield* openMentions([source], (action) =>
+          action.name === "pico/workspaces/list"
+            ? Effect.succeed([workspace, other])
+            : Effect.fail("unexpected"),
+        );
+        yield* drafts.begin(session, workspaceId);
+        yield* rowsFor("@k");
+        yield* drafts.update(session, (draft) => ({
+          ...draft,
+          start: draft.start === null ? null : { ...draft.start, workspace: other.id },
+        }));
+        yield* rowsFor("@ke");
+        expect(seen).toStrictEqual(["harbor", "dock"]);
       }),
   );
   it.effect(

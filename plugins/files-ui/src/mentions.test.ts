@@ -236,37 +236,65 @@ describe("the files source of the list of @", () => {
 });
 
 const skills = [
-  MentionsUi.hooks.sources.on("extend", (all) => [
+  MentionsUi.hooks.sources.on("init", (all) => [
     ...all,
     { type: ActionName.make("pico/skills-ui/skills"), title: "Skills" },
   ]),
 ];
 
+const groupsWith = (extra: ReturnType<typeof MentionsUi.hooks.sources.on>[]) =>
+  Effect.gen(function* () {
+    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
+      handlers: [
+        ...filesUi.hooks.map((handler) => ({ ...handler, plugin: filesUi.api.name })),
+        ...skills.map((handler) => ({ ...handler, plugin: "pico/skills-ui" as const })),
+        ...extra.map((handler) => ({ ...handler, plugin: "acme/groups-ui" as const })),
+      ],
+      commands: [],
+      sidebars: [],
+      tabs: [],
+    });
+    const run = yield* MentionsUi.hooks.sources.runner.pipe(
+      Effect.provideService(UiPlugin.Loaded, {
+        changes: SubscriptionRef.changes(loaded),
+        openers: Stream.empty,
+      }),
+    );
+    return yield* Stream.runHead(run(Stream.succeed([])));
+  });
+
 describe("the groups of the list of @", () => {
   it.effect("lists the Files group after the Skills group of pico/skills-ui", () =>
     Effect.gen(function* () {
-      const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
-        handlers: [
-          ...filesUi.hooks.map((handler) => ({ ...handler, plugin: filesUi.api.name })),
-          ...skills.map((handler) => ({ ...handler, plugin: "pico/skills-ui" as const })),
-        ],
-        commands: [],
-        sidebars: [],
-        tabs: [],
-      });
-      const run = yield* MentionsUi.hooks.sources.runner.pipe(
-        Effect.provideService(UiPlugin.Loaded, {
-          changes: SubscriptionRef.changes(loaded),
-          openers: Stream.empty,
-        }),
-      );
-      expect(yield* Stream.runHead(run(Stream.succeed([])))).toStrictEqual(
+      expect(yield* groupsWith([])).toStrictEqual(
         Option.some([
           { type: "pico/skills-ui/skills", title: "Skills" },
           { type: filesSourceType, title: "Files" },
         ]),
       );
     }),
+  );
+
+  it.effect(
+    "leaves the Files group to a filter handler of another plugin, which may drop or reorder it",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* groupsWith([
+            MentionsUi.hooks.sources.on("filter", (all) =>
+              all.filter(({ title }) => title !== "Files"),
+            ),
+          ]),
+        ).toStrictEqual(Option.some([{ type: "pico/skills-ui/skills", title: "Skills" }]));
+        expect(
+          yield* groupsWith([MentionsUi.hooks.sources.on("filter", (all) => all.toReversed())]),
+        ).toStrictEqual(
+          Option.some([
+            { type: filesSourceType, title: "Files" },
+            { type: "pico/skills-ui/skills", title: "Skills" },
+          ]),
+        );
+      }),
   );
 });
 

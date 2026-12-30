@@ -206,3 +206,42 @@ file = 'plugins/jobs-ui/src/ui/peek.ts'
 find = 'daemon.call(JobsApi.actions.cancel, { session, job })'
 replace = 'daemon.call(JobsApi.actions.cancel, { session, job: session as never })'
 catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'stops the job once at a press, shows Stopping meanwhile, and shows a refusal as a line with Stop pressable again' }
+
+[[mutant]]
+id = 'jobs-ui: the tray has another panel type'
+file = 'plugins/jobs-ui/src/api.ts'
+find = 'export const trayType = "pico/jobs-ui/tray";'
+replace = 'export const trayType = "pico/jobs-ui/jobs";'
+catcher = { test = 'plugins/jobs-ui/src/plugin.test.ts', title = 'lists its tray after the panels other plugins listed, so that it stands next to the message field' }
+
+[[mutant]]
+id = 'jobs-ui: the tray is on without pico/automation-ui'
+file = 'plugins/jobs-ui/src/index.ts'
+find = 'requires: [UiApi, ComposerUiApi, ConversationUiApi, AutomationUiApi, JobsApi],'
+replace = 'requires: [UiApi, ComposerUiApi, ConversationUiApi, JobsApi],'
+catcher = { test = 'plugins/jobs-ui/src/requires.test.ts', title = 'is on beside the plugins whose actions and features its tray uses, and off without any of them' }
+
+[[mutant]]
+id = 'jobs-ui: the tray stands before the panels of other plugins'
+file = 'plugins/jobs-ui/src/ui.ts'
+find = '''
+...panels,
+      { type: ActionName.make(trayType) },'''
+replace = '''
+{ type: ActionName.make(trayType) },
+      ...panels,'''
+catcher = { test = 'plugins/jobs-ui/src/plugin.test.ts', title = 'lists its tray after the panels other plugins listed, so that it stands next to the message field' }
+
+[[mutant]]
+id = 'jobs-ui: the tray follows the wrong stream'
+file = 'plugins/jobs-ui/src/ui/pending.ts'
+find = '.subscribe(JobsApi.actions.pending, { session })'
+replace = '.subscribe(JobsApi.actions.wait, { session })'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'shows nothing while no job runs, takes no room, and shows each running job with its name' }
+
+[[mutant]]
+id = 'jobs-ui: a failed call is worded without its reason'
+file = 'plugins/jobs-ui/src/ui/words.ts'
+find = 'pico is not reachable (${failed.reason})'
+replace = 'pico is not reachable'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = 'shows a line in the row when pico cannot say which session it is' }

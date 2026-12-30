@@ -1200,3 +1200,10 @@ file = 'plugins/sessions/src/titles.ts'
 find = 'const setTitleWait = Duration.seconds(5);'
 replace = 'const setTitleWait = Duration.minutes(30);'
 catcher = { test = 'plugins/session-tools/src/title.test.ts', title = 'starts the child once and answers as started when pico/titles/set times out' }
+
+[[mutant]]
+id = "sessions: a title that cannot be stored is logged without the child's id"
+file = 'plugins/sessions/src/model-text.ts'
+find = '`pico/sessions started session ${child} but could not give it its title: ${reason}`'
+replace = '`pico/sessions could not give it its title: ${reason}`'
+catcher = { test = 'plugins/session-tools/src/title.test.ts', title = 'starts the child once, logs a warning and answers as started when pico/titles/set fails' }

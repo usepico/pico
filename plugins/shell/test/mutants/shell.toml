@@ -810,3 +810,42 @@ file = 'plugins/shell/src/tail.ts'
 find = 'over ? Option.none() : Option.some({ first: false, shown: lines })'
 replace = 'Option.some({ first: false, shown: lines })'
 catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: the first item of a tail must have a command'
+file = 'plugins/shell/src/api.ts'
+find = '''
+command: Schema.optionalKey(Schema.String),
+        lines: Schema.Array(Schema.String),'''
+replace = '''
+command: Schema.String,
+        lines: Schema.Array(Schema.String),'''
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: a tail reads a window of 10 bytes'
+file = 'plugins/shell/src/commands.ts'
+find = 'const take = Math.min(size, liveWindow);'
+replace = 'const take = Math.min(size, 10);'
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: a tail streams nothing'
+file = 'plugins/shell/src/index.ts'
+find = 'tail: { run: ({ job }) => tailOf(commands, job) },'
+replace = 'tail: { run: () => Effect.succeed(Stream.empty) },'
+catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
+
+[[mutant]]
+id = 'shell: a tail of a job that does not run stays open'
+file = 'plugins/shell/src/tail.ts'
+find = 'return Stream.empty;'
+replace = 'return Stream.never;'
+catcher = { test = 'plugins/shell/src/tail.test.ts', title = 'ends at once without an item for a job that no running command has' }
+
+[[mutant]]
+id = 'shell: the tail tells the model 5 lines'
+file = 'plugins/shell/src/model-text.ts'
+find = 'the last ${liveLines} lines'
+replace = 'the last 5 lines'
+catcher = { test = 'plugins/shell/src/tail.test.ts', title = 'tells the model the number of lines and the width it gets' }

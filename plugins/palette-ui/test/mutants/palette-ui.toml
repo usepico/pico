@@ -429,8 +429,8 @@ catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens on a
 [[mutant]]
 id = 'palette-ui new tab: a pick does not name the Panel that asked'
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = '{ ...opened, into }'
-replace = 'opened'
+find = '{ ...opened, where: "reveal", into }'
+replace = '{ ...opened, where: "reveal" }'
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = 'opens what a row picked in the Panel that asked, and what a row of Search picked in no Panel' }
 
 [[mutant]]
@@ -614,3 +614,17 @@ file = 'plugins/palette-ui/src/ui/box.ts'
 find = 'into: $.model.why._tag === "NewTab" ? $.model.why.panel : null,'
 replace = 'into: null,'
 catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "opens the tab of a row that is slow to run in the Panel that was asked, though the box has opened again for another Panel" }
+
+[[mutant]]
+id = "palette-ui: a pick of the New tab box keeps the where of its row"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '{ ...opened, where: "reveal", into }'
+replace = '{ ...opened, into }'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "reveals a picked tab in the Panel that asked whatever its row answers, and Search keeps the row's own where" }
+
+[[mutant]]
+id = "palette-ui: two openers with one label share a row id"
+file = 'plugins/palette-ui/src/ui/sources.ts'
+find = 'id: `${plugin}/${label}/${at}`,'
+replace = 'id: `${plugin}/${label}`,'
+catcher = { test = 'plugins/palette-ui/src/new-tab.test.ts', title = "lists two openers of one plugin with the same label as two rows" }

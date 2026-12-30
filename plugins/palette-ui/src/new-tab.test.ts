@@ -138,7 +138,7 @@ describe("the New tab box", () => {
         yield* settle;
         yield* Deferred.succeed(release, undefined);
         yield* settle;
-        expect(opened).toStrictEqual([{ ...page, where: "tab", into: "right" }]);
+        expect(opened).toStrictEqual([{ ...page, where: "reveal", into: "right" }]);
       }),
   );
 
@@ -185,6 +185,44 @@ describe("the New tab box", () => {
         expect(opened).toStrictEqual([
           { feature: "acme/notes/note", props: { id: "2" }, where: "reveal" },
         ]);
+      }),
+  );
+
+  it.effect(
+    "reveals a picked tab in the Panel that asked whatever its row answers, and Search keeps the row's own where",
+    () =>
+      Effect.gen(function* () {
+        const reusing = sourceOf(
+          "acme/notes",
+          "notes",
+          "Notes",
+          {
+            search: (query) =>
+              Stream.make(
+                matchItems(query, [
+                  {
+                    id: "1",
+                    label: "Launch",
+                    run: Effect.succeed({ ...page, where: "reuse" as const }),
+                  },
+                ]),
+              ),
+          },
+          undefined,
+          ["sources", "new-tab"],
+        );
+        const { element, request, run, opened } = yield* show({ plugins: [reusing] });
+        yield* request(right);
+        yield* settle;
+        key(element, "Enter");
+        yield* settle;
+        expect(opened).toStrictEqual([{ ...page, where: "reveal", into: "right" }]);
+        opened.length = 0;
+        yield* run("pico/palette-ui/open");
+        yield* settle;
+        key(element, "Enter");
+        yield* settle;
+        expect(opened).toStrictEqual([{ ...page, where: "reuse" }]);
       }),
   );
 
@@ -273,5 +311,22 @@ describe("the New tab box", () => {
         expect(ran).toStrictEqual(["right"]);
         expect(isOpen(element)).toBe(false);
       }),
+  );
+
+  it.effect("lists two openers of one plugin with the same label as two rows", () =>
+    Effect.gen(function* () {
+      const { element, request } = yield* show({
+        plugins: [],
+        openers: [
+          { plugin: "acme/notes", label: "New note", run: () => Effect.void },
+          { plugin: "acme/notes", label: "New note", run: () => Effect.void },
+        ],
+      });
+      yield* request(right);
+      yield* settle;
+      expect(shownIn(element).map(({ group, rows }) => [group, rows.length])).toStrictEqual([
+        ["New session", 2],
+      ]);
+    }),
   );
 });

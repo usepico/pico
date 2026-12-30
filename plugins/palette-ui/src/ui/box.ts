@@ -86,7 +86,7 @@ export const BoxView = Html.component({
           ? $.evolve({ notice: () => problem, notices: (n) => n + 1 })
           : opened === null
             ? $.model
-            : $.run(Layout.make(into === null ? opened : { ...opened, into })),
+            : $.run(Layout.make(into === null ? opened : { ...opened, where: "reveal", into })),
     },
     subscriptions: ({ model }) => {
       const { why } = model;

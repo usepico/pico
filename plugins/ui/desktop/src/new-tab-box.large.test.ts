@@ -406,7 +406,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps the whole box inside a window 640 wide over its Panel, in the dark theme and with reduced motion",
+    "keeps the whole box inside a window 640 wide over a Panel 360 wide, in the dark theme and with reduced motion",
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithSessions();
@@ -420,10 +420,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (wide) => wide === 640,
         );
         const box = tabBox(window);
-        const inside = () =>
+        yield* settled(
+          promise(async () => Math.round((await panel(window, 0).boundingBox())?.width ?? 0)),
+          (width) => width === 360,
+          "20 seconds",
+        );
+        const edges = () =>
           promise(async () => {
             const at = await box.boundingBox();
-            return at === null ? null : [at.x, 640 - (at.x + at.width)];
+            return at === null ? null : [at.x, at.x + at.width];
           });
         for (const [scheme, motion] of [
           ["light", "no-preference"],
@@ -433,9 +438,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => plus(window, 0).click());
           yield* promise(() => box.waitFor());
           yield* settled(fieldFocused(box), (focused) => focused, "20 seconds");
-          const [leftEdge, rightEdge] = (yield* inside()) ?? [Number.NaN, Number.NaN];
+          const [leftEdge, rightEdge] = (yield* edges()) ?? [Number.NaN, Number.NaN];
           expect(leftEdge).toBeGreaterThanOrEqual(11.5);
-          expect(rightEdge).toBeGreaterThanOrEqual(11.5);
+          expect(rightEdge).toBeLessThanOrEqual(628.5);
           yield* press(window, "Escape");
           yield* promise(() => box.waitFor({ state: "hidden" }));
         }

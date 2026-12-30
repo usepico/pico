@@ -53,8 +53,8 @@ const openers = PaletteSource(openersType).toLayer({
             Stream.map(openers, (listed) =>
               matchItems(
                 query,
-                listed.map(({ plugin, label, run }) => ({
-                  id: `${plugin}/${label}`,
+                listed.map(({ plugin, label, run }, at) => ({
+                  id: `${plugin}/${label}/${at}`,
                   label,
                   run: Effect.as(run(asker.panel), null),
                 })),

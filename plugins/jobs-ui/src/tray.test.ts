@@ -274,6 +274,8 @@ describe("an automation's row", () => {
           where: "beside",
         },
       ]);
+      expect(rows(element)).toHaveLength(1);
+      expect(alertText(element)).toBeNull();
     }).pipe(Effect.scoped),
   );
 });

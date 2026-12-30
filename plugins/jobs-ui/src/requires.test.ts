@@ -46,17 +46,12 @@ const statusWithout = (missing?: string) =>
   }).pipe(Effect.scoped);
 
 it.effect(
-  "is on beside the plugins whose actions and features its tray uses, and off without any of them",
+  "is on beside the plugins whose actions and features its tray needs, off without any of them, and on without the page of automations, which only a click on a row of an automation opens",
   () =>
     Effect.gen(function* () {
       expect(yield* statusWithout()).toStrictEqual({ _tag: "On" });
-      for (const name of [
-        "pico/ui",
-        "pico/composer-ui",
-        "pico/conversation-ui",
-        "pico/automation-ui",
-        "pico/jobs",
-      ])
+      expect(yield* statusWithout("pico/automation-ui")).toStrictEqual({ _tag: "On" });
+      for (const name of ["pico/ui", "pico/composer-ui", "pico/conversation-ui", "pico/jobs"])
         expect(yield* statusWithout(name)).toMatchObject({
           _tag: "Off",
           reason: { _tag: "Requires", plugins: expect.arrayContaining([name]) },

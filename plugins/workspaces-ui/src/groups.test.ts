@@ -182,7 +182,13 @@ describe("a draft that the handlers left out", () => {
   );
   const dropsWorkspace = plugin(
     "acme/drafts-ui",
-    extend((all) => all.filter((each) => each.id !== demo.id)),
+    extend((all) => [
+      {
+        id: "acme/drafts-ui/rest",
+        title: "Rest",
+        sessions: all.flatMap((each) => each.sessions.filter((s) => !s.draft)),
+      },
+    ]),
   );
 
   const withDraft = (...plugins: ReadonlyArray<ReturnType<typeof plugin>>) =>
@@ -206,11 +212,14 @@ describe("a draft that the handlers left out", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("comes back under its group's heading when the group is gone", () =>
+  it.effect("comes back under its group's heading, above the others, when the group is gone", () =>
     Effect.gen(function* () {
       const { element } = yield* withDraft(dropsWorkspace);
-      yield* settled(() => element.querySelectorAll("nav li").length === 1);
-      expect(titlesOf(element)).toStrictEqual([["demo", expect.stringContaining("Draft")]]);
+      yield* settled(() => element.querySelectorAll("nav li").length === 4);
+      expect(titlesOf(element)).toStrictEqual([
+        ["demo", expect.stringContaining("Draft")],
+        ["Rest", "Title 0", "Title 1", "Title 2"],
+      ]);
     }).pipe(Effect.scoped),
   );
 

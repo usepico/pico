@@ -1283,7 +1283,7 @@ id = "workspaces-ui: a lost draft's group goes to the end"
 file = 'plugins/workspaces-ui/src/groups.ts'
 find = 'return [...lost.filter((group) => back.has(group.id)), ...stayed];'
 replace = 'return [...stayed, ...lost.filter((group) => back.has(group.id))];'
-catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes back under its group's heading when the group is gone" }
+catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "comes back under its group's heading, above the others, when the group is gone" }
 
 [[mutant]]
 id = 'workspaces-ui: a group of a plugin shows a folder icon'

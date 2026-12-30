@@ -17,4 +17,4 @@ export const LinkBase = Html.component({
   parts: () => ({}),
 });
 
-export const readsBase = { base: { owner: LinkBase, optional: true } } as const;
+export const readsBase = { base: { provider: LinkBase, optional: true } } as const;

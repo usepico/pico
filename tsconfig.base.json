@@ -26,6 +26,7 @@
         "ignoreEffectErrorsInTscExitCode": false,
         "ignoreEffectWarningsInTscExitCode": false,
         "ignoreEffectSuggestionsInTscExitCode": false,
+        "allowedExperimentalApis": ["effect/ui"],
         "allowedUnstableApis": [
           "@effect/platform-bun",
           "@effect/sql-sqlite-bun",

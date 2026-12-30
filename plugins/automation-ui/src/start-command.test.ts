@@ -85,6 +85,7 @@ describe("the command that starts an automation", () => {
           ...execution(started),
           where: "beside",
           from: page("harbor/nightly-tests"),
+          focus: true,
         });
       }),
   );

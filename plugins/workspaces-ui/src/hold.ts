@@ -3,7 +3,6 @@ import { SessionId } from "@usepico/transcript/api";
 import { closedRows, rowsOf, type Seen } from "./fold.ts";
 import type { Group } from "./groups.ts";
 
-// The sessions of each group in the order the groups give them now.
 export const Order = Schema.Array(
   Schema.Struct({ id: Schema.String, sessions: Schema.Array(SessionId) }),
 );
@@ -24,7 +23,6 @@ export type Held = typeof Held.Type;
 export const orderOf = (groups: ReadonlyArray<Group>): Order =>
   groups.map(({ id, sessions }) => ({ id, sessions: sessions.map((session) => session.id) }));
 
-// What the list draws when the pointer enters it.
 export const entered = (
   groups: ReadonlyArray<Group>,
   expanded: ReadonlySet<string>,
@@ -106,7 +104,6 @@ export interface Shown {
   readonly retained: boolean;
 }
 
-// The groups in the order that folded gives, with the records of the new sessions, so marks and times change.
 export const withHeld = (
   groups: ReadonlyArray<Group>,
   held: Held | null,

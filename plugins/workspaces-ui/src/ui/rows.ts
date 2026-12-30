@@ -1,22 +1,21 @@
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as UiSchema from "effect/ui/UiSchema";
 import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
-import { SessionId } from "@usepico/transcript/api";
-import type { Mark } from "@usepico/unread/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { icon, isMod } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { SessionRow } from "../api.ts";
 import { ageLabel, sinceLine } from "../age.ts";
 import type { Group, Session } from "../groups.ts";
 import type { DraftNode } from "../tree.ts";
-import { Focus, markCounts, type Rows } from "../fold.ts";
-import { Order } from "../hold.ts";
+import type { Rows } from "../fold.ts";
 import { Now } from "./times/clock.ts";
-import { Choice, Target } from "./row-menu.ts";
-import { Notice, Undo } from "./notice.ts";
+import { heading } from "./group-heading.ts";
+import { markWords, shapeOf } from "./mark-shapes.ts";
+import type { Target } from "./model/menu-choice.ts";
+import { TreeMessage, type Where } from "./model/tree-message.ts";
 import styles from "./tree.module.css";
 
 const TakeFocus = Mount.make(
@@ -24,40 +23,6 @@ const TakeFocus = Mount.make(
   {},
   (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
 );
-
-const Where = Schema.Literals(["reuse", "beside"]);
-
-export const TreeMessage = UiSchema.TaggedEnum({
-  ClickedSession: { session: SessionId, where: Where },
-  ClickedNew: { where: Where },
-  Began: { session: SessionId, where: Where },
-  ClickedDiscard: { session: SessionId },
-  DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
-  ClickedArchive: { session: SessionId },
-  Hovered: { over: Schema.Boolean },
-  ClickedUndo: { undo: Undo },
-  TookFocus: {},
-  GroupsChanged: {
-    groups: Order,
-    drafts: Schema.Array(Schema.Struct({ session: SessionId, group: Schema.String })),
-  },
-  DraftsRead: { drafts: Schema.Array(SessionId) },
-  CurrentChanged: {},
-  ClickedHeading: { group: Schema.String },
-  ClickedMore: { group: Schema.String },
-  Focused: { focus: Schema.NullOr(Focus) },
-  Asking: { asking: Schema.NullOr(Schema.Struct({ count: Schema.Finite, up: Schema.Boolean })) },
-  DiscardedChanged: { sessions: Schema.Array(SessionId) },
-  OpenedMenu: { target: Schema.NullOr(Target) },
-  ClosedMenu: {},
-  PickedChoice: { choice: Choice },
-  Checked: { session: SessionId, title: Schema.String, running: Schema.Boolean },
-  CancelledArchive: {},
-  ConfirmedArchive: {},
-  Noticed: { notice: Notice },
-  CheckedFocus: { free: Schema.Boolean },
-  ClosedEdit: {},
-});
 
 type H = Html.H<typeof TreeMessage.Type>;
 
@@ -100,21 +65,11 @@ const openerOf = (h: H, session: SessionId, current: boolean) =>
     )
     .attr("aria-current", current ? "true" : undefined);
 
-const markWords: Record<Mark, string> = {
-  "needs you": "Needs you",
-  running: "Running",
-  failed: "Failed",
-  unread: "Unread",
-};
-
 // The element that opens a menu with a right click, the Menu key or a long press, around the row's button.
 export type Trigger = (
   target: Target,
   opens?: ReturnType<typeof rowOpens>,
 ) => ReturnType<H["div"]["attr"]>;
-
-const shapeOf = <Msg>(h: Html.H<Msg>, mark: Mark) =>
-  mark === "needs you" ? h.span.class(styles.asks).children("?") : h.span.class(styles[mark]);
 
 const slotOf = <Msg>(h: Html.H<Msg>, { mark, lastMessage }: Session, now: number | null) =>
   mark === null ? (now === null ? "" : ageLabel(lastMessage, now)) : shapeOf(h, mark);
@@ -226,35 +181,6 @@ const draftItem = (
 
 const isWorkspace = Schema.is(WorkspaceId);
 
-// A click on a heading folds the group. Control+click is a right click on a Mac, which opens the menu.
-const folds = (message: typeof TreeMessage.Type) => (click: Html.PointerPayload) =>
-  click.ctrl && !isMod(click) ? undefined : message;
-
-const heading = (h: H, { id, title, sessions }: Group, collapsed: boolean) =>
-  h.h2.class(styles.heading).children(
-    h.button
-      .key("fold")
-      .class(styles.fold)
-      .attrs({ type: "button", "aria-expanded": collapsed ? "false" : "true" })
-      .on("click", folds(TreeMessage.ClickedHeading({ group: id })))
-      .children(
-        h.span.class(styles.headingName).children(title),
-        icon(h, "chevron-down", styles.chevron),
-        collapsed &&
-          h.span.class(styles.counts).children(
-            ...markCounts(sessions).map(({ mark, count }) =>
-              h.span.class(styles.count).children(
-                h.span
-                  .class(styles.countShape)
-                  .attr("aria-hidden", "true")
-                  .children(shapeOf(h, mark), count > 1 && String(count)),
-                h.span.class(styles.visuallyHidden).children(` ${count} ${markWords[mark]}`),
-              ),
-            ),
-          ),
-      ),
-  );
-
 export const groupSection = (
   h: H,
   trigger: Trigger,
@@ -306,27 +232,6 @@ export const groupSection = (
             ),
     );
 };
-
-// A press on it scrolls to the nearest session that needs the user and is drawn but out of view, which RowEvents
-// does, as it watches the rows. Its row is always there, so that the room it takes at the end of the list does
-// not come and go.
-export const pill = (h: H, asking: { readonly count: number; readonly up: boolean } | null) =>
-  h.div
-    .key("pill")
-    .class(styles.pillRow)
-    .children(
-      asking !== null &&
-        h.button
-          .key("pill")
-          .class(styles.pill)
-          .attrs({ type: "button", "data-pill": asking.up ? "up" : "down" })
-          .children(
-            h.span.class(styles.asks).attr("aria-hidden", "true").children("?"),
-            asking.count === 1 ? "Needs you" : `${asking.count} need you`,
-            h.span.class(styles.visuallyHidden).children(asking.up ? ", above" : ", below"),
-            icon(h, "arrow-up", styles.icon),
-          ),
-    );
 
 export const OwnRow = Html.component({
   name: "SessionRow",

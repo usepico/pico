@@ -12,6 +12,7 @@ import {
   settled,
   show,
   titled,
+  workspace,
 } from "../test/tree.ts";
 import { extend, loadedWith, plugin } from "../test/groups.ts";
 import { demo } from "../test/menus.ts";
@@ -38,6 +39,7 @@ const marked = (n: number, mark: "unread" | "needs you" | "failed" | "running") 
 const ranked = (count: number) =>
   Array.from({ length: count }, (_, n) => ended(n, (n + 1) * minute));
 
+const site = workspace(2, "site");
 const titlesOf = (element: DomElement) =>
   [...element.querySelectorAll("li [data-own]")].map((own) => own.textContent?.slice(0, 7));
 const names = (...ns: ReadonlyArray<number>) => ns.map((n) => `Title ${"0123456789ABCDEFGH"[n]}`);
@@ -139,17 +141,18 @@ describe("a collapsed group", () => {
       Effect.gen(function* () {
         const { daemon, element } = yield* many(12);
         yield* daemon.set.unread([
-          marked(7, "needs you"),
-          marked(8, "failed"),
+          marked(11, "running"),
           marked(9, "unread"),
+          marked(8, "failed"),
           marked(10, "unread"),
+          marked(7, "needs you"),
         ]);
-        yield* settled(() => titlesOf(element).length === 9);
+        yield* settled(() => titlesOf(element).length === 10);
         expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
         click(element, "h2 button");
         yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "false");
         expect(titlesOf(element)).toStrictEqual([]);
-        expect(spoken(heading(element))).toBe("demo 1 Needs you 1 Failed 2 Unread");
+        expect(spoken(heading(element))).toBe("demo 1 Needs you 1 Failed 2 Unread 1 Running");
 
         const again = yield* show(daemon.layer);
         yield* settled(() => spoken(heading(again))?.includes("2 Unread") === true);
@@ -157,7 +160,7 @@ describe("a collapsed group", () => {
 
         click(element, "h2 button");
         yield* settled(() => heading(element)?.getAttribute("aria-expanded") === "true");
-        expect(titlesOf(element)).toHaveLength(9);
+        expect(titlesOf(element)).toHaveLength(10);
         expect(heading(element)?.textContent).toBe("demo");
       }).pipe(Effect.scoped),
   );
@@ -380,6 +383,139 @@ describe("a click on a heading", () => {
         click(element, "h2 button");
         yield* settled(() => false, 20);
         expect(heading(element)?.getAttribute("aria-expanded")).toBe("true");
+      }).pipe(Effect.scoped),
+  );
+});
+
+const twoGroups = (...plugins: ReadonlyArray<ReturnType<typeof plugin>>) =>
+  Effect.provideService(
+    Effect.gen(function* () {
+      dom.localStorage.clear();
+      yield* TestClockAt;
+      const daemon = yield* daemonDouble;
+      yield* daemon.set.workspaces([demo, site]);
+      yield* daemon.set.members(demo.id, sessions(10));
+      yield* daemon.set.members(site.id, [10, 11, 12, 13, 14, 15, 16, 17].map(idOf));
+      yield* daemon.set.titles(sessions(18).map(titled));
+      yield* daemon.set.states(ranked(18));
+      const element = yield* show(daemon.layer);
+      yield* settled(() => titlesOf(element).length === 10);
+      return { daemon, element };
+    }),
+    Plugins,
+    loadedWith(...plugins),
+  );
+
+const focusIn = (element: DomElement, selector: string, type: "focusin" | "focusout") => {
+  const target = element.querySelector(selector);
+  if (target === null) throw new Error(`nothing matches ${selector}`);
+  target.dispatchEvent(new dom.FocusEvent(type, { bubbles: true }));
+};
+
+describe("the rows that always are drawn", () => {
+  it.effect("include a draft that a plugin put beyond the fifth", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* many(
+        8,
+        plugin(
+          "acme/all-ui",
+          extend((all) => {
+            const every = all.flatMap((each) => each.sessions);
+            return [
+              {
+                id: "acme/all-ui/all",
+                title: "All",
+                sessions: [
+                  ...every.filter(({ draft }) => !draft),
+                  ...every.filter(({ draft }) => draft),
+                ],
+              },
+            ];
+          }),
+        ),
+      );
+      yield* daemon.drafts.begin(idOf(15), demo.id);
+      yield* daemon.drafts.update(idOf(15), (draft) => ({ ...draft, text: "a" }));
+      yield* settled(() => element.querySelectorAll("section li").length === 7);
+      expect(titlesOf(element)).toHaveLength(5);
+      expect(moreOf(element)).toBe("Show 3 more");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keep a row that loses its mark while it has the focus, and let it go with the focus",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* many(12);
+        yield* daemon.set.unread([marked(8, "unread")]);
+        yield* settled(() => titlesOf(element).length === 6);
+        focusIn(element, `[title$="${idOf(8)}"] > button`, "focusin");
+        yield* daemon.set.unread([]);
+        yield* settled(() => false, 20);
+        expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 8));
+        focusIn(element, `[title$="${idOf(8)}"] > button`, "focusout");
+        yield* settled(() => titlesOf(element).length === 5);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep the button that has the focus when the rows it hid are gone, as Show more", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* many(7);
+      expect(moreOf(element)).toBe("Show 2 more");
+      focusIn(element, "[data-more]", "focusin");
+      yield* daemon.set.states([
+        ...ranked(5),
+        ended(5, 6 * minute, true),
+        ended(6, 7 * minute, true),
+      ]);
+      yield* settled(() => titlesOf(element).length === 5 && moreOf(element) === "Show more");
+      focusIn(element, "[data-more]", "focusout");
+      yield* settled(() => moreOf(element) === null);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a click on the button of one group while the pointer is on the list", () => {
+  it.effect("works that group out anew and leaves the other groups as they are held", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* twoGroups();
+      pointer(element, "pointerenter");
+      yield* daemon.set.unread([marked(9, "unread"), marked(17, "unread")]);
+      yield* settled(() => false, 20);
+      expect(titlesOf(element)).toHaveLength(10);
+      click(element, `[data-more="${demo.id}"]`);
+      yield* settled(() => titlesOf(element).length === 15);
+      click(element, `[data-more="${demo.id}"]`);
+      yield* settled(() => titlesOf(element).length === 11);
+      expect(titlesOf(element)).toContain(names(9)[0]);
+      expect(titlesOf(element)).not.toContain(names(17)[0]);
+      pointer(element, "pointerleave");
+      yield* settled(() => titlesOf(element).length === 12);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a drawn session drawn when its group goes and a handler lists it in another",
+    () =>
+      Effect.gen(function* () {
+        let merged = false;
+        const { daemon, element } = yield* twoGroups(
+          plugin(
+            "acme/merge-ui",
+            extend((all) =>
+              merged && all[0] !== undefined
+                ? [{ ...all[0], sessions: all.flatMap((each) => each.sessions) }]
+                : all,
+            ),
+          ),
+        );
+        pointer(element, "pointerenter");
+        merged = true;
+        yield* daemon.set.states(
+          ranked(18).map((each) => ({ ...each, lastMessage: each.lastMessage - 1 })),
+        );
+        yield* settled(() => element.querySelectorAll("section").length === 1);
+        expect(titlesOf(element)).toStrictEqual(names(0, 1, 2, 3, 4, 10, 11, 12, 13, 14));
       }).pipe(Effect.scoped),
   );
 });

@@ -6,7 +6,14 @@ import * as Command from "effect/ui/Command";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { SessionId } from "@usepico/transcript/api";
 import type { Workspace } from "@usepico/workspaces/api";
-import { CopyId, type Failure, SetArchived, SetWorkspaceArchived } from "./menu-commands.ts";
+import type { Group } from "../../groups.ts";
+import {
+  CopyId,
+  type Failure,
+  IsRunning,
+  SetArchived,
+  SetWorkspaceArchived,
+} from "./menu-commands.ts";
 import {
   failure,
   maybeDone,
@@ -16,8 +23,8 @@ import {
   type Undo,
   undoable,
   UndoButton,
-} from "./notice.ts";
-import { TreeMessage } from "./rows.ts";
+} from "../notice.ts";
+import { TreeMessage } from "../model/tree-message.ts";
 
 export const focusUndo = HtmlCommand.focus(UndoButton, () => Component.noop);
 
@@ -109,4 +116,18 @@ export const unarchive = (undo: Exclude<Undo, { _tag: "Draft" }>) => {
     : SetWorkspaceArchived.make({ workspace: undo.workspace, archived: false }).pipe(
         Command.match(handlers),
       );
+};
+
+// What a session's menu and the archive button in its row both ask: whether it, or a child, runs.
+export const askToArchive = (groups: ReadonlyArray<Group>, session: SessionId) => {
+  const title =
+    groups.flatMap((group) => group.sessions).find(({ id }) => id === session)?.title ??
+    "the session";
+  return IsRunning.make({ session }).pipe(
+    Command.match({
+      onSuccess: (running) => TreeMessage.Checked({ session, title, running }),
+      onFailure: (why) =>
+        TreeMessage.Noticed({ notice: failure(`Could not archive ${title}: ${why}`) }),
+    }),
+  );
 };

@@ -3,9 +3,8 @@ import type { Mark } from "@usepico/unread/api";
 import { SessionId } from "@usepico/transcript/api";
 import type { Listed } from "./groups.ts";
 
-export const LIMIT = 5;
+const LIMIT = 5;
 
-// What has the keyboard focus in the list: a session's row, or the button of a group that shows or hides rows.
 export const Focus = Schema.Struct({
   session: Schema.NullOr(SessionId),
   more: Schema.NullOr(Schema.String),
@@ -69,9 +68,8 @@ export const rowsOf = (
   };
 };
 
-export const markOrder: ReadonlyArray<Mark> = ["needs you", "failed", "unread", "running"];
+const markOrder: ReadonlyArray<Mark> = ["needs you", "failed", "unread", "running"];
 
-// How many sessions of a group have each mark, in the order a collapsed heading lists them.
 export const markCounts = (sessions: ReadonlyArray<Listed>) =>
   markOrder.flatMap((mark) => {
     const count = sessions.filter((session) => session.mark === mark).length;

@@ -1,20 +1,9 @@
 import * as Schema from "effect/Schema";
 import type * as Html from "effect/ui/html/Html";
 import type * as ContextMenu from "effect/ui/kit/ContextMenu";
-import { SessionId } from "@usepico/transcript/api";
-import { WorkspaceId } from "@usepico/workspaces/api";
 import { icon, type IconName } from "@usepico/ui/client";
-import styles from "./tree.module.css";
-
-export const Target = Schema.Union([
-  Schema.TaggedStruct("Session", { id: SessionId }),
-  Schema.TaggedStruct("Draft", { id: SessionId }),
-  Schema.TaggedStruct("Workspace", { id: WorkspaceId }),
-]);
-export type Target = typeof Target.Type;
-
-export const Choice = Schema.Literals(["open", "copy", "archive", "rename", "folder"]);
-export type Choice = typeof Choice.Type;
+import { Choice, Target } from "../model/menu-choice.ts";
+import styles from "../tree.module.css";
 
 export const choiceOf = Schema.decodeUnknownOption(Choice);
 

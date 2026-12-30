@@ -7,7 +7,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import type { SessionGroup } from "../../tree.ts";
-import { isMissing } from "../menu-commands.ts";
+import { isMissing } from "../menu/menu-commands.ts";
 
 export const Settled = Schema.Struct({
   archived: Schema.Array(SessionId),

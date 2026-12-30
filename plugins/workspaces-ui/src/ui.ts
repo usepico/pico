@@ -23,13 +23,13 @@ import { sessionStates } from "./ui/times/states.ts";
 import { clock } from "./ui/times/clock.ts";
 import { draftRows, groups, Lists } from "./ui/draft-rows.ts";
 import { editWorkspace } from "./ui/edit-workspace.ts";
-import { isMissing, menuCommands } from "./ui/menu-commands.ts";
+import { isMissing, menuCommands } from "./ui/menu/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
 import { type Marked, Marks } from "./ui/marks.ts";
 import { newSessionCommand } from "./ui/new-session-command.ts";
 import { paletteSources, used } from "./ui/palette.ts";
 import { OwnRow } from "./ui/rows.ts";
-import { folds } from "./ui/folds.ts";
+import { folds } from "./ui/folds/folds.ts";
 import { Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>

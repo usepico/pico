@@ -421,7 +421,7 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends it
 
 [[mutant]]
 id = 'workspaces-ui: a failure of the titles other than a missing action is answered with the sessions'
-file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
 find = 'failed._tag === "Failed" && failed.invalid === true;'
 replace = 'true;'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows the tree as unloadable when the titles fail for any other reason' }
@@ -540,35 +540,35 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Op
 
 [[mutant]]
 id = 'workspaces-ui: a session menu has no Copy ID'
-file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/row-menu.ts'
 find = 'label: "Copy ID"'
 replace = 'label: "Copy"'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
 
 [[mutant]]
 id = 'workspaces-ui: a draft menu offers Archive too'
-file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/row-menu.ts'
 find = 'return [[open]];'
 replace = 'return [[open, archive]];'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers only Open to the side, and the button that discards it stays" }
 
 [[mutant]]
 id = 'workspaces-ui: a workspace menu has no Change folder'
-file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/row-menu.ts'
 find = 'label: "Change folder…"'
 replace = 'label: "Change folders…"'
 catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = "offers Rename, Change folder… and Archive" }
 
 [[mutant]]
 id = 'workspaces-ui: Copy ID copies something other than the id'
-file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
 find = 'writeText(session)'
 replace = 'writeText("")'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "copies the id of the session and says so, or says why it could not" }
 
 [[mutant]]
 id = 'workspaces-ui: a failed copy is not told'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'noticed(failure(`Could not copy the session ID: ${why}`))'
 replace = 'noticed(said("Copied the session ID"))'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "copies the id of the session and says so, or says why it could not" }
@@ -589,14 +589,14 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "never sho
 
 [[mutant]]
 id = 'workspaces-ui: a child that runs does not count'
-file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
 find = 'row.running && below.has(row.session)'
 replace = 'row.running && row.session === session'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "asks before it archives a session that runs, or has a child that runs, judging by the states at the press, and Cancel leaves it where it is" }
 
 [[mutant]]
 id = 'workspaces-ui: the check of a running session waits for ever for a pico that is not reachable'
-file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
 find = 'duration: "3 seconds"'
 replace = 'duration: "1 hour"'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "says that pico did not answer when it does not tell within 3 seconds whether the session runs" }
@@ -624,7 +624,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "asks befo
 
 [[mutant]]
 id = 'workspaces-ui: an idle session is asked about too'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'onSuccess: (running) => TreeMessage.Checked({ session, title, running }),'
 replace = 'onSuccess: () => TreeMessage.Checked({ session, title, running: true }),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives an idle session at once, which leaves the tree with Archived and Undo below it, and Undo brings the row back to its place" }
@@ -638,21 +638,21 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives 
 
 [[mutant]]
 id = 'workspaces-ui: Undo of a session archives it again'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'SetArchived.make({ session: undo.session, archived: false })'
 replace = 'SetArchived.make({ session: undo.session, archived: true })'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives an idle session at once, which leaves the tree with Archived and Undo below it, and Undo brings the row back to its place" }
 
 [[mutant]]
 id = 'workspaces-ui: Undo of a workspace archives it again'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'SetWorkspaceArchived.make({ workspace: undo.workspace, archived: false })'
 replace = 'SetWorkspaceArchived.make({ workspace: undo.workspace, archived: true })'
 catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = "archives the workspace without asking, which takes its group out of the tree, and Undo brings the group and its sessions back" }
 
 [[mutant]]
 id = 'workspaces-ui: a failed Undo leaves no way to try again'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = '''
           undo,
         ),
@@ -665,14 +665,14 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "keeps a w
 
 [[mutant]]
 id = 'workspaces-ui: a session that no longer exists counts as archived'
-file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
 find = 'answer._tag === "NoSession"'
 replace = 'answer._tag === "Archived"'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "leaves the tree as it was and says so when the archive fails, or the session is gone" }
 
 [[mutant]]
 id = 'workspaces-ui: a workspace that no longer exists counts as archived'
-file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
 find = '''
               answer._tag === "WorkspaceNotFound"
                 ? Effect.fail(refused("the workspace no longer exists"))
@@ -692,7 +692,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "takes the
 
 [[mutant]]
 id = 'workspaces-ui: a workspace is archived without a notice'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = '''
 onSuccess: () =>
         noticed(undoable(`Archived ${name}`'''
@@ -745,7 +745,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "ignores t
 
 [[mutant]]
 id = 'workspaces-ui: two trees in a page give their rows the same ids'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
+file = 'plugins/workspaces-ui/src/ui/group-list.ts'
 find = 'h.id(target._tag, target.id)'
 replace = '`${target._tag}:${target.id}`'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "keeps the ids of its rows apart from those of another tree in the page" }
@@ -759,28 +759,28 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "stay out 
 
 [[mutant]]
 id = 'workspaces-ui: a child list that fails counts as no children'
-file = 'plugins/workspaces-ui/src/ui/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
 find = 'isMissing(failed) ? Stream.succeed<Pairs>([]) : Stream.fail(failed)'
 replace = 'Stream.succeed<Pairs>([])'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives nothing and says why when pico does not tell whether a child runs, and asks no question about a pico without children" }
 
 [[mutant]]
 id = 'workspaces-ui: an archive whose answer was lost is told as failed with no Undo, for a session'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'maybeDone(`pico did not answer, so ${title}'
 replace = 'failure(`pico did not answer, so ${title}'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Undo when the connection drops after pico archived a session or a workspace, and Try again when that Undo gets no answer" }
 
 [[mutant]]
 id = 'workspaces-ui: an archive whose answer was lost is told as failed with no Undo, for a workspace'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'maybeDone(`pico did not answer, so ${name}'
 replace = 'failure(`pico did not answer, so ${name}'
 catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = "offers Undo when the connection drops after pico archived the workspace" }
 
 [[mutant]]
 id = 'workspaces-ui: an Undo whose answer was lost is told as failed'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = '? `pico did not answer, so ${undo.label} may be back already.`'
 replace = '? `Could not undo archiving ${undo.label}: ${why}`'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Undo when the connection drops after pico archived a session or a workspace, and Try again when that Undo gets no answer" }
@@ -857,7 +857,7 @@ catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = 
 
 [[mutant]]
 id = 'workspaces-ui: a menu entry has no icon shape'
-file = 'plugins/workspaces-ui/src/ui/row-menu.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/row-menu.ts'
 find = 'icon(h, entry.icon, styles.icon),'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
@@ -878,7 +878,7 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "leaves th
 
 [[mutant]]
 id = 'workspaces-ui: a notice does not take the focus from inside the tree'
-file = 'plugins/workspaces-ui/src/ui/menu-actions.ts'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'root.value.contains(active)'
 replace = 'false'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "takes the focus for Undo when it is on a row of the tree as the archive answers" }
@@ -927,9 +927,9 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "of no wo
 
 [[mutant]]
 id = "workspaces-ui: an empty tree has no note"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'shown.length === 0 &&'
-replace = 'shown.length < 0 &&'
+file = 'plugins/workspaces-ui/src/ui/group-list.ts'
+find = 'list.shown.length === 0 &&'
+replace = 'list.shown.length < 0 &&'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "of no workspace that holds something has a group of its own, headed No workspace, before the workspaces and only while there is one, with Discard and Undo as everywhere, and an empty tree has a note" }
 
 [[mutant]]
@@ -1716,8 +1716,8 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives a
 [[mutant]]
 id = 'workspaces-ui: a group draws six rows'
 file = 'plugins/workspaces-ui/src/fold.ts'
-find = 'export const LIMIT = 5;'
-replace = 'export const LIMIT = 6;'
+find = 'const LIMIT = 5;'
+replace = 'const LIMIT = 6;'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws five and the rest behind a button that shows them and hides them again' }
 
 [[mutant]]
@@ -1725,84 +1725,70 @@ id = 'workspaces-ui: a session with a mark can be folded'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'session.draft || session.mark !== null || session.id === current'
 replace = 'session.draft || session.id === current'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws every session with a mark, every draft and the current session in its place' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "draws a session with a mark in its place beyond the fifth, and counts the rest" }
 
 [[mutant]]
 id = 'workspaces-ui: the current session can be folded'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'session.id === current || session.id === focus?.session'
 replace = 'session.id === focus?.session'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws every session with a mark, every draft and the current session in its place' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "is drawn at once, also while the pointer is on the list, and stays drawn until it leaves" }
 
 [[mutant]]
 id = 'workspaces-ui: a draft can be folded'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'session.draft || session.mark'
 replace = 'session.mark'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws every session with a mark, every draft and the current session in its place' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "include a draft that a plugin put beyond the fifth" }
 
 [[mutant]]
 id = 'workspaces-ui: the focused session can be folded'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = ' || session.id === focus?.session;'
 replace = ';'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws the focused session' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "keep a row that loses its mark while it has the focus, and let it go with the focus" }
 
 [[mutant]]
 id = 'workspaces-ui: an open group shows no button to close it'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'const wanted = expanded ? closed.length < sessions.length : hidden > 0;'
 replace = 'const wanted = hidden > 0;'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'has no button when nothing is hidden, and Show less when every row is drawn' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "draws five and the rest behind a button that shows them and hides them again" }
 
 [[mutant]]
 id = 'workspaces-ui: a held group draws what it did not draw before'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'drawn.has(id) || id === seen.current'
 replace = 'id === seen.current'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'draws only what a held group drew, and the current and focused sessions' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "does not take in a folded session that gets a mark, and does when the pointer leaves" }
 
 [[mutant]]
 id = 'workspaces-ui: a held group has no button once nothing is hidden'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'const kept = retained || seen.focus?.more === group;'
 replace = 'const kept = seen.focus?.more === group;'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'keeps the button when the rows it hid are gone, while the group is held or the button has the focus' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "keeps the button when the rows it hides all go, and says Show more" }
 
 [[mutant]]
 id = 'workspaces-ui: a button with the focus goes when nothing is hidden'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'const kept = retained || seen.focus?.more === group;'
 replace = 'const kept = retained;'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'keeps the button when the rows it hid are gone, while the group is held or the button has the focus' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "keep the button that has the focus when the rows it hid are gone, as Show more" }
 
 [[mutant]]
 id = 'workspaces-ui: a collapsed heading counts the marks in another order'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = '["needs you", "failed", "unread", "running"]'
 replace = '["running", "unread", "failed", "needs you"]'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'lists needs you, failed, unread and running, each with its count, and leaves out the rest' }
-
-[[mutant]]
-id = 'workspaces-ui: the pill points to the farthest row'
-file = 'plugins/workspaces-ui/src/fold.ts'
-find = 'a.gap - b.gap'
-replace = 'b.gap - a.gap'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'counts the rows out of view and points to the nearest, below or above' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "draws its heading with the count of each mark, stays collapsed at the next start, and opens again" }
 
 [[mutant]]
 id = 'workspaces-ui: the pill points up for a row below'
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = 'box.top < root.top'
 replace = 'box.top > root.top'
-catcher = { test = 'plugins/workspaces-ui/src/fold.test.ts', title = 'counts the rows out of view and points to the nearest, below or above' }
-
-[[mutant]]
-id = 'workspaces-ui: a session that is new to pico is folded while the pointer is on the list'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = '|| !known.has(session) ||'
-replace = '||'
-catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'draws a session that no group had before, and leaves a folded one folded' }
+catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harness = 'vitest-large', title = "shows a pill for a session that needs the user and is out of view, which scrolls to it and gives it the focus, from the keyboard too" }
 
 [[mutant]]
 id = 'workspaces-ui: a session that is new to pico is folded while the pointer is on the list, in the rows drawn'
@@ -1816,28 +1802,28 @@ id = 'workspaces-ui: a drawn session moved to another group is folded'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'wasDrawn.has(session) ||'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'keeps a session drawn that moves to another group when its own group is gone' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "keeps a drawn session drawn when its group goes and a handler lists it in another" }
 
 [[mutant]]
 id = 'workspaces-ui: the open session is not brought in while the pointer is on the list'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = '|| bring.has(session)'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'draws the sessions it is asked to bring, and keeps them drawn' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "is drawn at once, also while the pointer is on the list, and stays drawn until it leaves" }
 
 [[mutant]]
 id = 'workspaces-ui: a click on a heading leaves the group as it was held'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'drawn: [...closed.map((session) => session.id), ...gone],'
 replace = 'drawn: each.drawn,'
-catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'works that group out anew and leaves the others as they are held' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "works that group out anew and leaves the other groups as they are held" }
 
 [[mutant]]
 id = 'workspaces-ui: a click on a heading works every group out anew'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'if (each.id !== group) return each;'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/hold.test.ts', title = 'works that group out anew and leaves the others as they are held' }
+catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "works that group out anew and leaves the other groups as they are held" }
 
 [[mutant]]
 id = 'workspaces-ui: the button of a held group goes when its rows go'
@@ -1855,22 +1841,22 @@ catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'keeps t
 
 [[mutant]]
 id = 'workspaces-ui: the closed groups are not kept on the device'
-file = 'plugins/workspaces-ui/src/ui/folds.ts'
+file = 'plugins/workspaces-ui/src/ui/folds/folds.ts'
 find = 'if (kind === "collapsed") yield* save(next.collapsed);'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }
 
 [[mutant]]
 id = 'workspaces-ui: the closed groups are not read from the device'
-file = 'plugins/workspaces-ui/src/ui/folds.ts'
+file = 'plugins/workspaces-ui/src/ui/folds/fold-state.ts'
 find = 'collapsed: load(), more: []'
 replace = 'collapsed: [], more: []'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }
 
 [[mutant]]
 id = 'workspaces-ui: a draft of the start opens its group'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'draftsSeen !== null && !known.has(session) && collapsed.includes(group)'
+file = 'plugins/workspaces-ui/src/ui/folds/seen.ts'
+find = '!seen.includes(session) && collapsed.includes(group)'
 replace = 'collapsed.includes(group)'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'opens the group once, and a draft that was there at the start does not' }
 
@@ -1890,14 +1876,14 @@ catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "does no
 
 [[mutant]]
 id = 'workspaces-ui: Control+click on a Mac folds the group'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
 find = 'click.ctrl && !isMod(click) ? undefined : message'
 replace = 'message'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'folds with Command on a Mac and with Control elsewhere, and not with Control on a Mac' }
 
 [[mutant]]
 id = 'workspaces-ui: a heading does not say whether it is open'
-file = 'plugins/workspaces-ui/src/ui/rows.ts'
+file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
 find = '"aria-expanded": collapsed ? "false" : "true"'
 replace = '"aria-expanded": "true"'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }

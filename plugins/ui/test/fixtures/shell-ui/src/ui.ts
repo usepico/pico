@@ -1,3 +1,4 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
@@ -20,9 +21,9 @@ const Bash = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const { input, result } = h.props;
-    const { command } = Schema.decodeUnknownOption(Command)(input).pipe((option) =>
-      option._tag === "Some" ? option.value : { command: "" },
-    );
+    const { command } = Option.getOrElse(Schema.decodeUnknownOption(Command)(input), () => ({
+      command: "",
+    }));
     const output = result === null ? "_running_" : `\`\`\`\n${result.text}\n\`\`\``;
     return h.section.attr("aria-label", "Shell").children(
       Markdown.render(h, {

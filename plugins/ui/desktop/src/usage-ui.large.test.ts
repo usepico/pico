@@ -11,11 +11,13 @@ import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   boxOf,
   openFromTree,
+  focusIsOn,
   panels,
   pickSidebar,
   promise,
-  resize,
+  resizedTo as resize,
   settled,
+  stillScroll,
   sidebar,
   statusOf,
 } from "../test/layout-window.ts";
@@ -136,6 +138,9 @@ const place = (button: Locator) =>
       return {
         scrollTop: scroller.scrollTop,
         scrollHeight: scroller.scrollHeight,
+        clientHeight: scroller.clientHeight,
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
         offset: each.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
       };
     }),
@@ -153,29 +158,6 @@ const watch = (button: Locator, press: () => Promise<unknown>) =>
     const moved = samples.filter((each) => Math.abs(each.offset - before.offset) > 1);
     expect(moved, dump({ before, samples })).toEqual([]);
   });
-
-const stillScroll = (scroller: Locator, atTop = false, quiet = 4) =>
-  Effect.gen(function* () {
-    let last: number | undefined;
-    let same = 0;
-    for (let tries = 0; tries < 120 && same < quiet; tries++) {
-      const now = yield* promise(() =>
-        scroller.evaluate((each, top) => {
-          if (top) each.scrollTop = -each.scrollHeight;
-          return each.scrollTop;
-        }, atTop),
-      );
-      same = now === last ? same + 1 : 0;
-      last = now;
-      yield* Effect.sleep("150 millis");
-    }
-    expect(same, `the conversation kept scrolling by itself: ${last}`).toBeGreaterThanOrEqual(
-      quiet,
-    );
-  });
-
-const focusIsOn = (button: Locator) =>
-  promise(() => button.evaluate((each) => each === each.ownerDocument.activeElement));
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,

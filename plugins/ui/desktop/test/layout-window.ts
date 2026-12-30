@@ -103,6 +103,49 @@ export const resize = ({ app }: Window, width: number, height: number) =>
     ),
   );
 
+export const resizedTo = (win: Window, width: number, height: number) =>
+  Effect.gen(function* () {
+    yield* resize(win, width, height);
+    const read = () =>
+      promise(() =>
+        win.page.evaluate(() => ({
+          width: window.innerWidth,
+          height: window.innerHeight,
+          client: document.querySelector('[aria-label="Conversation"]')?.clientHeight ?? 0,
+        })),
+      );
+    yield* settled(read(), (now) => now.width === width && now.height === height, "15 seconds");
+    let last = -1;
+    yield* settled(
+      read().pipe(Effect.map((now) => (now.client === last ? true : ((last = now.client), false)))),
+      (same) => same,
+      "15 seconds",
+    );
+  });
+
+export const stillScroll = (scroller: Locator, atTop = false, quiet = 4) =>
+  Effect.gen(function* () {
+    let last: number | undefined;
+    let same = 0;
+    for (let tries = 0; tries < 120 && same < quiet; tries++) {
+      const now = yield* promise(() =>
+        scroller.evaluate((each, top) => {
+          if (top) each.scrollTop = -each.scrollHeight;
+          return each.scrollTop;
+        }, atTop),
+      );
+      same = now === last ? same + 1 : 0;
+      last = now;
+      yield* Effect.sleep("150 millis");
+    }
+    expect(same, `the conversation kept scrolling by itself: ${last}`).toBeGreaterThanOrEqual(
+      quiet,
+    );
+  });
+
+export const focusIsOn = (button: Locator) =>
+  promise(() => button.evaluate((each) => each === each.ownerDocument.activeElement));
+
 export const sidebarToggle = ({ page }: Window) =>
   page.getByRole("button", { name: "Toggle sidebar" });
 

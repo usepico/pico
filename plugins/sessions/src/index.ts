@@ -21,7 +21,7 @@ import { endStateOf, periods } from "./periods.ts";
 import { childRows } from "./rows.ts";
 import { settling } from "./settled.ts";
 import { openStore } from "./store.ts";
-import { giveTitle } from "./titles.ts";
+import { giveTitle, nameFromPrompt } from "./titles.ts";
 
 const subAgentPriority = 110;
 
@@ -44,7 +44,7 @@ export const sessions = Plugin.define(SessionsApi, {
           if (row === undefined) return false;
           const pending = yield* Effect.orDie(store.open(child));
           if (pending !== undefined && pending.prompt !== null) {
-            yield* giveTitle(child, undefined, pending.prompt, true);
+            if (row.reported === 0) yield* nameFromPrompt(child, pending.prompt);
             if (
               !(yield* dropped(row.parent, pending, row.reported)) &&
               !(yield* deliver(row.parent, pending, pending.prompt))

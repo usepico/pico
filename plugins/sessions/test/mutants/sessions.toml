@@ -1231,3 +1231,17 @@ file = 'plugins/sessions/src/titles.ts'
 find = 'if (answer._tag === "AlreadyTitled" && recovering) return;'
 replace = ''
 catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by the title that was stored, with no warning" }
+
+[[mutant]]
+id = 'sessions: a later message names a child that has no title'
+file = 'plugins/sessions/src/index.ts'
+find = 'if (row.reported === 0) yield* nameFromPrompt(child, pending.prompt);'
+replace = 'yield* nameFromPrompt(child, pending.prompt);'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = 'a later message to a child that was never named does not name it, and its job is named by its id' }
+
+[[mutant]]
+id = 'sessions: recovery asks pico/titles for a child that has a title'
+file = 'plugins/sessions/src/titles.ts'
+find = 'stored === undefined ? giveTitle(child, undefined, prompt) : Effect.void,'
+replace = 'giveTitle(child, undefined, prompt),'
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by the title that was stored, without asking pico/titles again, with no warning" }

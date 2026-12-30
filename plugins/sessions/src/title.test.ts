@@ -10,6 +10,7 @@ import { warningsInto } from "@usepico/kernel/testing";
 import {
   answer,
   asUi,
+  failingSend,
   found,
   inputsFrom,
   jobsOf,
@@ -116,11 +117,19 @@ describe("the name of a child session's job", () => {
 
   for (const stored of [false, true])
     it.effect(
-      `keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by ${stored ? "the title that was stored" : "its prompt's first line"}, with no warning`,
+      `keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by ${stored ? "the title that was stored, without asking pico/titles again" : "its prompt's first line"}, with no warning`,
       () =>
         Effect.gen(function* () {
           const dir = yield* tempDir;
           const models = yield* scriptedModels;
+          const never: typeof titles = {
+            ...titles,
+            setup: () =>
+              Effect.map(titles.setup(), (handlers) => ({
+                ...handlers,
+                set: { run: () => Effect.never },
+              })),
+          };
           const hanging: typeof titles = {
             ...titles,
             setup: () =>
@@ -176,7 +185,7 @@ describe("the name of a child session's job", () => {
               const held = yield* models.next(before.child);
               return { jobs: (yield* jobsOf(R1)).jobs, prompt: userText(held).join("\n") };
             }),
-            { titles: true },
+            { titles: stored ? never : true },
           ).pipe(Effect.provide(warningsInto(lines)));
           expect(after.jobs.map(({ title, state }) => ({ title, state }))).toStrictEqual([
             { title: stored ? "Review it" : "Find the slow query", state: "running" },
@@ -188,4 +197,51 @@ describe("the name of a child session's job", () => {
         }).pipe(Effect.scoped),
       30_000,
     );
+
+  it.effect(
+    "a later message to a child that was never named does not name it, and its job is named by its id",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const before = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(R1, dir);
+            yield* answer(models, R1, text("wait"));
+            const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+            if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            yield* answer(models, spawned.session, text("ok"));
+            yield* answer(models, R1, text("noted"));
+            yield* until(R1, runEnds(2));
+            return spawned.session;
+          }),
+        );
+        yield* asUi(
+          dir,
+          models,
+          Effect.asVoid(
+            Effect.result(
+              found(SessionsApi.actions.send, { child: before, prompt: "More work", session: R1 }),
+            ),
+          ),
+          { loop: failingSend("pico/sessions") },
+        );
+        const after = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* models.next(before);
+            return {
+              jobs: (yield* jobsOf(R1)).jobs.filter(({ state }) => state === "running"),
+              titled: (yield* readAll(before)).some(({ kind }) => kind === "title"),
+            };
+          }),
+          { titles: true },
+        );
+        expect(after.jobs.map(({ title }) => title)).toStrictEqual([before]);
+        expect(after.titled).toBe(false);
+      }).pipe(Effect.scoped),
+  );
 });

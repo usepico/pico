@@ -150,8 +150,7 @@ export const withHeld = (
   held: Held | null,
   bring: ReadonlySet<SessionId>,
 ): ReadonlyArray<Shown> => {
-  if (held === null || held.grouping !== grouping)
-    return groups.map((group) => ({ group, drawn: null, retained: false }));
+  if (held === null) return groups.map((group) => ({ group, drawn: null, retained: false }));
   const listed = new Map(groups.flatMap((group) => group.sessions).map((each) => [each.id, each]));
   const byId = new Map(groups.map((group) => [group.id, group]));
   return folded(held, orderOf({ grouping, groups }), bring).groups.flatMap(

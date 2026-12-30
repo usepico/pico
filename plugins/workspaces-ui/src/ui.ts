@@ -45,7 +45,7 @@ import { Tree } from "./ui/tree.ts";
 
 declare module "@usepico/ui/client" {
   interface PluginIcons {
-    "workspaces-ui-grouping": true;
+    "pico-workspaces-ui-grouping": true;
   }
 }
 
@@ -236,7 +236,10 @@ export default UiPlugin.define(WorkspacesUi, {
   hooks: [
     Icons.on("init", (icons) => ({
       ...icons,
-      "workspaces-ui-grouping": { paint: "stroke", paths: ["M3 6h18", "M7 12h10", "M10 18h4"] },
+      "pico-workspaces-ui-grouping": {
+        paint: "stroke",
+        paths: ["M3 6h18", "M7 12h10", "M10 18h4"],
+      },
     })),
     FirstOpen.on("extend", () => chat.id),
     KeysUi.hooks.bindings.on("extend", (all) => [

@@ -175,11 +175,9 @@ describe("the session tree", () => {
       Effect.gen(function* () {
         const { element } = yield* oneSession;
         const icons = [...element.querySelectorAll("svg")];
-        expect(
-          icons.map((icon) => icon.querySelector("use")?.getAttribute("href")),
-        ).toStrictEqual([
+        expect(icons.map((icon) => icon.querySelector("use")?.getAttribute("href"))).toStrictEqual([
           "#pico-icon-square-pen",
-          "#pico-icon-workspaces-ui-grouping",
+          "#pico-icon-pico-workspaces-ui-grouping",
           "#pico-icon-check",
           "#pico-icon-chevron-down",
           "#pico-icon-archive",

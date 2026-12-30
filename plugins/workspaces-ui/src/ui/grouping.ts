@@ -27,9 +27,10 @@ const load = (): Grouping => {
   }
 };
 
-class GroupingState extends Context.Service<GroupingState, SubscriptionRef.SubscriptionRef<Grouping>>()(
-  "pico/workspaces-ui/GroupingState",
-) {
+class GroupingState extends Context.Service<
+  GroupingState,
+  SubscriptionRef.SubscriptionRef<Grouping>
+>()("pico/workspaces-ui/GroupingState") {
   static readonly layer = Layer.effect(
     GroupingState,
     Effect.suspend(() => SubscriptionRef.make(load())),

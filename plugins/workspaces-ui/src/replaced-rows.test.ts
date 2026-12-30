@@ -116,9 +116,9 @@ describe("the buttons of pico other than a session's", () => {
         expect(send(element, "nav > header > button", "keydown", { key: "c", ctrlKey: true })).toBe(
           "left to the browser",
         );
-        expect(send(element, "nav > header > button", "keydown", { key: "Enter", ctrlKey: true })).toBe(
-          "taken",
-        );
+        expect(
+          send(element, "nav > header > button", "keydown", { key: "Enter", ctrlKey: true }),
+        ).toBe("taken");
       }).pipe(Effect.scoped),
   );
 });

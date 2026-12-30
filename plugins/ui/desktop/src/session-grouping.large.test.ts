@@ -87,11 +87,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* drawn(window)).toStrictEqual(before);
         const log = yield* rowsLog(window);
         const held = log.slice(log.findIndex((entry) => entry.label === "hover"));
-        expect(new Set(held.flatMap((entry) => (entry.ids === undefined ? [] : [entry.under])))).toStrictEqual(
-          new Set([ids[1]]),
-        );
+        expect(
+          new Set(held.flatMap((entry) => (entry.ids === undefined ? [] : [entry.under]))),
+        ).toStrictEqual(new Set([ids[1]]));
         yield* pointerAway(window, treeOf(window));
-        yield* settled(headings(window), (texts) => texts[0] === "Needs you, 1 session", "30 seconds");
+        yield* settled(
+          headings(window),
+          (texts) => texts[0] === "Needs you, 1 session",
+          "30 seconds",
+        );
         expect((yield* drawn(window))[0]).toBe(asker);
 
         // Answered with the pointer on the list, it stays until the pointer leaves.

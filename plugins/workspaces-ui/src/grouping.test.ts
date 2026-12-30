@@ -6,34 +6,33 @@ import { SessionId } from "@usepico/transcript/api";
 import { click, settled } from "../test/tree.ts";
 import { demo, site as other, typed } from "../test/drafts.ts";
 import { extend, plugin } from "../test/groups.ts";
+import * as Html from "effect/ui/html/Html";
+import * as Schema from "effect/Schema";
+import { SessionRow } from "./api.ts";
 import type { Group } from "./api.ts";
-import { choose, grouped, groupingButton, key, marked } from "../test/grouping.ts";
+import { choose, ended, grouped, groupingButton, key, marked, ranked } from "../test/grouping.ts";
 
 const headings = (element: Parameters<typeof sectionsOf>[0]) =>
   [...element.querySelectorAll("section")].map((section) =>
     spoken(section.querySelector("h2 button")),
   );
 
-// Sessions 1 and 4 need the user, 12 is unread and 13 runs.
-const asking = [marked(1, "needs you"), marked(4, "failed")];
-const busy = [
-  marked(1, "needs you"),
-  marked(4, "failed"),
-  marked(12, "unread"),
-  marked(13, "running"),
-];
+// Sessions 1 and 12 need the user, 4 is unread and 13 runs.
+const asking = [marked(1, "needs you"), marked(12, "failed")];
+const busy = [...asking, marked(4, "unread"), marked(13, "running")];
 
 describe("Needs you first", () => {
   it.effect("holds the sessions that need the user, then the others newest first in Recent", () =>
     Effect.gen(function* () {
       const { daemon, element } = yield* grouped("needs-you");
+      yield* daemon.set.states([ended(12, 0), ...ranked(18).filter((_, n) => n !== 12)]);
       yield* daemon.set.unread(busy);
       yield* reached(() => headings(element).length === 2);
       expect(headings(element)).toStrictEqual(["Needs you, 2 sessions", "Recent, 16 sessions"]);
       const [needs, recent] = sectionsOf(element);
-      expect(needs?.rows).toStrictEqual(names(1, 4));
-      expect(recent?.rows).toStrictEqual(names(0, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13));
-      expect(element.querySelector("[data-more]")?.textContent).toBe("Show 5 more");
+      expect(needs?.rows).toStrictEqual(names(12, 1));
+      expect(recent?.rows).toStrictEqual(names(0, 2, 3, 4, 5, 6, 7, 8, 9, 13));
+      expect(element.querySelector("[data-more]")?.textContent).toBe("Show 6 more");
     }).pipe(Effect.scoped),
   );
 
@@ -104,7 +103,9 @@ describe("Needs you first", () => {
         (item) => `${item.textContent}:${item.getAttribute("aria-checked")}`,
       );
       expect(checked).toStrictEqual(["Group by workspace:true", "Needs you first:false"]);
-      expect(element.querySelector("li [title]")?.getAttribute("title")).not.toContain("demo");
+      expect(
+        element.querySelector('li [title$="01KDVDNA006WS0A7AS7VS1T4T1"]')?.getAttribute("title"),
+      ).not.toContain("demo");
     }).pipe(Effect.scoped),
   );
 
@@ -115,7 +116,11 @@ describe("Needs you first", () => {
       yield* daemon.drafts.begin(newer, other.id);
       yield* daemon.drafts.update(older, typed("write notes"));
       yield* daemon.drafts.update(newer, typed("fix links"));
-      yield* reached(() => element.textContent?.includes("fix links Draft") === true && element.textContent.includes("write notes Draft"));
+      yield* reached(
+        () =>
+          element.textContent?.includes("fix links Draft") === true &&
+          element.textContent.includes("write notes Draft"),
+      );
       const rows = [...element.querySelectorAll("section li")].map((li) => li.textContent);
       expect(rows.slice(0, 3)).toStrictEqual([
         "fix links Draftsite",
@@ -125,32 +130,34 @@ describe("Needs you first", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("runs a handler on either choice, which tells them apart by the ids of the groups", () =>
-    Effect.gen(function* () {
-      const seen: Array<ReadonlyArray<string>> = [];
-      const { daemon, element } = yield* grouped("needs-you", {
-        plugins: [
-          plugin(
-            "acme/probe-ui",
-            extend((all) => {
-              seen.push(all.map(({ id }) => id));
-              return all.filter(({ id }) => id !== other.id);
-            }),
-          ),
-        ],
-      });
-      yield* daemon.set.unread(asking);
-      yield* reached(() => headings(element).length === 2);
-      expect(seen.at(-1)).toStrictEqual([
-        "pico/workspaces-ui/needs-you",
-        "pico/workspaces-ui/recent",
-      ]);
-      expect(headings(element)).toStrictEqual(["Needs you, 2 sessions", "Recent, 16 sessions"]);
-      yield* choose(element, "Group by workspace");
-      yield* reached(() => headings(element)[0] === "demo");
-      expect(seen.at(-1)).toStrictEqual([demo.id, other.id]);
-      expect(headings(element)).toStrictEqual(["demo"]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "runs a handler on either choice, which tells them apart by the ids of the groups",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<ReadonlyArray<string>> = [];
+        const { daemon, element } = yield* grouped("needs-you", {
+          plugins: [
+            plugin(
+              "acme/probe-ui",
+              extend((all) => {
+                seen.push(all.map(({ id }) => id));
+                return all.filter(({ id }) => id !== other.id);
+              }),
+            ),
+          ],
+        });
+        yield* daemon.set.unread(asking);
+        yield* reached(() => headings(element).length === 2);
+        expect(seen.at(-1)).toStrictEqual([
+          "pico/workspaces-ui/needs-you",
+          "pico/workspaces-ui/recent",
+        ]);
+        expect(headings(element)).toStrictEqual(["Needs you, 2 sessions", "Recent, 16 sessions"]);
+        yield* choose(element, "Group by workspace");
+        yield* reached(() => headings(element)[0] === "demo");
+        expect(seen.at(-1)).toStrictEqual([demo.id, other.id]);
+        expect(headings(element)).toStrictEqual(["demo"]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("keeps one collapsed state for a plugin's group in both choices", () =>
@@ -177,6 +184,30 @@ describe("Needs you first", () => {
       expect(element.querySelector("h2 button")?.getAttribute("aria-expanded")).toBe("false");
     }).pipe(Effect.scoped),
   );
+
+  it.effect("tells the row of a plugin whether to say the workspace, in both choices", () =>
+    Effect.gen(function* () {
+      const row = (element: Parameters<typeof sectionsOf>[0]) =>
+        element.querySelector("[data-shows]")?.getAttribute("data-shows");
+      const { element } = yield* grouped("needs-you", { row: SessionRow.toLayer(Shows) });
+      expect(row(element)).toBe("true");
+      yield* choose(element, "Group by workspace");
+      yield* reached(() => headings(element)[0] === "demo");
+      expect(row(element)).toBe("false");
+    }).pipe(Effect.scoped),
+  );
+});
+
+const Shows = Html.component({
+  name: "Shows",
+  props: SessionRow.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.span.attr("data-shows", String(h.props.showsWorkspace)).children(h.props.session.title),
 });
 
 const older = SessionId.make("01KDVDNA006WS0A7AS7VS1T4Z1");

@@ -42,6 +42,8 @@ export const createdOf = (id: SessionId) => {
 
 const isWorkspace = Schema.is(WorkspaceId);
 
+const newestFirst = (a: Listed, b: Listed) => b.lastMessage - a.lastMessage;
+
 type Workspaces = ReadonlyArray<{
   readonly workspace: { readonly id: string; readonly name: string };
 }>;
@@ -83,7 +85,7 @@ export const valueOf = (
             workspace: own,
             draft: false,
           }))
-          .toSorted((a, b) => b.lastMessage - a.lastMessage),
+          .toSorted(newestFirst),
       ],
     };
   });
@@ -91,8 +93,6 @@ export const valueOf = (
 // Where a session goes in "Needs you first". A group above these two, such as Pinned, takes its sessions here.
 const statusOf = (session: Listed) =>
   session.mark === "needs you" || session.mark === "failed" ? needsYouGroup : recentGroup;
-
-const newestFirst = (a: Listed, b: Listed) => b.lastMessage - a.lastMessage;
 
 export const byStatus = (groups: ReadonlyArray<Group>): ReadonlyArray<Group> => {
   const all = groups.flatMap(({ sessions }) => sessions);

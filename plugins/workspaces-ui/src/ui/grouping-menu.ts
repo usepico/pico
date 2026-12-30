@@ -38,9 +38,7 @@ export const GroupingMenu = Html.component({
       Option.match(isGrouping(value), {
         onNone: () => $.evolve({ open: false }),
         onSome: (grouping) =>
-          $.evolve({ open: false }).run(
-            SetGrouping.make({ grouping }).pipe(Command.asNoop),
-          ),
+          $.evolve({ open: false }).run(SetGrouping.make({ grouping }).pipe(Command.asNoop)),
       }),
   },
   view: (h, { open }) => {
@@ -48,7 +46,7 @@ export const GroupingMenu = Html.component({
     return Menu.Menu(h, {
       props: {
         open,
-        align: "start",
+        align: "end",
         items: choices.map(({ value, label }) => ({ value, label, checked: value === chosen })),
       },
       onEmit: {
@@ -64,7 +62,7 @@ export const GroupingMenu = Html.component({
           parts
             .trigger({ element: h.button.class(styles.byButton) })
             .attrs({ "aria-label": "Group sessions", title: "Group sessions" })
-            .children(icon(h, "workspaces-ui-grouping", styles.icon)),
+            .children(icon(h, "pico-workspaces-ui-grouping", styles.icon)),
           parts.positioner(h.div.class(styles.positioner)).children(
             parts.popup(h.div.class(styles.menu)).children(
               parts

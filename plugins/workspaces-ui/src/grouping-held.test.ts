@@ -15,36 +15,40 @@ const marksIn = (element: Parameters<typeof sectionsOf>[0]) =>
   ]);
 
 describe("Needs you first while the pointer is on the list", () => {
-  it.effect("shows the mark of a session that starts to ask in place, and moves it when the pointer leaves", () =>
-    Effect.gen(function* () {
-      const { daemon, element } = yield* grouped("needs-you");
-      yield* daemon.set.unread(asking);
-      yield* reached(() => rows(element).length === 2);
-      pointer(element, "pointerenter");
-      yield* daemon.set.unread([...asking, marked(6, "needs you")]);
-      yield* settled(() => false, 20);
-      expect(marksIn(element)).toContainEqual(["Title 6", "needs you"]);
-      expect(rows(element)[0]).toStrictEqual(names(1, 4));
-      expect(rows(element)[1]).toContain(names(6)[0]);
-      pointer(element, "pointerleave");
-      yield* reached(() => rows(element)[0]?.length === 3);
-      expect(rows(element)[0]).toStrictEqual(names(1, 4, 6).toSorted());
-      expect(rows(element)[1]).not.toContain(names(6)[0]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "shows the mark of a session that starts to ask in place, and moves it when the pointer leaves",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* grouped("needs-you");
+        yield* daemon.set.unread(asking);
+        yield* reached(() => rows(element).length === 2);
+        pointer(element, "pointerenter");
+        yield* daemon.set.unread([...asking, marked(6, "needs you")]);
+        yield* settled(() => false, 20);
+        expect(marksIn(element)).toContainEqual(["Title 6", "needs you"]);
+        expect(rows(element)[0]).toStrictEqual(names(1, 4));
+        expect(rows(element)[1]).toContain(names(6)[0]);
+        pointer(element, "pointerleave");
+        yield* reached(() => rows(element)[0]?.length === 3);
+        expect(rows(element)[0]).toStrictEqual(names(1, 4, 6).toSorted());
+        expect(rows(element)[1]).not.toContain(names(6)[0]);
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps a session in Needs you after it is answered or seen, until the pointer leaves", () =>
-    Effect.gen(function* () {
-      const { daemon, element } = yield* grouped("needs-you");
-      yield* daemon.set.unread(asking);
-      yield* reached(() => rows(element).length === 2);
-      pointer(element, "pointerenter");
-      yield* daemon.set.unread([]);
-      yield* settled(() => false, 20);
-      expect(rows(element)[0]).toStrictEqual(names(1, 4));
-      pointer(element, "pointerleave");
-      yield* reached(() => rows(element).length === 1);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "keeps a session in Needs you after it is answered or seen, until the pointer leaves",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element } = yield* grouped("needs-you");
+        yield* daemon.set.unread(asking);
+        yield* reached(() => rows(element).length === 2);
+        pointer(element, "pointerenter");
+        yield* daemon.set.unread([]);
+        yield* settled(() => false, 20);
+        expect(rows(element)[0]).toStrictEqual(names(1, 4));
+        pointer(element, "pointerleave");
+        yield* reached(() => rows(element).length === 1);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("draws a session that is new to pico at once in Recent", () =>

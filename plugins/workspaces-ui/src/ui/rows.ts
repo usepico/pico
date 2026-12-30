@@ -150,7 +150,10 @@ const sessionItem = (
           openerOf(h, id, current)
             .attr(
               "aria-description",
-              [mark === null ? stateLine(session, now) : null, where === null ? null : `Workspace ${where}`]
+              [
+                mark === null ? stateLine(session, now) : null,
+                where === null ? null : `Workspace ${where}`,
+              ]
                 .filter((line) => line !== null)
                 .join(", ") || undefined,
             )
@@ -248,7 +251,14 @@ export const groupSection = (
           : h.ul.class(styles.sessions).children(
               ...rows.map((session) => {
                 if (!session.draft)
-                  return sessionItem(h, trigger, session, session.id === current, now, showsWorkspace);
+                  return sessionItem(
+                    h,
+                    trigger,
+                    session,
+                    session.id === current,
+                    now,
+                    showsWorkspace,
+                  );
                 const node = drafts.get(session.id);
                 return (
                   node !== undefined &&

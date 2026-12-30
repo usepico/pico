@@ -373,14 +373,14 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'names a 
 [[mutant]]
 id = 'workspaces-ui: a row has no tooltip with the id of its session'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '[title, stateLine(session, now), id]'
+find = '[title, where, stateLine(session, now), id]'
 replace = '[title]'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a session by its title, with the whole title and the id in the tooltip' }
 
 [[mutant]]
 id = "workspaces-ui: the tooltip of a draft does not have its name"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '.attr("title", `${name}\n${id}`)'
+find = '.attr("title", [name, where, id].filter((line) => line !== null).join("\n"))'
 replace = '.attr("title", "")'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'has its whole name and the id of its session in the tooltip' }
 
@@ -1316,7 +1316,7 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'skips a 
 [[mutant]]
 id = 'workspaces-ui: pico draws no content in a row that no plugin replaces'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'return ownContent(h, h.props.session, now);'
+find = 'return ownContent(h, h.props.session, now, h.props.showsWorkspace);'
 replace = 'return h.span;'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "draws pico's own content in the row of each session while no plugin replaces it" }
 
@@ -1351,9 +1351,11 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "are not d
 [[mutant]]
 id = 'workspaces-ui: the groups are kept on the device, with the text of the drafts in them'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = '''  success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
+find = '''    drafts: Schema.Array(DraftNode),
+  }),
   error: Schema.String,'''
-replace = '''  success: Schema.Struct({ groups: Schema.Array(Group), drafts: Schema.Array(DraftNode) }),
+replace = '''    drafts: Schema.Array(DraftNode),
+  }),
   error: Schema.String,
   persist: true,'''
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "starts again while pico is away with the saved lists grouped by the hook, and keeps the text of a draft off the device" }
@@ -1425,21 +1427,21 @@ catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "t
 id = 'workspaces-ui: a broken handler is warned about again at each change of the list'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
 find = '''
-          const answers = run(
-            Stream.map(given, (value) => {
-              newest.value = value;
-              return value.groups;
-            }),
-          );
+              const answers = run(
+                Stream.map(Stream.provideContext(given(grouping), sources), (value) => {
+                  newest.value = value;
+                  return value.groups;
+                }),
+              );
 '''
 replace = '''
-          const answers = Stream.switchMap(
-            Stream.map(given, (value) => {
-              newest.value = value;
-              return value.groups;
-            }),
-            (each) => run(Stream.succeed(each)),
-          );
+              const answers = Stream.switchMap(
+                Stream.map(Stream.provideContext(given(grouping), sources), (value) => {
+                  newest.value = value;
+                  return value.groups;
+                }),
+                (each) => run(Stream.succeed(each)),
+              );
 '''
 catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = "is warned about once while the marks of the list change" }
 
@@ -1576,8 +1578,8 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "brings an 
 [[mutant]]
 id = 'workspaces-ui: the groups are not held while the pointer is on the list'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'held.map(({ id }) => id),'
-replace = 'now.map(({ id }) => id),'
+find = 'heldGroups.map(({ id }) => id),'
+replace = 'now.groups.map(({ id }) => id),'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the order of the groups that a handler sorts, and settles when the pointer leaves" }
 
 [[mutant]]
@@ -1641,7 +1643,7 @@ id = 'workspaces-ui: the archive button archives without asking about a child th
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '''
     ClickedArchive: ($, { session }) => {
-      const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
+      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
 '''
@@ -1681,8 +1683,10 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "shows the 
 [[mutant]]
 id = 'workspaces-ui: the button of a row has no description of its state'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '"aria-description",'
-replace = '"data-description",'
+find = '''"aria-description",
+              ['''
+replace = '''"data-description",
+              ['''
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "shows the time of the last message at the end of the title, newest message first, and the line of the tooltip" }
 
 [[mutant]]
@@ -1695,8 +1699,8 @@ catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "k
 [[mutant]]
 id = 'workspaces-ui: the button of a row with a mark repeats the mark as its description'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'mark === null ? (stateLine(session, now) ?? undefined) : undefined,'
-replace = 'stateLine(session, now) ?? undefined,'
+find = 'mark === null ? stateLine(session, now) : null,'
+replace = 'stateLine(session, now),'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "draws its own two lines and a button beside the one control that opens the session, which a click or Enter on the button does not press" }
 
 [[mutant]]
@@ -2097,3 +2101,117 @@ file = 'plugins/workspaces-ui/src/ui/tree.module.css'
 find = '0 6px 18px -6px var(--shadow)'
 replace = '0 6px 18px -6px color-mix(in oklab, var(--foreground) 35%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = 'workspaces-ui: a failed session stays out of Needs you'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = '''session.mark === "needs you" || session.mark === "failed" ? needsYouGroup'''
+replace = '''session.mark === "needs you" ? needsYouGroup'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds the sessions that need the user, then the others newest first in Recent' }
+
+[[mutant]]
+id = 'workspaces-ui: Needs you is not ordered across workspaces by the last message'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = 'sessions: needs.toSorted(newestFirst)'
+replace = 'sessions: needs'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds the sessions that need the user, then the others newest first in Recent' }
+
+[[mutant]]
+id = 'workspaces-ui: Recent draws five rows like the other groups'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = '{ [recentGroup]: 9 }'
+replace = '{ [recentGroup]: 5 }'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds the sessions that need the user, then the others newest first in Recent' }
+
+[[mutant]]
+id = 'workspaces-ui: a heading of Needs you or Recent has no total'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = 'group === needsYouGroup || group === recentGroup'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds the sessions that need the user, then the others newest first in Recent' }
+
+[[mutant]]
+id = 'workspaces-ui: the drafts do not come first in Recent'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = '...rest.filter(({ draft }) => draft).toSorted(newestFirst),'
+replace = '...rest.filter(({ draft }) => draft).toSorted(newestFirst).slice(0, 0),'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''puts the drafts first in Recent, newest first, each with its workspace's name''' }
+
+[[mutant]]
+id = 'workspaces-ui: a row names its workspace in both choices'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = '''grouping === "needs-you"'''
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'checks the choice in the menu and shows no workspace name in the other one' }
+
+[[mutant]]
+id = 'workspaces-ui: the tooltip leaves the workspace out'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = '[title, where, stateLine(session, now), id]'
+replace = '[title, stateLine(session, now), id]'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'names the workspace of a row in place of its time, and in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: the spoken description leaves the workspace out'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'where === null ? null : `Workspace ${where}`,'
+replace = 'null,'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'names the workspace of a row in place of its time, and in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: the choice of grouping is not kept on the device'
+file = 'plugins/workspaces-ui/src/ui/grouping.ts'
+find = 'Effect.try(() => storage()?.setItem(key, grouping))'
+replace = 'Effect.try(() => undefined)'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''keeps each choice's collapsed groups apart and is kept on the device''' }
+
+[[mutant]]
+id = 'workspaces-ui: an unreadable stored grouping is Needs you first'
+file = 'plugins/workspaces-ui/src/ui/grouping.ts'
+find = '''(): Grouping => "workspace");'''
+replace = '''(): Grouping => "needs-you");'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''starts from today's list when nothing readable is stored''' }
+
+[[mutant]]
+id = 'workspaces-ui: a handler runs only on the grouping the window started with'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'Stream.switchMap((grouping) =>'
+replace = 'Stream.take(1), Stream.switchMap((grouping) =>'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'runs a handler on either choice, which tells them apart by the ids of the groups' }
+
+[[mutant]]
+id = 'workspaces-ui: a hold of another grouping holds the groups it had'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'held.grouping === now.grouping ? held.groups : []'
+replace = 'held.groups'
+catcher = { test = 'plugins/workspaces-ui/src/grouping-rules.test.ts', title = 'holds nothing: every session is drawn as the new groups give it' }
+
+[[mutant]]
+id = 'workspaces-ui: a session that starts to ask while held moves at once'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'const home = new Map<SessionId, string>();'
+replace = 'const home = new Map<SessionId, string>(); heldGroups.length = 0;'
+catcher = { test = 'plugins/workspaces-ui/src/grouping-held.test.ts', title = 'shows the mark of a session that starts to ask in place, and moves it when the pointer leaves' }
+
+[[mutant]]
+id = '''workspaces-ui: the groups of a choice come with the other choice's tag'''
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''                      grouping,
+                      groups: withDraftsBack'''
+replace = '''                      grouping: "workspace" as const,
+                      groups: withDraftsBack'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'names the workspace of a row in place of its time, and in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: the real window forgets the choice of grouping over a restart'
+file = 'plugins/workspaces-ui/src/ui/grouping.ts'
+find = 'return Option.getOrElse(decode(storage()?.getItem(key))'
+replace = 'return Option.getOrElse(decode(undefined)'
+catcher = { test = 'plugins/ui/desktop/src/session-grouping.large.test.ts', title = 'keeps the choice over a restart, and holds every row while the pointer is on the list, but for the choice itself', harness = 'vitest-large' }
+
+[[mutant]]
+id = 'workspaces-ui: a replacement of the row is never told to say the workspace'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'props: { session, current, showsWorkspace },'
+replace = 'props: { session, current, showsWorkspace: false },'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'tells the row of a plugin whether to say the workspace, in both choices' }

@@ -20,12 +20,18 @@ export const childTitle = (child: SessionId) =>
 
 const warn = (child: SessionId, reason: string) => Effect.logWarning(titleNotSet(child, reason));
 
-export const giveTitle = (child: SessionId, title: string | undefined, prompt: string) =>
+export const giveTitle = (
+  child: SessionId,
+  title: string | undefined,
+  prompt: string,
+  recovering = false,
+) =>
   Effect.gen(function* () {
     const stored = title ?? titleOf({ text: prompt });
     if (stored === null) return;
     const set = yield* Actions.find(TitlesApi.actions.set);
     if (Option.isNone(set)) return;
     const answer = yield* set.value({ session: child, title: stored }, { timeout: setTitleWait });
+    if (answer._tag === "AlreadyTitled" && recovering) return;
     if (answer._tag !== "Set") yield* warn(child, `pico/titles/set answered ${answer._tag}`);
   }).pipe(Effect.catchTag("ActionFailed", (failed) => warn(child, failed.message)));

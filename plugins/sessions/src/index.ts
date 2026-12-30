@@ -44,6 +44,7 @@ export const sessions = Plugin.define(SessionsApi, {
           if (row === undefined) return false;
           const pending = yield* Effect.orDie(store.open(child));
           if (pending !== undefined && pending.prompt !== null) {
+            yield* giveTitle(child, undefined, pending.prompt, true);
             if (
               !(yield* dropped(row.parent, pending, row.reported)) &&
               !(yield* deliver(row.parent, pending, pending.prompt))
@@ -166,13 +167,13 @@ export const sessions = Plugin.define(SessionsApi, {
                   if (created._tag === "Exists") return { _tag: "Exists", session: child } as const;
                   if (created._tag === "Deleted")
                     return { _tag: "Deleted", session: child } as const;
-                  yield* giveTitle(child, title, prompt);
                   const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;
                   const job = yield* freshJob;
                   yield* Effect.orDie(
                     store.spawned({ child, parent, root, reported: Seq.make(0) }, job, prompt),
                   );
                   children.add(child);
+                  yield* giveTitle(child, title, prompt);
                   const open = { child, job, prompt };
                   if (
                     !(yield* dropped(parent, open, Seq.make(0))) &&

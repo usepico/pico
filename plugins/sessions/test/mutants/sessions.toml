@@ -1207,3 +1207,27 @@ file = 'plugins/sessions/src/model-text.ts'
 find = '`pico/sessions started session ${child} but could not give it its title: ${reason}`'
 replace = '`pico/session-tools started session ${child} but could not give it its title: ${reason}`'
 catcher = { test = 'plugins/session-tools/src/title.test.ts', title = 'starts the child once, logs a warning and answers as started when pico/titles/set fails' }
+
+[[mutant]]
+id = 'sessions: spawn waits for the title before it records the child'
+file = 'plugins/sessions/src/index.ts'
+find = '                  const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;'
+replace = '''
+                  yield* giveTitle(child, title, prompt);
+                  const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;'''
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by its prompt's first line, with no warning" }
+
+[[mutant]]
+id = 'sessions: a child recovered after a restart is named by its id'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+            yield* giveTitle(child, undefined, pending.prompt, true);'''
+replace = ''
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by its prompt's first line, with no warning" }
+
+[[mutant]]
+id = 'sessions: a title already set is a warning on the recovery path'
+file = 'plugins/sessions/src/titles.ts'
+find = 'if (answer._tag === "AlreadyTitled" && recovering) return;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by the title that was stored, with no warning" }

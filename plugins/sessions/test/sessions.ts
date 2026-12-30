@@ -179,13 +179,16 @@ const spawnTools = Plugin.define(Plugin.api("acme/spawn-tools", {}), {
 export interface Options {
   readonly base?: boolean;
   readonly workspaces?: boolean;
-  readonly titles?: boolean;
+  readonly titles?: boolean | Definition;
   readonly sessions?: boolean;
   readonly transcript?: Definition;
   readonly loop?: Definition;
   readonly jobs?: Definition;
   readonly more?: ReadonlyArray<Definition>;
 }
+
+const titlesOf = (option: Options["titles"]) =>
+  option === true ? titles : option === false ? undefined : option;
 
 // Starts a kernel on dir, runs script once every plugin is up, and stops the kernel when the script
 // ends.
@@ -194,8 +197,9 @@ export const asUi = <A>(
   models: ScriptedModels,
   script: Script<A>,
   options: Options = {},
-) =>
-  withKernel(
+) => {
+  const titlesPlugin = titlesOf(options.titles);
+  return withKernel(
     [
       ["transcript", options.transcript ?? transcript],
       ["models", models.definition],
@@ -204,10 +208,10 @@ export const asUi = <A>(
       ["jobs", options.jobs ?? jobs],
       ...(options.sessions === false ? [] : [["sessions", sessions] as const]),
       ...(options.base === true ? [["base", base] as const] : []),
-      ...(options.workspaces === true || options.titles === true ? [settingsMount] : []),
+      ...(options.workspaces === true || titlesPlugin !== undefined ? [settingsMount] : []),
       ...(options.workspaces === true ? [["workspaces", workspaces] as const] : []),
-      ...(options.titles === true
-        ? [["completion", completion] as const, ["titles", titles] as const]
+      ...(titlesPlugin !== undefined
+        ? [["completion", completion] as const, ["titles", titlesPlugin] as const]
         : []),
       ...(options.sessions === false ? [] : [["spawn-tools", spawnTools] as const]),
       ["work", work],
@@ -216,6 +220,7 @@ export const asUi = <A>(
     script,
     { dir },
   );
+};
 
 export const opus: ModelRef = { provider: "anthropic", model: "claude-opus-9", effort: "high" };
 

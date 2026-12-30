@@ -1,14 +1,20 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schedule from "effect/Schedule";
 import { Actions } from "@usepico/kernel-api";
 import type { JobId } from "@usepico/jobs/api";
 import { SessionsApi } from "@usepico/sessions/api";
+import { titles } from "@usepico/titles";
+import { TranscriptApi, SessionId } from "@usepico/transcript/api";
+import { warningsInto } from "@usepico/kernel/testing";
 import {
   answer,
   asUi,
   found,
   inputsFrom,
   jobsOf,
+  userText,
   R1,
   readAll,
   reply,
@@ -108,4 +114,81 @@ describe("the name of a child session's job", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+
+  for (const stored of [false, true])
+    it.live(
+      `keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by ${stored ? "the title that was stored" : "its prompt's first line"}, with no warning`,
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* tempDir;
+          const models = yield* scriptedModels;
+          const hanging: typeof titles = {
+            ...titles,
+            setup: () =>
+              Effect.map(titles.setup(), (handlers) => ({
+                ...handlers,
+                set: {
+                  run: (input, call) =>
+                    stored
+                      ? Effect.andThen(handlers.set.run(input, call), Effect.never)
+                      : Effect.never,
+                },
+              })),
+          };
+          const before = yield* asUi(
+            dir,
+            models,
+            Effect.gen(function* () {
+              yield* started(R1, dir);
+              const child = SessionId.make("01KDVDNA006WS0A7AS7VS1T4C1");
+              const spawning = yield* Effect.forkChild(
+                spawnDirectly({
+                  prompt: "Find the slow query\nit is in the report page",
+                  cwd: dir,
+                  session: R1,
+                  id: child,
+                  title: "Review it",
+                }),
+              );
+              yield* Effect.repeat(
+                Actions.call(TranscriptApi.actions.session, { session: child }),
+                {
+                  schedule: Schedule.spaced("20 millis"),
+                  until: (found) => found !== null,
+                },
+              );
+              yield* Effect.sleep("200 millis");
+              yield* Fiber.interrupt(spawning);
+              return {
+                child,
+                jobs: (yield* jobsOf(R1)).jobs,
+                parent: yield* Actions.call(SessionsApi.actions.parent, { session: child }),
+                entries: yield* readAll(child),
+              };
+            }),
+            { titles: hanging },
+          );
+          expect(before.parent).toBe(R1);
+          expect(before.jobs).toStrictEqual([]);
+          expect(before.entries.filter(({ kind }) => kind === "input")).toStrictEqual([]);
+          const lines: Array<string> = [];
+          const after = yield* asUi(
+            dir,
+            models,
+            Effect.gen(function* () {
+              const held = yield* models.next(before.child);
+              return { jobs: (yield* jobsOf(R1)).jobs, prompt: userText(held).join("\n") };
+            }),
+            { titles: true },
+          ).pipe(Effect.provide(warningsInto(lines)));
+          expect(after.jobs.map(({ title, state }) => ({ title, state }))).toStrictEqual([
+            { title: stored ? "Review it" : "Find the slow query", state: "running" },
+          ]);
+          expect(after.prompt).toContain("Find the slow query");
+          expect(
+            lines.filter((line) => line.includes("could not give it its title")),
+          ).toStrictEqual([]);
+        }).pipe(Effect.scoped),
+      30_000,
+    );
 });

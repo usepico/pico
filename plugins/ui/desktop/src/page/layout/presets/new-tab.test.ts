@@ -44,7 +44,7 @@ const picking =
                 ? Stream.make([
                     {
                       label: "New item",
-                      open: (tabs) =>
+                      open: (tabs: ReadonlyArray<ShownTab>) =>
                         Effect.as(
                           Effect.sync(() => void given?.push(tabs)).pipe(
                             Effect.andThen(gate === undefined ? Effect.void : Deferred.await(gate)),

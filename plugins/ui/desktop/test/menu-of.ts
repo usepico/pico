@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import electronPath from "electron";
 import { _electron, type ElectronApplication } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
+import { envWith } from "./electron.ts";
+import { ownedBy, watcherCommonJs } from "./owner.ts";
 
 export interface Row {
   readonly role: string | null;
@@ -29,7 +31,11 @@ export const defaultMenu = Effect.gen(function* () {
   const dir = yield* tempDir;
   yield* Effect.promise(() =>
     Promise.all([
-      Bun.write(`${dir}/main.js`, 'require("electron").app.on("window-all-closed", () => {});\n'),
+      Bun.write(
+        `${dir}/main.js`,
+        `require("electron").app.on("window-all-closed", () => {});
+${watcherCommonJs}`,
+      ),
       Bun.write(`${dir}/package.json`, '{"name":"menu-probe","main":"main.js"}\n'),
     ]),
   );
@@ -38,6 +44,7 @@ export const defaultMenu = Effect.gen(function* () {
       _electron.launch({
         executablePath: electronPath as unknown as string,
         args: [dir, `--user-data-dir=${dir}/data`, "--background"],
+        env: { ...envWith(dir), ...ownedBy(process.pid) },
       }),
     ),
     (app) => Effect.promise(() => menuOf(app)),

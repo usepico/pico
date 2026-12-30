@@ -129,6 +129,24 @@ const tableOf = ({ page }: Window) =>
 
 const dump = (value: unknown) => JSON.stringify(value);
 
+const stillScroll = (scroller: Locator, atTop = false) =>
+  Effect.gen(function* () {
+    let last: number | undefined;
+    let same = 0;
+    for (let tries = 0; tries < 80 && same < 4; tries++) {
+      const now = yield* promise(() =>
+        scroller.evaluate((each, top) => {
+          if (top) each.scrollTop = -each.scrollHeight;
+          return each.scrollTop;
+        }, atTop),
+      );
+      same = now === last ? same + 1 : 0;
+      last = now;
+      yield* Effect.sleep("150 millis");
+    }
+    expect(same, `the conversation kept scrolling by itself: ${last}`).toBeGreaterThanOrEqual(4);
+  });
+
 const focusIsOn = (button: Locator) =>
   promise(() => button.evaluate((each) => each === each.ownerDocument.activeElement));
 
@@ -441,7 +459,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const button = usage(footers.nth(6));
         const scroller = window.page.locator('[aria-label="Conversation"]');
         yield* promise(() => button.scrollIntoViewIfNeeded());
-        yield* Effect.sleep("500 millis");
+        yield* stillScroll(scroller);
         for (const [name, press] of [
           ["Enter", () => window.page.keyboard.press("Enter")],
           ["Space", () => window.page.keyboard.press("Space")],
@@ -470,7 +488,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const scroller = window.page.locator('[aria-label="Conversation"]');
         const last = usage(footers.nth(9));
         yield* promise(() => last.scrollIntoViewIfNeeded());
-        yield* Effect.sleep("500 millis");
+        yield* stillScroll(scroller);
         yield* promise(() => last.focus());
         yield* promise(() => window.page.keyboard.press("Enter"));
         const atBottom = yield* shown(window);
@@ -513,7 +531,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             each.scrollTop = -each.scrollHeight;
           }),
         );
-        yield* Effect.sleep("300 millis");
+        yield* stillScroll(scroller, true);
         const first = usage(footers.nth(0));
         yield* promise(() => first.focus());
         const before = yield* promise(() => scroller.evaluate((each) => each.scrollTop));

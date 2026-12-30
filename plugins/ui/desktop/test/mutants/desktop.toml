@@ -2768,7 +2768,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts',
 id = 'desktop new tab: the menu shows although a component took the request'
 file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
 find = 'if (named === null || !send(named, request)) menu();'
-replace = 'if (named !== null) send(named, request);\n      menu();'
+replace = '''
+if (named !== null) send(named, request);
+      menu();'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "gives the request once to the listener, with no menu and no tab" }
 
 [[mutant]]
@@ -2783,7 +2785,7 @@ id = 'desktop new tab: the hook is read once'
 file = 'plugins/ui/desktop/src/page/layout/presets/new-tab.ts'
 find = 'named = id;'
 replace = 'named ??= id;'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "shows the menu while the hook names nothing, or an id that no component listens for" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/new-tab.test.ts', title = "follows the hook as the plugins change, so that an id it no longer names gets no request" }
 
 [[mutant]]
 id = 'desktop plugin lists: the new-tab hook is not read from the list'

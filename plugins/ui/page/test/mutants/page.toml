@@ -2724,3 +2724,10 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'Context.add(NewTabRequests, Context.get(window, NewTabRequests)),'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/new-tab-picker.large.test.ts', harness = 'vitest-large', title = "gets one request for the Panel asked, from the + and from Open… in an empty Panel, with its box, opens a tab in that Panel and not the one in use, shows a tab that is open already in any Space, and opens in the Panel in use when its Panel is gone" }
+
+[[mutant]]
+id = 'page front end: the plugins start with an opener that is not there'
+file = 'plugins/ui/page/src/service/contributions/shell-openers.ts'
+find = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([]),'
+replace = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.ReadyOpener>>([{ plugin: "", label: "Ghost", run: () => Effect.void }]),'
+catcher = { test = 'plugins/ui/page/src/service/shell-openers.test.ts', title = "gives a plugin's layer the openers the shell hands on, as they are now and after each change" }

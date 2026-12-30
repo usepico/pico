@@ -259,9 +259,7 @@ export const showLayout = (
       });
 
     const fresh = () => {
-      reopening.quietly(() => {
-        for (const space of spaces) space.api.dispose();
-      });
+      reopening.quietly(() => spaces.forEach((space) => space.api.dispose()));
       spaces = [];
       docks.replaceChildren();
       const space = addSpace(firstSpace);

@@ -466,7 +466,7 @@ id = 'palette-ui new tab: the box may leave the window'
 file = 'plugins/palette-ui/src/ui/palette.module.css'
 find = 'calc(100vw - var(--width) - 12px)'
 replace = '100vw'
-catcher = { test = 'plugins/ui/desktop/src/new-tab-box.large.test.ts', title = 'keeps the whole box inside a window 640 wide over its Panel, in the dark theme and with reduced motion', harness = 'vitest-large' }
+catcher = { test = 'plugins/ui/desktop/src/new-tab-box.large.test.ts', title = 'keeps the whole box inside a window 640 wide over a Panel 360 wide, in the dark theme and with reduced motion', harness = 'vitest-large' }
 
 [[mutant]]
 id = 'palette-ui new tab: New session has a visible heading'

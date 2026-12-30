@@ -25,8 +25,8 @@ const contributionsOf = (
   };
 };
 
-// What every plugin's layer reads of the window's plugins: their hook handlers, commands and sidebars, and the openers the shell runs,
-// now and after each change.
+// What every plugin's layer reads of the window's plugins: their hook handlers, commands and sidebars,
+// and the openers the shell runs, now and after each change.
 export const loadedFrom = (
   plugins: Stream.Stream<ReadonlyArray<Plugin>>,
   shell: Stream.Stream<ReadonlyArray<UiPlugin.Ready>>,

@@ -29,7 +29,7 @@ describe("the tray", () => {
       Effect.gen(function* () {
         const double = yield* daemonDouble;
         const element = yield* open(double);
-        yield* settled(() => element.querySelector("textarea") !== null);
+        yield* settled(() => element.querySelector("[data-message-field]") !== null);
         expect(rows(element)).toStrictEqual([]);
         expect(element.querySelector("section[aria-label='Running jobs']")).toBeNull();
         yield* double.show([job(1, "pico/shell", "Run the slow test suite", "done")]);
@@ -318,7 +318,7 @@ describe("the tray beside the composer", () => {
       const element = yield* open(double);
       yield* double.show([shell(1, "Run the slow test suite"), child(2, "Review the migration")]);
       yield* settled(() => rows(element).length === 2);
-      expect(element.querySelector("textarea[data-message-field]")).not.toBeNull();
+      expect(element.querySelector("[data-message-field]")).not.toBeNull();
       const buttons = [...element.querySelectorAll("section[aria-label='Running jobs'] button")];
       expect(buttons).toHaveLength(2);
       expect(buttons.every((button) => button.getAttribute("type") === "button")).toBe(true);

@@ -136,6 +136,7 @@ const phone = Effect.gen(function* () {
         sidebars: [],
         tabs: [],
       }).pipe(Stream.concat(Stream.never)),
+      openers: Stream.never,
     }),
   );
   const plugins = yield* Effect.forEach(uis, (ui) =>
@@ -191,7 +192,7 @@ it.effect(
         );
       yield* settled(() => opener() !== undefined);
       opener()?.click();
-      yield* settled(() => pages.querySelector("textarea") !== null);
+      yield* settled(() => pages.querySelector("[data-message-field]") !== null);
       expect(pages.querySelector("section[aria-label='Running jobs']")).toBeNull();
 
       yield* SubscriptionRef.set(jobs, [tests]);

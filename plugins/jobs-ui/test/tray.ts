@@ -194,7 +194,10 @@ export const open = (double: Effect.Success<typeof daemonDouble>) =>
           });
         }),
       ),
-      Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: SubscriptionRef.changes(loaded),
+        openers: Stream.never,
+      }),
     );
     const context = yield* Layer.build(
       Layer.merge(

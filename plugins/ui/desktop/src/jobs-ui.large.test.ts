@@ -6,7 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import { openFromTree, panels, promise, resize, settled, shownIn } from "../test/layout-window.ts";
-import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -177,6 +177,49 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           tray.getByRole("button", { name: "Stop" }).waitFor({ state: "detached" }),
         );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "stands above a question of pico/ask in the same place, and both work by keyboard with the message editor",
+    () =>
+      Effect.gen(function* () {
+        const { script, window, tray } = yield* start;
+        const { page } = window;
+        yield* script("pico/automation-tools/start", {
+          automation,
+          payload: { repo: "acme/shop", pr: 7 },
+          session: s1,
+        });
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A1",
+          text: asking([
+            {
+              question: "Which model reviews commands?",
+              options: [{ label: "The cheap one" }, { label: "The session's" }],
+            },
+          ]),
+        });
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 30_000 }));
+        const row = tray.getByRole("button", { name: automation });
+        yield* promise(() => row.waitFor());
+        expect(yield* promise(() => page.locator("[data-message-field]").count())).toBe(0);
+        yield* promise(() => row.focus());
+        yield* promise(() => row.press("Enter"));
+        yield* promise(() => page.getByRole("heading", { name: "acme/shop#7" }).waitFor());
+        yield* promise(() => card.getByRole("radio", { name: /The cheap one/u }).focus());
+        yield* promise(() => page.keyboard.press("Space"));
+        yield* promise(() =>
+          card.getByRole("button", { name: "Send", exact: true }).press("Enter"),
+        );
+        yield* promise(() =>
+          page.locator("[data-message-field]").first().waitFor({ timeout: 20_000 }),
+        );
+        expect(yield* promise(() => card.count())).toBe(0);
+        expect(yield* promise(() => row.count())).toBe(1);
       }).pipe(Effect.scoped),
     300_000,
   );

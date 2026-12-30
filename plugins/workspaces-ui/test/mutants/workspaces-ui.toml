@@ -1883,8 +1883,8 @@ catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'opens t
 
 [[mutant]]
 id = 'workspaces-ui: a click after a long press folds the group'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'if (open) return $.model;'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = ' ?? target.closest(`.${styles.heading}`)'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "does not fold while the menu of the heading is open, as the click after a long press" }
 

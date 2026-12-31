@@ -530,6 +530,25 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/html": {
+      "name": "@usepico/html",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/files-ui": "workspace:*",
+        "@usepico/html-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/html-ui": {
       "name": "@usepico/html-ui",
       "dependencies": {
@@ -2500,6 +2519,8 @@
     "@usepico/history-ui": ["@usepico/history-ui@workspace:plugins/history-ui"],
 
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
+
+    "@usepico/html": ["@usepico/html@workspace:plugins/html"],
 
     "@usepico/html-ui": ["@usepico/html-ui@workspace:plugins/html-ui"],
 

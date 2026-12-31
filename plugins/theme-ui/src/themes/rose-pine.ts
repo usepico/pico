@@ -35,5 +35,5 @@ export const rosePine: Tokens = {
   "syntax-number": { light: "#76618e", dark: "#c4a7e7" },
   "syntax-type": { light: "#34727d", dark: "#9ccfd8" },
   "syntax-variable": { light: "#464261", dark: "#e0def4" },
-  "syntax-punctuation": { light: "#6a6682", dark: "#a09cba" },
+  "syntax-punctuation": { light: "#575279", dark: "#a09cba" },
 };

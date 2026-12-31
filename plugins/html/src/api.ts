@@ -26,7 +26,7 @@ export const HtmlApi = Plugin.api("pico/html", {
   actions: {
     read: Action.define({
       description:
-        "Read the copy of an HTML page that pico/html made when a reply was written: the absolute path of the copy, whose file name is the name of the page's file, and its text. The copy is kept until its session is deleted. Fails when the copy is missing or damaged, or when the name is not a file name.",
+        "Read the copy of an HTML page that pico/html made when a reply was written: the absolute path of the copy, whose file name is the name of the page's file, and its text. The copy is kept until its session is deleted. Only a daemon holds the copy's path: a client reads a page through this action, with the embed's data, and does not store the path it gets. Fails when the copy is missing or damaged, or when the name is not a file name.",
       input: PageRef,
       output: Schema.Struct({ path: Schema.String, text: Schema.String }),
     }),

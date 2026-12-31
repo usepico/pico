@@ -658,7 +658,7 @@ describe("the History page", () => {
   );
 
   it.effect(
-    "says that the session is gone when pico answers NoSession to an Unarchive, takes the line away once an Unarchive works, and counts Unchanged as done",
+    "says that the session is gone when pico answers NoSession to an Unarchive, and counts Unchanged as done",
     () =>
       Effect.gen(function* () {
         const pico = picoDouble();

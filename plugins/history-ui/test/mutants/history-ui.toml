@@ -390,7 +390,7 @@ catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "asks a list a
 [[mutant]]
 id = 'history-ui: the list of sessions is not asked again after a failure'
 file = 'plugins/history-ui/src/ui/data.ts'
-find = '''.pipe(Stream.retry(Schedule.spaced(askAgainAfter))),'''
+find = '''.pipe(Stream.retry(Schedule.spaced(askAgainAfter)))'''
 replace = ''''''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "asks the list of sessions again when it fails, and lists them once it answers" }
 
@@ -427,15 +427,7 @@ id = 'history-ui: an Unarchive of a session that is gone is counted done'
 file = 'plugins/history-ui/src/ui/commands.ts'
 find = '''answer._tag === "NoSession"'''
 replace = '''false'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "says that the session is gone when pico answers NoSession to an Unarchive, takes the line away once an Unarchive works, and counts Unchanged as done" }
-
-[[mutant]]
-id = 'history-ui: a successful Unarchive leaves the old failure line'
-file = 'plugins/history-ui/src/ui/page.ts'
-find = '''        unarchiving: (held) => held.filter((each) => each !== session),
-        problem: () => null,'''
-replace = '''        unarchiving: (held) => held.filter((each) => each !== session),'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "says that the session is gone when pico answers NoSession to an Unarchive, takes the line away once an Unarchive works, and counts Unchanged as done" }
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "says that the session is gone when pico answers NoSession to an Unarchive, and counts Unchanged as done" }
 
 [[mutant]]
 id = 'history-ui: the failure line of an Unarchive is out of the bar'

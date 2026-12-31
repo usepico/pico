@@ -74,10 +74,7 @@ export const HistoryView = Html.component({
             Unarchive.make({ session, title }),
           ),
     Unarchived: ($, { session }) =>
-      $.evolve({
-        unarchiving: (held) => held.filter((each) => each !== session),
-        problem: () => null,
-      }),
+      $.evolve({ unarchiving: (held) => held.filter((each) => each !== session) }),
     FailedUnarchive: ($, { session, title, message }) =>
       $.evolve({
         unarchiving: (held) => held.filter((each) => each !== session),

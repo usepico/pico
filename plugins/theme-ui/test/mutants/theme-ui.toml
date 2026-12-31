@@ -241,6 +241,6 @@ catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 t
 [[mutant]]
 id = 'theme-ui: the text on the primary color of GitHub dark is under 4.5 to 1'
 file = 'plugins/theme-ui/src/themes/github.ts'
-find = '{ light: "#ffffff", dark: "#0d1117" },'
-replace = '{ light: "#ffffff", dark: "#ffffff" },'
+find = '"primary-foreground": { light: "#ffffff", dark: "#0d1117" },'
+replace = '"primary-foreground": { light: "#ffffff", dark: "#ffffff" },'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }

@@ -6,7 +6,8 @@ import * as Exit from "effect/Exit";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { FirstOpen } from "@usepico/ui/client";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import { FirstOpen, Theme, type UiHook } from "@usepico/ui/client";
 import { type Plugin, PresetFailed } from "@usepico/ui-page/front-end";
 import {
   aPreset,
@@ -27,10 +28,12 @@ import {
   click,
   blankPage,
   named,
+  presetButtons,
   sidebarName,
   blanksOf,
   savedLayout,
   withChat,
+  sideBeside,
   listing,
 } from "../../../../test/presets-dom.ts";
 
@@ -401,6 +404,173 @@ describe("the first open", () => {
         yield* idle;
         expect(shownIn(container).panels).toStrictEqual([[]]);
         expect(rename()?.value).toBe("Work");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
+describe("the first open over a plugin that gives its handlers as a Stream", () => {
+  const firstOpen = (id: string | null) => [FirstOpen.on("extend", () => id)];
+  const handlersGiven = SubscriptionRef.make<ReadonlyArray<UiHook.Handler>>([]);
+  const loading: Plugin = {
+    _tag: "Broken",
+    plugin: "acme/slow",
+    problem: "is still loading",
+    loading: "slow",
+  };
+
+  it.effect(
+    "counts the handlers the Stream gave while it waited for another plugin, and lays the preset out once that one has loaded",
+    () =>
+      Effect.gen(function* () {
+        const given = yield* handlersGiven;
+        const live = SubscriptionRef.changes(given);
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, [...offering([withChat], live, plugins), loading]);
+        yield* idle;
+        yield* SubscriptionRef.set(given, firstOpen("acme/todo/chat"));
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        yield* Queue.offer(lists, offering([withChat], live, plugins));
+        yield* settled(() => shownIn(container).panels[0]?.length === 1);
+        expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello"]]);
+        expect(sidebarName(container)).toBe(todoList);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("does not wait for a Stream that has given nothing", () =>
+    Effect.gen(function* () {
+      const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+      const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+      const live = SubscriptionRef.changes(yield* handlersGiven);
+      yield* Queue.offer(lists, offering([withChat], live, plugins));
+      yield* stored((json) => json.includes('"blank":true'));
+      expect(blankPage(container)?.parentElement?.hasAttribute("data-pending")).toBe(false);
+      expect(shownIn(container).panels).toStrictEqual([[]]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "does not lay the Space out again for a value that comes after it settled, and lists the preset it names first in an empty Panel",
+    () =>
+      Effect.gen(function* () {
+        const given = yield* handlersGiven;
+        yield* SubscriptionRef.set(given, firstOpen(null));
+        const beside = { ...sideBeside, id: "acme/todo/beside", label: "Beside" };
+        const { container } = yield* showWith((plugins) =>
+          Stream.make(offering([beside, withChat], SubscriptionRef.changes(given), plugins)),
+        );
+        yield* stored((json) => json.includes('"blank":true'));
+        yield* SubscriptionRef.set(given, firstOpen("acme/todo/chat"));
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        expect(blanksOf(yield* savedLayout)).toStrictEqual([true]);
+        click(container, '[aria-label="New Space"]');
+        yield* settled(() => presetButtons(container).length === 2);
+        expect(
+          presetButtons(container).map((button) => button.textContent?.slice(0, 4)),
+        ).toStrictEqual(["Chat", "Besi"]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  // A preset whose tabs wait for release, counting how often its tabs began and how they ended.
+  const waiting = (release: Deferred.Deferred<void>, began: Array<string>, ended: Array<string>) =>
+    aPreset("a", {
+      tabs: Effect.gen(function* () {
+        yield* Effect.addFinalizer((exit) =>
+          Effect.sync(() => void ended.push(Exit.isSuccess(exit) ? "laid out" : "stopped")),
+        );
+        began.push("a");
+        yield* Deferred.await(release);
+        return { main: [{ feature: "acme/todo/list", props: {} }] };
+      }),
+    });
+
+  it.effect(
+    "lays out only the preset the Stream named last while the first one still prepares its tabs, and stops the first",
+    () =>
+      Effect.gen(function* () {
+        const given = yield* handlersGiven;
+        yield* SubscriptionRef.set(given, firstOpen("acme/todo/a"));
+        const release = yield* Deferred.make<void>();
+        const began: Array<string> = [];
+        const ended: Array<string> = [];
+        const { container } = yield* showWith((plugins) =>
+          Stream.make(
+            offering(
+              [waiting(release, began, ended), withChat],
+              SubscriptionRef.changes(given),
+              plugins,
+            ),
+          ),
+        );
+        yield* settled(() => began.length === 1);
+        yield* SubscriptionRef.set(given, firstOpen("acme/todo/chat"));
+        yield* settled(() => ended.length === 1);
+        expect(ended).toStrictEqual(["stopped"]);
+        yield* Deferred.succeed(release, undefined);
+        yield* settled(() => shownIn(container).panels[0]?.length === 1);
+        expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello"]]);
+        expect(began).toStrictEqual(["a"]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "prepares the first preset once while a change of another handler gives the same id again",
+    () =>
+      Effect.gen(function* () {
+        const given = yield* handlersGiven;
+        yield* SubscriptionRef.set(given, firstOpen("acme/todo/a"));
+        const release = yield* Deferred.make<void>();
+        const began: Array<string> = [];
+        const ended: Array<string> = [];
+        const { container } = yield* showWith((plugins) =>
+          Stream.make(
+            offering([waiting(release, began, ended)], SubscriptionRef.changes(given), plugins),
+          ),
+        );
+        yield* settled(() => began.length === 1);
+        yield* SubscriptionRef.set(given, [
+          ...firstOpen("acme/todo/a"),
+          Theme.on("filter", (tokens) => tokens),
+        ]);
+        yield* idle;
+        expect(began).toStrictEqual(["a"]);
+        expect(ended).toStrictEqual([]);
+        yield* Deferred.succeed(release, undefined);
+        yield* settled(() => shownIn(container).panels[0]?.length === 1);
+        expect(ended).toStrictEqual(["laid out"]);
+        expect(began).toStrictEqual(["a"]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "stops the first preset when the Stream names another while a plugin still loads, and lays the other out once that plugin has loaded",
+    () =>
+      Effect.gen(function* () {
+        const given = yield* handlersGiven;
+        yield* SubscriptionRef.set(given, firstOpen("acme/todo/a"));
+        const release = yield* Deferred.make<void>();
+        const began: Array<string> = [];
+        const ended: Array<string> = [];
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        const live = SubscriptionRef.changes(given);
+        const offered = [waiting(release, began, ended), withChat];
+        yield* Queue.offer(lists, offering(offered, live, plugins));
+        yield* settled(() => began.length === 1);
+        yield* Queue.offer(lists, [...offering(offered, live, plugins), loading]);
+        yield* idle;
+        yield* SubscriptionRef.set(given, firstOpen("acme/todo/chat"));
+        yield* settled(() => ended.length === 1);
+        expect(ended).toStrictEqual(["stopped"]);
+        yield* Deferred.succeed(release, undefined);
+        yield* idle;
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        yield* Queue.offer(lists, offering(offered, live, plugins));
+        yield* settled(() => shownIn(container).panels[0]?.length === 1);
+        expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello"]]);
+        expect(began).toStrictEqual(["a"]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

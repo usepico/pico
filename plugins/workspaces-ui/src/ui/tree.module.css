@@ -714,7 +714,7 @@
   white-space: nowrap;
   box-shadow:
     0 0 0 1px var(--border),
-    0 6px 18px -6px color-mix(in oklab, var(--foreground) 35%, transparent);
+    0 6px 18px -6px var(--shadow);
   cursor: pointer;
   pointer-events: auto;
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/devices",
+  "private": true,
+  "description": "Pairs devices with this pico and lets a paired device call its actions over an encrypted channel.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/device-channel": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/server": "workspace:*",
+    "@usepico/sqlite": "workspace:*",
+    "@usepico/ulid": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*"
+  }
+}

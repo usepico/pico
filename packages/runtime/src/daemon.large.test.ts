@@ -352,7 +352,10 @@ describe("pico-runtime daemon", () => {
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual(
-          report({ server: ["pico/server", "off  disabled in pico.toml"] }),
+          report({
+            server: ["pico/server", "off  disabled in pico.toml"],
+            devices: ["pico/devices", "off  it requires pico/server, which is not on"],
+          }),
         );
         expect(yield* exists(serverDir(home))).toBe(false);
         expect((yield* notRunning(home)).reason).toStrictEqual({

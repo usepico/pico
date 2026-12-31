@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as TodoUi from "@acme/todo/ui";
 import { warningsInto } from "@usepico/kernel/testing";
@@ -171,11 +172,14 @@ const handled = (id: string | null): Plugin => ({
   hold: Effect.succeed(true),
 });
 
+const first = (values: Stream.Stream<string | null>) =>
+  Effect.map(Stream.runHead(values), Option.getOrNull);
+
 it.effect("firstOpenIn gives the first-open hook's value over one list of plugins alone", () =>
   Effect.gen(function* () {
-    expect(yield* firstOpenIn([])).toBeNull();
-    expect(yield* firstOpenIn([handled("acme/mine/layout")])).toBe("acme/mine/layout");
-    expect(yield* firstOpenIn([handled(null)])).toBeNull();
+    expect(yield* first(firstOpenIn([]))).toBeNull();
+    expect(yield* first(firstOpenIn([handled("acme/mine/layout")]))).toBe("acme/mine/layout");
+    expect(yield* first(firstOpenIn([handled(null)]))).toBeNull();
   }),
 );
 

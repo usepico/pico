@@ -8,7 +8,7 @@ import type { OpenRequest } from "../layout.ts";
 
 export const readyCommands = (
   plugin: string,
-  ui: UiPlugin.Defined,
+  ui: UiPlugin.AnyDefined,
   hold: Effect.Effect<boolean, never, Scope.Scope>,
   own: Context.Context<UiPlugin.Services | Query.Cache>,
   requests: Queue.Enqueue<OpenRequest>,

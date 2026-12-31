@@ -195,8 +195,8 @@ catcher = { test = 'plugins/skills/src/roots.test.ts', title = "warns once, nami
 [[mutant]]
 id = 'skills: a plugin that is off still brings its skills'
 file = 'plugins/skills/src/index.ts'
-find = '''Effect.forEach(request.plugins, rootsOf'''
-replace = '''Effect.forEach([...request.plugins, "acme/notes" as PluginName], rootsOf'''
+find = '''skillsOf(request.cwd, request.plugins)'''
+replace = '''skillsOf(request.cwd, [...request.plugins, "acme/notes" as PluginName])'''
 catcher = { test = 'plugins/skills/src/roots.test.ts', title = "lists a plugin's skills only while the plugin is on for the session" }
 
 [[mutant]]

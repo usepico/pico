@@ -1,0 +1,24 @@
+{
+  "name": "@usepico/mentions-ui",
+  "private": true,
+  "description": "Lists what a message can mention when the user types @ in the message field.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "@usepico/workspaces": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

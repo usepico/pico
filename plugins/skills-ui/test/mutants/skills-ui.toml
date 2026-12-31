@@ -1,0 +1,31 @@
+[[mutant]]
+id = 'skills-ui: skills are not ranked'
+file = 'plugins/skills-ui/src/ui.ts'
+find = '''
+        return matchItems(
+          query,'''
+replace = '''
+        return ((_query: string, items: ReadonlyArray<{ readonly type: string; readonly id: string; readonly label: string; readonly detail: string }>) => items)(
+          query,'''
+catcher = { test = 'plugins/skills-ui/src/skills.test.ts', title = "asks pico/skills/list for the session and answers a skill mention of each skill's path, a name match before a description match" }
+
+[[mutant]]
+id = 'skills-ui: the plugin needs no skills'
+file = 'plugins/skills-ui/src/index.ts'
+find = 'requires: [UiApi, MentionsUiApi, SkillsApi],'
+replace = 'requires: [UiApi, MentionsUiApi],'
+catcher = { test = 'plugins/skills-ui/src/requires.test.ts', title = "is off without pico/skills or pico/mentions-ui, and on beside both" }
+
+[[mutant]]
+id = 'skills-ui: the skills source is outside its plugin'
+file = 'plugins/skills-ui/src/api.ts'
+find = '"pico/skills-ui/skills"'
+replace = '"pico/skills/skills"'
+catcher = { test = 'plugins/skills-ui/src/skills.test.ts', title = "adds its source to the groups of pico/mentions-ui as Skills" }
+
+[[mutant]]
+id = 'skills-ui: a skill has no marks'
+file = 'plugins/skills-ui/src/ui.ts'
+find = '({ type, id, label, detail, marks }) => ({ type, id, label, detail, marks })'
+replace = '({ type, id, label, detail }) => ({ type, id, label, detail })'
+catcher = { test = 'plugins/skills-ui/src/skills.test.ts', title = "asks pico/skills/list for the session and answers a skill mention of each skill's path, a name match before a description match" }

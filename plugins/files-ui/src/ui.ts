@@ -1,7 +1,10 @@
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import { ActionName } from "@usepico/kernel-api";
+import { MentionsUi } from "@usepico/mentions-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import { builtInOrder, FilePage, FileView, FilesUi, viewerTypes } from "./api.ts";
+import { builtInOrder, FilePage, FileView, FilesUi, filesSourceType, viewerTypes } from "./api.ts";
+import { filesSource } from "./mentions.ts";
 import { claimPaths } from "./ui/links.ts";
 import { DirectoryView } from "./ui/directory.ts";
 import { ImageView } from "./ui/image.ts";
@@ -17,9 +20,15 @@ export default UiPlugin.define(FilesUi, {
     FileView(viewerTypes.directory).toLayer(DirectoryView),
     FileView(viewerTypes.text).toLayer(TextView),
     FileView(viewerTypes.image).toLayer(ImageView),
+    filesSource,
   ),
   hooks: [
     claimPaths,
+    // pico/skills-ui adds Skills in the init stage, so Files follows it here and a filter handler can still drop it.
+    MentionsUi.hooks.sources.on("extend", (all) => [
+      ...all,
+      { type: ActionName.make(filesSourceType), title: "Files" },
+    ]),
     FilesUi.offer(viewerTypes.directory, (file) => file.kind === "directory", order),
     FilesUi.offer(viewerTypes.text, (file) => file.kind === "file" && file.content === "text", {
       ...order,

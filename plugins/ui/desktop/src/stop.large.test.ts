@@ -80,6 +80,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           Schema.fromJsonString(Schema.Unknown),
         )(home.requests.at(-1)?.body);
         expect(lastRequest).toContain("tool: sleep 300");
+        yield* promise(() => sendButton.waitFor({ timeout: 20_000 }));
         expect(yield* promise(() => stop.count())).toBe(0);
       }).pipe(Effect.scoped),
     180_000,

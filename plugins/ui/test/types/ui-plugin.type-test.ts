@@ -308,3 +308,52 @@ export const intoAString: UiPlugin.Opened = {
   // @ts-expect-error a Panel named by any string
   into: "space-1/2",
 };
+
+const handlers = [TodoUi.hooks.items.on("filter", (items) => items.filter((text) => text !== ""))];
+
+export const arrayHooks = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  hooks: handlers,
+});
+export const arrayStaysAnArray: ReadonlyArray<UiHook.Handler> = arrayHooks.hooks;
+
+export const omittedHooks = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+});
+export const omittedStaysAnArray: ReadonlyArray<UiHook.Handler> = omittedHooks.hooks;
+
+export const streamedHooks = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  hooks: Stream.unwrap(Effect.map(Daemon, () => Stream.make(handlers, []))),
+});
+// @ts-expect-error a plugin whose hooks are a stream has no array to read
+export const streamIsNotAnArray: ReadonlyArray<UiHook.Handler> = streamedHooks.hooks;
+
+export const streamedWithTheWindowsServices = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  hooks: Stream.unwrap(Effect.map(Layout, () => Stream.make(handlers))),
+});
+
+export const streamedHooksThatFail = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a stream of handlers that can fail
+  hooks: Stream.fail("gone"),
+});
+
+export const streamedHooksNeedingMore = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a stream of handlers that needs a service the window does not give
+  hooks: Stream.unwrap(Effect.map(Clock, () => Stream.make(handlers))),
+});
+
+export const streamedWrongHandler = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a stream of lists that hold something other than handlers
+  hooks: Stream.make([1]),
+});
+
+export const arrayWrongHandler = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a list that holds something other than handlers
+  hooks: [1],
+});

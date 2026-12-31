@@ -30,8 +30,8 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 [[mutant]]
 id = 'ui client: UiPlugin.define takes keys it does not know'
 file = 'plugins/ui/src/ui-plugin.ts'
-find = 'export type Implementation<A extends Api> = FeaturesOf<A> & {'
-replace = 'export type Implementation<A extends Api> = FeaturesOf<A> & Record<string, unknown> & {'
+find = '> = FeaturesOf<A> & {'
+replace = '> = FeaturesOf<A> & Record<string, unknown> & {'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error hook, a key UiPlugin.define does not take',
 ] }
@@ -291,4 +291,22 @@ find = 'readonly into?: PanelId;'
 replace = 'readonly into?: string;'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error a Panel named by any string',
+] }
+
+[[mutant]]
+id = 'ui client: hooks may be a Stream that fails'
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '| Stream.Stream<ReadonlyArray<Handler>, never, R>;'
+replace = '| Stream.Stream<ReadonlyArray<Handler>, unknown, R>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a stream of handlers that can fail',
+] }
+
+[[mutant]]
+id = 'ui client: hooks may be a Stream that needs any service'
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'type WindowHandlers = Handlers<Services | Query.Cache>;'
+replace = 'type WindowHandlers = Handlers<unknown>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a stream of handlers that needs a service the window does not give',
 ] }

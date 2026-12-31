@@ -4,12 +4,13 @@
 // it halfway, it gives the functions of effect the window runs on, and it lets the test make every later
 // write of the window's own take longer, or never end.
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Predicate from "effect/Predicate";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Html from "effect/ui/html/Html";
-import { FirstOpen, UiPlugin } from "@usepico/ui/client";
+import { FirstOpen, type UiHook, UiPlugin } from "@usepico/ui/client";
 import { importBeside, launchIn } from "@usepico/ui-desktop/front-end";
 import { launchWindow } from "@usepico/ui-desktop/window";
 import { deviceDb } from "@usepico/ui-page/browser";
@@ -42,6 +43,10 @@ let delay: number | "forever" = 0;
 // tests that need an empty first Panel.
 const blankFirstOpen = false;
 
+// The handlers of a plugin with one more, whether it gives them as a list or as a stream of lists.
+const withHandler = (hooks: UiPlugin.AnyDefined["hooks"], handler: UiHook.Handler) =>
+  Stream.isStream(hooks) ? Stream.map(hooks, (list) => [...list, handler]) : [...hooks, handler];
+
 // The module with a handler of pico/ui/first-open that names no preset, as a user's plugin has.
 const blanked = (exports: unknown) =>
   blankFirstOpen && Predicate.hasProperty(exports, "default") && UiPlugin.isDefined(exports.default)
@@ -49,7 +54,10 @@ const blanked = (exports: unknown) =>
         ...exports,
         default: {
           ...exports.default,
-          hooks: [...exports.default.hooks, FirstOpen.on("final", () => null)],
+          hooks: withHandler(
+            exports.default.hooks,
+            FirstOpen.on("final", () => null),
+          ),
         },
       }
     : exports;

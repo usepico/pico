@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import { ImageRef } from "@usepico/images/api";
+import { MessageText } from "@usepico/composer-ui/api";
 import { Image } from "@usepico/images-ui/api";
 import { RowView, rowTypes } from "../api.ts";
 import { textLine } from "./row-list.ts";
@@ -51,7 +52,14 @@ export const User = Html.component({
                 ),
             ),
           ),
-        (text !== "" || images.length === 0) && h.p.class(styles.bubble).children(text),
+        (text !== "" || images.length === 0) &&
+          h.p.class(styles.bubble).children(
+            MessageText.render(h, {
+              key: "text",
+              props: { text },
+              fallback: () => h.span.children(text),
+            }),
+          ),
       );
   },
 });

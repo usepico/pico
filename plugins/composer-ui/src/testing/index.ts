@@ -15,14 +15,18 @@ import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
 export { buttonOf, openRun } from "../ui/run.ts";
+export { isPlainClick } from "../ui/field/pointing.ts";
 export {
   docOf,
+  lineOf,
   offsetAt,
   offsetIn,
   posAt,
+  sliceOf,
   snappedToWord,
   takesDraft,
   textOf,
+  textOfSlice,
 } from "../ui/field/text.ts";
 
 // What the composers of a window change and show its drafts through. type and submit are the bodies of
@@ -235,6 +239,13 @@ if (Observer !== undefined) {
   Reflect.set(dom, "MutationObserver", DeliveringObserver);
 }
 
+const settleTyping = (field: object) => {
+  for (const observer of observers) observer.deliver();
+  const last = (field as DomElement).lastElementChild?.lastChild;
+  if (dom.document.activeElement === field && last != null)
+    dom.getSelection().collapse(last, last.textContent?.length ?? 0);
+};
+
 // Types like a browser edits the field: it changes the field's elements, which the editor reads from them.
 export const typeInto = (field: object, text: string) => {
   (field as DomElement).replaceChildren(
@@ -244,7 +255,13 @@ export const typeInto = (field: object, text: string) => {
       return element;
     }),
   );
-  for (const observer of observers) observer.deliver();
+  settleTyping(field);
+};
+
+// Types text at the end of the last line and leaves the elements before it, such as a chip, as they are.
+export const typeAfter = (field: object, text: string) => {
+  (field as DomElement).lastElementChild?.append(text);
+  settleTyping(field);
 };
 
 // Presses a key in the field, and answers whether the page cancelled the browser's own handling of it.

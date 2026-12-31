@@ -11,7 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
-import { type Device, DeviceId } from "@usepico/relay/api";
+import { type Device, DeviceId } from "@usepico/devices/api";
 import { Phones } from "@usepico/relay-ui/api";
 import relayUi from "@usepico/relay-ui/ui";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
@@ -46,10 +46,10 @@ type Answer = Exit.Exit<ReadonlyArray<Device>, DaemonFailed>;
 
 export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" | "stopped" = []) => {
   const readers = new Set<Queue.Queue<Answer>>();
-  const off: Answer = Exit.fail(failed("action pico/relay/watch not found"));
+  let relayOn = phones !== "relay off";
   // Null while pico is stopped, when a subscription sends nothing and does not fail.
   let answer: Answer | null =
-    phones === "stopped" ? null : phones === "relay off" ? off : Exit.succeed(phones);
+    phones === "stopped" ? null : Exit.succeed(phones === "relay off" ? [] : phones);
   const answers = {
     offer: Effect.succeed({
       link: "usepico://pair?offer=first",
@@ -63,20 +63,34 @@ export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" | "stoppe
     Daemon.of({
       call: ((action: { readonly name: string }, input: { readonly id?: string }) =>
         Effect.suspend((): Effect.Effect<unknown, DaemonFailed> => {
-          calls.push(input.id === undefined ? action.name : `${action.name} ${input.id}`);
+          if (action.name !== "pico/daemon/plugins")
+            calls.push(input.id === undefined ? action.name : `${action.name} ${input.id}`);
           switch (action.name) {
-            case "pico/relay/offer":
+            case "pico/devices/offer":
               return answers.offer;
-            case "pico/relay/revoke":
+            case "pico/devices/revoke":
               return answers.revoke;
-            case "pico/relay/devices":
+            case "pico/daemon/plugins":
+              return Effect.succeed({
+                page: "0".repeat(12),
+                plugins: [
+                  {
+                    package: "@usepico/relay",
+                    name: "pico/relay",
+                    status: relayOn
+                      ? { _tag: "On" }
+                      : { _tag: "Off", reason: "off by default", problem: false },
+                  },
+                ],
+              });
+            case "pico/devices/devices":
               return answer ?? Effect.fail(offline);
             default:
               return Effect.die(`the double answers no ${action.name}`);
           }
         })) as never,
       subscribe: ((action: { readonly name: string }) =>
-        action.name !== "pico/relay/watch"
+        action.name !== "pico/devices/watch"
           ? Stream.die(`the double answers no ${action.name}`)
           : Stream.unwrap(
               Effect.map(
@@ -100,9 +114,17 @@ export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" | "stoppe
   return {
     answers,
     calls,
-    // Sends the page this list, as pico/relay/watch does after a change and on each new connection.
+    // Sends the page this list, as pico/devices/watch does after a change and on each new connection.
     lists: (next: ReadonlyArray<Device>) => say(Exit.succeed(next)),
-    turnRelayOff: say(off),
+    // As a restart of pico with pico/relay off does: the same list comes again.
+    turnRelayOff: Effect.suspend(() => {
+      relayOn = false;
+      return say(answer ?? Exit.succeed([]));
+    }),
+    turnRelayOn: Effect.suspend(() => {
+      relayOn = true;
+      return say(answer ?? Exit.succeed([]));
+    }),
     failWatch: (message: string) => say(Exit.fail(failed(message))),
     layer: relayUi.features.pipe(
       Layer.provide(

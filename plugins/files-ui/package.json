@@ -10,13 +10,17 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
+    "@usepico/files-tools": "workspace:*",
     "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions-ui": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/workspaces": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

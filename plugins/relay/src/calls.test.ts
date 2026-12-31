@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
-import { RelayApi } from "@usepico/relay/api";
+import { DevicesApi } from "@usepico/devices/api";
 import { tempDir } from "@usepico/kernel/testing";
 import { Plugin } from "@usepico/kernel-api";
 import { serve } from "@usepico/relay-service/local";
@@ -58,7 +58,7 @@ describe("a paired phone", { timeout: 20_000 }, () => {
   );
 
   it.effect(
-    "gets pico/server's token in no frame, whichever action of pico/relay and pico/server it calls",
+    "gets pico/server's token in no frame, whichever action of pico/devices and pico/server it calls",
     () =>
       Effect.gen(function* () {
         const { pico, root } = yield* paired;
@@ -66,8 +66,8 @@ describe("a paired phone", { timeout: 20_000 }, () => {
         const { serverToken } = yield* secretsIn(root);
         expect(serverToken).toMatch(/^[\w-]{43}$/u);
         for (const action of [
-          RelayApi.actions.offer,
-          RelayApi.actions.devices,
+          DevicesApi.actions.offer,
+          DevicesApi.actions.devices,
           ServerApi.actions.ticket,
         ])
           expect((yield* phone.call(action.name, {}))._tag).toBe("Success");

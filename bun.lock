@@ -299,6 +299,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/models-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -357,7 +358,23 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "happy-dom": "catalog:",
+      },
+    },
+    "plugins/devices": {
+      "name": "@usepico/devices",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/device-channel": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/server": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
       },
     },
     "plugins/edit-ui": {
@@ -419,13 +436,17 @@
     "plugins/files-ui": {
       "name": "@usepico/files-ui",
       "dependencies": {
+        "@usepico/files-tools": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/workspaces": "workspace:*",
         "happy-dom": "catalog:",
       },
     },
@@ -673,6 +694,22 @@
         "@usepico/transcript": "workspace:*",
       },
     },
+    "plugins/mentions-ui": {
+      "name": "@usepico/mentions-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/workspaces": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/mermaid-ui": {
       "name": "@usepico/mermaid-ui",
       "dependencies": {
@@ -777,25 +814,25 @@
       "name": "@usepico/relay",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@usepico/device-channel": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
-        "@usepico/server": "workspace:*",
         "@usepico/settings": "workspace:*",
-        "@usepico/sqlite": "workspace:*",
-        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/device-channel": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/relay-service": "workspace:*",
+        "@usepico/server": "workspace:*",
       },
     },
     "plugins/relay-ui": {
       "name": "@usepico/relay-ui",
       "dependencies": {
+        "@usepico/daemon": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
-        "@usepico/relay": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
         "lean-qr": "catalog:",
@@ -994,6 +1031,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/mentions": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -1002,6 +1040,22 @@
         "@usepico/models": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
         "@usepico/tools": "workspace:*",
+      },
+    },
+    "plugins/skills-ui": {
+      "name": "@usepico/skills-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions-ui": "workspace:*",
+        "@usepico/palette-ui": "workspace:*",
+        "@usepico/skills": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
     },
@@ -1117,6 +1171,7 @@
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/keys-ui": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
         "@usepico/settings": "workspace:*",
         "@usepico/usage-ui": "workspace:*",
@@ -1131,9 +1186,8 @@
         "@capacitor/core": "catalog:",
         "@capacitor/ios": "catalog:",
         "@usepico/daemon": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/page-build": "workspace:*",
-        "@usepico/relay": "workspace:*",
-        "@usepico/relay-channel": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/ui-page": "workspace:*",
@@ -1151,6 +1205,7 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/models-ui": "workspace:*",
+        "@usepico/relay-channel": "workspace:*",
         "@usepico/relay-service": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/workspaces": "workspace:*",
@@ -1166,6 +1221,7 @@
         "@effect/wa-sqlite": "catalog:",
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/device-channel": "workspace:*",
+        "@usepico/devices": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/page-build": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
@@ -1252,6 +1308,16 @@
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/crashing-mentions-ui": {
+      "name": "@acme/crashing-mentions-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -1570,6 +1636,16 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/tickets-ui": {
+      "name": "@acme/tickets-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions": "workspace:*",
+        "@usepico/mentions-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/tide-ui": {
       "name": "@acme/tide-ui",
       "dependencies": {
@@ -1747,6 +1823,8 @@
 
     "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
 
+    "@acme/crashing-mentions-ui": ["@acme/crashing-mentions-ui@workspace:plugins/ui/test/fixtures/crashing-mentions-ui"],
+
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
 
     "@acme/csv-ui": ["@acme/csv-ui@workspace:plugins/ui/test/fixtures/csv-ui"],
@@ -1818,6 +1896,8 @@
     "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
 
     "@acme/thin-icons-ui": ["@acme/thin-icons-ui@workspace:plugins/ui/test/fixtures/thin-icons-ui"],
+
+    "@acme/tickets-ui": ["@acme/tickets-ui@workspace:plugins/ui/test/fixtures/tickets-ui"],
 
     "@acme/tide-ui": ["@acme/tide-ui@workspace:plugins/ui/test/fixtures/tide-ui"],
 
@@ -2379,6 +2459,8 @@
 
     "@usepico/device-channel": ["@usepico/device-channel@workspace:packages/device-channel"],
 
+    "@usepico/devices": ["@usepico/devices@workspace:plugins/devices"],
+
     "@usepico/edit-ui": ["@usepico/edit-ui@workspace:plugins/edit-ui"],
 
     "@usepico/fetch": ["@usepico/fetch@workspace:plugins/fetch"],
@@ -2422,6 +2504,8 @@
     "@usepico/markdown-ui": ["@usepico/markdown-ui@workspace:plugins/markdown-ui"],
 
     "@usepico/mentions": ["@usepico/mentions@workspace:plugins/mentions"],
+
+    "@usepico/mentions-ui": ["@usepico/mentions-ui@workspace:plugins/mentions-ui"],
 
     "@usepico/mermaid-ui": ["@usepico/mermaid-ui@workspace:plugins/mermaid-ui"],
 
@@ -2470,6 +2554,8 @@
     "@usepico/shell": ["@usepico/shell@workspace:plugins/shell"],
 
     "@usepico/skills": ["@usepico/skills@workspace:plugins/skills"],
+
+    "@usepico/skills-ui": ["@usepico/skills-ui@workspace:plugins/skills-ui"],
 
     "@usepico/sqlite": ["@usepico/sqlite@workspace:packages/sqlite"],
 

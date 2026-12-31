@@ -74,9 +74,14 @@ describe("a client and a server end", () => {
     }).pipe(through(pipeRelay())),
   );
 
-  it.effect("the client receives the credential a Paired reply carries", () =>
+  it.effect("the client receives the credential and the host name a Paired reply carries", () =>
     Effect.gen(function* () {
-      const paired = { _tag: "Paired", deviceId: "phone-1", token: "for-next-time" } as const;
+      const paired = {
+        _tag: "Paired",
+        deviceId: "phone-1",
+        token: "for-next-time",
+        hostName: "Harbor",
+      } as const;
       const [{ reply }] = yield* Effect.all(
         [client(), Effect.flatMap(server, ({ admit }) => admit(paired))],
         { concurrency: 2 },

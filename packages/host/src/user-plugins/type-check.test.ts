@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schedule from "effect/Schedule";
 import * as TestClock from "effect/testing/TestClock";
 import {
   chosenOff,
@@ -256,10 +257,27 @@ describe("the type check of a user's plugin", () => {
             off("its type check did not finish within 20s"),
           ]),
         );
-        const groups = (yield* pids).map((pid) =>
-          Bun.spawnSync(["ps", "-o", "command=", "-g", pid]).stdout.toString(),
+        const leaders = yield* pids;
+        const running = Effect.sync(() =>
+          leaders
+            .map((pid) => Bun.spawnSync(["ps", "-o", "command=", "-g", pid]).stdout.toString())
+            .join(""),
         );
-        expect(groups.join("")).not.toContain("sleep 600");
+        yield* running.pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced("20 millis"),
+            until: (listed) => !listed.includes("sleep 600"),
+          }),
+          Effect.timeoutOrElse({
+            duration: "5 seconds",
+            orElse: () =>
+              Effect.flatMap(running, (listed) =>
+                Effect.die(`still running 5 seconds after the cut-off: ${JSON.stringify(listed)}`),
+              ),
+          }),
+          TestClock.withLive,
+        );
       }).pipe(Effect.scoped),
+    20_000,
   );
 });

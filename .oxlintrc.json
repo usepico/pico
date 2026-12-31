@@ -63,7 +63,8 @@
         "plugins/ui/desktop/src/main/**",
         "plugins/ui/mobile/scripts/**",
         "plugins/ui/page/scripts/**",
-        "plugins/ui/page/src/home.ts"
+        "plugins/ui/page/src/home.ts",
+        "plugins/devices/src/host-name.ts"
       ],
       "rules": {
         "import/no-nodejs-modules": "off"

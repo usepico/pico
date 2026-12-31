@@ -94,7 +94,7 @@ export const makeReopen = ({
         const same = panels
           .flatMap(({ tabs }) => tabs)
           .find(({ identity }) => identity === identityOf(entry.tab));
-        let id = same?.id;
+        let id: string | undefined = same?.id;
         if (same !== undefined) space.api.getPanel(same.id)?.api.setActive();
         else {
           const home = panels.find(({ id }) => id === entry.panel);

@@ -70,6 +70,13 @@ type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
   ? { readonly features?: Layer.Layer<never, never, Services | Rendered | Query.Cache> }
   : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered | Query.Cache> };
 
+// Hook handlers, or a stream of whole lists of them, each taking the place of the one before.
+export type Handlers<R = never> =
+  | ReadonlyArray<Handler>
+  | Stream.Stream<ReadonlyArray<Handler>, never, R>;
+
+type WindowHandlers = Handlers<Services | Query.Cache>;
+
 // An entry of a + menu that makes what it opens. open gets the tabs of the Panel whose + it is, the active
 // one first, and answers the tab to open there. The plugin's layer stays open, and a new version of it
 // waits, until it has.
@@ -85,20 +92,23 @@ export interface Opener {
 // commands are what the plugin offers to run from anywhere in the window, each named under the plugin's
 // name. presets are layouts a Space can start from, each named under the plugin's name. bar are Features,
 // with no props, that the desktop window shows at the end of its top bar.
-export type Implementation<A extends Api> = FeaturesOf<A> & {
+export type Implementation<
+  A extends Api,
+  H extends WindowHandlers = ReadonlyArray<Handler>,
+> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;
   readonly openers?: Stream.Stream<ReadonlyArray<Opener>, never, Services | Query.Cache>;
   readonly sidebars?: ReadonlyArray<Feature.Any>;
   readonly titles?: ReadonlyArray<Title<FeatureKeys<A>>>;
   readonly marks?: ReadonlyArray<Mark<FeatureKeys<A>>>;
-  readonly hooks?: ReadonlyArray<Handler>;
+  readonly hooks?: H;
   readonly commands?: ReadonlyArray<Command<`${A["name"]}/${string}`>>;
   readonly presets?: ReadonlyArray<Preset & { readonly id: `${A["name"]}/${string}` }>;
   readonly bar?: ReadonlyArray<Feature.Any>;
 };
 
-export interface Defined<A extends Api = Api> {
+export interface Defined<A extends Api = Api, H = ReadonlyArray<Handler>> {
   readonly [TypeId]: typeof TypeId;
   readonly api: A;
   readonly features: Layer.Layer<never, never, Services>;
@@ -108,11 +118,14 @@ export interface Defined<A extends Api = Api> {
   readonly sidebars: ReadonlyArray<Feature.Any>;
   readonly titles: ReadonlyArray<Title>;
   readonly marks: ReadonlyArray<Mark>;
-  readonly hooks: ReadonlyArray<Handler>;
+  readonly hooks: H;
   readonly commands: ReadonlyArray<Command>;
   readonly presets: ReadonlyArray<Preset>;
   readonly bar: ReadonlyArray<Feature.Any>;
 }
+
+// A plugin as the window loads it, whichever way it gives its handlers.
+export type AnyDefined = Defined<Api, WindowHandlers>;
 
 // A plugin provides only Features named under its own name; it changes another plugin's with replaces.
 type Own<Name extends string> = Contract & { readonly key: `feature/${Name}/${string}` };
@@ -145,7 +158,10 @@ export const api = <
   };
 };
 
-export const define = <A extends Api>(api: A, implementation: Implementation<A>): Defined<A> => ({
+export const define = <A extends Api, const H extends WindowHandlers = ReadonlyArray<Handler>>(
+  api: A,
+  implementation: Implementation<A, H>,
+): Defined<A, H> => ({
   [TypeId]: TypeId,
   api,
   // Feature.toLayer only captures the context it is built in, and a Feature its component renders
@@ -157,7 +173,7 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   sidebars: implementation.sidebars ?? [],
   titles: implementation.titles ?? [],
   marks: implementation.marks ?? [],
-  hooks: implementation.hooks ?? [],
+  hooks: implementation.hooks ?? ([] as ReadonlyArray<Handler> as H),
   commands: implementation.commands ?? [],
   presets: implementation.presets ?? [],
   bar: implementation.bar ?? [],
@@ -177,4 +193,4 @@ export const original = <Self, Props, Events, const Key extends `feature/${strin
     events: feature.events,
   });
 
-export const isDefined = (u: unknown): u is Defined => Predicate.hasProperty(u, TypeId);
+export const isDefined = (u: unknown): u is AnyDefined => Predicate.hasProperty(u, TypeId);

@@ -14,14 +14,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import {
-  Daemon,
-  type Drafts,
-  NewTabRequests,
-  type ShownTabs,
-  type UiHook,
-  UiPlugin,
-} from "@usepico/ui/client";
+import { Daemon, type Drafts, NewTabRequests, type ShownTabs, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
@@ -109,7 +102,16 @@ const Hello = Html.component({
       h.props.times > 1 &&
         h.div
           .attrs({ "aria-label": "Notes", contenteditable: "true" })
-          .children(h.p("first line"), h.p("second line")),
+          .children(
+            h.p("first line"),
+            h.props.times > 2
+              ? h.p(
+                  "second ",
+                  h.span.attrs({ contenteditable: "false" }).children("@a-long-chip"),
+                  " line",
+                )
+              : h.p("second line"),
+          ),
     ),
 });
 
@@ -214,7 +216,7 @@ export const aPreset = (id: string, own: Partial<ReadyPreset> = {}): ReadyPreset
 // The plugins with these presets and hook handlers added to the first one.
 export const offering = (
   presets: ReadonlyArray<ReadyPreset>,
-  hooks: ReadonlyArray<UiHook.Handler> = [],
+  hooks: UiPlugin.Handlers = [],
   plugins: ReadonlyArray<Plugin>,
   openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>> = Stream.empty,
 ): ReadonlyArray<Plugin> =>

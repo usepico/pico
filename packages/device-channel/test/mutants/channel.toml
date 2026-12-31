@@ -240,7 +240,7 @@ catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'hangs
 id = 'accept: a malformed auth message is quoted in the failure'
 file = 'packages/device-channel/src/channel.ts'
 find = 'new HandshakeFailed({ detail: "the auth message is malformed" })'
-replace = 'new HandshakeFailed({ detail: text })'
+replace = 'new HandshakeFailed({ detail: String(frame) })'
 catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth frame of an unknown kind' }
 
 [[mutant]]
@@ -305,3 +305,12 @@ file = 'packages/device-channel/src/link.ts'
 find = 'const reader = yield* socket.reader.pipe(Effect.mapError((error) => notOpened(error, url)));'
 replace = 'const reader = yield* socket.reader.pipe(Effect.orDie);'
 catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'fails with WebSocketNotOpened for a websocket that is already closed' }
+
+[[mutant]]
+id = 'channel: a pairing answer leaves out the name of the host'
+file = 'packages/device-channel/src/auth.ts'
+find = '''
+    hostName: Schema.String,
+'''
+replace = ''
+catcher = { test = 'packages/device-channel/src/channel.test.ts', title = 'the client receives the credential and the host name a Paired reply carries' }

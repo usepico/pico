@@ -40,7 +40,7 @@ export const connectionOf = (pico: ShownPico, shell: Shell) =>
         source: fromHomeFile(pico.launch, shell.readHomeFile),
         keyPrefix: homeKeys(pico.launch),
       })
-    : Effect.map(fromPairing, (source) => ({ source, keyPrefix: `paired:${pico.serverId}/` }));
+    : Effect.map(fromPairing, (source) => ({ source, keyPrefix: `paired:${pico.hostId}/` }));
 
 export const FrontEnd = ({
   pico,

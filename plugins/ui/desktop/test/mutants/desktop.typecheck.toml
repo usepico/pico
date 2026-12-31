@@ -1,0 +1,23 @@
+select = [
+  'plugins/ui/desktop/src/page/layout/space.ts',
+  'plugins/ui/desktop/src/page/layout/open.ts',
+  'plugins/ui/desktop/test/types/**',
+]
+
+[[mutant]]
+id = "desktop layout: a Panel's id may be any string"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'export type GroupId = typeof GroupId.Type;'
+replace = 'export type GroupId = string;'
+catcher = { test = 'plugins/ui/desktop/test/types/layout-ids.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a tab id where a Panel id belongs in a Decision',
+] }
+
+[[mutant]]
+id = "desktop layout: a tab's id may be any string"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'export type TabId = typeof TabId.Type;'
+replace = 'export type TabId = string;'
+catcher = { test = 'plugins/ui/desktop/test/types/layout-ids.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a Panel id where a tab id belongs',
+] }

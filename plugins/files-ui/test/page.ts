@@ -81,6 +81,7 @@ export const disk = Effect.sync(() => {
   const open = { watching: 0, listing: 0 };
   let holding = false;
   let away = false;
+  let attempts = 0;
   const refOf = <A>(all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>, path: string) =>
     Effect.gen(function* () {
       const known = all.get(path);
@@ -107,6 +108,7 @@ export const disk = Effect.sync(() => {
   const daemon = Daemon.of({
     call: ((_action: unknown, input: Held["input"]) =>
       Effect.gen(function* () {
+        attempts += 1;
         if (away) return yield* Effect.fail({ _tag: "Offline", reason: "not connected" } as const);
         reads.push(input);
         if (!holding) {
@@ -129,6 +131,7 @@ export const disk = Effect.sync(() => {
   return {
     daemon,
     reads,
+    attempts: () => attempts,
     held,
     open,
     hold: (on: boolean) => {

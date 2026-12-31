@@ -1038,6 +1038,7 @@ find = 'export const claimFileMentions = Links.on("final"'
 replace = 'export const claimFileMentions = Links.on("filter"'
 catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims file mentions in the final stage, and leaves a link that has a target as it is" }
 
+[[mutant]]
 id = 'files-ui: a picture signature does not make a file an image'
 file = 'plugins/files-ui/src/disk.ts'
 find = 'pictureType(head) !== undefined'

@@ -5,7 +5,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { type BytesShown, FileView, FileViewer, FilesUi, readLimit } from "@usepico/files-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import type { Element } from "happy-dom";
-import { disk, found, nth, settled, show } from "../test/page.ts";
+import { disk, found, nth, quiet, settled, show } from "../test/page.ts";
 
 const type = "acme/size-ui/size";
 
@@ -146,5 +146,26 @@ describe("FileViewer.bytes", () => {
         yield* nth(world.held, 1).answer(Uint8Array.of(4, 4));
         yield* settled(() => text(element).includes("w1: 2 bytes from 4"));
       }),
+  );
+
+  it.effect("stops asking again while pico is away when its page closes", () =>
+    Effect.gen(function* () {
+      const { plugin } = sizeUi();
+      const world = yield* disk;
+      world.away(true);
+      yield* world.state("/w/a.bin", found("/w/a.bin", 3, 1, "v1"));
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { element } = yield* show({ path: "/w/a.bin" }, world, [plugin]);
+          yield* settled(() => text(element).includes("Available when connected to pico"));
+          yield* TestClock.adjust("3 seconds");
+          yield* settled(() => world.attempts() >= 3);
+        }),
+      );
+      const asked = world.attempts();
+      yield* TestClock.adjust("5 seconds");
+      yield* quiet;
+      expect(world.attempts()).toBe(asked);
+    }),
   );
 });

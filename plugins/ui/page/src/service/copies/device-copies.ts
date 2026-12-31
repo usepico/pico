@@ -4,7 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import copyTables from "./migrations/0001-copies.ts";
 
 export const copiesLimit = 100 * 1024 * 1024;
-export const rowSize = 1024 * 1024;
+export const rowSize = 256 * 1024;
 
 const decodeHeld = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, meta: Schema.String, size: Schema.Int })),

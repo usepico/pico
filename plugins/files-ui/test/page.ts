@@ -97,7 +97,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
     const states = new Map<string, SubscriptionRef.SubscriptionRef<FileState | null>>();
     const listings = new Map<string, SubscriptionRef.SubscriptionRef<Listing | null>>();
     const bytes = new Map<string, Uint8Array>();
-    const reads: Array<unknown> = [];
+    const reads: Array<Held["input"] & { readonly known?: string }> = [];
     const held: Array<Held> = [];
     const open = { watching: 0, listing: 0 };
     let holding = false;

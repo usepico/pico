@@ -29,6 +29,7 @@
         "src/main/preload.ts",
         "src/page/page.ts",
         "test/blank-page.ts",
+        "test/broken-copies-page.ts",
         "test/electron-main.ts",
         "test/frame-recorder.ts",
         "test/daemon-owner.ts",

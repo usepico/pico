@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// A copy's bytes sit in rows of 1 MiB at most, apart from its row, so that using a copy rewrites no byte
+// A copy's bytes sit in rows of 256 KiB at most, apart from its row, so that using a copy rewrites no byte
 // and the database worker can run other statements between two rows of a large copy. The trigger removes
 // the bytes in the statement that removes the copy, as a page that goes can lose every statement after
 // the first.

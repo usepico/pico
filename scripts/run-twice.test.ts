@@ -251,3 +251,39 @@ it("keeps the github-actions reporter's annotations on the first attempt, and le
   expect(onActions).toContain("::error");
   expect(runAction(project(files), "bun run test:all", false).first).not.toContain("::error file=");
 }, 180_000);
+
+it("reruns every file when a test worker dies, which leaves a file unfinished", () => {
+  const root = project({
+    "a.test.ts": passes,
+    "b.test.ts": failsOnce("b.ran", `process.kill(process.pid, "SIGKILL")`),
+    "c.test.ts": failsOnce("c.ran"),
+  });
+  const { status, first, second } = runAction(root, "bun run test:all");
+  expect(first).toContain("c.test.ts");
+  expect(testFiles(second)).toEqual(["a.test.ts", "b.test.ts", "c.test.ts"]);
+  expect(status).toBe(0);
+}, 120_000);
+
+it("reruns every file when bail interrupts a run before some files ran", () => {
+  const root = project({
+    "a.test.ts": failsOnce("a.ran"),
+    "b.test.ts": passes,
+    "c.test.ts": passes,
+  });
+  writeFileSync(
+    join(root, "vitest.config.ts"),
+    `import { defineConfig } from "vitest/config";
+export default defineConfig({ test: { include: ["**/*.test.ts"], exclude: ["node_modules/**"], bail: 1, fileParallelism: false } });
+`,
+  );
+  const { status, second } = runAction(root, "bun run test:all");
+  expect(testFiles(second)).toEqual(["a.test.ts", "b.test.ts", "c.test.ts"]);
+  expect(status).toBe(0);
+}, 120_000);
+
+it("runs a compound line in full, and never narrows it as if it were a Vitest command", () => {
+  const root = project({ "a.test.ts": passes });
+  const { status, output } = runAction(root, "bun run test:all && false");
+  expect(output).toContain("::error title=Failed twice::bun run test:all && false");
+  expect(status).toBe(1);
+}, 120_000);

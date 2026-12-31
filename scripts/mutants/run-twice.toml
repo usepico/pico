@@ -46,3 +46,17 @@ file = 'scripts/run-twice/run-twice.ts'
 find = ': { program: "bash", args: ["-c", command] };'
 replace = ': undefined;'
 catcher = { test = 'scripts/run-twice.test.ts', title = 'runs a line that is no Vitest command again in full, and still runs the lines after a failing one' }
+
+[[mutant]]
+id = 'run twice: an interrupted run narrows to the files that failed'
+file = 'scripts/run-twice/failed-files-reporter.ts'
+find = 'reason !== "failed" || '
+replace = ''
+catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns every file when bail interrupts a run before some files ran' }
+
+[[mutant]]
+id = 'run twice: a line that only starts like a Vitest command is narrowed'
+file = 'scripts/run-twice/run-twice.ts'
+find = '(test:all|test:large)$/u'
+replace = '(test:all|test:large)/u'
+catcher = { test = 'scripts/run-twice.test.ts', title = 'runs a compound line in full, and never narrows it as if it were a Vitest command' }

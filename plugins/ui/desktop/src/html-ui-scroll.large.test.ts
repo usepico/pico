@@ -299,7 +299,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const page = (text: string) =>
           tall(
             3000,
-            `<p id=end>${text}</p><script>addEventListener('load', () => { const go = () => innerHeight > 0 ? scrollTo(0, 500) : setTimeout(go, 50); go(); });</script>`,
+            `<p id=end>${text}</p><script>const go = () => { if (innerHeight > 0) scrollTo(0, 500); }; addEventListener('load', go); addEventListener('resize', go);</script>`,
           );
         yield* Effect.promise(() => writeFile(`${project}/long.html`, page("The end")));
         yield* open("long-html", "long.html");

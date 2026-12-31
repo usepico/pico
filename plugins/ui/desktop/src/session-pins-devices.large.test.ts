@@ -5,8 +5,8 @@ import { tempDir } from "@usepico/kernel/testing";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, envWith, openApp, quit, shownOnLinux, type Window } from "../test/electron.ts";
 import { promise, settled, statusOf } from "../test/layout-window.ts";
-import { FirstParty } from "../test/pico.ts";
-import { drawn, idle, idOf, openWindow, start } from "../test/session-folding.ts";
+import { failing, FirstParty } from "../test/pico.ts";
+import { drawn, idle, idOf, markOf, openWindow, start } from "../test/session-folding.ts";
 import { noticeOf, pointerAway, treeOf } from "../test/session-menus.ts";
 import { choose, pickFromMenu, pinnedRows, sessionsPinned } from "../test/session-pins.ts";
 
@@ -93,18 +93,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     600_000,
   );
 
-  const launched = (dir: string, userData: string, home: string) =>
+  const launched = (dir: string, userData: string, home: string, deviceHome: string) =>
     Effect.gen(function* () {
       const window = yield* openApp(dir, {
         userData,
         args: ["--home", home],
-        env: { ...envWith(yield* tempDir), PICO_TEST_FRAMES: "1" },
+        env: { ...envWith(deviceHome), PICO_TEST_FRAMES: "1" },
       });
       yield* shownOnLinux(window);
       return window;
     });
 
-  // The groups of every frame that drew a row, from the first.
+  // Every frame that drew a row, from the first, as its groups with their rows.
   const drawnFrames = (window: Window) =>
     Effect.map(window.pageFrames, (frames) =>
       frames
@@ -112,38 +112,64 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         .filter((groups) => groups.some(([, ...rows]) => rows.length > 0)),
     );
 
+  // Rows of a group other than Pinned and Needs you come in the order the list gives them, which this test does not pin.
+  const whole = (groups: ReadonlyArray<ReadonlyArray<string>>) =>
+    groups.map(([title, ...rows]) =>
+      title === "Pinned" || title === "Needs you" ? [title, ...rows] : [title, ...rows.toSorted()],
+    );
+
   it.effect(
-    "draws the pins pico has in the first frame after a real quit and launch, also when another client pinned meanwhile, in both groupings",
+    "draws the pins pico has, in whole frames that never change, after a real quit and launch with the same user data, also when another client pinned meanwhile, in both groupings",
     () =>
       Effect.gen(function* () {
         const dir = yield* BuiltApp;
         const ids = Array.from({ length: 5 }, (_, n) => idOf(n));
-        const [a, b, c, d] = ids as [string, string, string, string, string];
+        const [a, b, c, d, e] = ids as [string, string, string, string, string];
         const world = yield* start(ids, true);
+        yield* world.send(e, failing("x"));
         const userData = yield* tempDir;
-        let window = yield* openWindow(world.home.home, userData);
-        yield* pickFromMenu(window, a, "Pin");
-        yield* pickFromMenu(window, b, "Pin");
-        yield* sessionsPinned(window, [a, b]);
+        const deviceHome = yield* tempDir;
+        let window = yield* openWindow(world.home.home, userData, deviceHome);
+        yield* settled(markOf(window, e), (mark) => mark === "failed", "60 seconds");
+        for (const session of [a, b, e]) yield* pickFromMenu(window, session, "Pin");
+        yield* sessionsPinned(window, [a, b, e]);
         yield* idle(window, 1500);
         yield* quit(window);
 
-        for (const { grouping, unpin, pin, pins } of [
-          { grouping: "Group by workspace", unpin: a, pin: c, pins: [b, c] },
-          { grouping: "Needs you first", unpin: b, pin: d, pins: [c, d] },
+        for (const { unpin, pin, pins, frame, next } of [
+          {
+            unpin: a,
+            pin: c,
+            pins: [b, e, c],
+            frame: [
+              ["Pinned", b, e, c],
+              ["harbor", a, d],
+            ],
+            next: true,
+          },
+          {
+            unpin: b,
+            pin: d,
+            pins: [c, d],
+            frame: [
+              ["Needs you", e],
+              ["Pinned", c, d],
+              ["Recent", a, b],
+            ],
+            next: false,
+          },
         ]) {
           yield* world.script("pico/pins/pin", { session: unpin, pinned: false });
           yield* world.script("pico/pins/pin", { session: pin, pinned: true });
-          window = yield* launched(dir, userData, world.home.home);
+          window = yield* launched(dir, userData, world.home.home, deviceHome);
           yield* sessionsPinned(window, pins);
-          yield* idle(window, 1000);
+          yield* idle(window, 1500);
           const frames = yield* drawnFrames(window);
           expect(frames.length).toBeGreaterThan(0);
-          for (const groups of frames) {
-            const pinned = groups.find(([title]) => title === "Pinned") ?? [];
-            expect(pinned.slice(1)).toStrictEqual(pins);
-          }
-          if (grouping === "Group by workspace") {
+          const [first, ...rest] = frames.map(whole);
+          for (const each of rest) expect(each).toStrictEqual(first);
+          expect(first).toStrictEqual(frame);
+          if (next) {
             yield* choose(window, "Needs you first");
             yield* pointerAway(window, treeOf(window));
             yield* idle(window, 1500);

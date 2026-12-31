@@ -54,12 +54,12 @@ export const start = (ids: ReadonlyArray<string>, unread: boolean, plugin?: File
     return { home, script, send, make, restartDaemon };
   });
 
-export const openWindow = (home: string, userData?: string) =>
+export const openWindow = (home: string, userData?: string, deviceHome?: string) =>
   Effect.gen(function* () {
     const window = yield* openApp(yield* BuiltApp, {
       userData: userData ?? (yield* tempDir),
       args: ["--home", home],
-      env: envWith(yield* tempDir),
+      env: envWith(deviceHome ?? (yield* tempDir)),
     });
     yield* shownOnLinux(window);
     // The window shows the sidebar it had when it last ran on this user data.

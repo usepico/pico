@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { parseMentions, writeMention } from "./api.ts";
+import { namedMentions, parseMentions, writeMention } from "./api.ts";
 
 const type = "pico/files-tools/file";
 
@@ -96,7 +96,7 @@ describe("the mention marker", () => {
   it.each([
     ["[@ repeated", "[@".repeat(500_000)],
     ["unclosed labels", "[@a".repeat(350_000)],
-    ["escaped openers in one label", `[@${"\\[@".repeat(30_000)}]`],
+    ["escaped openers in one label", `[@${"\\[@".repeat(30_000)}]x`],
     ["labels without a link", "[@a]".repeat(250_000)],
     ["types without an id", "[@a](mention:a/b/c".repeat(55_000)],
     ["a long id without a close", `[@a](mention:a/b/c?id=${"%2F".repeat(300_000)}`],
@@ -104,5 +104,41 @@ describe("the mention marker", () => {
     const started = performance.now();
     parseMentions(text);
     expect(performance.now() - started).toBeLessThan(30_000);
+  });
+});
+
+describe("namedMentions", () => {
+  const marker = writeMention({ label: "Harbor notes", type, id: "/x/harbor.md" });
+
+  it("shows each marker as its @name and leaves other text as it is", () => {
+    const other = writeMention({ label: "a]b[c\\", type, id: "/x/a" });
+    expect(namedMentions(`Fix ${marker} and ${other}, see [@x] and @types/node`)).toBe(
+      "Fix @Harbor notes and @a]b[c\\, see [@x] and @types/node",
+    );
+  });
+
+  it("shows a marker the end of the text cut off as its @name so far, at every cut", () => {
+    const label = "Harbor \\ notes]";
+    const text = `Fix ${writeMention({ label, type, id: "/x/a b" })}`;
+    const escaped = "Harbor \\\\ notes\\]";
+    expect(namedMentions(text)).toBe(`Fix @${label}`);
+    for (let end = 4 + 2; end < text.length; end += 1) {
+      const inLabel = Math.min(end - 6, escaped.length);
+      const so = escaped.slice(0, inLabel).replace(/\\$/u, "").replace(/\\(.)/gu, "$1");
+      expect(namedMentions(text.slice(0, end)), `cut at ${end}`).toBe(`Fix @${so}`);
+    }
+  });
+
+  it("does not treat a bracket pair that is no marker as cut off", () => {
+    expect(namedMentions("[@a](mention:Bad?id=1) [@b](nothing")).toBe(
+      "[@a](mention:Bad?id=1) [@b](nothing",
+    );
+  });
+
+  it("takes linear time on hostile text", () => {
+    const started = performance.now();
+    namedMentions("[@".repeat(50_000));
+    namedMentions("[@a](mention:".repeat(20_000));
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

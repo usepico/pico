@@ -8,6 +8,8 @@ import { Where } from "./where.ts";
 export { Entry } from "./entry.ts";
 export { Seq, SessionId } from "./ids.ts";
 
+export const sessionMention = "pico/transcript/session";
+
 const Limit = Schema.Int.check(Schema.isGreaterThan(0));
 const Session = Schema.Struct({ id: SessionId, cwd: Schema.String });
 const Created = Schema.TaggedStruct("Created", {});

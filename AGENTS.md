@@ -110,9 +110,16 @@ Where a rule goes: about one action or hook, its description in `src/api.ts`; ac
 `docs/<topic>.md` of the plugin, linked from the README; a trap, Watch out. Every example runs
 and shows what it printed.
 
-TODO: until the last README is converted, one with a line starting `Owns:` is in the old format and
-keeps the old 20-line limit. Delete this paragraph and that branch of `scripts/layout/readme-size.ts`
-then.
+When a PR touches a README: a PR that makes a README's claim, example or output untrue corrects it
+in the same PR. A new behavior earns a README line only when a person needs it to understand the
+plugin at a glance; otherwise it goes where the rule above says, so a new edge-case rule of one hook
+goes in that hook's description and not in the README.
+
+Until every README is converted, a new package or plugin and a README a PR rewrites use this format.
+A README in the old format (it has a line starting `Owns:`, and the check keeps its 20-line limit)
+may stay old when a PR only corrects it. A new README with an `Owns:` line passes the check but
+breaks this rule. Delete this paragraph and the old-format branch of
+`scripts/layout/readme-size.ts` together once the last README is converted.
 
 ## Terms
 

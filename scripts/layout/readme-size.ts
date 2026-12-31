@@ -51,7 +51,7 @@ const unitsOf = (text: string) => {
 };
 
 export const readmeSizeProblems = (path: string, text: string): ReadonlyArray<string> => {
-  // TODO: delete this branch once no README has an "Owns:" line.
+  // TODO: delete this branch, and the paragraph of AGENTS.md "Plugin READMEs" that starts "Until every README is converted", once no README has an "Owns:" line.
   if (oldFormat.test(text)) {
     const lines = text.replace(/\n$/u, "").split("\n").length;
     return lines > oldFormatLines

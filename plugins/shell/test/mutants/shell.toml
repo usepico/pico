@@ -307,8 +307,8 @@ catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-
 [[mutant]]
 id = 'shell: a command whose wrapper dies alone keeps running'
 file = 'plugins/shell/src/keeper.ts'
-find = 'if (!(yield* commands.ended(command.dir))) yield* reap(command.pid, command.id);'
-replace = ''
+find = 'yield* reap(command.pid, command.id);'
+replace = 'undefined;'
 catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command whose wrapper alone is killed from outside ends as Lost' }
 
 [[mutant]]

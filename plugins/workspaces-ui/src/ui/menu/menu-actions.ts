@@ -12,6 +12,7 @@ import {
   type Failure,
   IsRunning,
   SetArchived,
+  SetPinned,
   SetWorkspaceArchived,
 } from "./menu-commands.ts";
 import {
@@ -118,11 +119,32 @@ export const unarchive = (undo: Exclude<Undo, { _tag: "Draft" }>) => {
       );
 };
 
+const titleOf = (groups: ReadonlyArray<Group>, session: SessionId) =>
+  groups.flatMap((group) => group.sessions).find(({ id }) => id === session)?.title ??
+  "the session";
+
+// A pin takes no notice when it goes through: the row moving is the answer.
+export const setPinned = (groups: ReadonlyArray<Group>, session: SessionId, pinned: boolean) => {
+  const title = titleOf(groups, session);
+  const verb = pinned ? "pin" : "unpin";
+  return SetPinned.make({ session, pinned }).pipe(
+    Command.match({
+      onSuccess: () => Component.noop,
+      onFailure: ({ why, mayHaveRun }) =>
+        noticed(
+          failure(
+            mayHaveRun
+              ? `pico did not answer, so ${title} may still have been ${verb}ned.`
+              : `Could not ${verb} ${title}: ${why}`,
+          ),
+        ),
+    }),
+  );
+};
+
 // What a session's menu and the archive button in its row both ask: whether it, or a child, runs.
 export const askToArchive = (groups: ReadonlyArray<Group>, session: SessionId) => {
-  const title =
-    groups.flatMap((group) => group.sessions).find(({ id }) => id === session)?.title ??
-    "the session";
+  const title = titleOf(groups, session);
   return IsRunning.make({ session }).pipe(
     Command.match({
       onSuccess: (running) => TreeMessage.Checked({ session, title, running }),

@@ -232,7 +232,7 @@ describe("a replaced session row", () => {
         yield* settled(() => element.querySelectorAll('[role="menuitem"]').length > 0);
         expect(
           [...element.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent),
-        ).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
+        ).toStrictEqual(["Pin", "Open to the side", "Copy ID", "Archive"]);
       }).pipe(Effect.scoped),
   );
 

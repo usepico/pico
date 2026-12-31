@@ -8,12 +8,12 @@ import { icon, isMod } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { SessionRow } from "../api.ts";
 import { ageLabel, sinceLine } from "../age.ts";
-import type { Group, Session } from "../groups.ts";
+import type { Group, Grouping, Session } from "../groups.ts";
 import type { DraftNode } from "../tree.ts";
 import type { Rows } from "../fold.ts";
 import { Now } from "./times/clock.ts";
 import { heading } from "./group-heading.ts";
-import { markWords, shapeOf } from "./mark-shapes.ts";
+import { markWords, shapeOf } from "./marks/mark-shapes.ts";
 import { type Target, TreeMessage, type Where } from "./tree-model.ts";
 import styles from "./tree.module.css";
 
@@ -92,6 +92,7 @@ const ownContent = <Msg>(
   session: Session,
   now: number | null,
   showsWorkspace: boolean,
+  pinned: boolean,
 ) => {
   const { id, title, mark } = session;
   return h.div
@@ -107,14 +108,15 @@ const ownContent = <Msg>(
         mark !== "running" &&
           mark !== "needs you" &&
           h.button
-            .class(styles.archive)
+            .key(pinned ? "unpin" : "archive")
+            .class(styles.archive, pinned && styles.unpin)
             .attrs({
               type: "button",
-              title: "Archive",
+              title: pinned ? "Unpin" : "Archive",
               "data-session": id,
-              "aria-label": `Archive ${title}`,
+              "aria-label": `${pinned ? "Unpin" : "Archive"} ${title}`,
             })
-            .children(icon(h, "archive", styles.icon)),
+            .children(icon(h, pinned ? "pico-workspaces-ui-pin" : "archive", styles.icon)),
       ),
     );
 };
@@ -132,6 +134,7 @@ const sessionItem = (
   current: boolean,
   now: number | null,
   showsWorkspace: boolean,
+  pinned: boolean,
 ) => {
   const { id, title, mark } = session;
   const where = workspaceName(session, showsWorkspace);
@@ -152,6 +155,7 @@ const sessionItem = (
               "aria-description",
               [
                 mark === null ? stateLine(session, now) : null,
+                pinned ? "Pinned" : null,
                 where === null ? null : `Workspace ${where}`,
               ]
                 .filter((line) => line !== null)
@@ -167,8 +171,8 @@ const sessionItem = (
           h.div.class(styles.content).children(
             SessionRow.render(h, {
               key: id,
-              props: { session, current, showsWorkspace },
-              fallback: () => ownContent(h, session, now, showsWorkspace),
+              props: { session, current, showsWorkspace, pinned },
+              fallback: () => ownContent(h, session, now, showsWorkspace, pinned),
             }),
           ),
         ),
@@ -232,10 +236,13 @@ export const groupSection = (
     readonly drafts: ReadonlyMap<SessionId, DraftNode>;
     readonly now: number | null;
     readonly showsWorkspace: boolean;
+    readonly pins: ReadonlySet<SessionId>;
+    readonly grouping: Grouping;
   },
 ) => {
   const { id, title, sessions } = group;
-  const { collapsed, restored, current, focused, drafts, now, showsWorkspace } = options;
+  const { collapsed, restored, current, focused, drafts, now, showsWorkspace, pins, grouping } =
+    options;
   return h.section
     .key(id)
     .class(styles.group)
@@ -243,7 +250,7 @@ export const groupSection = (
     .children(
       (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div)
         .key("heading")
-        .children(heading(h, group, collapsed, focused)),
+        .children(heading(h, group, collapsed, focused, grouping)),
       collapsed
         ? null
         : sessions.length === 0 && button === null
@@ -258,6 +265,7 @@ export const groupSection = (
                     session.id === current,
                     now,
                     showsWorkspace,
+                    pins.has(session.id),
                   );
                 const node = drafts.get(session.id);
                 return (
@@ -299,6 +307,6 @@ export const OwnRow = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const now = AsyncResult.getOrElse(h.queries.now, () => null);
-    return ownContent(h, h.props.session, now, h.props.showsWorkspace);
+    return ownContent(h, h.props.session, now, h.props.showsWorkspace, h.props.pinned);
   },
 });

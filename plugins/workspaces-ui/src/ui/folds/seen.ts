@@ -9,6 +9,8 @@ export const noGroups: Valued & { readonly drafts: ReadonlyArray<never> } = {
   grouping: "workspace",
   groups: [],
   drafts: [],
+  pins: [],
+  moved: [],
 };
 export const noFolds = {
   collapsed: [] as ReadonlyArray<string>,
@@ -49,9 +51,9 @@ export const reheld = (
 export const groupsChanged = (result: Queried<Valued>) =>
   Option.match(AsyncResult.value(result), {
     onNone: () => undefined,
-    onSome: ({ grouping, groups }) =>
+    onSome: ({ grouping, groups, moved, pins }) =>
       TreeMessage.GroupsChanged({
-        groups: orderOf({ grouping, groups }),
+        groups: orderOf({ grouping, groups, moved, pins }),
         drafts: groups.flatMap(({ id, sessions }) =>
           sessions.filter(({ draft }) => draft).map(({ id: session }) => ({ session, group: id })),
         ),

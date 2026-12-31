@@ -16,6 +16,7 @@
     "@usepico/mentions": "workspace:*",
     "@usepico/mentions-ui": "workspace:*",
     "@usepico/palette-ui": "workspace:*",
+    "@usepico/pins": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/titles": "workspace:*",
     "@usepico/transcript": "workspace:*",

@@ -13,7 +13,15 @@ export const Target = Schema.Union([
 ]);
 export type Target = typeof Target.Type;
 
-export const Choice = Schema.Literals(["open", "copy", "archive", "rename", "folder"]);
+export const Choice = Schema.Literals([
+  "pin",
+  "unpin",
+  "open",
+  "copy",
+  "archive",
+  "rename",
+  "folder",
+]);
 export type Choice = typeof Choice.Type;
 
 export const Where = Schema.Literals(["reuse", "beside"]);
@@ -25,6 +33,7 @@ export const TreeMessage = UiSchema.TaggedEnum({
   ClickedDiscard: { session: SessionId },
   DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
   ClickedArchive: { session: SessionId },
+  ClickedUnpin: { session: SessionId },
   Hovered: { over: Schema.Boolean },
   ClickedUndo: { undo: Undo },
   TookFocus: {},
@@ -51,12 +60,17 @@ export const TreeMessage = UiSchema.TaggedEnum({
 });
 
 // restored is the draft an Undo here brought back, until its row took the focus. The menu keeps its target while
-// it closes, as its entries stay drawn until then. confirming is the running session whose archiving waits
+// it closes, as its entries stay drawn until then, and whether the target was pinned when it opened, which its
+// entry follows. confirming is the running session whose archiving waits
 // for the user.
 export const TreeModel = Schema.Struct({
   notice: Schema.NullOr(Notice),
   restored: Schema.NullOr(SessionId),
-  menu: Schema.Struct({ open: Schema.Boolean, target: Schema.NullOr(Target) }),
+  menu: Schema.Struct({
+    open: Schema.Boolean,
+    target: Schema.NullOr(Target),
+    pinned: Schema.Boolean,
+  }),
   editing: Schema.NullOr(
     Schema.Struct({ workspace: Workspace, mode: Schema.Literals(["name", "folders"]) }),
   ),
@@ -70,7 +84,7 @@ export const TreeModel = Schema.Struct({
 export const initial: typeof TreeModel.Type = {
   notice: null,
   restored: null,
-  menu: { open: false, target: null },
+  menu: { open: false, target: null, pinned: false },
   editing: null,
   confirming: null,
   held: null,

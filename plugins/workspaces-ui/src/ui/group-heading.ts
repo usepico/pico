@@ -2,8 +2,8 @@ import * as Html from "effect/ui/html/Html";
 import type { SessionId } from "@usepico/transcript/api";
 import { icon, isMod } from "@usepico/ui/client";
 import { markCounts } from "../fold.ts";
-import { needsYouGroup, type Group, totalled } from "../groups.ts";
-import { markWords, shapeOf } from "./mark-shapes.ts";
+import { type Group, type Grouping, needsYouGroup, pinnedGroup, totalled } from "../groups.ts";
+import { markWords, shapeOf } from "./marks/mark-shapes.ts";
 import { TreeMessage } from "./tree-model.ts";
 import styles from "./tree.module.css";
 
@@ -18,6 +18,7 @@ export const heading = (
   { id, title, sessions }: Group,
   collapsed: boolean,
   focused: SessionId | null,
+  grouping: Grouping,
 ) =>
   h.h2.class(styles.heading).children(
     h.button
@@ -34,6 +35,7 @@ export const heading = (
       .on("click", folds(TreeMessage.ClickedHeading({ group: id })))
       .children(
         id === needsYouGroup && h.span.class(styles.asks).attr("aria-hidden", "true").children("?"),
+        id === pinnedGroup && icon(h, "pico-workspaces-ui-pin", styles.pinned),
         h.span.class(styles.headingName).children(title),
         icon(h, "chevron-down", styles.chevron),
         collapsed &&
@@ -48,7 +50,7 @@ export const heading = (
               ),
             ),
           ),
-        totalled(id) &&
+        totalled(grouping, id, collapsed, markCounts(sessions).length > 0) &&
           h.span
             .class(styles.total)
             .children(

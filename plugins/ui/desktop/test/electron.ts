@@ -58,6 +58,8 @@ export interface PageFrames {
   readonly sidebar: string;
   readonly root: string;
   readonly body: string;
+  // The groups of the sessions list as JSON: for each, its label and then the ids of its rows.
+  readonly sessions: string;
 }
 
 interface Harness {

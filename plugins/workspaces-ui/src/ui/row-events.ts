@@ -20,6 +20,7 @@ const ownButtonOfRow = (element: Element) =>
 export type RowEvent =
   | { readonly _tag: "Open"; readonly session: SessionId }
   | { readonly _tag: "Archive"; readonly session: SessionId }
+  | { readonly _tag: "Unpin"; readonly session: SessionId }
   | { readonly _tag: "Hover"; readonly over: boolean }
   | { readonly _tag: "Focus"; readonly focus: Focus | null }
   | {
@@ -32,7 +33,8 @@ const asking = `button.${styles.opener}[data-mark="needs you"]:not([aria-current
 // What the whole list hears, once, as its rows are made by plugins:
 // - Whether the pointer is over the list, as the list has it when it is made and at each enter and leave. A
 //   finger counts until it lifts.
-// - A press on the archive button that pico's own row content has, and a tap on it, which opens the session.
+// - A press on the archive button, or on the unpin button that takes its place in a pinned row, that pico's own row
+//   content has, and a tap on it, which opens the session.
 // - Command+Enter on a session's own button opens that session beside, and one that a plugin's button in the
 //   row gets does not. The Menu key still reaches the element that opens the row's menu, which a handler of
 //   keydown on the button would stop.
@@ -229,7 +231,7 @@ export const RowEvents = Mount.makeStream(
                 ownButtonOfRow(button)?.click();
               else
                 Queue.offerUnsafe(queue, {
-                  _tag: "Archive",
+                  _tag: button.classList.contains(styles.unpin ?? "") ? "Unpin" : "Archive",
                   session: SessionId.make(button.dataset.session),
                 });
             },

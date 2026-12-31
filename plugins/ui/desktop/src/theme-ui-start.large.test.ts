@@ -132,12 +132,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ).toBe(true);
           expect(defaultRuns(pageFrames)).toStrictEqual([]);
           expect(frames.length).toBeGreaterThan(0);
-          const colors = seen(frames);
-          const wrong = frames.filter((samples) =>
+          // The hidden window's surface is blank white until its first frame arrives, which the page's own
+          // frames above show to be none of the page's. A frame of the default colors has a canvas or a dark
+          // Panel in at least one sample.
+          const started = frames.findIndex((samples) =>
+            samples.some((color) => color !== "#ffffff"),
+          );
+          const painted = frames.slice(Math.max(started, 0));
+          const wrong = painted.filter((samples) =>
             samples.some((color) => among(color, defaultColors)),
           );
-          expect({ runs: runs(frames), wrong: wrong.length }).toStrictEqual({
-            runs: runs(frames),
+          expect({ runs: runs(painted), wrong: wrong.length }).toStrictEqual({
+            runs: runs(painted),
             wrong: 0,
           });
           const allowed = [
@@ -146,7 +152,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             solarized.canvasLight,
             solarized.canvasDark,
           ];
-          expect(colors.filter((color) => !among(color, allowed, 10))).toStrictEqual([]);
+          expect(seen(painted).filter((color) => !among(color, allowed, 10))).toStrictEqual([]);
         }),
       300_000,
     );

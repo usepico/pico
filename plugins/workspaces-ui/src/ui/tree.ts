@@ -6,16 +6,14 @@ import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { Layout } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionTree } from "../api.ts";
-import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
+import { Discard, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
 import { entered, folded, type Valued, withHeld } from "../hold.ts";
-import { FoldsQuery, SetFold, toggled } from "./folds/folds.ts";
+import { SetFold, toggled } from "./folds/folds.ts";
 import {
   bringOf,
-  draftsRead,
   draftsToOpen,
-  groupsChanged,
   noFolds,
   noGroups,
   type Queried,
@@ -23,8 +21,7 @@ import {
   reheld,
   seenOf,
 } from "./folds/seen.ts";
-import { Now } from "./times/clock.ts";
-import { DraftRows, Groups, Lists } from "./draft-rows.ts";
+import { treeQueries } from "./tree-queries.ts";
 import {
   archiveSession,
   askToArchive,
@@ -52,35 +49,7 @@ export const Tree = Html.component({
   props: SessionTree.props,
   model: TreeModel,
   message: TreeMessage,
-  queries: {
-    lists: { query: Lists, args: () => ({}) },
-    current: {
-      query: Current,
-      args: () => ({}),
-      onChange: () => TreeMessage.CurrentChanged(),
-    },
-    folds: { query: FoldsQuery, args: () => ({}) },
-    draftRows: {
-      query: DraftRows,
-      args: () => ({}),
-      onChange: draftsRead,
-    },
-    now: { query: Now, args: () => ({}) },
-    groups: {
-      query: Groups,
-      args: () => ({}),
-      onChange: groupsChanged,
-    },
-    discarded: {
-      query: Discarded,
-      args: () => ({}),
-      onChange: (result) =>
-        Option.match(AsyncResult.value(result), {
-          onNone: () => undefined,
-          onSome: (sessions) => TreeMessage.DiscardedChanged({ sessions }),
-        }),
-    },
-  },
+  queries: treeQueries,
 }).make({
   init: () => initial,
   update: {

@@ -160,7 +160,7 @@ export const sampling = (page: Page) =>
       }),
   );
 
-export const replyShown = (page: Page, text: string) =>
+const replyShown = (page: Page, text: string) =>
   promise(() =>
     page.evaluate((words) => {
       const area = document.querySelector('[aria-label="Conversation"]')?.getBoundingClientRect();

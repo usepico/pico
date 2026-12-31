@@ -34,3 +34,4 @@ export const withoutStartedAt = (data: Entry["data"]) =>
 
 export const toolResults = (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => withoutStartedAt(data));
+export { sessionGates } from "../session-gate.ts";

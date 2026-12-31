@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as Scheduler from "effect/Scheduler";
 import { SessionId } from "@usepico/transcript/api";
 import { property, withRerunHint } from "@usepico/kernel/testing";
-import { sessionGates } from "./session-gate.ts";
+import { sessionGates } from "@usepico/loop/testing";
 
 const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
 

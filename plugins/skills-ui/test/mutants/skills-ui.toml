@@ -29,3 +29,46 @@ file = 'plugins/skills-ui/src/ui.ts'
 find = '({ type, id, label, detail, marks }) => ({ type, id, label, detail, marks })'
 replace = '({ type, id, label, detail }) => ({ type, id, label, detail })'
 catcher = { test = 'plugins/skills-ui/src/skills.test.ts', title = "asks pico/skills/list for the session and answers a skill mention of each skill's path, a name match before a description match" }
+
+[[mutant]]
+id = 'skills-ui: a mention of any type opens a skill'
+file = 'plugins/skills-ui/src/links.ts'
+find = 'mention?.type === skillMention && isSkillMentionId(mention.id)'
+replace = 'isSkillMentionId(mention?.id ?? "")'
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "is not claimed for another type" }
+
+[[mutant]]
+id = 'skills-ui: a relative id opens a skill'
+file = 'plugins/skills-ui/src/links.ts'
+find = 'mention?.type === skillMention && isSkillMentionId(mention.id)'
+replace = 'mention?.type === skillMention'
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "is not claimed for a relative id" }
+
+[[mutant]]
+id = 'skills-ui: the skill claim is not registered'
+file = 'plugins/skills-ui/src/ui.ts'
+find = '''    claimSkillMentions,
+'''
+replace = ''
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "opens the skill page at /home/me/.agents/skills/code-review/SKILL.md" }
+
+[[mutant]]
+id = 'skills-ui: the tab is named SKILL.md'
+file = 'plugins/skills-ui/src/page.ts'
+find = 'if (parts.at(-1) === "SKILL.md") parts.pop();'
+replace = ''
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "names its tab by the skill's folder, not by SKILL.md" }
+
+[[mutant]]
+id = 'skills-ui: the page draws a file page of another path'
+file = 'plugins/skills-ui/src/page.ts'
+find = 'props: { path: h.props.path },'
+replace = 'props: { path: "/" },'
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "draws the file page of the path and nothing of its own" }
+
+[[mutant]]
+id = 'skills-ui: the page is blank while files-ui is off'
+file = 'plugins/skills-ui/src/page.ts'
+find = 'h.p.class(styles.notice).children("The file page is not available")'
+replace = 'h.p.class(styles.notice).children("")'
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "says that the file page is not available while pico/files-ui is off" }

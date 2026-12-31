@@ -1793,3 +1793,16 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "keeps an item 400 px wide on each side inside the composer at 320 px with a long model name, with nothing cut off or scrolled" }
+
+id = 'composer-ui: a chip of a message opens in the place of a tab'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'plain: "reveal"'
+replace = 'plain: "reuse"'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "draws the mentions of an unsent message as chips that open what a plugin claims, and leaves the others inert" }
+
+[[mutant]]
+id = 'composer-ui: a chip of a message is given no marker to read'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'props: { href: piece.href, base: null,'
+replace = 'props: { href: piece.marker, base: null,'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "draws the mentions of an unsent message as chips that open what a plugin claims, and leaves the others inert" }

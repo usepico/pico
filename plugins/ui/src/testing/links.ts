@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { Links } from "../links.ts";
+import { Links } from "../links/links.ts";
 import { Loaded } from "../loaded.ts";
 import type { Defined } from "../ui-plugin.ts";
 

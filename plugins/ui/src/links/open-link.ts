@@ -5,8 +5,8 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Links } from "./links.ts";
-import { isMod } from "./mod.ts";
-import { Layout } from "./tabs/layout.ts";
+import { isMod } from "../mod.ts";
+import { Layout } from "../tabs/layout.ts";
 
 const Target = Schema.Struct({ feature: Schema.String, props: Schema.Json });
 

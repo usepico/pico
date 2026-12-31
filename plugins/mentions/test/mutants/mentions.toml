@@ -84,22 +84,22 @@ catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'scans hostile
 [[mutant]]
 id = 'mentions: a type of two parts is accepted'
 file = 'plugins/mentions/src/marker.ts'
-find = 'if (!typePattern.test(type)) continue;'
+find = 'if (!typePattern.test(type)) return undefined;'
 replace = ''
 catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a type of two parts as text' }
 
 [[mutant]]
 id = 'mentions: an empty id is accepted'
 file = 'plugins/mentions/src/marker.ts'
-find = 'idEnd === idStart || '
+find = 'if (end === idStart) return undefined;'
 replace = ''
 catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves an empty id as text' }
 
 [[mutant]]
 id = 'mentions: a bad percent escape is accepted'
 file = 'plugins/mentions/src/marker.ts'
-find = 'if (id === undefined) continue;'
-replace = ''
+find = 'return id === undefined ? undefined : { type, id, end };'
+replace = 'return { type, id: id ?? "", end };'
 catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a bad percent escape as text' }
 
 [[mutant]]
@@ -175,7 +175,7 @@ catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'is stored a
 [[mutant]]
 id = 'files-tools: a relative path is answered'
 file = 'plugins/files-tools/src/index.ts'
-find = 'item.type === fileMention && item.id.startsWith("/")'
+find = 'item.type === fileMention && isFileMentionId(item.id)'
 replace = 'item.type === fileMention'
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'reaches the model unchanged with a file id that is not absolute' }
 
@@ -196,7 +196,7 @@ catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'is stored a
 [[mutant]]
 id = 'skills: a relative path is answered'
 file = 'plugins/skills/src/index.ts'
-find = 'item.type === skillMention && absolute.test(item.id)'
+find = 'item.type === skillMention && isSkillMentionId(item.id)'
 replace = 'item.type === skillMention'
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'reaches the model unchanged with a skill id that is not absolute' }
 
@@ -234,3 +234,38 @@ file = 'plugins/mentions/src/expand.ts'
 find = '/<(?=\s*\/\s*mention'
 replace = '/<(?=\s*\/?\s*mention'
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that holds an opening tag or only starts like a tag as it is' }
+
+[[mutant]]
+id = 'mentions: a mention href holds more than the mention'
+file = 'plugins/mentions/src/marker.ts'
+find = 'found?.end === href.length ? {'
+replace = 'found !== undefined ? {'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = "gives undefined for two mentions" }
+
+[[mutant]]
+id = 'mentions: a href with another scheme is read'
+file = 'plugins/mentions/src/marker.ts'
+find = 'if (!href.startsWith(scheme)) return undefined;'
+replace = ''
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = "gives undefined for another scheme" }
+
+[[mutant]]
+id = 'mentions: a mention has no href'
+file = 'plugins/mentions/src/marker.ts'
+find = 'href: text.slice(at + 2, idEnd),'
+replace = 'href: "",'
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = "writes the documented form and parses it back with its positions" }
+
+[[mutant]]
+id = 'files-tools: a relative id is a file mention id'
+file = 'plugins/files-tools/src/api.ts'
+find = 'id.startsWith("/")'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims nothing for a relative path" }
+
+[[mutant]]
+id = 'skills: a relative id is a skill mention id'
+file = 'plugins/skills/src/api.ts'
+find = 'absolute.test(id)'
+replace = 'true'
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "is not claimed for a relative id" }

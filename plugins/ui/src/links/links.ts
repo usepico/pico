@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { bind, define, type Ran } from "./hook.ts";
+import { bind, define, type Ran } from "../hook.ts";
 
 const Target = Schema.Struct({ feature: Schema.String, props: Schema.Json });
 

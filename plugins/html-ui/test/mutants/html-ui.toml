@@ -237,22 +237,22 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 [[mutant]]
 id = "html-ui: an anchor link leaves the frame for the browser"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (url === null || url.trim()[0] === "#") return;'
-replace = 'if (url === null) return;'
+find = 'if (before === null || before.trim()[0] === "#") return;'
+replace = 'if (before === null) return;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
 id = "html-ui: a click on an anchor link is cancelled"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (url === null || url.trim()[0] === "#") return;'
-replace = 'if (url === null) return; if (url.trim()[0] === "#") return event.preventDefault();'
+find = 'if (before === null || before.trim()[0] === "#") return;'
+replace = 'if (before === null) return; if (before.trim()[0] === "#") return event.preventDefault();'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
 id = "html-ui: a link whose page handler cancels the click is still opened"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (!event.defaultPrevented) post({ kind: "open", url });'
-replace = 'post({ kind: "open", url });'
+find = 'if (url !== null && !event.defaultPrevented) post({ kind: "open", url });'
+replace = 'if (url !== null) post({ kind: "open", url });'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
@@ -293,8 +293,12 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vi
 [[mutant]]
 id = "html-ui: a click is decided before the page has handled it"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'setTimeout(() => {\n            if (target === null)'
-replace = 'queueMicrotask(() => {\n            if (target === null)'
+find = '''
+          setTimeout(() => {
+            if (target === null)'''
+replace = '''
+          queueMicrotask(() => {
+            if (target === null)'''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]

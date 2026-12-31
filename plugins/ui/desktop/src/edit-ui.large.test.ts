@@ -5,7 +5,7 @@ import type { Locator } from "playwright";
 import { homeWithEdits, launch, openCall, s1 } from "../test/edit-home.ts";
 import { BuiltApp, type Window } from "../test/electron.ts";
 import { promise } from "../test/layout-window.ts";
-import { editing, FirstParty, startDaemon } from "../test/pico.ts";
+import { editing, FirstParty, saying, startDaemon } from "../test/pico.ts";
 
 interface Entry {
   readonly kind: string;
@@ -167,6 +167,56 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => work.getByRole("region", { name: /^Diff/u }).count())).toBe(0);
         expect(yield* promise(() => work.locator("[data-sign]").count())).toBe(0);
         yield* promise(() => work.getByText("changed").first().waitFor());
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "keeps the selection made in an edit's diff while a run adds text below it",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, tagOf, write } = yield* homeWithEdits();
+        yield* write(
+          "a.ts",
+          `${Array.from({ length: 12 }, (_, n) => `export const n${n} = ${n};`).join("\n")}\n`,
+        );
+        const tag = yield* tagOf("a.ts");
+        yield* run(editing(`[a.ts#${tag}]\nPUT 5.=5:\n+export const changed = true;\n`));
+        const window = yield* launch(home.home);
+        const work = yield* openCall(window, 0);
+        const region = work.getByRole("region", { name: "Diff" });
+        yield* promise(() => region.waitFor({ timeout: 10_000 }));
+        yield* promise(() => region.locator("span span").first().waitFor());
+        const picked = yield* promise(() =>
+          region.evaluate((each) => {
+            const range = document.createRange();
+            range.selectNodeContents(each);
+            getSelection()?.removeAllRanges();
+            getSelection()?.addRange(range);
+            const kept: Array<string> = [];
+            const watch = new MutationObserver(() => kept.push(getSelection()?.toString() ?? ""));
+            watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+            (window as unknown as { kept: Array<string> }).kept = kept;
+            (window as unknown as { watch: MutationObserver }).watch = watch;
+            return getSelection()?.toString() ?? "";
+          }),
+        );
+        expect(picked).toContain("+export const changed = true;");
+        const words = Array.from({ length: 120 }, (_, n) => `word${n}`).join(" ");
+        yield* run(saying(words));
+        yield* promise(() => window.page.getByText("word119").first().waitFor());
+        const during = yield* promise(() =>
+          window.page.evaluate(() => {
+            const { kept, watch } = window as unknown as {
+              kept: Array<string>;
+              watch: MutationObserver;
+            };
+            watch.disconnect();
+            return kept;
+          }),
+        );
+        expect(during.length).toBeGreaterThan(3);
+        expect(during.filter((text) => text !== picked)).toStrictEqual([]);
       }).pipe(Effect.scoped),
     300_000,
   );

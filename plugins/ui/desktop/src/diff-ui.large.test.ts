@@ -7,10 +7,14 @@ import { tempDir } from "@usepico/kernel/testing";
 import type { Locator } from "playwright";
 import { combined, formatPatch, harborPatch, noNewline, prose } from "../test/diff-ui-patches.ts";
 import { BuiltApp, shownOnLinux } from "../test/electron.ts";
+import { startSampling, stopSampling } from "../test/frame-sampler.ts";
 import { filesDemo } from "../test/files-ui-plugin.ts";
 import { launch, openFromMenu, panels, promise, settled, tabIn } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { written } from "../test/user-plugins.ts";
+
+const framed = (word: string) =>
+  `diff --git a/src/frames.ts b/src/frames.ts\nindex 1111111..2222222 100644\n--- a/src/frames.ts\n+++ b/src/frames.ts\n@@ -1,6 +1,6 @@\n export const first = 1;\n export const second = "two";\n-export const ${word} = 3;\n+export const ${word}Changed = 30; // changed\n export const fourth = 4;\n export const fifth = [5];\n export const sixth = 6;\n`;
 
 const big = `${Array.from({ length: 50_000 }, (_, at) => `+export const b${at} = ${at};`).join("\n")}\n`;
 
@@ -255,5 +259,79 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(1);
       }).pipe(Effect.scoped),
     600_000,
+  );
+
+  it.effect(
+    "draws no frame with plain rows for a hunk with context, removed and added rows, on opening and after a change on disk",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        const data = `${home.dir}/data`;
+        yield* Effect.promise(async () => {
+          await mkdir(data, { recursive: true });
+          await writeFile(`${data}/frames.patch`, framed("third"));
+        });
+        yield* written(
+          home.home,
+          "files-demo",
+          filesDemo([{ label: "frames.patch", path: `${data}/frames.patch` }]),
+        );
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* shownOnLinux(window);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "me/files-demo/demo");
+        const demo = tabIn(window, 0, "me/files-demo/demo");
+
+        yield* promise(() =>
+          startSampling(page, "frames", () => {
+            const rows = [
+              ...document.querySelectorAll(
+                "[role=region][aria-label='Diff of src/frames.ts'] [data-sign]",
+              ),
+            ];
+            if (rows.length === 0) return undefined;
+            return rows.some((row) => row.querySelector("span span") === null);
+          }),
+        );
+        yield* promise(() => demo.click());
+        yield* promise(() =>
+          page.getByRole("button", { name: "frames.patch", exact: true }).click(),
+        );
+        const rows = page.locator("[role=region][aria-label='Diff of src/frames.ts'] [data-sign]");
+        yield* settled(
+          promise(() => rows.count()),
+          (count) => count === 7,
+        );
+        yield* Effect.sleep("400 millis");
+        const opened = yield* promise(() => stopSampling(page, "frames"));
+        expect(opened.seen).toBeGreaterThan(5);
+        expect(opened.plain).toBe(0);
+
+        yield* promise(() =>
+          startSampling(page, "changed", () => {
+            const rows = [
+              ...document.querySelectorAll(
+                "[role=region][aria-label='Diff of src/frames.ts'] [data-sign]",
+              ),
+            ];
+            if (rows.length === 0) return undefined;
+            return rows.some((row) => row.querySelector("span span") === null);
+          }),
+        );
+        for (const word of ["third3", "third4", "third5"]) {
+          yield* Effect.promise(() => writeFile(`${data}/frames.patch`, framed(word)));
+          yield* settled(
+            promise(() => page.getByText(`export const ${word}Changed`).count()),
+            (count) => count > 0,
+          );
+          yield* Effect.sleep("300 millis");
+        }
+        const changed = yield* promise(() => stopSampling(page, "changed"));
+        expect(changed.seen).toBeGreaterThan(5);
+        expect(changed.plain).toBe(0);
+      }).pipe(Effect.scoped),
+    300_000,
   );
 });

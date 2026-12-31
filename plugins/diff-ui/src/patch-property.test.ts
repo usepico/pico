@@ -96,20 +96,35 @@ beforeAll(() => {
 
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
+const mode = "[0-7]{6}";
 const known = [
-  /^diff --git (?:"?a\/|(.+) \1$|\S+ \S+$|[^/ ]\/.+ [^/ ]\/.+$)/u,
-  /^diff --(?:cc|combined) \S+$/u,
-  /^Index: /u,
-  /^=+$/u,
-  /^(?:index|old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index) /u,
-  /^(?:--- |\+\+\+ )/u,
-  /^@@@? /u,
-  /^Binary files .* differ$/u,
+  /^Index: \S/u,
+  /^={7,}$/u,
+  new RegExp(`^(?:old mode|new mode|deleted file mode|new file mode) ${mode}$`, "u"),
+  /^(?:copy from|copy to|rename from|rename to) \S/u,
+  /^(?:dis)?similarity index \d{1,3}%$/u,
+  new RegExp(`^index [0-9a-f]{4,}\\.\\.[0-9a-f]{4,}(?: ${mode})?$`, "u"),
+  /^(?:--- |\+\+\+ )\S/u,
+  /^@@ -\d{1,15}(?:,\d{1,15})? \+\d{1,15}(?:,\d{1,15})? @@/u,
+  /^Binary files .+ and .+ differ$/u,
   /^\\ No newline at end of file$/u,
 ];
 
-// Every non-blank line of the input is a row of a file, a header line the parser knows, or a line of
-// a text part.
+const diffForms = [
+  /^diff --git (.+) \1$/u,
+  /^diff --git [^/ ]\/(.+) [^/ ]\/\1$/u,
+  /^diff --git "[^"]*" "[^"]*"$/u,
+  /^diff --git [^/ ]\/\S+ [^/ ]\/\S+$/u,
+];
+
+const isPayload = (line: string) => {
+  if (!/^[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>?@^_`{|}~]+$/u.test(line)) return false;
+  const first = line.charCodeAt(0);
+  return line.length === 1 + Math.ceil((first <= 90 ? first - 64 : first - 70) / 4) * 5;
+};
+
+// Every non-blank line of the input is a row of a file, a line of a text part, or a line that the
+// parser may leave out because it is in the exact form of a header line or of a binary patch.
 const unaccounted = (source: string) => {
   const shown = new Map<string, number>();
   const add = (line: string) => shown.set(line, (shown.get(line) ?? 0) + 1);
@@ -118,15 +133,25 @@ const unaccounted = (source: string) => {
     else for (const row of part.file.hunks.flat()) add(`${row.sign}${row.text}`);
   }
   const lost: Array<string> = [];
-  let binary = false;
-  for (const line of source.split("\n")) {
-    if (line === "GIT binary patch" || /^(?:literal|delta) \d+$/u.test(line)) binary = true;
-    else if (line === "") binary = false;
-    if (binary || line.trim() === "" || known.some((pattern) => pattern.test(line))) continue;
+  const lines = source.split("\n");
+  lines.forEach((line, at) => {
+    const before = lines[at - 1] ?? "";
+    const binary =
+      line === "GIT binary patch" ||
+      (/^(?:literal|delta) \d+$/u.test(line) &&
+        (before === "GIT binary patch" || before === "" || isPayload(before))) ||
+      (isPayload(line) && (/^(?:literal|delta) \d+$/u.test(before) || isPayload(before)));
+    const renamed = lines
+      .slice(at + 1, at + 4)
+      .some((next) => /^(?:rename|copy) from /u.test(next));
+    const diffLine =
+      diffForms.some((form) => form.test(line)) || (renamed && /^diff --git \S+ \S+$/u.test(line));
+    if (binary || diffLine || line.trim() === "" || known.some((pattern) => pattern.test(line)))
+      return;
     const left = shown.get(line) ?? 0;
     if (left === 0) lost.push(line);
     else shown.set(line, left - 1);
-  }
+  });
   return lost;
 };
 
@@ -164,6 +189,33 @@ const mutated = (source: string, next: () => number) => {
   return out.join("\n");
 };
 
+const headerLine =
+  /^(?:diff |index |old mode|new mode|deleted file|new file|copy |rename |similarity|dissimilarity|--- |\+\+\+ |@@|Binary files|GIT binary patch|literal |delta |Index: |=)/u;
+
+// Each header, meta and binary payload line of the source, changed one at a time in four ways: cut
+// in half, its first two words swapped, words appended, and the blank line after a payload deleted.
+const damaged = (source: string) => {
+  const lines = source.split("\n");
+  const out: Array<string> = [];
+  lines.forEach((line, at) => {
+    if (!headerLine.test(line) && !isPayload(line)) return;
+    const words = line.split(" ");
+    const variants = [
+      [...lines.slice(0, at), line.slice(0, Math.ceil(line.length / 2)), ...lines.slice(at + 1)],
+      [
+        ...lines.slice(0, at),
+        [words[1], words[0], ...words.slice(2)].join(" "),
+        ...lines.slice(at + 1),
+      ],
+      [...lines.slice(0, at), `${line} is how git remembers`, ...lines.slice(at + 1)],
+    ];
+    if (isPayload(line) && lines[at + 1] === "")
+      variants.push([...lines.slice(0, at + 1), ...lines.slice(at + 2)]);
+    for (const variant of variants) out.push(variant.join("\n"));
+  });
+  return out;
+};
+
 describe("parsePatch over real git output", () => {
   it("accounts for every non-blank line of each kind of git output", () => {
     expect(Object.keys(outputs)).toHaveLength(8);
@@ -198,5 +250,15 @@ describe("parsePatch over real git output", () => {
         const changed = mutated(source, random(seed));
         expect(unaccounted(changed), `${kind} seed ${seed}`).toStrictEqual([]);
       }
+  });
+
+  it("accounts for every non-blank line after one header, meta or payload line is cut, swapped or extended", () => {
+    let tried = 0;
+    for (const [kind, source] of Object.entries(outputs))
+      for (const changed of damaged(source)) {
+        tried++;
+        expect(unaccounted(changed), kind).toStrictEqual([]);
+      }
+    expect(tried).toBeGreaterThan(500);
   });
 });

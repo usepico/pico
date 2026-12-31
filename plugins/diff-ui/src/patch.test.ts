@@ -15,7 +15,7 @@ const only = (source: string) => {
 };
 
 const git = (name: string, hunk = "@@ -1 +1 @@\n-a\n+b\n") =>
-  `diff --git a/${name} b/${name}\nindex 1..2 100644\n--- a/${name}\n+++ b/${name}\n${hunk}`;
+  `diff --git a/${name} b/${name}\nindex 1111111..2222222 100644\n--- a/${name}\n+++ b/${name}\n${hunk}`;
 
 describe("parsePatch of git output", () => {
   it("reads a git diff as one file per change, with its path, its kind of change and rows numbered by the hunks", () => {
@@ -192,11 +192,11 @@ describe("parsePatch of git output", () => {
 
   it("reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes", () => {
     const quoted = parsePatch(
-      'diff --git "a/n\\303\\251.txt" "b/n\\303\\251.txt"\nindex 1..2 100644\n--- "a/n\\303\\251.txt"\n+++ "b/n\\303\\251.txt"\n@@ -1 +1 @@\n-a\n+b\n',
+      'diff --git "a/n\\303\\251.txt" "b/n\\303\\251.txt"\nindex 1111111..2222222 100644\n--- "a/n\\303\\251.txt"\n+++ "b/n\\303\\251.txt"\n@@ -1 +1 @@\n-a\n+b\n',
     );
     expect(files(quoted).map(({ path }) => path)).toStrictEqual(["né.txt"]);
     const spaced = parsePatch(
-      "diff --git a/my file.txt b/my file.txt\nindex 1..2 100644\n--- a/my file.txt\t\n+++ b/my file.txt\t\n@@ -1 +1 @@\n-a\n+b\n",
+      "diff --git a/my file.txt b/my file.txt\nindex 1111111..2222222 100644\n--- a/my file.txt\t\n+++ b/my file.txt\t\n@@ -1 +1 @@\n-a\n+b\n",
     );
     expect(files(spaced).map(({ path }) => path)).toStrictEqual(["my file.txt"]);
     const modeOnly = parsePatch(
@@ -208,8 +208,8 @@ describe("parsePatch of git output", () => {
     );
     expect(files(bareSpaced).map(({ path }) => path)).toStrictEqual(["my file.txt"]);
     const bare = parsePatch(
-      "diff --git src/a.ts src/a.ts\nindex 1..2 100644\n--- src/a.ts\n+++ src/a.ts\n@@ -1 +1 @@\n-a\n+b\n" +
-        "diff --git a/x b/x\nnew file mode 100644\nindex 0..3\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+c\n",
+      "diff --git src/a.ts src/a.ts\nindex 1111111..2222222 100644\n--- src/a.ts\n+++ src/a.ts\n@@ -1 +1 @@\n-a\n+b\n" +
+        "diff --git a/x b/x\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+c\n",
     );
     expect(files(bare).map(({ path, change }) => [path, change])).toStrictEqual([
       ["src/a.ts", "modified"],
@@ -240,7 +240,7 @@ describe("parsePatch of git output", () => {
 
   it("reads a binary file with a git binary patch, new or deleted, as one note, and keeps the text after it", () => {
     const parts = parsePatch(
-      "diff --git a/x.bin b/x.bin\nnew file mode 100644\nindex 0..1\nGIT binary patch\nliteral 3\nzcmZQz\n\nliteral 0\nHcmV?d00001\n\nthanks\ndiff --git a/y.bin b/y.bin\ndeleted file mode 100644\nindex 1..0\nBinary files a/y.bin and /dev/null differ\n",
+      "diff --git a/x.bin b/x.bin\nnew file mode 100644\nindex 0000000..1111111\nGIT binary patch\nliteral 3\nCabcde\n\nliteral 0\nHcmV?d00001\n\nthanks\ndiff --git a/y.bin b/y.bin\ndeleted file mode 100644\nindex 1111111..0000000\nBinary files a/y.bin and /dev/null differ\n",
     );
     expect(files(parts).map(({ path, change, notes }) => [path, change, notes])).toStrictEqual([
       ["x.bin", "added", ["Binary file"]],
@@ -323,21 +323,103 @@ describe("parsePatch of other diffs", () => {
       "-3000000000",
       "+3000000001",
     ]);
-    const top = only(
-      git(
-        "a.ts",
-        "@@ -99999999999999999999,2 +99999999999999999999,2 @@\n-a\n-b\n+c\n+d\n@@ -99999999999999999999,2 +99999999999999999999,2 @@\n e\n f\n",
-      ),
-    );
-    expect(top?.hunks.map((hunk) => hunk.map(({ line }) => line))).toStrictEqual([
-      Array(4).fill(Number.MAX_SAFE_INTEGER),
-      Array(2).fill(Number.MAX_SAFE_INTEGER),
-    ]);
-    const huge = only(git("a.ts", "@@ -99999999999999999999 +1 @@\n-a\n+b\n"));
-    expect(huge?.hunks.flat().map(({ sign, line }) => `${sign}${line}`)).toStrictEqual([
-      `-${Number.MAX_SAFE_INTEGER}`,
+    const limit = only(git("a.ts", "@@ -999999999999999 +1 @@\n-a\n+b\n"));
+    expect(limit?.hunks.flat().map(({ sign, line }) => `${sign}${line}`)).toStrictEqual([
+      "-999999999999999",
       "+1",
     ]);
+  });
+
+  it("shows a hunk header with a number of 16 digits, which no row could carry, as text", () => {
+    const parts = parsePatch(git("a.ts", "@@ -9999999999999999 +1 @@\n-a\n+b\n"));
+    expect(files(parts).map(({ hunks, notes }) => [hunks, notes])).toStrictEqual([
+      [[], ["No changes to show"]],
+    ]);
+    expect(texts(parts)).toStrictEqual(["@@ -9999999999999999 +1 @@\n-a\n+b"]);
+  });
+
+  it("keeps the rows of a hunk whose counts are not met, and says so with the header of the hunk", () => {
+    const file = only(git("a.ts", "@@ -1,4 +1,4 @@\n-old\n+new\n"));
+    expect(rows(file)).toStrictEqual([["-1|old", "+1|new"]]);
+    expect(file?.notes).toStrictEqual(["Incomplete hunk: @@ -1,4 +1,4 @@"]);
+    expect(only(git("a.ts", "@@ -1,2 +1 @@\n-a\n+b\n"))?.notes).toStrictEqual([
+      "Incomplete hunk: @@ -1,2 +1 @@",
+    ]);
+    const second = only(git("a.ts", "@@ -1 +1 @@\n-a\n+b\n@@ -9,3 +9,3 @@\n x\n"));
+    expect(second?.notes).toStrictEqual(["Incomplete hunk: @@ -9,3 +9,3 @@"]);
+    expect(only(git("a.ts", "@@ -1 +1 @@\n-a\n+b\n"))?.notes).toStrictEqual([]);
+    const next = parsePatch(
+      "--- a/x\n+++ b/x\n@@ -1,5 +1,5 @@\n-a\n+b\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-c\n+d\n",
+    );
+    expect(files(next).map(({ notes }) => notes)).toStrictEqual([
+      ["Incomplete hunk: @@ -1,5 +1,5 @@"],
+      [],
+    ]);
+  });
+
+  it("gives each meta line of a git header its form, and shows a header whose lines have none as text", () => {
+    const sentence =
+      "diff --git is a command that compares two things\nindex is how git remembers staged work\n";
+    expect(parsePatch(sentence)).toStrictEqual([{ kind: "text", text: sentence }]);
+    const unnamed = "diff --git invalid-header-without-two-names\nindex 123..456\n";
+    expect(parsePatch(unnamed)).toStrictEqual([{ kind: "text", text: unnamed }]);
+    for (const line of [
+      "index 123..456",
+      "index abcd..efgh",
+      "index 1111111..2222222 10064",
+      "old mode 1006",
+      "new file mode 100644 more",
+      "similarity index high",
+      "similarity index 100",
+      "rename from ",
+      "Binary files a/x differ",
+    ]) {
+      const source = `diff --git a/x b/x\n${line}\n`;
+      expect(parsePatch(source), line).toStrictEqual([{ kind: "text", text: source }]);
+    }
+    expect(files(parsePatch("diff --git a/x b/x\nindex 83db48f..bf2a3c1\n"))).toHaveLength(1);
+  });
+
+  it("starts a git file only when the two names of its header name one file, or the files that a rename or a copy names", () => {
+    const sentence =
+      "diff --git is a command that compares two things\nindex 1111111..2222222 100644\n";
+    expect(parsePatch(sentence)).toStrictEqual([{ kind: "text", text: sentence }]);
+    const mismatch = "diff --git a/x b/y\nrename from p\nrename to q\n";
+    expect(parsePatch(mismatch)).toStrictEqual([{ kind: "text", text: mismatch }]);
+    const renamed = only("diff --git a/x y b/p q\nrename from x y\nrename to p q\n");
+    expect([renamed?.from, renamed?.path]).toStrictEqual(["x y", "p q"]);
+  });
+
+  it("takes a diff, Index: or ==== line as a header only in its form and only before the names of a file", () => {
+    const hunk = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n";
+    for (const line of ["diff is a sentence", "diff -u is a sentence", "==", "Index:", "Index: "]) {
+      const parts = parsePatch(`${line}\n${hunk}`);
+      expect(texts(parts), line).toStrictEqual([line]);
+      expect(files(parts), line).toHaveLength(1);
+    }
+    const stray = "--- a/x\n+++ b/x\n@@ nonsense\n-a\n";
+    expect(parsePatch(stray)).toStrictEqual([{ kind: "text", text: stray }]);
+  });
+
+  it("ends a binary payload at the first line that is not one, and keeps what follows", () => {
+    const head =
+      "diff --git a/x.bin b/x.bin\nindex 1111111..2222222 100644\nGIT binary patch\nliteral 3\nCabcde\n";
+    const next =
+      "diff --git a/y.ts b/y.ts\nindex 1111111..2222222 100644\n--- a/y.ts\n+++ b/y.ts\n@@ -1 +1 @@\n-a\n+b\n";
+    const missing = parsePatch(`${head}${next}`);
+    expect(files(missing).map(({ path, notes }) => [path, notes])).toStrictEqual([
+      ["x.bin", ["Binary file"]],
+      ["y.ts", []],
+    ]);
+    const junk = parsePatch(`${head}!IMPORTANT annotation is not binary encoding\n`);
+    expect(texts(junk)).toStrictEqual(["!IMPORTANT annotation is not binary encoding"]);
+    const wrongLength = parsePatch(`${head}Cabcd\n`);
+    expect(texts(wrongLength)).toStrictEqual(["Cabcd"]);
+    const wrongLetters = parsePatch(`${head}Cab e!\n`);
+    expect(texts(wrongLetters)).toStrictEqual(["Cab e!"]);
+    const second = parsePatch(`${head}\nliteral 3\nCabcde\n\n${next}`);
+    expect(files(second).map(({ path }) => path)).toStrictEqual(["x.bin", "y.ts"]);
+    expect(texts(second)).toStrictEqual([]);
   });
 
   it("does not read a combined diff, prose or an empty file as a diff, and shows their text whole", () => {

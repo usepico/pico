@@ -25,10 +25,10 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted c
 id = "diff-ui: a context row takes the old line number"
 file = 'plugins/diff-ui/src/patch.ts'
 find = '''
-rows.push({ sign: " ", line: Math.min(newLine++, largest), text });
+rows.push({ sign: " ", line: newLine++, text });
         oldLine++;'''
 replace = '''
-rows.push({ sign: " ", line: Math.min(oldLine++, largest), text });
+rows.push({ sign: " ", line: oldLine++, text });
         newLine++;'''
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted counts as one, a hunk with the space of its empty context lines stripped, and numbers a hunk that does not start at line 1" }
 
@@ -55,28 +55,28 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps tabs and 
 
 [[mutant]]
 id = "diff-ui: an octal escape of a name has two digits at most"
-file = 'plugins/diff-ui/src/patch.ts'
+file = 'plugins/diff-ui/src/names.ts'
 find = '/^[0-7]{1,3}/u'
 replace = '/^[0-7]{1,2}/u'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
 
 [[mutant]]
 id = "diff-ui: a name keeps its timestamp or trailing tab"
-file = 'plugins/diff-ui/src/patch.ts'
+file = 'plugins/diff-ui/src/names.ts'
 find = 'const tab = text.indexOf("\t");'
 replace = 'const tab = -1;'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
 
 [[mutant]]
 id = "diff-ui: two names of a git header are split at the first space"
-file = 'plugins/diff-ui/src/patch.ts'
+file = 'plugins/diff-ui/src/names.ts'
 find = 'left.slice(2) === right.slice(2))'
 replace = 'false)'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
 
 [[mutant]]
 id = "diff-ui: a name made without prefixes is split at the first space"
-file = 'plugins/diff-ui/src/patch.ts'
+file = 'plugins/diff-ui/src/names.ts'
 find = 'if (left === right) return'
 replace = 'if (false) return'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
@@ -140,14 +140,14 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "says what chang
 [[mutant]]
 id = "diff-ui: a plain diff needs no hunk after its names"
 file = 'plugins/diff-ui/src/patch.ts'
-find = '!startsHeader(lines[at + 2], "@@ ")'
+find = '!hunkHeader.test(lines[at + 2] ?? "")'
 replace = 'false'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "does not read a combined diff, prose or an empty file as a diff, and shows their text whole" }
 
 [[mutant]]
 id = "diff-ui: an Index: header is text"
 file = 'plugins/diff-ui/src/patch.ts'
-find = 'startsHeader(lines[at], "Index: ") ||'
+find = '/^Index: \S/u.test(lines[at] ?? "") ||'
 replace = ''
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads plain diff -u, diff -r and Index: headers with timestamps" }
 
@@ -161,8 +161,8 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows the messa
 [[mutant]]
 id = "diff-ui: the lines of a combined diff are rows"
 file = 'plugins/diff-ui/src/patch.ts'
-find = 'startsHeader(lines[at + 2], "@@ ")'
-replace = 'startsHeader(lines[at + 2], "@@")'
+find = '!hunkHeader.test(lines[at + 2] ?? "")'
+replace = '!/^@@/u.test(lines[at + 2] ?? "")'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps the text of a combined diff that follows a normal file in its own text part" }
 
 [[mutant]]
@@ -510,35 +510,6 @@ replace = ''
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a text with no diff in it exactly as it is, blank lines included, and trims blank lines only where a text part meets a file, as spacing between them" }
 
 [[mutant]]
-id = "diff-ui: a removed line number is not clamped"
-file = 'plugins/diff-ui/src/patch.ts'
-find = 'line: Math.min(oldLine++, largest)'
-replace = 'line: oldLine++'
-catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
-
-[[mutant]]
-id = "diff-ui: an added line number is not clamped"
-file = 'plugins/diff-ui/src/patch.ts'
-find = '''
-line: Math.min(newLine++, largest), text });
-        added--;'''
-replace = '''
-line: newLine++, text });
-        added--;'''
-catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
-
-[[mutant]]
-id = "diff-ui: a context line number is not clamped"
-file = 'plugins/diff-ui/src/patch.ts'
-find = '''
-line: Math.min(newLine++, largest), text });
-        oldLine++;'''
-replace = '''
-line: newLine++, text });
-        oldLine++;'''
-catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
-
-[[mutant]]
 id = "diff-ui: a file of blank lines is called empty"
 file = 'plugins/diff-ui/src/ui.ts'
 find = 'if (text === "")'
@@ -570,21 +541,147 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "writes a file a
 
 [[mutant]]
 id = "diff-ui: a one-character folder that both names share is dropped"
-file = "plugins/diff-ui/src/patch.ts"
+file = "plugins/diff-ui/src/names.ts"
 find = "old.charAt(0) !== added.charAt(0) &&"
 replace = ""
 catcher = { test = "plugins/diff-ui/src/patch.test.ts", title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
 
 [[mutant]]
 id = "diff-ui: two names with another folder each lose it though their files differ"
-file = "plugins/diff-ui/src/patch.ts"
+file = "plugins/diff-ui/src/names.ts"
 find = "old.slice(2) === added.slice(2));"
 replace = "true);"
 catcher = { test = "plugins/diff-ui/src/patch.test.ts", title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
 
 [[mutant]]
 id = "diff-ui: only a/ and b/ are git's prefix"
-file = "plugins/diff-ui/src/patch.ts"
+file = "plugins/diff-ui/src/names.ts"
 find = 'old.charAt(1) === "/" &&'
 replace = "false &&"
 catcher = { test = "plugins/diff-ui/src/patch-property.test.ts", title = "shows the names of a diff with diff.mnemonicPrefix without git's one-character folders" }
+
+[[mutant]]
+id = "diff-ui: an index line needs no hashes"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '|(index) [0-9a-f]{4,}\.\.[0-9a-f]{4,}(?: [0-7]{6})?)$/u'
+replace = '|(index) .*)$/u'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "gives each meta line of a git header its form, and shows a header whose lines have none as text" }
+
+[[mutant]]
+id = "diff-ui: a mode line needs no octal digits"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '(old mode|new mode|deleted file mode|new file mode) ([0-7]{6})'
+replace = '(old mode|new mode|deleted file mode|new file mode) (.+)'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "gives each meta line of a git header its form, and shows a header whose lines have none as text" }
+
+[[mutant]]
+id = "diff-ui: a similarity line needs no percentage"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '(similarity index|dissimilarity index) (\d{1,3})%'
+replace = '(similarity index|dissimilarity index) (\S+)'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "gives each meta line of a git header its form, and shows a header whose lines have none as text" }
+
+[[mutant]]
+id = "diff-ui: a rename line needs no name"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '(copy from|copy to|rename from|rename to) (\S.*)'
+replace = '(copy from|copy to|rename from|rename to) (.*)'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "gives each meta line of a git header its form, and shows a header whose lines have none as text" }
+
+[[mutant]]
+id = "diff-ui: a binary files line needs no two names"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '/^Binary files .+ and .+ differ$/u'
+replace = '/^Binary files .* differ$/u'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "gives each meta line of a git header its form, and shows a header whose lines have none as text" }
+
+[[mutant]]
+id = "diff-ui: a diff line is any line that starts with diff"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'plainDiff.test(lines[at] ?? "") &&'
+replace = 'startsHeader(lines[at], "diff ") &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes a diff, Index: or ==== line as a header only in its form and only before the names of a file" }
+
+[[mutant]]
+id = "diff-ui: a line of equal signs of any length is a header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '/^={7,}$/u'
+replace = '/^=+$/u'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes a diff, Index: or ==== line as a header only in its form and only before the names of a file" }
+
+[[mutant]]
+id = "diff-ui: a payload line has any length"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'line.length === 1 + Math.ceil(bytes / 4) * 5'
+replace = 'true'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a binary payload at the first line that is not one, and keeps what follows" }
+
+[[mutant]]
+id = "diff-ui: a payload line has any character"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'payload.test(line) &&'
+replace = 'line !== "" &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a binary payload at the first line that is not one, and keeps what follows" }
+
+[[mutant]]
+id = "diff-ui: a payload ends at a blank line only"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'while (isPayload(lines[at])) at++;'
+replace = 'while ((lines[at] ?? "") !== "" && at < lines.length) at++;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a binary payload at the first line that is not one, and keeps what follows" }
+
+[[mutant]]
+id = "diff-ui: a blank line after a payload is kept"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (lines[at] === "") at++;'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a binary payload at the first line that is not one, and keeps what follows" }
+
+[[mutant]]
+id = "diff-ui: a hunk with counts not met says nothing"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'for (const header of incomplete) notes.push(`Incomplete hunk: ${header}`);'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps the rows of a hunk whose counts are not met, and says so with the header of the hunk" }
+
+[[mutant]]
+id = "diff-ui: a hunk with one count met is complete"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'old > 0 || added > 0 ? header[0]'
+replace = 'old > 0 && added > 0 ? header[0]'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps the rows of a hunk whose counts are not met, and says so with the header of the hunk" }
+
+[[mutant]]
+id = "diff-ui: a hunk header takes a number of any length"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '/^@@ -(\d{1,15})(?:,(\d{1,15}))? \+(\d{1,15})(?:,(\d{1,15}))? @@/u'
+replace = '/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a hunk header with a number of 16 digits, which no row could carry, as text" }
+
+[[mutant]]
+id = "diff-ui: a hunk header takes 14 digits at most"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '/^@@ -(\d{1,15})(?:,(\d{1,15}))? \+(\d{1,15})(?:,(\d{1,15}))? @@/u'
+replace = '/^@@ -(\d{1,14})(?:,(\d{1,14}))? \+(\d{1,14})(?:,(\d{1,14}))? @@/u'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
+
+[[mutant]]
+id = "diff-ui: two names that differ start a git file"
+file = 'plugins/diff-ui/src/names.ts'
+find = 'exact: a === b'
+replace = 'exact: true'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "starts a git file only when the two names of its header name one file, or the files that a rename or a copy names" }
+
+[[mutant]]
+id = "diff-ui: a git file with two names that differ needs no rename"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'names?.exact === false &&'
+replace = 'false &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "starts a git file only when the two names of its header name one file, or the files that a rename or a copy names" }
+
+[[mutant]]
+id = "diff-ui: the names of a rename need not fit its header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'namesFit(first.slice("diff --git ".length), nameOf(moved), nameOf(movedTo))'
+replace = 'true'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "starts a git file only when the two names of its header name one file, or the files that a rename or a copy names" }

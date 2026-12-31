@@ -1,4 +1,5 @@
 import type { DiffRow } from "./api.ts";
+import { gitNames, nameOf, namesFit, prefixPair, unprefixed } from "./names.ts";
 
 export type Change = "modified" | "added" | "deleted" | "renamed" | "copied";
 
@@ -14,92 +15,19 @@ export type PatchPart =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "file"; readonly file: PatchFile };
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-const escapes: Readonly<Record<string, number>> = {
-  a: 7,
-  b: 8,
-  f: 12,
-  n: 10,
-  r: 13,
-  t: 9,
-  v: 11,
-  "\\": 92,
-  '"': 34,
-};
-
-// A name in git's C-style quotes, where a byte outside ASCII is an octal escape.
-const quoted = (text: string): { readonly name: string; readonly end: number } | undefined => {
-  const bytes: Array<number> = [];
-  for (let at = 1; at < text.length; at++) {
-    const char = text.charAt(at);
-    if (char === '"') return { name: decoder.decode(Uint8Array.from(bytes)), end: at + 1 };
-    if (char !== "\\") {
-      bytes.push(...encoder.encode(String.fromCodePoint(text.codePointAt(at) ?? 0)));
-      if ((text.codePointAt(at) ?? 0) > 0xffff) at++;
-      continue;
-    }
-    const octal = /^[0-7]{1,3}/u.exec(text.slice(at + 1))?.[0];
-    if (octal !== undefined) {
-      bytes.push(Number.parseInt(octal, 8) & 0xff);
-      at += octal.length;
-    } else {
-      bytes.push(escapes[text.charAt(at + 1)] ?? text.charCodeAt(at + 1));
-      at++;
-    }
-  }
-  return undefined;
-};
-
-// The name that follows --- or +++, rename from and the like: it ends at the tab before a timestamp.
-const nameOf = (text: string) => {
-  if (text.startsWith('"')) {
-    const found = quoted(text);
-    if (found !== undefined) return found.name;
-  }
-  const tab = text.indexOf("\t");
-  return tab === -1 ? text : text.slice(0, tab);
-};
-
-const unprefixed = (name: string) => (name.charAt(1) === "/" ? name.slice(2) : name);
-
-// git puts a one-character folder before each name: a/ and b/, or with diff.mnemonicPrefix i/ and
-// w/, c/ and o/, 1/ and 2/. Two names that differ in that folder alone carry it.
-const prefixPair = (old: string, added: string) =>
-  (old.startsWith("a/") && added.startsWith("b/")) ||
-  (old.charAt(1) === "/" &&
-    added.charAt(1) === "/" &&
-    old.charAt(0) !== added.charAt(0) &&
-    old.slice(2) === added.slice(2));
-
-// The two names of `diff --git a/x b/x`, which a name with a space leaves ambiguous: git itself
-// takes the split where both sides name the same file.
-const gitNames = (rest: string) => {
-  const strip = (a: string, b: string) =>
-    prefixPair(a, b) ? { a: a.slice(2), b: b.slice(2), prefixed: true } : { a, b, prefixed: false };
-  if (rest.startsWith('"')) {
-    const first = quoted(rest);
-    if (first === undefined) return undefined;
-    const tail = rest.slice(first.end + 1);
-    return strip(first.name, nameOf(tail));
-  }
-  const second = rest.indexOf(' "');
-  if (second !== -1) return strip(rest.slice(0, second), nameOf(rest.slice(second + 1)));
-  for (let at = rest.indexOf(" "); at !== -1; at = rest.indexOf(" ", at + 1)) {
-    const [left, right] = [rest.slice(0, at), rest.slice(at + 1)];
-    if (left === right) return { a: left, b: right, prefixed: false };
-    if (prefixPair(left, right) && left.slice(2) === right.slice(2)) return strip(left, right);
-  }
-  const space = rest.indexOf(" ");
-  return space === -1 ? undefined : strip(rest.slice(0, space), rest.slice(space + 1));
-};
-
-const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
+const hunkHeader = /^@@ -(\d{1,15})(?:,(\d{1,15}))? \+(\d{1,15})(?:,(\d{1,15}))? @@/u;
+// The extended header lines of git, each in the form git writes it.
 const gitMeta =
-  /^(?:old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index|index) /u;
-const binaryFiles = /^Binary files .* differ$/u;
-const largest = Number.MAX_SAFE_INTEGER;
+  /^(?:(old mode|new mode|deleted file mode|new file mode) ([0-7]{6})|(copy from|copy to|rename from|rename to) (\S.*)|(similarity index|dissimilarity index) (\d{1,3})%|(index) [0-9a-f]{4,}\.\.[0-9a-f]{4,}(?: [0-7]{6})?)$/u;
+const binaryFiles = /^Binary files .+ and .+ differ$/u;
+const plainDiff = /^diff(?: -\S+(?: [0-9a-f]+)?)+ \S+(?: \S+)?$/u;
+const payload = /^[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>?@^_`{|}~]+$/u;
+// A line of a binary patch is a letter for the count of bytes and the base85 of them.
+const isPayload = (line = "") => {
+  const first = line.charCodeAt(0);
+  const bytes = first <= 90 ? first - 64 : first - 70;
+  return payload.test(line) && line.length === 1 + Math.ceil(bytes / 4) * 5;
+};
 const count = (digits: string | undefined, otherwise: number) =>
   digits === undefined ? otherwise : Number(digits);
 const noNewline = "\\ No newline at end of file";
@@ -123,7 +51,9 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     ? split.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
     : split;
 
-  const hunkAt = (start: number): { rows: Array<DiffRow>; next: number } | undefined => {
+  const hunkAt = (
+    start: number,
+  ): { rows: Array<DiffRow>; next: number; incomplete: string | undefined } | undefined => {
     const header = hunkHeader.exec(lines[start] ?? "");
     if (header === null) return undefined;
     let old = count(header[2], 1);
@@ -142,15 +72,15 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
       }
       const text = line.endsWith("\r") ? line.slice(1, -1) : line.slice(1);
       if (sign === "-" && old > 0) {
-        rows.push({ sign, line: Math.min(oldLine++, largest), text });
+        rows.push({ sign, line: oldLine++, text });
         old--;
         ended = old === 0;
       } else if (sign === "+" && added > 0) {
-        rows.push({ sign, line: Math.min(newLine++, largest), text });
+        rows.push({ sign, line: newLine++, text });
         added--;
         ended = added === 0;
       } else if ((sign === " " || line === "") && old > 0 && added > 0) {
-        rows.push({ sign: " ", line: Math.min(newLine++, largest), text });
+        rows.push({ sign: " ", line: newLine++, text });
         oldLine++;
         old--;
         added--;
@@ -170,17 +100,19 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
       rows.length -= 2;
       at -= 2;
     }
-    return { rows, next: at };
+    return { rows, next: at, incomplete: old > 0 || added > 0 ? header[0] : undefined };
   };
 
   const hunksAt = (start: number) => {
     const hunks: Array<Array<DiffRow>> = [];
+    const incomplete: Array<string> = [];
     let at = start;
     for (let found = hunkAt(at); found !== undefined; found = hunkAt(at)) {
       hunks.push(found.rows);
+      if (found.incomplete !== undefined) incomplete.push(found.incomplete);
       at = found.next;
     }
-    return { hunks, next: at };
+    return { hunks, incomplete, next: at };
   };
 
   // The file that starts at `start`, or the next line to try when none does: every line that a
@@ -190,19 +122,20 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     const git = first.startsWith("diff --git ");
     let at = start;
     const names = git ? gitNames(first.slice("diff --git ".length)) : undefined;
+    if (git && names === undefined) return start + 1;
     if (git) at++;
     else {
       while (
-        (startsHeader(lines[at], "diff ") &&
+        (plainDiff.test(lines[at] ?? "") &&
           !/^diff --(?:cc|combined|git) /u.test(lines[at] ?? "")) ||
-        startsHeader(lines[at], "Index: ") ||
-        /^=+$/u.test(lines[at] ?? "")
+        /^Index: \S/u.test(lines[at] ?? "") ||
+        /^={7,}$/u.test(lines[at] ?? "")
       )
         at++;
       if (
         !startsHeader(lines[at], "--- ") ||
         !startsHeader(lines[at + 1], "+++ ") ||
-        !startsHeader(lines[at + 2], "@@ ")
+        !hunkHeader.test(lines[at + 2] ?? "")
       )
         return Math.max(at, start + 1);
     }
@@ -212,15 +145,16 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     for (; git && at < lines.length; at++) {
       const line = lines[at] ?? "";
       const found = gitMeta.exec(line);
-      if (found !== null) meta.set(found[0].trim(), line.slice(found[0].length));
+      if (found !== null)
+        meta.set(found[1] ?? found[3] ?? found[5] ?? found[7] ?? "", found[2] ?? found[4] ?? "");
       else if (binaryFiles.test(line)) binary = true;
       else if (line === "GIT binary patch") {
         binary = true;
         at++;
         while (/^(?:literal|delta) \d+$/u.test(lines[at] ?? "")) {
           at++;
-          while ((lines[at] ?? "") !== "" && at < lines.length) at++;
-          at++;
+          while (isPayload(lines[at])) at++;
+          if (lines[at] === "") at++;
         }
         at--;
       } else break;
@@ -233,7 +167,19 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
       at += 2;
     }
     if (git && at === afterHeader && oldName === undefined) return start + 1;
-    const { hunks, next } = hunksAt(at);
+    const moved = meta.get("rename from") ?? meta.get("copy from");
+    const movedTo = meta.get("rename to") ?? meta.get("copy to");
+    if (
+      git &&
+      names?.exact === false &&
+      !(
+        moved !== undefined &&
+        movedTo !== undefined &&
+        namesFit(first.slice("diff --git ".length), nameOf(moved), nameOf(movedTo))
+      )
+    )
+      return start + 1;
+    const { hunks, incomplete, next } = hunksAt(at);
     const gitPrefixed = names?.prefixed ?? false;
     const pair = oldName !== undefined && newName !== undefined && prefixPair(oldName, newName);
     const stripBoth = (name: string) => (gitPrefixed || (!git && pair) ? unprefixed(name) : name);
@@ -273,6 +219,7 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     const newMode = meta.get("new mode");
     if (oldMode !== undefined && newMode !== undefined)
       notes.push(`Mode changed from ${oldMode} to ${newMode}`);
+    for (const header of incomplete) notes.push(`Incomplete hunk: ${header}`);
     if (hunks.length === 0 && !binary) {
       if (change === "renamed") notes.unshift("Renamed without changes");
       else if (change === "copied") notes.unshift("Copied without changes");

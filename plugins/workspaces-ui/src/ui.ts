@@ -44,6 +44,7 @@ import { folds } from "./ui/folds/folds.ts";
 import { grouping } from "./ui/grouping/grouping-state.ts";
 import { Changes } from "./ui/pins/changes.ts";
 import { pins } from "./ui/pins/pins.ts";
+import { pages } from "./ui/pages/pages.ts";
 import { Tree } from "./ui/tree.ts";
 
 declare module "@usepico/ui/client" {
@@ -238,6 +239,7 @@ export default UiPlugin.define(WorkspacesUi, {
       current,
       clock,
       folds,
+      pages,
     ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
     Layer.merge(editWorkspace),

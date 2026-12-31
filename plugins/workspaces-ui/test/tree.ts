@@ -109,6 +109,12 @@ export const Plugins = Context.Reference<
   }>
 >("pico/workspaces-ui/test/Plugins", { defaultValue: () => [] });
 
+// The tabs the window's plugins list, which the pages hook's entries are shown with.
+export const Titled = Context.Reference<ReadonlyArray<ShownTab & { readonly title: string }>>(
+  "pico/workspaces-ui/test/Titled",
+  { defaultValue: () => [] },
+);
+
 // Every value the device keeps, by key.
 export const stored = (device: KeyValueStore.KeyValueStore) =>
   Effect.gen(function* () {
@@ -128,6 +134,8 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
   Effect.gen(function* () {
     const device = yield* Device;
     const plugins = yield* Plugins;
+    const listedTabs = yield* Titled;
+    const reloads = yield* SubscriptionRef.make(0);
     const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
@@ -307,14 +315,14 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       daemon,
       layout,
       Layer.succeed(UiPlugin.Loaded, {
-        changes: Stream.make({
+        changes: Stream.map(SubscriptionRef.changes(reloads), () => ({
           handlers: plugins.flatMap(({ api, hooks }) =>
             hooks.map((handler) => ({ ...handler, plugin: api.name })),
           ),
           commands: [],
           sidebars: [],
-          tabs: [],
-        }).pipe(Stream.concat(Stream.never)),
+          tabs: listedTabs,
+        })),
         openers: Stream.never,
       }),
       Layer.succeed(Entries, entries),
@@ -367,6 +375,8 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
         // anew, as it does at each connection.
         reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
+        // A change of the UI plugins that leaves their handlers and tabs as they were.
+        reloaded: () => SubscriptionRef.update(reloads, (n) => n + 1),
         tabs: (
           near: ReadonlyArray<ShownTab>,
           others: ReadonlyArray<ShownTab> = [],

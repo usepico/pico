@@ -3,7 +3,7 @@ import * as Feature from "effect/ui/Feature";
 import { Plugin } from "@usepico/kernel-api";
 import { MentionSource } from "@usepico/mentions-ui/api";
 import { PaletteSource } from "@usepico/palette-ui/api";
-import { UiHook, UiPlugin } from "@usepico/ui/client";
+import { type IconName, UiHook, UiPlugin } from "@usepico/ui/client";
 import { Group, rules, Session } from "./groups.ts";
 
 export { Group, Listed, Session } from "./groups.ts";
@@ -41,6 +41,40 @@ export const Groups = UiHook.define({
   check: rules,
 });
 
+const isIconName = (value: unknown): value is IconName => typeof value === "string";
+
+export const Page = Schema.Struct({
+  feature: Schema.String,
+  icon: Schema.declare(isIconName),
+});
+export type Page = typeof Page.Type;
+
+const pageRules = ({ plugin, input, output }: UiHook.Ran<ReadonlyArray<Page>>) => {
+  const known = new Set(input.map(({ feature }) => feature));
+  const added = output.find(
+    ({ feature }) => !known.has(feature) && !feature.startsWith(`${plugin}/`),
+  );
+  if (added !== undefined) return `added the page ${added.feature}, which is outside ${plugin}/`;
+  const given = new Map<string, string>(input.map((page) => [page.feature, page.icon]));
+  const restyled = output.find(
+    ({ feature, icon }) => given.has(feature) && given.get(feature) !== icon,
+  );
+  if (restyled !== undefined)
+    return `changed the icon of the page ${restyled.feature}, which a handler may move or drop but not edit`;
+  const repeated = output.find(
+    ({ feature }, at) => output.findIndex((page) => page.feature === feature) !== at,
+  );
+  return repeated === undefined ? undefined : `lists the page ${repeated.feature} twice`;
+};
+
+export const Pages = UiHook.define({
+  description:
+    "The pages that the session tree lists in a row of buttons below its sessions, in order, each as { feature, icon }. The value starts empty. feature is the name of a Feature that a UI plugin lists in `tabs`: the button shows that tab's title and the icon, and a click opens the tab in the Panel in use, or shows it where it is open already, in any Panel or Space. Mod+click opens it beside. A page whose Feature is not in `tabs` shows nothing. icon is the name of an icon: one of pico's own set, or one that a UI plugin adds in a handler of pico/ui/icons under its plugin name with / as -, such as acme-notes-ui-notes. A user plugin that uses any other name fails its type check. A name that nothing draws leaves an empty space beside a title that still works. A handler may keep, reorder or drop any page, but not edit one, and adds pages only of Features under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui. A handler that adds another plugin's Feature, changes the icon of a page it got, lists a Feature twice, throws or returns pages the schema rejects is skipped with a warning that names its plugin.",
+  value: Schema.Array(Page),
+  onFailure: "skip",
+  check: pageRules,
+});
+
 export const WorkspacesUi = UiPlugin.api("pico/workspaces-ui", {
   features: [
     SessionTree,
@@ -49,5 +83,5 @@ export const WorkspacesUi = UiPlugin.api("pico/workspaces-ui", {
     PaletteSource(workspacesType),
     MentionSource(sessionMentionsType),
   ],
-  hooks: { groups: Groups },
+  hooks: { groups: Groups, pages: Pages },
 });

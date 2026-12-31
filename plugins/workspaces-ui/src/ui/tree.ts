@@ -6,16 +6,14 @@ import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { Layout } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionTree } from "../api.ts";
-import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
+import { Discard, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
 import { entered, folded, type Valued, withHeld } from "../hold.ts";
-import { FoldsQuery, SetFold, toggled } from "./folds/folds.ts";
+import { SetFold, toggled } from "./folds/folds.ts";
 import {
   bringOf,
-  draftsRead,
   draftsToOpen,
-  groupsChanged,
   noFolds,
   noGroups,
   type Queried,
@@ -23,8 +21,7 @@ import {
   reheld,
   seenOf,
 } from "./folds/seen.ts";
-import { Now } from "./times/clock.ts";
-import { DraftRows, Groups, Lists } from "./draft-rows.ts";
+import { treeQueries } from "./tree-queries.ts";
 import {
   archiveSession,
   askToArchive,
@@ -39,6 +36,7 @@ import { icon } from "@usepico/ui/client";
 import { groupList } from "./group-list.ts";
 import { GroupingMenu } from "./grouping/grouping-menu.ts";
 import { opener } from "./rows.ts";
+import { openPage, pageButtons, shownPages } from "./pages/pages.ts";
 import { noticeView, TreeRoot, undoable } from "./notice.ts";
 import { initial, Target, TreeMessage, TreeModel } from "./tree-model.ts";
 import { emitsOf, itemsOf } from "./menu/row-menu.ts";
@@ -52,35 +50,7 @@ export const Tree = Html.component({
   props: SessionTree.props,
   model: TreeModel,
   message: TreeMessage,
-  queries: {
-    lists: { query: Lists, args: () => ({}) },
-    current: {
-      query: Current,
-      args: () => ({}),
-      onChange: () => TreeMessage.CurrentChanged(),
-    },
-    folds: { query: FoldsQuery, args: () => ({}) },
-    draftRows: {
-      query: DraftRows,
-      args: () => ({}),
-      onChange: draftsRead,
-    },
-    now: { query: Now, args: () => ({}) },
-    groups: {
-      query: Groups,
-      args: () => ({}),
-      onChange: groupsChanged,
-    },
-    discarded: {
-      query: Discarded,
-      args: () => ({}),
-      onChange: (result) =>
-        Option.match(AsyncResult.value(result), {
-          onNone: () => undefined,
-          onSome: (sessions) => TreeMessage.DiscardedChanged({ sessions }),
-        }),
-    },
-  },
+  queries: treeQueries,
 }).make({
   init: () => initial,
   update: {
@@ -96,6 +66,7 @@ export const Tree = Html.component({
       $.evolve({ notice: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
       ),
+    ClickedPage: ($, page) => $.evolve({ notice: null, restored: null }).run(openPage(page)),
     Began: ($, { session, where }) => $.run(Layout.open(Conversation, { session }, { where })),
     ClickedDiscard: ($, { session }) =>
       $.run(
@@ -235,9 +206,10 @@ export const Tree = Html.component({
         : h.queries.lists;
     // The row of each target, by the id its element has in this tree, as a tree in a tab has the same targets.
     const triggers = new Map<string, Target>();
+    const listedPages = shownPages(h.queries.pages);
     return h.nav
       .ref(TreeRoot)
-      .class(styles.tree)
+      .class(styles.tree, listedPages.length > 0 && styles.paged)
       .attr("aria-label", "Sessions")
       .children(
         ...AsyncResult.match(lists, {
@@ -299,6 +271,7 @@ export const Tree = Html.component({
           confirmed: TreeMessage.ConfirmedArchive(),
         }),
         noticeView(h, notice, (undo) => TreeMessage.ClickedUndo({ undo })),
+        listedPages.length > 0 && pageButtons(h, listedPages),
       );
   },
 });

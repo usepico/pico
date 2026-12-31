@@ -2781,3 +2781,118 @@ file = 'plugins/workspaces-ui/src/ui/pins/pins.ts'
 find = '''Stream.concat(Stream.succeed(noPins), again)'''
 replace = '''Stream.concat(Stream.succeed(noPins), Stream.never)'''
 catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "shows the pins once the plugin is back and the list of sessions comes anew" }
+
+[[mutant]]
+id = 'workspaces-ui: a handler adds the page of another plugin'
+file = 'plugins/workspaces-ui/src/api.ts'
+find = '({ feature }) => !known.has(feature) && !feature.startsWith(`${plugin}/`),'
+replace = '({ feature }) => false,'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'skips a handler that adds the Feature of another plugin, names its plugin in the warning, and keeps the others' }
+
+[[mutant]]
+id = 'workspaces-ui: a handler lists a page twice'
+file = 'plugins/workspaces-ui/src/api.ts'
+find = '({ feature }, at) => output.findIndex((page) => page.feature === feature) !== at,'
+replace = '({ feature }, at) => false,'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'skips a handler that lists a Feature twice, names its plugin in the warning, and keeps the others' }
+
+[[mutant]]
+id = 'workspaces-ui: a page whose Feature is not among the tabs shows a button'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'return tab === undefined ? [] : [{ ...page, title: tab.title, props: tab.props }];'
+replace = 'return [{ ...page, title: tab?.title ?? page.feature, props: tab?.props }];'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'shows no entry where no plugin adds a page, and none for a Feature that is not among the tabs' }
+
+[[mutant]]
+id = 'workspaces-ui: a page opens its tab without the props the tab lists'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'Layout.make({ feature, props, where:'
+replace = 'Layout.make({ feature, props: {}, where:'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "opens the page's tab with its props where it shows, beside at Mod+click and Mod+Enter, and nothing at Control+click on a Mac" }
+
+[[mutant]]
+id = 'workspaces-ui: a page opens another tab where one is open already'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'where === "beside" ? "beside" : "reveal"'
+replace = 'where === "beside" ? "beside" : "tab"'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "opens the page's tab with its props where it shows, beside at Mod+click and Mod+Enter, and nothing at Control+click on a Mac" }
+
+[[mutant]]
+id = 'workspaces-ui: a page opens in place at Mod+click'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'where === "beside" ? "beside" : "reveal"'
+replace = '"reveal"'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "opens the page's tab with its props where it shows, beside at Mod+click and Mod+Enter, and nothing at Control+click on a Mac" }
+
+[[mutant]]
+id = 'workspaces-ui: a click on a page leaves the notice'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'ClickedPage: ($, page) => $.evolve({ notice: null, restored: null }).run(openPage(page)),'
+replace = 'ClickedPage: ($, page) => $.run(openPage(page)),'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'takes the notice away at a click on a page, as any click in the tree does' }
+
+[[mutant]]
+id = 'workspaces-ui: the pages come before the notice'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''        noticeView(h, notice, (undo) => TreeMessage.ClickedUndo({ undo })),
+        listedPages.length > 0 && pageButtons(h, listedPages),'''
+replace = '''        listedPages.length > 0 && pageButtons(h, listedPages),
+        noticeView(h, notice, (undo) => TreeMessage.ClickedUndo({ undo })),'''
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }
+
+[[mutant]]
+id = 'workspaces-ui: the pages show only once the list has loaded'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'listedPages.length > 0 && pageButtons(h, listedPages),'
+replace = 'listedPages.length > 0 && AsyncResult.isSuccess(lists) && pageButtons(h, listedPages),'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'shows the entry, and opens its page, while the list says Loading… and when it could not be loaded' }
+
+[[mutant]]
+id = 'workspaces-ui: the tree is not given the pages'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''      folds,
+      pages,'''
+replace = '''      folds,'''
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree reads no pages'
+file = 'plugins/workspaces-ui/src/ui/tree-queries.ts'
+find = 'pages: { query: PagesQuery, args: () => ({}) },'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }
+
+[[mutant]]
+id = 'workspaces-ui: a click on a page is not a message of the tree'
+file = 'plugins/workspaces-ui/src/ui/tree-model.ts'
+find = 'ClickedPage: { feature: Schema.String, props: Schema.Unknown, where: Where },'
+replace = 'ClickedPages: { feature: Schema.String, props: Schema.Unknown, where: Where },'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "opens the page's tab with its props where it shows, beside at Mod+click and Mod+Enter, and nothing at Control+click on a Mac" }
+
+[[mutant]]
+id = 'workspaces-ui: a handler changes the icon of a page it got'
+file = 'plugins/workspaces-ui/src/api.ts'
+find = 'given.has(feature) && given.get(feature) !== icon'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'skips a handler that changes the icon of a page it got, and keeps the page as it was' }
+
+[[mutant]]
+id = 'workspaces-ui: a page has no tooltip with its whole title'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = '.attr("title", title)'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/history-sidebar-entry.large.test.ts', harness = 'vitest-large', title = 'cuts the title of a page that is longer than the sidebar to one line that ends in an ellipsis, with the whole title in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: the title of a page is not cut to one line'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'h.span.class(styles.name).children(title)'
+replace = 'h.span.children(title)'
+catcher = { test = 'plugins/ui/desktop/src/history-sidebar-entry.large.test.ts', harness = 'vitest-large', title = 'cuts the title of a page that is longer than the sidebar to one line that ends in an ellipsis, with the whole title in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: every page draws the icon of the first'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'icon(h, name, styles.icon)'
+replace = 'icon(h, listed[0]?.icon ?? name, styles.icon)'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }

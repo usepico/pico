@@ -480,3 +480,17 @@ replace = '''        Stream.take(2),
         Stream.concat(Stream.never),
         Stream.changesWith((a, b) => a === b),'''
 catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "goes on following a list whose first ask again fails, so that an archive elsewhere shows" }
+
+[[mutant]]
+id = 'history-ui: the session tree has no History entry'
+file = 'plugins/history-ui/src/ui.ts'
+find = '{ feature: HistoryPage[Feature.TypeId].name, icon: "clock" },'
+replace = ''
+catcher = { test = 'plugins/history-ui/src/ui.test.ts', title = 'adds the History page, with the clock icon, to the pages of the session tree under its own plugin name' }
+
+[[mutant]]
+id = 'history-ui: the History entry has another icon'
+file = 'plugins/history-ui/src/ui.ts'
+find = 'icon: "clock"'
+replace = 'icon: "search"'
+catcher = { test = 'plugins/history-ui/src/ui.test.ts', title = 'adds the History page, with the clock icon, to the pages of the session tree under its own plugin name' }

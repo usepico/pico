@@ -387,7 +387,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const files of [[rows("rows", "crash")], [rows("rows"), rows("other")]]) {
           const { window } = yield* start(files);
           const tree = treeOf(window);
-          expect(yield* promise(() => tree.locator("li").count())).toBe(3);
+          expect(yield* promise(() => tree.locator("section li").count())).toBe(3);
           expect(yield* promise(() => tree.locator("[data-line]").count())).toBe(0);
           expect(yield* promise(() => tree.locator("[data-own]").count())).toBe(3);
           expect(

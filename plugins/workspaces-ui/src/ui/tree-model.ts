@@ -29,6 +29,7 @@ export const Where = Schema.Literals(["reuse", "beside"]);
 export const TreeMessage = UiSchema.TaggedEnum({
   ClickedSession: { session: SessionId, where: Where },
   ClickedNew: { where: Where },
+  ClickedPage: { feature: Schema.String, props: Schema.Unknown, where: Where },
   Began: { session: SessionId, where: Where },
   ClickedDiscard: { session: SessionId },
   DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },

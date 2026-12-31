@@ -31,8 +31,11 @@ const queue = () => {
     return () => queued.delete(run);
   });
   const settle = Effect.sync(() => {
-    while (queued.size > 0) {
-      const [next] = queued;
+    for (
+      let next = queued.values().next().value;
+      next !== undefined;
+      next = queued.values().next().value
+    ) {
       queued.delete(next);
       next();
     }

@@ -172,7 +172,8 @@ public final class HostScreen: UIViewController {
             guard let self else { return }
             if views[id] === host { views[id] = nil }
             retiring.remove(id)
-            refresh()
+            // After this closure, which holds the host, has ended: the next web view is made when the last one is freed.
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
         }
     }
 

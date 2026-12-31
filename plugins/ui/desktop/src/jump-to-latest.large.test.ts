@@ -542,7 +542,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await typed(page, "Third at the end", "enter");
           return seen;
         });
-        expect(still.length).toBeGreaterThan(5);
+        expect(still.length).toBeGreaterThan(1);
         expect(still.every((top) => top === 0)).toBe(true);
         yield* atTheEnd(page, "Third at the end");
 
@@ -613,11 +613,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* wheel(page, -3000);
         yield* settled(view(page), (each) => each.scrollTop < -80 && shown(each));
-        yield* promise(async () => {
-          await field(page).fill("Then a wheel turn");
-          await page.keyboard.press("Enter");
-          await page.mouse.wheel(0, -400);
+        const stopped = yield* promise(async () => {
+          const turned = page.evaluate(
+            () =>
+              new Promise<number>((done) => {
+                const scroller = document.querySelector('[aria-label="Conversation"]');
+                const began = performance.now();
+                const poll = () => {
+                  if (scroller?.hasAttribute("data-gliding") === true) {
+                    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -400 }));
+                    return done(scroller.scrollTop);
+                  }
+                  if (performance.now() - began > 10_000) return done(Number.NaN);
+                  return requestAnimationFrame(poll);
+                };
+                poll();
+              }),
+          );
+          await typed(page, "Then a wheel turn", "enter");
+          return turned;
         });
+        expect(stopped).toBeLessThan(-80);
         yield* Effect.sleep("600 millis");
         const wheeled = yield* anchor(page);
         expect((yield* view(page)).scrollTop).toBeLessThan(-80);

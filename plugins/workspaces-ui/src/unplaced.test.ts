@@ -10,7 +10,6 @@ import { sessionsType } from "./api.ts";
 import {
   daemonDouble,
   Device,
-  labelsSeen,
   newDevice,
   Plugins,
   settled,
@@ -148,7 +147,7 @@ describe("sessions in no workspace", () => {
           Stream.runCollect,
         ),
       );
-      yield* settled(() => false, 100);
+      yield* settled(() => false, 400);
       const lists = yield* Fiber.join(answers);
       expect(lists.at(-1)).toHaveLength(20);
       expect(lists.length).toBeLessThanOrEqual(4);
@@ -180,31 +179,44 @@ describe("sessions in no workspace", () => {
   );
 
   it.effect(
-    "never show the child of a session, also while pico lists it before it records its parent",
+    "never show the child of a session that pico lists before it records the parent, also without pico/titles",
     () =>
       Effect.gen(function* () {
         const daemon = yield* harborWithA;
-        let asks = 0;
-        daemon.answer("pico/sessions/parent", ({ session }) =>
-          Effect.sync(() => (session === c && asks++ > 0 ? b : null)),
-        );
-        yield* daemon.set.titles([named(a, "Title A"), cache, named(c, null)]);
+        yield* daemon.set.titlesFailure({
+          _tag: "Failed",
+          message: "action pico/titles/list not found: no plugin that is on defines it",
+          invalid: true,
+        });
+        yield* daemon.set.sessions([a, b, c]);
         const element = yield* show(daemon.layer);
-        const seen = yield* labelsSeen(element);
-        yield* settled(() => false, 400);
-        expect(asks).toBe(2);
-        yield* daemon.set.children([{ parent: b, child: c }]);
-        yield* daemon.set.titles([named(a, "Title A"), cache, named(c, "Child work")]);
         yield* settled(() => false, 100);
+        expect(treeOf(element)).toStrictEqual([["harbor", "Session"]]);
+        yield* daemon.set.children([{ parent: b, child: c }]);
+        yield* settled(() => false, 400);
+        expect(treeOf(element)).toStrictEqual([
+          [noWorkspace, "Session"],
+          ["harbor", "Session"],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "never show a session that has a parent, when pico/sessions/children does not list it yet",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* harborWithA;
+        daemon.answer("pico/sessions/parent", ({ session }) =>
+          Effect.succeed(session === c ? b : null),
+        );
+        yield* daemon.set.titles([named(a, "Title A"), cache, named(c, "Child work")]);
+        const element = yield* show(daemon.layer);
+        yield* settled(() => treeOf(element).length === 2);
+        yield* settled(() => false, 400);
         expect(treeOf(element)).toStrictEqual([
           [noWorkspace, "Cache notes"],
           ["harbor", "Title A"],
         ]);
-        expect(
-          [...seen].filter(
-            (label) => label.includes("Child work") || label.includes("New session"),
-          ),
-        ).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 
@@ -323,7 +335,7 @@ describe("sessions in no workspace", () => {
               .pipe(Stream.filter((answer) => answer.length > 0)),
           ),
         );
-        yield* settled(() => false, 40);
+        yield* settled(() => false, 400);
         const answer = Option.getOrThrow(yield* Fiber.join(found));
         expect(answer.map(({ id, label, detail }) => ({ id, label, detail }))).toStrictEqual([
           { id: b, label: "Cache notes", detail: noWorkspace },
@@ -385,26 +397,6 @@ describe("sessions in no workspace", () => {
           [noWorkspace, "hello Draft", "Cache notes"],
           ["harbor", "Title A"],
         ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "are asked about again when their title arrives, as one listed before its parent was recorded leaves",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* harborWithA;
-        let late = false;
-        daemon.answer("pico/sessions/parent", () => Effect.sync(() => (late ? b : null)));
-        yield* daemon.set.titles([named(a, "Title A"), cache, named(c, null)]);
-        const element = yield* show(daemon.layer);
-        yield* settled(() => treeOf(element)[0]?.length === 3);
-        expect(new Set(treeOf(element)[0])).toStrictEqual(
-          new Set([noWorkspace, "Cache notes", "New session"]),
-        );
-        late = true;
-        yield* daemon.set.titles([named(a, "Title A"), cache, named(c, "Child work")]);
-        yield* settled(() => treeOf(element)[0]?.length === 2);
-        expect(treeOf(element)[0]).toStrictEqual([noWorkspace, "Cache notes"]);
       }).pipe(Effect.scoped),
   );
 

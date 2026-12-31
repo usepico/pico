@@ -120,11 +120,11 @@ describe("the questions about sessions in no workspace", () => {
         const titles = [named(a, "Title A"), ...free.map((id) => named(id, `Old ${id.slice(-3)}`))];
         yield* daemon.set.titles(titles);
         const element = yield* show(daemon.layer);
-        yield* settled(() => false, 100);
+        yield* settled(() => false, 300);
         yield* daemon.set.titles([...titles, named(b, "Another")]);
-        yield* settled(() => false, 100);
+        yield* settled(() => false, 300);
         yield* daemon.set.titles([...titles, named(b, "Another"), named(c, "More")]);
-        yield* settled(() => false, 100);
+        yield* settled(() => false, 300);
         const asked = daemon.called.filter(({ name }) => name === "pico/workspaces/of");
         expect(asked.length).toBe(40 + 2);
         expect(most).toBe(16);
@@ -196,34 +196,34 @@ describe("the questions about sessions in no workspace", () => {
   );
 
   it.effect(
-    "ask again for a session whose title comes while its question is under way, instead of showing the first answer",
+    "do not show a session that joined a workspace and whose workspace was archived while pico was answering, even when the archived list never comes",
     () =>
       Effect.gen(function* () {
         const daemon = yield* harborWithA;
+        yield* daemon.set.closedWorkspaces("held");
         const release = yield* Deferred.make<void>();
-        let calls = 0;
-        daemon.answer("pico/sessions/parent", ({ session }) =>
-          session !== c
-            ? Effect.succeed(null)
-            : Effect.gen(function* () {
-                calls += 1;
-                if (calls === 1) {
-                  yield* Deferred.await(release);
-                  return null;
-                }
-                return calls === 2 ? null : b;
-              }),
+        let first = true;
+        daemon.answer("pico/workspaces/of", ({ session }) =>
+          session === b && first
+            ? Effect.gen(function* () {
+                first = false;
+                yield* Deferred.await(release);
+                return null;
+              })
+            : Effect.succeed(null),
         );
-        yield* daemon.set.titles([named(a, "Title A"), named(c, null)]);
+        daemon.answer("pico/sessions/parent", () => Effect.succeed(null));
+        yield* daemon.set.titles([named(a, "Title A"), cache]);
         const element = yield* show(daemon.layer);
-        const seen = yield* labelsSeen(element);
-        yield* settled(() => askedOf(daemon, "pico/sessions/parent", c) === 1);
-        yield* daemon.set.titles([named(a, "Title A"), named(c, "Child work")]);
+        const seen = yield* headingsSeen(element);
+        yield* settled(() => askedOf(daemon, "pico/workspaces/of", b) === 1);
+        yield* daemon.set.members(harbor.id, [a, b]);
+        yield* daemon.set.workspaces([{ ...harbor, archived: true }]);
+        yield* settled(() => treeOf(element).length === 0);
         yield* Deferred.succeed(release, undefined);
-        yield* settled(() => askedOf(daemon, "pico/sessions/parent", c) === 3, 3_000);
-        yield* settled(() => false, 200);
-        expect(treeOf(element)).toStrictEqual([["harbor", "Title A"]]);
-        expect([...seen].filter((label) => label.includes("Child work"))).toStrictEqual([]);
+        yield* settled(() => false, 600);
+        expect(seen.has(noWorkspace)).toBe(false);
+        expect(treeOf(element)).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 

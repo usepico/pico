@@ -1,4 +1,3 @@
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -17,29 +16,14 @@ type Verdict = "placed" | "unplaced" | "unknown";
 interface Answer {
   readonly session: SessionId;
   readonly verdict: Verdict;
-  // Whether the session had a title when the answer was asked for.
-  readonly titled: boolean;
 }
 
-interface Ask {
-  readonly session: SessionId;
-  readonly titled: boolean;
-}
-
-interface Shown {
-  readonly titled: boolean;
-  // False for a session kept from a saved list or from before the open workspaces changed, which is asked
-  // again and shown meanwhile.
-  readonly fresh: boolean;
-}
-
-// What pico said about the sessions that no open workspace lists and that are not children. A session in
-// `placed` opened in a workspace or is a child, which never change. A session in `shown` opened in no workspace
-// and has no parent when it was asked.
+// A stale session in `shown` comes from a saved list or from before the open workspaces changed, and is asked
+// again.
 interface Confirm {
   readonly lists: SessionLists | null;
   readonly placed: ReadonlySet<SessionId>;
-  readonly shown: ReadonlyMap<SessionId, Shown>;
+  readonly shown: ReadonlyMap<SessionId, { readonly stale: boolean }>;
   readonly asking: ReadonlySet<SessionId>;
   readonly open: string | null;
 }
@@ -52,108 +36,90 @@ type Event =
 const confirmFrom = (saved: ReadonlyArray<SessionId> | undefined): Confirm => ({
   lists: null,
   placed: new Set(),
-  shown: new Map((saved ?? []).map((id) => [id, { titled: true, fresh: false }])),
+  shown: new Map(saved.map((id) => [id, { stale: true }])),
   asking: new Set(),
   open: null,
 });
 
-const candidatesOf = ({ workspaces, children, titles }: SessionLists) => {
-  const taken = new Set([
-    ...workspaces.flatMap(({ sessions }) => sessions),
-    ...children.map(({ child }) => child),
-  ]);
-  return new Map(
-    titles.flatMap(({ session, title }) => (taken.has(session) ? [] : [[session, title] as const])),
-  );
-};
+const listed = ({ workspaces, children }: SessionLists) => [
+  ...workspaces.flatMap(({ sessions }) => sessions),
+  ...children.map(({ child }) => child),
+];
+
+const candidatesOf = (lists: SessionLists, placed: ReadonlySet<SessionId>) =>
+  new Set(lists.titles.map(({ session }) => session).filter((session) => !placed.has(session)));
 
 const withShown = (lists: SessionLists, shown: Confirm["shown"]): SessionLists => ({
   ...lists,
   unplaced: [...shown.keys()],
 });
 
-// One step of the confirmation: the asks to start and the lists to show, when they changed. Nothing is shown
-// for a session until pico has answered for it, and no answer is final for a session without a title. After
-// every event, each candidate that is due and not being asked is asked.
 const confirmStep = (
   state: Confirm,
   event: Event,
 ): {
   readonly state: Confirm;
-  readonly asks: ReadonlyArray<Ask>;
+  readonly asks: ReadonlyArray<SessionId>;
   readonly value: SessionLists | null;
 } => {
   const moved = (next: Confirm, value: SessionLists | null) => {
-    const candidates =
-      next.lists === null ? new Map<SessionId, string | null>() : candidatesOf(next.lists);
-    const asks = [...candidates].flatMap(([session, title]): ReadonlyArray<Ask> => {
-      const held = next.shown.get(session);
-      const due =
-        held === undefined
-          ? !next.placed.has(session)
-          : !held.fresh || (!held.titled && title !== null);
-      return due && !next.asking.has(session) ? [{ session, titled: title !== null }] : [];
-    });
-    return {
-      state: { ...next, asking: new Set([...next.asking, ...asks.map(({ session }) => session)]) },
-      asks,
-      value,
-    };
+    const asks =
+      next.lists === null
+        ? []
+        : [...candidatesOf(next.lists, next.placed)].filter(
+            (session) => !next.asking.has(session) && (next.shown.get(session)?.stale ?? true),
+          );
+    return { state: { ...next, asking: new Set([...next.asking, ...asks]) }, asks, value };
   };
+  const changedFrom = (shown: Confirm["shown"], next: Confirm) =>
+    next.lists === null ||
+    (shown.size === state.shown.size && [...shown.keys()].every((id) => state.shown.has(id)))
+      ? null
+      : withShown(next.lists, shown);
   if (event._tag === "Lists") {
-    const candidates = candidatesOf(event.lists);
+    const placed = new Set([...state.placed, ...listed(event.lists)]);
+    const candidates = candidatesOf(event.lists, placed);
     const open = event.lists.workspaces.map(({ workspace }) => workspace.id).join();
     const reopened = state.open !== null && open !== state.open;
     const shown = new Map(
       [...state.shown].flatMap(([id, held]) =>
-        candidates.has(id) ? [[id, reopened ? { ...held, fresh: false } : held] as const] : [],
+        candidates.has(id) ? [[id, reopened ? { stale: true } : held] as const] : [],
       ),
     );
-    return moved({ ...state, lists: event.lists, shown, open }, withShown(event.lists, shown));
-  }
-  if (event._tag === "Closed") {
-    const shown = new Map(state.shown);
-    for (const session of event.sessions) shown.delete(session);
-    const changed = shown.size !== state.shown.size;
     return moved(
-      { ...state, placed: new Set([...state.placed, ...event.sessions]), shown },
-      state.lists === null || !changed ? null : withShown(state.lists, shown),
+      { ...state, lists: event.lists, placed, shown, open },
+      withShown(event.lists, shown),
     );
   }
-  const candidates =
-    state.lists === null ? new Map<SessionId, string | null>() : candidatesOf(state.lists);
   const placed = new Set(state.placed);
   const shown = new Map(state.shown);
   const asking = new Set(state.asking);
-  for (const { session, verdict, titled } of event.answers) {
-    asking.delete(session);
-    if (verdict === "placed") {
+  if (event._tag === "Closed") {
+    for (const session of event.sessions) {
       placed.add(session);
       shown.delete(session);
-    } else if (
-      verdict === "unplaced" &&
-      candidates.has(session) &&
-      !placed.has(session) &&
-      (titled || candidates.get(session) === null)
-    ) {
-      shown.set(session, { titled, fresh: true });
+    }
+  } else {
+    const candidates = state.lists === null ? new Set() : candidatesOf(state.lists, placed);
+    for (const { session, verdict } of event.answers) {
+      asking.delete(session);
+      if (verdict === "placed") {
+        placed.add(session);
+        shown.delete(session);
+      } else if (verdict === "unplaced" && candidates.has(session)) {
+        shown.set(session, { stale: false });
+      }
     }
   }
-  const changed =
-    shown.size !== state.shown.size || [...shown.keys()].some((id) => !state.shown.has(id));
-  return moved(
-    { ...state, placed, shown, asking },
-    state.lists === null || !changed ? null : withShown(state.lists, shown),
-  );
+  const next = { ...state, placed, shown, asking };
+  return moved(next, changedFrom(shown, next));
 };
 
-// A session that has no title yet may be a child that pico/sessions is still spawning: pico lists it before it
-// records the parent, and then answers null for its workspace and its parent. The second answer comes after this.
-const graceMillis = 1000;
+// A session that pico lists may be a child that pico/sessions is still spawning: it answers null for the
+// workspace and the parent until it records the parent. A second later it has, and the list of archived
+// workspaces has normally come.
+const waitMillis = 1000;
 const askedAtOnce = 16;
-// The sessions of archived workspaces are placed, and one list of them says so for all, so a window asks about them
-// only when that list has not come after this long.
-const closedWithin = "500 millis";
 const groupedWithin = "30 millis";
 
 const verdictOf = (daemon: typeof Daemon.Service, session: SessionId) =>
@@ -170,8 +136,6 @@ const verdictOf = (daemon: typeof Daemon.Service, session: SessionId) =>
     }),
   );
 
-// The lists with `unplaced`: the sessions pico answered for, one session at a time, as in no workspace and not a
-// child. The lists come at once, and the answers join them in groups.
 export const withUnplaced =
   (daemon: typeof Daemon.Service, saved: ReadonlyArray<SessionId> | undefined) =>
   <E, R>(lists: Stream.Stream<SessionLists, E, R>): Stream.Stream<SessionLists, E, R> =>
@@ -181,7 +145,6 @@ export const withUnplaced =
         const queue = yield* Queue.unbounded<Answer>();
         const permits = yield* Semaphore.make(askedAtOnce);
         const closed = yield* Ref.make<ReadonlySet<SessionId>>(new Set());
-        const closedKnown = yield* Deferred.make<void>();
         const closedEvents = closedWorkspaces(daemon).pipe(
           Stream.flatMap((each) =>
             each === null
@@ -190,26 +153,17 @@ export const withUnplaced =
                   Effect.gen(function* () {
                     const sessions = each.flatMap((workspace) => workspace.sessions);
                     yield* Ref.set(closed, new Set(sessions));
-                    yield* Deferred.succeed(closedKnown, undefined);
                     return { _tag: "Closed", sessions } as const;
                   }),
                 ),
           ),
         );
-        const verdict = (session: SessionId) => permits.withPermits(1)(verdictOf(daemon, session));
-        const ask = ({ session, titled }: Ask) =>
+        const ask = (session: SessionId) =>
           Effect.gen(function* () {
-            yield* Effect.timeoutOption(Deferred.await(closedKnown), closedWithin);
+            yield* Effect.sleep(waitMillis);
             if ((yield* Ref.get(closed)).has(session)) return;
-            const first = yield* verdict(session);
-            const final =
-              first === "unplaced" && !titled
-                ? yield* Effect.andThen(Effect.sleep(graceMillis), verdict(session))
-                : first;
-            // A failed question is answered after the wait, and the next step asks it again if the session is
-            // still a candidate.
-            if (final === "unknown") yield* Effect.sleep(graceMillis);
-            yield* Queue.offer(queue, { session, verdict: final, titled });
+            const verdict = yield* permits.withPermits(1)(verdictOf(daemon, session));
+            yield* Queue.offer(queue, { session, verdict });
           });
         const events = Stream.mergeAll(
           [
@@ -224,7 +178,7 @@ export const withUnplaced =
         );
         return events.pipe(
           Stream.mapAccumEffect(
-            () => confirmFrom(saved),
+            () => confirmFrom(saved ?? []),
             (state, event) => {
               const next = confirmStep(state, event);
               return Effect.as(

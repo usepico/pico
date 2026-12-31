@@ -137,9 +137,9 @@ describe("the session cost in the tooltip", () => {
       const held = new Map<number, Deferred.Deferred<ReturnType<typeof rowOf>>>();
       daemon.answerReports(() =>
         Effect.gen(function* () {
-          const gate = yield* Deferred.make<ReturnType<typeof rowOf>>();
-          held.set(held.size, gate);
-          return yield* Deferred.await(gate);
+          const pending = yield* Deferred.make<ReturnType<typeof rowOf>>();
+          held.set(held.size, pending);
+          return yield* Deferred.await(pending);
         }),
       );
       const { trigger, popup, switchTo } = yield* show(daemon, s1);

@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { reply, session, settled, show, user } from "../test/rail.ts";
+
+const thirtyFive = Array.from({ length: 35 }, (_, index) =>
+  user(10 + index * 20, `Message ${index + 1} about the harbor`),
+);
+
+describe("the rail", () => {
+  it.effect(
+    "has a tick and a numbered list row for each user message, in order, named by its number and text, with the first row's text the oldest message's",
+    () =>
+      Effect.gen(function* () {
+        const { ticks, list, nav, element } = yield* show([
+          ...thirtyFive.flatMap((row) => [row, reply(row.seqs[0] + 1)]),
+        ]);
+        yield* settled(() => ticks().length === 35);
+        expect(nav()?.getAttribute("aria-label")).toBe("Your messages");
+        expect(list()).toHaveLength(35);
+        expect(list().map((row) => row.firstElementChild?.textContent)).toStrictEqual(
+          Array.from({ length: 35 }, (_, index) => String(index + 1)),
+        );
+        expect(list()[0]?.children[1]?.textContent).toBe("Message 1 about the harbor");
+        expect(ticks()[2]?.getAttribute("aria-label")).toBe(
+          "Message 3: Message 3 about the harbor",
+        );
+        expect(element.querySelector("nav > div:last-child")?.getAttribute("aria-hidden")).toBe(
+          "true",
+        );
+        expect(list().every((row) => row.getAttribute("tabindex") === "-1")).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows nothing with fewer than 2 user messages, and the messages' rows only", () =>
+    Effect.gen(function* () {
+      const none = yield* show([reply(2)]);
+      const one = yield* show([user(1, "alone"), reply(2)]);
+      yield* settled(() => false);
+      expect(none.nav()).toBeNull();
+      expect(one.nav()).toBeNull();
+      expect(one.element.innerHTML).toBe("<span></span>");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks the tick of the last user message at or before the row at the reading position as current, else the first",
+    () =>
+      Effect.gen(function* () {
+        const rows = [user(1, "a"), reply(2), user(3, "b"), reply(4), reply(5), user(6, "c")];
+        const { ticks, list, reading } = yield* show(rows, 5);
+        const current = () => ticks().map((tick) => tick.getAttribute("aria-current"));
+        yield* settled(() => ticks().length === 3);
+        expect(current()).toStrictEqual(["false", "true", "false"]);
+        expect(list().map((row) => row.hasAttribute("data-current"))).toStrictEqual([
+          false,
+          true,
+          false,
+        ]);
+        yield* reading(6);
+        yield* settled(() => current()[2] === "true");
+        yield* reading(2);
+        yield* settled(() => current()[0] === "true");
+        yield* reading(null);
+        yield* settled(() => false);
+        expect(current()).toStrictEqual(["true", "false", "false"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "jumps to the message with the row at the top of the view, on a tick and on a list row, and keeps the list closed until the pointer leaves",
+    () =>
+      Effect.gen(function* () {
+        const { ticks, list, nav, opened } = yield* show([user(1, "a"), reply(2), user(3, "b")]);
+        yield* settled(() => ticks().length === 2);
+        expect(nav()?.hasAttribute("data-dismissed")).toBe(false);
+        (ticks()[1] as unknown as HTMLElement).click();
+        yield* settled(() => opened.length === 1);
+        expect(opened[0]).toStrictEqual({
+          feature: "pico/conversation-ui/conversation",
+          props: { session },
+          where: "reveal",
+          at: { seq: 3, align: "start" },
+        });
+        yield* settled(() => nav()?.hasAttribute("data-dismissed") === true);
+        nav()?.dispatchEvent(new Event("pointerleave"));
+        yield* settled(() => nav()?.hasAttribute("data-dismissed") === false);
+        (list()[0] as unknown as HTMLElement).click();
+        yield* settled(() => opened.length === 2);
+        expect(opened[1]?.at).toStrictEqual({ seq: 1, align: "start" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("names a tick by the first 80 characters of a long message", () =>
+    Effect.gen(function* () {
+      const text = `${"harbor ".repeat(20)}end`;
+      const { ticks } = yield* show([user(1, text), user(2, "b")]);
+      yield* settled(() => ticks().length === 2);
+      expect(ticks()[0]?.getAttribute("aria-label")).toBe(`Message 1: ${text.slice(0, 80)}`);
+    }).pipe(Effect.scoped),
+  );
+});

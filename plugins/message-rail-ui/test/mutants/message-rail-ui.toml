@@ -1,0 +1,175 @@
+select = ['plugins/message-rail-ui/**', '!plugins/message-rail-ui/test/mutants/**']
+
+[[mutant]]
+id = 'message-rail-ui: a row that is not a user row gets a tick'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'row.type === rowTypes.user ? decodeSaid(row.data) : Option.none()'
+replace = 'decodeSaid(row.data)'
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'are one for each user row, however many rows there are, and none for another row or one that is not a message' }
+
+[[mutant]]
+id = 'message-rail-ui: a mention shows without its @'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'shown += `${text.slice(from, start)}@${label}`;'
+replace = 'shown += `${text.slice(from, start)}${label}`;'
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the message as typed, with each mention as @ and its label' }
+
+[[mutant]]
+id = 'message-rail-ui: the text after the last mention is left out'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'shown += text.slice(from);'
+replace = ''
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the message as typed, with each mention as @ and its label' }
+
+[[mutant]]
+id = 'message-rail-ui: a message with text and images shows its images'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'if (shown.trim() !== "" || images.length === 0) return shown;'
+replace = 'if (images.length === 0) return shown;'
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is how many images a message has when it has no text' }
+
+[[mutant]]
+id = 'message-rail-ui: one image is counted as images'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'return images.length === 1 ? "1 image" : `${images.length} images`;'
+replace = 'return `${images.length} images`;'
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is how many images a message has when it has no text' }
+
+[[mutant]]
+id = 'message-rail-ui: the ticks are made again at every drawing'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'if (known !== undefined) return known;'
+replace = ''
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'are made once for the rows the rail is drawn again with' }
+
+[[mutant]]
+id = 'message-rail-ui: the current tick is the first when a row at the reading position is not found'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'if (reading < 0) return 0;'
+replace = 'if (reading < 0) return ticks.length - 1;'
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the last user row at or before the row at the reading position, else the first' }
+
+[[mutant]]
+id = 'message-rail-ui: the current tick stops before the reading row'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = 'rows.slice(0, reading + 1)'
+replace = 'rows.slice(0, reading)'
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the last user row at or before the row at the reading position, else the first' }
+
+[[mutant]]
+id = 'message-rail-ui: no tick is current before the first message'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = '''  return Math.max(
+    0,
+    ticks.findLastIndex(({ seq }) => through.has(seq)),
+  );'''
+replace = '  return ticks.findLastIndex(({ seq }) => through.has(seq));'
+catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the last user row at or before the row at the reading position, else the first' }
+
+[[mutant]]
+id = 'message-rail-ui: one message gets a rail'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = 'if (ticks.length < 2) return h.span;'
+replace = 'if (ticks.length < 1) return h.span;'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "shows nothing with fewer than 2 user messages, and the messages' rows only" }
+
+[[mutant]]
+id = 'message-rail-ui: a jump centers the row'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = 'conversationAt({ session: $.props.session, seq, align: "start" })'
+replace = 'conversationAt({ session: $.props.session, seq })'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = 'jumps to the message with the row at the top of the view, on a tick and on a list row, and keeps the list closed until the pointer leaves' }
+
+[[mutant]]
+id = 'message-rail-ui: the list opens again right after a jump'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '$.evolve({ dismissed: true }).run('
+replace = '$.evolve({ dismissed: false }).run('
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = 'jumps to the message with the row at the top of the view, on a tick and on a list row, and keeps the list closed until the pointer leaves' }
+
+[[mutant]]
+id = 'message-rail-ui: the list stays closed after the pointer left'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = 'Left: ($) => $.evolve({ dismissed: false }),'
+replace = 'Left: ($) => $.model,'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = 'jumps to the message with the row at the top of the view, on a tick and on a list row, and keeps the list closed until the pointer leaves' }
+
+[[mutant]]
+id = 'message-rail-ui: the current tick is not marked for assistive tech'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '.attr("aria-current", index === current ? "true" : "false")'
+replace = '.attr("aria-current", "false")'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "marks the tick of the last user message at or before the row at the reading position as current, else the first" }
+
+[[mutant]]
+id = 'message-rail-ui: the list is shown to assistive tech'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '.attr("aria-hidden", "true")'
+replace = ''
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has a tick and a numbered list row for each user message, in order, named by its number and text, with the first row's text the oldest message's" }
+
+[[mutant]]
+id = 'message-rail-ui: the list rows are in the tab order'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '.attr("tabindex", "-1")'
+replace = ''
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has a tick and a numbered list row for each user message, in order, named by its number and text, with the first row's text the oldest message's" }
+
+[[mutant]]
+id = 'message-rail-ui: a tick is named by the whole message'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '${text.slice(0, 80)}'
+replace = '${text}'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = 'names a tick by the first 80 characters of a long message' }
+
+[[mutant]]
+id = 'message-rail-ui: the rail goes on the left'
+file = 'plugins/message-rail-ui/src/ui.ts'
+find = '{ type: ActionName.make(railType), side: "right" },'
+replace = '{ type: ActionName.make(railType), side: "left" },'
+catcher = { test = 'plugins/message-rail-ui/src/plugin.test.ts', title = 'lists the rail on the right after the items already there' }
+
+[[mutant]]
+id = 'message-rail-ui: the current tick is as narrow as the others'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '  width: 18px;'
+replace = '  width: 10px;'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }
+
+[[mutant]]
+id = 'message-rail-ui: the ticks catch no click'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '''
+  overflow: hidden;
+  pointer-events: auto;'''
+replace = '''
+  overflow: hidden;'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }
+
+[[mutant]]
+id = 'message-rail-ui: the list opens again after a jump while the pointer stays'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '.rail[data-dismissed] .list {'
+replace = '.rail[data-dismissed-never] .list {'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }
+
+[[mutant]]
+id = 'message-rail-ui: the list does not open on hover'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '.rail:hover .list {'
+replace = '.rail:active .list {'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }
+
+[[mutant]]
+id = 'message-rail-ui: the list does not scroll to the current message as the pointer enters'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = 'list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;'
+replace = 'list.scrollTop = 0;'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "moves the wide tick from 35 down to 1 in order while the wheel scrolls from the end to the start without drawing a row again, and centers the current message in the list as the pointer enters" }
+
+[[mutant]]
+id = 'message-rail-ui: the rail reads one seq past the reading position'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = 'const current = currentOf(rows, ticks, at);'
+replace = 'const current = currentOf(rows, ticks, Seq.make(at === null ? 0 : at + 1));'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "marks the tick of the last user message at or before the row at the reading position as current, else the first" }

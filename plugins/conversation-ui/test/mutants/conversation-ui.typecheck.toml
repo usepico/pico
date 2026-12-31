@@ -29,7 +29,7 @@ catcher = { test = 'plugins/conversation-ui/test/types/rows.type-test.ts', harne
 
 [[mutant]]
 id = 'conversation-ui: a FooterView is not given whether its text is the last [type]'
-file = 'plugins/conversation-ui/src/api.ts'
+file = 'plugins/conversation-ui/src/footer.ts'
 find = '''
       last: Schema.Boolean,'''
 replace = ''

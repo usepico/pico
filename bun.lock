@@ -768,6 +768,23 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/message-rail-ui": {
+      "name": "@usepico/message-rail-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/models": {
       "name": "@usepico/models",
       "dependencies": {
@@ -1233,6 +1250,7 @@
         "@usepico/kernel": "workspace:*",
         "@usepico/keys-ui": "workspace:*",
         "@usepico/mentions": "workspace:*",
+        "@usepico/message-rail-ui": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
         "@usepico/settings": "workspace:*",
         "@usepico/theme-ui": "workspace:*",
@@ -2614,6 +2632,8 @@
     "@usepico/mentions-ui": ["@usepico/mentions-ui@workspace:plugins/mentions-ui"],
 
     "@usepico/mermaid-ui": ["@usepico/mermaid-ui@workspace:plugins/mermaid-ui"],
+
+    "@usepico/message-rail-ui": ["@usepico/message-rail-ui@workspace:plugins/message-rail-ui"],
 
     "@usepico/models": ["@usepico/models@workspace:plugins/models"],
 

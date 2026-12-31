@@ -1,0 +1,25 @@
+{
+  "name": "@usepico/message-rail-ui",
+  "private": true,
+  "description": "Shows a rail of ticks beside a conversation, one for each message the user sent, that opens into a list and jumps to a message.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/conversation-ui": "workspace:*",
+    "@usepico/images": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

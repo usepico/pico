@@ -1,3 +1,4 @@
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
@@ -11,6 +12,7 @@ import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
+import { sharedAttention } from "./attention.ts";
 import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { delivery } from "./delivery.ts";
@@ -35,6 +37,7 @@ export const sessions = Plugin.define(SessionsApi, {
       const store = yield* openStore(yield* Paths.data);
       const children = new Set((yield* Effect.orDie(store.children)).map(({ child }) => child));
       const rows = childRows(store, children);
+      const attention = yield* Deferred.make<Effect.Success<ReturnType<typeof sharedAttention>>>();
       const { startJob, finish, gone, sendTo, deliver, dropped, orphaned } = delivery(store);
       const locked = sessionLocks();
       const freshJob = Effect.map(newUlid, (id) => JobId.make(id));
@@ -117,6 +120,19 @@ export const sessions = Plugin.define(SessionsApi, {
       yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(watch, scope)), {
         stage: "extend",
       });
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () =>
+          Effect.gen(function* () {
+            const shared = yield* Scope.provide(
+              sharedAttention((session) => children.has(session)),
+              scope,
+            );
+            yield* Deferred.succeed(attention, shared);
+            yield* Effect.forkIn(Stream.runDrain(shared), scope);
+          }),
+        { stage: "extend" },
+      );
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
@@ -213,6 +229,7 @@ export const sessions = Plugin.define(SessionsApi, {
             Effect.map(Effect.orDie(store.byJob(job)), (open) => open?.child ?? null),
         },
         children: { run: () => childPairs(store) },
+        attention: { run: () => Deferred.await(attention) },
         parent: {
           run: ({ session }) =>
             Effect.flatMap(rows.isChild(session), (child) =>

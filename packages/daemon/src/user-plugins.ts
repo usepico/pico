@@ -1,7 +1,7 @@
 import * as Host from "@usepico/host";
 import { builtinPackages } from "./builtins.ts";
 
-export { type DependencyFolder, dependencyFolders } from "@usepico/host";
+export { dataDir, type DependencyFolder, dependencyFolders } from "@usepico/host";
 
 export const checkUserPlugins = (options: {
   readonly home: string;

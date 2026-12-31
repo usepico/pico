@@ -237,4 +237,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     180_000,
   );
+
+  it.effect(
+    "ends with the focus in the answer field when the question reaches a reopened tab after the message field has the focus",
+    () =>
+      Effect.gen(function* () {
+        const { window, script } = yield* start("hello");
+        const { page } = window;
+        yield* promise(() => keysButton(window).waitFor());
+        yield* press(window, mod("w"));
+        yield* settled(panels(window), (shown) => shown.at(-1)?.length === 0);
+        yield* press(window, mod("Shift+t"));
+        yield* settled(
+          promise(() =>
+            page.evaluate(() => document.activeElement?.hasAttribute("data-message-field")),
+          ),
+          (is) => is === true,
+        );
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A3",
+          text: asking(three),
+        });
+        const answer = () =>
+          promise(() =>
+            page.evaluate(
+              () => document.activeElement?.getAttribute("aria-label") === "Your own answer",
+            ),
+          );
+        yield* settled(answer(), (is) => is);
+        yield* promise(() => page.waitForTimeout(1_000));
+        expect(yield* answer()).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
 });

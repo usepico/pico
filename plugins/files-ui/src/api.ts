@@ -119,4 +119,5 @@ const offer = (
 
 export const FilesUi = { ...base, offer };
 
+export { mebibytes } from "./ui/size.ts";
 export { FileViewer, type DirectoryShown, type TextShown, textLimit } from "./viewer.ts";

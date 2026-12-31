@@ -9,9 +9,13 @@ import * as TestClock from "effect/testing/TestClock";
 import { type ShownTab, type UiPlugin } from "@usepico/ui/client";
 import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
 import {
+  activation,
   deviceStore,
+  elsewhere,
+  focused,
   hello,
   layoutKey,
+  looked,
   pick,
   settled,
   show,
@@ -279,21 +283,6 @@ describe("what plugins hear of the window's tabs", () => {
 });
 
 describe("the focus after Layout.open", () => {
-  const activation = (isActive: boolean) =>
-    Object.assign(navigator, { userActivation: { isActive } });
-  const elsewhere = (tag: "button" | "textarea") => {
-    const element = document.createElement(tag);
-    element.textContent = "elsewhere";
-    document.body.append(element);
-    element.focus();
-    return element;
-  };
-  const focused = () => document.activeElement?.getAttribute("aria-label");
-  // The time in which the window looks for a field, on the test clock.
-  const looked = Effect.andThen(Effect.yieldNow, TestClock.adjust("20 millis")).pipe(
-    Effect.repeat({ times: 100 }),
-  );
-
   it.effect(
     "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it",
     () =>

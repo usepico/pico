@@ -1161,3 +1161,19 @@ file = 'plugins/ui/mobile/src/page/phone.ts'
 find = '          keepShown(keyPrefix);'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "keeps the pico it shows, so the next start writes its colors first" }
+
+
+[[mutant]]
+id = "phone shell: the page may frame any file of the app's origin"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = '`frame-src app://pico/${frameFile}`'
+replace = '''
+"frame-src 'self'"'''
+catcher = { test = 'plugins/ui/mobile/src/shell.test.ts', title = "lets the page pico builds frame the frame document at the root of the app's origin, and no other address, which the page the app comes with cannot do" }
+
+[[mutant]]
+id = "phone shell: the frame document is not served"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = '[frameFile]: Bun.resolveSync("@usepico/ui/frame.html", import.meta.dirname),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/shell.test.ts', title = "lets the page pico builds frame the frame document at the root of the app's origin, and no other address, which the page the app comes with cannot do" }

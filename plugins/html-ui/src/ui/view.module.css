@@ -1,0 +1,35 @@
+.notice {
+  margin: 0;
+  padding: 6px 18px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+
+.frame iframe {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  border: 0;
+}
+
+.fill {
+  height: 100%;
+}
+
+.fill iframe {
+  height: 100%;
+}
+
+.content iframe {
+  height: var(--html-ui-frame, 100%);
+}
+
+.frame iframe[inert] {
+  opacity: 0;
+}

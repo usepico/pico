@@ -14,6 +14,7 @@ describe("pico-runtime", () => {
           ["-h", "version"],
           ["update", "--help"],
           ["restart", "--help"],
+          ["pair", "--help"],
           ["plugins", "--help"],
           ["plugins", "check", "--help"],
           ["plugins", "install", "--help"],
@@ -33,6 +34,7 @@ describe("pico-runtime", () => {
         expect(top.stdout).toMatch(/^ +daemon +\S/mu);
         expect(top.stdout).toMatch(/^ +version +\S/mu);
         expect(top.stdout).toMatch(/^ +plugins +\S/mu);
+        expect(top.stdout).toMatch(/^ +pair +Print the QR code and link \S/mu);
         const plugins = yield* finished({ args: ["plugins", "--help"], root });
         expect(plugins.stdout).toMatch(/^ +check +\S/mu);
         expect(plugins.stdout).toMatch(/^ +install +\S/mu);

@@ -16,6 +16,16 @@ const failed = DraftMessageState.Failed({ reason: "pico/server stopped" });
 const image = { id: DraftImageId.make("a"), name: "a.png" };
 
 describe("the title of a draft", () => {
+  it("reads a picked mention as its label, in the field and in a message", () => {
+    const chip = "run [@code-review](mention:pico/skills/skill?id=%2Fsrv%2Fskill.md) first";
+    expect(draftTitle({ text: chip, images: [], messages: [] }).title).toBe(
+      "run @code-review first",
+    );
+    expect(draftTitle({ text: "", images: [], messages: [message(1, chip)] }).title).toBe(
+      "run @code-review first",
+    );
+  });
+
   it("is of its first message that has one or else of its field, and stays with a message that left while it was on its way", () => {
     const field = { text: "  later\nmore", images: [], messages: [] };
     expect(draftTitle({ text: " ", images: [], messages: [] }).title).toBeNull();

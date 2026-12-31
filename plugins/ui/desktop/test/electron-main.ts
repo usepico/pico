@@ -53,6 +53,8 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined)
       }
       void sample();
     };
+    // A hidden window paints nothing under Xvfb, so there would be no first frame to read.
+    if (process.platform === "linux") window.showInactive();
     window.once("ready-to-show", () => void sample());
   });
 shell.openExternal = record;

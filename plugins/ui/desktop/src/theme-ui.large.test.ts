@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { BuiltApp, envWith, openApp, shownOnLinux } from "../test/electron.ts";
 import {
   openFromMenu,
   panels,
@@ -155,6 +155,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* shownOnLinux(window);
         yield* promise(() => page.setViewportSize({ width: 1000, height: 700 }));
         yield* pickSidebar(window, "Automations");
         yield* promise(() => page.getByRole("navigation", { name: "Automations" }).waitFor());

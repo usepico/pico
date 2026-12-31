@@ -372,12 +372,8 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a 
 [[mutant]]
 id = 'page live hooks: a new list of a Stream republishes nothing but is not read by the hooks'
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
-find = '''      Stream.switchMap(plugins, (list) =>
-        Stream.map(handlersOf(list), (handlers) => ({ list, handlers })),
-      ),'''
-replace = '''      Stream.switchMap(plugins, (list) =>
-        Stream.map(Stream.take(handlersOf(list), 1), (handlers) => ({ list, handlers })),
-      ),'''
+find = '''Stream.zipLatest(handlersIn(list), shell)'''
+replace = '''Stream.zipLatest(Stream.take(handlersIn(list), 1), shell)'''
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream of handlers replaces its handlers with each list it gives, without a new list of plugins, and runs once" }
 
 [[mutant]]
@@ -3066,15 +3062,16 @@ catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "starts
 [[mutant]]
 id = 'page window: a new list of plugins reads the handlers shared for the first list'
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
-find = 'const sharedByList = new WeakMap<'
-replace = '''
-    const sharedByList = new (class extends WeakMap<object, unknown> {
-      override get(_list: object) {
-        return super.get(Array.prototype);
-      }
-      override set(_list: object, made: unknown) {
-        return super.set(Array.prototype, made);
-      }
-    })<
-'''
+find = '''          const known = sharedByList.get(list);
+          if (known !== undefined) return Effect.succeed(known);
+          // Not the layer's scope: a reader of a closed layer would be interrupted, which a reader of
+          // the unshared stream is not.
+          return Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
+            Scope.provide(Scope.makeUnsafe()),
+            Effect.tap((made) => Effect.sync(() => void sharedByList.set(list, made))),'''
+replace = '''          const known = sharedByList.get(Array.prototype);
+          if (known !== undefined) return Effect.succeed(known);
+          return Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
+            Scope.provide(Scope.makeUnsafe()),
+            Effect.tap((made) => Effect.sync(() => void sharedByList.set(Array.prototype, made))),'''
 catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "gives a reader that starts after a new list of plugins the new handlers first" }

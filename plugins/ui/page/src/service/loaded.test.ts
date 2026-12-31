@@ -10,7 +10,12 @@ import * as Feature from "effect/ui/Feature";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Links, Theme, UiPlugin, type UiHook } from "@usepico/ui/client";
-import { type Plugin, ShellCommandsLive, ShellOpenersLive } from "@usepico/ui-page/front-end";
+import {
+  type Plugin,
+  ShellCommands,
+  ShellCommandsLive,
+  ShellOpenersLive,
+} from "@usepico/ui-page/front-end";
 import { loadedFromShell } from "@usepico/ui-page/testing";
 
 const loadedPlugin = (
@@ -51,10 +56,14 @@ const windowOver = (initial: ReadonlyArray<Plugin>) =>
     const list = yield* SubscriptionRef.make(initial);
     const context = yield* Layer.build(
       Layer.effectContext(loadedFromShell(SubscriptionRef.changes(list))).pipe(
-        Layer.provide(Layer.mergeAll(ShellCommandsLive, ShellOpenersLive)),
+        Layer.provideMerge(Layer.mergeAll(ShellCommandsLive, ShellOpenersLive)),
       ),
     );
-    return { list, loaded: Context.get(context, UiPlugin.Loaded) };
+    return {
+      list,
+      commands: Context.get(context, ShellCommands),
+      loaded: Context.get(context, UiPlugin.Loaded),
+    };
   });
 
 const link = { href: "acme:1", base: null, target: null };
@@ -187,4 +196,44 @@ it.effect("gives a reader of a closed window what a reader of an open one gets",
     yield* Scope.close(scope, Exit.void);
     expect(yield* firstNames(loaded.changes)).toStrictEqual(Option.some(["acme/fixed"]));
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "gives a reader one value for each change of the list, a plugin's handlers or the commands",
+  () =>
+    Effect.gen(function* () {
+      const given = yield* SubscriptionRef.make<ReadonlyArray<UiHook.Handler>>([]);
+      const { loaded, list, commands } = yield* windowOver([
+        loadedPlugin("acme/live", SubscriptionRef.changes(given)),
+      ]);
+      const command = (id: string): UiPlugin.Ready => ({
+        plugin: "pico/shell",
+        id,
+        label: id,
+        run: Effect.void,
+      });
+      const steps = [
+        SubscriptionRef.set(given, [marking("L")]),
+        SubscriptionRef.set(commands, [command("one")]),
+        SubscriptionRef.set(list, [loadedPlugin("acme/other", [marking("O")])]),
+        SubscriptionRef.set(commands, [command("two")]),
+      ];
+      const seen: Array<string> = [];
+      yield* loaded.changes.pipe(
+        Stream.take(5),
+        Stream.runForEach((next) =>
+          Effect.suspend(() => {
+            seen.push(`${namesIn(next).join("+")}|${next.commands.map(({ id }) => id).join("+")}`);
+            return steps[seen.length - 1] ?? Effect.void;
+          }),
+        ),
+      );
+      expect(seen).toStrictEqual([
+        "|",
+        "acme/live|",
+        "acme/live|one",
+        "acme/other|one",
+        "acme/other|two",
+      ]);
+    }).pipe(Effect.scoped),
 );

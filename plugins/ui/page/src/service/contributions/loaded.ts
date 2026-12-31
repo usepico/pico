@@ -49,19 +49,20 @@ export const loadedFrom = (
   plugins: Stream.Stream<ReadonlyArray<Plugin>>,
   shell: Stream.Stream<ReadonlyArray<UiPlugin.Ready>>,
   openers: Stream.Stream<ReadonlyArray<UiPlugin.ReadyOpener>> = Stream.empty,
-  handlersOf: (
+  shared: (
     list: ReadonlyArray<Plugin>,
-  ) => Stream.Stream<UiPlugin.Contributions["handlers"]> = handlersIn,
+    contributions: Stream.Stream<UiPlugin.Contributions>,
+  ) => Stream.Stream<UiPlugin.Contributions> = (_list, contributions) => contributions,
 ) =>
   Context.make(UiPlugin.Loaded, {
     openers,
-    changes: Stream.zipLatest(
-      Stream.switchMap(plugins, (list) =>
-        Stream.map(handlersOf(list), (handlers) => ({ list, handlers })),
+    changes: Stream.switchMap(plugins, (list) =>
+      shared(
+        list,
+        Stream.zipLatest(handlersIn(list), shell).pipe(
+          Stream.map(([handlers, commands]) => contributionsOf(list, handlers, commands)),
+        ),
       ),
-      shell,
-    ).pipe(
-      Stream.map(([{ list, handlers }, commands]) => contributionsOf(list, handlers, commands)),
     ),
   });
 
@@ -72,19 +73,25 @@ export const idsIn = (hook: UiHook.Hook<string | null>, plugins: ReadonlyArray<P
     Stream.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),
   );
 
-// loadedFrom over the commands and openers the shell hands to the plugins.
+// loadedFrom over the commands and openers the shell hands to the plugins. The contributions of one list
+// of plugins are built once, whatever the number of readers.
 export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =>
   Effect.gen(function* () {
     const sharedByList = new WeakMap<
       ReadonlyArray<Plugin>,
-      Stream.Stream<UiPlugin.Contributions["handlers"]>
+      Stream.Stream<UiPlugin.Contributions>
     >();
-    const sharedHandlers = (list: ReadonlyArray<Plugin>) =>
+    const shared = (
+      list: ReadonlyArray<Plugin>,
+      contributions: Stream.Stream<UiPlugin.Contributions>,
+    ) =>
       Stream.unwrap(
         Effect.suspend(() => {
           const known = sharedByList.get(list);
           if (known !== undefined) return Effect.succeed(known);
-          return Stream.share(handlersIn(list), { capacity: "unbounded", replay: 1 }).pipe(
+          // Not the layer's scope: a reader of a closed layer would be interrupted, which a reader of
+          // the unshared stream is not.
+          return Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
             Scope.provide(Scope.makeUnsafe()),
             Effect.tap((made) => Effect.sync(() => void sharedByList.set(list, made))),
           );
@@ -94,6 +101,6 @@ export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =
       plugins,
       SubscriptionRef.changes(yield* ShellCommands),
       SubscriptionRef.changes(yield* ShellOpeners),
-      sharedHandlers,
+      shared,
     );
   });

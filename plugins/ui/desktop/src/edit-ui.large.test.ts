@@ -150,4 +150,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "draws an edit as any tool call when pico/files-ui is off, which turns pico/diff-ui and pico/edit-ui off with it",
+    () =>
+      Effect.gen(function* () {
+        const { home, run, tagOf, write } = yield* homeWithEdits(
+          '[plugins."@usepico/files-ui"]\nenabled = false\n',
+        );
+        yield* write("a.txt", "one\ntwo\n");
+        const tag = yield* tagOf("a.txt");
+        yield* run(editing(`[a.txt#${tag}]\nPUT 2.=2:\n+changed\n`));
+        const window = yield* launch(home.home);
+        const work = yield* openCall(window, 0);
+        yield* promise(() => work.getByText("[a.txt#", { exact: false }).first().waitFor());
+        expect(yield* promise(() => work.getByRole("region", { name: /^Diff/u }).count())).toBe(0);
+        expect(yield* promise(() => work.locator("[data-sign]").count())).toBe(0);
+        yield* promise(() => work.getByText("changed").first().waitFor());
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

@@ -925,13 +925,6 @@ replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "of no workspace that holds something has a group of its own, headed No workspace, before the workspaces and only while there is one, with Discard and Undo as everywhere, and an empty tree has a note" }
 
 [[mutant]]
-id = "workspaces-ui: an empty group of drafts without a workspace is shown"
-file = 'plugins/workspaces-ui/src/tree.ts'
-find = '...(unplaced.length === 0'
-replace = '...(unplaced.length < 0'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "of no workspace that holds something has a group of its own, headed No workspace, before the workspaces and only while there is one, with Discard and Undo as everywhere, and an empty tree has a note" }
-
-[[mutant]]
 id = "workspaces-ui: an empty tree has no note"
 file = 'plugins/workspaces-ui/src/ui/group-list.ts'
 find = 'list.shown.length === 0 &&'

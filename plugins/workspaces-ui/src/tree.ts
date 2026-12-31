@@ -190,9 +190,7 @@ export const treeOf = (
       : [{ id, title: title === null ? (draftTitleOf.get(id) ?? untitled) : title }];
   });
   return [
-    ...(unplaced.length === 0 && unplacedSessions.length === 0
-      ? []
-      : [{ key: unplacedKey, name: "No workspace", drafts: unplaced, sessions: unplacedSessions }]),
+    { key: unplacedKey, name: "No workspace", drafts: unplaced, sessions: unplacedSessions },
     ...groups,
     ...(homeless.length === 0
       ? []

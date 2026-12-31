@@ -3020,7 +3020,7 @@ id = 'page theme: a dark one-sided theme follows the system'
 file = 'plugins/ui/page/src/theme.ts'
 find = 'if (scheme === undefined) root.style.removeProperty("color-scheme");'
 replace = 'if (scheme === undefined || scheme === "dark") root.style.removeProperty("color-scheme");'
-catcher = { test = 'plugins/ui/desktop/src/theme-ui.large.test.ts', harness = 'vitest-large', title = "draws Dracula the same under a light and a dark system with the automation page open, and Solarized differently" }
+catcher = { test = 'plugins/ui/desktop/src/theme-ui.large.test.ts', harness = 'vitest-large', title = "draws Dracula and Monokai the same under a light and a dark system with the automation page open, and Solarized differently" }
 
 [[mutant]]
 id = 'page plugins: a plugin gives its handlers as no Stream to wait for'

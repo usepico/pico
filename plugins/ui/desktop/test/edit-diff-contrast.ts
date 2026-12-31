@@ -213,18 +213,18 @@ if (import.meta.main) {
   const all = rows();
   const lines = all.map(
     (row) =>
-      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio
+      `${row.theme.padEnd(20)} ${row.appearance.padEnd(5)} ${row.ratio
         .toFixed(2)
         .padStart(6)}  ${row.pair}`,
   );
   const failing = all.filter(({ ratio: found }) => found < 4.5);
   for (const { theme, appearance, distance } of signDistances())
     lines.push(
-      `${theme.padEnd(10)} ${appearance.padEnd(5)} ${distance.toFixed(3)}  distance of the signs`,
+      `${theme.padEnd(20)} ${appearance.padEnd(5)} ${distance.toFixed(3)}  distance of the signs`,
     );
   for (const { theme, appearance, part, token, hue } of addedHues())
     lines.push(
-      `${theme.padEnd(10)} ${appearance.padEnd(5)} ${hue.toFixed(0).padStart(5)}  hue of the ${part} of a + row, --${token}`,
+      `${theme.padEnd(20)} ${appearance.padEnd(5)} ${hue.toFixed(0).padStart(5)}  hue of the ${part} of a + row, --${token}`,
     );
   lines.push(`${all.length} pairs, ${failing.length} under 4.5:1`);
   process.stdout.write(`${lines.join("\n")}\n`);

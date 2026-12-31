@@ -10,9 +10,18 @@ export const themeKey = "pico/theme-ui/theme";
 
 export const ThemeName = Schema.Literals([
   "Default",
-  "Solarized",
+  "Arctic",
   "Catppuccin",
-  "GitHub",
+  "Catppuccin Frappé",
+  "Catppuccin Macchiato",
   "Dracula",
+  "GitHub",
+  "Gruvbox",
+  "Monokai",
+  "One",
+  "Rosé Pine",
+  "Solarized",
+  "Synthwave",
+  "Tokyo Night",
 ]);
 export type ThemeName = typeof ThemeName.Type;

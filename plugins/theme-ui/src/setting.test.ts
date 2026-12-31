@@ -15,7 +15,7 @@ const row = Effect.map(Actions.call(SettingsApi.actions.list, {}), (rows) =>
 );
 
 it.effect(
-  "offers the five theme names as one setting, on Default, and saves a name and refuses any other",
+  "offers the theme names as one setting, on Default, and saves a name and refuses any other",
   () =>
     Effect.scoped(
       withKernel(
@@ -32,7 +32,22 @@ it.effect(
               default: "Default",
               value: "Default",
               schema: expect.objectContaining({
-                enum: ["Default", "Solarized", "Catppuccin", "GitHub", "Dracula"],
+                enum: [
+                  "Default",
+                  "Arctic",
+                  "Catppuccin",
+                  "Catppuccin Frappé",
+                  "Catppuccin Macchiato",
+                  "Dracula",
+                  "GitHub",
+                  "Gruvbox",
+                  "Monokai",
+                  "One",
+                  "Rosé Pine",
+                  "Solarized",
+                  "Synthwave",
+                  "Tokyo Night",
+                ],
               }),
             }),
           );
@@ -43,7 +58,7 @@ it.effect(
             });
           expect(yield* save("Dracula")).toStrictEqual({ _tag: "Saved" });
           expect((yield* row)?.value).toBe("Dracula");
-          expect((yield* save("Gruvbox"))._tag).toBe("Refused");
+          expect((yield* save("Nord"))._tag).toBe("Refused");
           expect((yield* row)?.value).toBe("Dracula");
         }),
       ),

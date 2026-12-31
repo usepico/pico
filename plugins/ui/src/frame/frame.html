@@ -66,26 +66,15 @@
         if (wanted > 0) scrollTo(0, wanted);
         post({ kind: "loaded" });
       });
-      const scrollToFragment = (fragment) => {
-        let id = fragment;
-        try {
-          id = decodeURIComponent(fragment);
-        } catch {}
-        const target =
-          id === "" || id === "top"
-            ? document.documentElement
-            : (document.getElementById(id) ?? document.getElementsByName(id)[0]);
-        target?.scrollIntoView();
-      };
       addEventListener("click", (event) => {
         const link = event
           .composedPath()
           .find((node) => node instanceof Element && node.matches("a[href], area[href]"));
         if (!link || event.defaultPrevented) return;
         const url = link.getAttribute("href");
+        if (url[0] === "#") return;
         event.preventDefault();
-        if (url[0] === "#") scrollToFragment(url.slice(1));
-        else post({ kind: "open", url });
+        post({ kind: "open", url });
       });
       addEventListener("submit", (event) => event.preventDefault());
       document.write(

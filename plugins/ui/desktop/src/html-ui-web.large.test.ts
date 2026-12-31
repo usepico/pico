@@ -392,7 +392,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
       Effect.gen(function* () {
         const source = "https://example.com/a?b=1#c";
         const links = `<button id="count" onclick="total.textContent = String(Number(total.textContent) + 1)">Count</button><output id="total">0</output>
-<base href="https://example.com/docs/"><a id="source" href="${source}">source</a>
+<style>#part:target{color:rgb(255,0,0)}</style><a id="source" href="${source}">source</a>
 <a id="blank" href="https://example.com/blank" target="_blank">blank</a>
 <a id="http" href="http://example.com/plain">http</a>
 <a id="mail" href="mailto:harbor@example.com">mail</a>
@@ -487,6 +487,12 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           yield* click("#hash");
           expect(yield* window.opened).toStrictEqual([]);
           expect(yield* scrollTop()).toBeGreaterThan(scrolled);
+          expect(
+            yield* promise(() =>
+              page.locator("#part").evaluate((element) => getComputedStyle(element).color),
+            ),
+          ).toBe("rgb(255, 0, 0)");
+          yield* promise(() => page.locator("body").evaluate(() => (location.hash = "")));
         }
         expect(yield* promise(() => page.locator("#total").innerText())).toBe("1");
         expect(windows()).toBe(before);

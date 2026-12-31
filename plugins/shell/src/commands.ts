@@ -188,22 +188,21 @@ export const store = (root: string) => {
     hasOut: (dir: string) => Effect.map(missing(`${dir}/out`), (gone) => !gone).pipe(Effect.orDie),
     ended: (dir: string) => Effect.map(missing(`${dir}/exit`), (gone) => !gone).pipe(Effect.orDie),
     stopLine: (dir: string, line: string) =>
-      Effect.flatMap(FileSystem.FileSystem, (fs) =>
-        fs.writeFileString(`${dir}/stop`, `${line}\n`),
-      ).pipe(Effect.orDie),
+      Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${dir}/stop`, `${line}\n`)),
     exitLine: (dir: string, line: string) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const temporary = `${dir}/exit.pico${written++}.tmp`;
-        yield* fs.writeFileString(temporary, `${line}\n`);
-        yield* fs.link(temporary, `${dir}/exit`).pipe(
-          Effect.catchIf(
-            (error) => error.reason._tag === "AlreadyExists",
-            () => Effect.void,
-          ),
-        );
-        yield* fs.remove(temporary, { force: true });
-      }).pipe(Effect.orDie),
+        yield* Effect.gen(function* () {
+          yield* fs.writeFileString(temporary, `${line}\n`);
+          yield* fs.link(temporary, `${dir}/exit`).pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "AlreadyExists",
+              () => Effect.void,
+            ),
+          );
+        }).pipe(Effect.ensuring(Effect.ignore(fs.remove(temporary, { force: true }))));
+      }),
     window: (dir: string) =>
       Effect.map(lastBytes(outPath(dir), liveWindow), ({ bytes, whole }) => ({
         bytes,

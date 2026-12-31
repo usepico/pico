@@ -284,6 +284,36 @@ describe("deleting a session", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("stops a command even when the reason for stopping it cannot be written", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = yield* tempDir;
+      yield* killedAtEnd(dir);
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(S1, cwd);
+          const ours = yield* running(cwd, S1);
+          const [found] = yield* commandsOf(dir, S1, 1);
+          yield* polled(
+            Effect.map(groupPids(found?.pgid ?? 0), (pids) =>
+              pids.length >= 3 ? true : undefined,
+            ),
+          );
+          yield* onDisk((fs) => fs.makeDirectory(`${found?.path}/stop`));
+          yield* Actions.call(archive, { session: S1, archived: true });
+          const deleted = yield* Actions.call(remove, { session: S1 });
+          const left = yield* groupPids(found?.pgid ?? 0);
+          yield* Fiber.interrupt(ours);
+          return { deleted, left: left.length };
+        }),
+      );
+      expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, left: 0 });
+    }).pipe(Effect.scoped),
+  );
+
   it.live("lets the command clean up before it is killed", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;

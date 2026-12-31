@@ -10,8 +10,8 @@ catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command that leav
 [[mutant]]
 id = 'shell: the wrapper ignores the timeout'
 file = 'plugins/shell/src/unix.ts'
-find = 'sleep "$2" && printf'
-replace = 'sleep 1000 && printf'
+find = 'sleep "$2" && {'
+replace = 'sleep 1000 && {'
 catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command past its timeout ends as TimedOut, and its whole process group is gone' }
 
 [[mutant]]
@@ -187,7 +187,7 @@ catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-
 id = 'shell: a forced stop leaves no exit record'
 file = 'plugins/shell/src/keeper.ts'
 find = """
-      yield* commands.exitLine(command.dir, killedLine(reason));
+      yield* recorded(commands.exitLine(command.dir, killedLine(reason)), command.id);
       yield* killGroup(command.pid);"""
 replace = """
       yield* killGroup(command.pid);"""
@@ -974,3 +974,17 @@ find = '''
 replace = '''
         last = 0;'''
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'saves and restores the column within the line' }
+
+[[mutant]]
+id = 'shell: the wrapper skips the timeout kill when the reason cannot be written'
+file = 'plugins/shell/src/unix.ts'
+find = '>"$d/stop"; kill -TERM'
+replace = '>"$d/stop" && kill -TERM'
+catcher = { test = 'plugins/shell/src/wrapper.test.ts', title = "ends its command's process group at the timeout when its directory was deleted and nothing can be written" }
+
+[[mutant]]
+id = 'shell: a stop fails before it signals when the reason cannot be written'
+file = 'plugins/shell/src/keeper.ts'
+find = 'yield* recorded(commands.stopLine(command.dir, killedLine(reason)), command.id);'
+replace = 'yield* Effect.orDie(commands.stopLine(command.dir, killedLine(reason)));'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command even when the reason for stopping it cannot be written' }

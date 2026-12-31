@@ -3,6 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { type JobId, JobsApi } from "@usepico/jobs/api";
 import type { SessionId } from "@usepico/transcript/api";
@@ -40,17 +41,26 @@ export const keeper = (commands: Store) => {
       Effect.sync(() => owned.delete(id)),
     );
 
+  const recorded = <R>(write: Effect.Effect<void, PlatformError.PlatformError, R>, job: JobId) =>
+    write.pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("pico/shell could not record why a command was stopped", error).pipe(
+          Effect.annotateLogs({ job }),
+        ),
+      ),
+    );
+
   const stopped = (command: Handle, reason: string, exited?: Effect.Effect<void>) =>
     Effect.gen(function* () {
       if (yield* commands.ended(command.dir)) return;
       if (exited === undefined && !(yield* alive(command))) return;
-      yield* commands.stopLine(command.dir, killedLine(reason));
+      yield* recorded(commands.stopLine(command.dir, killedLine(reason)), command.id);
       yield* signalStop(command.pid);
       // taskkill ends the wrapper before it can write the exit file.
-      if (windows) yield* commands.exitLine(command.dir, killedLine(reason));
+      if (windows) yield* recorded(commands.exitLine(command.dir, killedLine(reason)), command.id);
       const ended = yield* Effect.timeoutOption(exited ?? untilEnded(command), stopWait);
       if (Option.isSome(ended)) return;
-      yield* commands.exitLine(command.dir, killedLine(reason));
+      yield* recorded(commands.exitLine(command.dir, killedLine(reason)), command.id);
       yield* killGroup(command.pid);
     });
 

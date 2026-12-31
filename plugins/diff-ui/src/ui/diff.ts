@@ -3,7 +3,7 @@ import * as Html from "effect/ui/html/Html";
 import { languageOf } from "@usepico/highlight";
 import { DiffView } from "../api.ts";
 import styles from "./diff.module.css";
-import { type Hunks, Rows } from "./rows.ts";
+import { type Hunks, Rows, rowHeight } from "./rows.ts";
 
 const labels = {
   modified: "Modified",
@@ -70,7 +70,11 @@ export const DiffComponent = Html.component({
         h.div
           .class(styles.region, height === "capped" ? styles.capped : styles.content)
           .attrs({ role: "region", "aria-label": `Diff of ${path}`, tabindex: "0" })
-          .style({ "--digits": String(size.digits), "--cols": String(size.columns) })
+          .style({
+            "--digits": String(size.digits),
+            "--cols": String(size.columns),
+            "--row": `${rowHeight}px`,
+          })
           .children(h.div.class(styles.rows).onMount(Rows({ hunks, lang }))),
       notes.map((note, at) => h.p.key(`note ${at}`).class(styles.note).children(note)),
     );

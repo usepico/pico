@@ -56,9 +56,16 @@ export interface Slices {
   dispose: () => void;
 }
 
-export const slices = (lang: string, text: string, longestLine?: number): Slices | undefined => {
+const nameOf = (lang: string) => {
   const name = aliases[lang.toLowerCase()] ?? lang.toLowerCase();
-  if (name === "ansi" || !isSupportedLanguage(name)) return undefined;
+  return name === "ansi" || !isSupportedLanguage(name) ? undefined : name;
+};
+
+export const isHighlighted = (lang: string) => nameOf(lang) !== undefined;
+
+export const slices = (lang: string, text: string, longestLine?: number): Slices | undefined => {
+  const name = nameOf(lang);
+  if (name === undefined) return undefined;
   const tokenizer = new StreamTokenizer({
     lang: name,
     theme: cssVariables,

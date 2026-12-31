@@ -2,7 +2,7 @@ import * as Layer from "effect/Layer";
 import { FileView, FileViewer, FilesUi } from "@usepico/files-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { DiffUi, DiffView, patchViewType } from "./api.ts";
-import { parsePatch } from "./patch.ts";
+import { fileText, parsePatch } from "./patch.ts";
 import { DiffComponent } from "./ui/diff.ts";
 import styles from "./ui/patch.module.css";
 
@@ -21,7 +21,7 @@ export default UiPlugin.define(DiffUi, {
     FileView(patchViewType).toLayer(
       FileViewer.text((h, { text }) => {
         const parts = parsed(text);
-        if (text.trim() === "")
+        if (text === "")
           return h.p.class(styles.notice).attr("role", "status").children("This file is empty.");
         const drawn = parts.some(({ kind }) => kind === "file");
         return h.div.class(styles.column).children(
@@ -37,7 +37,7 @@ export default UiPlugin.define(DiffUi, {
                   key: `file ${at}`,
                   props: { ...part.file, height: "content" },
                   fallback: () =>
-                    h.p.key(`file ${at}`).class(styles.notice).children(part.file.path),
+                    h.pre.key(`file ${at}`).class(styles.text).children(fileText(part.file)),
                 }),
           ),
         );

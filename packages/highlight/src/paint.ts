@@ -1,4 +1,4 @@
-import { slices, type Slices, type Syntax } from "./highlight.ts";
+import { isHighlighted, slices, type Slices, type Syntax } from "./highlight.ts";
 import { syntaxClass } from "./syntax.ts";
 
 const slice = 16384;
@@ -93,6 +93,30 @@ const rewrite = (element: HTMLElement, children: Array<Node | string>) => {
     selection.setBaseAndExtent(from[0], from[1], to[0], to[1]);
 };
 
+interface Job {
+  readonly measure: () => void;
+  readonly start: (deadline: number) => void;
+}
+
+const queued: Array<Job> = [];
+
+// The paints queued before a frame run together at the start of its rendering, where reading the
+// page costs the layout that the frame needs anyway, and write before it is drawn. A window the
+// system does not draw runs no frames, so a timer runs them as well.
+const enqueue = (job: Job) => {
+  queued.push(job);
+  if (queued.length > 1) return;
+  const run = () => {
+    const jobs = queued.splice(0);
+    if (jobs.length === 0) return;
+    for (const { measure } of jobs) measure();
+    const deadline = performance.now() + firstBudget;
+    for (const { start } of jobs) start(deadline);
+  };
+  requestAnimationFrame(run);
+  window.setTimeout(run, 100);
+};
+
 // Colors the pieces of text that the units hold, a unit at a time, while it is near the view of its
 // scroller. A piece is the text of one element of the page, and the text of its source is
 // tokenized from the top in slices, so that the page gets the main thread back between them.
@@ -113,14 +137,12 @@ export const paint = (
     source.slices ??= slices(lang, source.text, longestLine);
     return source.slices;
   };
-  const first = sources[0];
-  if (first === undefined || open(first) === undefined) return () => {};
+  if (units.length === 0 || !isHighlighted(lang)) return () => {};
   const covered = (source: Source) => source.slices?.covered ?? 0;
   const finished = (source: Source) => source.text === "" || (source.slices?.done ?? false);
-  const advanceOne = (source: Source, budget: number) => {
+  const advanceOne = (source: Source, deadline: number) => {
     const reading = open(source);
     if (reading === undefined) return;
-    const deadline = performance.now() + budget;
     do {
       for (const [part, syntax] of reading.step(slice)) {
         source.placed.push({ syntax, start: source.at, end: source.at + part.length });
@@ -142,11 +164,13 @@ export const paint = (
       const source = piece === undefined ? undefined : sources[piece.source];
       if (source !== undefined) return source;
     }
-    return sources.find((source) => !finished(source));
+    return undefined;
   };
-  const advance = (budget: number) => {
-    const source = nextSource();
-    if (source !== undefined) advanceOne(source, budget);
+  const advance = (deadline: number) => {
+    for (let source = nextSource(); source !== undefined; source = nextSource()) {
+      advanceOne(source, deadline);
+      if (performance.now() >= deadline) return;
+    }
   };
   const color = (state: State) => {
     state.colored = true;
@@ -177,42 +201,57 @@ export const paint = (
   const flush = () => {
     for (const state of wanted) if (!state.colored && lacking(state) === undefined) color(state);
   };
-  advanceOne(first, firstBudget);
-  const scroller = scrollerOf(container);
-  const view = scroller?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
-  const margin = view.bottom - view.top;
-  for (const state of states) {
-    const box = state.unit.element.getBoundingClientRect();
-    if (box.bottom > view.top - margin && box.top < view.bottom + margin) wanted.add(state);
-  }
-  flush();
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const { target, isIntersecting } of entries) {
-        const state = byElement.get(target as HTMLElement);
-        if (state === undefined) continue;
-        if (isIntersecting) wanted.add(state);
-        else {
-          wanted.delete(state);
-          if (state.colored) release(state);
-        }
-      }
-      flush();
-    },
-    { root: scroller, rootMargin: "100% 0px" },
-  );
-  for (const { unit } of states) observer.observe(unit.element);
+  let scroller: HTMLElement | null = null;
+  let observer: IntersectionObserver | undefined;
+  let stopped = false;
   let timer = 0;
-  const go = () => {
-    if (sources.every(finished)) return;
-    advance(laterBudget);
+  const tick = () => {
+    timer = 0;
+    advance(performance.now() + laterBudget);
     flush();
-    timer = window.setTimeout(go, 0);
+    schedule();
   };
-  timer = window.setTimeout(go, 0);
+  const schedule = () => {
+    if (timer === 0 && !stopped && nextSource() !== undefined) timer = window.setTimeout(tick, 0);
+  };
+  const measure = () => {
+    if (stopped) return;
+    scroller = scrollerOf(container);
+    const view = scroller?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+    const margin = view.bottom - view.top;
+    for (const state of states) {
+      const box = state.unit.element.getBoundingClientRect();
+      if (box.bottom > view.top - margin && box.top < view.bottom + margin) wanted.add(state);
+    }
+  };
+  const start = (deadline: number) => {
+    if (stopped) return;
+    advance(deadline);
+    flush();
+    schedule();
+    observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          const state = byElement.get(target as HTMLElement);
+          if (state === undefined) continue;
+          if (isIntersecting) wanted.add(state);
+          else {
+            wanted.delete(state);
+            if (state.colored) release(state);
+          }
+        }
+        flush();
+        schedule();
+      },
+      { root: scroller, rootMargin: "100% 0px" },
+    );
+    for (const { unit } of states) observer.observe(unit.element);
+  };
+  enqueue({ measure, start });
   return () => {
+    stopped = true;
     clearTimeout(timer);
     for (const { slices: reading } of sources) reading?.dispose();
-    observer.disconnect();
+    observer?.disconnect();
   };
 };

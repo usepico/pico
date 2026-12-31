@@ -7,26 +7,24 @@ import { paint, type PaintUnit, type Syntax } from "@usepico/highlight";
 import type { DiffRow } from "../api.ts";
 import styles from "./diff.module.css";
 
-const rowHeight = 19.8;
+export const rowHeight = 19.8;
 const gapHeight = 9;
 const chunkRows = 100;
 
 export type Hunks = ReadonlyArray<ReadonlyArray<DiffRow>>;
 
-const changedClass = Object.fromEntries(
-  (
-    [
-      "keyword",
-      "string",
-      "comment",
-      "function",
-      "number",
-      "type",
-      "variable",
-      "punctuation",
-    ] as const
-  ).map((syntax) => [syntax, styles[syntax]]),
-) as Readonly<Partial<Record<Syntax, string>>>;
+const changedClass: Readonly<Record<Syntax, string>> = {
+  keyword: styles.keyword ?? "",
+  string: styles.string ?? "",
+  comment: styles.comment ?? "",
+  function: styles.function ?? "",
+  number: styles.number ?? "",
+  type: styles.type ?? "",
+  variable: styles.variable ?? "",
+  punctuation: styles.punctuation ?? "",
+  inserted: styles.inserted ?? "",
+  deleted: styles.deleted ?? "",
+};
 
 const draw = (container: HTMLElement, hunks: Hunks, lang: string) => {
   const units: Array<PaintUnit> = [];

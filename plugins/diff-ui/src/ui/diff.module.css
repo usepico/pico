@@ -1,5 +1,4 @@
 .diff {
-  --row: 19.8px;
   --text: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
   display: flex;
   flex-direction: column;
@@ -85,10 +84,12 @@
 }
 
 .row[data-sign="+"] {
+  --share: 55%;
   background: color-mix(in oklab, var(--success) 10%, transparent);
 }
 
 .row[data-sign="-"] {
+  --share: 45%;
   background: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
 
@@ -106,35 +107,43 @@
 }
 
 .keyword {
-  color: color-mix(in oklab, var(--syntax-keyword) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-keyword) var(--share), var(--foreground));
 }
 
 .string {
-  color: color-mix(in oklab, var(--syntax-string) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-string) var(--share), var(--foreground));
 }
 
 .comment {
-  color: color-mix(in oklab, var(--syntax-comment) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-comment) var(--share), var(--foreground));
 }
 
 .function {
-  color: color-mix(in oklab, var(--syntax-function) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-function) var(--share), var(--foreground));
 }
 
 .number {
-  color: color-mix(in oklab, var(--syntax-number) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-number) var(--share), var(--foreground));
 }
 
 .type {
-  color: color-mix(in oklab, var(--syntax-type) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-type) var(--share), var(--foreground));
 }
 
 .variable {
-  color: color-mix(in oklab, var(--syntax-variable) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-variable) var(--share), var(--foreground));
 }
 
 .punctuation {
-  color: color-mix(in oklab, var(--syntax-punctuation) 40%, var(--foreground));
+  color: color-mix(in oklab, var(--syntax-punctuation) var(--share), var(--foreground));
+}
+
+.inserted {
+  color: color-mix(in oklab, var(--success) var(--share), var(--foreground));
+}
+
+.deleted {
+  color: color-mix(in oklab, var(--destructive) var(--share), var(--foreground));
 }
 
 .gap {

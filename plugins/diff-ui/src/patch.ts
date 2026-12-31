@@ -94,9 +94,10 @@ const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
 const gitMeta =
   /^(?:old mode|new mode|deleted file mode|new file mode|copy from|copy to|rename from|rename to|similarity index|dissimilarity index|index) /u;
 const binaryFiles = /^Binary files .* differ$/u;
-const largest = 2 ** 31 - 1;
+const largest = Number.MAX_SAFE_INTEGER;
 const count = (digits: string | undefined, otherwise: number) =>
   digits === undefined ? otherwise : Math.min(Number(digits), largest);
+const noNewline = "\\ No newline at end of file";
 
 const startsHeader = (line: string | undefined, prefix: string) =>
   line !== undefined && line.startsWith(prefix);
@@ -126,23 +127,43 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     let newLine = count(header[3], 0);
     const rows: Array<DiffRow> = [];
     let at = start + 1;
+    let ended = false;
     for (; at < lines.length; at++) {
       const line = lines[at] ?? "";
       const sign = line.charAt(0);
-      if (sign === "\\") continue;
+      if (sign === "\\" && ended && line.replace(/\r$/u, "") === noNewline) {
+        ended = false;
+        continue;
+      }
       const text = line.endsWith("\r") ? line.slice(1, -1) : line.slice(1);
       if (sign === "-" && old > 0) {
-        rows.push({ sign, line: oldLine++, text });
+        rows.push({ sign, line: Math.min(oldLine++, largest), text });
         old--;
+        ended = old === 0;
       } else if (sign === "+" && added > 0) {
-        rows.push({ sign, line: newLine++, text });
+        rows.push({ sign, line: Math.min(newLine++, largest), text });
         added--;
+        ended = added === 0;
       } else if ((sign === " " || line === "") && old > 0 && added > 0) {
-        rows.push({ sign: " ", line: newLine++, text });
+        rows.push({ sign: " ", line: Math.min(newLine++, largest), text });
         oldLine++;
         old--;
         added--;
+        ended = old === 0 && added === 0;
       } else break;
+    }
+    const next = rows.at(-1);
+    const previous = rows.at(-2);
+    if (
+      (old > 0 || added > 0) &&
+      previous?.sign === "-" &&
+      previous.text.startsWith("-- ") &&
+      next?.sign === "+" &&
+      next.text.startsWith("++ ") &&
+      hunkHeader.test(lines[at] ?? "")
+    ) {
+      rows.length -= 2;
+      at -= 2;
     }
     return { rows, next: at };
   };
@@ -157,7 +178,9 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     return { hunks, next: at };
   };
 
-  const fileAt = (start: number): Found | undefined => {
+  // The file that starts at `start`, or the next line to try when none does: every line that a
+  // header scan passed would end the same way.
+  const fileAt = (start: number): Found | number => {
     const first = lines[start] ?? "";
     const git = first.startsWith("diff --git ");
     let at = start;
@@ -176,10 +199,11 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
         !startsHeader(lines[at + 1], "+++ ") ||
         !startsHeader(lines[at + 2], "@@ ")
       )
-        return undefined;
+        return Math.max(at, start + 1);
     }
     const meta = new Map<string, string>();
     let binary = false;
+    const afterHeader = at;
     for (; git && at < lines.length; at++) {
       const line = lines[at] ?? "";
       const found = gitMeta.exec(line);
@@ -203,6 +227,7 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
       newName = nameOf((lines[at + 1] ?? "").slice(4));
       at += 2;
     }
+    if (git && at === afterHeader && oldName === undefined) return start + 1;
     const { hunks, next } = hunksAt(at);
     const gitPrefixed = names?.prefixed ?? false;
     const prefixPair = oldName?.startsWith("a/") === true && newName?.startsWith("b/") === true;
@@ -236,7 +261,10 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
           : stripNew(newName ?? "")) ??
       (deleted ? names?.a : names?.b) ??
       "";
-    const from = renamedFrom === undefined ? undefined : nameOf(renamedFrom);
+    const named = (name: string | undefined, strip: (name: string) => string) =>
+      shown(name) === undefined ? undefined : strip(name ?? "");
+    const before = renamedFrom === undefined ? named(oldName, stripOld) : nameOf(renamedFrom);
+    const from = before === path ? undefined : before;
     const notes: Array<string> = [];
     if (binary) notes.push("Binary file");
     const oldMode = meta.get("old mode");
@@ -268,9 +296,9 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
   };
   for (let at = 0; at < lines.length;) {
     const found = fileAt(at);
-    if (found === undefined) {
-      pending.push(lines[at] ?? "");
-      at++;
+    if (typeof found === "number") {
+      for (let each = at; each < found; each++) pending.push(lines[each] ?? "");
+      at = found;
     } else {
       flush();
       parts.push(found.part);
@@ -278,5 +306,14 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     }
   }
   flush();
-  return parts;
+  return parts.some(({ kind }) => kind === "file") || source === ""
+    ? parts
+    : [{ kind: "text", text: source }];
 };
+
+export const fileText = ({ path, from, hunks, notes }: PatchFile) =>
+  [
+    from === undefined ? path : `${from} → ${path}`,
+    ...hunks.map((hunk) => hunk.map(({ sign, text }) => `${sign}${text}`).join("\n")),
+    ...notes,
+  ].join("\n\n");

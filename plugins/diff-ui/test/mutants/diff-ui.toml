@@ -15,13 +15,6 @@ replace = '} else if (sign === "+") {'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
 
 [[mutant]]
-id = "diff-ui: the no newline marker is a row"
-file = 'plugins/diff-ui/src/patch.ts'
-find = 'if (sign === "\\") continue;'
-replace = ''
-catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "does not show the no newline marker as a line" }
-
-[[mutant]]
 id = "diff-ui: an empty line is not a context row"
 file = 'plugins/diff-ui/src/patch.ts'
 find = '(sign === " " || line === "")'
@@ -32,10 +25,10 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted c
 id = "diff-ui: a context row takes the old line number"
 file = 'plugins/diff-ui/src/patch.ts'
 find = '''
-rows.push({ sign: " ", line: newLine++, text });
+rows.push({ sign: " ", line: Math.min(newLine++, largest), text });
         oldLine++;'''
 replace = '''
-rows.push({ sign: " ", line: oldLine++, text });
+rows.push({ sign: " ", line: Math.min(oldLine++, largest), text });
         newLine++;'''
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted counts as one, a hunk with the space of its empty context lines stripped, and numbers a hunk that does not start at line 1" }
 
@@ -319,15 +312,43 @@ catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = 
 [[mutant]]
 id = "diff-ui: a keyword on a changed row is not mixed toward the text color"
 file = 'plugins/diff-ui/src/ui/diff.module.css'
-find = 'color-mix(in oklab, var(--syntax-keyword) 40%, var(--foreground))'
-replace = 'color-mix(in oklab, var(--syntax-keyword) 100%, var(--foreground))'
+find = 'color-mix(in oklab, var(--syntax-keyword) var(--share), var(--foreground))'
+replace = 'var(--syntax-keyword)'
 catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
 
 [[mutant]]
 id = "diff-ui: a comment on a changed row is mixed too little"
 file = 'plugins/diff-ui/src/ui/diff.module.css'
-find = 'color-mix(in oklab, var(--syntax-comment) 40%, var(--foreground))'
-replace = 'color-mix(in oklab, var(--syntax-comment) 90%, var(--foreground))'
+find = 'var(--syntax-comment) var(--share)'
+replace = 'var(--syntax-comment) 90%'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: the syntax color of an added row is mixed too little"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = '--share: 55%;'
+replace = '--share: 80%;'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: the syntax color of a removed row is mixed too little"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = '--share: 45%;'
+replace = '--share: 80%;'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: inserted text on a changed row is not mixed toward the text color"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--success) var(--share), var(--foreground))'
+replace = 'var(--success)'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: deleted text on a changed row is not mixed toward the text color"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--destructive) var(--share), var(--foreground))'
+replace = 'var(--destructive)'
 catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
 
 [[mutant]]
@@ -354,7 +375,7 @@ catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vi
 [[mutant]]
 id = "diff-ui: an empty file shows nothing"
 file = 'plugins/diff-ui/src/ui.ts'
-find = 'text.trim() === ""'
+find = 'text === ""'
 replace = 'false'
 catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
 
@@ -385,3 +406,171 @@ file = 'plugins/diff-ui/src/api.ts'
 find = 'UiPlugin.api("pico/diff-ui"'
 replace = 'UiPlugin.api("pico/diff-ui-x"'
 catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: a backslash line is a marker whatever it says"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'line.replace(/\r$/u, "") === noNewline'
+replace = 'true'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a line that starts with a backslash and is not the no newline marker, and takes the marker only after the row that ends a side" }
+
+[[mutant]]
+id = "diff-ui: a marker is taken after any row"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'sign === "\\" && ended &&'
+replace = 'sign === "\\" &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a line that starts with a backslash and is not the no newline marker, and takes the marker only after the row that ends a side" }
+
+[[mutant]]
+id = "diff-ui: the no newline marker ends its hunk"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '''
+ended = false;
+        continue;'''
+replace = 'break;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "does not show the no newline marker as a line" }
+
+[[mutant]]
+id = "diff-ui: a marker can follow a marker"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '''
+ended = false;
+        continue;'''
+replace = 'continue;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a line that starts with a backslash and is not the no newline marker, and takes the marker only after the row that ends a side" }
+
+[[mutant]]
+id = "diff-ui: a git header needs no line that git writes after it"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (git && at === afterHeader && oldName === undefined) return start + 1;'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "starts a git file at a header only when a line git writes after it follows, and shows the words of a sentence that starts with diff --git" }
+
+[[mutant]]
+id = "diff-ui: the old name of a plain diff is dropped"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'const from = before === path ? undefined : before;'
+replace = 'const from = renamedFrom === undefined ? undefined : before;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows the old name of a plain diff of two differently named files, as for a rename, and keeps the kind of change" }
+
+[[mutant]]
+id = "diff-ui: a file shows its own name as the old one"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'const from = before === path ? undefined : before;'
+replace = 'const from = before;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows the old name of a plain diff of two differently named files, as for a rename, and keeps the kind of change" }
+
+[[mutant]]
+id = "diff-ui: a hunk takes the names of the next file as rows"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'hunkHeader.test(lines[at] ?? "")'
+replace = 'false'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a hunk whose counts are too high before the --- and +++ lines of the next file" }
+
+[[mutant]]
+id = "diff-ui: a hunk with its counts met gives up two rows"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '(old > 0 || added > 0) &&'
+replace = 'true &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a hunk whose counts are too high before the --- and +++ lines of the next file" }
+
+[[mutant]]
+id = "diff-ui: a hunk gives up a removed row that is no header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'previous.text.startsWith("-- ") &&'
+replace = 'true &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a hunk whose counts are too high before the --- and +++ lines of the next file" }
+
+[[mutant]]
+id = "diff-ui: a hunk gives up an added row that is no header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'next.text.startsWith("++ ") &&'
+replace = 'true &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "ends a hunk whose counts are too high before the --- and +++ lines of the next file" }
+
+[[mutant]]
+id = "diff-ui: a header scan starts again at each line"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'return Math.max(at, start + 1);'
+replace = 'return start + 1;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "scans fifty thousand Index: lines in linear time" }
+
+[[mutant]]
+id = "diff-ui: a text with no diff is shown as parsed"
+file = 'plugins/diff-ui/src/patch.ts'
+find = ': [{ kind: "text", text: source }];'
+replace = ': parts;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a text with no diff in it exactly as it is, blank lines included, and trims blank lines only where a text part meets a file, as spacing between them" }
+
+[[mutant]]
+id = "diff-ui: blank lines before a text part stay"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'while (pending.length > 0 && (pending[0] ?? "").trim() === "") pending.shift();'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a text with no diff in it exactly as it is, blank lines included, and trims blank lines only where a text part meets a file, as spacing between them" }
+
+[[mutant]]
+id = "diff-ui: blank lines after a text part stay"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'while (pending.length > 0 && (pending.at(-1) ?? "").trim() === "") pending.pop();'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows a text with no diff in it exactly as it is, blank lines included, and trims blank lines only where a text part meets a file, as spacing between them" }
+
+[[mutant]]
+id = "diff-ui: a removed line number is not clamped"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'line: Math.min(oldLine++, largest)'
+replace = 'line: oldLine++'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
+
+[[mutant]]
+id = "diff-ui: an added line number is not clamped"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '''
+line: Math.min(newLine++, largest), text });
+        added--;'''
+replace = '''
+line: newLine++, text });
+        added--;'''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
+
+[[mutant]]
+id = "diff-ui: a context line number is not clamped"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '''
+line: Math.min(newLine++, largest), text });
+        oldLine++;'''
+replace = '''
+line: newLine++, text });
+        oldLine++;'''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
+
+[[mutant]]
+id = "diff-ui: a file of blank lines is called empty"
+file = 'plugins/diff-ui/src/ui.ts'
+find = 'if (text === "")'
+replace = 'if (text.trim() === "")'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: the text of a file has no old name"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'from === undefined ? path : `${from} → ${path}`'
+replace = 'path'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "writes a file as text with its names, the rows of each hunk with their signs, and its notes" }
+
+[[mutant]]
+id = "diff-ui: the text of a file has no signs"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '`${sign}${text}`).join("\n")'
+replace = '`${text}`).join("\n")'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "writes a file as text with its names, the rows of each hunk with their signs, and its notes" }
+
+[[mutant]]
+id = "diff-ui: the text of a file has no notes"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '''
+    ...notes,
+'''
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "writes a file as text with its names, the rows of each hunk with their signs, and its notes" }

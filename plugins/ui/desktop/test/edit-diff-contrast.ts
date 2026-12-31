@@ -92,10 +92,10 @@ const style = () => {
   );
   return (["+", "-"] as const).map((sign) => {
     const row = `\\.row\\[data-sign="${sign === "+" ? "\\+" : sign}"\\]`;
-    const [, tintToken, tint] = only(
+    const [, share, tintToken, tint] = only(
       diffCss,
       new RegExp(
-        `${row} \\{\\n  background: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, transparent\\);\\n\\}`,
+        `${row} \\{\\n  --share: (\\d+)%;\\n  background: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, transparent\\);\\n\\}`,
         "gu",
       ),
       `row tint of ${sign}`,
@@ -113,6 +113,7 @@ const style = () => {
       tintToken: tintToken ?? "",
       signToken: signToken ?? "",
       tint: Number(tint),
+      share: Number(share),
       signShare: Number(signShare),
       text2,
     };
@@ -209,21 +210,13 @@ export const addedHues = (): ReadonlyArray<Hue> => {
   );
 };
 
-const syntaxes = [
-  "keyword",
-  "string",
-  "comment",
-  "function",
-  "number",
-  "type",
-  "variable",
-  "punctuation",
-] as const;
+// The syntaxes of @usepico/highlight, from its stylesheet, so that one added there is checked here.
+const syntaxes = [...syntaxCss.matchAll(/^\.([a-z]+) \{/gmu)].map(([, name]) => name ?? "");
 
 export interface SyntaxRow {
   readonly theme: ThemeName;
   readonly appearance: "light" | "dark";
-  readonly syntax: (typeof syntaxes)[number];
+  readonly syntax: string;
   readonly sign: "+" | "-";
   // The syntax color of a changed row, mixed toward --foreground, on the row.
   readonly ratio: number;
@@ -232,30 +225,28 @@ export interface SyntaxRow {
   readonly onMuted: number;
 }
 
-const changedShare = (syntax: string) => {
-  const [, token, share] = only(
+const changedToken = (syntax: string) =>
+  only(
     diffCss,
     new RegExp(
-      `\\.${syntax} \\{\\n  color: color-mix\\(in oklab, var\\(--(syntax-${syntax})\\) (\\d+)%, var\\(--foreground\\)\\);\\n\\}`,
+      `\\.${syntax} \\{\\n  color: color-mix\\(in oklab, var\\(--([a-z-]+)\\) var\\(--share\\), var\\(--foreground\\)\\);\\n\\}`,
       "gu",
     ),
     `color of ${syntax} on a changed row`,
-  );
-  return { token: token ?? "", share: Number(share) };
-};
+  )[1] ?? "";
 
 // Each syntax color of a changed row of a diff, on the row's tint over --muted, as pico/diff-ui draws
-// it: the theme's color mixed toward --foreground. A context row has no tint and no mix, and its
+// it: the theme's color mixed toward --foreground, in the share that the row's sign sets. A context row has no tint and no mix, and its
 // colors are the theme's.
 export const syntaxRows = (): ReadonlyArray<SyntaxRow> => {
   const styles = style();
   return ThemeName.literals.flatMap((theme) =>
     (["light", "dark"] as const).flatMap((appearance) => {
       const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
-      return styles.flatMap(({ sign, tintToken, tint }) => {
+      return styles.flatMap(({ sign, tintToken, tint, share }) => {
         const row = over(color(tintToken), tint / 100, color("muted"));
         return syntaxes.map((syntax) => {
-          const { token, share } = changedShare(syntax);
+          const token = changedToken(syntax);
           return {
             theme,
             appearance,

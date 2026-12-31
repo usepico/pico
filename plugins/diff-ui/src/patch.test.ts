@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatPatch, harborPatch } from "../test/patches.ts";
-import { type PatchFile, type PatchPart, parsePatch } from "./patch.ts";
+import { type PatchFile, type PatchPart, fileText, parsePatch } from "./patch.ts";
 
 const files = (parts: ReadonlyArray<PatchPart>) =>
   parts.flatMap((part) => (part.kind === "file" ? [part.file] : []));
@@ -98,6 +98,67 @@ describe("parsePatch of git output", () => {
     expect(rows(file)).toStrictEqual([["-1|a", "+1|b"]]);
   });
 
+  it("shows a line that starts with a backslash and is not the no newline marker, and takes the marker only after the row that ends a side", () => {
+    const parts = parsePatch(
+      git("a.ts", "@@ -1 +1 @@\n-old\n\\ IMPORTANT unparsed annotation\n+new\n"),
+    );
+    expect(rows(files(parts)[0])).toStrictEqual([["-1|old"]]);
+    expect(texts(parts)).toStrictEqual(["\\ IMPORTANT unparsed annotation\n+new"]);
+    const early = parsePatch(
+      git("a.ts", "@@ -1,2 +1 @@\n-a\n\\ No newline at end of file\n-b\n+c\n"),
+    );
+    expect(texts(early)).toStrictEqual(["\\ No newline at end of file\n-b\n+c"]);
+    const twice = parsePatch(
+      git(
+        "a.ts",
+        "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n\\ No newline at end of file\n+b\n",
+      ),
+    );
+    expect(texts(twice)).toStrictEqual(["\\ No newline at end of file\n+b"]);
+  });
+
+  it("starts a git file at a header only when a line git writes after it follows, and shows the words of a sentence that starts with diff --git", () => {
+    const sentence = "diff --git is a command that compares two things\nit also reads trees\n";
+    expect(parsePatch(sentence)).toStrictEqual([{ kind: "text", text: sentence }]);
+    const cut = parsePatch(`${git("a.ts")}diff --git a/b b/b\n`);
+    expect(files(cut).map(({ path }) => path)).toStrictEqual(["a.ts"]);
+    expect(texts(cut)).toStrictEqual(["diff --git a/b b/b"]);
+    const between = parsePatch(`${git("a.ts")}diff --git is fun\n${git("b.ts")}`);
+    expect(files(between).map(({ path }) => path)).toStrictEqual(["a.ts", "b.ts"]);
+    expect(texts(between)).toStrictEqual(["diff --git is fun"]);
+  });
+
+  it("shows the old name of a plain diff of two differently named files, as for a rename, and keeps the kind of change", () => {
+    const file = only(
+      "diff -ru dirA/x.conf dirB/x.conf\n--- dirA/x.conf\t2026-01-05 10:00:00\n+++ dirB/x.conf\t2026-01-05 10:01:00\n@@ -1 +1 @@\n-a\n+b\n",
+    );
+    expect([file?.from, file?.path, file?.change]).toStrictEqual([
+      "dirA/x.conf",
+      "dirB/x.conf",
+      "modified",
+    ]);
+    expect(only(git("a.ts"))?.from).toBeUndefined();
+  });
+
+  it("ends a hunk whose counts are too high before the --- and +++ lines of the next file", () => {
+    const parts = parsePatch(
+      "--- a/x\n+++ b/x\n@@ -1,5 +1,5 @@\n-a\n+b\n--- a/y\n+++ b/y\n@@ -1 +1 @@\n-c\n+d\n",
+    );
+    expect(
+      files(parts).map(({ path, hunks }) => [path, hunks.flat().map(({ text }) => text)]),
+    ).toStrictEqual([
+      ["x", ["a", "b"]],
+      ["y", ["c", "d"]],
+    ]);
+  });
+
+  it("scans fifty thousand Index: lines in linear time", () => {
+    const source = "Index: x\n".repeat(50_000);
+    const started = performance.now();
+    expect(parsePatch(source)).toStrictEqual([{ kind: "text", text: source }]);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("keeps lines of code that start with --- or +++ inside a hunk, and ends the hunk by its counts", () => {
     const file = only(git("a.md", "@@ -1,2 +1,2 @@\n--- old\n+++ new\n x\n"));
     expect(rows(file)).toStrictEqual([["-1|-- old", "+1|++ new", " 2|x"]]);
@@ -175,13 +236,27 @@ describe("parsePatch of git output", () => {
   });
 });
 
+describe("fileText", () => {
+  it("writes a file as text with its names, the rows of each hunk with their signs, and its notes", () => {
+    const file = files(parsePatch(harborPatch)).find(({ path }) => path === "src/dock.ts");
+    const [moved] = files(parsePatch(harborPatch)).filter(({ from }) => from !== undefined);
+    expect(fileText(file as PatchFile)).toBe(
+      'src/dock.ts\n\n-export const berths = 12;\n-export const tide = "high";\n+export const berths = 14;\n+export const tide = "low";\n \n export function dock(name: string) {\n   return `${name} docked`;',
+    );
+    expect(fileText(moved as PatchFile).split("\n")[0]).toBe("src/pier.ts → src/quay.ts");
+    expect(fileText(files(parsePatch(harborPatch))[0] as PatchFile)).toBe(
+      "assets/logo.png\n\nBinary file",
+    );
+  });
+});
+
 describe("parsePatch of other diffs", () => {
   it("reads plain diff -u, diff -r and Index: headers with timestamps", () => {
     const plain = parsePatch(
       "diff -u old/a.txt new/a.txt\n--- old/a.txt\t2026-01-05 10:00:00.000000000 +0000\n+++ new/a.txt\t2026-01-05 10:01:00.000000000 +0000\n@@ -1 +1 @@\n-a\n+b\n",
     );
-    expect(files(plain).map(({ path, change }) => [path, change])).toStrictEqual([
-      ["new/a.txt", "modified"],
+    expect(files(plain).map(({ path, from, change }) => [path, from, change])).toStrictEqual([
+      ["new/a.txt", "old/a.txt", "modified"],
     ]);
     const svn = parsePatch(
       "Index: src/a.txt\n===================================================================\n--- src/a.txt\t(revision 4)\n+++ src/a.txt\t(working copy)\n@@ -1 +1 @@\n-a\n+b\n",
@@ -212,9 +287,24 @@ describe("parsePatch of other diffs", () => {
       ["a.ts", 2],
       ["b.ts", 2],
     ]);
+    const big = only(git("a.ts", "@@ -3000000000 +3000000001 @@\n-a\n+b\n"));
+    expect(big?.hunks.flat().map(({ sign, line }) => `${sign}${line}`)).toStrictEqual([
+      "-3000000000",
+      "+3000000001",
+    ]);
+    const top = only(
+      git(
+        "a.ts",
+        "@@ -99999999999999999999,2 +99999999999999999999,2 @@\n-a\n-b\n+c\n+d\n@@ -99999999999999999999,2 +99999999999999999999,2 @@\n e\n f\n",
+      ),
+    );
+    expect(top?.hunks.map((hunk) => hunk.map(({ line }) => line))).toStrictEqual([
+      Array(4).fill(Number.MAX_SAFE_INTEGER),
+      Array(2).fill(Number.MAX_SAFE_INTEGER),
+    ]);
     const huge = only(git("a.ts", "@@ -99999999999999999999 +1 @@\n-a\n+b\n"));
     expect(huge?.hunks.flat().map(({ sign, line }) => `${sign}${line}`)).toStrictEqual([
-      "-2147483647",
+      `-${Number.MAX_SAFE_INTEGER}`,
       "+1",
     ]);
   });
@@ -222,11 +312,19 @@ describe("parsePatch of other diffs", () => {
   it("does not read a combined diff, prose or an empty file as a diff, and shows their text whole", () => {
     const combined =
       "diff --cc a.txt\nindex 1,2..3\n--- a/a.txt\n+++ b/a.txt\n@@@ -1,2 -1,2 +1,2 @@@\n  one\n+ two\n -three\n";
-    expect(parsePatch(combined)).toStrictEqual([{ kind: "text", text: combined.trimEnd() }]);
+    expect(parsePatch(combined)).toStrictEqual([{ kind: "text", text: combined }]);
     const prose = "Thanks for the review.\n\nI will send the patch on Monday.\n";
-    expect(parsePatch(prose)).toStrictEqual([{ kind: "text", text: prose.trimEnd() }]);
+    expect(parsePatch(prose)).toStrictEqual([{ kind: "text", text: prose }]);
     expect(parsePatch("")).toStrictEqual([]);
-    expect(parsePatch("\n\n")).toStrictEqual([]);
+  });
+
+  it("shows a text with no diff in it exactly as it is, blank lines included, and trims blank lines only where a text part meets a file, as spacing between them", () => {
+    expect(parsePatch("\n\n")).toStrictEqual([{ kind: "text", text: "\n\n" }]);
+    expect(parsePatch("alpha  \n\n")).toStrictEqual([{ kind: "text", text: "alpha  \n\n" }]);
+    expect(texts(parsePatch(`\n\nnote\n\n${git("a.ts")}\n\nbye\n\n`))).toStrictEqual([
+      "note",
+      "bye",
+    ]);
   });
 
   it("keeps the text of a combined diff that follows a normal file in its own text part", () => {

@@ -45,7 +45,7 @@ it("draws the tint and the + sign of an added row from a green, between 115 and 
 
 it("reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance", () => {
   const all = syntaxRows();
-  expect(all).toHaveLength(448);
+  expect(all).toHaveLength(560);
   expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
 });
 

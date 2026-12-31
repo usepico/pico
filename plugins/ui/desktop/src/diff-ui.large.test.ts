@@ -30,6 +30,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "UPPER.DIFF": harborPatch,
           "marks.patch": noNewline,
           "empty.diff": "",
+          "blank.patch": "\n\n",
+          "sentence.patch": "diff --git is a command that compares two things\n",
+          "annot.patch":
+            "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n\\ IMPORTANT unparsed annotation\n+new\n",
+          "nested.diff":
+            "diff --git a/notes.diff b/notes.diff\n--- a/notes.diff\n+++ b/notes.diff\n@@ -1,2 +1,2 @@\n @@ -1 +1 @@\n-+old line\n++new line\n",
           "prose.patch": prose,
           "combined.diff": combined,
           "huge.patch": `diff --git a/huge.ts b/huge.ts\nnew file mode 100644\n--- /dev/null\n+++ b/huge.ts\n@@ -0,0 +1,50000 @@\n${big}`,
@@ -111,7 +117,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* colorOf(keyword)).toBe(yield* probe("var(--syntax-keyword)"));
         const mixed = dock.locator("ins span span", { hasText: "export" }).first();
         expect(yield* colorOf(mixed)).toBe(
-          yield* probe("color-mix(in oklab, var(--syntax-keyword) 40%, var(--foreground))"),
+          yield* probe("color-mix(in oklab, var(--syntax-keyword) 55%, var(--foreground))"),
         );
         const text = yield* promise(() =>
           dock.evaluate((each) => {
@@ -186,6 +192,44 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* open("empty.diff");
         yield* promise(() => page.getByText("This file is empty.").waitFor());
+        yield* open("blank.patch");
+        yield* promise(() =>
+          page
+            .getByText("No diff found in this file, so it is shown as text.")
+            .locator("visible=true")
+            .waitFor(),
+        );
+        expect(
+          yield* promise(() =>
+            page.getByText("This file is empty.").locator("visible=true").count(),
+          ),
+        ).toBe(0);
+        yield* open("sentence.patch");
+        yield* promise(() =>
+          page
+            .getByText("diff --git is a command that compares two things")
+            .locator("visible=true")
+            .waitFor(),
+        );
+        yield* open("annot.patch");
+        yield* promise(() =>
+          page
+            .getByText("\\ IMPORTANT unparsed annotation")
+            .locator("visible=true")
+            .first()
+            .waitFor(),
+        );
+        yield* open("nested.diff");
+        const nested = page.getByRole("region", { name: "Diff of notes.diff" });
+        yield* promise(() => nested.waitFor());
+        const removedInserted = nested.locator("del span span", { hasText: "old line" }).first();
+        yield* settled(
+          promise(() => removedInserted.count()),
+          (count) => count > 0,
+        );
+        expect(yield* colorOf(removedInserted)).toBe(
+          yield* probe("color-mix(in oklab, var(--success) 45%, var(--foreground))"),
+        );
         for (const name of ["prose.patch", "combined.diff"]) {
           yield* open(name);
           yield* promise(() =>

@@ -188,18 +188,18 @@ catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harne
 [[mutant]]
 id = 'highlight: no text is tokenized before the first paint'
 file = 'packages/highlight/src/paint.ts'
-find = '  advanceOne(first, firstBudget);'
-replace = ''
+find = '''
+    advance(deadline);
+    flush();'''
+replace = '''
+    flush();'''
 catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
 
 [[mutant]]
 id = 'highlight: the slices after the first are not run'
 file = 'packages/highlight/src/paint.ts'
-find = '''
-  timer = window.setTimeout(go, 0);
-  return () => {'''
-replace = '''
-  return () => {'''
+find = 'timer = window.setTimeout(tick, 0);'
+replace = 'timer = 0;'
 catcher = { test = 'plugins/ui/desktop/src/files-ui-slices.large.test.ts', harness = 'vitest-large', title = "colors the last lines of a file the highlighter needs many slices for" }
 
 [[mutant]]
@@ -229,3 +229,54 @@ file = 'packages/highlight/src/syntax.module.css'
 find = 'color-mix(in oklab, var(--destructive) 60%, var(--foreground))'
 replace = 'color-mix(in oklab, var(--destructive) 100%, var(--foreground))'
 catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "colors the added and the removed text of a diff's source as the + and the - signs of a drawn diff, from the same token at the same share" }
+
+[[mutant]]
+id = 'highlight: the units are colored before their sources are tokenized in the first frame'
+file = 'packages/highlight/src/paint.ts'
+find = '''
+    advance(deadline);
+    flush();
+    schedule();'''
+replace = '''
+    flush();
+    schedule();'''
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors a unit that needs both sides of its hunk before the first frame is drawn" }
+
+[[mutant]]
+id = 'highlight: a window that draws no frames colors nothing'
+file = 'packages/highlight/src/paint.ts'
+find = '  window.setTimeout(run, 100);'
+replace = ''
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }
+
+[[mutant]]
+id = 'highlight: a stopped paint still measures'
+file = 'packages/highlight/src/paint.ts'
+find = '''
+  const measure = () => {
+    if (stopped) return;'''
+replace = '  const measure = () => {'
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }
+
+[[mutant]]
+id = 'highlight: a stopped paint still starts'
+file = 'packages/highlight/src/paint.ts'
+find = '''
+  const start = (deadline: number) => {
+    if (stopped) return;'''
+replace = '  const start = (deadline: number) => {'
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }
+
+[[mutant]]
+id = 'highlight: a language the library does not know opens a source'
+file = 'packages/highlight/src/paint.ts'
+find = '!isHighlighted(lang)'
+replace = 'false'
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "leaves a text as it is for a language it does not know" }
+
+[[mutant]]
+id = 'highlight: ansi is a language it knows'
+file = 'packages/highlight/src/highlight.ts'
+find = 'name === "ansi" || '
+replace = ''
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "leaves a text as it is for a language it does not know" }

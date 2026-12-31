@@ -8,18 +8,19 @@ Shows the box where you write a message: text, images, the model picker and Send
 | --------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | 1 Panel         | a card above the field, such as the line that [`ask`](../ask/README.md) leaves when its questions are closed | the hook `panels` and a `PanelView`    |
 | 2 Popup         | a list that opens while you type, such as after `@`                                                          | the hook `popups` and a `PopupHandler` |
-| 3 Message field | the text you write, with its chips and images; not a `textarea`, so read its caret with `getSelection()`     | replace the Feature `Composer`         |
+| 3 Message field | the text you write, with its chips and images                                                                | replace the Feature `Composer`         |
 | 4 Bottom row    | attach, model picker, send                                                                                   | the hook `row` and an `ItemView`       |
 
 ## How it behaves
 
 - A draft belongs to its session. Every composer of that session shows the same text.
 - Send turns into Stop while a run is open and the field is empty.
-- A message that could not be sent stays until you retry or discard it.
+- A message that could not be sent stays until you retry it, discard it, or the session turns out to hold it already.
 - A new chat becomes a session at its first send.
 
 ## Watch out
 
 - Find the field with `[data-message-field]`. It is not a `textarea`: it has no `value` or `setSelectionRange`, and its caret comes from `getSelection()`.
 - Replacing the whole `Composer` means taking over sending, Stop and the workspace question. Read [Replace the composer](docs/replace-the-composer.md) first.
+- Code that shows the composer, and chips, are covered in [Extend the composer](docs/extend-the-composer.md).
 - A panel that takes the field's place, such as the card of [`ask`](../ask/README.md), must follow the description of the hook `panels` in [src/api.ts](src/api.ts).

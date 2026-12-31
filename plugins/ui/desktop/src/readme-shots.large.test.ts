@@ -32,6 +32,24 @@ const takeRun = (plugins: ReadonlyArray<PluginShots>) =>
     takeShots(plugins).pipe(Effect.provide(Layer.mergeAll(BuiltApp.layer, FirstParty.layer))),
   );
 
+it("takes the pictures of the other plugins when one plugin's prepare fails", async () => {
+  const card = ask.shots[0] as Shot;
+  const outcomes = await takeRun([
+    {
+      plugin: "unprepared",
+      prepare: () => Effect.die(new Error("the run did not end\n    at somewhere")),
+      shots: [card],
+    },
+    ask,
+  ]);
+  expect(outcomes).toHaveLength(2);
+  expect(outcomes[0]).toEqual({
+    path: "plugins/unprepared/docs/card.png",
+    failed: "preparing its data: the run did not end",
+  });
+  expect(outcomes[1]).toHaveProperty("png");
+}, 180_000);
+
 it("takes the other pictures when one fails, and shows a conversation of several turns", async () => {
   const card = ask.shots[0] as Shot;
   const session = "01KDVDNA006WS0A7AS7VS1T4S3";

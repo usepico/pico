@@ -74,12 +74,15 @@ const regionOf = (page: Page, selectors: ReadonlyArray<string>) =>
     { each: selectors, space: margin },
   );
 
+const firstLine = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)).split("\n")[0];
+
 const step = <A>(what: string, run: () => Promise<A>) =>
   Effect.tryPromise({
     try: run,
     catch: (cause) =>
       new ShotFailed({
-        message: `${what}: ${(cause instanceof Error ? cause.message : String(cause)).split("\n")[0]}`,
+        message: `${what}: ${firstLine(cause)}`,
       }),
   });
 
@@ -171,7 +174,15 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
           );
         }),
     };
-    for (const each of plugins) yield* each.prepare(scene);
+    const unprepared = new Map<string, string>();
+    for (const each of plugins)
+      yield* each.prepare(scene).pipe(
+        Effect.catchCause((cause) => {
+          const reason = firstLine(Cause.squash(cause));
+          unprepared.set(each.plugin, `preparing its data: ${reason}`);
+          return Effect.void;
+        }),
+      );
     const window = yield* openApp(yield* BuiltApp, {
       userData: yield* tempDir,
       args: ["--home", home.home, `--force-device-scale-factor=${deviceScale}`],
@@ -193,7 +204,14 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
     );
     const taken: Array<Outcome> = [];
     for (const each of plugins)
-      for (const shot of each.shots) taken.push(yield* attempt(window, each.plugin, shot));
+      for (const shot of each.shots) {
+        const failed = unprepared.get(each.plugin);
+        taken.push(
+          failed === undefined
+            ? yield* attempt(window, each.plugin, shot)
+            : { path: pictureOf(each.plugin, shot.name), failed },
+        );
+      }
     return taken;
   });
 

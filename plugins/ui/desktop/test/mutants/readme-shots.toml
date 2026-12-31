@@ -83,3 +83,10 @@ file = '.github/workflows/readme-shots.yml'
 find = 'cat "$RUNNER_TEMP/report/report.md"'
 replace = 'cat "$RUNNER_TEMP/report/none.md"'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = "puts the picture report file into the issue through the workflow's text step" }
+
+[[mutant]]
+id = 'readme shots: a plugin whose data could not be prepared ends the run without the pictures of the others'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'unprepared.set(each.plugin, `preparing its data: ${reason}`);'
+replace = 'throw new Error(reason);'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the pictures of the other plugins when one plugin's prepare fails" }

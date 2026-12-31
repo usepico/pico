@@ -1,12 +1,10 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { maxBytes, problemsIn, replacing, verdictOf } from "../test/shots/compare.ts";
 import { decode, type Picture } from "../test/shots/png.ts";
 
 const repo = `${import.meta.dirname}/../../../..`;
-const card = new Uint8Array(readFileSync(`${repo}/plugins/ask/docs/card.png`));
+const card = await Bun.file(`${repo}/plugins/ask/docs/card.png`).bytes();
 
 const crc = (() => {
   const table = Array.from({ length: 256 }, (_, n) => {
@@ -172,11 +170,10 @@ it("lists every picture that is not the committed one, and the way to replace th
 });
 
 it("fails an unknown plugin name with the plugins that have pictures, before opening the app", () => {
-  const run = spawnSync("bun", ["plugins/ui/desktop/test/shots/cli.ts", "nope", "ask"], {
+  const run = Bun.spawnSync(["bun", "plugins/ui/desktop/test/shots/cli.ts", "nope", "ask"], {
     cwd: repo,
-    encoding: "utf8",
   });
-  expect(run.status).toBe(2);
-  expect(run.stderr).toContain("No pictures are defined for nope.");
-  expect(run.stderr).toContain("Plugins with pictures: ask, composer-ui.");
+  expect(run.exitCode).toBe(2);
+  expect(run.stderr.toString()).toContain("No pictures are defined for nope.");
+  expect(run.stderr.toString()).toContain("Plugins with pictures: ask, composer-ui.");
 });

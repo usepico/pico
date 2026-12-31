@@ -9,7 +9,7 @@ const endWithin = 80;
 const topWithin = 24;
 
 // Whether the view is within 80 px of the end of the conversation, whose end is the scroller's scrollTop 0.
-const isAtEnd = (scroller: HTMLElement) => Math.abs(scroller.scrollTop) <= endWithin;
+export const isAtEnd = (scroller: HTMLElement) => Math.abs(scroller.scrollTop) <= endWithin;
 
 interface Reading {
   readonly count: number;

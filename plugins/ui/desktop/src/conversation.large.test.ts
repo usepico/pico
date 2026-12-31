@@ -214,9 +214,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         yield* promise(() => window.page.getByRole("menuitem", { name: tree }).click());
         yield* settled(treeShown(window), (shown) => shown.length > 0);
-        expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2]]);
+        yield* settled(treeShown(window), (groups) => groups.length === 2);
+        expect(yield* treeShown(window)).toStrictEqual([
+          ["No workspace", s0],
+          ["demo", s1, s2],
+        ]);
         const nav = window.page.locator('nav[aria-label="Sessions"]');
-        expect(yield* promise(() => nav.innerText())).not.toContain(s0);
 
         const { session: child } = (yield* script("pico/sessions/spawn", {
           prompt: "help",
@@ -228,7 +231,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* opened(script, demo, s3);
         yield* promise(() => sessionRow(window, s3).waitFor({ timeout: 2_000 }));
         yield* Effect.sleep("2 seconds");
-        expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2, s3]]);
+        expect(yield* treeShown(window)).toStrictEqual([
+          ["No workspace", s0],
+          ["demo", s1, s2, s3],
+        ]);
         expect(yield* promise(() => nav.innerText())).not.toContain(child);
 
         const { id: retired } = (yield* script("pico/workspaces/create", {
@@ -237,10 +243,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         })) as { readonly id: string };
         yield* created(script, s4, home.dir);
         yield* opened(script, retired, s4);
-        yield* settled(treeShown(window), (groups) => groups.length === 2);
+        yield* settled(treeShown(window), (groups) => groups.length === 3);
         yield* script("pico/workspaces/patch", { id: retired, archived: true });
-        yield* settled(treeShown(window), (groups) => groups.length === 1);
-        expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2, s3]]);
+        yield* settled(treeShown(window), (groups) => groups.length === 2);
+        expect(yield* treeShown(window)).toStrictEqual([
+          ["No workspace", s0],
+          ["demo", s1, s2, s3],
+        ]);
 
         yield* clickSession(window, s1);
         yield* settled(panels(window), (layout) => layout.length === 2);

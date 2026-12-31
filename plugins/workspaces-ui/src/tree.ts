@@ -12,6 +12,7 @@ export const SessionLists = Schema.Struct({
   ),
   children: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
   titles: TitlesApi.actions.list.output,
+  unplaced: Schema.Array(SessionId),
 });
 export type SessionLists = typeof SessionLists.Type;
 
@@ -88,10 +89,14 @@ export const titlesMissingIn = (lists: SessionLists | null, titles: Titles): Dra
   );
 };
 
-const isListed = ({ workspaces, titles }: SessionLists, { id, workspace }: DraftNode) =>
+export const unplacedKey = "unplaced";
+
+const isListed = ({ workspaces, titles, unplaced }: SessionLists, { id, workspace }: DraftNode) =>
   titles.some(({ session }) => session === id) &&
   (workspaces.some((each) => each.sessions.includes(id)) ||
-    !workspaces.some((each) => each.workspace.id === workspace));
+    (workspace === null
+      ? unplaced.includes(id)
+      : !workspaces.some((each) => each.workspace.id === workspace)));
 
 // The drafts to show as rows, newest first. One that moves to a workspace pico has just made stays where it
 // was until the next list of workspaces. One on its way loses its start and then its message before the
@@ -178,10 +183,14 @@ export const treeOf = (
       !workspaces.some(({ workspace }) => workspace.id === node.workspace),
   );
   const unplaced = unlisted.filter((node) => node.workspace === null);
-  return [
-    ...(unplaced.length === 0
+  const unplacedSessions = lists.unplaced.flatMap((id) => {
+    const title = titleOf.get(id);
+    return title === undefined
       ? []
-      : [{ key: "unplaced", name: "No workspace", drafts: unplaced, sessions: [] }]),
+      : [{ id, title: title === null ? (draftTitleOf.get(id) ?? untitled) : title }];
+  });
+  return [
+    { key: unplacedKey, name: "No workspace", drafts: unplaced, sessions: unplacedSessions },
     ...groups,
     ...(homeless.length === 0
       ? []

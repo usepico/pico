@@ -20,5 +20,10 @@ export default Effect.gen(function* () {
   data TEXT NOT NULL,
   PRIMARY KEY (held, seq)
 ) STRICT`;
+  yield* sql`CREATE TABLE IF NOT EXISTS device_deleted (
+  pico TEXT NOT NULL,
+  session TEXT NOT NULL,
+  PRIMARY KEY (pico, session)
+) STRICT, WITHOUT ROWID`;
   yield* sql`CREATE INDEX IF NOT EXISTS device_entries_kind ON device_entries (held, kind, seq)`;
 });

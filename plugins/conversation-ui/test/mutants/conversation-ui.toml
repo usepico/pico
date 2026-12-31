@@ -1836,7 +1836,7 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps
 [[mutant]]
 id = 'conversation-ui: a wheel turn does not end the hold'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'scroller.addEventListener("wheel", person, { passive: true });'
+find = 'scroller.addEventListener("wheel", scrolledByPerson, { passive: true });'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
 
@@ -1975,15 +1975,15 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrol
 [[mutant]]
 id = 'conversation-ui: sending a message does not end the hold'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (before !== null && ids.some((id) => !before.has(id))) person();'
+find = 'if (before !== null && ids.some((id) => !before.has(id))) sends();'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "ends the hold when the person sends a message from the conversation's field, and not when a message comes from elsewhere" }
 
 [[mutant]]
 id = 'conversation-ui: a message from elsewhere ends the hold'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (before !== null && ids.some((id) => !before.has(id))) person();'
-replace = 'if (before !== null) person();'
+find = 'if (before !== null && ids.some((id) => !before.has(id))) sends();'
+replace = 'if (before !== null) sends();'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "ends the hold when the person sends a message from the conversation's field, and not when a message comes from elsewhere" }
 
 [[mutant]]
@@ -2832,17 +2832,19 @@ id = 'conversation-ui: the sides show on the page of a new session'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = '''
         page._tag === "Session" &&
-          AsyncResult.isSuccess(rows) &&'''
+          AsyncResult.isSuccess(rows) &&
+          Sides('''
 replace = '''
-        AsyncResult.isSuccess(rows) &&'''
+        AsyncResult.isSuccess(rows) &&
+          Sides('''
 catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "has no places for the sides while it asks what to do, while the first message is on its way, though the session already holds entries" }
 
 [[mutant]]
 id = 'conversation-ui: the sides come before the message field'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = '''          .children(content),
+find = '''          ),
         // One key'''
-replace = '''          .children(content),
+replace = '''          ),
         page._tag === "Session" &&
           AsyncResult.isSuccess(rows) &&
           Sides(h, { key: "sides", props: { session, rows: rows.value.rows } }),
@@ -3272,3 +3274,197 @@ find = '''      step = null;
       correct();'''
 replace = '''      correct();'''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "scrolls to a row placed after a step button was pressed" }
+
+[[mutant]]
+id = 'conversation-ui: the jump button hides while the view is far from the end'
+file = 'plugins/conversation-ui/src/ui/scroll/latest.ts'
+find = 'toggleAttribute(awayAttribute, !isAtEnd(scroller))'
+replace = 'toggleAttribute(awayAttribute, false)'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: a hidden jump button can take the focus'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '''  opacity: 0;
+  visibility: hidden;'''
+replace = '''  opacity: 0;
+  visibility: visible;'''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: a pointer press on the jump button takes the focus from the message field'
+file = 'plugins/conversation-ui/src/ui/scroll/latest.ts'
+find = 'button.addEventListener("mousedown", keepFocus);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: a key press on the jump button leaves the focus on the hidden button'
+file = 'plugins/conversation-ui/src/ui/scroll/latest.ts'
+find = 'if (event.detail !== 0 && document.activeElement !== button) return;'
+replace = 'return;'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: the jump button has no name'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '.attr("aria-label", "Jump to latest")'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: the jump button stands higher above the foot of the conversation'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '  bottom: 12px;'
+replace = '  bottom: 40px;'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: a wheel turn during the glide to the end does not stop it'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (held !== null || wanted !== null || toEnd.gliding()) release();'
+replace = 'if (held !== null || wanted !== null) release();'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: a new jump during the glide to the end does not stop it'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''    const release = () => {
+      toEnd.stop();'''
+replace = '    const release = () => {'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: a press on the jump button leaves the held row to pull the view back'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''      release();
+      toEnd.start();'''
+replace = '      toEnd.start();'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: a press on the jump button does not scroll'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''      release();
+      toEnd.start();'''
+replace = '''      release();'''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "ends at the real end while a reply streams in, shows the newest text afterwards, and lands at once under reduced motion" }
+
+[[mutant]]
+id = 'conversation-ui: the jump to the end glides under reduced motion'
+file = 'plugins/conversation-ui/src/ui/scroll/latest.ts'
+find = 'if (reducedMotion()) return scroller.scrollTo({ top: 0, behavior: "instant" });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "ends at the real end while a reply streams in, shows the newest text afterwards, and lands at once under reduced motion" }
+
+[[mutant]]
+id = 'conversation-ui: the jump button shows on the page of a new session'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '''        page._tag === "Session" &&
+          AsyncResult.isSuccess(rows) &&
+          h.div.class(styles.latestPlace)'''
+replace = '''        h.div.class(styles.latestPlace)'''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "works without the message rail and in a Panel 500 px wide, by a jump from the search box, and shows nowhere on the page of a new session" }
+
+[[mutant]]
+id = 'conversation-ui: the glide to the end takes forever while the end moves away'
+file = 'plugins/conversation-ui/src/ui/scroll/latest.ts'
+find = 'const glideLength = 450;'
+replace = 'const glideLength = 45000;'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "ends at the real end while a reply streams in, shows the newest text afterwards, and lands at once under reduced motion" }
+
+[[mutant]]
+id = 'conversation-ui: a message sent during the glide to the end stops it'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'ids.some((id) => !before.has(id))) sends();'
+replace = 'ids.some((id) => !before.has(id))) person();'
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: the pressed jump button keeps the wheel from the rows'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '''.scroller:not([data-gliding]) ~ .latestPlace > .latest[data-away] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;'''
+replace = '''.scroller ~ .latestPlace > .latest[data-away] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;'''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: the jump button stands above a hovered row footer'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '''  z-index: 2;
+  flex: none;
+  height: 0;'''
+replace = '''  z-index: 0;
+  flex: none;
+  height: 0;'''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "works without the message rail and in a Panel 500 px wide, by a jump from the search box, and shows nowhere on the page of a new session" }
+
+[[mutant]]
+id = 'conversation-ui: a wheel turn over the jump button does not end the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """        scrolledByPerson();
+        scroller.scrollBy"""
+replace = """        scroller.scrollBy"""
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "passes a wheel turn over the button on to the conversation, also from a tick jump where a row is held" }
+
+[[mutant]]
+id = 'conversation-ui: a wheel turn over the jump button does not move the view'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = "scroller.scrollBy({ top: event.deltaY });"
+replace = "void event;"
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "passes a wheel turn over the button on to the conversation, also from a tick jump where a row is held" }
+
+[[mutant]]
+id = 'conversation-ui: a message sent from the field does not take the view to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = "if (lastPressHere && !toEnd.gliding()) toEnd.start();"
+replace = "void lastPressHere;"
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes the view to the end when the person sends from the message field, by Enter or by the Send button, and moves nothing when it was at the end" }
+
+[[mutant]]
+id = 'conversation-ui: a pointer press does not tell the conversation that it was pressed in'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'document.addEventListener("pointerdown", touched, { capture: true });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes the view to the end when the Send button is pressed with the focus outside the conversation, as on a phone, where a pressed button takes none" }
+
+[[mutant]]
+id = 'conversation-ui: a message sent in one conversation takes every conversation of the session to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = "lastPressHere = inSection(event.target);"
+replace = "lastPressHere = true;"
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes only the conversation that the person pressed in to the end when a second Space holds the same session" }
+
+[[mutant]]
+id = 'conversation-ui: a scroll by the person does not forget the press, so a later message takes the view to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """    const scrolledByPerson = () => {
+      lastPressHere = false;
+"""
+replace = """    const scrolledByPerson = () => {
+"""
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }
+
+[[mutant]]
+id = 'conversation-ui: a new place does not forget the press, so a later message takes the view to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """        lastPressHere = false;
+        release();"""
+replace = """        release();"""
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }
+
+[[mutant]]
+id = 'conversation-ui: a scrolling key is noted as a press after it scrolled'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """      touched(event);
+      const here = target === document.body || inSection(target);
+      if (here && scrollsWith(event.key, target)) scrolledByPerson();"""
+replace = """      const here = target === document.body || inSection(target);
+      if (here && scrollsWith(event.key, target)) scrolledByPerson();
+      touched(event);"""
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }

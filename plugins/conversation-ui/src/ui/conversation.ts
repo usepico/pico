@@ -8,7 +8,7 @@ import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
-import { Drafts, Layout } from "@usepico/ui/client";
+import { Drafts, icon, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, NewWorkspace } from "../api.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
@@ -23,6 +23,7 @@ import { throughAttribute } from "../places.ts";
 import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
+import { latestAttribute, WatchAway } from "./scroll/latest.ts";
 import { Sides } from "./sides.ts";
 
 class Restore extends Command.Service<Restore>()("pico/conversation-ui/Restore", {
@@ -259,6 +260,20 @@ export const ConversationView = Html.component({
           .attr("aria-label", "Conversation")
           .onMount(Scroller({ session }))
           .children(content),
+        // A zero-height stand between the scroller and the message field, so that the button is placed
+        // without CSS anchor positioning, which iOS 18 lacks. Tab reaches it from the field backwards, and
+        // only while it shows.
+        page._tag === "Session" &&
+          AsyncResult.isSuccess(rows) &&
+          h.div.class(styles.latestPlace).children(
+            h.button
+              .class(styles.latest)
+              .attr("type", "button")
+              .attr("aria-label", "Jump to latest")
+              .attr(latestAttribute, "")
+              .onMount(WatchAway())
+              .children(icon(h, "arrow-down", styles.latestIcon)),
+          ),
         // One key under one parent on every page, or a letter typed as the session starts would be lost.
         !deleted &&
           page._tag !== "Discarded" &&
@@ -300,8 +315,6 @@ export const ConversationView = Html.component({
             },
             fallback: () => status("The form for a new workspace is not available"),
           }),
-
-        // After the message field, so that Tab from the conversation to the field passes no strip.
         page._tag === "Session" &&
           AsyncResult.isSuccess(rows) &&
           Sides(h, { key: "sides", props: { session, rows: rows.value.rows } }),

@@ -80,6 +80,68 @@
   }
 }
 
+/* A stand of no height between the scroller and the message field. Its z-index makes it a layer of its
+   own, which the popups of the message field, later in the page, cover. */
+.latestPlace {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 0;
+}
+
+/* Stands at the right foot of the scroller, over the rows. Hidden, or on its way out, or while the view
+   glides to the end, it takes no click, and a wheel turn over it reaches the rows. */
+.latest {
+  position: absolute;
+  right: 8px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px var(--shadow);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    visibility 0s 0.2s;
+}
+
+.scroller:not([data-gliding]) ~ .latestPlace > .latest[data-away] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+
+.latest:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.latestIcon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .latest,
+  .scroller:not([data-gliding]) ~ .latestPlace > .latest[data-away] {
+    transition: none;
+  }
+}
+
 .status {
   max-width: calc(720px + 48px);
   margin: 28px auto auto;

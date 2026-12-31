@@ -1806,3 +1806,21 @@ file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = 'props: { href: piece.href, base: null,'
 replace = 'props: { href: piece.marker, base: null,'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "draws the mentions of an unsent message as chips that open what a plugin claims, and leaves the others inert" }
+
+[[mutant]]
+id = 'composer-ui: the chips of two unsent messages share their keys'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = 'key: `${key} chip ${index}`'
+replace = 'key: `chip ${index}`'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "draws every unsent message that starts with a mention, with its chip, and keeps the field" }
+
+[[mutant]]
+id = 'composer-ui: the padding of a chip is part of the element that takes focus'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = '''        return h.span
+          .class(chipClass, opener.claimed && styles.opens)
+          .children(opener.link(label).children(`@${shownName(piece.label)}`));'''
+replace = '''        return opener
+          .link(label.class(chipClass, opener.claimed && styles.opens))
+          .children(`@${shownName(piece.label)}`);'''
+catcher = { test = 'plugins/ui/desktop/src/mention-links.large.test.ts', harness = 'vitest-large', title = "draws the chip of a sent message with at least 4.5:1 contrast, light and dark, at rest and on hover, keeps its box, and opens nothing from a drag" }

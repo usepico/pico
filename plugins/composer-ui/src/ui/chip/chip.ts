@@ -35,7 +35,7 @@ export const chipSpec = (label: string) =>
 // The text of a message with a chip in place of each mention it holds, drawn the same as in the field. A chip
 // keeps its marker, which the copy of a selection across it gives. It opens what a plugin claims for the
 // mention through the links hook, and stays gray and inert otherwise.
-export const withChips = <Msg>(h: Html.H<Msg>, text: string) => {
+export const withChips = <Msg>(h: Html.H<Msg>, text: string, key: string) => {
   const pieces: Array<
     string | { readonly label: string; readonly marker: string; readonly href: string }
   > = [];
@@ -49,16 +49,18 @@ export const withChips = <Msg>(h: Html.H<Msg>, text: string) => {
   return pieces.map((piece, index) => {
     if (typeof piece === "string") return piece;
     return OpenLink(h, {
-      key: `chip ${index}`,
+      key: `${key} chip ${index}`,
       props: { href: piece.href, base: null, plain: "reveal" },
       view: (opener) => {
-        let chip = h.span.class(chipClass, opener.claimed && styles.opens);
+        let label = h.span.class(styles.label);
         for (const [name, value] of Object.entries({
           ...chipAttributes(piece.label),
           "data-marker": piece.marker,
         }))
-          chip = chip.attr(name, value);
-        return opener.link(chip).children(`@${shownName(piece.label)}`);
+          label = label.attr(name, value);
+        return h.span
+          .class(chipClass, opener.claimed && styles.opens)
+          .children(opener.link(label).children(`@${shownName(piece.label)}`));
       },
     });
   });

@@ -552,18 +552,6 @@ describe("Markdown", () => {
           expect(opened).toHaveLength(2);
         }),
       );
-
-      it.effect("opens a click on a link while a selection made before the press stays", () =>
-        Effect.gen(function* () {
-          const { link, fire, opened } = yield* shownLink;
-          selectText(link);
-          link.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-          yield* settled(() => false);
-          yield* fire(mouse(), 1);
-          expect(opened).toHaveLength(1);
-          document.getSelection()?.removeAllRanges();
-        }),
-      );
     });
   });
 });

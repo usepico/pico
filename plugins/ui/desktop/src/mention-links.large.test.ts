@@ -303,7 +303,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "No file here",
           "This session was deleted.",
           "This session was deleted.",
-          "No such automation is registered.",
+          "Could not find automation acme/none/gone.",
         ];
         for (const [at, text] of says.entries()) {
           yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
@@ -427,11 +427,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }
           }
         }
-        console.log("MEASURES", measures.join("\n"));
         expect(low).toStrictEqual([]);
         yield* promise(() => page.emulateMedia({ colorScheme: "light" }));
         const layout = (at: number) =>
-          chips.nth(at).evaluate((one) => {
+          chips.nth(at).evaluate((label) => {
+            const one = label.parentElement ?? label;
             const style = getComputedStyle(one);
             const box = one.getBoundingClientRect();
             return [
@@ -481,6 +481,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* Effect.sleep("1 second");
         expect(yield* tabs()).toBe(before);
+
+        const frame = chips.nth(1).locator("xpath=..");
+        for (const [start, end, selected] of [
+          [3, 3, "@plan.md"],
+          [14, 14, "plan.m"],
+          [14, 3, "plan.md"],
+          [3, 14, "@plan.m"],
+        ] as const) {
+          yield* promise(() => page.mouse.move(2, 2));
+          const inside = yield* promise(() => frame.boundingBox());
+          if (inside === null) throw new Error("no frame box");
+          const at = inside.y + inside.height / 2;
+          yield* promise(async () => {
+            await page.mouse.move(inside.x + start, at);
+            await page.mouse.down();
+            await page.mouse.move(inside.x + inside.width - end, at, { steps: 8 });
+            await page.mouse.up();
+          });
+          yield* Effect.sleep("500 millis");
+          expect(
+            yield* promise(() => page.evaluate(() => String(globalThis.getSelection()))),
+            `a drag from ${start}px to ${end}px short of the edges`,
+          ).toBe(selected);
+          expect(yield* tabs()).toBe(before);
+        }
 
         yield* promise(() => page.mouse.move(2, 2));
         yield* promise(() => chips.nth(0).dblclick());

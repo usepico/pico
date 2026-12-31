@@ -19,16 +19,23 @@
 
 .opens {
   color: var(--primary);
+}
+
+.opens .label {
   cursor: pointer;
 }
 
-.opens:hover {
+.opens:has(.label:hover) {
   background: color-mix(in oklab, var(--primary) 11%, transparent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.opens:focus-visible {
+.opens:has(.label:focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
+}
+
+.label:focus-visible {
+  outline: none;
 }

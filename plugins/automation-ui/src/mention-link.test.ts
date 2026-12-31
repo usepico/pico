@@ -11,7 +11,7 @@ import { picoDouble, show, wait } from "../test/automation.ts";
 const hrefOf = (id: string, type = automationMention) =>
   writeMention({ label: "x", type, id }).slice(5, -1);
 
-const notice = "No such automation is registered. Its plugin may be off, or it is gone.";
+const notice = "Could not find automation acme/ops/tick. Its plugin may be off, or it was removed.";
 
 describe("an automation mention", () => {
   for (const id of ["acme/ops/tick", "acme/ops/clean up (old)", "acme/ops/日报", "a/b?c#d&e%f"])

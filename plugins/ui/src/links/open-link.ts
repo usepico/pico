@@ -16,7 +16,6 @@ const Opening = UiSchema.TaggedEnum({
     base: Schema.NullOr(Schema.String),
     target: Schema.NullOr(Target),
   },
-  Pressed: { selection: Schema.String },
   Opened: { target: Target, where: Schema.Literals(["reuse", "reveal", "beside"]) },
 });
 
@@ -26,13 +25,9 @@ const selectionOf = (): { readonly isCollapsed: boolean } | null | undefined =>
     globalThis as { readonly getSelection?: () => { readonly isCollapsed: boolean } | null }
   ).getSelection?.();
 
-const selectedText = () => String(selectionOf() ?? "");
-
-// A click that ends a drag across text fires on the element that holds both ends, and leaves the
-// selection the drag made. A selection that was there before the press does not count: a press on a
-// focusable element does not clear it.
-const endsDrag = (pressed: string) =>
-  selectionOf()?.isCollapsed === false && selectedText() !== pressed;
+// A click that ends a drag across text leaves the selection the drag made. A press that is only a click
+// collapses the selection, also an older one elsewhere.
+const endsDrag = () => selectionOf()?.isCollapsed === false;
 
 const placeOf = (
   plain: "reuse" | "reveal",
@@ -46,16 +41,12 @@ export const OpenLink = Html.component({
     base: Schema.NullOr(Schema.String),
     plain: Schema.Literals(["reuse", "reveal"]),
   }),
-  model: Schema.Struct({
-    claim: Schema.NullOr(Opening.cases.Claimed),
-    pressed: Schema.String,
-  }),
+  model: Schema.Struct({ claim: Schema.NullOr(Opening.cases.Claimed) }),
   message: Opening,
 }).make({
-  init: () => ({ claim: null, pressed: "" }),
+  init: () => ({ claim: null }),
   update: {
     Claimed: ($, claim) => $.evolve({ claim: () => claim }),
-    Pressed: ($, { selection }) => $.evolve({ pressed: () => selection }),
     Opened: ($, { target, where }) =>
       $.run(Layout.make({ feature: target.feature, props: target.props, where })),
   },
@@ -66,7 +57,7 @@ export const OpenLink = Html.component({
       ).pipe(Stream.map((link) => Opening.Claimed(link))),
     ),
   ],
-  parts: (p, { claim, pressed }) => {
+  parts: (p, { claim }) => {
     const { href, base, plain } = p.props;
     const target = claim?.href === href && claim.base === base ? claim.target : null;
     return {
@@ -76,14 +67,11 @@ export const OpenLink = Html.component({
           ? builder
           : builder
               .attrs({ role: "link", tabindex: "0" })
-              .on("pointerdown", () => Opening.Pressed({ selection: selectedText() }), {
-                preventDefault: false,
-              })
               .on(
                 "click",
                 (click) => {
                   const where =
-                    click.button === 0 && !endsDrag(pressed) ? placeOf(plain, click) : undefined;
+                    click.button === 0 && !endsDrag() ? placeOf(plain, click) : undefined;
                   return where === undefined ? undefined : Opening.Opened({ target, where });
                 },
                 { preventDefault: false },

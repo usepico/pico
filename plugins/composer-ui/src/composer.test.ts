@@ -220,4 +220,40 @@ describe("the conversation", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "draws every unsent message that starts with a mention, with its chip, and keeps the field",
+    () =>
+      Effect.gen(function* () {
+        const first = writeMention({ label: "harbor", type: "acme/words/word", id: "harbor" });
+        const second = writeMention({ label: "tide", type: "acme/words/word", id: "tide" });
+        const daemon = yield* daemonDouble;
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => messageField(element) !== null);
+        const field = messageField(element);
+        if (field === null) throw new Error("no message field");
+        typeInto(field, `${first} one`);
+        pressEnter(field, {});
+        yield* settled(
+          () => element.querySelectorAll('[aria-label="Unsent message"]').length === 1,
+        );
+        typeInto(field, `${second} two`);
+        pressEnter(field, {});
+        yield* settled(
+          () => element.querySelectorAll('[aria-label="Unsent message"]').length === 2,
+        );
+        expect(
+          [...element.querySelectorAll('[aria-label="Unsent message"]')].map((each) => [
+            each.querySelector("[data-mention]")?.getAttribute("aria-label") ?? null,
+            each.querySelector("p:nth-of-type(2)")?.textContent ?? null,
+          ]),
+        ).toStrictEqual([
+          ["harbor", "@harbor one"],
+          ["tide", "@tide two"],
+        ]);
+        expect(messageField(element)).not.toBeNull();
+      }).pipe(Effect.scoped),
+  );
 });

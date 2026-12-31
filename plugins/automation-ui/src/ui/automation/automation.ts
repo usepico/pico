@@ -162,7 +162,9 @@ export const AutomationView = Html.component({
             h.p
               .class(styles.muted)
               .attr("role", "status")
-              .children("No such automation is registered. Its plugin may be off, or it is gone."),
+              .children(
+                `Could not find automation ${automation}. Its plugin may be off, or it was removed.`,
+              ),
           Option.isSome(registered) &&
             Option.isSome(overview) &&
             schedule(h, {

@@ -79,7 +79,7 @@ const step = <A>(what: string, run: () => Promise<A>) =>
     try: run,
     catch: (cause) =>
       new ShotFailed({
-        message: `${what}: ${cause instanceof Error ? cause.message : String(cause)}`,
+        message: `${what}: ${(cause instanceof Error ? cause.message : String(cause)).split("\n")[0]}`,
       }),
   });
 

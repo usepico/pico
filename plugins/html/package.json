@@ -1,0 +1,27 @@
+{
+  "name": "@usepico/html",
+  "private": true,
+  "description": "Lets the model show an HTML page in its reply, and keeps the page as it was.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/files-ui": "workspace:*",
+    "@usepico/html-ui": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

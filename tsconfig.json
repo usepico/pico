@@ -5,6 +5,7 @@
     "node_modules",
     "repos",
     "plugins/*-ui",
+    "plugins/html",
     "plugins/markdown-preview",
     "plugins/ui/page",
     "plugins/ui/desktop",

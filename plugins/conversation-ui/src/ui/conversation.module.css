@@ -6,7 +6,6 @@
   --pad-bottom: 8px;
   --pad-left: 12px;
   box-sizing: border-box;
-  anchor-scope: --conversation-scroller;
   container-type: inline-size;
   display: flex;
   flex-direction: column;

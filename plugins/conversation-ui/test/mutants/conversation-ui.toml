@@ -2929,13 +2929,10 @@ replace = '[data-side="right"] > *) .column {'
 catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
 
 [[mutant]]
-id = 'conversation-ui: the places of two conversations share one anchor'
+id = 'conversation-ui: the places are not anchored to the scroller'
 file = 'plugins/conversation-ui/src/ui/conversation.module.css'
-find = '''
-  anchor-scope: --conversation-scroller;
-'''
-replace = '''
-'''
+find = 'anchor-name: --conversation-scroller;'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "keeps each of two conversations side by side with a rail of its own at the edge of its own Panel, and a click on a tick moves the conversation of the Panel it was made in" }
 
 [[mutant]]

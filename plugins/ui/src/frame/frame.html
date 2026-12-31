@@ -4,6 +4,8 @@
     const xlink = "http://www.w3.org/1999/xlink";
     let written = false;
     let wanted = 0;
+    let placed = 0;
+    let unplaced = false;
     const post = (report) =>
       parent.postMessage(report, { targetOrigin: "*", includeUserActivation: true });
     const spacing = {
@@ -52,6 +54,11 @@
         if (height !== last) post({ kind: "height", height: (last = height) });
       }, 0);
     };
+    const place = () => {
+      scrollTo({ top: wanted, behavior: "instant" });
+      placed = scrollY;
+      unplaced = innerHeight === 0;
+    };
     const listen = () => addEventListener("message", on);
     const write = ({ html, tokens, scheme, scroll, mode, font }) => {
       wanted = scroll;
@@ -64,7 +71,7 @@
       // says complete while images are still on their way.
       addEventListener("load", () => {
         measure();
-        if (wanted > 0) scrollTo(0, wanted);
+        if (wanted > 0 && scrollY === placed) place();
         post({ kind: "loaded" });
       });
       addEventListener(
@@ -108,13 +115,16 @@
         attributes: true,
         characterData: true,
       });
-      addEventListener("resize", measure);
+      addEventListener("resize", () => {
+        if (unplaced && innerHeight > 0) place();
+        measure();
+      });
       let pending = 0;
       addEventListener("scroll", () => {
         cancelAnimationFrame(pending);
         pending = requestAnimationFrame(() => post({ kind: "scroll", top: scrollY }));
       });
-      if (wanted > 0) scrollTo(0, wanted);
+      if (wanted > 0) place();
       measure();
     };
     function on(event) {
@@ -125,10 +135,10 @@
           written = true;
           write(data);
         }
-      } else if (data.kind === "ping") post({ kind: "pong" });
+      } else if (data.kind === "ping") post({ kind: "pong", top: scrollY });
       else if (data.kind === "scroll") {
         wanted = data.top;
-        scrollTo(0, wanted);
+        place();
       } else if (data.kind === "theme") theme(data.tokens, data.scheme);
     }
     listen();

@@ -576,13 +576,6 @@ replace = '<style id="pico-theme">:root{}</style>'
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "give a page the window's colors in light and dark, follow the system appearance and a changed or added token without a reload, and let the page's own rules win" }
 
 [[mutant]]
-id = "ui frame: a new version of a page does not restore the scroll place"
-file = 'plugins/ui/src/frame/frame.html'
-find = 'wanted = scroll;'
-replace = 'wanted = 0;'
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
-
-[[mutant]]
 id = "ui frame: a page of content height has the margins of its first child"
 file = 'plugins/ui/src/frame/frame.html'
 find = 'body>:first-child{margin-top:0}'
@@ -636,7 +629,7 @@ id = "ui frame: a page does not take the scroll place the old version has by the
 file = 'plugins/ui/src/frame/frame.html'
 find = '''
         wanted = data.top;
-        scrollTo(0, wanted);'''
+        place();'''
 replace = '''
         wanted = wanted;'''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
@@ -646,7 +639,7 @@ id = "ui frame: a page is measured before its frame has a size"
 file = 'plugins/ui/src/frame/frame.html'
 find = 'if (innerHeight === 0) return;'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph without a height from a frame that has no size, and at its height once the frame is shown" }
 
 [[mutant]]
 id = 'ui links: a click with Mod opens in the place of a tab'

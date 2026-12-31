@@ -52,12 +52,14 @@ interface Slot {
   loads: number;
   reports: number;
   pongs: number;
+  sent: number;
 }
 
 // Keeps one frame showing the page. A new html gets a new frame, since a page written into a frame that has
-// run another keeps that one's names and timers. It replaces the old one when it has loaded, or after ten
-// seconds, and takes over the scroll place the old one has by then. A frame that loads again, as when its
-// tab moves to another Panel, is a new document and is sent its page again.
+// run another keeps that one's names and timers. The new frame replaces the old one when it has loaded, or
+// after ten seconds, and starts where the old one is scrolled, which the window asks it, or takes from its last
+// report when it does not answer in time. A frame that loads again, as when its tab moves to another Panel,
+// is a new document and is sent its page again.
 const ShowFrame = Mount.makeStream(
   "ShowFrame",
   {
@@ -71,12 +73,13 @@ const ShowFrame = Mount.makeStream(
         let shown: Slot | undefined;
         let waiting: Slot | undefined;
         let held: number | undefined;
+        let handing: Slot | undefined;
         let recovered = false;
         let lastOpen = -minimumBetweenOpens;
         const font = yield* Effect.promise(() => fontBytes);
         const open = (page: Page) => {
           const frame = document.createElement("iframe");
-          const slot: Slot = { frame, page, loads: 0, reports: 0, pongs: 0 };
+          const slot: Slot = { frame, page, loads: 0, reports: 0, pongs: 0, sent: 0 };
           frame.setAttribute("sandbox", "allow-scripts allow-forms");
           frame.setAttribute("referrerpolicy", "no-referrer");
           frame.title = current.title;
@@ -96,7 +99,9 @@ const ShowFrame = Mount.makeStream(
           node.append(frame);
           return slot;
         };
-        const send = ({ frame, page }: Slot) => {
+        const send = (slot: Slot) => {
+          const { frame, page } = slot;
+          slot.sent = scroll;
           const command: FrameCommand = {
             kind: "page",
             html: page.html,
@@ -129,13 +134,27 @@ const ShowFrame = Mount.makeStream(
           if (slot === waiting) waiting.frame.remove();
           waiting = open(slot.page);
         };
-        const promote = (slot: Slot) => {
+        const swap = (slot: Slot) => {
           if (slot !== waiting) return;
+          handing = undefined;
           shown?.frame.remove();
           shown = slot;
           waiting = undefined;
           slot.frame.inert = false;
+          if (scroll !== 0 || slot.sent !== 0) {
+            const command: FrameCommand = { kind: "scroll", top: scroll };
+            slot.frame.contentWindow?.postMessage(command, "*");
+          }
           if (held !== undefined) Queue.offerUnsafe(heights, Message.Height({ height: held }));
+        };
+        const promote = (slot: Slot) => {
+          if (slot !== waiting || handing === slot) return;
+          if (shown === undefined) return swap(slot);
+          handing = slot;
+          const ask: FrameCommand = { kind: "ping" };
+          shown.frame.contentWindow?.postMessage(ask, "*");
+          // @effect-diagnostics-next-line globalTimers:off -- a DOM event handler outside any Effect
+          setTimeout(() => swap(slot), answerWithin);
         };
         // Chromium says on a message whether its frame was clicked, and its window.open does not use the click up.
         // WebKit says nothing, and its web view refuses a window.open whose message was not sent in a tap of the frame.
@@ -157,7 +176,13 @@ const ShowFrame = Mount.makeStream(
           const report = Option.getOrUndefined(decode(event.data));
           if (report === undefined) return;
           if (report.kind === "ready" || report.kind === "loaded") slot.reports += 1;
-          if (report.kind === "pong") slot.pongs += 1;
+          if (report.kind === "pong") {
+            slot.pongs += 1;
+            if (slot === shown && handing !== undefined) {
+              scroll = report.top;
+              swap(handing);
+            }
+          }
           if (report.kind === "ready") send(slot);
           else if (report.kind === "loaded") promote(slot);
           else if (report.kind === "height") {
@@ -167,11 +192,7 @@ const ShowFrame = Mount.makeStream(
               Queue.offerUnsafe(heights, Message.Height({ height: report.height }));
           } else if (report.kind === "open") {
             if (slot === shown) openOutside(event, report.url);
-          } else if (report.kind === "scroll" && slot === shown) {
-            scroll = report.top;
-            const command: FrameCommand = { kind: "scroll", top: scroll };
-            waiting?.frame.contentWindow?.postMessage(command, "*");
-          }
+          } else if (report.kind === "scroll" && slot === shown) scroll = report.top;
         };
         const retheme = () => {
           const command: FrameCommand = { kind: "theme", ...themeOf() };

@@ -22,9 +22,13 @@ export const picoWith = (options: PicoOptions = {}) =>
             Effect.gen(function* () {
               yield* client.hold(`work-${name}`);
               yield* client.start(nth(n + 1), "acme/ci/queued", { name, group, ...more });
-              yield* Effect.repeat(Effect.tap(client.execution(nth(n + 1)), quiet), {
-                until: ({ slots }) => slots.length > 0,
-              });
+              const { slots } = yield* Effect.repeat(
+                Effect.tap(client.execution(nth(n + 1)), quiet),
+                { until: ({ slots }) => slots.length > 0 },
+              );
+              if (slots.some((slot) => slot.state === "held")) {
+                yield* client.until(`work-${name} starts`);
+              }
             }),
           { discard: true },
         ),

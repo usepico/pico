@@ -31,12 +31,15 @@ const released = (step: string) =>
     }),
   );
 
-// Takes until hold-cleanup-<step> is gone, when there is one.
+// Takes until hold-cleanup-<step> is gone, when there is one, and writes cleaning-<step> while it does.
 const cleanup = (step: string) =>
   files((fs, user) => fs.exists(`${user}/hold-cleanup-${step}`)).pipe(
     Effect.flatMap((isSlow) =>
       isSlow
-        ? Effect.andThen(released(`cleanup-${step}`), trace(`${step} is cleaned up`))
+        ? files((fs, user) => fs.writeFileString(`${user}/cleaning-${step}`, "")).pipe(
+            Effect.andThen(released(`cleanup-${step}`)),
+            Effect.andThen(trace(`${step} is cleaned up`)),
+          )
         : Effect.void,
     ),
   );

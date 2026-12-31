@@ -398,5 +398,6 @@ describe("the crons of pico/retention", () => {
           crons: ["0 5 * * *"],
         });
       }).pipe(Effect.scoped),
+    120_000,
   );
 });

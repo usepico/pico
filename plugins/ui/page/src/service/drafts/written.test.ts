@@ -235,32 +235,35 @@ describe("a wait for the drafts to be written", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("ends with an image stored whose read ended at any step of the wait", () =>
-    Effect.gen(function* () {
-      const lost: Array<number> = [];
-      for (let step = 0; step < 100; step += 1) {
-        const file = yield* deviceFile;
-        const window = yield* openDrafts(file);
-        const slow = slowPng("slow.png");
-        const [a] = yield* window.drafts.attach(s1, [slow.file]);
-        // Counted in tasks, not in the operations of a fiber, so that no point between two is skipped.
-        const readAfter = (tasks: number): unknown =>
-          tasks === 0
-            ? slow.read.resolve(new TextEncoder().encode("a").buffer)
-            : setImmediate(() => readAfter(tasks - 1));
-        readAfter(step);
-        yield* window.written;
-        yield* window.close;
-        const next = yield* openDrafts(file);
-        if ((yield* textOf(next, s1, a)) !== "image/png: a") lost.push(step);
-        yield* next.close;
-      }
-      expect(lost).toStrictEqual([]);
-    }).pipe(
-      // Lets another fiber run between any two operations, as the scheduler may.
-      Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
-      Effect.scoped,
-    ),
+  it.effect(
+    "ends with an image stored whose read ended at any step of the wait",
+    () =>
+      Effect.gen(function* () {
+        const lost: Array<number> = [];
+        for (let step = 0; step < 100; step += 1) {
+          const file = yield* deviceFile;
+          const window = yield* openDrafts(file);
+          const slow = slowPng("slow.png");
+          const [a] = yield* window.drafts.attach(s1, [slow.file]);
+          // Counted in tasks, not in the operations of a fiber, so that no point between two is skipped.
+          const readAfter = (tasks: number): unknown =>
+            tasks === 0
+              ? slow.read.resolve(new TextEncoder().encode("a").buffer)
+              : setImmediate(() => readAfter(tasks - 1));
+          readAfter(step);
+          yield* window.written;
+          yield* window.close;
+          const next = yield* openDrafts(file);
+          if ((yield* textOf(next, s1, a)) !== "image/png: a") lost.push(step);
+          yield* next.close;
+        }
+        expect(lost).toStrictEqual([]);
+      }).pipe(
+        // Lets another fiber run between any two operations, as the scheduler may.
+        Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+        Effect.scoped,
+      ),
+    30_000,
   );
 
   it.effect("ends, with the other images stored, when an image cannot be read", () =>

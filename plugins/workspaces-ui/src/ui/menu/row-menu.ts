@@ -15,12 +15,17 @@ interface Entry {
 
 const open: Entry = { value: "open", label: "Open to the side", icon: "panel-right" };
 const archive: Entry = { value: "archive", label: "Archive", icon: "archive" };
+const pin = (pinned: boolean): Entry => ({
+  value: pinned ? "unpin" : "pin",
+  label: pinned ? "Unpin" : "Pin",
+  icon: "pico-workspaces-ui-pin",
+});
 
 // Each inner array is a group, set off from the next by a line.
-const groupsOf = (target: Target | null): ReadonlyArray<ReadonlyArray<Entry>> => {
+const groupsOf = (target: Target | null, pinned: boolean): ReadonlyArray<ReadonlyArray<Entry>> => {
   switch (target?._tag) {
     case "Session":
-      return [[open], [{ value: "copy", label: "Copy ID", icon: "copy" }, archive]];
+      return [[pin(pinned)], [open], [{ value: "copy", label: "Copy ID", icon: "copy" }, archive]];
     case "Draft":
       return [[open]];
     case "Workspace":
@@ -36,8 +41,8 @@ const groupsOf = (target: Target | null): ReadonlyArray<ReadonlyArray<Entry>> =>
   }
 };
 
-export const itemsOf = (target: Target | null) =>
-  groupsOf(target)
+export const itemsOf = (target: Target | null, pinned: boolean) =>
+  groupsOf(target, pinned)
     .flat()
     .map(({ value, label }) => ({ value, label }));
 
@@ -45,6 +50,7 @@ export const menuOf = <Msg>(
   h: Html.H<Msg>,
   parts: ContextMenu.ContextMenuParts,
   target: Target | null,
+  pinned: boolean,
 ) =>
   parts
     .positioner(h.div.class(styles.positioner))
@@ -52,7 +58,7 @@ export const menuOf = <Msg>(
       parts
         .popup(h.div.class(styles.menu))
         .children(
-          ...groupsOf(target).flatMap((group, nth) => [
+          ...groupsOf(target, pinned).flatMap((group, nth) => [
             nth > 0 && parts.separator(h.div.key(`line-${nth}`).class(styles.separator)),
             ...group.map((entry) =>
               parts

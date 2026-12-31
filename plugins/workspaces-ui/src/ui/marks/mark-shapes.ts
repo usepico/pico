@@ -1,6 +1,6 @@
 import type * as Html from "effect/ui/html/Html";
 import type { Mark } from "@usepico/unread/api";
-import styles from "./tree.module.css";
+import styles from "../tree.module.css";
 
 export const markWords: Record<Mark, string> = {
   "needs you": "Needs you",

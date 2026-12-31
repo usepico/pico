@@ -13,7 +13,15 @@ export const Target = Schema.Union([
 ]);
 export type Target = typeof Target.Type;
 
-export const Choice = Schema.Literals(["open", "copy", "archive", "rename", "folder"]);
+export const Choice = Schema.Literals([
+  "pin",
+  "unpin",
+  "open",
+  "copy",
+  "archive",
+  "rename",
+  "folder",
+]);
 export type Choice = typeof Choice.Type;
 
 export const Where = Schema.Literals(["reuse", "beside"]);
@@ -25,6 +33,7 @@ export const TreeMessage = UiSchema.TaggedEnum({
   ClickedDiscard: { session: SessionId },
   DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
   ClickedArchive: { session: SessionId },
+  ClickedUnpin: { session: SessionId },
   Hovered: { over: Schema.Boolean },
   ClickedUndo: { undo: Undo },
   TookFocus: {},

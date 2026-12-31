@@ -421,7 +421,7 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'lends it
 
 [[mutant]]
 id = 'workspaces-ui: a failure of the titles other than a missing action is answered with the sessions'
-file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
+file = 'plugins/workspaces-ui/src/ui/failed.ts'
 find = 'failed._tag === "Failed" && failed.invalid === true;'
 replace = 'true;'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows the tree as unloadable when the titles fail for any other reason' }
@@ -512,7 +512,7 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks the 
 
 [[mutant]]
 id = 'workspaces-ui: the marks of the tree share the query of the lists'
-file = 'plugins/workspaces-ui/src/ui/marks.ts'
+file = 'plugins/workspaces-ui/src/ui/marks/marks.ts'
 find = '"pico/workspaces-ui/Marks"'
 replace = '"pico/workspaces-ui/Lists"'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws each mark pico/unread gives a listed session, with the mark at the end of the name of the row for a screen reader, and nothing for a session without one' }
@@ -536,14 +536,14 @@ id = 'workspaces-ui: the menu opens a session in the place of the one in use, no
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '{ session }, { where: "beside" }'
 replace = '{ session }, { where: "reuse" }'
-catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Pin, Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
 
 [[mutant]]
 id = 'workspaces-ui: a session menu has no Copy ID'
 file = 'plugins/workspaces-ui/src/ui/menu/row-menu.ts'
 find = 'label: "Copy ID"'
 replace = 'label: "Copy"'
-catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Pin, Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
 
 [[mutant]]
 id = 'workspaces-ui: a draft menu offers Archive too'
@@ -666,8 +666,14 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "keeps a w
 [[mutant]]
 id = 'workspaces-ui: a session that no longer exists counts as archived'
 file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
-find = 'answer._tag === "NoSession"'
-replace = 'answer._tag === "Archived"'
+find = '''archive, { session, archived }).pipe(
+            Effect.mapError(failureOf),
+            Effect.flatMap((answer) =>
+              answer._tag === "NoSession"'''
+replace = '''archive, { session, archived }).pipe(
+            Effect.mapError(failureOf),
+            Effect.flatMap((answer) =>
+              answer._tag === "Archived"'''
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "leaves the tree as it was and says so when the archive fails, or the session is gone" }
 
 [[mutant]]
@@ -860,7 +866,7 @@ id = 'workspaces-ui: a menu entry has no icon shape'
 file = 'plugins/workspaces-ui/src/ui/menu/row-menu.ts'
 find = 'icon(h, entry.icon, styles.icon),'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
+catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "offers Pin, Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does" }
 
 [[mutant]]
 id = 'workspaces-ui: a failure of pico/loop that is not its absence counts as nobody archived'
@@ -1318,7 +1324,7 @@ catcher = { test = 'plugins/workspaces-ui/src/groups.test.ts', title = 'skips a 
 [[mutant]]
 id = 'workspaces-ui: pico draws no content in a row that no plugin replaces'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'return ownContent(h, h.props.session, now, h.props.showsWorkspace);'
+find = 'return ownContent(h, h.props.session, now, h.props.showsWorkspace, h.props.pinned);'
 replace = 'return h.span;'
 catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "draws pico's own content in the row of each session while no plugin replaces it" }
 
@@ -1353,10 +1359,10 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "are not d
 [[mutant]]
 id = 'workspaces-ui: the groups are kept on the device, with the text of the drafts in them'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = '''    drafts: Schema.Array(DraftNode),
+find = '''    moved: Schema.Array(SessionId),
   }),
   error: Schema.String,'''
-replace = '''    drafts: Schema.Array(DraftNode),
+replace = '''    moved: Schema.Array(SessionId),
   }),
   error: Schema.String,
   persist: true,'''
@@ -1701,7 +1707,7 @@ catcher = { test = 'plugins/workspaces-ui/src/replaced-rows.test.ts', title = "d
 [[mutant]]
 id = 'workspaces-ui: the archive button of a row has no tooltip of its own'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'title: "Archive",'
+find = 'title: pinned ? "Unpin" : "Archive",'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives an idle session without opening it, and has none on a session that runs or asks" }
 
@@ -1792,7 +1798,7 @@ catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'ke
 [[mutant]]
 id = 'workspaces-ui: the open session is not brought in while the pointer is on the list'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '...sessions.filter((session) => bring.has(session)),'
+find = '...sessions.filter((session) => bring.has(session) || moved.has(session)),'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = "is drawn at once, also while the pointer is on the list, and stays drawn until it leaves" }
 
@@ -1880,7 +1886,7 @@ catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws f
 
 [[mutant]]
 id = 'workspaces-ui: a heading speaks the mark of a session that needs the user in other words'
-file = 'plugins/workspaces-ui/src/ui/mark-shapes.ts'
+file = 'plugins/workspaces-ui/src/ui/marks/mark-shapes.ts'
 find = '"needs you": "Needs you"'
 replace = '"needs you": "Asking"'
 catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws its heading with the count of each mark, stays collapsed at the next start, and opens again' }
@@ -1888,15 +1894,16 @@ catcher = { test = 'plugins/workspaces-ui/src/folding.test.ts', title = 'draws i
 [[mutant]]
 id = 'workspaces-ui: a workspace menu cannot change the folder'
 file = 'plugins/workspaces-ui/src/ui/tree-model.ts'
-find = '"rename", "folder"'
-replace = '"rename"'
+find = '''  "rename",
+  "folder",'''
+replace = '''  "rename",'''
 catcher = { test = 'plugins/workspaces-ui/src/workspace-menus.test.ts', title = 'changes the folder to a full path, refuses a path that is not, gives a workspace without a folder one, and takes a folder out when its field is emptied' }
 
 [[mutant]]
 id = 'workspaces-ui: a session moved out of its group by a handler is not drawn when it is opened while held'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '...sessions.filter((session) => bring.has(session)),'
-replace = '...mine.filter((session) => bring.has(session)),'
+find = '...sessions.filter((session) => bring.has(session) || moved.has(session)),'
+replace = '...mine.filter((session) => bring.has(session) || moved.has(session)),'
 catcher = { test = 'plugins/workspaces-ui/src/folding-held.test.ts', title = 'draws a session a handler moved out of its group when it is opened, and keeps it when another session is' }
 
 [[mutant]]
@@ -1958,22 +1965,25 @@ catcher = { test = 'plugins/ui/desktop/src/session-folding.large.test.ts', harne
 [[mutant]]
 id = 'workspaces-ui: a group the handler adds is drawn at once while the pointer is on the list'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'before.has(id) || sessions.length === 0 || sessions.some((session) => !known.has(session))'
+find = '''before.has(id) ||
+      sessions.length === 0 ||
+      sessions.some((session) => !known.has(session) || moved.has(session))'''
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'draws no group that comes in while the pointer is on the list, and none that goes' }
 
 [[mutant]]
 id = 'workspaces-ui: a new group with no session waits for the pointer to leave'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = 'before.has(id) || sessions.length === 0 ||'
-replace = 'before.has(id) ||'
+find = '''      sessions.length === 0 ||
+      sessions.some'''
+replace = '''      sessions.some'''
 catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'is drawn at once when it has no session, a new workspace' }
 
 [[mutant]]
 id = 'workspaces-ui: a new group with a new session waits for the pointer to leave'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = ' || sessions.some((session) => !known.has(session))'
-replace = ''
+find = 'sessions.some((session) => !known.has(session) || moved.has(session))'
+replace = 'sessions.some((session) => moved.has(session))'
 catcher = { test = 'plugins/workspaces-ui/src/folding-groups.test.ts', title = 'is drawn at once when it holds a session that is new to pico' }
 
 [[mutant]]
@@ -2100,8 +2110,8 @@ catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vi
 [[mutant]]
 id = 'workspaces-ui: a failed session stays out of Needs you'
 file = 'plugins/workspaces-ui/src/groups.ts'
-find = '''session.mark === "needs you" || session.mark === "failed" ? needsYouGroup'''
-replace = '''session.mark === "needs you" ? needsYouGroup'''
+find = '''session.mark === "needs you" || session.mark === "failed"'''
+replace = '''session.mark === "needs you"'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds the sessions that need the user, then the others newest first in Recent' }
 
 [[mutant]]
@@ -2114,15 +2124,16 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds 
 [[mutant]]
 id = 'workspaces-ui: Recent draws five rows like the other groups'
 file = 'plugins/workspaces-ui/src/fold.ts'
-find = '{ [recentGroup]: 9 }'
-replace = '{ [recentGroup]: 5 }'
+find = '[recentGroup]: 9,'
+replace = '[recentGroup]: 5,'
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds the sessions that need the user, then the others newest first in Recent' }
 
 [[mutant]]
 id = 'workspaces-ui: a heading of Needs you or Recent has no total'
 file = 'plugins/workspaces-ui/src/groups.ts'
-find = 'group === needsYouGroup || group === recentGroup'
-replace = 'false'
+find = '''group === needsYouGroup ||
+  group === recentGroup ||'''
+replace = 'false ||'
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'holds the sessions that need the user, then the others newest first in Recent' }
 
 [[mutant]]
@@ -2135,7 +2146,7 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''puts
 [[mutant]]
 id = 'workspaces-ui: a row names its workspace in both choices'
 file = 'plugins/workspaces-ui/src/groups.ts'
-find = '''grouping === "needs-you"'''
+find = '''grouping === "needs-you" || group === pinnedGroup'''
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'checks the choice in the menu and shows no workspace name in the other one' }
 
@@ -2191,10 +2202,10 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-held.test.ts', title = 's
 [[mutant]]
 id = '''workspaces-ui: the groups of a choice come with the other choice's tag'''
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = '''                      grouping,
-                      groups: withDraftsBack'''
-replace = '''                      grouping: "workspace" as const,
-                      groups: withDraftsBack'''
+find = '''                        grouping,
+                        groups: withDraftsBack'''
+replace = '''                        grouping: "workspace" as const,
+                        groups: withDraftsBack'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'names the workspace of a row in place of its time, and in its tooltip' }
 
 [[mutant]]
@@ -2207,8 +2218,8 @@ catcher = { test = 'plugins/ui/desktop/src/session-grouping.large.test.ts', titl
 [[mutant]]
 id = 'workspaces-ui: a replacement of the row is never told to say the workspace'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = 'props: { session, current, showsWorkspace },'
-replace = 'props: { session, current, showsWorkspace: false },'
+find = 'props: { session, current, showsWorkspace, pinned },'
+replace = 'props: { session, current, showsWorkspace: false, pinned },'
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'tells the row of a plugin whether to say the workspace, in both choices' }
 
 [[mutant]]
@@ -2222,7 +2233,7 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '
 
 [[mutant]]
 id = 'workspaces-ui: the marks are not saved for a start while pico is away'
-file = 'plugins/workspaces-ui/src/ui/marks.ts'
+file = 'plugins/workspaces-ui/src/ui/marks/marks.ts'
 find = '''  persist: true,
 '''
 replace = ''''''
@@ -2245,14 +2256,14 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '
 [[mutant]]
 id = 'workspaces-ui: a hold starts from the order of another grouping'
 file = 'plugins/workspaces-ui/src/ui/folds/seen.ts'
-find = '''orderOf({ grouping, groups }),'''
-replace = '''orderOf({ grouping: "workspace", groups }),'''
+find = '''orderOf({ grouping, groups, moved }),'''
+replace = '''orderOf({ grouping: "workspace", groups, moved }),'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-held.test.ts', title = '''shows the mark of a session that starts to ask in place, and moves it when the pointer leaves''' }
 
 [[mutant]]
 id = 'workspaces-ui: the heading of a group of totals draws no number'
 file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
-find = '''totalled(id) &&'''
+find = '''totalled(grouping, id, collapsed, markCounts(sessions).length > 0) &&'''
 replace = '''false &&'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''holds the sessions that need the user, then the others newest first in Recent''' }
 
@@ -2293,14 +2304,14 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '
 
 [[mutant]]
 id = 'workspaces-ui: a session that comes back from the archive has no mark until the next list of marks'
-file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+file = 'plugins/workspaces-ui/src/ui/marks/marks-carry.ts'
 find = '''if (!carry.hidden.has(session) && had !== undefined)'''
 replace = '''if (!carry.hidden.has(session) && had !== undefined && !had)'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
 
 [[mutant]]
 id = 'workspaces-ui: the mark of a returned session stays after the next list of marks'
-file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+file = 'plugins/workspaces-ui/src/ui/marks/marks-carry.ts'
 find = '''if (list !== carry.list || now - kept.back >= carriedFor)'''
 replace = '''if (now - kept.back >= carriedFor)'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'loses the carried mark at the next list of marks, before the two seconds' }
@@ -2331,14 +2342,14 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '
 
 [[mutant]]
 id = 'workspaces-ui: the mark of a returned session stays for good when no list follows'
-file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+file = 'plugins/workspaces-ui/src/ui/marks/marks-carry.ts'
 find = '''now - kept.back >= carriedFor'''
 replace = '''false'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'loses the carried mark two seconds after it is back when no list follows' }
 
 [[mutant]]
 id = 'workspaces-ui: the mark of a returned session is carried for half a second'
-file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+file = 'plugins/workspaces-ui/src/ui/marks/marks-carry.ts'
 find = '''const carriedFor = 2000;'''
 replace = '''const carriedFor = 500;'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'loses the carried mark two seconds after it is back when no list follows' }
@@ -2456,3 +2467,255 @@ file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = '''Stream.unwrap(Effect.as(Effect.sleep("1 second"), closedWorkspaces(daemon)))'''
 replace = '''Stream.never'''
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them" }
+
+[[mutant]]
+id = 'workspaces-ui: a pinned session is not listed in the order of its pin'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = 'pins.flatMap((id) => listed.get(id) ?? [])'
+replace = '[...listed.values()]'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "is on top by workspace, in the order of the pins, with every pinned row" }
+
+[[mutant]]
+id = 'workspaces-ui: a pinned session stays in its workspace group'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = 'group.sessions.filter(({ id }) => !taken.has(id))'
+replace = 'group.sessions'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "is on top by workspace, in the order of the pins, with every pinned row" }
+
+[[mutant]]
+id = 'workspaces-ui: a pinned session that asks leaves Needs you'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = '''    all.filter((session) => !isAsking(session)),
+'''
+replace = '''    all,
+'''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "leaves a pinned session that asks or failed in Needs you, and takes it back to its place when its mark clears" }
+
+[[mutant]]
+id = 'workspaces-ui: Pinned names no workspace by workspace'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = ' || group === pinnedGroup;'
+replace = ';'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "names its workspace after its mark in both groupings, and has Unpin where Archive was, except when it asks or runs" }
+
+[[mutant]]
+id = 'workspaces-ui: Pinned has no total in Needs you first'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = '(group === pinnedGroup && (grouping === "needs-you" ||'
+replace = '(group === pinnedGroup && (false ||'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "has its total in Needs you first" }
+
+[[mutant]]
+id = 'workspaces-ui: Pinned has its total when collapsed with marks'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = '(collapsed && !marked)'
+replace = 'collapsed'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "shows its total when collapsed with no mark by workspace, its marks instead when it has any, and its total always in Needs you first" }
+
+[[mutant]]
+id = 'workspaces-ui: Pinned has a row limit'
+file = 'plugins/workspaces-ui/src/fold.ts'
+find = '[pinnedGroup]: Infinity'
+replace = '[pinnedGroup]: 5'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "is on top by workspace, in the order of the pins, with every pinned row" }
+
+[[mutant]]
+id = 'workspaces-ui: a session the user pinned stays in its group while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '    for (const session of sessions) if (moved.has(session)) home.set(session, id);'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "move the row at once, and a new hold starts from what is then drawn" }
+
+[[mutant]]
+id = 'workspaces-ui: a group that holds a session the user moved waits for the pointer to leave'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'sessions.some((session) => !known.has(session) || moved.has(session))'
+replace = 'sessions.some((session) => !known.has(session))'
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "move only the user's session when another device's pin comes with it" }
+
+[[mutant]]
+id = 'workspaces-ui: a session the user unpinned is not drawn beyond the rows of its group'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'bring.has(session) || moved.has(session)'
+replace = 'bring.has(session)'
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "draw an unpinned session beyond the row limit of its group at its place" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups do not wait for the pins'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''            pinsSoon(start),
+'''
+replace = '''            Stream.empty,
+'''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "waits for the first pins in workspace, then draws without them after half a second" }
+
+[[mutant]]
+id = 'workspaces-ui: the pins do not group by workspace'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '? pinnedFirst(ofWorkspaces, pins)'
+replace = '? ofWorkspaces'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "is on top by workspace, in the order of the pins, with every pinned row" }
+
+[[mutant]]
+id = 'workspaces-ui: the pins do not group by status'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = ': byStatus(ofWorkspaces, pins)'
+replace = ': byStatus(ofWorkspaces, [])'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "is between Needs you and Recent, which no longer hold its sessions" }
+
+[[mutant]]
+id = 'workspaces-ui: the changes of the user never reach the hold'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'const { moved, done } = arrived(asked, pins, now);'
+replace = 'const { moved, done } = { moved: [], done: new Set<number>() };'
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "move the row at once, and a new hold starts from what is then drawn" }
+
+[[mutant]]
+id = 'workspaces-ui: a change of the user stays after the list had it'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'settle(changes, value.done)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "moves no later arrival of that session, which waits for the pointer to leave" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups wait longer than half a second for the pins'
+file = 'plugins/workspaces-ui/src/ui/pins/pins.ts'
+find = 'const waitForPins = 500;'
+replace = 'const waitForPins = 5000;'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "waits for the first pins in workspace, then draws without them after half a second" }
+
+[[mutant]]
+id = 'workspaces-ui: a change counts before the pins have it'
+file = 'plugins/workspaces-ui/src/ui/pins/changes.ts'
+find = 'pinned.has(session) === wanted'
+replace = 'pinned.has(session) !== wanted'
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "move the row at once, and a new hold starts from what is then drawn" }
+
+[[mutant]]
+id = 'workspaces-ui: a failed pin stays a change of the user'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
+find = '''            Effect.tapError(() => settle(changes, new Set([change.id]))),
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "keep the answer and the new list in either order, and a failed call moves nothing" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that no longer exists is pinned'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-commands.ts'
+find = '''PinsApi.actions.pin, { session, pinned }).pipe(
+            Effect.mapError(failureOf),
+            Effect.flatMap((answer) =>
+              answer._tag === "NoSession"'''
+replace = '''PinsApi.actions.pin, { session, pinned }).pipe(
+            Effect.mapError(failureOf),
+            Effect.flatMap((answer) =>
+              answer._tag === "Changed"'''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "says so when pico refuses, does not answer or no longer has the session" }
+
+[[mutant]]
+id = 'workspaces-ui: an unpin says it could not pin'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
+find = 'const verb = pinned ? "pin" : "unpin";'
+replace = 'const verb = "pin";'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "says so when pico refuses, does not answer or no longer has the session" }
+
+[[mutant]]
+id = 'workspaces-ui: the menu of a pinned session asks to pin it'
+file = 'plugins/workspaces-ui/src/ui/menu/row-menu.ts'
+find = 'value: pinned ? "unpin" : "pin",'
+replace = 'value: "pin",'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "unpins from the menu of a pinned session" }
+
+[[mutant]]
+id = 'workspaces-ui: a pick of Unpin in the menu does nothing'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'if (choice === "pin" || choice === "unpin")'
+replace = 'if (choice === "pin")'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "unpins from the menu of a pinned session" }
+
+[[mutant]]
+id = 'workspaces-ui: the unpin button of a row archives'
+file = 'plugins/workspaces-ui/src/ui/row-events.ts'
+find = 'button.classList.contains(styles.unpin ?? "") ? "Unpin" : "Archive"'
+replace = '"Archive"'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "unpins from the button in the row, which sends the row back to its workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: a pinned row is not told apart from the others to a screen reader'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'pinned ? "Pinned" : null,'
+replace = 'null,'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "names its workspace after its mark in both groupings, and has Unpin where Archive was, except when it asks or runs" }
+
+[[mutant]]
+id = 'workspaces-ui: the heading of Pinned has no pin'
+file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
+find = 'id === pinnedGroup && icon('
+replace = 'false && icon('
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "names its workspace after its mark in both groupings, and has Unpin where Archive was, except when it asks or runs" }
+
+[[mutant]]
+id = 'workspaces-ui: the groups lack the changes of the user'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''  Changes.layer,
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "unpins from the button in the row, which sends the row back to its workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: the pin icon of a row is the archive icon'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = 'icon(h, pinned ? "pico-workspaces-ui-pin" : "archive"'
+replace = 'icon(h, "archive"'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "names its workspace after its mark in both groupings, and has Unpin where Archive was, except when it asks or runs" }
+
+[[mutant]]
+id = 'workspaces-ui: a row is not told that its session is pinned'
+file = 'plugins/workspaces-ui/src/api.ts'
+find = 'pinned: Schema.Boolean.annotate({'
+replace = 'pinnedGone: Schema.Boolean.annotate({'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "takes pinned as a boolean prop beside the others" }
+
+[[mutant]]
+id = 'workspaces-ui: the unpin message of a row is the archive message'
+file = 'plugins/workspaces-ui/src/ui/group-list.ts'
+find = 'return TreeMessage.ClickedUnpin({ session: event.session });'
+replace = 'return TreeMessage.ClickedArchive({ session: event.session });'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "unpins from the button in the row, which sends the row back to its workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: a change of the user never ends once pico has answered'
+file = 'plugins/workspaces-ui/src/ui/pins/changes.ts'
+find = 'const live = all.filter(({ until }) => until > now);'
+replace = 'const live = all;'
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "let a pin undone elsewhere before any list showed it end, and not move a later pin" }
+
+[[mutant]]
+id = 'workspaces-ui: pico answering does not start the end of a change'
+file = 'plugins/workspaces-ui/src/ui/pins/changes.ts'
+find = 'until: now + staleAfter'
+replace = 'until: Infinity'
+catcher = { test = 'plugins/workspaces-ui/src/pins-held.test.ts', title = "let a pin undone elsewhere before any list showed it end, and not move a later pin" }
+
+[[mutant]]
+id = 'workspaces-ui: a window starts from the pins the device saved before pico has sent its own'
+file = 'plugins/workspaces-ui/src/ui/pins/pins.ts'
+find = 'if (!start.settled) return Result.failVoid;'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "draws no list from the pins the device saved when pico sends its own in time, in workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: the list is drawn without the saved pins when pico stays silent'
+file = 'plugins/workspaces-ui/src/ui/pins/pins.ts'
+find = '''          emitted = true;
+          return Result.succeed(latest);'''
+replace = '''          emitted = true;
+          return Result.succeed(AsyncResult.initial<Pinned, string>());'''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "draws the list from the saved pins once the wait is over while pico is silent" }
+
+[[mutant]]
+id = 'workspaces-ui: a change of grouping waits again for the pins'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'pinsSoon(start),'
+replace = 'pinsSoon({ settled: false }),'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "draws a switch of the grouping at once while pico is silent" }

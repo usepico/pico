@@ -25,6 +25,7 @@ export interface GroupList {
   readonly asking: { readonly count: number; readonly up: boolean } | null;
   readonly menuTarget: Target | null;
   readonly triggers: Map<string, Target>;
+  readonly pins: ReadonlySet<SessionId>;
 }
 
 const messageOf = (event: RowEvent) => {
@@ -33,6 +34,8 @@ const messageOf = (event: RowEvent) => {
       return TreeMessage.ClickedSession({ session: event.session, where: "beside" });
     case "Archive":
       return TreeMessage.ClickedArchive({ session: event.session });
+    case "Unpin":
+      return TreeMessage.ClickedUnpin({ session: event.session });
     case "Focus":
       return TreeMessage.Focused({ focus: event.focus });
     case "Asking":
@@ -79,9 +82,16 @@ export const groupList = (
             drafts: list.drafts,
             now: list.now,
             showsWorkspace: namesWorkspace(list.grouping, group.id),
+            pins: list.pins,
+            grouping: list.grouping,
           },
         ),
       ),
-      menuOf(h, parts, list.menuTarget),
+      menuOf(
+        h,
+        parts,
+        list.menuTarget,
+        list.menuTarget?._tag === "Session" && list.pins.has(list.menuTarget.id),
+      ),
       pill(h, list.asking),
     );

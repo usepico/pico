@@ -140,6 +140,9 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
     const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const unreadHeld = yield* SubscriptionRef.make(false);
+    const pins = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
+    const pinsFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const pinsHeld = yield* SubscriptionRef.make(false);
     const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
     const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const statesHeld = yield* SubscriptionRef.make(false);
@@ -148,6 +151,14 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       (input: Record<string, unknown>) => Effect.Effect<unknown, DaemonFailed>
     >();
     const called: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
+    // Pins and unpins as pico/pins does them: a pin keeps its place, an unpin and a pin again goes last.
+    answers.set("pico/pins/pin", ({ session, pinned }) =>
+      SubscriptionRef.update(pins, (list) => {
+        const id = session as SessionId;
+        const without = list.filter((each) => each !== id);
+        return pinned ? (list.includes(id) ? list : [...list, id]) : without;
+      }).pipe(Effect.as({ _tag: "Changed" })),
+    );
     const sessionsHeld = yield* SubscriptionRef.make(false);
     const workspacesHeld = yield* SubscriptionRef.make(false);
     const closedAnswer = yield* SubscriptionRef.make<"listed" | "held" | "failed">("listed");
@@ -224,6 +235,15 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             ),
             Stream.switchMap((failure) =>
               failure === null ? SubscriptionRef.changes(unread) : Stream.fail(failure),
+            ),
+          );
+        case "pico/pins/list":
+          return SubscriptionRef.changes(pinsHeld).pipe(
+            Stream.switchMap((held) =>
+              held ? Stream.never : SubscriptionRef.changes(pinsFailure),
+            ),
+            Stream.switchMap((failure) =>
+              failure === null ? SubscriptionRef.changes(pins) : Stream.fail(failure),
             ),
           );
         case "pico/loop/states":
@@ -359,6 +379,11 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
           SubscriptionRef.set(unreadFailure, failure),
         // Whether pico/unread/list sends nothing, as one that has not answered yet.
         holdUnread: (held: boolean) => SubscriptionRef.set(unreadHeld, held),
+        // The pins pico/pins/list streams, and what its subscription fails with, or null while it does not.
+        pins: (list: ReadonlyArray<SessionId>) => SubscriptionRef.set(pins, list),
+        pinsFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(pinsFailure, failure),
+        // Whether pico/pins/list sends nothing, as one that has not answered yet.
+        holdPins: (held: boolean) => SubscriptionRef.set(pinsHeld, held),
         // The states pico/loop/states streams, and what its subscription fails with, or null while it does not.
         states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
         statesFailure: (failure: DaemonFailed | null) =>

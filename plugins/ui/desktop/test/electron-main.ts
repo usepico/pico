@@ -24,6 +24,7 @@ const harness = {
     readonly sidebar: string;
     readonly root: string;
     readonly body: string;
+    readonly sessions: string;
   }>(),
 };
 const record = (url: string) => Promise.resolve(void harness.opened.push(url));
@@ -54,7 +55,8 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
       last.background === frame.background &&
       last.sidebar === frame.sidebar &&
       last.root === frame.root &&
-      last.body === frame.body
+      last.body === frame.body &&
+      last.sessions === frame.sessions
     )
       last.frames += 1;
     else harness.pageFrames.push({ ...frame, firstFrame: count, frames: 1 });

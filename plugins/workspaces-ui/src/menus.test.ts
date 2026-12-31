@@ -31,6 +31,7 @@ import {
   s0,
   s1,
   status,
+  rowMenu,
 } from "../test/menus.ts";
 
 const dom = globalThis as unknown as Window;
@@ -94,18 +95,15 @@ const rows = (element: DomElement) =>
 
 describe("the menu of a session row", () => {
   it.effect(
-    "offers Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does",
+    "offers Pin, Open to the side, Copy ID and Archive at a right click, and opens beside, as Command+click does",
     () =>
       Effect.gen(function* () {
         const { daemon, element } = yield* withSessions();
         expect(rightClick(element, rowOf(0))).toBe("taken");
         yield* settled(() => menuLabels(element).length > 0);
-        expect(menuLabels(element)).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
-        expect(
-          [...element.querySelectorAll('[role="menuitem"]')].map(
-            (item) => item.querySelectorAll('svg[aria-hidden="true"] > use').length > 0,
-          ),
-        ).toStrictEqual([true, true, true]);
+        expect(menuLabels(element)).toStrictEqual(rowMenu);
+        const icons = element.querySelectorAll('[role="menuitem"] svg[aria-hidden="true"] > use');
+        expect(icons).toHaveLength(rowMenu.length);
         pick(element, "Open to the side");
         yield* settled(() => daemon.opened.length > 0);
         expect(daemon.opened).toStrictEqual([beside(s0)]);
@@ -638,7 +636,7 @@ describe("a menu", () => {
           (element.querySelector(row) as unknown as { focus: () => void }).focus();
           keyOn(element, row, init);
           yield* settled(() => isOpen(element));
-          expect(menuLabels(element)).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
+          expect(menuLabels(element)).toStrictEqual(rowMenu);
           keyOn(element, 'nav > div [role="menu"]', { key: "Escape" });
           yield* settled(() => !isOpen(element));
           yield* settled(() => dom.document.activeElement === element.querySelector(row));

@@ -6,12 +6,14 @@ import { type Group, Grouping } from "./groups.ts";
 export interface Valued {
   readonly grouping: Grouping;
   readonly groups: ReadonlyArray<Group>;
+  readonly moved: ReadonlyArray<SessionId>;
 }
 
 // `must` is the sessions of the group that it draws however many it has, before the current session and the focus
-// are added.
+// are added. `moved` is the sessions that this window's user pinned or unpinned and the groups now show so.
 export const Order = Schema.Struct({
   grouping: Grouping,
+  moved: Schema.Array(SessionId),
   groups: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -40,8 +42,9 @@ const HeldGroups = Schema.Array(
 export const Held = Schema.Struct({ grouping: Grouping, groups: HeldGroups });
 export type Held = typeof Held.Type;
 
-export const orderOf = ({ grouping, groups }: Valued): Order => ({
+export const orderOf = ({ grouping, groups, moved }: Valued): Order => ({
   grouping,
+  moved,
   groups: groups.map(({ id, title, sessions }) => ({
     id,
     title,
@@ -92,19 +95,26 @@ const settle = <K>(held: ReadonlyArray<K>, now: ReadonlyArray<K>): Array<K> => {
 // - A session that no group had is new to pico. In a group that was held it is drawn at once, and so is each one
 //   in `bring`. A group that was not held draws what its closed rule gives it, and keeps that from then on.
 // - A group keeps its place and its rows when it goes and returns.
-// - A group that is new in the value joins at once only when it holds a session new to pico or no session at all.
-//   Otherwise it waits for the pointer to leave.
+// - A session in `now.moved` is one that this window's user pinned or unpinned: it goes at once to the group the
+//   value lists it in, drawn there, and that group joins at once.
+// - A group that is new in the value joins at once only when it holds a session new to pico, a moved one or no
+//   session at all. Otherwise it waits for the pointer to leave.
 // - A hold of another grouping holds nothing: every session is new to pico, so the hold starts anew from the
 //   closed rule of each group of `now`.
 export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): Held => {
   const heldGroups = held.grouping === now.grouping ? held.groups : [];
   const before = new Map(heldGroups.map((group) => [group.id, group]));
   const known = new Set(heldGroups.flatMap(({ sessions }) => sessions));
+  const moved = new Set(now.moved);
   const admitted = now.groups.filter(
     ({ id, sessions }) =>
-      before.has(id) || sessions.length === 0 || sessions.some((session) => !known.has(session)),
+      before.has(id) ||
+      sessions.length === 0 ||
+      sessions.some((session) => !known.has(session) || moved.has(session)),
   );
   const home = new Map<SessionId, string>();
+  for (const { id, sessions } of admitted)
+    for (const session of sessions) if (moved.has(session)) home.set(session, id);
   for (const { id, sessions } of [...heldGroups, ...admitted])
     for (const session of sessions) if (!home.has(session)) home.set(session, id);
   const current = new Map(admitted.map((group) => [group.id, group]));
@@ -126,7 +136,7 @@ export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): H
           ...(group === undefined
             ? closedIds(id, mine, new Set(listed?.must))
             : [...group.drawn, ...mine.filter((session) => !known.has(session))]),
-          ...sessions.filter((session) => bring.has(session)),
+          ...sessions.filter((session) => bring.has(session) || moved.has(session)),
         ]),
       ];
       return {
@@ -147,14 +157,14 @@ export interface Shown {
 }
 
 export const withHeld = (
-  { grouping, groups }: Valued,
+  { grouping, groups, moved }: Valued,
   held: Held | null,
   bring: ReadonlySet<SessionId>,
 ): ReadonlyArray<Shown> => {
   if (held === null) return groups.map((group) => ({ group, drawn: null, retained: false }));
   const listed = new Map(groups.flatMap((group) => group.sessions).map((each) => [each.id, each]));
   const byId = new Map(groups.map((group) => [group.id, group]));
-  return folded(held, orderOf({ grouping, groups }), bring).groups.flatMap(
+  return folded(held, orderOf({ grouping, groups, moved }), bring).groups.flatMap(
     ({ id, title, sessions, drawn, more }) => {
       const rows = sessions.flatMap((session) => listed.get(session) ?? []);
       const group = byId.get(id);

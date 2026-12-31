@@ -31,6 +31,7 @@ import {
   copyId,
   focusUndo,
   focusUndoIfFree,
+  setPinned,
   unarchive,
 } from "./menu/menu-actions.ts";
 import { icon } from "@usepico/ui/client";
@@ -141,11 +142,17 @@ export const Tree = Html.component({
           Layout.open(Conversation, { session }, { where: "beside" }),
         );
       if (choice === "copy") return $.run(copyId(session));
+      if (choice === "pin" || choice === "unpin")
+        return $.evolve({ notice: null }).run(setPinned(groups, session, choice === "pin"));
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
     ClickedArchive: ($, { session }) => {
       const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
+    },
+    ClickedUnpin: ($, { session }) => {
+      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
+      return $.evolve({ notice: null }).run(setPinned(groups, session, false));
     },
     GroupsChanged: ($, { groups, drafts }) => {
       const { held, draftsSeen } = $.model;
@@ -211,6 +218,8 @@ export const Tree = Html.component({
     const groups = AsyncResult.value(h.queries.groups);
     const value = Option.getOrElse(groups, () => noGroups);
     const draftOf = new Map(value.drafts.map((node) => [node.id, node] as const));
+    const pins = new Set(value.pins);
+    const menuPinned = menu.target?._tag === "Session" && pins.has(menu.target.id);
     // The groups wait until pico/loop has told the archived sessions apart from the others.
     const lists =
       AsyncResult.isSuccess(h.queries.lists) && Option.isNone(groups)
@@ -244,7 +253,7 @@ export const Tree = Html.component({
               ),
             ContextMenu.ContextMenu(h, {
               key: "menu",
-              props: { open: menu.open, items: itemsOf(menu.target) },
+              props: { open: menu.open, items: itemsOf(menu.target, menuPinned) },
               onEmit: {
                 RequestedOpen: ({ triggerId }) =>
                   TreeMessage.OpenedMenu({ target: triggers.get(triggerId ?? "") ?? null }),
@@ -270,6 +279,7 @@ export const Tree = Html.component({
                   asking,
                   menuTarget: menu.target,
                   triggers,
+                  pins,
                 }),
             }),
           ],

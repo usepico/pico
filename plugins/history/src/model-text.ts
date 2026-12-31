@@ -19,6 +19,7 @@ export interface SearchShown {
   readonly total: number;
   readonly offset: number;
   readonly order: "relevance" | "newest";
+  readonly onePerSession: boolean;
   readonly own: SessionId | undefined;
   readonly indexing: boolean;
   readonly zone: DateTime.TimeZone;
@@ -35,15 +36,33 @@ const firstLine = (
   note: string | undefined,
 ) => [sentence, ...(note === undefined ? [] : [note]), ...others].join(" ");
 
-export const searchText = ({ matched, total, offset, order, own, indexing, zone }: SearchShown) => {
+export const searchText = ({
+  matched,
+  total,
+  offset,
+  order,
+  onePerSession,
+  own,
+  indexing,
+  zone,
+}: SearchShown) => {
   const note = indexing ? stillIndexing.search : undefined;
   if (total === 0) return firstLine(["No match."], note);
   if (matched.length === 0)
-    return firstLine([`No match after the first ${offset}; there are ${total}.`], note);
+    return firstLine(
+      [
+        onePerSession
+          ? `No session after the first ${offset}; there are ${total}.`
+          : `No match after the first ${offset}; there are ${total}.`,
+      ],
+      note,
+    );
   const next = offset + matched.length;
   const first = firstLine(
     [
-      `Matches ${offset + 1}-${next} of ${total}, ${order === "relevance" ? "best" : "newest"} first.`,
+      onePerSession
+        ? `Sessions ${offset + 1}-${next} of ${total}, ${order === "relevance" ? "best" : "newest"} match of each first.`
+        : `Matches ${offset + 1}-${next} of ${total}, ${order === "relevance" ? "best" : "newest"} first.`,
       ...(next < total ? [`offset: ${next} shows the next ones.`] : []),
       "history_read {session, around: seq} shows a match in its conversation.",
     ],

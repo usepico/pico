@@ -6,6 +6,8 @@ export const s0 = sessionId(0);
 export const s1 = sessionId(1);
 export const demo = workspace(1, "demo");
 
+export const rowMenu = ["Pin", "Open to the side", "Copy ID", "Archive"];
+
 export type Double = Effect.Success<typeof daemonDouble>;
 
 export const status = (element: DomElement) =>

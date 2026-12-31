@@ -31,6 +31,7 @@ export type Grouping = typeof Grouping.Type;
 const ownPrefix = "pico/workspaces-ui/";
 export const needsYouGroup = `${ownPrefix}needs-you`;
 export const recentGroup = `${ownPrefix}recent`;
+export const pinnedGroup = `${ownPrefix}pinned`;
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -90,15 +91,51 @@ export const valueOf = (
     };
   });
 
-const statusOf = (session: Listed) =>
-  session.mark === "needs you" || session.mark === "failed" ? needsYouGroup : recentGroup;
+const isAsking = (session: Listed) => session.mark === "needs you" || session.mark === "failed";
 
-export const byStatus = (groups: ReadonlyArray<Group>): ReadonlyArray<Group> => {
+// The listed sessions that pins names, in the order of the pins. A pin of a session the list does not have, an
+// archived one or one in a closed workspace, shows nothing.
+const pinnedIn = (all: ReadonlyArray<Listed>, pins: ReadonlyArray<SessionId>) => {
+  const listed = new Map(all.map((session) => [session.id, session]));
+  return pins.flatMap((id) => listed.get(id) ?? []);
+};
+
+const pinnedGroupOf = (sessions: ReadonlyArray<Listed>): ReadonlyArray<Group> =>
+  sessions.length === 0 ? [] : [{ id: pinnedGroup, title: "Pinned", sessions }];
+
+export const pinnedFirst = (
+  groups: ReadonlyArray<Group>,
+  pins: ReadonlyArray<SessionId>,
+): ReadonlyArray<Group> => {
+  const pinned = pinnedIn(
+    groups.flatMap(({ sessions }) => sessions),
+    pins,
+  );
+  const taken = new Set(pinned.map(({ id }) => id));
+  return [
+    ...pinnedGroupOf(pinned),
+    ...groups.map((group) => ({
+      ...group,
+      sessions: group.sessions.filter(({ id }) => !taken.has(id)),
+    })),
+  ];
+};
+
+export const byStatus = (
+  groups: ReadonlyArray<Group>,
+  pins: ReadonlyArray<SessionId>,
+): ReadonlyArray<Group> => {
   const all = groups.flatMap(({ sessions }) => sessions);
-  const needs = all.filter((session) => statusOf(session) === needsYouGroup);
-  const rest = all.filter((session) => statusOf(session) === recentGroup);
+  const needs = all.filter(isAsking);
+  const pinned = pinnedIn(
+    all.filter((session) => !isAsking(session)),
+    pins,
+  );
+  const taken = new Set(pinned.map(({ id }) => id));
+  const rest = all.filter((session) => !isAsking(session) && !taken.has(session.id));
   return [
     { id: needsYouGroup, title: "Needs you", sessions: needs.toSorted(newestFirst) },
+    ...pinnedGroupOf(pinned),
     {
       id: recentGroup,
       title: "Recent",
@@ -110,9 +147,16 @@ export const byStatus = (groups: ReadonlyArray<Group>): ReadonlyArray<Group> => 
   ].filter(({ sessions }) => sessions.length > 0);
 };
 
-export const namesWorkspace = (grouping: Grouping, _group: string) => grouping === "needs-you";
+// A group names the workspace of its rows when its heading does not: every group of "Needs you first", and Pinned.
+export const namesWorkspace = (grouping: Grouping, group: string) =>
+  grouping === "needs-you" || group === pinnedGroup;
 
-export const totalled = (group: string) => group === needsYouGroup || group === recentGroup;
+// Pinned has a total beside the others in "Needs you first", and by workspace only while it is collapsed with no
+// mark to show, as the total then says what the heading holds.
+export const totalled = (grouping: Grouping, group: string, collapsed: boolean, marked: boolean) =>
+  group === needsYouGroup ||
+  group === recentGroup ||
+  (group === pinnedGroup && (grouping === "needs-you" || (collapsed && !marked)));
 
 const same = (a: Listed, b: Listed) =>
   a.id === b.id &&

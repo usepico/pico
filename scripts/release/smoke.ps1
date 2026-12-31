@@ -46,7 +46,7 @@ function Spawn($exe, [string[]]$arguments) {
 }
 
 function Pico($home_, [string[]]$arguments) {
-  Spawn (Join-Path $home_ 'bin\pico.exe') (@('--home', $home_) + $arguments)
+  Spawn (Join-Path $home_ 'bin\usepico.exe') (@('--home', $home_) + $arguments)
 }
 
 function Pico-Ok($home_, $command) {
@@ -54,7 +54,7 @@ function Pico-Ok($home_, $command) {
 }
 
 function Running($home_) {
-  $text = (& (Join-Path $home_ 'bin\pico.exe') --home $home_ status 2>&1 | ForEach-Object { "$_" }) -join "`n"
+  $text = (& (Join-Path $home_ 'bin\usepico.exe') --home $home_ status 2>&1 | ForEach-Object { "$_" }) -join "`n"
   if ($LASTEXITCODE -ne 0) { return $null }
   Write-Host $text
   if ($text -match '(?m)^running: (\S+)') { return $Matches[1] }
@@ -138,7 +138,7 @@ function Open-Printed($shellExe, $home_, $printed, $userData) {
 }
 
 function FileHashes($dir) {
-  (Get-FileHash -Algorithm SHA256 (Join-Path $dir 'pico.exe'), (Join-Path $dir 'pico-launcher.exe') | ForEach-Object Hash) -join ','
+  (Get-FileHash -Algorithm SHA256 (Join-Path $dir 'usepico.exe'), (Join-Path $dir 'pico-launcher.exe') | ForEach-Object Hash) -join ','
 }
 
 # Every version gets binaries of its own bytes, so that the installer really replaces and restores them. Bytes
@@ -146,7 +146,7 @@ function FileHashes($dir) {
 function Package($version, $out) {
   $bin = Join-Path $work "bin-$version"
   Copy-Item -LiteralPath $Binaries -Destination $bin -Recurse
-  foreach ($name in 'pico.exe', 'pico-launcher.exe') {
+  foreach ($name in 'usepico.exe', 'pico-launcher.exe') {
     $file = Join-Path $bin $name
     $stream = [IO.File]::Open($file, 'Append')
     try { $bytes = [Text.Encoding]::ASCII.GetBytes("`n# $version"); $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
@@ -271,7 +271,7 @@ try {
 
   Write-Host "== package $next, $hung and $broken, which are only built here and never published"
   $hashesNext = Package $next (Join-Path $packages 'next')
-  # $hung answers the version check and hangs on every other command, `pico stop` included, as a release can.
+  # $hung answers the version check and hangs on every other command, `usepico stop` included, as a release can.
   $entry = Join-Path $Stage 'release\packages\runtime\src\main.ts'
   $realEntry = Get-Content -Raw -LiteralPath $entry
   Set-Content -LiteralPath $entry -Encoding ascii -Value ('if (process.argv.includes("version")) console.log("' + $hung + '"); else setInterval(() => {}, 1000)')
@@ -385,7 +385,7 @@ try {
   if ($model -and -not $model.HasExited) { $model.Kill() }
   foreach ($home_ in $homes) { if (Test-Path -LiteralPath (Join-Path $home_ 'app')) { Close-Window $home_ } }
   foreach ($home_ in $homes) {
-    if (Test-Path -LiteralPath (Join-Path $home_ 'bin\pico.exe')) { $null = Pico $home_ 'stop' }
+    if (Test-Path -LiteralPath (Join-Path $home_ 'bin\usepico.exe')) { $null = Pico $home_ 'stop' }
   }
 }
 $global:LASTEXITCODE = 0

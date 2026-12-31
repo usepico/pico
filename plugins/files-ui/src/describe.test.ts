@@ -4,6 +4,17 @@ import * as Effect from "effect/Effect";
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import { drawn, plain } from "@usepico/images/testing";
 import { watched, withFilesUi } from "../test/files-ui.ts";
+import {
+  avif,
+  avifByCompatibleBrand,
+  bmp,
+  ftyp,
+  heic,
+  ico,
+  mp4,
+  pdf,
+  withBytes,
+} from "../test/pictures.ts";
 
 const first = (path: string) =>
   Effect.gen(function* () {
@@ -68,4 +79,121 @@ it.live("answers a named pipe at once instead of waiting for a writer", () =>
       expect(yield* first(`${dir}/pipe`)).toMatchObject({ _tag: "Unreadable" });
     }),
   ),
+);
+
+const encoded = (text: string) => new TextEncoder().encode(text);
+
+const contentsOf = (files: ReadonlyArray<readonly [string, Uint8Array]>) =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() =>
+        Promise.all(files.map(([name, bytes]) => writeFile(`${dir}/${name}`, bytes))),
+      );
+      const found = yield* Effect.forEach(files, ([name]) =>
+        first(`${dir}/${name}`).pipe(
+          Effect.map((state) =>
+            state._tag === "Found" && state.file.kind === "file" ? state.file.content : state._tag,
+          ),
+        ),
+      );
+      return Object.fromEntries(files.map(([name], at) => [name, found[at]]));
+    }),
+  );
+
+it.live("tells AVIF, BMP and ICO files as images by their bytes, whatever their names", () =>
+  Effect.gen(function* () {
+    expect(
+      yield* contentsOf([
+        ["a.avif", avif],
+        ["b.dat", avifByCompatibleBrand],
+        ["c.bmp", bmp()],
+        ["d.bmp", bmp(12)],
+        ["e.ico", ico()],
+        ["f.ico", ico(3)],
+        ["i.ico", ico(1, { reserved: 255, bits: 0 })],
+        ["g.txt", bmp(124)],
+        ["h.avifs", ftyp("avis", "avis", "msf1")],
+      ]),
+    ).toStrictEqual({
+      "a.avif": "image",
+      "b.dat": "image",
+      "c.bmp": "image",
+      "d.bmp": "image",
+      "e.ico": "image",
+      "f.ico": "image",
+      "i.ico": "image",
+      "g.txt": "image",
+      "h.avifs": "image",
+    });
+  }),
+);
+
+it.live(
+  "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture",
+  () =>
+    Effect.gen(function* () {
+      expect(
+        yield* contentsOf([
+          ["a.heic", heic],
+          ["b.mp4", mp4],
+          ["c.txt", encoded("BMW is a car maker. It builds cars in several countries.")],
+          ["d.csv", encoded("BM,1,2,3\n".repeat(8))],
+          ["e.bmp", bmp(41)],
+          ["f.bmp", bmp(40, 2)],
+          ["g.bmp", bmp(12, 2)],
+          ["h.ico", ico(0)],
+          ["i.ico", ico(1, { bits: 3 })],
+          ["j.ico", ico(2, { offset: 6 })],
+          ["k.bin", Uint8Array.from([0, 0, 1, 0, 1, 0])],
+          ["m.avif", withBytes(avif, 4, ..."free".split("").map((c) => c.charCodeAt(0)))],
+          ["n.avif", withBytes(avif, 0, 0, 0, 0, 8)],
+          ["o.bmp", withBytes(bmp(), 0, 0x41)],
+          ["p.ico", ico(1, { type: 2 })],
+          ["q.ico", ico(1, { planes: 2 })],
+          ["r.ico", ico(1, { size: 0 })],
+          ["l.txt", encoded("ftyp avif in the middle of text, and not a box at all\n")],
+        ]),
+      ).toStrictEqual({
+        "a.heic": "binary",
+        "b.mp4": "binary",
+        "c.txt": "text",
+        "d.csv": "text",
+        "e.bmp": "binary",
+        "f.bmp": "binary",
+        "g.bmp": "binary",
+        "h.ico": "binary",
+        "i.ico": "binary",
+        "j.ico": "binary",
+        "k.bin": "binary",
+        "l.txt": "text",
+        "m.avif": "binary",
+        "n.avif": "binary",
+        "o.bmp": "binary",
+        "p.ico": "binary",
+        "q.ico": "binary",
+        "r.ico": "binary",
+      });
+    }),
+);
+
+it.live(
+  "tells a PDF as binary also without a NUL byte, and a text that mentions %PDF- later as text",
+  () =>
+    Effect.gen(function* () {
+      expect(
+        yield* contentsOf([
+          ["a.pdf", pdf()],
+          ["b.pdf", pdf("%PDF-1.7\n" + "plain text only ".repeat(40))],
+          ["c.txt", encoded("notes\nabout the file format\nit starts with %PDF-1.7\n")],
+          ["d.txt", encoded(" %PDF-1.7 after a space\n")],
+          ["e.svg", encoded('<svg xmlns="http://www.w3.org/2000/svg"/>\n')],
+        ]),
+      ).toStrictEqual({
+        "a.pdf": "binary",
+        "b.pdf": "binary",
+        "c.txt": "text",
+        "d.txt": "text",
+        "e.svg": "text",
+      });
+    }),
 );

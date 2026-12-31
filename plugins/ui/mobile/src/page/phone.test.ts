@@ -48,7 +48,7 @@ it.effect(
       expect(textOf("pages")).toBe("no plugin provides pico/workspaces-ui/tree");
       expect(pairingPage()).toBe("");
       document.querySelector<HTMLElement>("#bar .pico-bar-text")?.click();
-      yield* phone.askedInstalled;
+      expect(yield* phone.askedInstalled).toBe(true);
       expect(pairingPage()).toBe("");
     }),
 );
@@ -61,7 +61,7 @@ it.effect(
       launch(phone);
       yield* settled(() => textOf("pages") !== "");
       yield* phone.leave;
-      yield* phone.askedInstalled;
+      expect(yield* phone.askedInstalled).toBe(false);
     }),
 );
 
@@ -106,7 +106,7 @@ it.effect("asks the app for its own page when the phone has no pico to show", ()
   Effect.gen(function* () {
     const phone = yield* phoneShell();
     launch(phone);
-    yield* phone.askedInstalled;
+    expect(yield* phone.askedInstalled).toBe(true);
   }),
 );
 

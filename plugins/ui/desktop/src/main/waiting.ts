@@ -15,10 +15,10 @@ const quoted = (path: string) =>
   /^[\w@%+=:,./~-]+$/u.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;
 
 const picoFor = (home: Extract<Home, { readonly _tag: "Home" }>, command: string) => {
-  if (home.isDefault) return `pico ${command}`;
+  if (home.isDefault) return `usepico ${command}`;
   const short = typed(home.dir);
   // A shell expands no ~ inside quotes.
-  return `pico --home ${quoted(quoted(short) === short ? short : home.dir)} ${command}`;
+  return `usepico --home ${quoted(quoted(short) === short ? short : home.dir)} ${command}`;
 };
 
 export const neverStarted = (home: Extract<Home, { readonly _tag: "Home" }>): Waiting => ({

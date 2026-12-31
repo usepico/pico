@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
 import type { Mark } from "@usepico/unread/api";
 import { SessionId } from "@usepico/transcript/api";
-import { type Listed, recentGroup } from "./groups.ts";
+import { type Listed, pinnedGroup, recentGroup } from "./groups.ts";
 
-const LIMITS: Record<string, number> = { [recentGroup]: 9 };
+const LIMITS: Record<string, number> = { [recentGroup]: 9, [pinnedGroup]: Infinity };
 const LIMIT = 5;
 const limitOf = (group: string) => LIMITS[group] ?? LIMIT;
 

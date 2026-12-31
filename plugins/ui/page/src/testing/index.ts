@@ -12,6 +12,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import server from "@usepico/server";
 import { Endpoint } from "@usepico/server/protocol";
 
+export { loadedFromShell } from "../service/contributions/loaded.ts";
 export { deviceDbAt } from "./database.ts";
 
 export const picoHomeAt = (home: string) =>
@@ -33,7 +34,7 @@ export interface Beside {
 }
 
 // Starts pico/server with its data in serverDir, beside plugins, and returns the port in its
-// server.json; stop, or the end of the caller's scope, stops it the way pico stop does, which
+// server.json; stop, or the end of the caller's scope, stops it the way usepico stop does, which
 // removes server.json.
 export const startServer = (home: string, serverDir: string, plugins: ReadonlyArray<Beside> = []) =>
   Effect.gen(function* () {

@@ -72,7 +72,7 @@ id = 'host: an exit by a plugin keeps its code'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'process.exitCode = exitCodes.restart;'
 replace = 'void 0;'
-catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by usepico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
 
 [[mutant]]
 id = 'host: an exit is not blamed on the plugin that called it'
@@ -83,21 +83,21 @@ find = '''
 replace = '''
         false
           ? blame('''
-catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by usepico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
 
 [[mutant]]
 id = 'host: a rejection no longer ends the daemon'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'process.exit(exitCodes.failure);'
 replace = ''
-catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by usepico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
 
 [[mutant]]
 id = 'daemon: the host is not told which launcher started it'
 file = 'packages/daemon/src/daemon.ts'
 find = 'launcher: startedBy,'
 replace = 'launcher: undefined,'
-catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by usepico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
 
 [[mutant]]
 id = 'host: a throw or rejection is not blamed on its plugin'

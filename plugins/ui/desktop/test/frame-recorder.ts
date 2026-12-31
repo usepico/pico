@@ -13,10 +13,20 @@ if ((process as { isMainFrame?: boolean }).isMainFrame === true) {
       body: document.body === null ? "" : getComputedStyle(document.body).backgroundColor,
     };
   };
+  const sessionsOf = () =>
+    JSON.stringify(
+      [...document.querySelectorAll('nav[aria-label="Sessions"] section')].map((section) => [
+        section.getAttribute("aria-label") ?? "",
+        ...[...section.querySelectorAll("li > div > button[data-session]")].map(
+          (button) => button.getAttribute("data-session") ?? "",
+        ),
+      ]),
+    );
   const frame = () => {
     ipcRenderer.send("pico-test-frame", {
       at: Math.round(performance.now() - first),
       ...colorsOf(),
+      sessions: sessionsOf(),
     });
     requestAnimationFrame(frame);
   };

@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
     "Arrivals",
     "Daemon",
@@ -24,6 +24,7 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts 
     "Links",
     "NewTab",
     "NewTabRequests",
+    "OpenLink",
     "PanelId",
     "Tabs",
     "Theme",

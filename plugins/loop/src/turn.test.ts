@@ -4,6 +4,7 @@ import { noTurn, type OwnEntry, turnAfter } from "@usepico/loop/api";
 
 type Step =
   | "ask"
+  | `ask:${string}`
   | "end:WaitingForUser"
   | "end:Done"
   | "end:Interrupted"
@@ -14,6 +15,8 @@ type Step =
 const entryOf = (step: Step, seq: number): OwnEntry => {
   const at = Seq.make(seq);
   if (step === "ask") return { seq: at, kind: "wait-for-user", data: {} };
+  if (step.startsWith("ask:"))
+    return { seq: at, kind: "wait-for-user", data: { about: step.slice(4) } };
   if (step === "start") return { seq: at, kind: "run-start", data: {} };
   if (step === "notice" || step === "answer") {
     return {
@@ -73,5 +76,30 @@ describe("turnAfter", () => {
     ],
   ])("is waiting for the user, by the seq of the run-end, after %s", (_name, steps, wanted) => {
     expect(waiting(...steps)).toBe(wanted);
+  });
+});
+
+const aboutOf = (...steps: ReadonlyArray<Step>) =>
+  steps.reduce((turn, step, index) => turnAfter(turn, entryOf(step, index + 1)), noTurn).about;
+
+describe("turnAfter about", () => {
+  it.each<[string, ReadonlyArray<Step>, string | null]>([
+    ["a question", ["start", "ask:Which database?", "end:WaitingForUser"], "Which database?"],
+    ["a question without one", ["start", "ask", "end:WaitingForUser"], null],
+    ["a question while its run is open", ["start", "ask:Which database?"], "Which database?"],
+    [
+      "a second question while its run is open",
+      ["start", "ask:First?", "end:WaitingForUser", "notice", "start", "ask:Second?"],
+      "Second?",
+    ],
+    ["a second question without one", ["start", "ask:First?", "ask", "end:WaitingForUser"], null],
+    ["an answer", ["start", "ask:First?", "end:WaitingForUser", "answer"], null],
+    [
+      "a notice",
+      ["start", "ask:First?", "end:WaitingForUser", "notice", "start", "end:Done"],
+      "First?",
+    ],
+  ])("is what the newest question says after %s", (_name, steps, wanted) => {
+    expect(aboutOf(...steps)).toBe(wanted);
   });
 });

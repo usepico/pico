@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@usepico/files-tools": "workspace:*",
+    "@usepico/highlight": "workspace:*",
     "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions": "workspace:*",
     "@usepico/mentions-ui": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"

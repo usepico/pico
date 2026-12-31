@@ -25,6 +25,7 @@ import { handover } from "./ui/handover.ts";
 import { AutomationList } from "./ui/list.ts";
 import { shortName } from "./ui/names.ts";
 import { commands } from "./ui/open.ts";
+import { claimAutomationMentions } from "./ui/mention/link.ts";
 import { automationMentions } from "./ui/mention/mention.ts";
 import { automationSource } from "./ui/palette.ts";
 import { startAutomation } from "./ui/start.ts";
@@ -51,6 +52,7 @@ export default UiPlugin.define(AutomationUi, {
     }),
   ],
   hooks: [
+    claimAutomationMentions,
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,
       { key: "Mod+N", command: startAutomation.id, sidebar: Automations[Feature.TypeId].name },

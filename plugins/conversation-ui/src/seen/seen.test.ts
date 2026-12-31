@@ -156,7 +156,6 @@ describe("what the conversation reports to pico/unread", () => {
       yield* daemon.unread({ _tag: "Failed", message: "no such action", invalid: true });
       yield* idle;
       expect(daemon.reads).toStrictEqual([]);
-      expect(daemon.subscribed).not.toContain("pico/loop/states");
       yield* daemon.unread([row("unread")]);
       yield* daemon.connect;
       yield* idle;

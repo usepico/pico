@@ -3,7 +3,6 @@ import { beforeEach, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -18,7 +17,6 @@ import jobsUi from "@usepico/jobs-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, noEntries } from "@usepico/ui/testing";
-import { StackStore } from "@usepico/ui-mobile/stack-store";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
   LayoutLive,
@@ -30,6 +28,7 @@ import {
 } from "@usepico/ui-page/front-end";
 import { Workspace } from "@usepico/workspaces/api";
 import workspacesUi from "@usepico/workspaces-ui/ui";
+import { savedStack } from "../../../test/stack.ts";
 
 const demo = Schema.decodeSync(Workspace)({
   id: "01KDVDNA006WS0A7AS7VS1W0W1",
@@ -168,7 +167,7 @@ const phone = Effect.gen(function* () {
   );
   const [bar, pages] = [document.createElement("header"), document.createElement("main")];
   document.body.replaceChildren(bar, pages);
-  yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
+  yield* showStack({ bar, pages, hosts: () => {} }, requests, tabs).pipe(
     Effect.provideService(
       Plugins,
       Plugins.of({ plugins: Stream.make(plugins), settled: Effect.void }),
@@ -178,7 +177,7 @@ const phone = Effect.gen(function* () {
   return { bar, pages, jobs, tails, opened };
 });
 
-const store = StackStore.layer("a/").pipe(Layer.provide(KeyValueStore.layerMemory));
+const store = savedStack();
 
 const lineOf = (pages: HTMLElement, name: string) =>
   [...pages.querySelectorAll<HTMLElement>("section[aria-label='Running jobs'] button")].find(

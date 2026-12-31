@@ -22,11 +22,18 @@ export interface Box {
   readonly height: number;
 }
 
-// How far to scroll so that a row stands in the middle of the view, or at its top when it is taller than the view, so that its start shows.
-export const scrollToShow = (row: Box, view: Box): number =>
-  row.height >= view.height
-    ? row.top - view.top
-    : row.top + row.height / 2 - (view.top + view.height / 2);
+export type Align = "start" | undefined;
+
+const startBelowTop = 8;
+
+// How far to scroll so that a row stands in the middle of the view, or at its top when it is taller than the
+// view, so that its start shows; with align "start", 8 px below the top of the view whatever its height.
+export const scrollToShow = (row: Box, view: Box, align?: Align): number =>
+  align === "start"
+    ? row.top - (view.top + startBelowTop)
+    : row.height >= view.height
+      ? row.top - view.top
+      : row.top + row.height / 2 - (view.top + view.height / 2);
 
 const scrollingKeys = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 

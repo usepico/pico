@@ -16,3 +16,24 @@
   user-select: none;
   -webkit-user-select: none;
 }
+
+.opens {
+  background: var(--background);
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.opens:hover {
+  box-shadow: inset 0 0 0 1px var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.opens:has(.label:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.label:focus-visible {
+  outline: none;
+}

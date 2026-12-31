@@ -25,23 +25,45 @@ const countsAsMessage = (own: OwnEntry) =>
   (own.kind === "input" && own.data.notice !== true) ||
   (own.kind === "run-end" && own.data._tag !== "Interrupted");
 
+// since is the time of the run-end that turn.waiting names, and means nothing while that is null.
+interface Waiting {
+  readonly turn: Turn;
+  readonly since: number;
+}
+
+const noWait: Waiting = { turn: noTurn, since: 0 };
+
+const waitAfter = (held: Waiting, own: OwnEntry, at: number): Waiting => {
+  const turn = turnAfter(held.turn, own);
+  return {
+    turn,
+    since: turn.waiting === held.turn.waiting ? held.since : at,
+  };
+};
+
+const waitingOf = ({ turn, since }: Waiting) =>
+  turn.waiting === null
+    ? ({ needsUser: false } as const)
+    : ({ needsUser: true, wait: { since, about: turn.about } } as const);
+
 // through is the newest entry of the session, of any kind, that the state includes.
 interface Held {
   readonly state: SessionState;
-  readonly turn: Turn;
+  readonly waiting: Waiting;
   readonly through: Seq;
 }
 
 const after = (held: Held, entry: Entry): Held => {
   if (entry.seq <= held.through) return held;
   const own = Option.getOrUndefined(decodeOwn(entry));
-  const turn = own === undefined ? held.turn : turnAfter(held.turn, own);
+  const waiting = own === undefined ? held.waiting : waitAfter(held.waiting, own, entry.at);
+  const { wait: _, ...kept } = held.state;
   const state = {
-    ...held.state,
-    needsUser: turn.waiting !== null,
+    ...kept,
+    ...waitingOf(waiting),
     lastMessage: own !== undefined && countsAsMessage(own) ? entry.at : held.state.lastMessage,
   };
-  const next = { turn, through: entry.seq };
+  const next = { waiting, through: entry.seq };
   switch (own?.kind) {
     case "run-start":
       return { ...next, state: { ...state, running: true } };
@@ -87,23 +109,23 @@ const walkBack = <A>(
     }
   });
 
-// The turn of a session that has a wait-for-user entry, from the entries at or below head after its
-// newest input that is not a notice, which resets it. A session without a wait-for-user entry has none.
-const turnOf = (session: SessionId, head: Seq) =>
-  Effect.gen(function* () {
-    const since: Array<OwnEntry> = [];
-    yield* walkBack(session, head, ["input", "wait-for-user", "run-end"], (own) => {
-      if (own.kind === "input" && own.data.notice !== true) return Option.some(own);
-      since.push(own);
-      return Option.none();
-    });
-    return since.reduceRight(turnAfter, noTurn);
-  });
-
 interface Stamped {
   readonly own: OwnEntry;
   readonly at: number;
 }
+
+// The turn of a session that has a wait-for-user entry, from the entries at or below head after its
+// newest input that is not a notice, which resets it. A session without a wait-for-user entry has none.
+const waitingFrom = (session: SessionId, head: Seq) =>
+  Effect.gen(function* () {
+    const since: Array<Stamped> = [];
+    yield* walkBack(session, head, ["input", "wait-for-user", "run-end"], (own, at) => {
+      if (own.kind === "input" && own.data.notice !== true) return Option.some(own);
+      since.push({ own, at });
+      return Option.none();
+    });
+    return since.reduceRight((held, { own, at }) => waitAfter(held, own, at), noWait);
+  });
 
 // The time of the newest entry that counts as a message. When the newer of the newest input and the
 // newest run-end counts, that is it; otherwise the entries before them are read.
@@ -144,19 +166,20 @@ const readSessions = (ids: ReadonlyArray<SessionId>) =>
           const start = mine?.get("run-start")?.own;
           const end = mine?.get("run-end")?.own;
           const archive = mine?.get("archive")?.own;
-          const turn = mine?.has("wait-for-user") === true ? yield* turnOf(session, head) : noTurn;
+          const waiting =
+            mine?.has("wait-for-user") === true ? yield* waitingFrom(session, head) : noWait;
           const lastMessage = yield* lastMessageOf(session, head, [
             mine?.get("run-end"),
             mine?.get("input"),
           ]);
           return {
-            turn,
+            waiting,
             through: head,
             state: {
               session,
               archived: archive?.kind === "archive" && archive.data.archived,
               running: start !== undefined && (end === undefined || start.seq > end.seq),
-              needsUser: turn.waiting !== null,
+              ...waitingOf(waiting),
               end: end?.kind === "run-end" ? { seq: end.seq, tag: end.data._tag } : null,
               lastMessage,
             },

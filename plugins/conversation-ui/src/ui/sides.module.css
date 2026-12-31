@@ -1,0 +1,39 @@
+/* The two places float over the scroller's area, which the sides take the box of through anchor
+   positioning, without a wrapper around the scroller. */
+.sides {
+  position: absolute;
+  position-anchor: --conversation-scroller;
+  inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.place {
+  position: absolute;
+  top: 10%;
+  bottom: max(10%, 64px);
+  width: 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.place[data-side="left"] {
+  left: 8px;
+}
+
+.place[data-side="right"] {
+  right: 8px;
+}
+
+@media (pointer: coarse) {
+  .sides {
+    display: none;
+  }
+}
+
+@container not (min-width: 480px) {
+  .sides {
+    display: none;
+  }
+}

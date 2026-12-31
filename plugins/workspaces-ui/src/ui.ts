@@ -31,21 +31,26 @@ import { sessionStates } from "./ui/times/states.ts";
 import { clock } from "./ui/times/clock.ts";
 import { draftRows, groups, Lists } from "./ui/draft-rows.ts";
 import { editWorkspace } from "./ui/edit-workspace.ts";
-import { isMissing, menuCommands } from "./ui/menu/menu-commands.ts";
+import { failedText, isMissing } from "./ui/failed.ts";
+import { menuCommands } from "./ui/menu/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
-import { type Marked, Marks } from "./ui/marks.ts";
+import { type Marked, Marks } from "./ui/marks/marks.ts";
 import { newSessionCommand } from "./ui/new-session-command.ts";
 import { sessionMentions } from "./ui/mention/mention.ts";
 import { paletteSources } from "./ui/palette.ts";
-import { used } from "./ui/mention/session-lookup.ts";
+import { archived, used } from "./ui/mention/session-lookup.ts";
 import { OwnRow } from "./ui/rows.ts";
 import { folds } from "./ui/folds/folds.ts";
 import { grouping } from "./ui/grouping/grouping-state.ts";
+import { Changes } from "./ui/pins/changes.ts";
+import { pins } from "./ui/pins/pins.ts";
+import { pages } from "./ui/pages/pages.ts";
 import { Tree } from "./ui/tree.ts";
 
 declare module "@usepico/ui/client" {
   interface PluginIcons {
     "pico-workspaces-ui-grouping": true;
+    "pico-workspaces-ui-pin": true;
   }
 }
 
@@ -53,9 +58,6 @@ const searchGroups = [
   { type: ActionName.make(sessionsType), title: "Sessions" },
   { type: ActionName.make(workspacesType), title: "Workspaces" },
 ];
-
-const failedText = (failed: DaemonFailed) =>
-  failed._tag === "Failed" ? failed.message : failed.reason;
 
 const orWhenMissing =
   <B, E extends DaemonFailed>(fallback: () => Stream.Stream<B, DaemonFailed>) =>
@@ -213,12 +215,15 @@ const chat = UiPlugin.preset({
 
 const treeSources = Layer.mergeAll(
   marks,
+  pins,
+  Changes.layer,
   sessionStates,
   grouping,
   Layer.provideMerge(lists, members),
 );
 
-const searchable = Layer.mergeAll(draftRows, used, sessionStates).pipe(
+const searchable = archived.pipe(
+  Layer.provideMerge(Layer.mergeAll(draftRows, used, sessionStates)),
   Layer.provideMerge(Layer.provideMerge(lists, members)),
 );
 
@@ -234,6 +239,7 @@ export default UiPlugin.define(WorkspacesUi, {
       current,
       clock,
       folds,
+      pages,
     ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
     Layer.merge(editWorkspace),
@@ -249,6 +255,7 @@ export default UiPlugin.define(WorkspacesUi, {
         paint: "stroke",
         paths: ["M3 6h18", "M7 12h10", "M10 18h4"],
       },
+      "pico-workspaces-ui-pin": { paint: "stroke", paths: ["M9 3h6l-1 7 4 4H6l4-4z", "M12 14v7"] },
     })),
     FirstOpen.on("extend", () => chat.id),
     KeysUi.hooks.bindings.on("extend", (all) => [

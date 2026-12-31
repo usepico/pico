@@ -247,7 +247,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, userData);
         yield* promise(() =>
           window.page
-            .getByText(`Run pico --home ${home.home} start in a terminal.`)
+            .getByText(`Run usepico --home ${home.home} start in a terminal.`)
             .waitFor({ timeout: 5_000 }),
         );
         const daemon = yield* startDaemon(home);

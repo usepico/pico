@@ -171,6 +171,7 @@ export const openWindow = (
   others: ReadonlyArray<UiPlugin.Defined> = [],
 ) =>
   Effect.gen(function* () {
+    const opened: Array<Parameters<typeof Layout.make>[0]> = [];
     const handlersOf = (plugins: ReadonlyArray<UiPlugin.Defined>) =>
       plugins.flatMap(({ api, hooks }) =>
         hooks.map((handler) => ({ ...handler, plugin: api.name })),
@@ -186,7 +187,7 @@ export const openWindow = (
       Layer.succeed(Entries, double.entries),
       drafts,
       memoryTabs(),
-      Layout.toLayer(() => Effect.void),
+      Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.succeed(UiPlugin.Loaded, {
         changes: SubscriptionRef.changes(loaded),
         openers: Stream.never,
@@ -206,6 +207,7 @@ export const openWindow = (
       // Gives the window the handlers of these plugins in place of those it had, as a plugin's Stream of hooks does.
       reload: (next: ReadonlyArray<UiPlugin.Defined>) =>
         SubscriptionRef.update(loaded, (before) => ({ ...before, handlers: handlersOf(next) })),
+      opened,
       show: (session: SessionId) =>
         Effect.gen(function* () {
           const element = dom.document.createElement("div");
@@ -241,8 +243,8 @@ export const show = (
   others?: ReadonlyArray<UiPlugin.Defined>,
 ) =>
   Effect.gen(function* () {
-    const { show, unload } = yield* openWindow(double, picker, undefined, others);
-    return { ...(yield* show(session)), unload };
+    const { show, unload, opened } = yield* openWindow(double, picker, undefined, others);
+    return { ...(yield* show(session)), unload, opened };
   });
 
 // The name of the file behind each object URL the page made and did not revoke yet.

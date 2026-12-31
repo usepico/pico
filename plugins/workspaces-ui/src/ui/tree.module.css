@@ -139,6 +139,14 @@
   font-weight: 500;
 }
 
+.pinned {
+  display: block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-inline-end: 3px;
+}
+
 .headingName {
   min-width: 0;
   overflow: hidden;
@@ -155,6 +163,7 @@
 }
 
 .session,
+.page,
 .opener {
   border: 0;
   border-radius: 8px;
@@ -163,7 +172,8 @@
   cursor: pointer;
 }
 
-.session {
+.session,
+.page {
   position: relative;
   display: flex;
   align-items: center;
@@ -177,6 +187,10 @@
   transition:
     background-color 0.14s,
     color 0.14s;
+}
+
+.page {
+  gap: 8px;
 }
 
 .row {
@@ -235,6 +249,7 @@
 }
 
 .session:hover,
+.page:hover,
 .opener:hover,
 :hover > .opener,
 [data-popup-open] > .session,
@@ -254,6 +269,7 @@
 }
 
 .session:active,
+.page:active,
 .opener:active {
   background: var(--accent);
   color: var(--foreground);
@@ -265,6 +281,7 @@
 }
 
 .session:focus-visible,
+.page:focus-visible,
 .opener:focus-visible,
 .new:focus-visible,
 .discard:focus-visible,
@@ -369,6 +386,10 @@
   transition:
     background-color 0.14s,
     color 0.14s;
+}
+
+.unpin {
+  color: var(--foreground);
 }
 
 .archive:hover {
@@ -539,6 +560,7 @@
   }
 
   .session,
+  .page,
   .heading {
     height: 44px;
   }
@@ -577,6 +599,7 @@
 
   .new,
   .session,
+  .page,
   .opener,
   .own,
   .discard {
@@ -813,4 +836,17 @@
     height: 40px;
     border-radius: 20px;
   }
+}
+
+.pages {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: auto 0 0;
+  padding: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+}
+
+.paged .undo {
+  margin-bottom: 4px;
 }

@@ -181,6 +181,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             await menuOpen(page).waitFor();
           });
           expect(yield* promise(() => page.getByRole("menuitem").allInnerTexts())).toStrictEqual([
+            "Pin",
             "Open to the side",
             "Copy ID",
             "Archive",
@@ -386,7 +387,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const files of [[rows("rows", "crash")], [rows("rows"), rows("other")]]) {
           const { window } = yield* start(files);
           const tree = treeOf(window);
-          expect(yield* promise(() => tree.locator("li").count())).toBe(3);
+          expect(yield* promise(() => tree.locator("section li").count())).toBe(3);
           expect(yield* promise(() => tree.locator("[data-line]").count())).toBe(0);
           expect(yield* promise(() => tree.locator("[data-own]").count())).toBe(3);
           expect(

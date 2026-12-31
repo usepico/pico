@@ -12,22 +12,6 @@ const s2 = sessionId(2);
 const reading = { used: 64_000, contextWindow: 200_000, compactsAbove: 150_000 };
 const tokens = "64k / 200k tokens · as of last reply";
 
-const rowOf = (cost?: number, failed: ReadonlyArray<{ source: string; message: string }> = []) => ({
-  rows: [
-    {
-      requests: 3,
-      usage: {
-        input: 1,
-        output: 1,
-        cacheRead: 0,
-        cacheWrite: 0,
-        ...(cost === undefined ? {} : { cost }),
-      },
-    },
-  ],
-  failed,
-});
-
 const hover = (trigger: { dispatchEvent: (event: never) => boolean } | null) =>
   Effect.gen(function* () {
     trigger?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }) as never);
@@ -42,10 +26,10 @@ const close = Effect.gen(function* () {
   yield* settled(() => false);
 });
 
-const shown = (cost?: number) =>
+const shown = (cost: number | null = null) =>
   Effect.gen(function* () {
     const daemon = yield* daemonDouble;
-    daemon.answerReports(() => Effect.succeed(rowOf(cost)));
+    daemon.answerCosts(() => Effect.succeed(cost));
     const meter = yield* show(daemon, s1);
     yield* daemon.send(s1, reading);
     yield* settled(() => meter.trigger() !== null);
@@ -56,7 +40,7 @@ type Meter = Effect.Success<ReturnType<typeof shown>>;
 
 describe("the session cost in the tooltip", () => {
   it.effect(
-    "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only",
+    "adds the estimated cost of the session as the last line when the tooltip opens, and asks for this session only",
     () =>
       Effect.gen(function* () {
         const { daemon, trigger, popup, description } = yield* shown(1.84);
@@ -88,26 +72,23 @@ describe("the session cost in the tooltip", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "shows no cost line when the row has no cost, when there is no row, and when the call fails",
-    () =>
-      Effect.gen(function* () {
-        const { daemon, trigger, popup } = yield* shown();
-        const answers = [
-          Effect.succeed(rowOf()),
-          Effect.succeed({ rows: [], failed: [] }),
-          Effect.fail({ _tag: "Offline", reason: "pico is away" } as const),
-          Effect.fail({ _tag: "Failed", message: "stats is off", invalid: true } as const),
-        ];
-        for (const answer of answers) {
-          daemon.answerReports(() => answer);
-          yield* hover(trigger());
-          expect(popup()).toBe(tokens);
-          expect(trigger()?.textContent).toBe("32%");
-          yield* close;
-        }
-        expect(daemon.asked).toHaveLength(answers.length);
-      }).pipe(Effect.scoped),
+  it.effect("shows no cost line when the session has no known cost, and when the call fails", () =>
+    Effect.gen(function* () {
+      const { daemon, trigger, popup } = yield* shown();
+      const answers = [
+        Effect.succeed(null),
+        Effect.fail({ _tag: "Offline", reason: "pico is away" } as const),
+        Effect.fail({ _tag: "Failed", message: "the action is off", invalid: true } as const),
+      ];
+      for (const answer of answers) {
+        daemon.answerCosts(() => answer);
+        yield* hover(trigger());
+        expect(popup()).toBe(tokens);
+        expect(trigger()?.textContent).toBe("32%");
+        yield* close;
+      }
+      expect(daemon.asked).toHaveLength(answers.length);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("asks again at each open and shows nothing of the earlier open while it loads", () =>
@@ -116,11 +97,11 @@ describe("the session cost in the tooltip", () => {
       yield* hover(trigger());
       expect(popup()).toBe(`${tokens}Session cost (est.) $1.84`);
       yield* close;
-      const second = yield* Deferred.make<ReturnType<typeof rowOf>>();
-      daemon.answerReports(() => Deferred.await(second));
+      const second = yield* Deferred.make<number | null>();
+      daemon.answerCosts(() => Deferred.await(second));
       yield* hover(trigger());
       expect(popup()).toBe(tokens);
-      yield* Deferred.succeed(second, rowOf(2));
+      yield* Deferred.succeed(second, 2);
       yield* settled(() => popup()?.includes("$2.00") === true);
       expect(popup()).toBe(`${tokens}Session cost (est.) $2.00`);
       expect(daemon.asked).toStrictEqual([s1, s1]);
@@ -140,29 +121,14 @@ describe("the session cost in the tooltip", () => {
   );
 
   it.effect(
-    "shows no cost line when a source could not be read, since the sum would understate",
-    () =>
-      Effect.gen(function* () {
-        const { daemon, trigger, popup, description } = yield* shown(1.84);
-        daemon.answerReports(() =>
-          Effect.succeed(rowOf(1.84, [{ source: "acme/images", message: "the key expired" }])),
-        );
-        yield* hover(trigger());
-        expect(daemon.asked).toStrictEqual([s1]);
-        expect(popup()).toBe(tokens);
-        expect(description()).toBe(tokens);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "stops the call when the tooltip closes, so that at most one call is out however often it opens, and drops its answer",
     () =>
       Effect.gen(function* () {
         const { daemon, trigger, popup } = yield* shown();
-        const answers: Array<Deferred.Deferred<ReturnType<typeof rowOf>>> = [];
-        daemon.answerReports(() =>
+        const answers: Array<Deferred.Deferred<number | null>> = [];
+        daemon.answerCosts(() =>
           Effect.gen(function* () {
-            const pending = yield* Deferred.make<ReturnType<typeof rowOf>>();
+            const pending = yield* Deferred.make<number | null>();
             answers.push(pending);
             return yield* Deferred.await(pending);
           }),
@@ -175,10 +141,10 @@ describe("the session cost in the tooltip", () => {
           expect(daemon.interrupted).toHaveLength(opens);
         }
         yield* hover(trigger());
-        for (const pending of answers.slice(0, 3)) yield* Deferred.succeed(pending, rowOf(9));
+        for (const pending of answers.slice(0, 3)) yield* Deferred.succeed(pending, 9);
         yield* settled(() => false);
         expect(popup()).toBe(tokens);
-        yield* Deferred.succeed(answers[3] as (typeof answers)[number], rowOf(2));
+        yield* Deferred.succeed(answers[3] as (typeof answers)[number], 2);
         yield* settled(() => popup()?.includes("$2.00") === true);
         expect(daemon.interrupted).toHaveLength(3);
       }).pipe(Effect.scoped),
@@ -189,18 +155,18 @@ describe("the session cost in the tooltip", () => {
     () =>
       Effect.gen(function* () {
         const { daemon, trigger, popup } = yield* shown();
-        const pending = yield* Deferred.make<ReturnType<typeof rowOf>>();
-        daemon.answerReports(() => Deferred.await(pending));
+        const pending = yield* Deferred.make<number | null>();
+        daemon.answerCosts(() => Deferred.await(pending));
         yield* hover(trigger());
         expect(daemon.asked).toStrictEqual([s1]);
         yield* daemon.send(s1, null);
         yield* settled(() => trigger() === null);
         expect(daemon.interrupted).toStrictEqual([s1]);
-        yield* Deferred.succeed(pending, rowOf(1.84));
+        yield* Deferred.succeed(pending, 1.84);
         yield* daemon.send(s1, reading);
         yield* settled(() => trigger() !== null);
         expect(popup()).toBe(tokens);
-        daemon.answerReports(() => Effect.succeed(rowOf(2)));
+        daemon.answerCosts(() => Effect.succeed(2));
         yield* hover(trigger());
         expect(daemon.asked).toStrictEqual([s1, s1]);
         expect(popup()).toBe(`${tokens}Session cost (est.) $2.00`);
@@ -212,7 +178,7 @@ describe("the session cost in the tooltip", () => {
     () =>
       Effect.gen(function* () {
         const { daemon, trigger, popup, description, switchTo } = yield* shown();
-        daemon.answerReports(() => Deferred.await(Deferred.makeUnsafe<ReturnType<typeof rowOf>>()));
+        daemon.answerCosts(() => Deferred.await(Deferred.makeUnsafe<number | null>()));
         yield* daemon.send(s2, reading);
         yield* hover(trigger());
         expect(daemon.asked).toStrictEqual([s1]);
@@ -222,14 +188,14 @@ describe("the session cost in the tooltip", () => {
         yield* settled(() => trigger() !== null);
         expect(popup()).toBe(tokens);
         expect(description()).toBe(tokens);
-        daemon.answerReports(() => Effect.succeed(rowOf(3)));
+        daemon.answerCosts(() => Effect.succeed(3));
         yield* hover(trigger());
         expect(daemon.asked).toStrictEqual([s1, s2]);
         expect(popup()).toBe(`${tokens}Session cost (est.) $3.00`);
       }).pipe(Effect.scoped),
   );
 
-  const cachedBoth = (answer: Parameters<Meter["daemon"]["answerReports"]>[0]) =>
+  const cachedBoth = (answer: Parameters<Meter["daemon"]["answerCosts"]>[0]) =>
     Effect.gen(function* () {
       const meter = yield* shown();
       yield* meter.daemon.send(s2, reading);
@@ -237,7 +203,7 @@ describe("the session cost in the tooltip", () => {
       meter.switchTo(s2);
       yield* settled(() => meter.trigger() !== null);
       yield* settled(() => false);
-      meter.daemon.answerReports(answer);
+      meter.daemon.answerCosts(answer);
       yield* hover(meter.trigger());
       return meter;
     });
@@ -246,7 +212,7 @@ describe("the session cost in the tooltip", () => {
     "opens closed on a session whose usage is still cached, without the amount of the session it came from",
     () =>
       Effect.gen(function* () {
-        const { popup, description, switchTo } = yield* cachedBoth(() => Effect.succeed(rowOf(2)));
+        const { popup, description, switchTo } = yield* cachedBoth(() => Effect.succeed(2));
         expect(popup()).toBe(`${tokens}Session cost (est.) $2.00`);
         switchTo(s1);
         yield* settled(() => false);
@@ -260,7 +226,7 @@ describe("the session cost in the tooltip", () => {
     () =>
       Effect.gen(function* () {
         const { daemon, switchTo } = yield* cachedBoth(() =>
-          Deferred.await(Deferred.makeUnsafe<ReturnType<typeof rowOf>>()),
+          Deferred.await(Deferred.makeUnsafe<number | null>()),
         );
         expect(daemon.asked.at(-1)).toBe(s2);
         switchTo(s1);
@@ -279,10 +245,10 @@ describe("the session cost in the tooltip", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("shows the ring and the tokens at once while pico/stats has not answered", () =>
+  it.effect("shows the ring and the tokens at once while the cost has not been answered", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
-      daemon.answerReports(() => Effect.never);
+      daemon.answerCosts(() => Effect.never);
       const { trigger, popup } = yield* show(daemon, s1);
       yield* daemon.send(s1, reading);
       yield* settled(() => trigger() !== null);

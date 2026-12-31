@@ -10,6 +10,10 @@ type Heard = AsyncResult.AsyncResult<LinkState, never>;
 export const isConnected = (result: Heard) =>
   Option.exists(AsyncResult.value(result), ({ connected }) => connected);
 
+// Whether pico is there and has answered with its automations, so that one missing from them is not registered.
+export const isListed = (result: Heard) =>
+  Option.exists(AsyncResult.value(result), ({ connected, listed }) => connected && listed);
+
 // Whether the page has heard that pico is gone. Start and Stop cannot be pressed then.
 export const isAway = (result: Heard) =>
   Option.exists(AsyncResult.value(result), ({ connected }) => !connected);

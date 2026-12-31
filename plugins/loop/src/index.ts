@@ -13,6 +13,7 @@ import { StatsApi } from "@usepico/stats/api";
 import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { awaitInput } from "./await-input.ts";
+import { boundedLine } from "./bounded.ts";
 import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, notHeld, type Sender } from "./delivery.ts";
 import { type Input, interrupted, newEntry } from "./entry.ts";
@@ -27,6 +28,8 @@ import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
 import { sharedStates } from "./states.ts";
 import { inputsOf, requestsOf, runsOf, toolsOf } from "./stats.ts";
+
+const aboutLength = 200;
 
 export const loop = Plugin.define(LoopApi, {
   requires: [KernelApi, TranscriptApi, ModelsApi],
@@ -203,14 +206,15 @@ export const loop = Plugin.define(LoopApi, {
           run: awaitInput(changed),
         },
         "wait-for-user": {
-          run: ({ session }) =>
+          run: ({ session, about }) =>
             Effect.gen(function* () {
+              const line = boundedLine(about ?? "", aboutLength);
               while (true) {
                 const { start, last } = yield* openRunOf(session);
                 if (start === undefined) return { _tag: "Idle" } as const;
                 const answer = yield* Actions.call(TranscriptApi.actions.write, {
                   session,
-                  entries: [newEntry.waitForUser],
+                  entries: [newEntry.waitForUser(line === "" ? null : line)],
                   expect: { last },
                 });
                 if (answer._tag === "NoSession") return { _tag: "Idle" } as const;

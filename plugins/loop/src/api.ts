@@ -23,6 +23,7 @@ export {
   SessionModel,
   ToolResult,
 } from "./entry.ts";
+export { bounded, boundedLine } from "./bounded.ts";
 export { InputId } from "./input-id.ts";
 export { noTurn, type Turn, turnAfter } from "./turn.ts";
 
@@ -48,6 +49,9 @@ const SessionState = Schema.Struct({
   archived: Schema.Boolean,
   running: Schema.Boolean,
   needsUser: Schema.Boolean,
+  wait: Schema.optionalKey(
+    Schema.Struct({ since: Schema.Int, about: Schema.NullOr(Schema.String) }),
+  ),
   end: Schema.NullOr(
     Schema.Struct({
       seq: Seq,
@@ -144,7 +148,15 @@ export const LoopApi = Plugin.api("pico/loop", {
     "wait-for-user": Action.define({
       description:
         "Call from inside a tool's action when the next step is the user's, such as an answer to a question the tool just showed. Store what the tool needs to go on before you call it, call it last, then return the tool's result. The run does not end at once: it runs the other calls of the same reply, writes their results, including this tool's, and ends WaitingForUser without another model request. Called while no tool runs, such as during a model request, it takes effect once that reply's calls have their results. An interrupt after the call ends the run Interrupted, and a run that fails ends Failed. Any later input to the session goes on with the work, a notice too, so the session is waiting for the user until an input that is not a notice follows the wait-for-user entry this action writes. This is for the user only: never call it to wait for a job or another machine. When a tool returns before that work is done, the run ends as usual and the work's report comes in with pico/loop/notify. pico/jobs/wait is the model's tool that keeps a run open. Answers Idle, writing nothing, when no run is open or the session does not exist.",
-      input: Schema.Struct({ session: SessionId }),
+      input: Schema.Struct({
+        session: SessionId,
+        about: Schema.optionalKey(
+          Schema.String.annotate({
+            description:
+              "One line that says what the user has to decide, such as the question the tool just showed. Kept with the wait and shown by pico/loop/states and pico/sessions/attention. Line breaks become one space and it is cut to 200 characters, never refused; blank counts as none.",
+          }),
+        ),
+      }),
       output: Schema.Union([WaitingForUser, Idle]),
     }),
     archive: Action.define({
@@ -160,7 +172,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     states: Action.define({
       description:
-        "Stream the state of every session, children included, in no set order. The first item is the current list; after a run starts or ends, a session asks or is answered, a session is archived or unarchived, or a session is made or deleted, the next item is the whole new list, and a change that leaves every row as it was sends none. A reader that falls behind gets the newest list, not each list in between. Each row is derived from the session's entries as they are now, so nothing is stored: running is true from a run-start until its run-end; end is the newest run-end's seq and tag, null before the first; lastMessage is the time in milliseconds since the epoch of the newest entry that counts as a message, null when none does: an input that is not a notice, or a run-end that is Done, WaitingForUser or Failed. A notice, a run-start, an Interrupted run-end and every other entry do not move it, so a list sorted by it does not reorder when a notice arrives or the user stops a run; archived is true from an archive entry that archives, also once a delete has begun; needsUser is true when a tool called pico/loop/wait-for-user, its run ended WaitingForUser, and no input that is not a notice has followed, so it stays true while a notice runs and after it, and it does not depend on a client having looked. The rows read the transcript as it is, so entries a plugin hides from the model, as pico/rewind does, still count.",
+        "Stream the state of every session, children included, in no set order. The first item is the current list; after a run starts or ends, a session asks or is answered, a session is archived or unarchived, or a session is made or deleted, the next item is the whole new list, and a change that leaves every row as it was sends none. A reader that falls behind gets the newest list, not each list in between. Each row is derived from the session's entries as they are now, so nothing is stored: running is true from a run-start until its run-end; end is the newest run-end's seq and tag, null before the first; lastMessage is the time in milliseconds since the epoch of the newest entry that counts as a message, null when none does: an input that is not a notice, or a run-end that is Done, WaitingForUser or Failed. A notice, a run-start, an Interrupted run-end and every other entry do not move it, so a list sorted by it does not reorder when a notice arrives or the user stops a run; archived is true from an archive entry that archives, also once a delete has begun; needsUser is true when a tool called pico/loop/wait-for-user, its run ended WaitingForUser, and no input that is not a notice has followed, so it stays true while a notice runs and after it, and it does not depend on a client having looked. wait is present exactly while needsUser is true: since is the time in milliseconds since the epoch of the run-end that left the session waiting, which a notice and its run leave as it was unless that run asks again and ends WaitingForUser, and about is the about of the newest wait-for-user since the last answer, also while a run that asked again is open, null when that call gave none. The rows read the transcript as it is, so entries a plugin hides from the model, as pico/rewind does, still count.",
       stream: true,
       output: Schema.Array(SessionState),
     }),

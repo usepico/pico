@@ -31,26 +31,24 @@ id = 'theme-ui: the setting starts on another theme'
 file = 'plugins/theme-ui/src/index.ts'
 find = 'default: "Default",'
 replace = 'default: "Solarized",'
-catcher = { test = 'plugins/theme-ui/src/setting.test.ts', title = "offers the five theme names as one setting, on Default, and saves a name and refuses any other" }
+catcher = { test = 'plugins/theme-ui/src/setting.test.ts', title = "offers the theme names as one setting, on Default, and saves a name and refuses any other" }
 
 [[mutant]]
-id = 'theme-ui: the setting has no Dracula'
+id = 'theme-ui: the setting has no Tokyo Night'
 file = 'plugins/theme-ui/src/api.ts'
 find = '''
-  "GitHub",
-  "Dracula",
+  "Tokyo Night",
 ]);'''
 replace = '''
-  "GitHub",
 ]);'''
-catcher = { test = 'plugins/theme-ui/src/setting.test.ts', title = "offers the five theme names as one setting, on Default, and saves a name and refuses any other" }
+catcher = { test = 'plugins/theme-ui/src/setting.test.ts', title = "offers the theme names as one setting, on Default, and saves a name and refuses any other" }
 
 [[mutant]]
 id = 'theme-ui: Dracula is light under a light system'
-file = 'plugins/theme-ui/src/themes.ts'
-find = '    background: same("#282a36"),'
+file = 'plugins/theme-ui/src/themes/dracula.ts'
+find = '  background: same("#282a36"),'
 replace = '    background: { light: "#ffffff", dark: "#282a36" },'
-catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the five names of the setting, each with the background of its official base color in the light and the dark appearance" }
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
 
 [[mutant]]
 id = 'theme-ui: a theme sets radius'
@@ -61,7 +59,7 @@ catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "set every col
 
 [[mutant]]
 id = 'theme-ui: Catppuccin leaves a token to the default'
-file = 'plugins/theme-ui/src/themes.ts'
+file = 'plugins/theme-ui/src/themes/catppuccin.ts'
 find = '"syntax-punctuation": { light: "#4c4f69", dark: "#cdd6f4" },'
 replace = ''
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "set every color token of pico/ui's defaults to a color, and no other token" }
@@ -75,49 +73,160 @@ catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "start from pi
 
 [[mutant]]
 id = 'theme-ui: the shadow of Solarized dark is as dark as its window'
-file = 'plugins/theme-ui/src/themes.ts'
+file = 'plugins/theme-ui/src/themes/solarized.ts'
 find = 'dark: "rgb(0 0 0 / 0.75)" }'
 replace = 'dark: "rgb(0 43 54 / 0.75)" }'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "cast a shadow and a backdrop darker than the window in both appearances" }
 
 [[mutant]]
 id = 'theme-ui: muted text of Solarized light is under 4.5 to 1'
-file = 'plugins/theme-ui/src/themes.ts'
+file = 'plugins/theme-ui/src/themes/solarized.ts'
 find = '"muted-foreground": { light: "#576c74", dark: "#8a9c9e" }'
 replace = '"muted-foreground": { light: "#93a1a1", dark: "#8a9c9e" }'
-catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface" }
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }
 
 [[mutant]]
 id = 'theme-ui: Solarized dark has no box for code'
-file = 'plugins/theme-ui/src/themes.ts'
+file = 'plugins/theme-ui/src/themes/solarized.ts'
 find = 'muted: { light: "#eee8d5", dark: "#073642" },'
 replace = 'muted: { light: "#eee8d5", dark: "#002b36" },'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground" }
 
 [[mutant]]
 id = 'theme-ui: two syntax roles of Solarized share a color'
-file = 'plugins/theme-ui/src/themes.ts'
+file = 'plugins/theme-ui/src/themes/solarized.ts'
 find = '"syntax-string": { light: "#00756e", dark: "#35a99f" },'
 replace = '"syntax-string": { light: "#606f00", dark: "#35a99f" },'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground" }
 
 [[mutant]]
 id = 'theme-ui: Dracula muted-foreground is as loud as foreground'
-file = 'plugins/theme-ui/src/themes.ts'
+file = 'plugins/theme-ui/src/themes/dracula.ts'
 find = '"muted-foreground": same("#8d9fd3"),'
 replace = '"muted-foreground": same("#f8f8f2"),'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground" }
 
 [[mutant]]
 id = 'theme-ui: destructive of Solarized is under 4.5 to 1'
-file = 'plugins/theme-ui/src/themes.ts'
+file = 'plugins/theme-ui/src/themes/solarized.ts'
 find = 'destructive: { light: "#cd1e21", dark: "#ff665b" },'
 replace = 'destructive: same("#dc322f"),'
-catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface" }
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }
 
 [[mutant]]
 id = "theme-ui: the added and removed signs of Dracula are alike"
-file = 'plugins/theme-ui/src/themes.ts'
-find = '"syntax-string": same("#f1fa8c"),'
-replace = '"syntax-string": same("#ff7571"),'
+file = 'plugins/theme-ui/src/themes/dracula.ts'
+find = 'success: same("#50fa7b"),'
+replace = 'success: same("#ff7571"),'
 catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the + sign and the - sign of an edit's diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance" }
+
+[[mutant]]
+id = 'theme-ui: success of Solarized light is under 4.5 to 1'
+file = 'plugins/theme-ui/src/themes/solarized.ts'
+find = 'success: { light: "#606f00", dark: "#8da218" },'
+replace = 'success: { light: "#9db300", dark: "#8da218" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }
+
+[[mutant]]
+id = 'theme-ui: the setting lists Arctic after Catppuccin'
+file = 'plugins/theme-ui/src/api.ts'
+find = '''
+  "Arctic",
+  "Catppuccin",
+'''
+replace = '''
+  "Catppuccin",
+  "Arctic",
+'''
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: Monokai is light under a light system'
+file = 'plugins/theme-ui/src/themes/monokai.ts'
+find = '  background: same("#272822"),'
+replace = '  background: { light: "#ffffff", dark: "#272822" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "have no light and dark difference in Dracula and Monokai, which are dark only" }
+
+[[mutant]]
+id = 'theme-ui: a Catppuccin flavor takes its dark colors for its light side'
+file = 'plugins/theme-ui/src/themes/catppuccin.ts'
+find = '{ light: catppuccin[token]?.light ?? "", dark: value }'
+replace = '{ light: value, dark: value }'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "give each Catppuccin flavor the light side of Catppuccin and its own dark side" }
+
+[[mutant]]
+id = 'theme-ui: muted text of Tokyo Night light is under 4.5 to 1'
+file = 'plugins/theme-ui/src/themes/tokyo-night.ts'
+find = '"muted-foreground": { light: "#43466b", dark: "#8f98bf" },'
+replace = '"muted-foreground": { light: "#9aa5ce", dark: "#8f98bf" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }
+
+[[mutant]]
+id = 'theme-ui: the added and removed signs of Gruvbox are alike'
+file = 'plugins/theme-ui/src/themes/gruvbox.ts'
+find = 'success: { light: "#686400", dark: "#b8bb26" },'
+replace = 'success: { light: "#9d0006", dark: "#ff816d" },'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the + sign and the - sign of an edit's diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance" }
+
+[[mutant]]
+id = 'theme-ui: Arctic light has another background'
+file = 'plugins/theme-ui/src/themes/arctic.ts'
+find = 'background: { light: "#fafbfc", dark: "#1a1f2b" },'
+replace = 'background: { light: "#ffffff", dark: "#1a1f2b" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: Catppuccin Frappé has the dark background of Mocha'
+file = 'plugins/theme-ui/src/themes/catppuccin-frappe.ts'
+find = 'background: "#303446",'
+replace = 'background: "#1e1e2e",'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: Catppuccin Macchiato has the dark background of Mocha'
+file = 'plugins/theme-ui/src/themes/catppuccin-macchiato.ts'
+find = 'background: "#24273a",'
+replace = 'background: "#1e1e2e",'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: GitHub light has a gray background'
+file = 'plugins/theme-ui/src/themes/github.ts'
+find = 'background: { light: "#ffffff", dark: "#0d1117" },'
+replace = 'background: { light: "#f6f8fa", dark: "#0d1117" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: One dark has another background'
+file = 'plugins/theme-ui/src/themes/one.ts'
+find = 'background: { light: "#fafafa", dark: "#282c34" },'
+replace = 'background: { light: "#fafafa", dark: "#21252b" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: Rosé Pine dark has another background'
+file = 'plugins/theme-ui/src/themes/rose-pine.ts'
+find = 'background: { light: "#fffaf3", dark: "#1f1d2e" },'
+replace = 'background: { light: "#fffaf3", dark: "#191724" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: Synthwave light has another background'
+file = 'plugins/theme-ui/src/themes/synthwave.ts'
+find = 'background: { light: "#fef6ff", dark: "#1a0e2e" },'
+replace = 'background: { light: "#ffffff", dark: "#1a0e2e" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the names of the setting, in its order, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: same gives a dark side other than the light one'
+file = 'plugins/theme-ui/src/themes/tokens.ts'
+find = '({ light: value, dark: value })'
+replace = '({ light: value, dark: "#000000" })'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "have no light and dark difference in Dracula and Monokai, which are dark only" }
+
+[[mutant]]
+id = 'theme-ui: the link color of Solarized light is under 4.5 to 1 on its background'
+file = 'plugins/theme-ui/src/themes/solarized.ts'
+find = 'background: { light: "#fdf6e3", dark: "#002b36" },'
+replace = 'background: { light: "#eee8d5", dark: "#002b36" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }

@@ -15,7 +15,7 @@ const problem = (message: string) => ({
 });
 
 const general =
-  "pico runs without user plugins because its start with them was refused; the problems are in logs/launcher.log.\nFix the problem, then run `pico restart` to try a normal start again.";
+  "pico runs without user plugins because its start with them was refused; the problems are in logs/launcher.log.\nFix the problem, then run `usepico restart` to try a normal start again.";
 
 const reasonAfter = (dir: string) =>
   withoutUserPlugins(dir).pipe(Effect.provide(BunFileSystem.layer));
@@ -35,7 +35,7 @@ describe("the problems a refused start hands to the restricted start", () => {
             "- a is wrong",
             "- b is wrong",
             "  because of c",
-            "Fix the problem, then run `pico restart` to try a normal start again.",
+            "Fix the problem, then run `usepico restart` to try a normal start again.",
           ].join("\n"),
         );
         yield* writeRefusal(dir, [problem("d is wrong")]).pipe(Effect.provide(BunFileSystem.layer));

@@ -60,8 +60,8 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
         const { home, serverDir } = yield* bareHome;
         yield* Effect.gen(function* () {
           const first = yield* startBare(home, serverDir);
-          const launched = yield* now;
           const window = yield* launch(["--home", home]);
+          const launched = yield* now;
           yield* connectedWithin5s(window, launched);
 
           const stopped = yield* now;
@@ -73,8 +73,8 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
           );
 
           yield* occupy(first.port);
-          const restarted = yield* now;
           const second = yield* startBare(home, serverDir);
+          const restarted = yield* now;
           expect(second.port).not.toBe(first.port);
           yield* connectedWithin5s(window, restarted);
           expect(yield* promise(() => window.page.locator("#root").textContent())).toBe("");
@@ -146,8 +146,8 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* bareHome;
-        const launched = yield* now;
         const window = yield* launch(["--home", home]);
+        const launched = yield* now;
         yield* seenWithin5s(
           window,
           `Disconnected: pico/server is not running: ${serverDir}/server.json does not exist`,

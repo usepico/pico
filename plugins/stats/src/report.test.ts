@@ -25,6 +25,9 @@ import {
   used,
 } from "../test/stats.ts";
 
+const costsBySession = ({ rows }: Effect.Success<ReturnType<typeof report>>) =>
+  new Map(rows.map(({ session, usage }) => [session, usage.cost]));
+
 describe("pico/stats/report", () => {
   it.effect(
     "reports by purpose every request made while pico/stats was off, with the exact counts, and the same again when asked again and after a restart",
@@ -73,7 +76,7 @@ describe("pico/stats/report", () => {
   );
 
   it.effect(
-    "answers the cost of one session from the requests recorded under its id, those of a reply rewound since and of a compaction included, and none of its child session's or of another session's",
+    "gives each session the cost of the requests recorded under its id, those of a reply rewound since and of a compaction included, and its child session's apart from its parent's",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -87,7 +90,7 @@ describe("pico/stats/report", () => {
             const second = yield* chatted(models, costing(used(100), 1), S1, 2);
             yield* completed(models, "compaction", costing(used(100), 0.34), S1);
             yield* chatted(models, costing(used(100), 5), S2, 1);
-            const before = yield* report({ session: S1, by: [] });
+            const before = costsBySession(yield* report({ by: ["session"] }));
             const rewound = yield* Actions.call(RewindApi.actions.to, {
               session: S1,
               input: second,
@@ -104,33 +107,19 @@ describe("pico/stats/report", () => {
               before,
               rewound,
               child: spawned.session,
-              one: yield* report({ session: S1, by: [] }),
-              byPurpose: yield* report({ session: S1, by: ["purpose"] }),
               bySession: yield* report({ by: ["session"] }),
               all: yield* report({}),
-              none: yield* report({ session: S1, from: 1_000, to: 1_000 }),
             };
           }),
         );
         expect(answers.rewound._tag).toBe("Rewound");
-        expect(answers.before.rows[0]?.requests).toBe(3);
-        expect(answers.before.rows[0]?.usage.cost).toBeCloseTo(1.84, 10);
-        expect(answers.one).toStrictEqual(answers.before);
-        expect(
-          answers.byPurpose.rows.map(({ purpose, requests }) => [purpose, requests]),
-        ).toStrictEqual([
-          ["chat", 2],
-          ["compaction", 1],
-        ]);
-        const costs = new Map(
-          answers.bySession.rows.map(({ session, usage }) => [session, usage.cost]),
-        );
+        expect(answers.before.get(S1)).toBeCloseTo(1.84, 10);
+        const costs = costsBySession(answers.bySession);
         expect(costs.get(S1)).toBeCloseTo(1.84, 10);
         expect(costs.get(answers.child)).toBeCloseTo(2, 10);
         expect(costs.get(S2)).toBeCloseTo(5, 10);
         expect(answers.all.rows[0]?.requests).toBe(5);
         expect(answers.all.rows[0]?.usage.cost).toBeCloseTo(8.84, 10);
-        expect(answers.none.rows).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 

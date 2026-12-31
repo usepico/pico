@@ -43,7 +43,7 @@ export const DraftTitles = Schema.Array(
 );
 export type DraftTitles = typeof DraftTitles.Type;
 
-const untitled = "New session";
+export const untitled = "New session";
 
 type Titles = ReadonlyMap<SessionId, DraftTitle>;
 

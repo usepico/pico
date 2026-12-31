@@ -109,6 +109,12 @@ export const Plugins = Context.Reference<
   }>
 >("pico/workspaces-ui/test/Plugins", { defaultValue: () => [] });
 
+// The tabs the window's plugins list, which the pages hook's entries are shown with.
+export const Titled = Context.Reference<ReadonlyArray<ShownTab & { readonly title: string }>>(
+  "pico/workspaces-ui/test/Titled",
+  { defaultValue: () => [] },
+);
+
 // Every value the device keeps, by key.
 export const stored = (device: KeyValueStore.KeyValueStore) =>
   Effect.gen(function* () {
@@ -128,6 +134,8 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
   Effect.gen(function* () {
     const device = yield* Device;
     const plugins = yield* Plugins;
+    const listedTabs = yield* Titled;
+    const reloads = yield* SubscriptionRef.make(0);
     const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
     const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
@@ -140,6 +148,9 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     const unread = yield* SubscriptionRef.make<ReadonlyArray<Marked>>([]);
     const unreadFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const unreadHeld = yield* SubscriptionRef.make(false);
+    const pins = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
+    const pinsFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
+    const pinsHeld = yield* SubscriptionRef.make(false);
     const states = yield* SubscriptionRef.make<ReadonlyArray<State>>([]);
     const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const statesHeld = yield* SubscriptionRef.make(false);
@@ -148,8 +159,17 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       (input: Record<string, unknown>) => Effect.Effect<unknown, DaemonFailed>
     >();
     const called: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
+    // Pins and unpins as pico/pins does them: a pin keeps its place, an unpin and a pin again goes last.
+    answers.set("pico/pins/pin", ({ session, pinned }) =>
+      SubscriptionRef.update(pins, (list) => {
+        const id = session as SessionId;
+        const without = list.filter((each) => each !== id);
+        return pinned ? (list.includes(id) ? list : [...list, id]) : without;
+      }).pipe(Effect.as({ _tag: "Changed" })),
+    );
     const sessionsHeld = yield* SubscriptionRef.make(false);
     const workspacesHeld = yield* SubscriptionRef.make(false);
+    const closedAnswer = yield* SubscriptionRef.make<"listed" | "held" | "failed">("listed");
     const workspacesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const subscribed: Array<string> = [];
     const opened: Array<Opened> = [];
@@ -186,7 +206,16 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     ): Stream.Stream<unknown, DaemonFailed> => {
       switch (name) {
         case "pico/workspaces/watch":
-          if (input["archived"] === true) return SubscriptionRef.changes(archived);
+          if (input["archived"] === true)
+            return SubscriptionRef.changes(closedAnswer).pipe(
+              Stream.switchMap((answer) =>
+                answer === "held"
+                  ? Stream.never
+                  : answer === "failed"
+                    ? Stream.fail({ _tag: "Failed", message: "pico is busy" } as DaemonFailed)
+                    : SubscriptionRef.changes(archived),
+              ),
+            );
           return SubscriptionRef.changes(workspacesHeld).pipe(
             Stream.switchMap((held) =>
               held ? Stream.never : SubscriptionRef.changes(workspacesFailure),
@@ -214,6 +243,15 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             ),
             Stream.switchMap((failure) =>
               failure === null ? SubscriptionRef.changes(unread) : Stream.fail(failure),
+            ),
+          );
+        case "pico/pins/list":
+          return SubscriptionRef.changes(pinsHeld).pipe(
+            Stream.switchMap((held) =>
+              held ? Stream.never : SubscriptionRef.changes(pinsFailure),
+            ),
+            Stream.switchMap((failure) =>
+              failure === null ? SubscriptionRef.changes(pins) : Stream.fail(failure),
             ),
           );
         case "pico/loop/states":
@@ -277,14 +315,14 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       daemon,
       layout,
       Layer.succeed(UiPlugin.Loaded, {
-        changes: Stream.make({
+        changes: Stream.map(SubscriptionRef.changes(reloads), () => ({
           handlers: plugins.flatMap(({ api, hooks }) =>
             hooks.map((handler) => ({ ...handler, plugin: api.name })),
           ),
           commands: [],
           sidebars: [],
-          tabs: [],
-        }).pipe(Stream.concat(Stream.never)),
+          tabs: listedTabs,
+        })),
         openers: Stream.never,
       }),
       Layer.succeed(Entries, entries),
@@ -327,12 +365,18 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         // Whether pico/transcript/sessions holds its first list back, as a connection that is not up yet does.
         // pico/workspaces/watch sends no list while held, and fails while failure is set, after the lists it sent.
         holdWorkspaces: (held: boolean) => SubscriptionRef.set(workspacesHeld, held),
+        // What each new subscription to pico/workspaces/watch of the archived workspaces does: send the list, send
+        // nothing, or fail.
+        closedWorkspaces: (answer: "listed" | "held" | "failed") =>
+          SubscriptionRef.set(closedAnswer, answer),
         workspacesFailure: (failure: DaemonFailed | null) =>
           SubscriptionRef.set(workspacesFailure, failure),
         holdSessions: (held: boolean) => SubscriptionRef.set(sessionsHeld, held),
         // A new connection to a daemon whose titles are now present or missing: pico/transcript/sessions lists
         // anew, as it does at each connection.
         reconnect: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(sessions, ids),
+        // A change of the UI plugins that leaves their handlers and tabs as they were.
+        reloaded: () => SubscriptionRef.update(reloads, (n) => n + 1),
         tabs: (
           near: ReadonlyArray<ShownTab>,
           others: ReadonlyArray<ShownTab> = [],
@@ -345,6 +389,11 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
           SubscriptionRef.set(unreadFailure, failure),
         // Whether pico/unread/list sends nothing, as one that has not answered yet.
         holdUnread: (held: boolean) => SubscriptionRef.set(unreadHeld, held),
+        // The pins pico/pins/list streams, and what its subscription fails with, or null while it does not.
+        pins: (list: ReadonlyArray<SessionId>) => SubscriptionRef.set(pins, list),
+        pinsFailure: (failure: DaemonFailed | null) => SubscriptionRef.set(pinsFailure, failure),
+        // Whether pico/pins/list sends nothing, as one that has not answered yet.
+        holdPins: (held: boolean) => SubscriptionRef.set(pinsHeld, held),
         // The states pico/loop/states streams, and what its subscription fails with, or null while it does not.
         states: (rows: ReadonlyArray<State>) => SubscriptionRef.set(states, rows),
         statesFailure: (failure: DaemonFailed | null) =>

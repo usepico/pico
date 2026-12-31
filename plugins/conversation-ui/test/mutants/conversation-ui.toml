@@ -1337,9 +1337,9 @@ catcher = { test = 'plugins/ui/desktop/src/new-session-slide.large.test.ts', har
 
 [[mutant]]
 id = 'conversation-ui: a step button leaves the view when its detail opens'
-file = 'plugins/conversation-ui/src/ui/motion.ts'
-find = '''if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;'''
-replace = ''''''
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''scroller.scrollTo({ top: scroller.scrollTop + by, behavior: "instant" });'''
+replace = '''scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });'''
 catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "keeps the button of a step where it was, and in view, when the keyboard opens its detail below it" }
 
 [[mutant]]
@@ -1813,23 +1813,23 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrol
 id = 'conversation-ui: a place seen twice does not scroll again'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = '''        release();
-        const { seq } = place.value;'''
+        const { seq, align } = place.value;'''
 replace = '''        if (held !== null) return;
         release();
-        const { seq } = place.value;'''
+        const { seq, align } = place.value;'''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: a row not drawn yet is not waited for'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'wanted = seq;'
-replace = 'wanted = rowOf(scroller, seq) === null ? null : seq;'
+find = 'wanted = { seq, align };'
+replace = 'wanted = rowOf(scroller, seq) === null ? null : { seq, align };'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "waits for a row that is not drawn yet and goes to it once it is, from the same place" }
 
 [[mutant]]
 id = 'conversation-ui: the row is not kept in place while content is drawn'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'if (held.isConnected) stand(held);'
+find = 'if (held.isConnected) hold.correct();'
 replace = 'if (held.isConnected) held.id;'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
 
@@ -1936,18 +1936,10 @@ replace = 'export const waitsFor = 100_000;'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up a place whose row does not come within 10 seconds" }
 
 [[mutant]]
-id = 'conversation-ui: the column that replaces Loading is not watched for size'
-file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''        if (column !== null) sizes.observe(column);
-'''
-replace = ''
-catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "moves the view when the column that replaces Loading changes size" }
-
-[[mutant]]
 id = 'conversation-ui: the conversation does not arrive at a place'
 file = 'plugins/conversation-ui/src/ui/scroll/scroller.ts'
-find = 'Effect.all([keepInPlace(scroller), arrive(scroller, session)], {'
-replace = 'Effect.all([keepInPlace(scroller)], {'
+find = 'Effect.all([keepInPlace(scroller, hold), arrive(scroller, session, hold)], {'
+replace = 'Effect.all([keepInPlace(scroller, hold)], {'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
@@ -1969,13 +1961,13 @@ catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each
 [[mutant]]
 id = 'conversation-ui: a message opens its session without the message'
 file = 'plugins/conversation-ui/src/api.ts'
-find = '''at: Schema.encodeSync(Place)({ seq: place.seq }),'''
-replace = ''''''
+find = '''seq: place.seq,'''
+replace = '''seq: 0,'''
 catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
 
 [[mutant]]
 id = 'conversation-ui: a place scrolls with animation'
-file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = 'behavior: "instant"'
 replace = 'behavior: "smooth"'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
@@ -2061,7 +2053,7 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives ea
 
 [[mutant]]
 id = 'conversation-ui: a footer handler may add an item of another plugin'
-file = 'plugins/conversation-ui/src/api.ts'
+file = 'plugins/conversation-ui/src/footer.ts'
 find = '!known.has(type) && !type.startsWith(`${plugin}/`)'
 replace = '!known.has(type) && false'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "skips a handler that throws and one that adds an item of another plugin's type, with a warning that names the plugin, and keeps the rest" }
@@ -2677,3 +2669,606 @@ file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
 find = 'for (const row of touched) markOpen(row);'
 replace = 'for (const row of touched) if (!row.hasAttribute(openAttribute)) markOpen(row);'
 catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "follow an expanded item that is inserted into, or removed from, a row that is already far" }
+
+[[mutant]]
+id = 'conversation-ui: a mention of any type opens a conversation'
+file = 'plugins/conversation-ui/src/ui/mention-link.ts'
+find = 'mention?.type === sessionMention && isSession(mention.id)'
+replace = 'isSession(mention?.id)'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'conversation-ui: an id that is not a session opens a conversation'
+file = 'plugins/conversation-ui/src/ui/mention-link.ts'
+find = 'mention?.type === sessionMention && isSession(mention.id)'
+replace = 'mention?.type === sessionMention'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'conversation-ui: the session claim is not registered'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '''    claimSessionMentions,
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'conversation-ui: a held row does not decide the reading position'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'if (held !== null) return held;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the row a jump landed on while the conversation holds it, and then follows the scroll again" }
+
+[[mutant]]
+id = 'conversation-ui: the end of the conversation does not decide the reading position'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'if (atEnd) return count - 1;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the last row within 80 px of the end, and no longer past it" }
+
+[[mutant]]
+id = 'conversation-ui: the reading line is at the top of the view'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'const topWithin = 24;'
+replace = 'const topWithin = 0;'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the newest row whose top is at or above 24 px below the top of the view" }
+
+[[mutant]]
+id = 'conversation-ui: no row at the reading line gives no position'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = '  let found = 0;'
+replace = '  let found = -1;'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the newest row whose top is at or above 24 px below the top of the view" }
+
+[[mutant]]
+id = 'conversation-ui: the end is closer than 80 px'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'Math.abs(scroller.scrollTop) <= endWithin'
+replace = 'Math.abs(scroller.scrollTop) < endWithin'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the last row within 80 px of the end, and no longer past it" }
+
+[[mutant]]
+id = 'conversation-ui: the end is read from the wrong side of the scroller'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'Math.abs(scroller.scrollTop) <= endWithin'
+replace = 'scroller.scrollTop <= endWithin'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the last row within 80 px of the end, and no longer past it" }
+
+[[mutant]]
+id = 'conversation-ui: a jump with align start centers the row'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = 'align === "start"'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: a jump with align start stands at the top edge'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = 'const startBelowTop = 8;'
+replace = 'const startBelowTop = 0;'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: a jump without align stops centering'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = '''    : row.height >= view.height
+      ? row.top - view.top
+      : row.top + row.height / 2 - (view.top + view.height / 2);'''
+replace = '''    : row.top - view.top;'''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
+
+[[mutant]]
+id = 'conversation-ui: conversationAt leaves out align'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '...(place.align === undefined ? {} : { align: place.align }),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "names the seq alone by default, and adds align only when asked" }
+
+[[mutant]]
+id = 'conversation-ui: a place that gets align start centers the row'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'placeRow(row, align);'
+replace = 'placeRow(row, undefined);'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: a held row with align start is kept in the middle'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'boxOf(scroller), rowAlign)'
+replace = 'boxOf(scroller))'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: the scroller does not name the held row'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'else scroller.setAttribute(holdingAttribute, first);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: the scroller keeps naming a row it no longer holds'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (first === undefined) scroller.removeAttribute(holdingAttribute);'
+replace = 'if (first === undefined) return;'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: a sides handler may add another plugin item'
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'const added = output.find(({ type }) => !known.has(type) && !type.startsWith(`${plugin}/`));'
+replace = 'const added = undefined;'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "skip a handler that adds another plugin's item or an item twice, with a warning that names the plugin, and keep the rest" }
+
+[[mutant]]
+id = 'conversation-ui: a sides handler may list an item twice'
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'return repeated === undefined ? undefined : `lists the item type ${repeated.type} twice`;'
+replace = 'return undefined;'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "skip a handler that adds another plugin's item or an item twice, with a warning that names the plugin, and keep the rest" }
+
+[[mutant]]
+id = 'conversation-ui: a strip of the left side shows on the right'
+file = 'plugins/conversation-ui/src/ui/sides.ts'
+find = '.filter((item) => item.side === side)'
+replace = '.filter((item) => item.side === "right")'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "show each side's strips in list order, and move one when a handler changes its side" }
+
+[[mutant]]
+id = 'conversation-ui: a strip gets no rows'
+file = 'plugins/conversation-ui/src/ui/sides.ts'
+find = 'props: { session, side, at, rows },'
+replace = 'props: { session, side, at, rows: [] },'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "give a strip the session, the rows left by the rows hook and the last row at the end of the conversation" }
+
+[[mutant]]
+id = 'conversation-ui: a strip gets no reading position'
+file = 'plugins/conversation-ui/src/ui/sides.ts'
+find = 'props: { session, side, at, rows },'
+replace = 'props: { session, side, at: null, rows },'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "give a strip the session, the rows left by the rows hook and the last row at the end of the conversation" }
+
+[[mutant]]
+id = 'conversation-ui: the sides show on the page of a new session'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '''
+        page._tag === "Session" &&
+          AsyncResult.isSuccess(rows) &&'''
+replace = '''
+        AsyncResult.isSuccess(rows) &&'''
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "has no places for the sides while it asks what to do, while the first message is on its way, though the session already holds entries" }
+
+[[mutant]]
+id = 'conversation-ui: the sides come before the message field'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '''          .children(content),
+        // One key'''
+replace = '''          .children(content),
+        page._tag === "Session" &&
+          AsyncResult.isSuccess(rows) &&
+          Sides(h, { key: "sides", props: { session, rows: rows.value.rows } }),
+        // One key'''
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "come after the message field in the document, so that Tab from the conversation passes no strip" }
+
+[[mutant]]
+id = 'conversation-ui: the places reach down to the foot of the area'
+file = 'plugins/conversation-ui/src/ui/sides.module.css'
+find = '  bottom: max(10%, 64px);'
+replace = '  bottom: 10%;'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+
+[[mutant]]
+id = 'conversation-ui: a strip on the left reaches down to the foot of the area'
+file = 'plugins/conversation-ui/src/ui/sides.module.css'
+find = '''
+.place[data-side="left"] {
+  left: 8px;'''
+replace = '''
+.place[data-side="left"] {
+  left: 8px;
+  bottom: 10%;'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+
+[[mutant]]
+id = 'conversation-ui: a strip on the right reaches down to the foot of the area'
+file = 'plugins/conversation-ui/src/ui/sides.module.css'
+find = '''
+.place[data-side="right"] {
+  right: 8px;'''
+replace = '''
+.place[data-side="right"] {
+  right: 8px;
+  bottom: 10%;'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+
+[[mutant]]
+id = 'conversation-ui: the places start at the top of the area'
+file = 'plugins/conversation-ui/src/ui/sides.module.css'
+find = '  top: 10%;'
+replace = '  top: 0;'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+
+[[mutant]]
+id = 'conversation-ui: the places catch the pointer over the whole area'
+file = 'plugins/conversation-ui/src/ui/sides.module.css'
+find = '''
+  z-index: 2;
+  pointer-events: none;'''
+replace = '''
+  z-index: 2;'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "catches the pointer over the whole rail and leaves the area above, below and beside it and the scrollbar to the conversation" }
+
+[[mutant]]
+id = 'conversation-ui: a narrow Panel shows the strips'
+file = 'plugins/conversation-ui/src/ui/sides.module.css'
+find = '@container not (min-width: 480px) {'
+replace = '@container not (min-width: 0px) {'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
+
+[[mutant]]
+id = 'conversation-ui: the text gives up no room for a strip on the right'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '''
+      padding-right: calc(24px + max(0px, 28px - max(0px, (100cqw - 768px) / 2)));'''
+replace = '''
+      padding-right: 24px;'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
+
+[[mutant]]
+id = 'conversation-ui: a strip that shows nothing takes room from the text'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '[data-side="right"] > :not(span:empty)) .column {'
+replace = '[data-side="right"] > *) .column {'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
+
+[[mutant]]
+id = 'conversation-ui: the places are not anchored to the scroller'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = 'anchor-name: --conversation-scroller;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "keeps each of two conversations side by side with a rail of its own at the edge of its own Panel, and a click on a tick moves the conversation of the Panel it was made in" }
+
+[[mutant]]
+id = 'conversation-ui: the held row is named in another attribute than the scroller says'
+file = 'plugins/conversation-ui/src/places.ts'
+find = 'export const holdingAttribute = "data-holding";'
+replace = 'export const holdingAttribute = "data-held";'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
+
+[[mutant]]
+id = 'conversation-ui: the notice shows for every session'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''!archivedIn(h.queries.archived, h.queries.away).includes(h.props.session)'''
+replace = '''false'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows above the message field, with an Unarchive button, only while pico/loop/states says the session is archived" }
+
+[[mutant]]
+id = 'conversation-ui: Unarchive archives the session'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''{ session, archived: false }'''
+replace = '''{ session, archived: true }'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and moves the focus from the button to the message field" }
+
+[[mutant]]
+id = 'conversation-ui: the focus is never given to the message field'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''Message.Unarchived({ focus: focusIsFree(session) })'''
+replace = '''Message.Unarchived({ focus: false })'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and moves the focus from the button to the message field" }
+
+[[mutant]]
+id = 'conversation-ui: the focus is always given to the message field'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''Message.Unarchived({ focus: focusIsFree(session) })'''
+replace = '''Message.Unarchived({ focus: true })'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "leaves the focus where it is when the notice goes while the focus is elsewhere" }
+
+[[mutant]]
+id = 'conversation-ui: the notice says nothing when the call fails'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''Failed: ($, { line }) => $.set({ problem: line }),'''
+replace = '''Failed: ($) => $.model,'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps the notice and its button and says why in one line when pico fails the call, and unarchives on a second press" }
+
+[[mutant]]
+id = 'conversation-ui: an offline failure shows the reason of the connection'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''failed._tag === "Offline" ? "pico is not connected." : failed.message'''
+replace = '''failed._tag === "Offline" ? failed.reason : failed.message'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps the notice and its button and says why in one line when pico fails the call, and unarchives on a second press" }
+
+[[mutant]]
+id = 'conversation-ui: an unanswered call is reported as a failure'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''failed.mayHaveRun === true'''
+replace = '''false'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps the notice and its button and says why in one line when pico fails the call, and unarchives on a second press" }
+
+[[mutant]]
+id = 'conversation-ui: a failure that fell silent is not cleared by the next press'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''$.set({ problem: null }).run(Unarchive.make'''
+replace = '''$.model.run(Unarchive.make'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps the notice and its button and says why in one line when pico fails the call, and unarchives on a second press" }
+
+[[mutant]]
+id = 'conversation-ui: the notice is not offered to the composer'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '''{ type: ActionName.make(archivedNoticeType) },'''
+replace = ''''''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows above the message field, with an Unarchive button, only while pico/loop/states says the session is archived" }
+
+[[mutant]]
+id = 'conversation-ui: the notice view is not provided'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '''      archivedNotice,
+'''
+replace = ''''''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows above the message field, with an Unarchive button, only while pico/loop/states says the session is archived" }
+
+[[mutant]]
+id = 'conversation-ui: a failure line outlives the notice'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''!archivedIn(queries.archived, queries.away).includes(props.session) &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "drops a failure line once the session is unarchived by another route, so that a later archive shows the notice without it" }
+
+[[mutant]]
+id = 'conversation-ui: the focus moves from the notice of another conversation'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''.closest(`[${noticeAttribute}="${session}"]`)'''
+replace = '''.closest(`[${noticeAttribute}]`)'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "moves the focus only from the notice of its own conversation" }
+
+[[mutant]]
+id = 'conversation-ui: a failed answer of pico/loop/states ends the notice for good'
+file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
+find = '''Stream.catch(() => retry)'''
+replace = '''Stream.catch(() => Stream.never)'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps following pico/loop/states after one answer failed, asking again at each new list of sessions, and shows nothing archived when pico/loop is off" }
+
+[[mutant]]
+id = 'conversation-ui: pico/loop being off keeps the archived ids'
+file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
+find = '''isMissing(failed)
+          ? Stream.concat'''
+replace = '''false
+          ? Stream.concat'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps following pico/loop/states after one answer failed, asking again at each new list of sessions, and shows nothing archived when pico/loop is off" }
+
+[[mutant]]
+id = 'conversation-ui: the notice view is built for another panel type'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '''export const ArchivedNotice = PanelView(archivedNoticeType);'''
+replace = '''export const ArchivedNotice = PanelView("pico/conversation-ui/other");'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows above the message field, with an Unarchive button, only while pico/loop/states says the session is archived" }
+
+[[mutant]]
+id = 'conversation-ui: a window started while pico is away never learns it is away'
+file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
+find = '''Stream.concat(Stream.succeed(true), Stream.never)'''
+replace = '''Stream.never'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for an id the window saved until pico has confirmed it, so a session unarchived while the window was closed shows none" }
+
+[[mutant]]
+id = 'conversation-ui: a saved id shows before pico has confirmed it'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''AsyncResult.isWaiting(result) &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for an id the window saved until pico has confirmed it, so a session unarchived while the window was closed shows none" }
+
+[[mutant]]
+id = 'conversation-ui: a failed first answer of pico/loop/states confirms the saved ids'
+file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
+find = '''          : Stream.never;
+      const ask'''
+replace = '''          : Stream.fromEffect(
+              Effect.map(ArchivedIds.peek({}), (known) =>
+                AsyncResult.getOrElse(known, (): ReadonlyArray<SessionId> => []),
+              ),
+            );
+      const ask'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for a saved id when the first answer of pico/loop/states fails, as pico has not confirmed it" }
+
+[[mutant]]
+id = 'conversation-ui: the reading position finds only the rows of the usual list'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'scroller.querySelectorAll<HTMLElement>("[data-seqs]")'
+replace = 'scroller.querySelectorAll<HTMLElement>(":scope > [data-through] > ol > li[data-seqs]")'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "finds the rows by their data-seqs when a plugin draws the list itself, and leaves out the rows inside a row" }
+
+[[mutant]]
+id = 'conversation-ui: the reading position counts the rows inside a row'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = '(row) => row.parentElement?.closest("[data-seqs]") == null,'
+replace = '() => true,'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "finds the rows by their data-seqs when a plugin draws the list itself, and leaves out the rows inside a row" }
+
+[[mutant]]
+id = 'conversation-ui: a row without a seq reads as seq 0'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'return first === "" ? null : (Number(first) as Seq);'
+replace = 'return Number(first) as Seq;'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "skips a row without a seq for the nearest row before it that has one, also as the last row" }
+
+[[mutant]]
+id = 'conversation-ui: a row without a seq has no row before it to read'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'for (let at = index ?? -1; at >= 0; at--) {'
+replace = 'for (let at = index ?? -1; at >= 0; at = -1) {'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "skips a row without a seq for the nearest row before it that has one, also as the last row" }
+
+[[mutant]]
+id = 'conversation-ui: the reading position is watched with no side item'
+file = 'plugins/conversation-ui/src/ui/sides.ts'
+find = 'items.length === 0'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "watch the reading position only when an item is there, and give each view its side" }
+
+[[mutant]]
+id = 'conversation-ui: a strip does not get its side'
+file = 'plugins/conversation-ui/src/ui/sides.ts'
+find = 'props: { session, side, at, rows },'
+replace = 'props: { session, side: "right", at, rows },'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "watch the reading position only when an item is there, and give each view its side" }
+
+[[mutant]]
+id = 'conversation-ui: a browser that anchors the scroll itself is corrected as well'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'const anchorless = !CSS.supports("overflow-anchor", "auto");'
+replace = 'const anchorless = true;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "scrolls nothing, as a second correction would move the text by the change the other way" }
+
+[[mutant]]
+id = 'conversation-ui: the text being read is not held'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (!anchorless || atEnd()) return null;'
+replace = 'return null;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the text being read where it stands when content below it grows or shrinks" }
+
+[[mutant]]
+id = 'conversation-ui: the end of the conversation is held like any text'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'const atEnd = () => scroller.scrollTop >= -1;'
+replace = 'const atEnd = () => false;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "follows the end of the conversation instead of holding it" }
+
+[[mutant]]
+id = 'conversation-ui: the scroll is written while the person scrolls'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (far && stopIdle !== null) shiftTo(shifted - now.off);'
+replace = 'if (far && false) shiftTo(shifted - now.off);'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never writes the scroll while the person scrolls, moves the column instead and scrolls once the scroll is idle" }
+
+[[mutant]]
+id = 'conversation-ui: a scroll of the person does not start the scrolling'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''      lastTop = top;
+      arm();'''
+replace = '      lastTop = top;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never writes the scroll while the person scrolls, moves the column instead and scrolls once the scroll is idle" }
+
+[[mutant]]
+id = 'conversation-ui: a scroll to the end keeps the column moved'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (shifted !== 0 && atEnd()) shiftTo(0);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "gives the end back when the person scrolls to it with the column moved" }
+
+[[mutant]]
+id = 'conversation-ui: a pressed step button is held under the text'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (step !== null && step.button.isConnected && performance.now() - step.at <= stepHeldFor)'
+replace = 'if (false)'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "holds a pressed step button instead of the text, without adding the two corrections" }
+
+[[mutant]]
+id = 'conversation-ui: a scroll since the text was marked is not counted'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'for (const mark of marks) mark.stood -= top - lastTop;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "counts a scroll the person made in the same frame as the change" }
+
+[[mutant]]
+id = 'conversation-ui: the text is marked while a change is not corrected yet'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (column !== null && column.getBoundingClientRect().height === columnHeight) capture();'
+replace = 'if (column !== null) capture();'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take a text for the one being read after the change it has not corrected yet" }
+
+[[mutant]]
+id = 'conversation-ui: a column that replaces the watched one is not watched'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (column !== null) sizes.observe(column);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "watches the column that replaces the one it watched" }
+
+[[mutant]]
+id = 'conversation-ui: a paragraph that markdown drew anew is held by its old element'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'const mark = marks.findLast(({ element }) => element.isConnected);'
+replace = 'const mark = marks.at(-1);'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the place when markdown draws the paragraph being read anew" }
+
+[[mutant]]
+id = 'conversation-ui: the text being read is not held in a web view that does not anchor the scroll'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'else if (far) write(now.off);'
+replace = 'else if (false) write(now.off);'
+catcher = { test = 'plugins/ui/desktop/src/reading-place.large.test.ts', harness = 'vitest-large', title = "stays where it stands when a row below it grows or shrinks or a row above it grows, as in a web view that does not anchor the scroll" }
+
+[[mutant]]
+id = 'conversation-ui: a timer that is cancelled still runs'
+file = 'plugins/conversation-ui/src/ui/scroll/after.ts'
+find = 'return () => void Effect.runFork(Fiber.interrupt(fiber));'
+replace = 'return () => {};'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "marks one row at a time, and a second mark lasts 2.2 s from its own start" }
+
+[[mutant]]
+id = 'conversation-ui: only the first step of a scroll starts the idle timer'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''    stopIdle?.();
+    stopIdle = after(scrollIdle, () => {'''
+replace = '    stopIdle ??= after(scrollIdle, () => {'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "stays in the scroll for 150 ms after each step of it" }
+
+[[mutant]]
+id = 'conversation-ui: the scroll of its own correction is taken for the person'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (top !== lastTop) {'
+replace = 'if (true) {'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take its own scroll for the person's" }
+
+[[mutant]]
+id = 'conversation-ui: a press on plain text loses the place of the text being read'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'step = button === null ? null : { button, stood: offset(button), at: performance.now() };'
+replace = '''step = button === null ? null : { button, stood: offset(button), at: performance.now() };
+      marks = [];'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the first change after a press on plain text, which lets go of a step" }
+
+[[mutant]]
+id = 'conversation-ui: letting go of a place loses the place of the text being read'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '      row = next;'
+replace = '''      row = next;
+      marks = [];'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the first change after a place is let go" }
+
+[[mutant]]
+id = 'conversation-ui: the column is moved back without the scroll by what it moved'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''      write(by);
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the text where it is when a touch lets go of the hold between a change and the end of the scroll" }
+
+[[mutant]]
+id = 'conversation-ui: a browser that anchors the scroll itself moves the column while the person scrolls'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''    if (!anchorless) return;
+    const top = scroller.scrollTop;'''
+replace = '    const top = scroller.scrollTop;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "corrects a step button it holds by writing the scroll at once, with no column move to undo, whatever the scroll does" }
+
+[[mutant]]
+id = 'conversation-ui: a change of the height of the view moves the text being read'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'element.getBoundingClientRect().top - scroller.getBoundingClientRect().bottom;'
+replace = 'element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "leaves the text where it stands when the view changes height, as the scroller keeps the distance from its bottom edge" }
+
+[[mutant]]
+id = 'conversation-ui: an inline box below the middle of the view is held instead of the box around it'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''      if (holdsText(node)) break;
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "holds the box that holds text of its own, not an inline box below the middle" }
+
+[[mutant]]
+id = 'conversation-ui: a placed row waits behind a step button that was pressed before'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''      step = null;
+      correct();'''
+replace = '''      correct();'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "scrolls to a row placed after a step button was pressed" }

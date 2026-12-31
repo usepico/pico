@@ -372,12 +372,8 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a 
 [[mutant]]
 id = 'page live hooks: a new list of a Stream republishes nothing but is not read by the hooks'
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
-find = '''      Stream.switchMap(plugins, (list) =>
-        Stream.map(handlersIn(list), (handlers) => ({ list, handlers })),
-      ),'''
-replace = '''      Stream.switchMap(plugins, (list) =>
-        Stream.map(Stream.take(handlersIn(list), 1), (handlers) => ({ list, handlers })),
-      ),'''
+find = '''Stream.zipLatest(handlersIn(list), shell)'''
+replace = '''Stream.zipLatest(Stream.take(handlersIn(list), 1), shell)'''
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream of handlers replaces its handlers with each list it gives, without a new list of plugins, and runs once" }
 
 [[mutant]]
@@ -3020,7 +3016,7 @@ id = 'page theme: a dark one-sided theme follows the system'
 file = 'plugins/ui/page/src/theme.ts'
 find = 'if (scheme === undefined) root.style.removeProperty("color-scheme");'
 replace = 'if (scheme === undefined || scheme === "dark") root.style.removeProperty("color-scheme");'
-catcher = { test = 'plugins/ui/desktop/src/theme-ui.large.test.ts', harness = 'vitest-large', title = "draws Dracula the same under a light and a dark system with the automation page open, and Solarized differently" }
+catcher = { test = 'plugins/ui/desktop/src/theme-ui.large.test.ts', harness = 'vitest-large', title = "draws Dracula and Monokai the same under a light and a dark system with the automation page open, and Solarized differently" }
 
 [[mutant]]
 id = 'page plugins: a plugin gives its handlers as no Stream to wait for'
@@ -3055,3 +3051,23 @@ replace = '''
       ),
 '''
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "never writes the defaults between the settling of the handlers and the list of a Stream that has just given it" }
+
+[[mutant]]
+id = 'page window: a new list of plugins reads the handlers shared for the first list'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = '''            const first = sharedByList.get(list);
+            if (first !== undefined) return first;
+            sharedByList.set(list, made);'''
+replace = '''            const first = sharedByList.get(Array.prototype);
+            if (first !== undefined) return first;
+            sharedByList.set(Array.prototype, made);'''
+catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "gives a reader that starts after a new list of plugins the new handlers first" }
+
+[[mutant]]
+id = 'page window: a reader that built its share while another inserted one keeps its own'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = '''            const first = sharedByList.get(list);
+            if (first !== undefined) return first;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "starts it once when the runs yield to each other every twenty steps" }

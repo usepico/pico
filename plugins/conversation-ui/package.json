@@ -22,6 +22,7 @@
     "@usepico/keys-ui": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/markdown-ui": "workspace:*",
+    "@usepico/mentions": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/models-ui": "workspace:*",
     "@usepico/titles": "workspace:*",
@@ -34,7 +35,6 @@
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
-    "@usepico/mentions": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

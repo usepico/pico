@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Stream from "effect/Stream";
 import automationUi from "@usepico/automation-ui/ui";
 import composerUi from "@usepico/composer-ui/ui";
@@ -13,9 +11,9 @@ import mentionsUi from "@usepico/mentions-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
 import skillsUi from "@usepico/skills-ui/ui";
 import { SessionId } from "@usepico/transcript/api";
-import { StackStore } from "@usepico/ui-mobile/stack-store";
 import workspacesUi from "@usepico/workspaces-ui/ui";
 import { demo, phoneWith, settled } from "../../../test/phone.ts";
+import { savedStack } from "../../../test/stack.ts";
 
 beforeEach(() => {
   HTMLElement.prototype.showPopover = () => {};
@@ -67,7 +65,7 @@ const phone = phoneWith([demo], {
   },
 });
 
-const store = StackStore.layer("a/").pipe(Layer.provide(KeyValueStore.layerMemory));
+const store = savedStack();
 
 it.effect(
   "lists Skills, Files, Sessions and Automations in the message field of a conversation on the phone, and sends a session and an automation picked from them as two markers",

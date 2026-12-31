@@ -11,7 +11,7 @@ A user plugin is a folder `<home>/user/plugins/<folder>/` with a `package.json` 
 
 - This file is `<home>/versions/<version>/plugins/guide/skills/write-plugin/SKILL.md`: take `<home>` and `<version>` from its path.
 - A path below that starts with `../` is relative to this file's folder. It leads into the pico release your plugin runs on. Read there; write only in `<home>/user/`.
-- Run pico as `<home>/bin/pico --home <home>`, with both written out in every command. The `pico` on `PATH` and `PICO_HOME` may belong to another home.
+- Run the command as `<home>/bin/usepico --home <home>`, with both written out in every command. The `usepico` on `PATH` and `PICO_HOME` may belong to another home.
 
 ## 1. Choose what to write
 
@@ -104,7 +104,7 @@ export default Plugin.define(CommitsApi, {
 
 - `context: ["cwd"]` has pico fill `cwd` in, and the model does not see the field. Resolve a relative path the model gives against it: the process's own directory is not the session's.
 - A tool's name must differ from every other tool's: those you have, the deferred ones your system prompt names, and those of the user's other plugins. When the user asks for a name that is taken, give the tool another one and tell the user which.
-- Import `effect` and `@usepico/*` without listing them in `package.json`: they come from the release. `node:` modules and `Bun` are there too. List any other npm package in `dependencies` and run `<home>/bin/pico --home <home> plugins install`.
+- Import `effect` and `@usepico/*` without listing them in `package.json`: they come from the release. `node:` modules and `Bun` are there too. List any other npm package in `dependencies` and run `<home>/bin/usepico --home <home> plugins install`.
 - `../../../../packages/host/README.md` has the rules for names, the `enabled` key in `pico.toml` and what the start checks.
 - A value a person changes by hand, such as a list of repos they fill in, is a setting: require `SettingsApi` from `@usepico/settings/api`, declare it with `Setting.define` in setup, read it with `Setting.get`, and check a new value with `Setting.check`. Keep a constant in your own code instead of a setting. Register profiles, automations and rules in code through a hook such as `pico/profiles/define`: a table of profiles in a setting is wrong. Your code may read a setting for one value, such as the model it passes to `pico/loop/create`. Prefer a switch, a choice, a number or text. Use a list or a dict only when the person has to enter several values, and never make them guess its keys or shape. A plugin that reads a value once, such as in a `pico/kernel/started` handler, declares it with `restart: true`. A secret, such as an API key a person types, is not a setting, because every client can list every setting. Require `SettingsApi`, declare it with `Secret.define({ key, title, description })` in setup, and read it where it is used with `Secret.get`, which answers `Redacted<string>` or `null` while it is not set, and fails while the keychain cannot be read. The person sets, replaces and removes it on the Settings page, and only the plugin that owns the key can read it. A token that refreshes itself belongs to its login plugin.
 
@@ -165,42 +165,77 @@ export default Plugin.define(Plugin.api("acme/tickets-ui", {}), {
 });
 ```
 
-`src/ui.ts` has the group of the list. `MentionSource` and `UiPlugin.api` take the type as a string, and the `sources` hook takes it as `ActionName.make(type)`. `search` answers a Stream of whole lists, each replacing the group's rows. An item's `type` is the mention type the daemon half expands, which is not the type of the source.
+`src/ui.ts` has the group of the list, the page that a click on a chip of the type opens, and the claim of that chip. A chip in a message already sent runs the `pico/ui/links` hook with the marker's href, and is clickable only when a handler of your plugin sets a target, a Feature under your plugin's name. `readMention` reads the type and id from the href and gives undefined for any other link. A claim in the `final` stage lets another plugin's `extend` claim win. `MentionSource` and `UiPlugin.api` take the type as a string, and the `sources` hook takes it as `ActionName.make(type)`. `search` answers a Stream of whole lists, each replacing the group's rows. An item's `type` is the mention type the daemon half expands, which is not the type of the source.
 
 ```ts
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
+import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
+import { readMention } from "@usepico/mentions/api";
 import { MentionSource, MentionsUi } from "@usepico/mentions-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { Links, UiPlugin } from "@usepico/ui/client";
 
 const type = "acme/tickets-ui/tickets";
+const ticket = "acme/tickets-ui/ticket";
 
 const tickets = [
   { id: "T-101", title: "Dock lights flicker", state: "open" },
   { id: "T-102", title: "Kelp survey", state: "closed" },
 ];
 
+class TicketPage extends Feature.Service<TicketPage>()("acme/tickets-ui/ticket-page", {
+  props: Schema.Struct({ id: Schema.String }),
+}) {}
+
+const TicketView = Html.component({
+  name: "TicketPage",
+  props: TicketPage.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p(`Ticket ${h.props.id}`),
+});
+
 export default UiPlugin.define(
-  UiPlugin.api("acme/tickets-ui", { features: [MentionSource(type)] }),
+  UiPlugin.api("acme/tickets-ui", { features: [MentionSource(type), TicketPage] }),
   {
-    features: MentionSource(type).toLayer({
-      search: (query) =>
-        Stream.make(
-          tickets
-            .filter(({ id, title }) => `${id} ${title}`.toLowerCase().includes(query.toLowerCase()))
-            .map(({ id, title, state }) => ({
-              type: "acme/tickets-ui/ticket",
-              id,
-              label: `${id} ${title}`,
-              detail: state,
-            })),
-        ),
-    }),
+    features: Layer.merge(
+      MentionSource(type).toLayer({
+        search: (query) =>
+          Stream.make(
+            tickets
+              .filter(({ id, title }) =>
+                `${id} ${title}`.toLowerCase().includes(query.toLowerCase()),
+              )
+              .map(({ id, title, state }) => ({
+                type: ticket,
+                id,
+                label: `${id} ${title}`,
+                detail: state,
+              })),
+          ),
+      }),
+      TicketPage.toLayer(TicketView),
+    ),
     hooks: [
       MentionsUi.hooks.sources.on("extend", (all) => [
         ...all,
         { type: ActionName.make(type), title: "Tickets" },
       ]),
+      Links.on("final", (link) => {
+        const mention = readMention(link.href);
+        return link.target === null && mention?.type === ticket
+          ? {
+              ...link,
+              target: { feature: "acme/tickets-ui/ticket-page", props: { id: mention.id } },
+            }
+          : link;
+      }),
     ],
   },
 );
@@ -211,7 +246,7 @@ export default UiPlugin.define(
 Run both in one command:
 
 ```sh
-<home>/bin/pico --home <home> plugins check && <home>/bin/pico --home <home> restart
+<home>/bin/usepico --home <home> plugins check && <home>/bin/usepico --home <home> restart
 ```
 
 `plugins check` runs the type check of a start. When it fails, pico keeps running as it is:
@@ -228,7 +263,7 @@ When this pico is the one you run in, the restart stops you too, and your run go
 
 ## 4. See it work
 
-1. Read the restart's output. It lists each plugin that a problem turned off, with the reason; `<home>/bin/pico --home <home> start` prints the list again while pico runs. A plugin with `enabled = false` in `pico.toml` is off and not listed.
+1. Read the restart's output. It lists each plugin that a problem turned off, with the reason; `<home>/bin/usepico --home <home> start` prints the list again while pico runs. A plugin with `enabled = false` in `pico.toml` is off and not listed.
 2. Use what you wrote. A new tool is among your tools from the next model request on, or found with `tool_search` when its mode is `deferred`: call it with an input whose answer you know. A new skill has a line in the list of skills in your system prompt, with a path in the plugin's folder.
 3. When the plugin is on and its tool or skill is missing, look for a warning that names the plugin in `<home>/logs/launcher.log`. A skill is missing without a warning when one of the user's own skills has its name.
 

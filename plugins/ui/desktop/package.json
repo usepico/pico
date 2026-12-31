@@ -42,6 +42,7 @@
     "@usepico/kernel": "workspace:*",
     "@usepico/keys-ui": "workspace:*",
     "@usepico/mentions": "workspace:*",
+    "@usepico/message-rail-ui": "workspace:*",
     "@usepico/pi-providers": "workspace:*",
     "@usepico/settings": "workspace:*",
     "@usepico/theme-ui": "workspace:*",

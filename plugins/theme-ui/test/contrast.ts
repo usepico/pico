@@ -42,9 +42,10 @@ export interface Row {
   readonly ratio: number;
 }
 
-// Text on the surfaces the window draws it on: foreground, muted-foreground and destructive on every
-// surface, each *-foreground on its own color, and each syntax color on muted, where code is drawn.
-// secondary and accent are translucent, so they are taken over background and over sidebar.
+// The text pairs a theme keeps readable, so a plugin can draw any of them: foreground, muted-foreground,
+// destructive and success on every surface, each *-foreground on its own color, each syntax color on
+// muted, and primary on background, the color of a link. secondary and accent are translucent, so they are
+// taken over background and over sidebar.
 export const rows = (): ReadonlyArray<Row> =>
   ThemeName.literals.flatMap((theme) =>
     (["light", "dark"] as const).flatMap((appearance) => {
@@ -55,6 +56,7 @@ export const rows = (): ReadonlyArray<Row> =>
       for (const text of ["foreground", "muted-foreground"])
         for (const surface of surfaces)
           pairs.push([`${text} on ${surface}`, parse(color(text)), parse(color(surface))]);
+      pairs.push(["primary on background", parse(color("primary")), parse(color("background"))]);
       for (const own of ["card", "popover", "primary"])
         pairs.push([
           `${own}-foreground on ${own}`,
@@ -70,12 +72,9 @@ export const rows = (): ReadonlyArray<Row> =>
           ]);
       for (const name of Object.keys(tokens).filter((token) => token.startsWith("syntax-")))
         pairs.push([`${name} on muted`, parse(color(name)), parse(color("muted"))]);
-      for (const surface of surfaces)
-        pairs.push([
-          `destructive on ${surface}`,
-          parse(color("destructive")),
-          parse(color(surface)),
-        ]);
+      for (const text of ["destructive", "success"])
+        for (const surface of surfaces)
+          pairs.push([`${text} on ${surface}`, parse(color(text)), parse(color(surface))]);
       return pairs.map(([pair, text, surface]) => ({
         theme,
         appearance,
@@ -89,7 +88,7 @@ if (import.meta.main) {
   const all = rows();
   const lines = all.map(
     (row) =>
-      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio
+      `${row.theme.padEnd(20)} ${row.appearance.padEnd(5)} ${row.ratio
         .toFixed(2)
         .padStart(6)}  ${row.pair}`,
   );

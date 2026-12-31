@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -5,17 +6,16 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import { LoopApi } from "@usepico/loop/api";
+import { PinsApi } from "@usepico/pins/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
+import { isMissing } from "../failed.ts";
+import { answered, asked, Changes, settle } from "../pins/changes.ts";
 
 const reasonOf = (failed: DaemonFailed) =>
   failed._tag === "Offline" ? "pico is not reachable" : failed.message;
-
-// An action that no plugin that is on defines.
-export const isMissing = (failed: DaemonFailed) =>
-  failed._tag === "Failed" && failed.invalid === true;
 
 // mayHaveRun is on the failure of a call that pico may have done before the connection dropped.
 export const Failure = Schema.Struct({ why: Schema.String, mayHaveRun: Schema.Boolean });
@@ -36,6 +36,12 @@ export class IsRunning extends Command.Service<IsRunning>()("pico/workspaces-ui/
 
 export class SetArchived extends Command.Service<SetArchived>()("pico/workspaces-ui/SetArchived", {
   args: { session: SessionId, archived: Schema.Boolean },
+  success: Schema.Void,
+  error: Failure,
+}) {}
+
+export class SetPinned extends Command.Service<SetPinned>()("pico/workspaces-ui/SetPinned", {
+  args: { session: SessionId, pinned: Schema.Boolean },
   success: Schema.Void,
   error: Failure,
 }) {}
@@ -164,6 +170,27 @@ export const menuCommands = Layer.mergeAll(
             ),
           ),
     ),
+  ),
+  SetPinned.toLayer(
+    Effect.gen(function* () {
+      const daemon = yield* Daemon;
+      const changes = yield* Changes;
+      return ({ session, pinned }) =>
+        Effect.gen(function* () {
+          const change = yield* asked(changes, session, pinned);
+          return yield* daemon.call(PinsApi.actions.pin, { session, pinned }).pipe(
+            Effect.mapError(failureOf),
+            Effect.flatMap((answer) =>
+              answer._tag === "NoSession"
+                ? Effect.fail(refused("the session no longer exists"))
+                : Effect.flatMap(Clock.currentTimeMillis, (now) =>
+                    answered(changes, change.id, now),
+                  ),
+            ),
+            Effect.tapError(() => settle(changes, new Set([change.id]))),
+          );
+        });
+    }),
   ),
   SetWorkspaceArchived.toLayer(
     Daemon.useSync(

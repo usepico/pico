@@ -56,7 +56,7 @@ export type ToolResult = typeof ToolResult.Type;
 
 export const Resume = Schema.Struct({});
 
-const WaitForUser = Schema.Struct({});
+const WaitForUser = Schema.Struct({ about: Schema.optionalKey(Schema.String) });
 
 export const RunEnd = Schema.Union([
   Schema.TaggedStruct("Done", {}),
@@ -122,7 +122,8 @@ export const newEntry = {
   modelResult: (result: ModelResult) => ({ kind: "model-result", data: result }) as const,
   toolResult: (result: ToolResult) => ({ kind: "tool-result", data: result }) as const,
   resume: { kind: "resume", data: {} },
-  waitForUser: { kind: "wait-for-user", data: {} },
+  waitForUser: (about: string | null) =>
+    ({ kind: "wait-for-user", data: about === null ? {} : { about } }) as const,
   runEnd: (end: RunEnd) => ({ kind: "run-end", data: end }) as const,
   archive: (archived: boolean, since?: Seq) =>
     ({

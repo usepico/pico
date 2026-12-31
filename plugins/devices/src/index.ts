@@ -21,7 +21,7 @@ import { listen } from "./listener.ts";
 import { OfferLink } from "./offer-link.ts";
 
 const noRoute =
-  "no route reaches this pico: run `pico pair --relay wss://relay.example` to turn on pico/relay and save the relay's address, or turn on pico/relay with enabled = true under [plugins.\"@usepico/relay\"] in pico.toml and set pico/relay/url, the relay's address, in pico's settings";
+  "no route reaches this pico: run `usepico pair --relay wss://relay.example` to turn on pico/relay and save the relay's address, or turn on pico/relay with enabled = true under [plugins.\"@usepico/relay\"] in pico.toml and set pico/relay/url, the relay's address, in pico's settings";
 
 export const devices = Plugin.define(DevicesApi, {
   requires: [KernelApi, ServerApi],

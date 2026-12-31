@@ -45,7 +45,7 @@
 }
 
 .row[data-sign="+"] {
-  background: color-mix(in oklab, var(--syntax-string) 10%, transparent);
+  background: color-mix(in oklab, var(--success) 10%, transparent);
 }
 
 .row[data-sign="-"] {
@@ -72,7 +72,7 @@
 }
 
 .row[data-sign="+"] .sign {
-  color: color-mix(in oklab, var(--syntax-string) 60%, var(--foreground));
+  color: color-mix(in oklab, var(--success) 60%, var(--foreground));
 }
 
 .row[data-sign="-"] .sign {

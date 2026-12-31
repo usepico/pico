@@ -5,6 +5,7 @@ export type LayerName =
   | "fts"
   | "time-text"
   | "ulid"
+  | "highlight"
   | "device-channel"
   | "relay-channel"
   | "relay-service"
@@ -33,6 +34,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   fts: { dir: "packages/fts", imports: [] },
   "time-text": { dir: "packages/time-text", imports: [] },
   ulid: { dir: "packages/ulid", imports: [] },
+  highlight: { dir: "packages/highlight", imports: [] },
   "device-channel": { dir: "packages/device-channel", imports: [] },
   "relay-channel": { dir: "packages/relay-channel", imports: [] },
   "relay-service": {
@@ -68,6 +70,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
       "fts",
       "time-text",
       "ulid",
+      "highlight",
       "device-channel",
       "relay-channel",
       "plugin",

@@ -421,6 +421,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "Next recent tabCtrl+Tab",
             "Previous recent tabCtrl+Shift+Tab",
             "Focus message fieldCtrl+L",
+            "Open settingsCtrl+,",
           ].map((row) => writtenHere(row)),
         );
         yield* press(window, "Escape");

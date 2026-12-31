@@ -11,7 +11,7 @@ import { Layout } from "@usepico/ui/client";
 import { AutomationPage, ExecutionPage } from "../../api.ts";
 import styles from "../automation.module.css";
 import { type Period, ticks } from "../clock.ts";
-import { away, isAway, isConnected } from "../connection.ts";
+import { away, isAway, isConnected, isListed } from "../connection.ts";
 import { Executions, Notice, Overviews, Registry } from "../data.ts";
 import { commands, SetCrons } from "./commands.ts";
 import { executionsView } from "./executions.ts";
@@ -157,6 +157,14 @@ export const AutomationView = Html.component({
                   .children(icon(h, "play", styles.icon), "Start"),
               ),
           ),
+          isListed(link) &&
+            registered._tag === "None" &&
+            h.p
+              .class(styles.muted)
+              .attr("role", "status")
+              .children(
+                `Could not find automation ${automation}. Its plugin may be off, or it was removed.`,
+              ),
           Option.isSome(registered) &&
             Option.isSome(overview) &&
             schedule(h, {

@@ -47,7 +47,6 @@ export default Effect.gen(function* () {
   PRIMARY KEY (source, id)
 ) STRICT`;
   yield* sql`CREATE INDEX requests_at ON requests (at)`;
-  yield* sql`CREATE INDEX requests_session ON requests (session)`;
   yield* sql`CREATE TABLE tools (
   source TEXT NOT NULL,
   id TEXT NOT NULL,

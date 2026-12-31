@@ -5,22 +5,33 @@ import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import type { Element as DomElement } from "happy-dom";
 import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
-import { ConversationUi, RowList, rowAttributes, RowView } from "@usepico/conversation-ui/api";
+import {
+  ConversationUi,
+  conversationAt,
+  RowList,
+  rowAttributes,
+  RowView,
+} from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { Seq } from "@usepico/transcript/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
 
 const stood = new Map<HTMLElement, number>();
 
-// A scroller that holds the rows standAt places and moves them as scrollBy would.
+// A scroller that holds the rows standAt places and moves them as scrollTo would.
 const scrollerOf = (element: DomElement) => {
   stood.clear();
   const scroller = element.querySelector('[aria-label="Conversation"]') as unknown as HTMLElement;
   const scrolled: Array<{ top: number; behavior: string }> = [];
   scroller.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
-  scroller.scrollBy = ((options: { top: number; behavior: string }) => {
-    scrolled.push(options);
-    for (const [row, top] of stood) standAt(row, top - options.top);
+  let scrollTop = 0;
+  Object.defineProperty(scroller, "scrollTop", { get: () => scrollTop });
+  scroller.scrollTo = ((options: { top: number; behavior: string }) => {
+    const top = options.top - scrollTop;
+    scrollTop = options.top;
+    scrolled.push({ top, behavior: options.behavior });
+    for (const [row, at] of stood) standAt(row, at - top);
   }) as never;
   return { scroller, scrolled };
 };
@@ -65,6 +76,34 @@ describe("a conversation that is given a place", () => {
         yield* settled(() => scrolled.length > 1);
         expect(scrolled[1]).toStrictEqual({ top: 1_220, behavior: "instant" });
         expect(row.hasAttribute("data-arrived")).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const target = said("one");
+        yield* daemon.commit([target]);
+        const { element, arrive } = yield* show(daemon, s1);
+        yield* settled(() => rowOf(element, target.seq) !== null);
+        const { scroller, scrolled } = scrollerOf(element);
+        const row = rowOf(element, target.seq) as HTMLElement;
+        expect(scroller.hasAttribute("data-holding")).toBe(false);
+        standAt(row, 1_000);
+        yield* arrive({ seq: target.seq, align: "start" });
+        yield* settled(() => scrolled.length === 1);
+        expect(scrolled[0]).toStrictEqual({ top: 892, behavior: "instant" });
+        expect(scroller.getAttribute("data-holding")).toBe(String(target.seq));
+
+        standAt(row, 400);
+        yield* daemon.commit([said("below")]);
+        yield* settled(() => scrolled.length === 2);
+        expect(scrolled[1]).toStrictEqual({ top: 292, behavior: "instant" });
+
+        scroller.dispatchEvent(new Event("wheel"));
+        expect(scroller.hasAttribute("data-holding")).toBe(false);
       }).pipe(Effect.scoped),
   );
 
@@ -511,5 +550,15 @@ describe("a conversation that is given a place", () => {
           expect(daemon.reads.length).toBe(1);
         }).pipe(Effect.scoped),
     );
+  });
+});
+
+describe("conversationAt", () => {
+  it("names the seq alone by default, and adds align only when asked", () => {
+    expect(conversationAt({ session: s1, seq: Seq.make(7) }).at).toStrictEqual({ seq: 7 });
+    expect(conversationAt({ session: s1, seq: Seq.make(7), align: "start" }).at).toStrictEqual({
+      seq: 7,
+      align: "start",
+    });
   });
 });

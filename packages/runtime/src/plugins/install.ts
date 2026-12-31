@@ -37,7 +37,7 @@ export const install = (home: string) =>
     const folders = yield* dependencyFolders(home).pipe(
       Effect.catchTag("PlatformError", (error) =>
         Effect.andThen(
-          Console.error(`pico: user/plugins: ${error.message}`),
+          Console.error(`usepico: user/plugins: ${error.message}`),
           Effect.fail(new ExitWith({ code: ExitCode.failure })),
         ),
       ),
@@ -55,12 +55,12 @@ export const install = (home: string) =>
     }
     if (done > 0)
       yield* Console.log(
-        "pico keeps running as it is; run `pico restart` to load the installed packages.",
+        "pico keeps running as it is; run `usepico restart` to load the installed packages.",
       );
     else if (failed.length === 0)
       yield* Console.log("nothing to install: no plugin in user/plugins/ lists a dependency");
     if (failed.length > 0) {
-      yield* Console.error(`pico: bun install failed in ${failed.join(", ")}`);
+      yield* Console.error(`usepico: bun install failed in ${failed.join(", ")}`);
       return yield* new ExitWith({ code: ExitCode.failure });
     }
   }).pipe(exitsOnInterrupt);

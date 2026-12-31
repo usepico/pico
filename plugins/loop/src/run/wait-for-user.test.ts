@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { transcript } from "@usepico/transcript";
-import { LoopApi } from "@usepico/loop/api";
+import { InputId, LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
 import {
   answer,
@@ -23,12 +23,15 @@ import {
   user,
 } from "../../test/loop.ts";
 
+const I4 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QV");
+const I5 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QW");
+
 const { interrupt, notify, send } = LoopApi.actions;
 const waitForUser = LoopApi.actions["wait-for-user"];
 const toolCall = LoopApi.hooks["tool-call"];
 const resumeToolCall = LoopApi.hooks["resume-tool-call"];
 
-const callOf = (id: string, name: string, input: Record<string, boolean> = {}) =>
+const callOf = (id: string, name: string, input: Record<string, boolean | string> = {}) =>
   ({ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input }) as const;
 
 const answerWith = (value: typeof toolCall.value.Type, said: string) => ({
@@ -51,6 +54,14 @@ const tools = () =>
             const needed = (value.call.input as { needed: boolean }).needed;
             if (needed) yield* Actions.call(waitForUser, { session: value.session });
             return answerWith(value, needed ? "Log in at the page." : "Already logged in.");
+          }
+          case "asks": {
+            const { about } = value.call.input as { about?: string };
+            yield* Actions.call(waitForUser, {
+              session: value.session,
+              ...(about === undefined ? {} : { about }),
+            });
+            return answerWith(value, "Asked.");
           }
           case "hang":
             yield* Actions.call(waitForUser, { session: value.session });
@@ -339,6 +350,47 @@ describe("pico/loop/wait-for-user", () => {
         expect(entries[at]?.data).toStrictEqual({ _tag: "WaitingForUser" });
         expect(entries[at + 1]?.kind).toBe("run-start");
         expect(ends(entries)).toStrictEqual([{ _tag: "WaitingForUser" }, { _tag: "Done" }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps what the user has to decide in the entry as one trimmed line of at most 200 characters, cut between characters, and writes none for a call without it or a blank one",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const abouts = [
+          "  Publish 2026.1231.1\r\n  to npm?\n",
+          `${"x".repeat(198)}\n😀😀`,
+          "\n \n",
+          undefined,
+        ] as const;
+        const inputs = [I2, I3, I4, I5];
+        const entries = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            for (const [at, about] of abouts.entries()) {
+              if (at > 0)
+                yield* Actions.call(send, {
+                  session: S1,
+                  id: inputs[at - 1] ?? I2,
+                  text: "go on",
+                });
+              yield* answer(
+                models,
+                replyWith([callOf(`c${at}`, "asks", about === undefined ? {} : { about })]),
+              );
+              yield* until(S1, runEnds(at + 1));
+            }
+            return yield* readAll(S1);
+          }),
+          { more: tools },
+        );
+        expect(
+          entries
+            .filter(({ kind }) => kind === "wait-for-user")
+            .map(({ data }) => (data as { about?: string }).about),
+        ).toStrictEqual(["Publish 2026.1231.1 to npm?", "x".repeat(198), undefined, undefined]);
       }).pipe(Effect.scoped),
   );
 

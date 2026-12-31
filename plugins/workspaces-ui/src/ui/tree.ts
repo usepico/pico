@@ -6,24 +6,22 @@ import * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { Layout } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionTree } from "../api.ts";
-import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
+import { Discard, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
-import { entered, folded, withHeld } from "../hold.ts";
-import { FoldsQuery, SetFold, toggled } from "./folds/folds.ts";
+import { entered, folded, type Valued, withHeld } from "../hold.ts";
+import { SetFold, toggled } from "./folds/folds.ts";
 import {
   bringOf,
-  draftsRead,
   draftsToOpen,
-  groupsChanged,
   noFolds,
   noGroups,
+  type Queried,
   refolded,
   reheld,
   seenOf,
 } from "./folds/seen.ts";
-import { Now } from "./times/clock.ts";
-import { DraftRows, Groups, Lists } from "./draft-rows.ts";
+import { treeQueries } from "./tree-queries.ts";
 import {
   archiveSession,
   askToArchive,
@@ -31,51 +29,28 @@ import {
   copyId,
   focusUndo,
   focusUndoIfFree,
+  setPinned,
   unarchive,
 } from "./menu/menu-actions.ts";
 import { icon } from "@usepico/ui/client";
 import { groupList } from "./group-list.ts";
 import { GroupingMenu } from "./grouping/grouping-menu.ts";
 import { opener } from "./rows.ts";
+import { openPage, pageButtons, shownPages } from "./pages/pages.ts";
 import { noticeView, TreeRoot, undoable } from "./notice.ts";
 import { initial, Target, TreeMessage, TreeModel } from "./tree-model.ts";
-import { choiceOf, itemsOf } from "./menu/row-menu.ts";
+import { emitsOf, itemsOf } from "./menu/row-menu.ts";
 import styles from "./tree.module.css";
+
+const valueOf = (result: Queried<Valued>) => AsyncResult.getOrElse(result, () => noGroups);
+const groupsOf = (result: Queried<Valued>) => valueOf(result).groups;
 
 export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
   model: TreeModel,
   message: TreeMessage,
-  queries: {
-    lists: { query: Lists, args: () => ({}) },
-    current: {
-      query: Current,
-      args: () => ({}),
-      onChange: () => TreeMessage.CurrentChanged(),
-    },
-    folds: { query: FoldsQuery, args: () => ({}) },
-    draftRows: {
-      query: DraftRows,
-      args: () => ({}),
-      onChange: draftsRead,
-    },
-    now: { query: Now, args: () => ({}) },
-    groups: {
-      query: Groups,
-      args: () => ({}),
-      onChange: groupsChanged,
-    },
-    discarded: {
-      query: Discarded,
-      args: () => ({}),
-      onChange: (result) =>
-        Option.match(AsyncResult.value(result), {
-          onNone: () => undefined,
-          onSome: (sessions) => TreeMessage.DiscardedChanged({ sessions }),
-        }),
-    },
-  },
+  queries: treeQueries,
 }).make({
   init: () => initial,
   update: {
@@ -91,6 +66,7 @@ export const Tree = Html.component({
       $.evolve({ notice: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
       ),
+    ClickedPage: ($, page) => $.evolve({ notice: null, restored: null }).run(openPage(page)),
     Began: ($, { session, where }) => $.run(Layout.open(Conversation, { session }, { where })),
     ClickedDiscard: ($, { session }) =>
       $.run(
@@ -118,14 +94,23 @@ export const Tree = Html.component({
         ? $.model
         : $.evolve({ notice: null });
     },
-    OpenedMenu: ($, { target }) =>
-      target === null ? $.model : $.evolve({ menu: { open: true, target } }),
+    OpenedMenu: ($, { target }) => {
+      if (target === null) return $.model;
+      const { pinned } = withHeld(
+        valueOf($.queries.groups),
+        $.model.held,
+        bringOf($.queries.current),
+      );
+      return $.evolve({
+        menu: { open: true, target, pinned: target._tag === "Session" && pinned.has(target.id) },
+      });
+    },
     ClosedMenu: ($) => $.evolve({ menu: { ...$.model.menu, open: false } }),
     PickedChoice: ($, { choice }) => {
       const { target } = $.model.menu;
       if (target === null) return $.model;
       const lists = AsyncResult.getOrElse($.queries.lists, () => null);
-      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
+      const groups = groupsOf($.queries.groups);
       if (target._tag === "Workspace") {
         const workspace = lists?.workspaces.find(
           (each) => each.workspace.id === target.id,
@@ -141,12 +126,14 @@ export const Tree = Html.component({
           Layout.open(Conversation, { session }, { where: "beside" }),
         );
       if (choice === "copy") return $.run(copyId(session));
+      if (choice === "pin" || choice === "unpin")
+        return $.evolve({ notice: null }).run(setPinned(groups, session, choice === "pin"));
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
-    ClickedArchive: ($, { session }) => {
-      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
-      return $.evolve({ notice: null }).run(askToArchive(groups, session));
-    },
+    ClickedArchive: ($, { session }) =>
+      $.evolve({ notice: null }).run(askToArchive(groupsOf($.queries.groups), session)),
+    ClickedUnpin: ($, { session }) =>
+      $.evolve({ notice: null }).run(setPinned(groupsOf($.queries.groups), session, false)),
     GroupsChanged: ($, { groups, drafts }) => {
       const { held, draftsSeen } = $.model;
       const { collapsed } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
@@ -171,7 +158,7 @@ export const Tree = Html.component({
     Hovered: ($, { over }) => {
       if (!over) return $.evolve({ held: null });
       if ($.model.held !== null) return $.model;
-      const value = AsyncResult.getOrElse($.queries.groups, () => noGroups);
+      const value = valueOf($.queries.groups);
       const { more } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
       return $.evolve({
         held: entered(value, new Set(more), seenOf($.queries.current, $.model.focus)),
@@ -211,6 +198,7 @@ export const Tree = Html.component({
     const groups = AsyncResult.value(h.queries.groups);
     const value = Option.getOrElse(groups, () => noGroups);
     const draftOf = new Map(value.drafts.map((node) => [node.id, node] as const));
+    const { shown, pinned } = withHeld(value, held, bringOf(h.queries.current));
     // The groups wait until pico/loop has told the archived sessions apart from the others.
     const lists =
       AsyncResult.isSuccess(h.queries.lists) && Option.isNone(groups)
@@ -218,9 +206,10 @@ export const Tree = Html.component({
         : h.queries.lists;
     // The row of each target, by the id its element has in this tree, as a tree in a tab has the same targets.
     const triggers = new Map<string, Target>();
+    const listedPages = shownPages(h.queries.pages);
     return h.nav
       .ref(TreeRoot)
-      .class(styles.tree)
+      .class(styles.tree, listedPages.length > 0 && styles.paged)
       .attr("aria-label", "Sessions")
       .children(
         ...AsyncResult.match(lists, {
@@ -244,22 +233,11 @@ export const Tree = Html.component({
               ),
             ContextMenu.ContextMenu(h, {
               key: "menu",
-              props: { open: menu.open, items: itemsOf(menu.target) },
-              onEmit: {
-                RequestedOpen: ({ triggerId }) =>
-                  TreeMessage.OpenedMenu({ target: triggers.get(triggerId ?? "") ?? null }),
-                RequestedClose: () => TreeMessage.ClosedMenu(),
-                Picked: ({ value }) =>
-                  Option.match(choiceOf(value), {
-                    onNone: () => undefined,
-                    onSome: (choice) => TreeMessage.PickedChoice({ choice }),
-                  }),
-                Highlighted: () => undefined,
-                Settled: () => undefined,
-              },
+              props: { open: menu.open, items: itemsOf(menu.target, menu.pinned) },
+              onEmit: emitsOf(triggers),
               view: (parts) =>
                 groupList(h, parts, {
-                  shown: withHeld(value, held, bringOf(h.queries.current)),
+                  shown,
                   grouping: value.grouping,
                   collapsed,
                   expanded,
@@ -270,6 +248,8 @@ export const Tree = Html.component({
                   asking,
                   menuTarget: menu.target,
                   triggers,
+                  pins: pinned,
+                  menuPinned: menu.pinned,
                 }),
             }),
           ],
@@ -291,6 +271,7 @@ export const Tree = Html.component({
           confirmed: TreeMessage.ConfirmedArchive(),
         }),
         noticeView(h, notice, (undo) => TreeMessage.ClickedUndo({ undo })),
+        listedPages.length > 0 && pageButtons(h, listedPages),
       );
   },
 });

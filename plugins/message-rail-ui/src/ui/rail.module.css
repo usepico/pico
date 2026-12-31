@@ -1,0 +1,185 @@
+.rail {
+  --tick: color-mix(in oklab, var(--foreground) 22%, var(--background));
+  --tick-current: color-mix(in oklab, var(--foreground) 62%, var(--background));
+  --text2: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
+  --hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: auto;
+  container-type: size;
+  --pitch: min(8px, calc(100cqh / var(--count)));
+}
+
+.rail,
+.rail * {
+  box-sizing: border-box;
+}
+
+.ticks {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+
+.target {
+  display: flex;
+  flex: 0 1 8px;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.rail[data-side="left"] .target {
+  justify-content: flex-start;
+  padding: 0 0 0 4px;
+}
+
+.target:focus-visible,
+.row:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.tick {
+  display: block;
+  flex: none;
+  width: 10px;
+  height: clamp(2px, calc((3px - var(--pitch)) * 1000), calc(var(--pitch) + 0.5px));
+  border-radius: 1px;
+  background: var(--tick);
+  transition:
+    width 0.15s,
+    background-color 0.15s;
+}
+
+.row .tick {
+  height: 2px;
+}
+
+.tick[data-current] {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  background: var(--tick-current);
+}
+
+.target:hover .tick,
+.row:hover .tick {
+  background: var(--foreground);
+}
+
+.list {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 2;
+  width: 320px;
+  max-height: 100%;
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px var(--shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  transform: translateY(-50%);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    visibility 0.15s;
+}
+
+.rail[data-side="left"] .list {
+  right: auto;
+  left: 0;
+}
+
+.rail:hover .list {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0.15s;
+}
+
+.rail[data-dismissed] .list {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition-delay: 0s;
+}
+
+.label {
+  margin: 0;
+  padding: 6px 10px 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.row:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.row[data-current] {
+  color: var(--foreground);
+}
+
+.number {
+  flex: none;
+  width: 14px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: right;
+}
+
+.text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick,
+  .list,
+  .row {
+    transition: none;
+  }
+}

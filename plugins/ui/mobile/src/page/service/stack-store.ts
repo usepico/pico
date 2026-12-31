@@ -17,7 +17,8 @@ const stackKey = "pico/ui/stack";
 export class StackStore extends Context.Service<
   StackStore,
   {
-    readonly load: Effect.Effect<ReadonlyArray<Tab>>;
+    // saved is false when nothing was ever saved: a host that was just paired.
+    readonly load: Effect.Effect<{ readonly tabs: ReadonlyArray<Tab>; readonly saved: boolean }>;
     readonly save: (tabs: ReadonlyArray<Tab>) => void;
     // Ends once the latest tabs given to save are written, or failed to be.
     readonly written: Effect.Effect<void>;
@@ -49,12 +50,14 @@ export class StackStore extends Context.Service<
         return StackStore.of({
           load: store.get(stackKey).pipe(
             Effect.flatMap((json) =>
-              json === undefined ? Effect.succeed([]) : Schema.decodeEffect(Saved)(json),
+              json === undefined
+                ? Effect.succeed({ tabs: [], saved: false })
+                : Effect.map(Schema.decodeEffect(Saved)(json), (tabs) => ({ tabs, saved: true })),
             ),
             Effect.catchCause((cause) =>
               Effect.as(
                 Effect.logWarning("the stored pages could not be read; starting at home", cause),
-                [],
+                { tabs: [], saved: true },
               ),
             ),
           ),

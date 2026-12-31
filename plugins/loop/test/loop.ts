@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import {
@@ -260,3 +261,40 @@ type ActionCall = (typeof KernelApi.hooks)["action-call"]["value"]["Type"];
 export const onActionCall = <R extends HandlerServices | KernelService | Uses<string>>(
   handler: (value: ActionCall) => Effect.Effect<ActionCall, unknown, R>,
 ) => Hooks.on(KernelApi.hooks["action-call"], handler, { stage: "extend" });
+
+type Row = (typeof LoopApi.actions.states.output.Type)[number];
+
+// The lists of a subscription to states: row waits until the newest list holds a row of session that
+// matches wanted, and gone until it holds none.
+export const watching = Effect.gen(function* () {
+  let latest: ReadonlyArray<Row> = [];
+  let count = 0;
+  const lists = yield* Queue.unbounded<ReadonlyArray<Row>>();
+  yield* (yield* Actions.subscribe(LoopApi.actions.states, {})).pipe(
+    Stream.runForEach((list) => {
+      latest = list;
+      count += 1;
+      return Queue.offer(lists, list);
+    }),
+    Effect.forkScoped,
+  );
+  const matches = (session: Row["session"], wanted: Partial<Row>) =>
+    latest.find(
+      (each) =>
+        each.session === session &&
+        Object.entries(wanted).every(
+          ([key, value]) => JSON.stringify(each[key as keyof Row]) === JSON.stringify(value),
+        ),
+    );
+  const row = (session: Row["session"], wanted: Partial<Row>) =>
+    Effect.gen(function* () {
+      while (matches(session, wanted) === undefined) yield* Queue.take(lists);
+      return yield* Effect.fromNullishOr(matches(session, wanted));
+    }).pipe(Effect.orDie);
+  const current = (session: Row["session"]) => latest.find((each) => each.session === session);
+  const gone = (session: Row["session"]) =>
+    Effect.gen(function* () {
+      while (latest.some((each) => each.session === session)) yield* Queue.take(lists);
+    });
+  return { row, gone, current, count: () => count };
+});

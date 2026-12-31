@@ -2571,10 +2571,10 @@ catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness 
 [[mutant]]
 id = 'conversation-ui: a row far from the view is not skipped'
 file = 'plugins/conversation-ui/src/ui/row-list.module.css'
-find = '''.row {
-  content-visibility: auto;'''
-replace = '''.row {
-  content-visibility: visible;'''
+find = '''  .row {
+    content-visibility: auto;'''
+replace = '''  .row {
+    content-visibility: visible;'''
 catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harness = 'vitest-large', title = 'skips the content of the rows far from the view, leaves the rows in the view whole, and follows the view when it moves' }
 
 [[mutant]]
@@ -2640,3 +2640,10 @@ file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
 find = 'if (!isIntersecting)'
 replace = 'if (isIntersecting)'
 catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open when they leave the near zone holding an expanded item anywhere, wherever the footer is drawn, and lose it when none is expanded" }
+
+[[mutant]]
+id = 'conversation-ui: far rows are skipped in a browser that has no scroll anchoring'
+file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+find = '@supports (overflow-anchor: auto) {'
+replace = '@media all {'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = 'applies only where the browser keeps the scroll in place itself' }

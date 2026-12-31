@@ -6,9 +6,12 @@
   list-style: none;
 }
 
-.row {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
+/* iOS 18 has content-visibility but no scroll anchoring, so a row that reaches its real height above the view would move the text. */
+@supports (overflow-anchor: auto) {
+  .row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120px;
+  }
 }
 
 .row[data-near],

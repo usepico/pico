@@ -107,3 +107,14 @@ describe("the rows of a conversation near the view", () => {
       }).pipe(Effect.scoped),
   );
 });
+
+const css = await Bun.file("plugins/conversation-ui/src/ui/row-list.module.css").text();
+
+describe("the skipping of far rows", () => {
+  it("applies only where the browser keeps the scroll in place itself", () => {
+    const outside = css.replace(/@supports \(overflow-anchor: auto\) \{[\s\S]*?\n\}\n/u, "");
+    expect(css).toContain("@supports (overflow-anchor: auto)");
+    expect(css).toContain("content-visibility: auto");
+    expect(outside).not.toContain("content-visibility: auto");
+  });
+});

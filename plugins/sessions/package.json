@@ -15,6 +15,7 @@
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/sqlite": "workspace:*",
+    "@usepico/titles": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ulid": "workspace:*",
     "@usepico/workspaces": "workspace:*",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@usepico/base": "workspace:*",
+    "@usepico/completion": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/settings": "workspace:*",
     "@usepico/tools": "workspace:*"

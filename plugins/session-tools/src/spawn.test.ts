@@ -84,6 +84,9 @@ describe("session_spawn", () => {
               second,
               firstTitle: yield* titleOf(first.child),
               secondTitle: yield* titleOf(second.child),
+              jobTitles: (yield* Actions.call(JobsApi.actions.list, { session: R1 })).jobs.map(
+                ({ title }) => title,
+              ),
               childRequest: (yield* models.next(first.child)).input,
             };
           }),
@@ -97,6 +100,7 @@ describe("session_spawn", () => {
         });
         expect(seen.firstTitle).toBe("Find the login timeout");
         expect(seen.secondTitle).toBe("a b");
+        expect(seen.jobTitles.toSorted()).toStrictEqual(["Find the login timeout", "a b"]);
         expect(seen.childRequest.messages).toStrictEqual([
           {
             role: "user",
@@ -108,6 +112,35 @@ describe("session_spawn", () => {
             (system ?? []).some((part) => part.includes("write the title")),
           ),
         ).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "starts a child whose title is blank, which is named by the first line of its prompt",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(R1, dir);
+            const spawned = yield* spawnVia(models, R1, {
+              prompt: "Find the slow query\nit is in the report page",
+              cwd: dir,
+              title: "  ",
+            });
+            return {
+              spawned,
+              jobTitles: (yield* Actions.call(JobsApi.actions.list, { session: R1 })).jobs.map(
+                ({ title }) => title,
+              ),
+            };
+          }),
+        );
+        expect(seen.spawned.result).toMatchObject({ failed: false, output: { _tag: "Spawned" } });
+        expect(seen.jobTitles).toStrictEqual(["Find the slow query"]);
       }).pipe(Effect.scoped),
   );
 

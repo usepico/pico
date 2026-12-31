@@ -163,7 +163,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is aw
 
 [[mutant]]
 id = 'files-ui: a hidden tab counts as shown'
-file = 'plugins/files-ui/src/ui/shown.ts'
+file = 'plugins/ui/src/tabs/shown.ts'
 find = 'element.checkVisibility({ visibilityProperty: true })'
 replace = 'true'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "stops following while its tab is hidden, and follows again when it shows" }
@@ -639,7 +639,7 @@ catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show a viewe
 
 [[mutant]]
 id = 'files-ui: a hidden tab of the desktop window goes on following its file'
-file = 'plugins/files-ui/src/ui/shown.ts'
+file = 'plugins/ui/src/tabs/shown.ts'
 find = 'element.checkVisibility({ visibilityProperty: true })'
 replace = 'true'
 catcher = { test = 'plugins/ui/desktop/src/files-ui.large.test.ts', harness = 'vitest-large', title = "show a text file at its lines, move through a folder in one tab and open a file in a new one, offer a plugin's viewer that follows the disk and goes back to the built-in one, and stop following in a hidden tab" }

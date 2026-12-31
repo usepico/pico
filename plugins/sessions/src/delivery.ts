@@ -7,18 +7,19 @@ import { SessionsApi } from "./api.ts";
 import { archivedAt, parentLives, wroteInput } from "./marks.ts";
 import { archivedReport, deletedReport, deletingReport, fromParent } from "./model-text.ts";
 import type { Child, Open, Store } from "./store.ts";
+import { childTitle } from "./titles.ts";
 
 export const delivery = (store: Store) => {
   const startJob = (parent: SessionId, { child, job }: Open) =>
-    Effect.map(
-      Actions.call(JobsApi.actions.start, {
+    Effect.gen(function* () {
+      const { _tag } = yield* Actions.call(JobsApi.actions.start, {
         id: job,
         session: parent,
-        title: child,
+        title: yield* childTitle(child),
         cancel: SessionsApi.actions.cancel.name,
-      }),
-      ({ _tag }) => _tag !== "NoSession",
-    );
+      });
+      return _tag !== "NoSession";
+    });
   const finish = (job: JobId, state: EndState, report: string) =>
     Actions.call(JobsApi.actions.finish, { id: job, state, report });
   const orphaned = (parent: SessionId, { prompt }: Open) =>

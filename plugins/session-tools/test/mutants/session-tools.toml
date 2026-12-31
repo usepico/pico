@@ -50,41 +50,6 @@ replace = ''
 catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "gives the child the model the model asked for, and the parent's when it asked for none" }
 
 [[mutant]]
-id = 'session-tools: the child gets no title'
-file = 'plugins/session-tools/src/index.ts'
-find = '                  yield* titled(child, title);'
-replace = ''
-catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "starts a child with the model's title, trimmed with its line breaks as spaces, and sends no request to write a title" }
-
-[[mutant]]
-id = 'session-tools: a title that cannot be set fails the tool'
-file = 'plugins/session-tools/src/index.ts'
-find = '.pipe(Effect.catchTag("ActionFailed", (failed) => warn(child, failed.message)));'
-replace = ';'
-catcher = { test = 'plugins/session-tools/src/title.test.ts', title = "starts the child once, logs a warning and answers as started when pico/titles/set fails" }
-
-[[mutant]]
-id = 'session-tools: a title that is not set is not logged'
-file = 'plugins/session-tools/src/index.ts'
-find = '    if (answer._tag !== "Set") yield* warn('
-replace = '    if (false) yield* warn('
-catcher = { test = 'plugins/session-tools/src/title.test.ts', title = "starts the child once, logs a warning and answers as started when pico/titles/set answers AlreadyTitled" }
-
-[[mutant]]
-id = 'session-tools: a title that fails is logged as debug'
-file = 'plugins/session-tools/src/index.ts'
-find = '  Effect.logWarning(spawnText.titleNotSet(child, reason));'
-replace = '  Effect.logDebug(spawnText.titleNotSet(child, reason));'
-catcher = { test = 'plugins/session-tools/src/title.test.ts', title = "starts the child once, logs a warning and answers as started when pico/titles/set fails" }
-
-[[mutant]]
-id = 'session-tools: a child is started without a title when pico/titles is on'
-file = 'plugins/session-tools/src/index.ts'
-find = '    if (Option.isNone(set)) return;'
-replace = '    return;'
-catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "starts a child with the model's title, trimmed with its line breaks as spaces, and sends no request to write a title" }
-
-[[mutant]]
 id = 'session-tools: a missing directory is not answered'
 file = 'plugins/session-tools/src/index.ts'
 find = '                    text: spawnText.cwdNotFound(spawned.cwd),'
@@ -146,3 +111,17 @@ file = 'plugins/session-tools/src/api.ts'
 find = '          Schema.Struct(ModelRef.fields).annotate({ description: spawnText.model }),'
 replace = '          ModelRef.annotate({ description: spawnText.model }),'
 catcher = { test = 'plugins/session-tools/src/schema.test.ts', title = "tells the model the parameters it can give, with title required and model left out unless the user asks" }
+
+[[mutant]]
+id = 'session-tools: the title is not passed on to the spawn'
+file = 'plugins/session-tools/src/index.ts'
+find = '                ...(title.trim() === "" ? {} : { title }),'
+replace = ''
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "starts a child with the model's title, trimmed with its line breaks as spaces, and sends no request to write a title" }
+
+[[mutant]]
+id = 'session-tools: a blank title is passed on and refuses the spawn'
+file = 'plugins/session-tools/src/index.ts'
+find = '                ...(title.trim() === "" ? {} : { title }),'
+replace = '                title,'
+catcher = { test = 'plugins/session-tools/src/spawn.test.ts', title = "starts a child whose title is blank, which is named by the first line of its prompt" }

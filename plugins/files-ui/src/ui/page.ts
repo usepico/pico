@@ -7,14 +7,14 @@ import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import { Layout } from "@usepico/ui/client";
+import { Layout, WatchShown } from "@usepico/ui/client";
 import { FilePage, FileView, type Line, type Viewer } from "../api.ts";
 import { icon, type IconName } from "@usepico/ui/client";
 import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
 import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
 import { placeFor } from "./place.ts";
-import { CrumbRoom, WatchMenu, WatchShown } from "./shown.ts";
+import { CrumbRoom, WatchMenu } from "./shown.ts";
 import styles from "./files.module.css";
 
 const Message = UiSchema.TaggedEnum({

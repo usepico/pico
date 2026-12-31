@@ -19,6 +19,7 @@ export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./folder-dialog.ts";
 export { FirstOpen } from "./presets/first-open.ts";
 export { Arrivals, arrivingAttribute } from "./tabs/arrivals.ts";
+export { WatchShown } from "./tabs/shown.ts";
 export { Layout, Where } from "./tabs/layout.ts";
 export { NewTab, type NewTabRequest, NewTabRequests } from "./tabs/new-tab.ts";
 export { PanelId } from "./tabs/panel.ts";

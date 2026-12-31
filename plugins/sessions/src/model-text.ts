@@ -13,8 +13,13 @@ export const spawnText = {
   session: "The parent session, which gets the child's reports",
   id: "The child's id, a ULID you choose; without it spawn makes one. A profile assigned to this id before spawn adds its limits and lifts none of the parent's. Each child needs a new id that nothing else uses: a session another caller makes with it while spawn runs may get the limits of the parent's profiles and a model from spawn",
   model: "The model the child's runs call; without it, the parent's",
+  title:
+    "The child's title, which names its job in the parent's tray and notices; without it, the first line of prompt. pico/titles stores it once the child exists, and a title that cannot be stored never refuses the spawn; the job is then named by the child's id.",
   noParent: (session: SessionId) => `no session of pico/loop has the id ${session}`,
 };
+
+export const titleNotSet = (child: SessionId, reason: string) =>
+  `pico/sessions started session ${child} but could not give it its title: ${reason}`;
 
 export const sendText = {
   description: [

@@ -5,7 +5,7 @@ import { SessionId } from "@usepico/transcript/api";
 import { Ending } from "./ending.ts";
 import { maxTimeout } from "./limits.ts";
 import { absolutePath } from "./platform.ts";
-import { resumeText, runText, stopText } from "./model-text.ts";
+import { resumeText, runText, stopText, tailText } from "./model-text.ts";
 
 const commandInput = (timeout: string, title: string) => ({
   command: Schema.String,
@@ -53,6 +53,15 @@ export const ShellApi = Plugin.api("pico/shell", {
         call: Schema.String.annotate({ description: resumeText.call }),
       }),
       output: runOutput,
+    }),
+    tail: Action.define({
+      description: tailText.description,
+      stream: true,
+      input: Schema.Struct({ job: JobId }),
+      output: Schema.Struct({
+        command: Schema.optionalKey(Schema.String),
+        lines: Schema.Array(Schema.String),
+      }),
     }),
     stop: Action.define({
       description: stopText.description,

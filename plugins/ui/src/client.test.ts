@@ -28,6 +28,7 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts 
     "Theme",
     "UiHook",
     "UiPlugin",
+    "WatchShown",
     "Where",
     "arrivingAttribute",
     "atHead",

@@ -21,6 +21,7 @@ import { endStateOf, periods } from "./periods.ts";
 import { childRows } from "./rows.ts";
 import { settling } from "./settled.ts";
 import { openStore } from "./store.ts";
+import { giveTitle, nameFromPrompt } from "./titles.ts";
 
 const subAgentPriority = 110;
 
@@ -43,6 +44,7 @@ export const sessions = Plugin.define(SessionsApi, {
           if (row === undefined) return false;
           const pending = yield* Effect.orDie(store.open(child));
           if (pending !== undefined && pending.prompt !== null) {
+            if (row.reported === 0) yield* nameFromPrompt(child, pending.prompt);
             if (
               !(yield* dropped(row.parent, pending, row.reported)) &&
               !(yield* deliver(row.parent, pending, pending.prompt))
@@ -130,7 +132,7 @@ export const sessions = Plugin.define(SessionsApi, {
       );
       return {
         spawn: {
-          run: ({ prompt, cwd, session: parent, id, model }) =>
+          run: ({ prompt, cwd, session: parent, id, model, title }) =>
             Effect.gen(function* () {
               if (!(yield* isDirectory(cwd))) return { _tag: "CwdNotFound", cwd } as const;
               const parentModel = yield* Actions.call(LoopApi.actions.model, { session: parent });
@@ -171,6 +173,7 @@ export const sessions = Plugin.define(SessionsApi, {
                     store.spawned({ child, parent, root, reported: Seq.make(0) }, job, prompt),
                   );
                   children.add(child);
+                  yield* giveTitle(child, title, prompt);
                   const open = { child, job, prompt };
                   if (
                     !(yield* dropped(parent, open, Seq.make(0))) &&
@@ -204,6 +207,10 @@ export const sessions = Plugin.define(SessionsApi, {
               );
               return sent ? ({ _tag: "Sent" } as const) : ({ _tag: "Deleted", child } as const);
             }),
+        },
+        child: {
+          run: ({ job }) =>
+            Effect.map(Effect.orDie(store.byJob(job)), (open) => open?.child ?? null),
         },
         children: { run: () => childPairs(store) },
         parent: {

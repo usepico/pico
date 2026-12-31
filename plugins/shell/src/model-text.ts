@@ -1,5 +1,5 @@
 import type { Ending } from "./ending.ts";
-import { defaultTimeout, shownLimit } from "./limits.ts";
+import { defaultTimeout, liveLines, liveWidth, shownLimit } from "./limits.ts";
 import { shellName } from "./platform.ts";
 import type { Tail } from "./commands.ts";
 
@@ -47,6 +47,10 @@ export const stopText = {
   description:
     "Stop a command that runs as a job: kill its processes and end its job as cancelled. pico/jobs calls this when a job of pico/shell is cancelled.",
   unknown: (job: string) => `no running command of pico/shell has the job id ${job}`,
+};
+
+export const tailText = {
+  description: `Stream the end of the output of a command that runs as a job, for a window that shows it live. Each item holds the last ${liveLines} lines, oldest first, as a terminal shows them: colour codes are removed, a carriage return overwrites its line, trailing blank lines are left out, and a line is cut to ${liveWidth} characters. The first item comes at once and also holds command, the whole command text; later items hold only lines, one when the lines changed, at most one a second. The stream ends after a last item when the command ends, and at once without an item when no running command has the job id.`,
 };
 
 export const deletedText = {

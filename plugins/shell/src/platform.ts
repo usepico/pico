@@ -3,7 +3,8 @@ import { ActionFailed } from "@usepico/kernel-api";
 import { unixLaunch, unixWrapperName } from "./unix.ts";
 import { detachedOn, treeKill, windowsLaunch, windowsShell } from "./windows.ts";
 
-export const windows = process.platform === "win32";
+// The window imports pico/shell/api, and a browser has no process.
+export const windows = globalThis.process?.platform === "win32";
 
 export const absolutePath = windows ? /^(?:[A-Za-z]:[\\/]|\\\\)/u : /^\//u;
 

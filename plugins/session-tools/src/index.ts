@@ -3,24 +3,12 @@ import * as Option from "effect/Option";
 import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { ProfilesApi } from "@usepico/profiles/api";
 import { SessionsApi } from "@usepico/sessions/api";
-import { TitlesApi } from "@usepico/titles/api";
 import { ToolsApi } from "@usepico/tools/api";
 import { SessionId } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { SessionToolsApi } from "./api.ts";
 import { sessionsGroup } from "./group.ts";
 import { sendText, spawnText } from "./model-text.ts";
-
-const warn = (child: SessionId, reason: string) =>
-  Effect.logWarning(spawnText.titleNotSet(child, reason));
-
-const titled = (child: SessionId, title: string) =>
-  Effect.gen(function* () {
-    const set = yield* Actions.find(TitlesApi.actions.set);
-    if (Option.isNone(set)) return;
-    const answer = yield* set.value({ session: child, title });
-    if (answer._tag !== "Set") yield* warn(child, `pico/titles/set answered ${answer._tag}`);
-  }).pipe(Effect.catchTag("ActionFailed", (failed) => warn(child, failed.message)));
 
 export const sessionTools = Plugin.define(SessionToolsApi, {
   requires: [SessionsApi, ToolsApi],
@@ -54,6 +42,7 @@ export const sessionTools = Plugin.define(SessionToolsApi, {
                 cwd,
                 session,
                 id: child,
+                ...(title.trim() === "" ? {} : { title }),
                 ...(model === undefined ? {} : { model }),
               });
               switch (spawned._tag) {
@@ -64,7 +53,6 @@ export const sessionTools = Plugin.define(SessionToolsApi, {
                     text: spawnText.cwdNotFound(spawned.cwd),
                   } as const;
                 case "Spawned":
-                  yield* titled(child, title);
                   return {
                     _tag: "Spawned",
                     session: child,

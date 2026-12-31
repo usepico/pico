@@ -37,6 +37,7 @@ import {
 import { cwdText, deletedText, runningText, stopText } from "./model-text.ts";
 import { shellName, spawn, toolName } from "./platform.ts";
 import { keeper } from "./keeper.ts";
+import { tailOf } from "./tail.ts";
 import { doneOf, resumed } from "./resume.ts";
 import { sessionStates } from "./sessions.ts";
 
@@ -276,6 +277,7 @@ export const shell = Plugin.define(ShellApi, {
           timeout: () => Duration.sum(resumeWait, callMargin),
           run: (input) => resumed(commands, input).pipe(Effect.provide(BunFileSystem.layer)),
         },
+        tail: { run: ({ job }) => tailOf(commands, job) },
         stop: {
           run: ({ job }) =>
             Effect.gen(function* () {

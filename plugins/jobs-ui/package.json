@@ -1,0 +1,33 @@
+{
+  "name": "@usepico/jobs-ui",
+  "private": true,
+  "description": "Shows the background jobs that run for a session above the message field, and opens a job from its row.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/automation-ui": "workspace:*",
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/conversation-ui": "workspace:*",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/sessions": "workspace:*",
+    "@usepico/shell": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/automation": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

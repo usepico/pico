@@ -46,6 +46,8 @@
     "@usepico/composer-ui": "workspace:*",
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/images-ui": "workspace:*",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/jobs-ui": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/markdown-ui": "workspace:*",
     "@usepico/models-ui": "workspace:*",

@@ -13,6 +13,7 @@ import {
   Device,
   labelsSeen,
   newDevice,
+  Plugins,
   sessionId,
   settled,
   show,
@@ -21,6 +22,7 @@ import {
   workspace,
 } from "../test/tree.ts";
 import { withMessage } from "../test/drafts.ts";
+import { extend, loadedWith, plugin } from "../test/groups.ts";
 
 const dom = globalThis as unknown as Window;
 
@@ -565,6 +567,39 @@ describe("sessions in no workspace", () => {
           ["harbor", "Title A"],
         ]);
         expect(other.called.filter(({ name }) => name === "pico/workspaces/of")).toHaveLength(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "reach a handler of the groups hook in the group pico/workspaces-ui/unplaced with workspace null, and it may hide them",
+    () =>
+      Effect.gen(function* () {
+        const got: Array<unknown> = [];
+        const daemon = yield* Effect.provideService(
+          harborWithA,
+          Plugins,
+          loadedWith(
+            plugin(
+              "acme/spy-ui",
+              extend((all) => {
+                got.push(
+                  all
+                    .find(({ id }) => id === "pico/workspaces-ui/unplaced")
+                    ?.sessions.map(({ id, workspace, draft }) => ({ id, workspace, draft })),
+                );
+                return all.filter(({ id }) => id !== "pico/workspaces-ui/unplaced");
+              }),
+            ),
+          ),
+        );
+        yield* daemon.set.titles([named(a, "Title A"), cache]);
+        const element = yield* show(daemon.layer);
+        yield* settled(() => got.some((value) => value !== undefined));
+        yield* settled(() => false, 20);
+        expect(got.findLast((value) => value !== undefined)).toStrictEqual([
+          { id: b, workspace: null, draft: false },
+        ]);
+        expect(treeOf(element)).toStrictEqual([["harbor", "Title A"]]);
       }).pipe(Effect.scoped),
   );
 });

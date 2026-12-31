@@ -78,7 +78,7 @@ const commands = <A, C, E, R>(
     };
   },
 ) =>
-  Command.make("pico-runtime").pipe(
+  Command.make("usepico").pipe(
     Command.withSubcommands([
       Command.make("daemon", { restricted }, ({ restricted }) =>
         Home.use((home) => run.daemon(home, restricted)),

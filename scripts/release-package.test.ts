@@ -20,7 +20,7 @@ describe("packageRelease", () => {
         .filter((path) => /^(\.\/)?(bin|release)\/[^/]+$/u.test(path))
         .map((path) => path.replace(/^\.\//u, ""))
         .toSorted(),
-    ).toEqual(["bin/usepico", "bin/pico-launcher", "release/release.json"]);
+    ).toEqual(["bin/pico-launcher", "bin/usepico", "release/release.json"]);
     expect(listing).toContain("app/pico.app/Contents/MacOS/pico");
     const sha = readFileSync(`${pkg.archive}.sha256`, "utf8");
     const check = Bun.spawnSync(["shasum", "-a", "256", "-c", "-"], {

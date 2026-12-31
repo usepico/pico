@@ -980,3 +980,10 @@ file = "packages/runtime/test/lifecycle-process.ts"
 find = "({ end }) => end,"
 replace = "() => Effect.void,"
 catcher = { test = 'packages/runtime/src/lifecycle/owner.large.test.ts', harness = 'vitest-large', title = "nothing of a home is left once the scope of a test that started pico ends, while the test process runs on" }
+
+[[mutant]]
+id = 'runtime: the help names the command by the runtime file'
+file = 'packages/runtime/src/main.ts'
+find = 'Command.make("usepico")'
+replace = 'Command.make("pico-runtime")'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home' }

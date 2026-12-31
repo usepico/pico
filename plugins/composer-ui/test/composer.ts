@@ -171,26 +171,26 @@ export const openWindow = (
   others: ReadonlyArray<UiPlugin.Defined> = [],
 ) =>
   Effect.gen(function* () {
+    const handlersOf = (plugins: ReadonlyArray<UiPlugin.Defined>) =>
+      plugins.flatMap(({ api, hooks }) =>
+        hooks.map((handler) => ({ ...handler, plugin: api.name })),
+      );
+    const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({
+      handlers: handlersOf(others),
+      commands: [],
+      sidebars: [],
+      tabs: [],
+    });
     const services = Layer.mergeAll(
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       drafts,
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
-      Layer.effect(
-        UiPlugin.Loaded,
-        Effect.map(
-          SubscriptionRef.make<UiPlugin.Contributions>({
-            handlers: others.flatMap(({ api, hooks }) =>
-              hooks.map((handler) => ({ ...handler, plugin: api.name })),
-            ),
-            commands: [],
-            sidebars: [],
-            tabs: [],
-          }),
-          (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
-        ),
-      ),
+      Layer.succeed(UiPlugin.Loaded, {
+        changes: SubscriptionRef.changes(loaded),
+        openers: Stream.never,
+      }),
     );
     const plugin = yield* Scope.fork(yield* Effect.scope);
     const context = yield* Layer.buildWithScope(
@@ -203,6 +203,9 @@ export const openWindow = (
     );
     let roots = 0;
     return {
+      // Gives the window the handlers of these plugins in place of those it had, as a plugin's Stream of hooks does.
+      reload: (next: ReadonlyArray<UiPlugin.Defined>) =>
+        SubscriptionRef.update(loaded, (before) => ({ ...before, handlers: handlersOf(next) })),
       show: (session: SessionId) =>
         Effect.gen(function* () {
           const element = dom.document.createElement("div");

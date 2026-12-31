@@ -6,10 +6,13 @@ import contextWindowUi from "@usepico/context-window-ui/ui";
 const handlerOf = (name: string) => contextWindowUi.hooks.find(({ hook }) => hook === name);
 
 describe("what the plugin adds to the window", () => {
-  it("lists the meter after the controls other plugins listed", () => {
+  it("lists the meter on the left after the row items other plugins listed", () => {
     expect(
-      handlerOf(ComposerUi.hooks.controls.name)?.run([{ type: "acme/notes-ui/count" }]),
-    ).toStrictEqual([{ type: "acme/notes-ui/count" }, { type: "pico/context-window-ui/meter" }]);
+      handlerOf(ComposerUi.hooks.row.name)?.run([{ type: "acme/notes-ui/count", side: "right" }]),
+    ).toStrictEqual([
+      { type: "acme/notes-ui/count", side: "right" },
+      { type: "pico/context-window-ui/meter", side: "left" },
+    ]);
   });
 
   it("gives the warning a color for each appearance, under its own plugin's prefix", () => {

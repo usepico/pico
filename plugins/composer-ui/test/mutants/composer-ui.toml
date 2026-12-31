@@ -73,20 +73,19 @@ replace = '"pico/composer-ui/message"'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu" }
 
 [[mutant]]
-id = 'composer-ui: the plugin provides no composer'
+id = "composer-ui: the plugin provides no composer"
 file = 'plugins/composer-ui/src/ui.ts'
 find = '''
-  features: Layer.mergeAll(
-    Composer.toLayer(ComposerView).pipe(
-      Layer.provide([drafts, panels, controls, popups, stopping]),
+  features: Layer.merge(
+    Layer.merge(SendButton.toLayer(SendButtonView), AttachButton.toLayer(AttachButtonView)),
+    Layer.mergeAll(
+      Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels, row, popups, stopping])),
+      MessageText.toLayer(MessageTextView),
     ),
-    MessageText.toLayer(MessageTextView),
   ),
 '''
-replace = '''
-  features: undefined as never,
-'''
-catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+replace = '  features: undefined as never,'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message" }
 
 [[mutant]]
 id = 'composer-ui: an image is added to pico/images only when the message is sent'
@@ -317,11 +316,11 @@ replace = 'onEmit: () => undefined,'
 catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a pasted, a dropped and a picked image with the text in one user message, shows them above it within 320 px and the row, also after pico and the window restart, and deletes them with the session' }
 
 [[mutant]]
-id = 'composer-ui: only one file can be picked at a time'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+id = "composer-ui: only one file can be picked at a time"
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
 find = 'multiple: "",'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, also when its tab closes meanwhile, and refuses a large file that is no picture' }
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = "sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, also when its tab closes meanwhile, and refuses a large file that is no picture" }
 
 [[mutant]]
 id = 'composer-ui: an image too large for one message goes as it is'
@@ -411,23 +410,16 @@ replace = 'Stream.catch(() => Stream.succeed([]))'
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "stays unsent when the session's entries cannot be read, and the composer goes on" }
 
 [[mutant]]
-id = 'composer-ui: it shows no model picker'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '''
-                  ModelPicker.render(h, {
-                    key: "model",
-                    props: { session },
-                    onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
-                    fallback: () => h.span(),
-                  }),
-'''
-replace = ''
+id = "composer-ui: it shows no model picker"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'if (type === itemTypes.model)'
+replace = 'if (type === itemTypes.model && false)'
 catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is the one a plugin shows, for the composer's session, and what it reports stands as an alert until it reports null, while the draft and the refused files stay and messages are sent" }
 
 [[mutant]]
 id = 'composer-ui: what the model picker reports is not shown'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),'
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'onEmit: ({ problem }) => reported(problem),'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is the one a plugin shows, for the composer's session, and what it reports stands as an alert until it reports null, while the draft and the refused files stay and messages are sent" }
 
@@ -440,7 +432,7 @@ catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is t
 
 [[mutant]]
 id = 'composer-ui: a missing model picker is an error'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
 find = 'fallback: () => h.span(),'
 replace = 'fallback: () => h.p.attr("role", "alert").children("The model picker is not available"),'
 catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is left out while no plugin shows one, without an error, and messages are sent" }
@@ -470,13 +462,14 @@ find = '''
   }),
   queries: {
     panels: { query: PanelList, args: () => ({}) },
-    controls: { query: ControlList, args: () => ({}) },
+    row: { query: RowList, args: () => ({}) },
   },
   message: ComposerMessage,
   events: ComposerEvent,
   reads: {
     draft: { provider: SessionDraft, select: (_model, { session }) => session },
     refusals: { provider: SessionRefusals, select: (_model, { session }) => session },
+    lastRow: { provider: LastRow },
     stop: {
       provider: RunStop,
       select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
@@ -508,13 +501,14 @@ replace = '''
   }),
   queries: {
     panels: { query: PanelList, args: () => ({}) },
-    controls: { query: ControlList, args: () => ({}) },
+    row: { query: RowList, args: () => ({}) },
   },
   message: ComposerMessage,
   events: ComposerEvent,
   reads: {
     draft: { provider: SessionDraft, select: ({ first }) => first },
     refusals: { provider: SessionRefusals, select: (_model, { session }) => session },
+    lastRow: { provider: LastRow },
     stop: {
       provider: RunStop,
       select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
@@ -659,8 +653,8 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits fo
 
 [[mutant]]
 id = "composer-ui: Send looks usable without a model"
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'disabled: button === "Send" && noModel !== undefined ? "" : undefined,'
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
+find = 'disabled: props.disabled && props.state === "Send" ? "" : undefined,'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
 
@@ -848,11 +842,11 @@ replace = '''
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
 
 [[mutant]]
-id = 'composer-ui: Send is named by nothing'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'h.span.class(styles.hidden).children(button)'
+id = "composer-ui: Send is named by nothing"
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
+find = 'h.span.class(styles.hidden).children(props.state)'
 replace = 'h.span.class(styles.hidden)'
-catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'draws a plus to attach images and an arrow in Send, whose name stays Send' }
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "draws a plus to attach images and an arrow in Send, whose name stays Send" }
 
 [[mutant]]
 id = 'composer-ui: a run that ended stays open'
@@ -911,39 +905,32 @@ replace = 'false'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again' }
 
 [[mutant]]
-id = 'composer-ui: Stopping is not marked disabled'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '"aria-disabled": unavailable ? "true" : undefined,'
+id = "composer-ui: Stopping is not marked disabled"
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
+find = '"aria-disabled": props.disabled && props.state !== "Send" ? "true" : undefined,'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again' }
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again" }
 
 [[mutant]]
-id = 'composer-ui: Stop submits the form'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'type: button === "Send" ? "submit" : "button",'
+id = "composer-ui: Stop submits the form"
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
+find = 'type: props.state === "Send" ? "submit" : "button",'
 replace = 'type: "submit",'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended' }
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended" }
 
 [[mutant]]
-id = 'composer-ui: the second click of a double click stops'
-file = 'plugins/composer-ui/src/ui/stopping.ts'
-find = 'detail <= 1 && open !== null'
-replace = 'open !== null'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops only on a click that is the first of a press, and never on Enter in the field or a held Enter on the button' }
+id = "composer-ui: the second click of a double click on Stop is let through"
+file = 'plugins/composer-ui/src/ui/row/pressing.ts'
+find = 'event.detail > 1 &&'
+replace = 'event.detail > 1000 &&'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "keeps the second click of a double click from the view while Stop is shown, and lets it through while Send is shown" }
 
 [[mutant]]
-id = 'composer-ui: a click on a button that is not Stop stops'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'open: button === "Stop" && !unavailable && open !== null ? open : null,'
-replace = 'open: !unavailable && open !== null ? open : null,'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'a double click on Send sends once and stops nothing' }
-
-[[mutant]]
-id = 'composer-ui: a held Enter on the button clicks it again'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'key !== "Enter" || !repeat ? undefined : ComposerMessage.HeldEnter()'
-replace = 'undefined'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops only on a click that is the first of a press, and never on Enter in the field or a held Enter on the button' }
+id = "composer-ui: a held Enter on the button clicks it again"
+file = 'plugins/composer-ui/src/ui/row/pressing.ts'
+find = 'const held = event.key === "Enter" && event.repeat === true;'
+replace = 'const held = false;'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "stops only on a click that is the first of a press, and never on Enter in the field or a held Enter on the button" }
 
 [[mutant]]
 id = 'composer-ui: a failed stop is not shown'
@@ -967,18 +954,11 @@ replace = 'daemon.call(LoopApi.actions.interrupt, { session: `${session}x` as ty
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'interrupts the session once on a click, says Stopping until the run-end arrives, and then Send again' }
 
 [[mutant]]
-id = 'composer-ui: Stop interrupts the id the composer has, not the session of the run'
+id = "composer-ui: Stop interrupts the id the composer has, not the session of the run"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'StopRun.make({ session: message.session, run: message.run })'
-replace = 'StopRun.make({ session: $.props.session, run: message.run })'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops the session the run belongs to, whatever id the composer was given' }
-
-[[mutant]]
-id = 'composer-ui: Stop interrupts the id the composer has when it is clicked'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'StopRun.make({ session: message.session, run: message.run })'
-replace = 'StopRun.make({ session: $.props.session, run: message.run })'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'stops the session it was clicked in when the composer is given another at once' }
+find = 'StopRun.make({ session: open.session, run: open.run })'
+replace = 'StopRun.make({ session: $.props.session, run: open.run })'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "stops the session the run belongs to, whatever id the composer was given" }
 
 [[mutant]]
 id = 'composer-ui: a stop ends with the composer that asked for it'
@@ -1009,18 +989,18 @@ replace = 'undefined'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows Stopping in every composer of the session at once, and one stop is one interrupt' }
 
 [[mutant]]
-id = 'composer-ui: Stop stays pressable while pico is away'
+id = "composer-ui: Stop stays pressable while pico is away"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '(button === "Stop" && away)'
-replace = 'false'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'is disabled while pico is away and ignores a click then, and works again once it is back' }
+find = 'disabled: unavailable || (button === "Send" && noModel !== undefined),'
+replace = 'disabled: button === "Send" && noModel !== undefined,'
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "is disabled while pico is away and ignores a click then, and works again once it is back" }
 
 [[mutant]]
-id = 'composer-ui: a click while pico is away is sent'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'open: button === "Stop" && !unavailable && open !== null ? open : null,'
-replace = 'open: button === "Stop" && open !== null ? open : null,'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'is disabled while pico is away and ignores a click then, and works again once it is back' }
+id = "composer-ui: a press while pico is away is sent"
+file = 'plugins/composer-ui/src/ui/row/press.ts'
+find = 'return away ? null : "Stop";'
+replace = 'return "Stop";'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "does nothing on Stopping, and nothing on Stop while pico is away" }
 
 [[mutant]]
 id = 'composer-ui: pico is not asked whether it is away'
@@ -1065,11 +1045,11 @@ replace = '.send:enabled,'
 catcher = { test = 'plugins/ui/desktop/src/stop.large.test.ts', harness = 'vitest-large', title = 'stops the open run from the message box when the field is empty, turns to Send with text, and leaves the conversation ready for the next message' }
 
 [[mutant]]
-id = 'composer-ui: Stop is drawn as the arrow of Send'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'icon(h, button === "Send" ? "arrow-up" : "stop", styles.icon),'
+id = "composer-ui: Stop is drawn as the arrow of Send"
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
+find = 'icon(h, props.state === "Send" ? "arrow-up" : "stop", styles.icon),'
 replace = 'icon(h, "arrow-up", styles.icon),'
-catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended' }
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "replaces Send while a run is open and the field is empty, and turns back to Send with text or an image, or once the run ended" }
 
 [[mutant]]
 id = 'composer-ui: Stopping looks as lively as Stop'
@@ -1219,46 +1199,46 @@ replace = '"data-autofocus": draft.start === null ? undefined : "",'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'asks for the focus in the message field of a session that already exists' }
 
 [[mutant]]
-id = 'composer-ui: the row shows no control'
+id = "composer-ui: the row shows no item"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'const controls = AsyncResult.getOrElse(h.queries.controls, () => []);'
-replace = 'const controls = AsyncResult.getOrElse(h.queries.controls, () => []).slice(0, 0);'
-catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "shows a control of each listed type in the row after the model picker, with the session" }
+find = 'const items = AsyncResult.getOrElse(h.queries.row, () => h.reads.lastRow);'
+replace = 'const items: ReadonlyArray<RowItem> = [];'
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows the left items in list order and then the right items in list order" }
 
 [[mutant]]
-id = 'composer-ui: a control gets no session'
-file = 'plugins/composer-ui/src/ui/panels.ts'
-find = 'key: type, props: { session }, fallback: () => h.span })'
-replace = 'key: type, props: { session: "" as never }, fallback: () => h.span })'
-catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "gives a control the session of its composer" }
+id = "composer-ui: an item gets no session"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'return ItemView(type).render(h, { key: type, props: { session }, fallback: () => h.span });'
+replace = 'return ItemView(type).render(h, { key: type, props: { session: "" as never }, fallback: () => h.span });'
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "gives an item the session of its composer" }
 
 [[mutant]]
-id = 'composer-ui: a missing control view breaks the row'
-file = 'plugins/composer-ui/src/ui/panels.ts'
-find = 'fallback: () => h.span })'
-replace = 'fallback: () => h.span.children("missing") })'
-catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "shows no control for a type whose Feature no plugin provides, and no gap in its place" }
+id = "composer-ui: a missing item view breaks the row"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'props: { session }, fallback: () => h.span });'
+replace = 'props: { session }, fallback: () => h.span.children("missing") });'
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows no item for a type whose Feature no plugin provides, and no gap in its place" }
 
 [[mutant]]
-id = 'composer-ui: a handler may add a control of another plugin'
+id = "composer-ui: a handler may add a row item of another plugin"
 file = 'plugins/composer-ui/src/api.ts'
 find = '!known.has(type) && !type.startsWith(`${plugin}/`)'
 replace = '!known.has(type) && false'
-catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "skips a handler that adds a control outside its own plugin's types, with a warning" }
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "is skipped whole, with a warning that names its plugin, when it adds a type of another plugin" }
 
 [[mutant]]
-id = 'composer-ui: a control list drops no control twice'
+id = "composer-ui: a row list may hold an item twice"
 file = 'plugins/composer-ui/src/api.ts'
 find = 'output.findIndex((p) => p.type === type) !== at'
 replace = 'false'
-catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "skips a handler that lists a control type twice" }
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "is skipped whole, with a warning that names its plugin, when it lists a type twice" }
 
 [[mutant]]
-id = 'composer-ui: the controls hook starts with a control'
-file = 'plugins/composer-ui/src/ui/panels.ts'
-find = 'Stream.succeed<ReadonlyArray<Control>>([])'
-replace = 'Stream.succeed<ReadonlyArray<Control>>([{ type: "acme/composer-ui/none" as never }])'
-catcher = { test = 'plugins/composer-ui/src/controls.test.ts', title = "starts the hook's value empty for the first handler" }
+id = "composer-ui: the row hook starts without pico's own items"
+file = 'plugins/composer-ui/src/ui/row/list.ts'
+find = 'run(Stream.succeed(ownItems))'
+replace = 'run(Stream.succeed([]))'
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "starts the hook's value with attach and model on the left and send on the right" }
 
 [[mutant]]
 id = 'composer-ui: the send arrow is as light as other icons'
@@ -1606,3 +1586,165 @@ file = 'plugins/composer-ui/src/ui/field/popup.module.css'
 find = '0 12px 36px -8px var(--shadow)'
 replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 26%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = "composer-ui: a composer opened later first draws pico's own list"
+file = 'plugins/composer-ui/src/ui/row/list.ts'
+find = 'Stream.tap((items) => Effect.sync(() => registry.set(lastRow, items))),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "shows the arranged row from its first frame, with no frame of pico's own list" }
+
+[[mutant]]
+id = "composer-ui: a late press of a view reaches the next session"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = '''
+      return SendButton.render(h, {
+        key: `${type}/${session}`,
+'''
+replace = '''
+      return SendButton.render(h, {
+        key: type,
+'''
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "drops a press its view emits after the composer was given another session" }
+
+[[mutant]]
+id = "composer-ui: a late chosen file of a view reaches the next session"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = '''
+      return AttachButton.render(h, {
+        key: `${type}/${session}`,
+'''
+replace = '''
+      return AttachButton.render(h, {
+        key: type,
+'''
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "drops a file its view chose after the composer was given another session" }
+
+[[mutant]]
+id = "composer-ui: a row without a send item shows no Stop button"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'button === "Send" || items.some(({ type }) => type === itemTypes.send)'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "still sends on Enter, and shows the Stop button at the right end while a run is open" }
+
+[[mutant]]
+id = "composer-ui: a press of Send sends nothing"
+file = 'plugins/composer-ui/src/ui/row/press.ts'
+find = 'if (button === "Send") return "Send";'
+replace = 'if (button === "Send") return null;'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends the message to its session with a ULID when the user clicks Send, and clears the field" }
+
+[[mutant]]
+id = "composer-ui: a form submit sends"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '.on("submit", ComposerMessage.Ignored(), { preventDefault: true })'
+replace = '.on("submit", ComposerMessage.Submitted(), { preventDefault: true })'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "sends nothing for a form submit that no press made" }
+
+[[mutant]]
+id = "composer-ui: the wrapper of Send says Send while Stop is shown"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = '.attr(sendStateAttribute, button)'
+replace = '.attr(sendStateAttribute, "Send")'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "keeps the second click of a double click from the view while Stop is shown, and lets it through while Send is shown" }
+
+[[mutant]]
+id = "composer-ui: the second click is let through while Send is shown only by chance"
+file = 'plugins/composer-ui/src/ui/row/pressing.ts'
+find = 'node.getAttribute(sendStateAttribute) !== "Send"'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "keeps the second click of a double click from the view while Stop is shown, and lets it through while Send is shown" }
+
+[[mutant]]
+id = "composer-ui: nothing guards the send item"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = '.onMount(Guard())'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "stops only on a click that is the first of a press, and never on Enter in the field or a held Enter on the button" }
+
+[[mutant]]
+id = "composer-ui: right items show on the left"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = '.filter(({ side }) => side === "right")'
+replace = '.filter(({ side }) => side === "left")'
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows the left items in list order and then the right items in list order" }
+
+[[mutant]]
+id = "composer-ui: a chosen file is dropped"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'onEmit: { Chosen: ({ files }) => attached(files) },'
+replace = 'onEmit: { Chosen: () => pressed },'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "refuses a chosen file that is no image as the picker does" }
+
+[[mutant]]
+id = "composer-ui: pico's send view emits no press"
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
+find = 'update: { Pressed: ($) => $.emit(SendEvent.Pressed()) },'
+replace = 'update: { Pressed: ($) => $.model },'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends the message to its session with a ULID when the user clicks Send, and clears the field" }
+
+[[mutant]]
+id = "composer-ui: pico's attach view emits no files"
+file = 'plugins/composer-ui/src/ui/row/markup.ts'
+find = 'update: { Chosen: ($, { files }) => $.emit(AttachEvent.Chosen({ files })) },'
+replace = 'update: { Chosen: ($) => $.model },'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up" }
+
+[[mutant]]
+id = "composer-ui: the send view is not told the draft is empty"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'empty: draft.text.trim() === "" && draft.images.length === 0,'
+replace = 'empty: false,'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "tells the view whether the draft is empty and whether Send can be pressed, and names the note that says why not" }
+
+[[mutant]]
+id = "composer-ui: the send view is not told why it is disabled"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '...(noModel === undefined ? {} : { describedBy: noModel }),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "tells the view whether the draft is empty and whether Send can be pressed, and names the note that says why not" }
+
+[[mutant]]
+id = "composer-ui: the send view is not told it is disabled"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'disabled: unavailable || (button === "Send" && noModel !== undefined),'
+replace = 'disabled: unavailable,'
+catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "tells the view whether the draft is empty and whether Send can be pressed, and names the note that says why not" }
+
+[[mutant]]
+id = "composer-ui: a row too narrow for its items scrolls sideways"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 8px;
+'''
+replace = '''
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 8px;
+'''
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "keeps a row with every item, the meter and a long note inside the composer at 320 px with a long model name, with nothing cut off or scrolled" }
+
+[[mutant]]
+id = "composer-ui: the model name does not shorten before the row wraps"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '  flex: 1 1 4rem;'
+replace = '  flex: none;'
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "keeps a row with every item, the meter and a long note inside the composer at 320 px with a long model name, with nothing cut off or scrolled" }
+
+[[mutant]]
+id = "composer-ui: a plugin's attach view that throws leaves no way to attach"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'fallback: () => attachMarkup(h, accept, attached),'
+replace = 'fallback: () => h.span(),'
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "attaches an image through pico's own label when the plugin's attach view throws" }
+
+[[mutant]]
+id = "composer-ui: a plugin's send view that throws leaves no way to stop"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'fallback: () => sendMarkup(h, sendProps, pressed),'
+replace = 'fallback: () => h.span(),'
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "stops from pico's own button when the plugin's send view throws at start" }

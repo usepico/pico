@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { Daemon, type DaemonFailed, type Draft, Drafts } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, type Draft, Drafts, type UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { daemonDouble, openWindow } from "./composer.ts";
@@ -30,7 +30,10 @@ type Input = {
 
 const lost: DaemonFailed = { _tag: "Offline", reason: "lost the connection to pico/server" };
 
-export const picoWith = (given: ReadonlyArray<Draft>) =>
+export const picoWith = (
+  given: ReadonlyArray<Draft>,
+  others: ReadonlyArray<UiPlugin.Defined> = [],
+) =>
   Effect.gen(function* () {
     const double = yield* daemonDouble;
     const sessions = new Map<string, Session>();
@@ -125,7 +128,12 @@ export const picoWith = (given: ReadonlyArray<Draft>) =>
           deleted.add(session);
         }),
       drafts: own,
-      window: yield* openWindow({ ...double, daemon }, undefined, Layer.succeedContext(context)),
+      window: yield* openWindow(
+        { ...double, daemon },
+        undefined,
+        Layer.succeedContext(context),
+        others,
+      ),
       // The next call of the action reaches pico, and its answer is lost.
       cutAfter: (name: string) => Effect.sync(() => void (cut = name)),
       // Holds the calls of the action until the effect it gives runs.

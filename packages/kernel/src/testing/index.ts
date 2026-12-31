@@ -122,3 +122,4 @@ export const warningsInto = (lines: Array<string>) =>
       if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
     }),
   ]);
+export { property, withRerunHint } from "./property.ts";

@@ -1,1 +1,1 @@
-export { nativeGlob, replaceGlob } from "./natives.ts";
+export { natives, nativeGlob, replaceGlob } from "./natives.ts";

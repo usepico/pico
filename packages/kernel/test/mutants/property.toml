@@ -1,0 +1,29 @@
+select = ['packages/kernel/src/testing/**']
+
+[[mutant]]
+id = 'kernel testing: a run without a seed runs the daily count'
+file = 'packages/kernel/src/testing/property.ts'
+find = 'runs: seed === undefined ? runs : dailyRuns,'
+replace = 'runs: dailyRuns,'
+catcher = { test = 'packages/kernel/src/testing/property.test.ts', title = 'run `runs` inputs from one fixed seed when no seed is set, or when it is empty' }
+
+[[mutant]]
+id = 'kernel testing: an empty seed counts as a seed'
+file = 'packages/kernel/src/testing/property.ts'
+find = 'process.env[name]?.trim() || undefined'
+replace = 'process.env[name]'
+catcher = { test = 'packages/kernel/src/testing/property.test.ts', title = 'run `runs` inputs from one fixed seed when no seed is set, or when it is empty' }
+
+[[mutant]]
+id = 'kernel testing: the seed that is set is ignored'
+file = 'packages/kernel/src/testing/property.ts'
+find = 'seed: seed ?? "pico",'
+replace = 'seed: "pico",'
+catcher = { test = 'packages/kernel/src/testing/property.test.ts', title = 'run `dailyRuns` inputs from the seed that is set' }
+
+[[mutant]]
+id = 'kernel testing: a replay token is ignored'
+file = 'packages/kernel/src/testing/property.ts'
+find = 'replay: env("PICO_PROPERTY_REPLAY"),'
+replace = 'replay: undefined,'
+catcher = { test = 'packages/kernel/src/testing/property.test.ts', title = 'rerun a failure alone from its replay token' }

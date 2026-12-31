@@ -132,4 +132,41 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
       }).pipe(Effect.scoped),
     600_000,
   );
+
+  it.effect(
+    "gives a theme with one background color the color-scheme of that color's lightness in any notation the browser takes, and the system's again with another theme",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(paletteOff);
+        yield* written(home.home, "theme", acmeTheme);
+        yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const save = (name: string) =>
+          script("pico/settings/save", { set: { [themeSetting]: name }, reset: [] });
+        const scheme = () =>
+          promise(() =>
+            window.page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+          );
+        const isScheme = (expected: string) =>
+          settled(scheme(), (shown) => shown === expected, "1 second");
+        yield* appearance(window, "light");
+        yield* isScheme("light dark");
+        yield* save("Night");
+        yield* isScheme("dark");
+        yield* save("Default");
+        yield* isScheme("light dark");
+        yield* appearance(window, "dark");
+        yield* save("Paper");
+        yield* isScheme("light");
+        yield* save("Solarized");
+        yield* isScheme("light dark");
+      }).pipe(Effect.scoped),
+    600_000,
+  );
 });

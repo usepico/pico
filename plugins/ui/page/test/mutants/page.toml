@@ -2893,9 +2893,16 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "ha
 [[mutant]]
 id = 'page theme: a dark one-sided theme gets the light color-scheme'
 file = 'plugins/ui/page/src/theme.ts'
-find = 'luminanceOf(color) > 0.179 ? "light" : "dark"'
+find = 'luminanceOf(rgb) > 0.179 ? "light" : "dark"'
 replace = '"light"'
-catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "sets the root's color-scheme to the one appearance of a theme whose background is one color, by how light it is, and leaves it to the system otherwise" }
+catcher = { test = 'plugins/ui/desktop/src/live-hooks.large.test.ts', harness = 'vitest-large', title = "gives a theme with one background color the color-scheme of that color's lightness in any notation the browser takes, and the system's again with another theme" }
+
+[[mutant]]
+id = 'page theme: a background in a notation other than hex or rgb() follows the system'
+file = 'plugins/ui/page/src/theme.ts'
+find = 'const rgb = drawn(background.light);'
+replace = 'const rgb = /^(#|rgb)/u.test(background.light) ? drawn(background.light) : undefined;'
+catcher = { test = 'plugins/ui/desktop/src/live-hooks.large.test.ts', harness = 'vitest-large', title = "gives a theme with one background color the color-scheme of that color's lightness in any notation the browser takes, and the system's again with another theme" }
 
 [[mutant]]
 id = 'page theme: a two-sided theme keeps the color-scheme of the one before'
@@ -2904,14 +2911,14 @@ find = '''
   if (scheme === undefined) root.style.removeProperty("color-scheme");
   else root.style.setProperty("color-scheme", scheme);'''
 replace = '  if (scheme !== undefined) root.style.setProperty("color-scheme", scheme);'
-catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "sets the root's color-scheme to the one appearance of a theme whose background is one color, by how light it is, and leaves it to the system otherwise" }
+catcher = { test = 'plugins/ui/desktop/src/live-hooks.large.test.ts', harness = 'vitest-large', title = "gives a theme with one background color the color-scheme of that color's lightness in any notation the browser takes, and the system's again with another theme" }
 
 [[mutant]]
 id = 'page theme: a theme with the same background in both appearances follows the system'
 file = 'plugins/ui/page/src/theme.ts'
 find = 'background.light !== background.dark'
 replace = 'true'
-catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "sets the root's color-scheme to the one appearance of a theme whose background is one color, by how light it is, and leaves it to the system otherwise" }
+catcher = { test = 'plugins/ui/desktop/src/live-hooks.large.test.ts', harness = 'vitest-large', title = "gives a theme with one background color the color-scheme of that color's lightness in any notation the browser takes, and the system's again with another theme" }
 
 [[mutant]]
 id = 'page theme: the remembered tokens of another home are read'
@@ -2971,11 +2978,18 @@ replace = 'undefined ??'
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "the handlers are settled once every plugin that gives them as a Stream has given its first list, and not before" }
 
 [[mutant]]
+id = 'page plugins: the handlers are settled while a plugin is still loading'
+file = 'plugins/ui/page/src/service/contributions/settled.ts'
+find = 'plugin._tag === "Loaded" || plugin.loading === false'
+replace = 'true'
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a plugin whose module is slow to load keeps the remembered colors on show until it has loaded" }
+
+[[mutant]]
 id = 'page plugins: a Stream that gives no list holds the handlers back for good'
 file = 'plugins/ui/page/src/service/contributions/settled.ts'
 find = 'Effect.andThen(Effect.sleep(wait)),'
 replace = 'Effect.andThen(Effect.never),'
-catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 2 seconds" }
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 10 seconds" }
 
 [[mutant]]
 id = 'page live hooks: a Stream that dies before its first list holds the handlers back'

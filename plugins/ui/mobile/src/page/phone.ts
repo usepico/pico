@@ -170,6 +170,26 @@ const PicoStatus = Layer.effect(
   ),
 );
 
+const lastKey = "pico/ui/theme-last";
+
+// The key of the pico this phone showed last. Its colors are written before the native bridge has said which
+// pico is shown now, so a phone that starts on a remembered theme does not show the defaults first.
+const lastShown = () => {
+  try {
+    return localStorage.getItem(lastKey);
+  } catch {
+    return null;
+  }
+};
+
+const keepShown = (keyPrefix: string) => {
+  try {
+    localStorage.setItem(lastKey, keyPrefix);
+  } catch {
+    // A blocked store costs only the next start its first colors.
+  }
+};
+
 // The stack of pages under the bar, the connection's status, and the theme and stylesheets of the plugins,
 // then the part that takes pico's later pages.
 const front = (phone: Phone, pico: ShownPico) => {
@@ -180,6 +200,7 @@ const front = (phone: Phone, pico: ShownPico) => {
         Effect.gen(function* () {
           const { keyPrefix } = yield* connectionOf(pico, shell);
           const written = writeTokens(document.documentElement, rememberedTokens(keyPrefix));
+          keepShown(keyPrefix);
           const drafts = yield* DraftStore;
           const stack = yield* StackStore;
           const kept = Effect.andThen(drafts.written, stack.written).pipe(
@@ -227,12 +248,13 @@ const front = (phone: Phone, pico: ShownPico) => {
   );
 };
 
-// Shows pico/ui's default theme and icons at once, then the pico this phone is for, the way the page pico built for it
+// Shows the theme the pico shown last showed last, or pico/ui's default, and the default icons at once, then the pico this phone is for, the way the page pico built for it
 // shows it. A phone with no pico to show has no use for this page, and asks the app for its own.
 export const launchPhone = (phone: Phone) => {
   const pages = elementById("pages");
   registerColors();
-  writeTokens(document.documentElement, Theme.defaults);
+  const last = lastShown();
+  writeTokens(document.documentElement, last === null ? Theme.defaults : rememberedTokens(last));
   writeIcons(Icons.defaults);
   Layer.launch(
     Layer.unwrap(

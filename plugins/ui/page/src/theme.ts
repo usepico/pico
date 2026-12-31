@@ -11,20 +11,24 @@ type Tokens = typeof Theme.defaults;
 const valueOf = ({ light, dark }: Tokens[string]) =>
   light === dark ? light : `light-dark(${light}, ${dark})`;
 
-const channels = (color: string): ReadonlyArray<number> | undefined => {
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim())?.[1];
-  if (hex !== undefined) {
-    const full = hex.length === 3 ? hex.replace(/./gu, "$&$&") : hex;
-    return [0, 2, 4].map((at) => Number.parseInt(full.slice(at, at + 2), 16));
-  }
-  const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/u.exec(
-    color.trim(),
-  );
-  return rgb === null ? undefined : [rgb[1], rgb[2], rgb[3]].map(Number);
+// The rgb of a color as the browser draws it, or undefined for one it does not take: an unaccepted color
+// leaves the canvas's fill as it was, so it reads the same over two different fills.
+const drawn = (color: string): ReadonlyArray<number> | undefined => {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (context === null) return undefined;
+  const read = (fill: string) => {
+    context.fillStyle = fill;
+    context.fillStyle = color;
+    context.clearRect(0, 0, 1, 1);
+    context.fillRect(0, 0, 1, 1);
+    return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  };
+  const over = read("#000000");
+  return over.every((channel, at) => channel === read("#ffffff")[at]) ? over : undefined;
 };
 
-const luminanceOf = (color: string) => {
-  const [r = 0, g = 0, b = 0] = (channels(color) ?? []).map((channel) => {
+const luminanceOf = (rgb: ReadonlyArray<number>) => {
+  const [r = 0, g = 0, b = 0] = rgb.map((channel) => {
     const unit = channel / 255;
     return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
   });
@@ -33,17 +37,13 @@ const luminanceOf = (color: string) => {
 
 // The root's color-scheme for what the tokens ask: a theme whose background is one color in both appearances
 // has only that appearance, so native scrollbars and controls and light-dark() follow its background, and
-// any other theme follows the system. A background that only the browser can read, such as oklch(), is read
-// back as the rgb() it resolves to.
-const schemeOf = (root: HTMLElement, tokens: Tokens): "light" | "dark" | undefined => {
+// any other theme follows the system. The color is read as the browser draws it, in any notation it takes.
+const schemeOf = (tokens: Tokens): "light" | "dark" | undefined => {
   const background = tokens["background"];
   if (background === undefined || background.light !== background.dark) return undefined;
-  const color =
-    channels(background.light) === undefined
-      ? getComputedStyle(root).getPropertyValue("--background")
-      : background.light;
-  if (channels(color) === undefined) return undefined;
-  return luminanceOf(color) > 0.179 ? "light" : "dark";
+  const rgb = drawn(background.light);
+  if (rgb === undefined) return undefined;
+  return luminanceOf(rgb) > 0.179 ? "light" : "dark";
 };
 
 // Writes each token as a custom property of root, and removes the ones written before that tokens
@@ -57,7 +57,7 @@ export const writeTokens = (
   for (const name of written) if (!names.has(name)) root.style.removeProperty(name);
   for (const [name, value] of Object.entries(tokens))
     root.style.setProperty(`--${name}`, valueOf(value));
-  const scheme = schemeOf(root, tokens);
+  const scheme = schemeOf(tokens);
   if (scheme === undefined) root.style.removeProperty("color-scheme");
   else root.style.setProperty("color-scheme", scheme);
   return names;

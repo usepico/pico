@@ -197,3 +197,50 @@ it.effect(
       );
     }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "writes the colors of the pico it showed last before the app has said which pico it is for",
+  () =>
+    Effect.gen(function* () {
+      const database = yield* Layer.build(deviceDbAt());
+      localStorage.setItem(
+        "pico/ui/theme:/",
+        json({ ...Theme.defaults, background: { light: "#fdf6e3", dark: "#002b36" } }),
+      );
+      localStorage.setItem("pico/ui/theme-last", "/");
+      const { shell } = yield* phoneShell(Effect.never);
+      launchPhone({
+        shell,
+        content,
+        importEntry: () => Effect.succeed({ default: waiting }),
+        store: Layer.succeedContext(database),
+      });
+      expect(document.documentElement.style.getPropertyValue("--background")).toBe(
+        "light-dark(#fdf6e3, #002b36)",
+      );
+    }).pipe(Effect.scoped),
+);
+
+it.effect("keeps the pico it shows, so the next start writes its colors first", () =>
+  Effect.gen(function* () {
+    localStorage.removeItem("pico/ui/theme-last");
+    const database = yield* Layer.build(deviceDbAt());
+    const store = Context.get(database, KeyValueStore.KeyValueStore);
+    yield* store.set(
+      "/pico/ui/started",
+      json({
+        page: "aaaaaaaaaaaa",
+        plugins: [{ package: "@acme/listing", name: "pico/workspaces-ui", status: { _tag: "On" } }],
+      }),
+    );
+    const { shell } = yield* phoneShell(Effect.succeed("{"));
+    launchPhone({
+      shell,
+      content,
+      importEntry: () => Effect.succeed({ default: waiting }),
+      store: Layer.succeedContext(database),
+    });
+    yield* settled(() => textOf("pages").startsWith("Pages: pico"));
+    expect(localStorage.getItem("pico/ui/theme-last")).toBe("/");
+  }).pipe(Effect.scoped),
+);

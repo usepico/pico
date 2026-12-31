@@ -2,10 +2,17 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
+import {
+  BuiltApp,
+  envWith,
+  openApp,
+  type PageFrames,
+  quit,
+  type Window,
+} from "../test/electron.ts";
 import { click, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, paletteOff, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
-import { backgroundIsOneOf } from "../test/theme-window.ts";
+import { backgroundIsOneOf, rgbOf } from "../test/theme-window.ts";
 import { panel, written } from "../test/user-plugins.ts";
 
 type Home = Effect.Success<ReturnType<typeof picoHomeWith>>;
@@ -51,6 +58,23 @@ const near = (a: string, b: string, within = 3) =>
 const among = (color: string, colors: ReadonlyArray<string>, within = 3) =>
   colors.some((each) => near(color, each, within));
 
+// A color as the page computes it is text: pico/ui's own light-dark(#ffffff, #131316) before the colors are
+// registered, and rgb(255, 255, 255) after.
+const isDefaultText = (computed: string) =>
+  defaultColors.some(
+    (hex) => computed.toLowerCase().includes(hex) || computed.includes(rgbOf(hex)),
+  );
+
+// The runs of animation frames in which the page computed a default color, each with where it is in the
+// page's frames and what it computed.
+const defaultRuns = (pageFrames: ReadonlyArray<PageFrames>) =>
+  pageFrames
+    .filter((run) => [run.background, run.sidebar, run.root, run.body].some(isDefaultText))
+    .map(
+      (run) =>
+        `frame ${run.firstFrame} (${run.at} ms after the first, ${run.frames} frames): --background ${run.background}, --sidebar ${run.sidebar}, root ${run.root}, body ${run.body}`,
+    );
+
 const seen = (frames: ReadonlyArray<ReadonlyArray<string>>) => [...new Set(frames.flat())];
 
 // The frames as runs of the same samples, for the failure message.
@@ -88,7 +112,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         })),
       );
       expect(firstPaint).toBeGreaterThan(scriptsRan);
-      return { frames, home };
+      return { frames, pageFrames: yield* window.pageFrames, home };
     }).pipe(Effect.scoped);
 
   for (const running of [true, false]) {
@@ -96,7 +120,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       `paints no frame in the default colors when it opens on Solarized with pico ${running ? "running" : "stopped"}`,
       () =>
         Effect.gen(function* () {
-          const { frames } = yield* remembered(running);
+          const { frames, pageFrames } = yield* remembered(running);
+          // The page's own frames, from its first, are the first witness: the page computed Solarized in
+          // some frame, and no frame before or after computed a default color.
+          expect(
+            pageFrames.some(
+              (run) =>
+                run.background === rgbOf(solarized.light) ||
+                run.background === rgbOf(solarized.dark),
+            ),
+          ).toBe(true);
+          expect(defaultRuns(pageFrames)).toStrictEqual([]);
           expect(frames.length).toBeGreaterThan(0);
           const colors = seen(frames);
           const wrong = frames.filter((samples) =>

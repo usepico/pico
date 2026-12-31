@@ -1,4 +1,4 @@
-import { app, dialog, Menu, MenuItem, shell } from "electron";
+import { app, dialog, ipcMain, Menu, MenuItem, session, shell } from "electron";
 import * as Schema from "effect/Schema";
 import { watchOwner } from "./owner.ts";
 
@@ -14,6 +14,17 @@ const harness = {
   dialogs: new Array<unknown>(),
   // With PICO_TEST_FRAMES set: a sample of the colors of each frame the first window paints, from its first.
   frames: new Array<ReadonlyArray<string>>(),
+  // With PICO_TEST_FRAMES set: what the page itself computes in each animation frame from its first, as runs
+  // of frames that computed the same.
+  pageFrames: new Array<{
+    readonly firstFrame: number;
+    frames: number;
+    readonly at: number;
+    readonly background: string;
+    readonly sidebar: string;
+    readonly root: string;
+    readonly body: string;
+  }>(),
 };
 const record = (url: string) => Promise.resolve(void harness.opened.push(url));
 const answer = async (...args: ReadonlyArray<unknown>) => {
@@ -28,7 +39,27 @@ app.on("browser-window-created", () => {
   if (shell.openExternal !== record || dialog.showOpenDialog !== answer)
     harness.unguardedWindows += 1;
 });
-if (process.env["PICO_TEST_FRAMES"] !== undefined)
+if (process.env["PICO_TEST_FRAMES"] !== undefined) {
+  void app.whenReady().then(() =>
+    session.defaultSession.registerPreloadScript({
+      type: "frame",
+      filePath: new URL("frame-recorder.cjs", import.meta.url).pathname,
+    }),
+  );
+  let count = 0;
+  ipcMain.on("pico-test-frame", (_event, frame: (typeof harness.pageFrames)[number]) => {
+    const last = harness.pageFrames.at(-1);
+    if (
+      last !== undefined &&
+      last.background === frame.background &&
+      last.sidebar === frame.sidebar &&
+      last.root === frame.root &&
+      last.body === frame.body
+    )
+      last.frames += 1;
+    else harness.pageFrames.push({ ...frame, firstFrame: count, frames: 1 });
+    count += 1;
+  });
   app.on("browser-window-created", (_event, window) => {
     // A hidden window delivers no frame subscription, so the compositor's current frame is read again as soon as the last read ends, from when the window is ready to show.
     const sample = async () => {
@@ -59,6 +90,7 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined)
       void sample();
     });
   });
+}
 shell.openExternal = record;
 dialog.showOpenDialog = answer;
 // A menu item with a click of its own, which Electron's default menu has none of on macOS.

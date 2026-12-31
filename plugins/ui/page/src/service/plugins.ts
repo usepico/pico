@@ -67,9 +67,9 @@ const limit = Duration.seconds(10);
 // The plugins whose front-end code the window runs: those the shell's source lists, each imported, and
 // its layer built once for every root that shows its Features. Their persisted answers stay in the device
 // store under keyPrefix, so a window that starts while pico/server is down shows what it showed before
-// under the same prefix. The stream starts at the first list the window has. settled ends when that list's
-// plugins have loaded and each that gives its handlers as a Stream has given its first list, or, for one that
-// has not, once the window has been connected to pico for a while.
+// under the same prefix. The stream starts at the first list the window has. settled ends when no plugin of the list is still
+// loading and each that gives its handlers as a Stream has given its first list, or, if that takes too long,
+// once the window has been connected to pico for a while.
 export class Plugins extends Context.Service<
   Plugins,
   {

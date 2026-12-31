@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
@@ -263,13 +264,13 @@ it.effect(
 );
 
 it.effect(
-  "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 2 seconds",
+  "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 10 seconds",
   () =>
     Effect.gen(function* () {
       const { handlersSettled } = yield* windowWith(modules({ "acme/silent": Stream.never }));
       const waiting = yield* Effect.forkScoped(handlersSettled);
       yield* quiet;
-      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("9 seconds");
       expect(yield* finished(waiting)).toBe(false);
       yield* TestClock.adjust("2 seconds");
       yield* Fiber.join(waiting);
@@ -286,5 +287,48 @@ it.effect(
       yield* quiet;
       expect(yield* finished(waiting)).toBe(true);
     }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "a plugin whose module is slow to load keeps the remembered colors on show until it has loaded",
+  () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      yield* startServer(home, serverDir, []);
+      const gate = yield* Deferred.make<void>();
+      const started = yield* Deferred.make<void>();
+      const solarized = { light: "#fdf6e3", dark: "#002b36" };
+      const module = UiPlugin.define(UiPlugin.api("pico/theme-ui", {}), {
+        hooks: [Theme.on("init", (tokens) => ({ ...tokens, background: solarized }))],
+      });
+      const source = listing(() =>
+        Effect.andThen(
+          Deferred.succeed(started, undefined),
+          Effect.as(Deferred.await(gate), { default: module }),
+        ),
+      );
+      source.set([{ plugin: "pico/theme-ui", text: "theme" }]);
+      const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const root = document.documentElement;
+      const written = writeTokens(root, { ...Theme.defaults, background: solarized });
+      yield* showTheme(root, written, "home/").pipe(
+        Effect.provideService(
+          Plugins,
+          Plugins.of({ plugins: window.plugins, settled: window.handlersSettled }),
+        ),
+      );
+      yield* Deferred.await(started);
+      yield* TestClock.adjust("600 millis");
+      yield* window.until((list) =>
+        list.some((plugin) => plugin._tag === "Broken" && plugin.loading === "slow"),
+      );
+      yield* quiet;
+      expect(root.style.getPropertyValue("--background")).toBe("light-dark(#fdf6e3, #002b36)");
+      yield* Deferred.succeed(gate, undefined);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(root.style.getPropertyValue("--background")).toBe("light-dark(#fdf6e3, #002b36)");
+    }).pipe(Effect.scoped),
   30_000,
 );

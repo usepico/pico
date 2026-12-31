@@ -5,17 +5,21 @@ import * as Stream from "effect/Stream";
 import type { Link } from "../connection.ts";
 import type { Plugin } from "./plugin.ts";
 
-// How long a plugin's Stream of handlers has, once the window is connected, to give its first list.
-const wait = Duration.seconds(2);
+// How long the window, once connected, waits for the plugins to load and give their handlers. The same
+// limit a plugin has to load.
+const wait = Duration.seconds(10);
 
-// Ends when the first list of plugins has loaded and each plugin of it has given its handlers, or, for one
-// that has not, once the window has been connected for a while.
+// Ends when no plugin of the list is still loading and each loaded plugin has given its handlers, or, if
+// that does not happen, once the window has been connected for a while.
 export const handlersSettled = (
   published: Stream.Stream<ReadonlyArray<Plugin>>,
   links: Stream.Stream<Link>,
   given: (plugin: Extract<Plugin, { readonly _tag: "Loaded" }>) => Effect.Effect<void> | undefined,
 ) =>
   published.pipe(
+    Stream.filter((list) =>
+      list.every((plugin) => plugin._tag === "Loaded" || plugin.loading === false),
+    ),
     Stream.runHead,
     Effect.flatMap((first) =>
       Effect.forEach(

@@ -1,6 +1,8 @@
-// The theme plugin an author writes for a live theme: a setting with two theme names, and Theme handlers
-// that a Stream gives from the setting, at stage extend so that they go over pico/theme-ui, whose handlers run at init, so the window recolors as soon as the setting is saved. As a user's
-// plugin it is written into a home's user/plugins/.
+// The theme plugin an author writes for a live theme: a setting with theme names, and Theme handlers that a
+// Stream gives from the setting, so the window recolors as soon as the setting is saved. They are at stage
+// extend, to go over pico/theme-ui, whose handlers run at init. Night and Paper have one background in both
+// appearances, written in notations that only the browser reads. As a user's plugin it is written into a
+// home's user/plugins/.
 import type { Files } from "./user-plugins.ts";
 
 export const themeSetting = "acme/theme/name";
@@ -22,7 +24,7 @@ export default Plugin.define(Plugin.api("acme/theme", {}), {
       key: "${themeSetting}",
       title: "Theme",
       description: "The colors of the window.",
-      schema: Schema.Literals(["Default", "Solarized"]),
+      schema: Schema.Literals(["Default", "Solarized", "Night", "Paper"]),
       default: "Default",
     }),
 });
@@ -44,6 +46,10 @@ const themes = {
     sidebar: { light: "#eee8d5", dark: "#073642" },
     card: { light: "#eee8d5", dark: "#073642" },
     foreground: { light: "#657b83", dark: "#93a1a1" },
+  },
+  Night: { background: { light: "oklch(20% 0.02 240)", dark: "oklch(20% 0.02 240)" } },
+  Paper: {
+    background: { light: "color(srgb 0.98 0.96 0.9)", dark: "color(srgb 0.98 0.96 0.9)" },
   },
 };
 

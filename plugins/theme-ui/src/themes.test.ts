@@ -57,4 +57,26 @@ describe("the themes", () => {
     expect(all).toHaveLength(250);
     expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
   });
+
+  it("keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground", () => {
+    const all = rows();
+    for (const name of ThemeName.literals)
+      for (const appearance of appearances) {
+        const where = `${name} ${appearance}`;
+        const syntax = colorNames
+          .filter((token) => token.startsWith("syntax-"))
+          .map((token) => themes[name][token]?.[appearance]);
+        expect(new Set(syntax).size, where).toBe(8);
+        expect(themes[name]["muted"]?.[appearance], where).not.toBe(
+          themes[name]["background"]?.[appearance],
+        );
+        const on = (pair: string) =>
+          all.find(
+            (row) => row.theme === name && row.appearance === appearance && row.pair === pair,
+          )?.ratio ?? 0;
+        expect(on("muted-foreground on background"), where).toBeLessThan(
+          on("foreground on background"),
+        );
+      }
+  });
 });

@@ -86,3 +86,24 @@ file = 'plugins/theme-ui/src/themes.ts'
 find = '"muted-foreground": { light: "#073642", dark: "#93a1a1" }'
 replace = '"muted-foreground": { light: "#93a1a1", dark: "#93a1a1" }'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, and each syntax color on muted" }
+
+[[mutant]]
+id = 'theme-ui: Solarized dark has no box for code'
+file = 'plugins/theme-ui/src/themes.ts'
+find = 'muted: { light: "#eee8d5", dark: "#073642" },'
+replace = 'muted: { light: "#eee8d5", dark: "#002b36" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground" }
+
+[[mutant]]
+id = 'theme-ui: two syntax roles of Solarized share a color'
+file = 'plugins/theme-ui/src/themes.ts'
+find = '"syntax-string": { light: "#00756e", dark: "#35a99f" },'
+replace = '"syntax-string": { light: "#606f00", dark: "#35a99f" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground" }
+
+[[mutant]]
+id = 'theme-ui: Dracula muted-foreground is as loud as foreground'
+file = 'plugins/theme-ui/src/themes.ts'
+find = '"muted-foreground": same("#8d9fd3"),'
+replace = '"muted-foreground": same("#f8f8f2"),'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground" }

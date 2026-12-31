@@ -122,24 +122,6 @@ describe("the window's theme", () => {
       }),
   );
 
-  it("sets the root's color-scheme to the one appearance of a theme whose background is one color, by how light it is, and leaves it to the system otherwise", () => {
-    const root = document.createElement("html");
-    const background = (light: string, dark: string) => ({
-      ...Theme.defaults,
-      background: { light, dark },
-    });
-    writeTokens(root, background("#282a36", "#282a36"));
-    expect(root.style.getPropertyValue("color-scheme")).toBe("dark");
-    writeTokens(root, background("#fdf6e3", "#fdf6e3"));
-    expect(root.style.getPropertyValue("color-scheme")).toBe("light");
-    writeTokens(root, background("rgb(40 42 54)", "rgb(40 42 54)"));
-    expect(root.style.getPropertyValue("color-scheme")).toBe("dark");
-    writeTokens(root, background("#fdf6e3", "#002b36"));
-    expect(root.style.getPropertyValue("color-scheme")).toBe("");
-    writeTokens(root, Theme.defaults);
-    expect(root.style.getPropertyValue("color-scheme")).toBe("");
-  });
-
   describe("the tokens remembered for a home", () => {
     const solarized = { ...Theme.defaults, background: { light: "#fdf6e3", dark: "#002b36" } };
     const keep = (value: string) => localStorage.setItem("pico/ui/theme:a/", value);

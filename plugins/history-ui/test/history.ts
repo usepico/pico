@@ -44,6 +44,7 @@ export const picoDouble = Effect.gen(function* () {
   >([]);
   type Titled = ReadonlyArray<{ readonly session: string; readonly title: string | null }>;
   const titles = yield* SubscriptionRef.make<Titled | DaemonFailed>([]);
+  const archived = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
   const connections = yield* SubscriptionRef.make(0);
   const daemon = Daemon.of({
     call: ((action: { readonly name: string }, input: Record<string, unknown>) =>
@@ -77,6 +78,10 @@ export const picoDouble = Effect.gen(function* () {
             Array.isArray(now) ? Stream.succeed(now) : Stream.fail(now as DaemonFailed),
           ),
         );
+      if (action.name === "pico/loop/states")
+        return SubscriptionRef.changes(archived).pipe(
+          Stream.map((ids) => ids.map((session) => ({ session, archived: true }))),
+        );
       if (action.name === "pico/transcript/sessions")
         return SubscriptionRef.changes(connections).pipe(Stream.map(() => []));
       return Stream.die(`the double answers no ${action.name}`);
@@ -107,6 +112,7 @@ export const picoDouble = Effect.gen(function* () {
           ? (now as DaemonFailed | "quiet")
           : now.map((child) => ({ parent: session(0), child })),
       ),
+    setArchived: (ids: ReadonlyArray<string>) => SubscriptionRef.set(archived, ids),
     setTitles: (now: Titled | DaemonFailed) => SubscriptionRef.set(titles, now),
     // The next connection: pico lists its sessions again.
     reconnect: SubscriptionRef.update(connections, (n) => n + 1),

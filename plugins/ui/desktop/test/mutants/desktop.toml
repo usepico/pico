@@ -3113,3 +3113,25 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = 'answer(isMainFrame)'
 replace = 'answer(true)'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "grants a permission to the page itself and refuses it to any frame of the page" }
+
+[[mutant]]
+id = 'conversation-ui: the archived ids are not saved by the window'
+file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
+find = '''{ success: Schema.Array(SessionId), persist: true }'''
+replace = '''{ success: Schema.Array(SessionId) }'''
+catcher = { test = 'plugins/ui/desktop/src/archived-notice.large.test.ts', harness = 'vitest-large', title = "keeps the notice while pico is away, says pico is not connected and changes nothing at Unarchive, in the window that was open and in one started while pico is away, and shows no notice for a session unarchived while the window was closed" }
+
+[[mutant]]
+id = 'conversation-ui: a window started while pico is away never learns it is away, in the window'
+file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
+find = '''Stream.concat(Stream.succeed(true), Stream.never)'''
+replace = '''Stream.never'''
+catcher = { test = 'plugins/ui/desktop/src/archived-notice.large.test.ts', harness = 'vitest-large', title = "keeps the notice while pico is away, says pico is not connected and changes nothing at Unarchive, in the window that was open and in one started while pico is away, and shows no notice for a session unarchived while the window was closed" }
+
+[[mutant]]
+id = 'workspaces-ui: the search box is built without the archived sessions'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''const searchable = archived.pipe(
+  Layer.provideMerge(Layer.mergeAll(draftRows, used, sessionStates)),'''
+replace = '''const searchable = Layer.mergeAll(draftRows, used, sessionStates).pipe('''
+catcher = { test = 'plugins/ui/desktop/src/archived-notice.large.test.ts', harness = 'vitest-large', title = "is found by title after the others, opens with a notice above the message field without unarchiving, and Unarchive by keyboard removes the notice and lists it in the sidebar" }

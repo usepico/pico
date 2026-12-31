@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import { conversationAt } from "@usepico/conversation-ui/api";
 import { HistoryApi } from "@usepico/history/api";
+import { LoopApi } from "@usepico/loop/api";
 import { PaletteSource } from "@usepico/palette-ui/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { TitlesApi } from "@usepico/titles/api";
@@ -46,7 +47,28 @@ const asking = <A>(
   return ask.pipe(Stream.catch(() => Stream.concat(Stream.succeed(fallback), again)));
 };
 
+class Archived extends Query.StreamService<Archived>()("pico/history-ui/Archived", {
+  success: Schema.Array(Schema.String),
+  idleTimeToLive: "30 seconds",
+}) {}
+
 const lists = Layer.mergeAll(
+  Archived.toLayer(
+    Daemon.useSync(
+      (daemon) => () =>
+        asking(
+          daemon,
+          daemon
+            .subscribe(LoopApi.actions.states, {})
+            .pipe(
+              Stream.map((states) =>
+                states.filter(({ archived }) => archived).map(({ session }) => session),
+              ),
+            ),
+          [],
+        ),
+    ),
+  ),
   Children.toLayer(
     Daemon.useSync(
       (daemon) => () =>
@@ -84,7 +106,9 @@ const firstOf = <A, E, R>(changes: Stream.Stream<AsyncResult.AsyncResult<A, E>, 
     Effect.map((held) => Option.getOrUndefined(Option.flatten(held))),
   );
 
-const source = PaletteSource(messagesType).toLayer<Daemon | Query.Cache | Children | Titles>({
+const source = PaletteSource(messagesType).toLayer<
+  Daemon | Query.Cache | Children | Titles | Archived
+>({
   search: (query) =>
     query.trim() === ""
       ? Stream.make([])
@@ -100,7 +124,11 @@ const source = PaletteSource(messagesType).toLayer<Daemon | Query.Cache | Childr
                 ...(children.length === 0 ? {} : { exceptSessions: children }),
               })
               .pipe(Effect.mapError(failedWith));
-            const listed = yield* firstOf(Titles.changes({}));
+            const [listed, archivedIds] = yield* Effect.all(
+              [firstOf(Titles.changes({})), firstOf(Archived.changes({}))],
+              { concurrency: 2 },
+            );
+            const archived = new Set(archivedIds ?? []);
             const titles = new Map(listed?.map(({ session, title }) => [session, title] as const));
             return found.hits.map(({ session, seq, snippet, matches }) => ({
               id: String(seq),
@@ -108,7 +136,9 @@ const source = PaletteSource(messagesType).toLayer<Daemon | Query.Cache | Childr
               marks: matches,
               ...(listed === undefined || listed === null
                 ? {}
-                : { detail: titles.get(session) ?? untitled }),
+                : {
+                    detail: `${titles.get(session) ?? untitled}${archived.has(session) ? " · Archived" : ""}`,
+                  }),
               run: Effect.succeed(conversationAt({ session: SessionId.make(session), seq })),
             }));
           }),

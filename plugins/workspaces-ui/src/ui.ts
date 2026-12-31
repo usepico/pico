@@ -37,7 +37,7 @@ import { type Marked, Marks } from "./ui/marks.ts";
 import { newSessionCommand } from "./ui/new-session-command.ts";
 import { sessionMentions } from "./ui/mention/mention.ts";
 import { paletteSources } from "./ui/palette.ts";
-import { used } from "./ui/mention/session-lookup.ts";
+import { archived, used } from "./ui/mention/session-lookup.ts";
 import { OwnRow } from "./ui/rows.ts";
 import { folds } from "./ui/folds/folds.ts";
 import { grouping } from "./ui/grouping/grouping-state.ts";
@@ -218,7 +218,8 @@ const treeSources = Layer.mergeAll(
   Layer.provideMerge(lists, members),
 );
 
-const searchable = Layer.mergeAll(draftRows, used, sessionStates).pipe(
+const searchable = archived.pipe(
+  Layer.provideMerge(Layer.mergeAll(draftRows, used, sessionStates)),
   Layer.provideMerge(Layer.provideMerge(lists, members)),
 );
 

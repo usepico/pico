@@ -62,6 +62,26 @@ describe("the Messages group of the search box", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("adds Archived to the title of a message whose session is archived", () =>
+    Effect.gen(function* () {
+      const double = yield* picoDouble;
+      yield* double.setTitles([
+        { session: session(1), title: "Review the cache change" },
+        { session: session(2), title: "Warm the cache at start" },
+      ]);
+      yield* double.setArchived([session(1)]);
+      double.state.hits = [
+        hit(1, 140, "…the cache drops", [[4, 9]]),
+        hit(2, 205, "cache", [[0, 5]]),
+      ];
+      const rows = rowsOf(yield* answerFor(double, "cache")) as ReadonlyArray<{ detail: string }>;
+      expect(rows.map(({ detail }) => detail)).toStrictEqual([
+        "Review the cache change · Archived",
+        "Warm the cache at start",
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("leaves the child sessions out of the search, before the rows are counted", () =>
     Effect.gen(function* () {
       const double = yield* picoDouble;

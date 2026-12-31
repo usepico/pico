@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import type { Element as DomElement } from "happy-dom";
 import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
 import {
   ConversationUi,
@@ -20,33 +19,7 @@ import { Seq } from "@usepico/transcript/api";
 import { Drafts, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
-
-const stood = new Map<HTMLElement, number>();
-
-// A scroller that holds the rows standAt places and moves them as scrollTo would.
-const scrollerOf = (element: DomElement) => {
-  stood.clear();
-  const scroller = element.querySelector('[aria-label="Conversation"]') as unknown as HTMLElement;
-  const scrolled: Array<{ top: number; behavior: string }> = [];
-  scroller.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
-  let scrollTop = 0;
-  Object.defineProperty(scroller, "scrollTop", { get: () => scrollTop });
-  scroller.scrollTo = ((options: { top: number; behavior: string }) => {
-    const top = options.top - scrollTop;
-    scrollTop = options.top;
-    scrolled.push({ top, behavior: options.behavior });
-    for (const [row, at] of stood) standAt(row, at - top);
-  }) as never;
-  return { scroller, scrolled };
-};
-
-const rowOf = (element: DomElement, seq: number) =>
-  element.querySelector(`[data-seqs~="${seq}"]`) as unknown as HTMLElement | null;
-
-const standAt = (row: HTMLElement, top: number) => {
-  stood.set(row, top);
-  row.getBoundingClientRect = () => ({ top, height: 40 }) as DOMRect;
-};
+import { rowOf, scrollerOf, standAt } from "../test/stood.ts";
 
 describe("a conversation that is given a place", () => {
   it.effect(

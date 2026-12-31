@@ -1107,3 +1107,10 @@ file = 'scripts/release/nightly.ts'
 find = 'held === undefined || held.digest !== digest'
 replace = 'held !== undefined && held.digest !== digest'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > puts back an installer that a run removed before it could upload the new one" }
+
+[[mutant]]
+id = "release nightly: an installer with a null digest counts as matching"
+file = 'scripts/release/nightly.ts'
+find = 'const digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
+replace = 'const digest = uploaded(source, name)?.digest;'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer whose digest GitHub reports as null" }

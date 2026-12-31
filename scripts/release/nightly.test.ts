@@ -25,7 +25,7 @@ const log = (line) => appendFileSync(dir + "/calls.log", line + "\\n");
 const fail = (text) => { console.error(text); process.exit(1); };
 const tag = rest[0];
 if (cmd !== "release") fail("unexpected " + cmd);
-const digest = (text) => "sha256:" + createHash("sha256").update(text).digest("hex");
+const digest = (text) => process.env.NULL_DIGESTS === "1" ? null : "sha256:" + createHash("sha256").update(text).digest("hex");
 if (sub === "view") {
   const release = state[tag];
   if (!release) fail("release not found");
@@ -286,5 +286,19 @@ describe("nightly.ts", () => {
       "install.sh": "sh 2026.1230.1",
       "install.ps1": "ps 2026.1230.1",
     });
+  });
+
+  it("replaces an installer whose digest GitHub reports as null", () => {
+    const { state, nightly } = setup({
+      "2026.1230.1": published("2026.1230.1"),
+      nightly: {
+        isDraft: false,
+        name: "Nightly",
+        body: notesFor("2026.1230.1"),
+        assets: { "install.sh": "sh 2026.1230.1", "install.ps1": "old" },
+      },
+    });
+    expect(nightly(["2026.1230.1"], { NULL_DIGESTS: "1" }).code).toBe(0);
+    expect(state().nightly?.assets["install.ps1"]).toBe("ps 2026.1230.1");
   });
 });

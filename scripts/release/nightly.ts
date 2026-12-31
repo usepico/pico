@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,9 +92,10 @@ const main = () => {
     } else {
       for (const name of installers) {
         const held = uploaded(nightly, name);
-        const digest = uploaded(source, name)?.digest;
+        const file = join(work, name);
+        const digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;
         if (held === undefined || held.digest !== digest)
-          run(["release", "upload", "nightly", join(work, name), "--clobber"]);
+          run(["release", "upload", "nightly", file, "--clobber"]);
       }
       if (nightly.body.replaceAll("\r\n", "\n") !== wanted || nightly.name !== "Nightly")
         run(["release", "edit", "nightly", "--title", "Nightly", "--notes", wanted]);

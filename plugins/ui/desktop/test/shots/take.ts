@@ -10,7 +10,7 @@ import { picoHomeWith, scriptOn, startDaemon } from "../pico.ts";
 import { openFromMenu, promise, panels, sessionRow, settled, tabIn } from "../window-tabs.ts";
 import { pictureOf, type Mark, type PluginShots, type Scene, type Shot } from "./define.ts";
 
-export interface Taken {
+interface Taken {
   readonly path: string;
   readonly png: Uint8Array;
 }

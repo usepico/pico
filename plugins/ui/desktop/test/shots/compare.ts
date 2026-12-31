@@ -4,12 +4,12 @@ import { decode, type Picture } from "./png.ts";
 // picture is stale when any pixel differs.
 export const maxBytes = 150_000;
 
-export interface Difference {
+interface Difference {
   readonly pixels: number;
   readonly largest: number;
 }
 
-export const differences = (a: Picture, b: Picture): Difference => {
+const differences = (a: Picture, b: Picture): Difference => {
   let pixels = 0;
   let largest = 0;
   for (let at = 0; at < a.width * a.height; at += 1) {
@@ -49,7 +49,7 @@ export const verdictOf = (committed: Uint8Array | undefined, taken: Uint8Array):
     : { _tag: "Same" };
 };
 
-export const describe = (verdict: Verdict): string => {
+const describe = (verdict: Verdict): string => {
   switch (verdict._tag) {
     case "Same":
       return "unchanged";

@@ -12,6 +12,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import server from "@usepico/server";
 import { Endpoint } from "@usepico/server/protocol";
 
+export { loadedFromShell } from "../service/contributions/loaded.ts";
 export { deviceDbAt } from "./database.ts";
 
 export const picoHomeAt = (home: string) =>

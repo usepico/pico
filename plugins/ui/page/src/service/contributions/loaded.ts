@@ -1,5 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Stream from "effect/Stream";
 import { UiPlugin, type UiHook } from "@usepico/ui/client";
@@ -48,16 +49,20 @@ export const loadedFrom = (
   plugins: Stream.Stream<ReadonlyArray<Plugin>>,
   shell: Stream.Stream<ReadonlyArray<UiPlugin.Ready>>,
   openers: Stream.Stream<ReadonlyArray<UiPlugin.ReadyOpener>> = Stream.empty,
+  shared: (
+    list: ReadonlyArray<Plugin>,
+    contributions: Stream.Stream<UiPlugin.Contributions>,
+  ) => Stream.Stream<UiPlugin.Contributions> = (_list, contributions) => contributions,
 ) =>
   Context.make(UiPlugin.Loaded, {
     openers,
-    changes: Stream.zipLatest(
-      Stream.switchMap(plugins, (list) =>
-        Stream.map(handlersIn(list), (handlers) => ({ list, handlers })),
+    changes: Stream.switchMap(plugins, (list) =>
+      shared(
+        list,
+        Stream.zipLatest(handlersIn(list), shell).pipe(
+          Stream.map(([handlers, commands]) => contributionsOf(list, handlers, commands)),
+        ),
       ),
-      shell,
-    ).pipe(
-      Stream.map(([{ list, handlers }, commands]) => contributionsOf(list, handlers, commands)),
     ),
   });
 
@@ -71,9 +76,31 @@ export const idsIn = (hook: UiHook.Hook<string | null>, plugins: ReadonlyArray<P
 // loadedFrom over the commands and openers the shell hands to the plugins.
 export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =>
   Effect.gen(function* () {
+    const sharedByList = new WeakMap<
+      ReadonlyArray<Plugin>,
+      Stream.Stream<UiPlugin.Contributions>
+    >();
+    const shared = (
+      list: ReadonlyArray<Plugin>,
+      contributions: Stream.Stream<UiPlugin.Contributions>,
+    ) =>
+      Stream.unwrap(
+        // A scope nobody closes, not the layer's: a reader of a closed layer would be interrupted.
+        Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
+          Scope.provide(Scope.makeUnsafe()),
+          // Effects yield while a share is built, so the first reader to get here stores its share.
+          Effect.map((made) => {
+            const first = sharedByList.get(list);
+            if (first !== undefined) return first;
+            sharedByList.set(list, made);
+            return made;
+          }),
+        ),
+      );
     return loadedFrom(
       plugins,
       SubscriptionRef.changes(yield* ShellCommands),
       SubscriptionRef.changes(yield* ShellOpeners),
+      shared,
     );
   });

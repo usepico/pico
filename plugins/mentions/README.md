@@ -2,7 +2,7 @@
 
 Shows the model a readable `@name` and a short `<mention>` block for each mention marker in a message, and stores the message as written.
 
-Owns: the marker `[@name](mention:<type>?id=<id>)` with its writer and parser in `@usepico/mentions/api`, `namedMentions`, which shows each marker of a text as its @name and a marker the text cut off as the name so far, the term mention type, and the hook `pico/mentions/expand`.
+Owns: the marker `[@name](mention:<type>?id=<id>)` with its writer and parser in `@usepico/mentions/api`, the term mention type, and the hook `pico/mentions/expand`.
 
 Rules for other plugins:
 

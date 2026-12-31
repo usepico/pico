@@ -73,8 +73,12 @@ catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'leaves a line
 [[mutant]]
 id = 'mentions: a failed label rescans from its start'
 file = 'plugins/mentions/src/marker.ts'
-find = 'from = at + 1;'
-replace = 'from = start + 1;'
+find = '''
+from = at + 1;
+    if (!text.startsWith(prefix, at)) continue;'''
+replace = '''
+from = start + 1;
+    if (!text.startsWith(prefix, at)) continue;'''
 catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'scans hostile input made of escaped openers in one label in linear time' }
 
 [[mutant]]
@@ -230,52 +234,3 @@ file = 'plugins/mentions/src/expand.ts'
 find = '/<(?=\s*\/\s*mention'
 replace = '/<(?=\s*\/?\s*mention'
 catcher = { test = 'plugins/mentions/src/mentions.test.ts', title = 'leaves a path that holds an opening tag or only starts like a tag as it is' }
-
-[[mutant]]
-id = 'mentions: a marker cut inside its label shows raw'
-file = 'plugins/mentions/src/marker.ts'
-find = 'if (at >= text.length) return { found, tail: { start, label } };'
-replace = ''
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'shows a marker the end of the text cut off as its @name so far, at every cut' }
-
-[[mutant]]
-id = 'mentions: a backslash that ends a cut label shows'
-file = 'plugins/mentions/src/marker.ts'
-find = '} else if (char === "\\" && at + 1 === text.length) continue;'
-replace = '}'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'shows a marker the end of the text cut off as its @name so far, at every cut' }
-
-[[mutant]]
-id = 'mentions: a marker cut after its label shows raw'
-file = 'plugins/mentions/src/marker.ts'
-find = 'if (afterLabel.length < prefix.length && prefix.startsWith(afterLabel)) return cut;'
-replace = ''
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'shows a marker the end of the text cut off as its @name so far, at every cut' }
-
-[[mutant]]
-id = 'mentions: a marker cut inside its id key shows raw'
-file = 'plugins/mentions/src/marker.ts'
-find = 'if (idKey.startsWith(text.slice(typeEnd))) return cut;'
-replace = ''
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'shows a marker the end of the text cut off as its @name so far, at every cut' }
-
-[[mutant]]
-id = 'mentions: a marker cut inside its id shows raw'
-file = 'plugins/mentions/src/marker.ts'
-find = 'if (idEnd === text.length) return cut;'
-replace = ''
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'shows a marker the end of the text cut off as its @name so far, at every cut' }
-
-[[mutant]]
-id = 'mentions: a cut marker keeps its raw text'
-file = 'plugins/mentions/src/marker.ts'
-find = '`${out}${text.slice(at, tail.start)}@${tail.label}`'
-replace = '`${out}${text.slice(at)}`'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'shows a marker the end of the text cut off as its @name so far, at every cut' }
-
-[[mutant]]
-id = 'mentions: a marker keeps its raw text in a name'
-file = 'plugins/mentions/src/marker.ts'
-find = 'out += `${text.slice(at, mention.start)}@${mention.label}`;'
-replace = 'out += text.slice(at, mention.end);'
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = 'shows each marker as its @name and leaves other text as it is' }

@@ -57,13 +57,6 @@ replace = 'true ? '
 catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "cuts a long title to a label of 60 characters between graphemes, and finds a word past the cut" }
 
 [[mutant]]
-id = 'workspaces-ui mentions: a raw marker in a title stays raw'
-file = 'plugins/workspaces-ui/src/mention-items.ts'
-find = 'label: namedMentions(label)'
-replace = 'label'
-catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "shows a raw marker in a title as its @name, also a marker the title's end cut off" }
-
-[[mutant]]
 id = 'workspaces-ui mentions: a single session gets a start time'
 file = 'plugins/workspaces-ui/src/mention-items.ts'
 find = '.length > 1 ? { ...row, detail: started(row) }'

@@ -38,9 +38,23 @@ catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows 
 [[mutant]]
 id = 'mentions-ui: a group that has not answered is not another group'
 file = 'plugins/mentions-ui/src/rows.ts'
-find = 'group._tag === "Pending" || (group._tag === "Rows"'
-replace = '(group._tag === "Rows"'
+find = 'group._tag === "Pending" ||'
+replace = ''
 catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows while another group has rows, and all it sent when it is alone' }
+
+[[mutant]]
+id = 'mentions-ui: a group that failed is not another group'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'group._tag === "Failed" ||'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'keeps the cap when every group fails and comes back one after the other' }
+
+[[mutant]]
+id = 'mentions-ui: a group that sends more rows later is not capped'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'Math.min(sent(group), alone ? Infinity : groupCap)'
+replace = 'alone ? Infinity : groupCap'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'caps a group that sends more rows after another group has joined it' }
 
 [[mutant]]
 id = 'mentions-ui: an empty group counts as another group'
@@ -52,8 +66,8 @@ catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows 
 [[mutant]]
 id = 'mentions-ui: a row shown is taken back'
 file = 'plugins/mentions-ui/src/rows.ts'
-find = 'Math.max(before[at] ?? 0, alone ? Infinity : groupCap)'
-replace = 'alone ? Infinity : groupCap'
+find = 'Math.max(before[at] ?? 0, '
+replace = 'Math.max(0, '
 catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'never takes back a row it showed, when a group that comes late makes it share the list' }
 
 [[mutant]]

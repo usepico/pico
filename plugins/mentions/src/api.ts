@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Hook, Plugin } from "@usepico/kernel-api";
 
-export { namedMentions, parseMentions, writeMention } from "./marker.ts";
+export { parseMentions, writeMention } from "./marker.ts";
 
 export const Mention = Schema.Struct({
   type: Schema.String,

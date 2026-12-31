@@ -49,19 +49,14 @@ const decoded = (raw: string) => {
   }
 };
 
-interface Scanned {
-  readonly found: ReadonlyArray<Mention>;
-  readonly tail: { readonly start: number; readonly label: string } | null;
-}
-
 // Scans left to right and resumes where a failed candidate stopped, so hostile input such as
-// "[@" repeated costs one pass. The tail is a marker that the end of the text cut off.
-const scan = (text: string): Scanned => {
+// "[@" repeated costs one pass.
+export const parseMentions = (text: string): ReadonlyArray<Mention> => {
   const found: Array<Mention> = [];
   let from = 0;
   for (;;) {
     const start = text.indexOf("[@", from);
-    if (start === -1) return { found, tail: null };
+    if (start === -1) return found;
     let label = "";
     let at = start + 2;
     let closed = false;
@@ -76,30 +71,21 @@ const scan = (text: string): Scanned => {
         at += 1;
         const escaped = text[at] ?? "";
         label += unbroken[escaped] ?? escaped;
-      } else if (char === "\\" && at + 1 === text.length) continue;
-      else label += char;
+      } else label += char;
     }
     if (!closed) {
-      if (at >= text.length) return { found, tail: { start, label } };
       from = at;
       continue;
     }
     from = at + 1;
-    const cut = { found, tail: { start, label } };
-    const afterLabel = text.slice(at);
-    if (afterLabel.length < prefix.length && prefix.startsWith(afterLabel)) return cut;
     if (!text.startsWith(prefix, at)) continue;
     const typeStart = at + prefix.length;
     const typeEnd = runEnd(text, typeStart, typeChars);
-    if (!text.startsWith(idKey, typeEnd)) {
-      if (idKey.startsWith(text.slice(typeEnd))) return cut;
-      continue;
-    }
+    if (!text.startsWith(idKey, typeEnd)) continue;
     const type = text.slice(typeStart, typeEnd);
     if (!typePattern.test(type)) continue;
     const idStart = typeEnd + idKey.length;
     const idEnd = runEnd(text, idStart, idChars);
-    if (idEnd === text.length) return cut;
     if (idEnd === idStart || text[idEnd] !== ")") continue;
     const id = decoded(text.slice(idStart, idEnd));
     if (id === undefined) continue;
@@ -112,17 +98,4 @@ const scan = (text: string): Scanned => {
     });
     from = idEnd + 1;
   }
-};
-
-export const parseMentions = (text: string): ReadonlyArray<Mention> => scan(text).found;
-
-export const namedMentions = (text: string): string => {
-  const { found, tail } = scan(text);
-  let out = "";
-  let at = 0;
-  for (const mention of found) {
-    out += `${text.slice(at, mention.start)}@${mention.label}`;
-    at = mention.end;
-  }
-  return tail === null ? out + text.slice(at) : `${out}${text.slice(at, tail.start)}@${tail.label}`;
 };

@@ -40,15 +40,20 @@ const groupCap = 5;
 const inOrder = (sources: ReadonlyArray<Source>) =>
   sources.toSorted((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0);
 
-const hasRows = (group: Group) =>
-  group._tag === "Pending" || (group._tag === "Rows" && group.items.length > 0);
+const takesRoom = (group: Group) =>
+  group._tag === "Pending" ||
+  group._tag === "Failed" ||
+  (group._tag === "Rows" && group.items.length > 0);
 
-// A group shows its first rows while another group has rows or has not answered, and all it sent when it is
-// alone. Rows once shown stay, so that the row the user has highlighted does not vanish when a group joins.
+const sent = (group: Group) => (group._tag === "Rows" ? group.items.length : 0);
+
+// A group shows its first rows while another group has rows, has not answered or failed, and all it sent when it
+// is alone. The count is the rows drawn, and rows once drawn stay, so that the row the user has highlighted does
+// not vanish when a group joins.
 const shownCounts = (groups: ReadonlyArray<Group>, before: ReadonlyArray<number>) =>
-  groups.map((_, at) => {
-    const alone = groups.every((other, index) => index === at || !hasRows(other));
-    return Math.max(before[at] ?? 0, alone ? Infinity : groupCap);
+  groups.map((group, at) => {
+    const alone = groups.every((other, index) => index === at || !takesRoom(other));
+    return Math.max(before[at] ?? 0, Math.min(sent(group), alone ? Infinity : groupCap));
   });
 
 const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));

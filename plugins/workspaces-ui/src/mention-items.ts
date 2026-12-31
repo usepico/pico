@@ -1,5 +1,4 @@
 import { type Mark, matchItems } from "@usepico/palette-ui/api";
-import { namedMentions } from "@usepico/mentions/api";
 import { bounded } from "@usepico/titles/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { sinceLine } from "./age.ts";
@@ -30,7 +29,7 @@ export const mentionItems = (
 ) => {
   const readable = rows
     .filter(({ id, draft }) => !draft && id !== current)
-    .map(({ id, label, detail }) => ({ id, label: namedMentions(label), detail }));
+    .map(({ id, label, detail }) => ({ id, label, detail }));
   const found =
     query.trim() === ""
       ? readable.slice(0, recentCount).map((row) => ({ ...row, marks: [] as ReadonlyArray<Mark> }))

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import { UiPlugin } from "@usepico/ui/client";
 import { openMentions, sourceOf } from "../test/mentions.ts";
 
 const items = (prefix: string, count: number) =>
@@ -89,5 +91,58 @@ describe("the length of a group", () => {
         });
         expect(labelsOf(lists.at(-1) ?? [], "Late")).toStrictEqual(["l0", "l1"]);
       }),
+  );
+
+  it.effect("caps a group that sends more rows after another group has joined it", () =>
+    Effect.gen(function* () {
+      const grows = sourceOf("acme/a-ui/words", "First", () =>
+        Stream.concat(
+          Stream.make(items("a", 1)),
+          Stream.fromEffect(Effect.sleep("1 second").pipe(Effect.as(items("a", 8)))).pipe(
+            Stream.concat(Stream.never),
+          ),
+        ),
+      );
+      const joins = sourceOf("acme/b-ui/words", "Second", () =>
+        Stream.concat(
+          Stream.make([]),
+          Stream.fromEffect(Effect.sleep("500 millis").pipe(Effect.as(items("b", 2)))).pipe(
+            Stream.concat(Stream.never),
+          ),
+        ),
+      );
+      const { rowsFor } = yield* openMentions([grows, joins]);
+      const lists = (yield* rowsFor("@", "2 seconds"))?.lists ?? [];
+      expect(lists.map((rows) => labelsOf(rows, "First").length)).toContain(1);
+      expect(labelsOf(lists.at(-1) ?? [], "First")).toStrictEqual(["a0", "a1", "a2", "a3", "a4"]);
+      expect(labelsOf(lists.at(-1) ?? [], "Second")).toStrictEqual(["b0", "b1"]);
+    }),
+  );
+
+  it.effect("keeps the cap when every group fails and comes back one after the other", () =>
+    Effect.gen(function* () {
+      const flaky = (type: string, title: string, prefix: string, delay: Duration.Input) => {
+        let asked = 0;
+        return sourceOf(type, title, () =>
+          ++asked === 1
+            ? Stream.concat(
+                Stream.make(items(prefix, 8)),
+                Stream.fail(new UiPlugin.CommandFailed({ message: "pico is away" })),
+              )
+            : Stream.fromEffect(Effect.sleep(delay).pipe(Effect.as(items(prefix, 8)))).pipe(
+                Stream.concat(Stream.never),
+              ),
+        );
+      };
+      const { rowsFor } = yield* openMentions([
+        flaky("acme/a-ui/words", "First", "a", "0 millis"),
+        flaky("acme/b-ui/words", "Second", "b", "500 millis"),
+      ]);
+      const lists = (yield* rowsFor("@", "3 seconds"))?.lists ?? [];
+      expect(lists.some((rows) => rows.some((row) => row.label === "pico is away"))).toBe(true);
+      for (const rows of lists) expect(labelsOf(rows, "First").length).toBeLessThanOrEqual(5);
+      expect(labelsOf(lists.at(-1) ?? [], "First")).toHaveLength(5);
+      expect(labelsOf(lists.at(-1) ?? [], "Second")).toHaveLength(5);
+    }),
   );
 });

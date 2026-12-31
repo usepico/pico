@@ -2,7 +2,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { writeMention } from "@usepico/mentions/api";
+import { parseMentions, writeMention } from "@usepico/mentions/api";
+import { titleOf } from "@usepico/titles/api";
 import type { Where } from "@usepico/mentions-ui/api";
 import { SessionId, sessionMention } from "@usepico/transcript/api";
 import workspacesUi from "./ui.ts";
@@ -122,21 +123,34 @@ describe("the Sessions group of the @ list", () => {
   );
 
   it.effect(
-    "shows a raw marker in a title as its @name, also a marker the title's end cut off",
+    "shows the label of a mention in a title, and sends a label that holds marker text as one valid marker",
     () =>
       Effect.gen(function* () {
         const double = yield* daemonDouble;
         const { set } = double;
         const [a, b] = ids(2) as [SessionId, SessionId];
+        const tricky = writeMention({
+          label: fileMarker,
+          type: "pico/files-tools/file",
+          id: "/h/other.ts",
+        });
         yield* set.workspaces([harbor]);
         yield* set.members(harbor.id, [a, b]);
         yield* set.titles([
-          { session: a, title: `Fix ${fileMarker} now` },
-          { session: b, title: `Fix ${fileMarker}`.slice(0, 10) },
+          { session: a, title: titleOf({ text: `Fix ${fileMarker} now` }) },
+          { session: b, title: titleOf({ text: `Fix ${tricky} now` }) },
         ]);
         yield* set.states([row(a, 2), row(b, 1)]);
-        const answer = yield* double.mentioned("", where(outside));
-        expect(answer?.map(({ label }) => label)).toStrictEqual(["Fix @login.ts now", "Fix @logi"]);
+        const answer = (yield* double.mentioned("", where(outside))) ?? [];
+        expect(answer[0]?.label).toBe("Fix @login.ts now");
+        const sent = writeMention({
+          label: answer[1]?.label ?? "",
+          type: sessionMention,
+          id: b,
+        });
+        expect(parseMentions(sent).map(({ type, id }) => ({ type, id }))).toStrictEqual([
+          { type: sessionMention, id: b },
+        ]);
       }),
   );
 

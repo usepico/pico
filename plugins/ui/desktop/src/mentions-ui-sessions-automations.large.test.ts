@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import { writeMention } from "@usepico/mentions/api";
 import { a, b, inputsOf, open } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
-import { promise, settled, statusOf } from "../test/layout-window.ts";
+import { launch, promise, settled, statusOf } from "../test/layout-window.ts";
 import {
   closed,
   enabled,
@@ -14,8 +14,16 @@ import {
   shapeOf,
   work,
 } from "../test/mentions-window.ts";
-import { pressNew, newPage } from "../test/new-session.ts";
-import { FirstParty, scriptOn, startDaemon } from "../test/pico.ts";
+import {
+  chooseModel,
+  newPage,
+  pressNew,
+  send,
+  sessionsOf,
+  showSidebarTree,
+} from "../test/new-session.ts";
+import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { tempDir } from "@usepico/kernel/testing";
 import { writeFile } from "@usepico/ui-page/testing";
 
 const sessionType = "pico/transcript/session";
@@ -174,12 +182,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* again("after the archive");
         yield* script("pico/loop/delete", { session: b });
         yield* again("after the delete");
+        const registered = (run: Script) =>
+          Effect.map(run("pico/automation/automations", {}), (all) =>
+            (all as ReadonlyArray<{ name: string }>).map(({ name }) => name),
+          );
+        expect(yield* registered(script)).toContain(scratch);
         yield* daemon.stop;
         yield* settled(statusOf(window), (status) => status === "Disconnected");
-        yield* writeFile(`${home.home}/user/pico.toml`, enabled("pico/retention", false));
+        yield* writeFile(`${home.home}/user/pico.toml`, enabled("@usepico/retention", false));
         yield* startDaemon(home);
         yield* settled(statusOf(window), (status) => status === "Connected");
         const script2 = yield* scriptOn(home.home);
+        expect(yield* registered(script2)).not.toContain(scratch);
         sent += 1;
         yield* script2("pico/loop/send", {
           session: a,
@@ -258,7 +272,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           expectedMarkers.push(writeMention({ label, type: sessionType, id: ids[at] as string }));
         }
-        // Two sessions of one title: both rows, told apart by their detail.
+        // Two sessions of one title: both rows, told apart by the last characters of their ids. Each is picked by its
+        // own row, and the one that was picked is the one in the stored marker and in the block.
         yield* promise(() => page.keyboard.type("@dock"));
         const docks = yield* settled(
           listOf(window),
@@ -273,14 +288,33 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(new Set(details).size).toBe(2);
         expect(details.every((text) => text.includes("demo \u00b7 Created"))).toBe(true);
-        const second = page.locator('[role="option"]').filter({ hasText: "Dock lights" }).nth(1);
-        yield* promise(() => second.click());
+        for (const id of [ids[6] as string, ids[7] as string]) {
+          if (id === ids[7]) yield* promise(() => page.keyboard.type("@dock"));
+          yield* settled(
+            promise(() =>
+              page
+                .locator('[role="option"]')
+                .filter({ hasText: "Dock lights" })
+                .filter({ hasText: id.slice(-4) })
+                .count(),
+            ),
+            (count) => count === 1,
+          );
+          yield* promise(() =>
+            page
+              .locator('[role="option"]')
+              .filter({ hasText: "Dock lights" })
+              .filter({ hasText: id.slice(-4) })
+              .click(),
+          );
+          expectedMarkers.push(writeMention({ label: "Dock lights", type: sessionType, id }));
+        }
         const shape = yield* explained(
           window,
           problems,
-          settled(shapeOf(field), (text) => text.endsWith("[Dock lights] ")),
+          settled(shapeOf(field), (text) => text.endsWith("[Dock lights] [Dock lights] ")),
         );
-        expect(shape.split("] [").length).toBe(7);
+        expect(shape.split("] [").length).toBe(8);
         yield* promise(() => page.keyboard.type("go"));
         yield* promise(() => page.keyboard.press("Enter"));
         const [stored] = yield* settled(
@@ -288,16 +322,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (messages) => messages.length === 1,
         );
         const text = stored ?? "";
-        expect(text.slice(0, expectedMarkers.join(" ").length + 1)).toBe(
-          `${expectedMarkers.join(" ")} `,
-        );
-        const dockMarker =
-          text.slice(expectedMarkers.join(" ").length + 1).split(" go +0")[0] ?? "";
-        expect(
-          [ids[6], ids[7]].map((id) =>
-            writeMention({ label: "Dock lights", type: sessionType, id: id ?? "" }),
-          ),
-        ).toContain(dockMarker);
+        expect(text).toBe(`${expectedMarkers.join(" ")} go +0`);
         const request = yield* settled(
           Effect.sync(() =>
             home.requests
@@ -316,9 +341,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(blocks.map(([name]) => name)).toStrictEqual([
           ...titles.slice(0, 6).map(({ label }) => `@${label}`),
           "@Dock lights",
+          "@Dock lights",
         ]);
-        expect(blocks.slice(0, 6).map(([, type, body]) => [type, body])).toStrictEqual(
-          ids.slice(0, 6).map((id) => [sessionType, id]),
+        expect(blocks.map(([, type, body]) => [type, body])).toStrictEqual(
+          ids.map((id) => [sessionType, id]),
         );
         console.warn("RUN stored", Bun.inspect(text), "blocks", Bun.inspect(blocks));
         yield* quit(window);
@@ -327,15 +353,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "mentions a session and an automation in a new session with no workspace",
+    "mentions a session and an automation in a draft that has no workspace, and sends them as two markers and two blocks to the workspace picked at the first send",
     () =>
       Effect.gen(function* () {
-        const { home, window, problems } = yield* opened();
-        const { page } = window;
+        const home = yield* picoHomeWith();
+        yield* startDaemon(home);
         const script = yield* scriptOn(home.home);
-        yield* script("pico/loop/send", { session: b, id: inputId(1), text: "Harbor tide log" });
+        const window = yield* launch(home.home, yield* tempDir);
+        const problems: Array<string> = [];
+        window.page.on("console", (message) => problems.push(message.text()));
+        yield* showSidebarTree(window);
         yield* pressNew(window);
-        const { field } = newPage(window);
+        yield* chooseModel(window, "opus-5-5");
+        const { page } = window;
+        const { field, workspace } = newPage(window);
+        const { id } = (yield* script("pico/workspaces/create", {
+          name: "demo",
+          projects: [`${home.dir}/demo`],
+        })) as { readonly id: string };
+        yield* started(script, id, b, 1, "Harbor tide log");
+        yield* settled(
+          Effect.sync(() => home.requests.length),
+          (count) => count >= 1,
+        );
+        expect(yield* promise(() => workspace.innerText())).toBe("Choose a workspace");
+        expect(yield* script("pico/workspaces/of", { session: b })).toMatchObject({ name: "demo" });
         yield* promise(() => field.click());
         for (const [query, label] of [
           ["@tide", "Harbor tide log"],
@@ -351,6 +393,37 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }),
           );
         yield* settled(shapeOf(field), (text) => text === "[Harbor tide log] [scratch] ");
+        expect(yield* promise(() => workspace.innerText())).toBe("Choose a workspace");
+        yield* promise(() => page.keyboard.type("go"));
+        yield* send(window);
+        yield* promise(() => page.getByRole("menu").waitFor());
+        yield* promise(() =>
+          page.getByRole("menuitemradio", { name: "demo", exact: true }).click(),
+        );
+        const markers = [
+          writeMention({ label: "Harbor tide log", type: sessionType, id: b }),
+          writeMention({ label: "scratch", type: automationType, id: scratch }),
+        ];
+        const sent = yield* settled(
+          Effect.map(sessionsOf(home.home), (all) =>
+            all.filter((line) => line.includes(markers[0] ?? "")),
+          ),
+          (all) => all.length === 1,
+        );
+        expect(sent[0]?.startsWith("demo | ")).toBe(true);
+        expect(sent[0]?.endsWith(`| ${markers.join(" ")} go +0`)).toBe(true);
+        const request = yield* settled(
+          Effect.sync(() =>
+            home.requests
+              .flatMap(({ body }) => userTexts(body))
+              .filter((text) => text.includes("<mention")),
+          ),
+          (all) => all.length >= 1,
+        );
+        expect(blocksOf(request[0] ?? "")).toStrictEqual([
+          ["@Harbor tide log", sessionType, b],
+          ["@scratch", automationType, scratch],
+        ]);
         yield* quit(window);
       }).pipe(Effect.scoped),
     300_000,

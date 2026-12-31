@@ -120,13 +120,14 @@ export const StatsApi = Plugin.api("pico/stats", {
   actions: {
     report: Action.define({
       description:
-        "Count and sum the model requests that got a reply, of every source, grouped by the fields in by; a failed request is not counted. Reads each source first, so a request that ended before the call is in the answer; a source that cannot be read is named in failed and the rows hold the others and what it gave earlier. from is inclusive and to exclusive, in ms since the epoch, each unbounded when left out. A row holds a field for each group in by and none for the others: day as YYYY-MM-DD in timeZone, an IANA name that defaults to UTC and only matters to day; session and cwd as null for requests that belonged to no session; model as provider, model and effort. Rows are ordered by those fields, and by [] answers one row with the total, or none when no request is in range. Fails for a timeZone that is not an IANA name, or a from after to. The first call after pico/stats was off reads every record it missed, which can take minutes: when it times out, call it again and it goes on.",
+        "Count and sum the model requests that got a reply, of every source, grouped by the fields in by; a failed request is not counted. Reads each source first, so a request that ended before the call is in the answer; a source that cannot be read is named in failed and the rows hold the others and what it gave earlier. from is inclusive and to exclusive, in ms since the epoch, each unbounded when left out. A row holds a field for each group in by and none for the others: day as YYYY-MM-DD in timeZone, an IANA name that defaults to UTC and only matters to day; session and cwd as null for requests that belonged to no session; model as provider, model and effort. Rows are ordered by those fields, and by [] answers one row with the total, or none when no request is in range. session keeps only the requests that carry exactly that session id, the chat, compaction, title and aside requests of rewound replies too, and none of its child sessions. usage.cost in a row is the sum of the costs stored with its requests, and is absent when any request in the row has none, because the sum would understate. Fails for a timeZone that is not an IANA name, or a from after to. The first call after pico/stats was off reads every record it missed, which can take minutes: when it times out, call it again and it goes on.",
       timeout: Duration.minutes(5),
       input: Schema.Struct({
         from: Schema.optionalKey(Schema.Int),
         to: Schema.optionalKey(Schema.Int),
         by: Schema.optionalKey(Schema.Array(Group)),
         timeZone: Schema.optionalKey(Schema.NonEmptyString),
+        session: Schema.optionalKey(SessionId),
       }),
       output: Schema.Struct({
         rows: Schema.Array(Row),

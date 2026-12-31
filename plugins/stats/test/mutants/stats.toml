@@ -281,15 +281,75 @@ replace = "yield* Effect.orDie(syncDeletions);"
 catcher = { test = "plugins/stats/src/completeness.test.ts", title = "fails a report with the message of a refused read of the deleted sessions" }
 
 [[mutant]]
-id = "stats: a report row carries a cost"
-file = "plugins/stats/src/rows.ts"
+id = "stats: a stored request keeps no cost"
+file = "plugins/stats/src/store.ts"
 find = '''
-    cacheWrite: sum.cacheWrite,
-  },
+r.value ->> '$.usage.cacheRead', r.value ->> '$.usage.cacheWrite', r.value ->> '$.usage.cost',
 '''
 replace = '''
-    cacheWrite: sum.cacheWrite,
-    cost: 1,
-  },
+r.value ->> '$.usage.cacheRead', r.value ->> '$.usage.cacheWrite', NULL,
 '''
-catcher = { test = "plugins/stats/src/report.test.ts", title = "hands its sources the cost stored with each request and still reports the four counts only" }
+catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from every request that carries its id, rewound replies and compactions included, and of no child session" }
+
+[[mutant]]
+id = "stats: a report of one session counts every session"
+file = "plugins/stats/src/store.ts"
+find = "...(session === undefined ? [] : [sql`requests.session = ${session}`]),"
+replace = "...(session === undefined ? [] : []),"
+catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from every request that carries its id, rewound replies and compactions included, and of no child session" }
+
+[[mutant]]
+id = "stats: a row sums the cost of the requests that have one"
+file = "plugins/stats/src/store.ts"
+find = '''
+CASE WHEN count(cost) = count(*) THEN sum(cost) END AS cost
+'''
+replace = '''
+coalesce(sum(cost), 0) AS cost
+'''
+catcher = { test = "plugins/stats/src/report.test.ts", title = "leaves cost out of a row when one of its requests has none, and does not mistake 0 for none" }
+
+[[mutant]]
+id = "stats: a row with cost 0 has none"
+file = "plugins/stats/src/rows.ts"
+find = '''
+...(sum.cost !== null && { cost: sum.cost }),
+'''
+replace = '''
+...(sum.cost !== null && sum.cost !== 0 && { cost: sum.cost }),
+'''
+catcher = { test = "plugins/stats/src/report.test.ts", title = "leaves cost out of a row when one of its requests has none, and does not mistake 0 for none" }
+
+[[mutant]]
+id = "stats: merged slots add the cost of those that have one"
+file = "plugins/stats/src/rows.ts"
+find = '''
+            ? null
+            : held.cost + sum.cost,
+'''
+replace = '''
+            ? (held.cost ?? sum.cost)
+            : held.cost + sum.cost,
+'''
+catcher = { test = "plugins/stats/src/report.test.ts", title = "gives each day and each model its own cost, and none to one that holds a request without, also when its requests lie in different 15-minute slots" }
+
+[[mutant]]
+id = "stats: a report ignores the session it is asked for"
+file = "plugins/stats/src/index.ts"
+find = "store.sums({ from, to, groups, session })"
+replace = "store.sums({ from, to, groups })"
+catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from every request that carries its id, rewound replies and compactions included, and of no child session" }
+
+[[mutant]]
+id = "stats: a report does not take a session"
+file = "plugins/stats/src/api.ts"
+find = "session: Schema.optionalKey(SessionId),\n      }),"
+replace = "session: Schema.optionalKey(Schema.Never),\n      }),"
+catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from every request that carries its id, rewound replies and compactions included, and of no child session" }
+
+[[mutant]]
+id = "stats: a request has no column for its cost"
+file = "plugins/stats/src/migrations/0001-stats.ts"
+find = "  cost REAL,\n"
+replace = ""
+catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from every request that carries its id, rewound replies and compactions included, and of no child session" }

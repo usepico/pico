@@ -59,6 +59,12 @@ export const rowsOf = (
       output: (held?.output ?? 0) + sum.output,
       cacheRead: (held?.cacheRead ?? 0) + sum.cacheRead,
       cacheWrite: (held?.cacheWrite ?? 0) + sum.cacheWrite,
+      cost:
+        held === undefined
+          ? sum.cost
+          : held.cost === null || sum.cost === null
+            ? null
+            : held.cost + sum.cost,
     });
   }
   return [...merged.values()]
@@ -96,5 +102,6 @@ const rowOf = (sum: DaySum): Row => ({
     output: sum.output,
     cacheRead: sum.cacheRead,
     cacheWrite: sum.cacheWrite,
+    ...(sum.cost !== null && { cost: sum.cost }),
   },
 });

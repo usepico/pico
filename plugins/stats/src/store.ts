@@ -13,6 +13,7 @@ interface Filter {
   readonly from?: number | undefined;
   readonly to?: number | undefined;
   readonly groups: ReadonlySet<Group>;
+  readonly session?: SessionId | undefined;
 }
 
 export interface Sum {
@@ -29,6 +30,7 @@ export interface Sum {
   readonly output: number;
   readonly cacheRead: number;
   readonly cacheWrite: number;
+  readonly cost: number | null;
 }
 
 export interface Pair {
@@ -81,11 +83,12 @@ const store = (sql: SqlClient.SqlClient) => {
     request: (source: PluginName, json: string) => sql<Inserted>`
       INSERT OR IGNORE INTO requests
         (source, id, session, started_at, at, purpose, provider, model, effort, input, output,
-         cache_read, cache_write, error)
+         cache_read, cache_write, cost, error)
       SELECT ${source}, r.value ->> 'id', r.value ->> 'session', r.value ->> 'startedAt', r.value ->> 'at',
         r.value ->> 'purpose', r.value ->> '$.model.provider', r.value ->> '$.model.model',
         r.value ->> '$.model.effort', r.value ->> '$.usage.input', r.value ->> '$.usage.output',
-        r.value ->> '$.usage.cacheRead', r.value ->> '$.usage.cacheWrite', r.value ->> 'error'
+        r.value ->> '$.usage.cacheRead', r.value ->> '$.usage.cacheWrite', r.value ->> '$.usage.cost',
+        r.value ->> 'error'
       FROM json_each(${json}) AS r
       RETURNING id`,
     tool: (source: PluginName, json: string) => sql<Inserted>`
@@ -145,18 +148,20 @@ const store = (sql: SqlClient.SqlClient) => {
               FROM json_each(${toJson(rows)}) AS r`;
         }),
       ),
-    sums: ({ from, to, groups }: Filter) => {
+    sums: ({ from, to, groups, session }: Filter) => {
       const columns = [...groups].flatMap((group) => columnsOf[group]);
       const keys = sql.literal(columns.map(aliasOf).join(", "));
       const within = sql.and([
         sql`input IS NOT NULL`,
+        ...(session === undefined ? [] : [sql`requests.session = ${session}`]),
         ...(from === undefined ? [] : [sql`at >= ${from}`]),
         ...(to === undefined ? [] : [sql`at < ${to}`]),
       ]);
       return sql<Sum>`
       SELECT ${sql.literal(columns.map((column) => `${column}, `).join(""))}
         count(*) AS requests, sum(input) AS input, sum(output) AS output,
-        sum(cache_read) AS cacheRead, sum(cache_write) AS cacheWrite
+        sum(cache_read) AS cacheRead, sum(cache_write) AS cacheWrite,
+        CASE WHEN count(cost) = count(*) THEN sum(cost) END AS cost
       FROM requests LEFT JOIN sessions ON sessions.id = requests.session
       WHERE ${within}
       ${columns.length === 0 ? sql.literal("") : sql`GROUP BY ${keys}`}

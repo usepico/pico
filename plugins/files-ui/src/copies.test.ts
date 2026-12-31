@@ -6,11 +6,20 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-import { type BytesShown, FileView, FileViewer, FilesUi } from "@usepico/files-ui/api";
+import { type BytesShown, FileView, FileViewer, FilesUi, textLimit } from "@usepico/files-ui/api";
 import { Copies, UiPlugin } from "@usepico/ui/client";
 import { memoryCopiesOver } from "@usepico/ui/testing";
 import type { Element } from "happy-dom";
-import { diskOver, found, nth, quiet, settled, sha256Of, show } from "../test/page.ts";
+import {
+  diskOver,
+  found,
+  keepsNothingOf,
+  nth,
+  quiet,
+  settled,
+  sha256Of,
+  show,
+} from "../test/page.ts";
 
 const text = (element: Element) => element.textContent ?? "";
 const body = (element: Element) => element.querySelectorAll("pre")[1]?.textContent;
@@ -61,7 +70,7 @@ describe("the copies a file page keeps on the device", () => {
         expect(body(element)).toBe("hello");
         expect(nth(second.held, 0).input).toStrictEqual({
           path: "/w/a.txt",
-          length: 5,
+          length: 1024 * 1024,
           known: sha256Of(new TextEncoder().encode("hello")),
         });
       }),
@@ -260,7 +269,7 @@ describe("the copies a file page keeps on the device", () => {
             {
               meta: sha256Of(new TextEncoder().encode("other")),
               data: new TextEncoder().encode("hello"),
-              readAt: 1,
+              began: 1,
             },
           ],
         ]),
@@ -272,7 +281,7 @@ describe("the copies a file page keeps on the device", () => {
       const { element } = yield* show({ path: "/w/a.txt" }, world);
       yield* settled(() => world.held.length === 1);
       expect(body(element)).toBeUndefined();
-      expect(nth(world.held, 0).input).toStrictEqual({ path: "/w/a.txt", length: 5 });
+      expect(nth(world.held, 0).input).toStrictEqual({ path: "/w/a.txt", length: 1024 * 1024 });
     }),
   );
 
@@ -302,7 +311,12 @@ describe("the copies a file page keeps on the device", () => {
       yield* world.file("/w/b.txt", "beta");
       yield* world.state("/w/a.txt", found("/w/a.txt", 5));
       yield* world.state("/w/b.txt", found("/w/b.txt", 4));
-      const { element, change } = yield* show({ path: "/w/a.txt" }, world);
+      const { element, change } = yield* show(
+        { path: "/w/a.txt", also: "/w/b.txt" },
+        world,
+        [],
+        keepsNothingOf("/w/b.txt", world.kept),
+      );
       yield* settled(() => body(element) === "alpha");
       world.hold(true);
       change({ path: "/w/b.txt" });
@@ -344,7 +358,7 @@ describe("the copies a file page keeps on the device", () => {
       yield* Effect.scoped(
         Effect.gen(function* () {
           yield* show({ path: "/w/a.txt" }, first);
-          yield* settled(() => kept.get("/w/a.txt")?.get("text") !== undefined);
+          yield* settled(() => kept.get("/w/a.txt")?.size === 2);
         }),
       );
 
@@ -356,6 +370,9 @@ describe("the copies a file page keeps on the device", () => {
         Copies,
         Copies.of({
           ...memoryCopiesOver(kept),
+          // The description pico gives is not stored, so that the kept one is still the old one.
+          put: (key, part, copy) =>
+            part === "file" ? Effect.void : memoryCopiesOver(kept).put(key, part, copy),
           get: (key, part) =>
             part === "file"
               ? Effect.andThen(Deferred.await(gate), memoryCopiesOver(kept).get(key, part))
@@ -367,7 +384,189 @@ describe("the copies a file page keeps on the device", () => {
       yield* Deferred.succeed(gate, undefined);
       yield* quiet;
       expect(body(element)).toBe("new");
-      expect(second.reads.every(({ length }) => length === 3)).toBe(true);
+      expect(second.reads.every(({ length }) => length === textLimit)).toBe(true);
+      expect(second.reads).toHaveLength(1);
+    }),
+  );
+  const hashOfText = (value: string) => sha256Of(new TextEncoder().encode(value));
+  const kept1 = (value: string, began = 1) => ({
+    meta: hashOfText(value),
+    data: new TextEncoder().encode(value),
+    began,
+  });
+
+  it.effect(
+    "asks about what is on screen and not about what the device holds, so a copy another page stored never confirms old content",
+    () =>
+      Effect.gen(function* () {
+        const kept = device();
+        const world = yield* diskOver(kept);
+        yield* world.file("/w/a.txt", "version one");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 11, 1, "v1"));
+        const { element } = yield* show({ path: "/w/a.txt" }, world);
+        yield* settled(() => body(element) === "version one");
+        yield* settled(() => kept.get("/w/a.txt")?.get("text") !== undefined);
+        // Another page of the window stores the next version.
+        kept.get("/w/a.txt")?.set("text", kept1("version two", 9));
+        yield* world.file("/w/a.txt", "version two");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 11, 2, "v2"));
+        yield* settled(() => body(element) === "version two");
+        expect(world.reads.map((read) => read.known)).toStrictEqual([
+          undefined,
+          hashOfText("version one"),
+        ]);
+        expect(text(element)).not.toContain("Checking");
+      }),
+  );
+
+  it.effect("shows a kept copy first only while nothing of the path is on screen, in order", () =>
+    Effect.gen(function* () {
+      const world = yield* diskOver(device());
+      yield* world.file("/w/a.txt", "one");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 3, 1, "v1"));
+      const { element } = yield* show({ path: "/w/a.txt" }, world);
+      yield* settled(() => body(element) === "one");
+      world.hold(true);
+      yield* world.state("/w/a.txt", found("/w/a.txt", 3, 2, "v2"));
+      yield* settled(() => world.held.length === 1);
+      yield* world.state("/w/a.txt", found("/w/a.txt", 3, 3, "v3"));
+      yield* settled(() => world.held.length === 2);
+      yield* nth(world.held, 1).answer(new TextEncoder().encode("one"));
+      yield* settled(() => text(element).length > 0);
+      yield* quiet;
+      expect(body(element)).toBe("one");
+      expect(text(element)).not.toContain("Checking");
+    }),
+  );
+
+  it.effect("shows content and pages while the copies are being written and deleted", () =>
+    Effect.gen(function* () {
+      const kept = device();
+      const world = yield* diskOver(kept);
+      yield* world.file("/w/a.txt", "hello");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 5));
+      yield* world.state("/w/gone.txt", { _tag: "Missing" });
+      const open = memoryCopiesOver(kept);
+      const stuck = Layer.succeed(
+        Copies,
+        Copies.of({ ...open, put: () => Effect.never, delete: () => Effect.never }),
+      );
+      const shown = yield* show({ path: "/w/a.txt" }, world, [], stuck);
+      yield* settled(() => body(shown.element) === "hello");
+      const missing = yield* show({ path: "/w/gone.txt" }, world, [], stuck);
+      yield* settled(() => text(missing.element).includes("No file here"));
+    }),
+  );
+
+  it.effect(
+    "keeps the copy under the absolute path the description names, and removes it with the one under the path as given",
+    () =>
+      Effect.gen(function* () {
+        const kept = device();
+        const world = yield* diskOver(kept);
+        yield* world.file("/home/me/notes.md", "hello");
+        yield* world.state("~/notes.md", found("/home/me/notes.md", 5));
+        yield* show({ path: "~/notes.md" }, world);
+        yield* settled(() => kept.get("/home/me/notes.md")?.get("text") !== undefined);
+        yield* settled(() => kept.get("~/notes.md")?.get("file") !== undefined);
+        yield* world.state("~/notes.md", { _tag: "Missing" });
+        yield* settled(() => kept.size === 0);
+      }),
+  );
+
+  it.effect("asks for the most the view shows, not the size a kept description names", () =>
+    Effect.gen(function* () {
+      const kept = device();
+      const first = yield* diskOver(kept);
+      yield* first.file("/w/a.txt", "short");
+      yield* first.state("/w/a.txt", found("/w/a.txt", 5));
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* show({ path: "/w/a.txt" }, first);
+          yield* settled(() => kept.get("/w/a.txt")?.size === 2);
+        }),
+      );
+      const world = yield* diskOver(kept);
+      yield* world.file("/w/a.txt", "x".repeat(100));
+      world.hold(true);
+      const { element } = yield* show({ path: "/w/a.txt" }, world);
+      yield* settled(() => world.held.length === 1);
+      expect(body(element)).toBe("short");
+      expect(nth(world.held, 0).input.length).toBe(textLimit);
+      yield* nth(world.held, 0).answer(new TextEncoder().encode("x".repeat(100)));
+      yield* settled(() => body(element) === "x".repeat(100));
+      expect(text(element)).not.toContain("Showing the first");
+    }),
+  );
+
+  it.effect(
+    "says pico is not connected over a kept empty file, and asks about it when it opens",
+    () =>
+      Effect.gen(function* () {
+        const kept = device();
+        const first = yield* diskOver(kept);
+        yield* first.file("/w/empty.txt", "");
+        yield* first.state("/w/empty.txt", found("/w/empty.txt", 0));
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* show({ path: "/w/empty.txt" }, first);
+            yield* settled(() => first.reads.length === 1);
+            yield* settled(() => kept.get("/w/empty.txt")?.get("text") !== undefined);
+          }),
+        );
+        const away = yield* diskOver(kept);
+        away.away(true);
+        const { element } = yield* show({ path: "/w/empty.txt" }, away);
+        yield* TestClock.adjust("1 second");
+        yield* settled(() => text(element).includes("pico is not connected"));
+        away.away(false);
+        yield* away.file("/w/empty.txt", "");
+        yield* away.state("/w/empty.txt", found("/w/empty.txt", 0));
+        yield* TestClock.adjust("2 seconds");
+        yield* settled(() => !text(element).includes("pico is not connected"));
+        expect(away.reads.map((read) => read.known)).toStrictEqual([sha256Of(new Uint8Array())]);
+      }),
+  );
+
+  it.effect(
+    "says pico is not connected when it stops while the page is open, and is confirmed again when it is back",
+    () =>
+      Effect.gen(function* () {
+        const kept = device();
+        const world = yield* diskOver(kept);
+        yield* world.file("/w/a.txt", "hello");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 5));
+        const { element } = yield* show({ path: "/w/a.txt" }, world);
+        yield* settled(() => body(element) === "hello");
+        yield* TestClock.adjust("2 seconds");
+        expect(text(element)).not.toContain("not connected");
+        world.away(true);
+        yield* TestClock.adjust("2 seconds");
+        yield* settled(() => text(element).includes("pico is not connected"));
+        expect(body(element)).toBe("hello");
+        world.away(false);
+        yield* TestClock.adjust("2 seconds");
+        yield* settled(() => !text(element).includes("not connected"));
+        expect(body(element)).toBe("hello");
+        expect(world.reads.at(-1)?.known).toBe(hashOfText("hello"));
+      }),
+  );
+
+  it.effect("keeps the copy of a read whose view closes the moment the bytes arrive", () =>
+    Effect.gen(function* () {
+      const kept = device();
+      const world = yield* diskOver(kept);
+      yield* world.file("/w/a.txt", "hello");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 5));
+      world.hold(true);
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* show({ path: "/w/a.txt" }, world);
+          yield* settled(() => world.held.length === 1);
+          yield* nth(world.held, 0).answer(new TextEncoder().encode("hello"));
+        }),
+      );
+      yield* settled(() => kept.get("/w/a.txt")?.get("text")?.meta === hashOfText("hello"));
     }),
   );
 });

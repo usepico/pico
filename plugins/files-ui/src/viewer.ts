@@ -10,27 +10,20 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { WatchShown } from "@usepico/ui/client";
-import { type Entry, FileViewProps, type Line, Listing } from "./schemas.ts";
+import { type Entry, FileViewProps, type Line, Listing, textLimit } from "./schemas.ts";
 import { bytes } from "./bytes.ts";
 import {
+  Content,
+  type ContentEvent,
   type FileOf,
   type FolderOf,
-  foot,
   note,
-  reads,
-  ReadStatus,
-  slowAfter,
-  statusAfter,
-  unconfirmedLine,
-  unread,
   type ViewOf,
 } from "./viewer-kit.ts";
 import { basename } from "./ui/names.ts";
 import { Listed, Offline, queries } from "./ui/queries.ts";
 import { mebibytes } from "./ui/size.ts";
 import styles from "./ui/files.module.css";
-
-export const textLimit = 1024 * 1024;
 
 export interface TextShown {
   readonly file: FileOf;
@@ -50,14 +43,7 @@ const Anchor = Html.ref("Anchor", "div");
 
 const Message = UiSchema.TaggedEnum({
   Reading: {},
-  Loaded: {
-    path: Schema.String,
-    text: Schema.String,
-    truncated: Schema.Boolean,
-    kept: Schema.Boolean,
-  },
-  Checked: {},
-  Slow: {},
+  Loaded: { path: Schema.String, data: Schema.Uint8Array },
   Offline: {},
   Failed: { message: Schema.String },
   Aimed: {},
@@ -78,29 +64,17 @@ const decoded = (bytes: Uint8Array, cut: boolean) => {
   return decoder.decode(bytes.subarray(0, end));
 };
 
-const reading = (file: FileOf) => {
-  const truncated = file.size > textLimit;
-  return reads(file, Math.min(file.size, textLimit), "text").pipe(
-    Stream.map((read) => {
-      switch (read._tag) {
-        case "Got":
-          return Message.Loaded({
-            path: file.path,
-            text: decoded(read.data, truncated),
-            truncated,
-            kept: read.kept,
-          });
-        case "Checked":
-          return Message.Checked();
-        case "Failed":
-          return Message.Failed({ message: read.message });
-        case "Offline":
-          return Message.Offline();
-        case "Reading":
-          return Message.Reading();
-      }
-    }),
-  );
+const heard = (event: typeof ContentEvent.Type, path: string) => {
+  switch (event._tag) {
+    case "Reading":
+      return Message.Reading();
+    case "Got":
+      return event.file.path === path ? Message.Loaded({ path, data: event.data }) : undefined;
+    case "Offline":
+      return Message.Offline();
+    case "Failed":
+      return Message.Failed({ message: event.message });
+  }
 };
 
 const keyOf = (line: Line | undefined) => (line === undefined ? "" : `${line.from}-${line.to}`);
@@ -111,22 +85,22 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
     props: FileViewProps,
     model: Schema.Struct({
       loaded: Schema.NullOr(
-        Schema.Struct({ path: Schema.String, text: Schema.String, truncated: Schema.Boolean }),
+        Schema.Struct({ path: Schema.String, text: Schema.String, cut: Schema.Boolean }),
       ),
-      status: ReadStatus,
+      problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
       aimed: Schema.String,
     }),
     message: Message,
   }).make({
-    init: () => ({ loaded: null, status: unread, aimed: "" }),
+    init: () => ({ loaded: null, problem: null, aimed: "" }),
     update: {
-      Reading: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Reading" }) }),
-      Loaded: ($, { path, text, truncated, kept }) => {
-        if (kept && $.model.loaded?.path === path) return $.model;
+      Reading: ($) => $.evolve({ problem: () => null }),
+      Loaded: ($, { path, data }) => {
+        const cut = data.length === textLimit;
         const key = `${path}:${keyOf($.props.line)}`;
         const next = $.evolve({
-          loaded: () => ({ path, text, truncated }),
-          status: (status) => statusAfter(status, { _tag: "Got", kept }),
+          loaded: () => ({ path, text: decoded(data, cut), cut }),
+          problem: () => null,
         });
         return $.props.line === undefined || $.model.aimed === key
           ? next
@@ -134,11 +108,8 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
               .evolve({ aimed: () => key })
               .run(HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }));
       },
-      Checked: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Checked" }) }),
-      Slow: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Slow" }) }),
-      Offline: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Offline" }) }),
-      Failed: ($, { message }) =>
-        $.evolve({ status: (status) => statusAfter(status, { _tag: "Failed", message }) }),
+      Offline: ($) => $.evolve({ problem: () => ({ offline: true, message: "" }) }),
+      Failed: ($, { message }) => $.evolve({ problem: () => ({ offline: false, message }) }),
       Aimed: ($) =>
         $.model.loaded === null
           ? $.model
@@ -146,24 +117,17 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
               HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }),
             ),
     },
-    subscriptions: ({ props: { file, line } }) =>
-      file.kind === "file"
-        ? [
-            Subscription.make("text", [file.path, file.version], () => reading(file)),
-            Subscription.make("slow", [file.path, file.version], () =>
-              Stream.map(slowAfter, () => Message.Slow()),
-            ),
-            Subscription.make("line", keyOf(line), () =>
-              line === undefined ? Stream.empty : Stream.make(Message.Aimed()),
-            ),
-          ]
-        : [],
+    subscriptions: ({ props: { line } }) => [
+      Subscription.make("line", keyOf(line), () =>
+        line === undefined ? Stream.empty : Stream.make(Message.Aimed()),
+      ),
+    ],
     view: (h, model) => {
       const { file, line } = h.props;
       if (file.kind !== "file") return h.div;
-      const { problem } = model.status;
+      const { problem } = model;
       const loaded = model.loaded?.path === file.path ? model.loaded : null;
-      const footLine = loaded === null ? null : unconfirmedLine(model.status);
+      const truncated = loaded !== null && loaded.cut && file.size > textLimit;
       return h.div
         .class(styles.viewer)
         .attr("aria-busy", loaded === null && problem === null ? "true" : "false")
@@ -181,17 +145,23 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
                 view(h, {
                   file,
                   text: loaded.text,
-                  truncated: loaded.truncated,
+                  truncated,
                   line,
                   anchor: Anchor,
                 }),
               ),
-          footLine !== null && foot(h, footLine),
-          footLine === null &&
-            loaded !== null &&
-            loaded.truncated &&
-            options?.foot !== false &&
-            foot(h, `Showing the first ${mebibytes(textLimit)} of ${mebibytes(file.size)}.`),
+          Content.render(h, {
+            key: file.path,
+            props: {
+              file,
+              reading: "text",
+              ...(truncated && options?.foot !== false
+                ? { note: `Showing the first ${mebibytes(textLimit)} of ${mebibytes(file.size)}.` }
+                : {}),
+            },
+            onEmit: (event) => heard(event, file.path),
+            fallback: () => h.span,
+          }),
         );
     },
   });

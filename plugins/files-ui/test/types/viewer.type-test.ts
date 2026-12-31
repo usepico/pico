@@ -2,8 +2,8 @@
 import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
-import { FileView, FileViewer } from "@usepico/files-ui/api";
-import type { Copies, Daemon } from "@usepico/ui/client";
+import { type Content, FileView, FileViewer } from "@usepico/files-ui/api";
+import type { Daemon } from "@usepico/ui/client";
 
 class Chart extends Feature.Service<Chart>()("acme/chart-ui/chart", {
   props: Schema.Struct({ text: Schema.String }),
@@ -21,9 +21,9 @@ const plainBytes = Plain.toLayer(
   FileViewer.bytes((h, { file, data }) => h.p(`${file.path}: ${data.length} bytes`)),
 );
 
-export const textKeepsNothingExtra: Same<Needs<typeof plainText>, Daemon | Copies> = true;
+export const textKeepsNothingExtra: Same<Needs<typeof plainText>, Content> = true;
 export const directoryKeepsNothingExtra: Same<Needs<typeof plainDirectory>, Daemon> = true;
-export const bytesKeepsNothingExtra: Same<Needs<typeof plainBytes>, Daemon | Copies> = true;
+export const bytesKeepsNothingExtra: Same<Needs<typeof plainBytes>, Content> = true;
 
 const drawnText = Drawn.toLayer(
   FileViewer.text((h, { text }) =>
@@ -40,6 +40,6 @@ const drawnBytes = Drawn.toLayer(
   ),
 );
 
-export const textCarriesChart: Same<Needs<typeof drawnText>, Daemon | Copies | Chart> = true;
+export const textCarriesChart: Same<Needs<typeof drawnText>, Content | Chart> = true;
 export const directoryCarriesChart: Same<Needs<typeof drawnDirectory>, Daemon | Chart> = true;
-export const bytesCarriesChart: Same<Needs<typeof drawnBytes>, Daemon | Copies | Chart> = true;
+export const bytesCarriesChart: Same<Needs<typeof drawnBytes>, Content | Chart> = true;

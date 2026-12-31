@@ -10,18 +10,18 @@ const decodeHeld = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, meta: Schema.String, size: Schema.Int })),
 );
 const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Int })));
 const decodeBytes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ bytes: Schema.instanceOf(Uint8Array) })),
 );
 
 const over = (sql: SqlClient.SqlClient, pico: string, plugin: string) => {
-  const at = (key: string, part: string) =>
-    sql`pico = ${pico} AND plugin = ${plugin} AND key = ${key} AND part = ${part}`;
+  const of = (key: string) => sql`pico = ${pico} AND plugin = ${plugin} AND key = ${key}`;
   // The next number of a count of uses, which no clock or tie can put out of order.
   const next = sql`(SELECT COALESCE(MAX(used), 0) + 1 FROM device_copies)`;
   return {
     use: (key: string, part: string) =>
-      sql`UPDATE device_copies SET used = ${next} WHERE ${at(key, part)} RETURNING id, meta, size`.pipe(
+      sql`UPDATE device_copies SET used = ${next} WHERE ${of(key)} AND part = ${part} RETURNING id, meta, size`.pipe(
         Effect.flatMap(decodeHeld),
         Effect.map(([row]) => row ?? null),
       ),
@@ -30,36 +30,36 @@ const over = (sql: SqlClient.SqlClient, pico: string, plugin: string) => {
         Effect.flatMap(decodeBytes),
         Effect.map(([row]) => row?.bytes ?? null),
       ),
-    // Removes the copies other than this part's that together pass room bytes, the ones used longest ago
-    // first.
-    makeRoom: (key: string, part: string, room: number) => sql`
-      DELETE FROM device_copies WHERE id IN (
-        SELECT id FROM (
-          SELECT id, SUM(size) OVER (ORDER BY used DESC, id DESC) AS total
-          FROM device_copies WHERE NOT (${at(key, part)})
+    // The bytes the key's other parts hold.
+    others: (key: string, part: string) =>
+      sql`SELECT COALESCE(SUM(size), 0) AS n FROM device_copies WHERE ${of(key)} AND part != ${part}`.pipe(
+        Effect.flatMap(decodeCount),
+        Effect.map(([row]) => row?.n ?? 0),
+      ),
+    // Removes the keys other than this one that together pass room bytes, with all their parts, the key
+    // used longest ago first.
+    makeRoom: (key: string, room: number) => sql`
+      DELETE FROM device_copies WHERE (pico, plugin, key) IN (
+        SELECT pico, plugin, key FROM (
+          SELECT pico, plugin, key, SUM(SUM(size)) OVER (ORDER BY MAX(used) DESC, MAX(id) DESC) AS total
+          FROM device_copies WHERE NOT (${of(key)}) GROUP BY pico, plugin, key
         ) WHERE total > ${room}
       )
     `,
-    // Answers the copy's id, none when the part holds a copy read later.
-    store: (key: string, part: string, meta: string, size: number, readAt: number) =>
+    store: (key: string, part: string, meta: string, size: number) =>
       sql`
-        INSERT INTO device_copies (pico, plugin, key, part, meta, size, read_at, used)
-        VALUES (${pico}, ${plugin}, ${key}, ${part}, ${meta}, ${size}, ${readAt}, ${next})
-        ON CONFLICT (pico, plugin, key, part) DO UPDATE SET
-          meta = excluded.meta, size = excluded.size, read_at = excluded.read_at, used = excluded.used
-        WHERE excluded.read_at >= device_copies.read_at
+        INSERT INTO device_copies (pico, plugin, key, part, meta, size, used)
+        VALUES (${pico}, ${plugin}, ${key}, ${part}, ${meta}, ${size}, ${next})
         RETURNING id
       `.pipe(
         Effect.flatMap(decodeId),
         Effect.map(([row]) => row?.id ?? null),
       ),
     addRow: (id: number, n: number, bytes: Uint8Array) =>
-      sql`INSERT OR REPLACE INTO device_copy_rows (id, n, bytes) VALUES (${id}, ${n}, ${bytes})`,
-    trim: (id: number, rows: number) =>
-      sql`DELETE FROM device_copy_rows WHERE id = ${id} AND n >= ${rows}`,
-    dropPart: (key: string, part: string) => sql`DELETE FROM device_copies WHERE ${at(key, part)}`,
-    drop: (key: string) =>
-      sql`DELETE FROM device_copies WHERE pico = ${pico} AND plugin = ${plugin} AND key = ${key}`,
+      sql`INSERT INTO device_copy_rows (id, n, bytes) VALUES (${id}, ${n}, ${bytes})`,
+    dropPart: (key: string, part: string) =>
+      sql`DELETE FROM device_copies WHERE ${of(key)} AND part = ${part}`,
+    drop: (key: string) => sql`DELETE FROM device_copies WHERE ${of(key)}`,
   };
 };
 

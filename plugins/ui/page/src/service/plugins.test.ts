@@ -96,11 +96,13 @@ describe("the plugins the window runs", () => {
             plugin,
             Layer.effectDiscard(
               Effect.flatMap(Effect.service(Copies), (copies) =>
-                copies.put("same-key", "part", {
-                  meta: plugin,
-                  data: Uint8Array.of(byte),
-                  readAt: 1,
-                }),
+                Effect.flatMap(copies.begin, (began) =>
+                  copies.put("same-key", "part", {
+                    meta: plugin,
+                    data: Uint8Array.of(byte),
+                    began,
+                  }),
+                ),
               ),
             ),
           );
@@ -125,12 +127,12 @@ describe("the plugins the window runs", () => {
         expect(ownOf("acme/one")).toStrictEqual({
           meta: "acme/one",
           data: Uint8Array.of(1),
-          readAt: 1,
+          began: 1,
         });
         expect(ownOf("acme/two")).toStrictEqual({
           meta: "acme/two",
           data: Uint8Array.of(2),
-          readAt: 1,
+          began: 1,
         });
         expect([...copies.held.keys()].toSorted()).toStrictEqual(["acme/one", "acme/two"]);
       }).pipe(Effect.scoped),

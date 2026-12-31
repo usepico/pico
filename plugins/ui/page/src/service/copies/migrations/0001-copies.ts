@@ -15,7 +15,6 @@ export default Effect.gen(function* () {
   part TEXT NOT NULL,
   meta TEXT NOT NULL,
   size INTEGER NOT NULL,
-  read_at INTEGER NOT NULL,
   used INTEGER NOT NULL,
   UNIQUE (pico, plugin, key, part)
 ) STRICT`;

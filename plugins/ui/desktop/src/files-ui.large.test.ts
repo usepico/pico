@@ -448,16 +448,32 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const away = page.getByText("Available when connected to pico");
         let running = daemon;
+        // The bytes of a file viewed before show with a line that says pico is not connected, and the line
+        // goes when pico is back.
+        const notConnected = page.locator("[role=status]:visible", {
+          hasText: /^pico is not connected\. This is the copy/u,
+        });
         for (const [label, shown] of [
           ["harbor.png", () => picture("harbor.png")],
           ["a.bin", () => size.getByText("2 bytes, first 3")],
         ] as const) {
           yield* running.stop;
           yield* open(label);
-          yield* promise(() => away.first().waitFor({ timeout: 30_000 }));
-          running = yield* startDaemon(home);
           yield* promise(() => shown().waitFor({ timeout: 30_000 }));
+          yield* promise(() => notConnected.first().waitFor({ timeout: 30_000 }));
           expect(yield* promise(() => away.count())).toBe(0);
+          running = yield* startDaemon(home);
+          yield* promise(() =>
+            page.waitForFunction(
+              () =>
+                ![...document.querySelectorAll("[role=status]")].some((each) =>
+                  /^pico is not connected\. This is the copy/u.test(each.textContent ?? ""),
+                ),
+              undefined,
+              { timeout: 30_000 },
+            ),
+          );
+          expect(yield* promise(() => shown().count())).toBe(1);
         }
         yield* running.stop;
       }).pipe(Effect.scoped),

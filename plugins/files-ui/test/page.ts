@@ -22,7 +22,14 @@ import {
 } from "@usepico/files-ui/api";
 import { filesUi } from "@usepico/files-ui/testing";
 import { Copies, Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { type Kept, memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import {
+  type Kept,
+  memoryCopies,
+  memoryCopiesOver,
+  memoryDrafts,
+  memoryTabs,
+  noEntries,
+} from "@usepico/ui/testing";
 import type { Element as DomElementType, HTMLElement as HTMLElementType, Window } from "happy-dom";
 
 export const dom = globalThis as unknown as Window;
@@ -129,6 +136,13 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
     const daemon = Daemon.of({
       call: ((_action: unknown, input: Held["input"] & { readonly known?: string }) =>
         Effect.gen(function* () {
+          // The probe that tells whether pico is there: it fails at once, as a relative path does.
+          if (input.path === "")
+            return yield* Effect.fail(
+              away
+                ? ({ _tag: "Offline", reason: "not connected" } as const)
+                : ({ _tag: "Failed", message: "path must be absolute", invalid: true } as const),
+            );
           attempts += 1;
           if (away)
             return yield* Effect.fail({ _tag: "Offline", reason: "not connected" } as const);
@@ -181,6 +195,18 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
         ),
     };
   });
+
+// The copies of a device that keeps nothing of one path, as a page whose copy of it is not there yet.
+export const keepsNothingOf = (path: string, held: Map<string, Map<string, Kept>>) => {
+  const device = memoryCopiesOver(held);
+  return Layer.succeed(
+    Copies,
+    Copies.of({
+      ...device,
+      put: (key, part, copy) => (key === path ? Effect.void : device.put(key, part, copy)),
+    }),
+  );
+};
 
 export const disk = Effect.suspend(() => diskOver(new Map()));
 

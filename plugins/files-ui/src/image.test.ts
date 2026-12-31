@@ -38,7 +38,7 @@ describe("the image view", () => {
         const first = imgOf(element)?.getAttribute("src") ?? "";
         expect(imgOf(element)?.getAttribute("alt")).toBe("dot.png");
         expect(live.get(first)?.type).toBe("image/png");
-        expect(world.reads).toStrictEqual([{ path: "/w/dot.png", length: png.length }]);
+        expect(world.reads).toStrictEqual([{ path: "/w/dot.png", length: readLimit }]);
 
         yield* world.file("/w/dot.png", avif);
         yield* world.state("/w/dot.png", image("/w/dot.png", avif.length, "v2"));

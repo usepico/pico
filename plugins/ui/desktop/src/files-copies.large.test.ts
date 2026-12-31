@@ -25,11 +25,15 @@ const away =
 const checking = "Checking for a newer version…";
 const slowly = 500;
 
-// A 1 MiB text of numbered lines, one distinct text per seed.
-const lines = (seed: string) =>
-  Array.from({ length: 24_000 }, (_, at) => `${seed} line ${at + 1}`)
+// A text of numbered lines of exactly 1 MiB, one distinct text per seed.
+const mebibyte = 1024 * 1024;
+const lines = (seed: string) => {
+  const text = Array.from({ length: 120_000 }, (_, at) => `${seed} line ${at + 1}`)
     .join("\n")
-    .slice(0, 1024 * 1024);
+    .slice(0, mebibyte);
+  expect(Buffer.byteLength(text)).toBe(mebibyte);
+  return text;
+};
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -146,6 +150,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.getByText(checking).waitFor({ state: "detached", timeout: 5_000 }),
         );
         yield* closeNamed("notes.md");
+
+        // The line below a picture takes no room from it: the picture stays where it is while the line comes.
+        yield* open("dot.png");
+        const picture = page.locator('img[alt="dot.png"]');
+        yield* promise(() => picture.waitFor({ timeout: 900 }));
+        yield* Effect.sleep("300 millis");
+        const placed = yield* promise(() => picture.boundingBox());
+        yield* promise(() => page.getByText(checking).waitFor({ timeout: 2_000 }));
+        expect(yield* promise(() => picture.boundingBox())).toStrictEqual(placed);
+        yield* promise(() =>
+          page.getByText(checking).waitFor({ state: "detached", timeout: 5_000 }),
+        );
+        expect(yield* promise(() => picture.boundingBox())).toStrictEqual(placed);
+        yield* closeNamed("dot.png");
 
         // Reopening an unchanged 1 MiB file brings less than 4 KB from pico.
         yield* proxy.slow(0);
@@ -271,9 +289,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         const body = (name: string) =>
           page.locator(`[role=region][aria-label="${name}"][tabindex="0"]`);
-        for (const name of ["seen.txt", "gone.txt", ".env", "id_ed25519"]) {
+        const contents = {
+          "seen.txt": "seen text",
+          "gone.txt": "gone text",
+          ".env": "SECRET=harbor",
+          id_ed25519: "key harbor",
+        } as const;
+        for (const [name, content] of Object.entries(contents)) {
           yield* open(name);
-          yield* promise(() => body(name).waitFor());
+          yield* promise(() => body(name).getByText(content).waitFor());
           yield* closeTab(window, body(name));
         }
         yield* Effect.sleep("3 seconds");
@@ -283,11 +307,30 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByText("No file here").waitFor());
         yield* closeTab(window, page.getByText("No file here"));
         yield* Effect.sleep("1 second");
+        expect(yield* promise(() => page.getByText("gone text").count())).toBe(0);
 
+        // Two pages are open when pico stops, the one in view and one in a tab that is hidden: both say it.
+        const awayInView = page.locator("[role=status]:visible", { hasText: away });
+        yield* open("seen.txt");
+        yield* promise(() => body("seen.txt").getByText("seen text").waitFor());
+        yield* open(".env");
+        yield* promise(() => body(".env").getByText("SECRET=harbor").waitFor());
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(() => page.getByText(away).count())).toBe(0);
         yield* daemon.stop;
+        yield* promise(() => awayInView.waitFor({ timeout: 10_000 }));
+        yield* promise(() => tabIn(window, 0, "seen.txt").click());
+        yield* promise(() => body("seen.txt").getByText("seen text").waitFor());
+        yield* promise(() => awayInView.waitFor({ timeout: 10_000 }));
+        yield* closeTab(window, body("seen.txt"));
+        yield* closeTab(window, body(".env"));
         for (const name of ["seen.txt", ".env", "id_ed25519"]) {
           yield* open(name);
-          yield* promise(() => body(name).waitFor({ timeout: 10_000 }));
+          yield* promise(() =>
+            body(name)
+              .getByText(contents[name as keyof typeof contents])
+              .waitFor({ timeout: 10_000 }),
+          );
           yield* promise(() => page.getByText(away).waitFor({ timeout: 10_000 }));
           yield* closeTab(window, body(name));
         }
@@ -301,16 +344,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.getByText("Available when connected to pico").waitFor({ timeout: 10_000 }),
         );
+        expect(yield* promise(() => page.getByText("gone text").count())).toBe(0);
         yield* closeTab(window, page.getByText("Available when connected to pico"));
 
         // The app is quit and started again without pico, with the file open in a tab.
         yield* open("seen.txt");
-        yield* promise(() => body("seen.txt").waitFor());
+        yield* promise(() => body("seen.txt").getByText("seen text").waitFor());
         yield* Effect.promise(() => window.app.close());
         const again = yield* launch(home.home, userData);
         yield* shownOnLinux(again);
         yield* promise(() =>
-          again.page.locator('[role=region][aria-label="seen.txt"]').waitFor({ timeout: 20_000 }),
+          again.page
+            .locator('[role=region][aria-label="seen.txt"]')
+            .getByText("seen text")
+            .waitFor({ timeout: 20_000 }),
         );
         yield* promise(() => again.page.getByText(away).waitFor({ timeout: 10_000 }));
 
@@ -367,8 +414,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => {
             const pairs: Array<string> = [];
             const read = () => {
+              const heading = document.querySelector("h2[title]")?.textContent ?? "";
               for (const region of document.querySelectorAll('[role=region][aria-label$=".txt"]'))
-                pairs.push(`${region.getAttribute("aria-label")}|${region.textContent}`);
+                pairs.push(`${heading}|${region.getAttribute("aria-label")}|${region.textContent}`);
             };
             new MutationObserver(read).observe(document.body, {
               subtree: true,
@@ -388,7 +436,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           pairs.filter((pair) => pair.startsWith("b.txt|") && pair.includes("text of a")),
         ).toStrictEqual([]);
         expect(
-          pairs.filter((pair) => pair.startsWith("b.txt|") && pair.includes("text of b")).length,
+          pairs.filter((pair) => pair.startsWith("b.txt|b.txt|") && pair.includes("text of b"))
+            .length,
         ).toBeGreaterThan(0);
       }).pipe(Effect.scoped),
     300_000,

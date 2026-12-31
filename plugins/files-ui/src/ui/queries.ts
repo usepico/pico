@@ -2,6 +2,7 @@ import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
@@ -58,7 +59,27 @@ export class Listed extends Query.StreamService<Listed>()("pico/files-ui/Listed"
   idleTimeToLive,
 }) {}
 
+// Whether pico is there. A subscription is silent while pico is not connected, but a call that fails at
+// once says so, and a connection that was lost stays gone for more than a second, so a call every half second
+// finds it.
+export class Link extends Query.StreamService<Link>()("pico/files-ui/Link", {
+  success: Schema.Struct({ connected: Schema.Boolean }),
+  idleTimeToLive,
+}) {}
+
 export const queries = Layer.mergeAll(
+  Link.toLayer(
+    Daemon.useSync(
+      (daemon) => () =>
+        Stream.fromEffect(Effect.result(daemon.call(read, { path: "", length: 1 }))).pipe(
+          Stream.repeat(Schedule.spaced("500 millis")),
+          Stream.map((result) => ({
+            connected: !(result._tag === "Failure" && result.failure._tag === "Offline"),
+          })),
+          Stream.changes,
+        ),
+    ),
+  ),
   Listed.toLayer(
     Daemon.useSync(
       (daemon) =>

@@ -10,12 +10,42 @@ const quietly = <A>(what: string, fallback: A) =>
     Effect.as(Effect.logWarning(`a copy could not be ${what}`, error), fallback),
   );
 
-// The Copies of one plugin over its table. One copy is written at a time through writing, so that two
-// writes of a key never leave a mix of their rows.
+// The order of the reads of one plugin's keys. Only one page holds the device database, so the order is
+// kept in memory.
+export interface Ordering {
+  readonly begin: Effect.Effect<number>;
+  // Whether a put whose read began at began may go on, which it may not when a later put or a delete of the
+  // key came first. An accepted put is remembered.
+  readonly accept: (key: string, part: string, began: number) => boolean;
+  readonly deleted: (key: string) => void;
+}
+
+export const ordering = (): Ordering => {
+  let clock = 0;
+  const accepted = new Map<string, number>();
+  const deletedAt = new Map<string, number>();
+  return {
+    begin: Effect.sync(() => (clock += 1)),
+    accept: (key, part, began) => {
+      const at = `${key}\u0000${part}`;
+      if (began < (deletedAt.get(key) ?? 0) || began < (accepted.get(at) ?? 0)) return false;
+      accepted.set(at, began);
+      return true;
+    },
+    deleted: (key) => {
+      deletedAt.set(key, (clock += 1));
+    },
+  };
+};
+
+// The Copies of one plugin over its table. One copy is written or removed at a time through writing, and
+// a write is a series of statements that leaves, wherever the page stops, a copy that is whole or one that reads
+// as absent.
 export const copiesOver = (
   table: ReturnType<Effect.Success<ReturnType<typeof deviceCopies>>>,
   writing: Semaphore.Semaphore,
   limit: number,
+  order: Ordering,
 ) =>
   Copies.of({
     get: (key, part) =>
@@ -31,19 +61,29 @@ export const copiesOver = (
         }
         return { meta: held.meta, data };
       }).pipe(quietly("read", null)),
-    put: (key, part, { meta, data, readAt }) =>
+    begin: order.begin,
+    put: (key, part, { meta, data, began }) =>
       writing
         .withPermits(1)(
           Effect.gen(function* () {
-            if (data.length > limit) return yield* table.dropPart(key, part);
-            yield* table.makeRoom(key, part, limit - data.length);
-            const id = yield* table.store(key, part, meta, data.length, readAt);
+            if (!order.accept(key, part, began)) return;
+            yield* table.dropPart(key, part);
+            if (data.length > limit) return;
+            const others = yield* table.others(key, part);
+            const kept = others + data.length > limit ? 0 : others;
+            if (kept === 0 && others > 0) yield* table.drop(key);
+            yield* table.makeRoom(key, limit - data.length - kept);
+            const id = yield* table.store(key, part, meta, data.length);
             if (id === null) return;
             for (let n = 0; n < rowsOf(data); n++)
-              yield* table.addRow(id, n, data.subarray(n * rowSize, (n + 1) * rowSize));
-            yield* table.trim(id, rowsOf(data));
+              yield* table.addRow(id, n, data.slice(n * rowSize, (n + 1) * rowSize));
           }),
         )
         .pipe(quietly("kept", undefined), Effect.asVoid),
-    delete: (key) => table.drop(key).pipe(quietly("removed", undefined), Effect.asVoid),
+    delete: (key) =>
+      Effect.sync(() => order.deleted(key)).pipe(
+        Effect.andThen(writing.withPermits(1)(table.drop(key))),
+        quietly("removed", undefined),
+        Effect.asVoid,
+      ),
   });

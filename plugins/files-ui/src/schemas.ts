@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 export const readLimit = 20 * 1024 * 1024;
+export const textLimit = 1024 * 1024;
 export const listLimit = 5000;
 
 export const ContentHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).pipe(
@@ -49,3 +50,5 @@ export const FileViewProps = Schema.Struct({
   file: FileDescription,
   line: Schema.optionalKey(Line),
 });
+
+export const FileOnDisk = FileViewProps.fields.file.members[1];

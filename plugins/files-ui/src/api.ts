@@ -6,6 +6,7 @@ import { UiHook, UiPlugin } from "@usepico/ui/client";
 import { FileDescription, FileViewProps, Line } from "./schemas.ts";
 
 export { FilesUiApi } from "./actions.ts";
+export { Content, ContentEvent } from "./viewer-kit.ts";
 export {
   ContentHash,
   Entry,
@@ -16,6 +17,7 @@ export {
   Listing,
   listLimit,
   readLimit,
+  textLimit,
 } from "./schemas.ts";
 
 export const Viewer = Schema.Struct({
@@ -121,10 +123,4 @@ const offer = (
 export const FilesUi = { ...base, offer };
 
 export { mebibytes } from "./ui/size.ts";
-export {
-  FileViewer,
-  type BytesShown,
-  type DirectoryShown,
-  type TextShown,
-  textLimit,
-} from "./viewer.ts";
+export { FileViewer, type BytesShown, type DirectoryShown, type TextShown } from "./viewer.ts";

@@ -104,3 +104,22 @@ it.live("rejects a known that is not a lowercase hex SHA-256 as invalid input", 
     }),
   ),
 );
+
+it.live("rejects a known that is not a SHA-256 in lowercase hex as invalid input", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      const path = `${dir}/h.bin`;
+      yield* Effect.promise(() => writeFile(path, Uint8Array.of(1)));
+      const real = sha256(Uint8Array.of(1));
+      for (const known of ["", "abc123", real.toUpperCase(), real.slice(1), `${real}0`]) {
+        const failed = yield* failure(
+          Actions.call(read, { path, length: 1, known: known as never }),
+        );
+        expect(failed.reason._tag).toBe("Invalid");
+      }
+      expect(yield* Actions.call(read, { path, length: 1, known: real as never })).toStrictEqual({
+        hash: real,
+      });
+    }),
+  ),
+);

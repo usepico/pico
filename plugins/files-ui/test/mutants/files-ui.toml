@@ -359,7 +359,7 @@ catcher = { test = 'plugins/files-ui/src/viewers.test.ts', title = "show a viewe
 
 [[mutant]]
 id = 'files-ui: a text file is read past 1 MiB'
-file = 'plugins/files-ui/src/viewer.ts'
+file = "plugins/files-ui/src/schemas.ts"
 find = 'export const textLimit = 1024 * 1024;'
 replace = 'export const textLimit = 1024 * 1024 * 4;'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first 1 MiB of a larger file and says so" }
@@ -367,14 +367,8 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first
 [[mutant]]
 id = 'files-ui: a cut file is not said to be cut'
 file = 'plugins/files-ui/src/viewer.ts'
-find = '''
-loaded.truncated &&
-            options?.foot !== false &&
-            foot('''
-replace = '''
-false &&
-            options?.foot !== false &&
-            foot('''
+find = "loaded !== null && loaded.cut && file.size > textLimit"
+replace = "false"
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first 1 MiB of a larger file and says so" }
 
 [[mutant]]
@@ -386,7 +380,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first
 
 [[mutant]]
 id = 'files-ui: a read that waits for pico is not asked again'
-file = 'plugins/files-ui/src/viewer-kit.ts'
+file = "plugins/files-ui/src/ui/content.ts"
 find = 'while: ({ _tag }) => _tag === "Offline",'
 replace = 'while: () => false,'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is away and asks again each second, and says why a read failed" }
@@ -566,9 +560,9 @@ catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest
 
 [[mutant]]
 id = 'files-ui: a text is read again only when its size changes'
-file = 'plugins/files-ui/src/viewer.ts'
-find = 'Subscription.make("text", [file.path, file.version]'
-replace = 'Subscription.make("text", [file.path, file.size]'
+file = "plugins/files-ui/src/ui/content.ts"
+find = "\"content\",\n        [props.file.path, props.file.version, props.reading, model.again],"
+replace = "\"content\",\n        [props.file.path, props.file.size, props.reading, model.again],"
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "reads a file again when only its version changes, not its size or mtime" }
 
 [[mutant]]
@@ -990,8 +984,8 @@ catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "leaves the 
 [[mutant]]
 id = "files-ui: a view that says a file is cut is told it again"
 file = 'plugins/files-ui/src/viewer.ts'
-find = 'options?.foot !== false &&'
-replace = ''
+find = "truncated && options?.foot !== false"
+replace = "truncated"
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
 
 [[mutant]]
@@ -1234,13 +1228,6 @@ replace = ''
 catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a picture cannot be shown when the browser cannot decode all of it, with no image left, and draws a good version that follows" }
 
 [[mutant]]
-id = 'files-ui: bytes of a file over 20 MiB are read'
-file = 'plugins/files-ui/src/bytes.ts'
-find = 'file.kind === "file" && file.size <= readLimit'
-replace = 'file.kind === "file"'
-catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
-
-[[mutant]]
 id = 'files-ui: bytes of a file over 20 MiB are shown'
 file = 'plugins/files-ui/src/bytes.ts'
 find = 'if (file.size > readLimit)'
@@ -1255,20 +1242,10 @@ replace = 'const noun = "file";'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
 
 [[mutant]]
-id = 'files-ui: bytes are read again only when the size changes'
-file = 'plugins/files-ui/src/bytes.ts'
-find = 'Subscription.make("bytes", [file.path, file.version]'
-replace = 'Subscription.make("bytes", [file.path, file.size]'
-catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
-
-[[mutant]]
 id = 'files-ui: bytes go when the next version is read'
 file = 'plugins/files-ui/src/bytes.ts'
-find = '''
-Reading: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Reading" }) }),'''
-replace = '''
-Reading: ($) =>
-        $.evolve({ last: () => null, status: (status) => statusAfter(status, { _tag: "Reading" }) }),'''
+find = "Reading: ($) => $.evolve({ problem: () => null }),"
+replace = "Reading: ($) => $.evolve({ last: () => null, problem: () => null }),"
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
 
 [[mutant]]
@@ -1297,13 +1274,6 @@ problem.offline
               ? note(h, "status", "")
               : note(h, "alert", `The ${noun}'''
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says pico is away over the last bytes of the same path, and reads again when it is back" }
-
-[[mutant]]
-id = 'files-ui: an empty file is read as bytes'
-file = 'plugins/files-ui/src/viewer-kit.ts'
-find = 'if (length === 0)'
-replace = 'if (false)'
-catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "calls the view with no bytes for an empty file, and reads nothing" }
 
 [[mutant]]
 id = 'files-ui: a cut picture replaces the one on screen at once'
@@ -1408,52 +1378,45 @@ catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA
 
 [[mutant]]
 id = 'files-ui: a view does not ask with the hash of its copy'
-file = 'plugins/files-ui/src/viewer-kit.ts'
+file = "plugins/files-ui/src/ui/content.ts"
 find = '...(known === undefined ? {} : { known }),'
 replace = '...{},'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file opened before at once, while pico has not answered, and asks with the hash of the copy" }
 
 [[mutant]]
 id = 'files-ui: a copy whose bytes do not match its hash is shown'
-file = 'plugins/files-ui/src/viewer-kit.ts'
-find = 'kept !== null && (yield* sha256(kept.data)) === kept.meta ? hashOf(kept.meta) : undefined;'
-replace = 'kept !== null ? hashOf(kept.meta) : undefined;'
+file = "plugins/files-ui/src/ui/content.ts"
+find = "(yield* sha256(kept.data)) === hash"
+replace = "true"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "treats a copy whose bytes do not match its hash as absent" }
 
 [[mutant]]
 id = 'files-ui: the bytes a view got are not kept'
-file = 'plugins/files-ui/src/viewer-kit.ts'
-find = 'yield* Effect.forkDetach(copies.put(file.path, reading, { meta, data: answer.data, readAt }));'
-replace = 'yield* Effect.void;'
-catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "replaces a copy with the new content of the same size, at once and kept" }
+file = "plugins/files-ui/src/ui/content.ts"
+find = "copies.put(file.path, part, { meta: answer.hash, data: answer.data, began }),"
+replace = "Effect.void,"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy of a read whose view closes the moment the bytes arrive" }
 
 [[mutant]]
 id = 'files-ui: the bytes view keeps its copy under the text view part'
 file = 'plugins/files-ui/src/bytes.ts'
-find = 'reads(file, file.size, "bytes")'
-replace = 'reads(file, file.size, "text")'
+find = "reading: \"bytes\", over: true"
+replace = "reading: \"text\", over: true"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "keeps the text view's copy and the picture view's copy of one path apart" }
 
 [[mutant]]
 id = 'files-ui: the view says it is checking at once'
-file = 'plugins/files-ui/src/viewer-kit.ts'
-find = 'export const slowAfter = Stream.fromEffect(Effect.sleep("1 second"));'
-replace = 'export const slowAfter = Stream.fromEffect(Effect.sleep("1 millis"));'
+file = "plugins/files-ui/src/ui/content.ts"
+find = "Stream.fromEffect(Effect.sleep(\"1 second\")), () => Message.Slow()"
+replace = "Stream.fromEffect(Effect.void), () => Message.Slow()"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says nothing in the first second, then that it is checking, until pico answers" }
 
 [[mutant]]
 id = 'files-ui: a view says it is checking while the copy is confirmed'
-file = 'plugins/files-ui/src/viewer-kit.ts'
-find = '      return { ...status, confirmed: true, problem: null };'
-replace = '      return { ...status, problem: null };'
+file = "plugins/files-ui/src/ui/content.ts"
+find = "Checked: ($) => $.evolve({ confirmed: () => true, problem: () => null }),"
+replace = "Checked: ($) => $.model,"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says nothing in the first second, then that it is checking, until pico answers" }
-
-[[mutant]]
-id = 'files-ui: the bytes view draws a copy again over the same path'
-file = 'plugins/files-ui/src/bytes.ts'
-find = 'kept && $.model.last?.file.path === file.path'
-replace = 'false && $.model.last?.file.path === file.path'
-catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "keeps showing the bytes with the file they were read from when pico confirms them after the file was touched" }
 
 [[mutant]]
 id = 'files-ui: the text view shows the text of another path'
@@ -1464,7 +1427,7 @@ catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "never shows t
 
 [[mutant]]
 id = 'files-ui: the page says nothing about a failed check under the copy'
-file = 'plugins/files-ui/src/viewer-kit.ts'
+file = "plugins/files-ui/src/ui/content.ts"
 find = '`This copy could not be checked: ${problem.message}. It may not be the latest.`'
 replace = '`The file could not be read: ${problem.message}`'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says why a check failed, with the copy still shown" }
@@ -1486,8 +1449,8 @@ catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows the kep
 [[mutant]]
 id = 'files-ui: a file that is gone keeps its copies'
 file = 'plugins/files-ui/src/ui/page-queries.ts'
-find = 'return Stream.fromEffect(copies.delete(path)).pipe('
-replace = 'return Stream.fromEffect(Effect.void).pipe('
+find = "Effect.forkDetach(forget(path))"
+replace = "Effect.void"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "drops every copy of a file that is gone or that cannot be read" }
 
 [[mutant]]
@@ -1496,3 +1459,100 @@ file = 'plugins/files-ui/src/ui/page-queries.ts'
 find = 'copies.put(path, described, {'
 replace = 'copies.put(path, "other", {'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file from its kept description when pico has not described it, and keeps the content when the same bytes are confirmed" }
+[[mutant]]
+id = "files-ui: a copy kept on this device confirms old content on screen"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "if (screen === null) {"
+replace = "if (true) {"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks about what is on screen and not about what the device holds, so a copy another page stored never confirms old content" }
+
+[[mutant]]
+id = "files-ui: the bytes the view shows are not what is asked about"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "          screen: () => hash,"
+replace = "          screen: () => null,"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks about what is on screen and not about what the device holds, so a copy another page stored never confirms old content" }
+
+[[mutant]]
+id = "files-ui: a view asks for the size a kept description names"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "length: limits[part],"
+replace = "length: file.size,"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks for the most the view shows, not the size a kept description names" }
+
+[[mutant]]
+id = "files-ui: a put is waited for before the page shows the file"
+file = "plugins/files-ui/src/ui/page-queries.ts"
+find = "yield* Effect.forkDetach("
+replace = "yield* Effect.asVoid("
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "shows content and pages while the copies are being written and deleted" }
+
+[[mutant]]
+id = "files-ui: the copies under the absolute path stay when the path as given is gone"
+file = "plugins/files-ui/src/ui/page-queries.ts"
+find = "yield* copies.delete(file.value.path);"
+replace = "yield* Effect.void;"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy under the absolute path the description names, and removes it with the one under the path as given" }
+
+[[mutant]]
+id = "files-ui: pico coming back does not confirm the content again"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "? $.evolve({ gone: () => false, again: (again) => again + 1 })"
+replace = "? $.evolve({ gone: () => false })"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is not connected when it stops while the page is open, and is confirmed again when it is back" }
+
+[[mutant]]
+id = "files-ui: pico going away is not said while the page is open"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "              gone: () => true,\n              problem: () => ({ offline: true, message: \"\" }),"
+replace = "              gone: () => true,"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is not connected when it stops while the page is open, and is confirmed again when it is back" }
+
+[[mutant]]
+id = "files-ui: the copy is stored under the hash the view computed"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "meta: answer.hash,"
+replace = "meta: \"\","
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy of a read whose view closes the moment the bytes arrive" }
+
+[[mutant]]
+id = "files-ui read: known accepts a string that is no hash"
+file = "plugins/files-ui/src/actions.ts"
+find = "known: Schema.optionalKey(ContentHash)"
+replace = "known: Schema.optionalKey(Schema.String)"
+catcher = { test = "plugins/files-ui/src/read.test.ts", title = "rejects a known that is not a SHA-256 in lowercase hex" }
+
+[[mutant]]
+id = "files-ui read: a hash is any run of hex digits"
+file = "plugins/files-ui/src/schemas.ts"
+find = "/^[0-9a-f]{64}$/u"
+replace = "/^[0-9a-f]+$/u"
+catcher = { test = "plugins/files-ui/src/read.test.ts", title = "rejects a known that is not a SHA-256 in lowercase hex" }
+
+[[mutant]]
+id = "files-ui: a hash is written without its leading zeros"
+file = "plugins/files-ui/src/ui/hash.ts"
+find = "byte.toString(16).padStart(2, \"0\")"
+replace = "byte.toString(16)"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "shows a file opened before at once, while pico has not answered, and asks with the hash of the copy" }
+
+[[mutant]]
+id = "files-ui: a stored hash is not read"
+file = "plugins/files-ui/src/ui/hash.ts"
+find = "Option.getOrUndefined(Schema.decodeOption(ContentHash)(text))"
+replace = "undefined"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "shows a file opened before at once, while pico has not answered, and asks with the hash of the copy" }
+
+[[mutant]]
+id = "files-ui: pico is taken for connected whatever the probe says"
+file = "plugins/files-ui/src/ui/queries.ts"
+find = 'connected: !(result._tag === "Failure" && result.failure._tag === "Offline"),'
+replace = "connected: true,"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is not connected when it stops while the page is open, and is confirmed again when it is back" }
+
+[[mutant]]
+id = "files-ui: pico is probed once"
+file = "plugins/files-ui/src/ui/queries.ts"
+find = 'Stream.repeat(Schedule.spaced("500 millis")),'
+replace = "Stream.take(1),"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is not connected when it stops while the page is open, and is confirmed again when it is back" }

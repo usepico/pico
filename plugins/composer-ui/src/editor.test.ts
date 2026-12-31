@@ -391,13 +391,20 @@ describe("the message field", () => {
     Effect.gen(function* () {
       const { show } = yield* window;
       const { field } = yield* show(a);
-      for (const [name, before, range, key, after] of deletions) {
-        typeInto(field, before);
-        yield* idle;
-        select(field, range);
-        pressKey(field, key.key as string, key);
-        yield* idle;
-        expect([name, fieldText(field)]).toStrictEqual([name, after]);
+      const platform = Object.getOwnPropertyDescriptor(navigator, "platform");
+      Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+      try {
+        for (const [name, before, range, key, after] of deletions) {
+          typeInto(field, before);
+          yield* idle;
+          select(field, range);
+          pressKey(field, key.key as string, key);
+          yield* idle;
+          expect([name, fieldText(field)]).toStrictEqual([name, after]);
+        }
+      } finally {
+        if (platform === undefined) Reflect.deleteProperty(navigator, "platform");
+        else Object.defineProperty(navigator, "platform", platform);
       }
     }).pipe(Effect.scoped),
   );

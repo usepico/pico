@@ -3,6 +3,7 @@ import type * as Html from "effect/ui/html/Html";
 import type { InputId } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
 import type { Draft } from "@usepico/ui/client";
+import { CopiedChips, withChips } from "./chip/chip.ts";
 import styles from "./composer.module.css";
 import { hasContent } from "./draft.ts";
 import { Recorded, thumbnail } from "./device.ts";
@@ -43,7 +44,11 @@ export const unsentMessages = <M>(
           h.div
             .class(styles.images)
             .children(...images.map((image) => thumbnail(h, session, image).key(image.id))),
-        text !== "" && h.p.class(styles.unsentText).children(text),
+        text !== "" &&
+          h.p
+            .class(styles.unsentText)
+            .onMount(CopiedChips())
+            .children(...withChips(h, text)),
         h.button
           .class(styles.secondary)
           .attr("type", "button")

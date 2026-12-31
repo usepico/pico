@@ -76,8 +76,11 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 id = 'composer-ui: the plugin provides no composer'
 file = 'plugins/composer-ui/src/ui.ts'
 find = '''
-  features: Composer.toLayer(ComposerView).pipe(
-    Layer.provide([drafts, panels, controls, stopping]),
+  features: Layer.mergeAll(
+    Composer.toLayer(ComposerView).pipe(
+      Layer.provide([drafts, panels, controls, popups, stopping]),
+    ),
+    MessageText.toLayer(MessageTextView),
   ),
 '''
 replace = '''
@@ -1302,8 +1305,8 @@ catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'has nothin
 [[mutant]]
 id = "composer-ui: the platform's formatting is applied"
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
-find = '!event.inputType.startsWith("format")'
-replace = 'true'
+find = 'if (event.inputType.startsWith("format")) {'
+replace = 'if (false as boolean) {'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = 'does the undo and redo the platform asks for, and applies no formatting it asks for' }
 
 [[mutant]]
@@ -1424,35 +1427,35 @@ catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "writes the
 
 [[mutant]]
 id = 'composer-ui: Backspace at the start of a line is left to the browser'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = 'if (dir < 0 && $from.parentOffset === 0 && $from.index(0) > 0) tr.join($from.before());'
 replace = 'if (false) tr.join($from.before());'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
 
 [[mutant]]
 id = 'composer-ui: Delete at the end of a line joins nothing'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = '      tr.join($from.after());'
 replace = '      void 0;'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
 
 [[mutant]]
 id = 'composer-ui: Shift, Alt and Cmd with Backspace leave a selection across lines to the browser'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = 'if (!selection.empty) tr.deleteSelection();'
 replace = 'if (!selection.empty) return false;'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
 
 [[mutant]]
 id = 'composer-ui: Cmd+Delete deletes'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = 'event.shiftKey || event.metaKey ? 0 : 1'
 replace = 'event.shiftKey ? 0 : 1'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes at the edge of a line and across lines as a textarea does" }
 
 [[mutant]]
 id = 'composer-ui: Ctrl+H and Ctrl+D delete off a Mac'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = '!onMac() || !event.ctrlKey'
 replace = '!event.ctrlKey'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "deletes backward with Ctrl+H and forward with Ctrl+D on a Mac only" }
@@ -1466,21 +1469,21 @@ catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "does the u
 
 [[mutant]]
 id = 'composer-ui: in the window Backspace at the start of a line is left to the browser'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = 'if (dir < 0 && $from.parentOffset === 0 && $from.index(0) > 0) tr.join($from.before());'
 replace = 'if (false) tr.join($from.before());'
 catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
 
 [[mutant]]
 id = 'composer-ui: in the window Delete at the end of a line joins nothing'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = '      tr.join($from.after());'
 replace = '      void 0;'
 catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
 
 [[mutant]]
 id = 'composer-ui: in the window Shift+Backspace leaves a selection across lines to the browser'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = 'if (!selection.empty) tr.deleteSelection();'
 replace = 'if (!selection.empty) return false;'
 catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "deletes at the edge of a line and across lines with Backspace, Delete and Shift+Backspace as a textarea does, with the caret where it left it, while another view of the session is open" }
@@ -1494,7 +1497,7 @@ catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes wit
 
 [[mutant]]
 id = 'composer-ui: Cmd+Y is cancelled on a Mac'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = '(onMac() && /^y$/iu.test(event.key))'
 replace = 'false'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on MacIntel" }
@@ -1515,7 +1518,7 @@ catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', 
 
 [[mutant]]
 id = 'composer-ui: the iPhone and the iPad are a Mac for the keys of undo, redo and deleting'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/keys.ts'
 find = '/Mac|iP(hone|[oa]d)/u'
 replace = '/Mac/u'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "undoes with Mod+Z, redoes with Mod+Shift+Z, and leaves to the page Mod+Y on iPhone" }
@@ -1536,7 +1539,7 @@ catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', 
 
 [[mutant]]
 id = 'composer-ui: a tap puts the caret where the finger is'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
+file = 'plugins/composer-ui/src/ui/field/pointing.ts'
 find = 'if (event.timeStamp - touchedAt > 300 || event.detail !== 1) return false;'
 replace = 'return false;'
 catcher = { test = 'plugins/ui/desktop/src/message-editor-lines.large.test.ts', harness = 'vitest-large', title = "puts the caret of a tap inside a word at its start in the first fifth of the word and else at its end, as a textarea does on iOS" }
@@ -1595,4 +1598,11 @@ id = "composer-ui: the remove button of an attachment casts a shadow of the fore
 file = 'plugins/composer-ui/src/ui/composer.module.css'
 find = '0 12px 36px -8px var(--shadow)'
 replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = "composer-ui: the mention list casts a shadow of the foreground color"
+file = 'plugins/composer-ui/src/ui/field/popup.module.css'
+find = '0 12px 36px -8px var(--shadow)'
+replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 26%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }

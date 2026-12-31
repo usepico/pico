@@ -87,34 +87,62 @@ export const focusShown = (content: HTMLElement, title: () => HTMLElement | null
 // lines are its children.
 type Selection = readonly [anchor: number, focus: number];
 
-const lineLength = (line: Element) => line.textContent?.length ?? 0;
+// An element the user cannot edit, such as a chip, counts as one character, since the caret steps over it whole.
+const isUnit = (node: Node) =>
+  node instanceof Element && node.getAttribute("contenteditable") === "false";
+
+const lengthOf = (node: Node): number =>
+  isUnit(node)
+    ? 1
+    : node.nodeType === Node.TEXT_NODE
+      ? (node.textContent?.length ?? 0)
+      : [...node.childNodes].reduce((sum, child) => sum + lengthOf(child), 0);
 
 const offsetOf = (root: HTMLElement, node: Node, offset: number) => {
   const lines = [...root.children];
   const at = node === root ? offset : lines.findIndex((line) => line.contains(node));
   let before = 0;
-  for (const line of lines.slice(0, at)) before += lineLength(line) + 1;
+  for (const line of lines.slice(0, at)) before += lengthOf(line) + 1;
   const line = lines[at];
   if (node === root || line === undefined) return before;
   const range = document.createRange();
   range.setStart(line, 0);
   range.setEnd(node, offset);
-  return before + range.toString().length;
+  return before + lengthOf(range.cloneContents());
+};
+
+// The point `rest` characters into `parent`, or what is left of `rest` when `parent` holds fewer.
+const pointIn = (parent: Node, rest: number): readonly [Node, number] | number => {
+  let left = rest;
+  let after = 0;
+  for (const [index, child] of [...parent.childNodes].entries()) {
+    if (isUnit(child)) {
+      if (left === 0) return [parent, index];
+      left -= 1;
+      after = index + 1;
+    } else if (child.nodeType === Node.TEXT_NODE) {
+      const length = child.textContent?.length ?? 0;
+      if (left <= length) return [child, left];
+      left -= length;
+      after = index + 1;
+    } else if (child.childNodes.length > 0) {
+      const found = pointIn(child, left);
+      if (typeof found !== "number") return found;
+      left = found;
+      after = index + 1;
+    }
+  }
+  return left === 0 ? ([parent, after] as const) : left;
 };
 
 const pointAt = (root: HTMLElement, offset: number): readonly [Node, number] => {
   let rest = offset;
   for (const line of root.children) {
-    if (rest <= lineLength(line)) {
-      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-      for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
-        const length = text.textContent?.length ?? 0;
-        if (rest <= length) return [text, rest];
-        rest -= length;
-      }
-      return [line, 0];
+    if (rest <= lengthOf(line)) {
+      const found = pointIn(line, rest);
+      return typeof found === "number" ? [line, 0] : found;
     }
-    rest -= lineLength(line) + 1;
+    rest -= lengthOf(line) + 1;
   }
   return [root, root.childNodes.length];
 };

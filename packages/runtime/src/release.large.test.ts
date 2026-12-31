@@ -406,7 +406,7 @@ describe("a release", () => {
         if (listed._tag !== "Success") return yield* Effect.die(listed);
         const page = yield* Schema.decodeUnknownEffect(PhonePage)(listed.output);
         const packages = [
-          ..."composer context-window conversation files images keys markdown mermaid models palette relay settings tree usage workspaces"
+          ..."composer context-window conversation files images keys markdown mentions mermaid models palette relay settings skills tree usage workspaces"
             .split(" ")
             .map((name) => `${name}-ui`),
           "ask",

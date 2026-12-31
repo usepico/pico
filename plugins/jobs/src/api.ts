@@ -49,7 +49,7 @@ export const JobsApi = Plugin.api("pico/jobs", {
     }),
     finish: Action.define({
       description:
-        "End a job your plugin started, with its state and a report for the model: what the work did, its result, and where its output is. The model reads the report once, as a notice. Answers AlreadyEnded with the job's state when it already ended, as when pico/jobs cancelled it after its cancel action failed, NotOwner when another plugin started it, and NotFound when no job has this id, as after its session was deleted; the job is gone, so stop trying.",
+        "End a job your plugin started, with its state and a report for the model: what the work did, its result, and where its output is. The model reads the report once, as a notice. Only the plugin that started a job ends it, also after a restart of pico. Answers AlreadyEnded with the job's state when it already ended, as when pico/jobs ended it as cancelled after its cancel action failed, which is the only way pico/jobs ends a job itself, NotOwner when another plugin started it, and NotFound when no job has this id, as after its session was deleted; the job is gone, so stop trying.",
       input: Schema.Struct({ id: JobId, state: EndState, report: Schema.String }),
       output: Schema.Union([Finished, AlreadyEnded, NotOwner, NotFound]),
     }),

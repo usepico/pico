@@ -1,12 +1,24 @@
 # @usepico/stats
 
-Keeps records of what happened in pico, for the sessions that exist and the ones deleted since: sessions with their parent, inputs, runs, model requests and tool calls. It sums the requests and the costs stored with them with `report`.
+Keeps a record of what happened in pico: each session with its parent, inputs, runs, model requests and tool calls, for the sessions that exist and the ones deleted since. `report` adds up requests and their costs.
 
-Owns: the terms source and record, the hook `pico/stats/sources`, the read contracts `readInputs`, `readRuns`, `readRequests` and `readTools` that a source builds its read actions from, and the database `stats.db` with one table per kind and the view `complete_since`, which holds for each kind the time since the database has every record, null when no deletion was missed. Once `pico/stats` has seen a source, every deletion it did not read that source for counts as missed, those from before it saw the source included; a plugin that was always off is not counted. The view is as of the last look of `pico/stats`, which follows a delete by moments.
+Two chats and one side request, reported by purpose. Input and output count tokens:
 
-Rules for other plugins:
+```
+purpose  requests  input  output
+aside           1     30       3
+chat            2    300      30
+```
 
-- A plugin that records one of these kinds adds an item to `pico/stats/sources` for each kind, with a read action built from the kind's contract. It does not require `pico/stats`, so turning `pico/stats` off turns nothing else off.
-- Nothing tells `pico/stats` about a record. It reads every source when a report is asked and just before a session is deleted. A session deleted while `pico/stats` or a source is off, or written to after that read, loses the records the database did not hold, and `complete_since` says since when.
-- A source answers what it has already accepted. One that records in the background waits for the writes it has started before it reads, as `pico/completion` does.
-- A record holds no message text, tool input or output, error message or title, and no path except a session's cwd. Rows stay after their session is deleted.
+## How it behaves
+
+- pico/stats reads its sources when a report is asked and just before a session is deleted, not as events happen.
+- `report` counts requests that got a reply, grouped by day, session, working directory, source, purpose or model. Failed requests are not counted.
+- A record holds no message text, tool input or output, error message or title, and no path except a session's working directory.
+- Records stay in `stats.db` after their session is deleted.
+- A source is a plugin that offers its records to pico/stats, such as `pico/loop`. [Sources and completeness](docs/sources.md) has the rules for becoming one.
+
+## Watch out
+
+- A session deleted while pico/stats or one of its sources is off loses the records the database did not hold. The view `complete_since` says since when.
+- The first report after pico/stats was off can take minutes. If it times out, call it again.

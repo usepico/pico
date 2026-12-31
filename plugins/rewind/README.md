@@ -1,9 +1,32 @@
 # @usepico/rewind
 
-Rewinds a session to before one of its inputs: later model requests leave out that input and what followed, while the transcript keeps every entry.
+Takes a session back to before one of its messages. Later requests to the model leave out that message and everything after it, and the transcript keeps every entry.
 
-Owns: the `rewind` entry kind, and `rangesOf` and `hiddenFrom` of its api, which tell which seqs the rewind entries of a session hide.
+What the model is sent before and after you rewind to the second message and send a new one:
 
-Rules for other plugins:
+```
+Before
+  user       Move billing to Postgres
+  assistant  Done. All 14 tests pass.
+  user       Add a nightly backup
+  assistant  Added backup.sh.
+  user       Now restore one to check it
 
-- A `rewind` entry hides every entry from the input it names up to its own seq. A plugin whose work covers hidden entries treats them as gone, as `pico/compaction` drops a summary that a later rewind reaches into.
+You rewind to "Add a nightly backup", then send "Use pg_dump instead".
+
+After
+  user       Move billing to Postgres
+  assistant  Done. All 14 tests pass.
+  user       Use pg_dump instead
+```
+
+## How it behaves
+
+- Rewinding writes a `rewind` entry. The messages and replies it hides stay in the transcript, and requests leave them out.
+- You can rewind again, to an earlier message. Rewinding to a message that is already left out changes nothing.
+- While the session is working on a reply, rewinding answers `Busy` and writes nothing.
+- Other plugins that read the transcript read [the rewind entry](docs/entry.md).
+
+## Watch out
+
+- Rewinding undoes nothing outside the transcript. Files the model changed after that message stay changed.

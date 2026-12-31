@@ -15,7 +15,7 @@ const urlSetting = {
   key: "pico/relay/url",
   title: "Address",
   description:
-    "The relay your devices connect through, such as wss://relay.example. Pico connects to a new address as soon as it is saved and drops the old one; with no address it connects to nothing.",
+    "The relay your devices connect through, such as wss://relay.example. Pico connects to a new address as soon as it is saved and drops the old one, with the connections of the devices through it; with no address it connects to nothing.",
   schema: Schema.NullOr(RelayUrl),
   default: null,
 } as const;

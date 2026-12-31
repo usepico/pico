@@ -1,10 +1,29 @@
 # @usepico/jobs
 
-Records the work plugins run in the background for a session, lets the model list, wait for and cancel it, and delivers each job's report as a notice.
+Keeps the work that plugins run in the background for a session, such as a long command. The model can list, wait for and cancel it, and gets a report when each job ends.
 
-Owns: the term job, and the `jobs` tool group. Deleting a session deletes its jobs and their reports; archiving it keeps them.
+A plugin starts the job "bun test". The model calls `jobs` two seconds later, and the session gets a notice when the plugin finishes the job:
 
-Rules for other plugins:
+```
+jobs
+01KDVDP000000000000000000A  running  acme/worker "bun test"  running for 2s
 
-- The plugin that starts a job owns it and ends it with finish, also after a pico restart; pico/jobs ends a job itself only as cancelled, when the job's cancel action fails.
-- A start answers NoSession and a finish answers NotFound when the session or the job is gone, as after a delete. Stop the work and forget the job; do not try again.
+notice the session gets
+"bun test" done (acme/worker, job 01KDVDP000000000000000000A)
+412 tests passed
+
+jobs
+01KDVDP000000000000000000A  done  acme/worker "bun test"  ran 2s
+```
+
+## How it behaves
+
+- The tools are `jobs`, `wait` and `cancel`. `jobs` shows every running job and the 20 that ended last.
+- A report reaches the session as a notice, a message a plugin adds for the model to read, not one you typed.
+- A job has an owner, the plugin that started it. Only the owner ends it, except as Watch out says. [Running a job from a plugin](docs/running-a-job.md) has the calls.
+- Archiving a session cancels its running jobs and keeps the records. Deleting it deletes its jobs and their reports.
+- [shell](../shell/README.md) and [sessions](../sessions/README.md) report their background work as jobs.
+
+## Watch out
+
+- A job is cancelled by the owner's cancel action. If that action fails, pico/jobs ends the job as cancelled itself, and the work may still be running.

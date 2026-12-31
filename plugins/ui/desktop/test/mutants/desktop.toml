@@ -3417,13 +3417,49 @@ catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "kee
 
 id = 'desktop shell: a Space that is not shown loses its boxes, and with them the scroll places in it'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '''.pico-space-dock[hidden] { display: block; }'''
-replace = '''.pico-space-dock[hidden] { display: none; }'''
+find = '''{ display: block; visibility'''
+replace = '''{ display: none; visibility'''
 catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'keeps a conversation scrolled up where it was, for a Space made after the scroll and for one that existed' }
 
 [[mutant]]
-id = 'desktop shell: an element of a Space that is not shown can set itself visible'
+id = 'desktop shell: a Space that is not shown loses its boxes, and an HTML page in it its place'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '''.pico-space-dock[hidden], .pico-space-dock[hidden] * { visibility: hidden !important; }'''
-replace = '''.pico-space-dock[hidden] { visibility: hidden; }'''
-catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'takes no click for its tabs and reports them hidden, whatever its elements set as their visibility' }
+find = '''{ display: block; visibility'''
+replace = '''{ display: none ; visibility'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'keeps an HTML page scrolled down where it was through three visits to another Space' }
+
+[[mutant]]
+id = 'desktop shell: a Space that is not shown paints what its elements set visible'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = ''' clip-path: inset(100%);'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop shell: a popover open in a Space that is not shown stays painted'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = ''':popover-open { visibility: hidden !important; transition: none !important; }'''
+replace = ''':popover-open { visibility: hidden !important; }'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop shell: a Space that is not shown does not hide itself by visibility'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''{ display: block; visibility: hidden;'''
+replace = '''{ display: block;'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop spaces: a Space that is not shown takes clicks, Tab and the accessibility tree'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''        space.element.inert = !shown;
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop shell: a popover open in a Space that is not shown sets itself visible'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space-dock[hidden] :popover-open { visibility: hidden !important; '''
+replace = '''.pico-space-dock[hidden] :popover-open { '''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }

@@ -1,7 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { BuiltApp } from "../test/electron.ts";
+import { BuiltApp, pixelOf } from "../test/electron.ts";
 import { boxOf, newSpace, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, saying, scriptOn } from "../test/pico.ts";
 import { setup } from "../test/html-ui-window.ts";
@@ -30,9 +30,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         }
         const scroller = page.locator(conversation);
         const top = () => scroller.evaluate((element) => Math.round(element.scrollTop));
+        const height = promise(() => scroller.evaluate((element) => element.scrollHeight));
         yield* settled(
-          promise(() => scroller.evaluate((element) => element.scrollHeight)),
-          (height) => height > 10_000,
+          Effect.map(
+            Effect.all([height, Effect.sleep("1 second").pipe(Effect.andThen(height))]),
+            ([before, after]) => (before > 10_000 && before === after ? after : 0),
+          ),
+          (settledHeight) => settledHeight > 10_000,
+          "30 seconds",
         );
         const box = yield* boxOf(scroller);
         yield* promise(() => page.mouse.move(box.x + box.width / 2, box.y + box.height / 2));
@@ -52,52 +57,161 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "takes no click for its tabs and reports them hidden, whatever its elements set as their visibility",
+    "keeps an HTML page scrolled down where it was through three visits to another Space",
+    () =>
+      Effect.gen(function* () {
+        const { window, open } = yield* setup();
+        const { page } = window;
+        yield* open("long-html", "long.html");
+        const frame = page.frameLocator('iframe[title="long.html"]:not([inert])');
+        const place = () => frame.locator("html").evaluate(() => Math.round(scrollY));
+        yield* Effect.sleep("1500 millis");
+        const box = yield* boxOf(page.locator('iframe[title="long.html"]:not([inert])'));
+        const places: Array<number> = [];
+        for (let visit = 0; visit < 3; visit++) {
+          yield* promise(() => page.mouse.move(box.x + box.width / 2, box.y + box.height / 2));
+          yield* promise(() => frame.locator("html").evaluate(() => scrollTo(0, 0)));
+          yield* Effect.sleep("400 millis");
+          for (let step = 0; step < 9; step++) {
+            yield* promise(() => page.mouse.wheel(0, 100));
+            yield* Effect.sleep("60 millis");
+          }
+          yield* settled(promise(place), (at) => at === 900);
+          yield* newSpace(window);
+          yield* Effect.sleep("500 millis");
+          yield* promise(() => page.locator(".pico-space-title").first().click());
+          yield* Effect.sleep("1 second");
+          places.push(yield* promise(place));
+        }
+        expect(places).toEqual([900, 900, 900]);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set",
     () =>
       Effect.gen(function* () {
         const { window } = yield* setup();
         const { page } = window;
+        const names = ["inline", "sheet", "pseudo", "shadow", "slow", "popover", "slowpop"];
         yield* promise(() =>
-          page.evaluate(() => {
+          page.evaluate((names) => {
             const dock = document.querySelector(".pico-space-dock:not([hidden])");
             if (dock === null) throw new Error("no Space is shown");
-            const button = document.createElement("button");
-            button.id = "stray";
-            button.textContent = "Stray";
-            button.style.cssText =
-              "position:absolute;left:300px;top:300px;width:160px;height:60px;visibility:visible;background:red;z-index:99999";
-            const popover = document.createElement("div");
-            popover.id = "stray-popover";
+            const style = document.createElement("style");
+            style.textContent = `
+              [data-stray] { position: fixed; left: 300px; width: 90px; height: 30px; border: 0; background: rgb(255, 0, 0); z-index: 99999; margin: 0; padding: 0; }
+              button:not(:disabled)[data-stray=sheet] { visibility: visible !important; }
+              [data-stray=pseudo]::before { content: ""; position: fixed; left: 300px; top: 300px; width: 90px; height: 30px; background: rgb(255, 0, 0); visibility: visible; }
+              [data-stray=pseudo] { background: none; }
+              [data-stray=slow] { visibility: visible; transition: visibility 5s; }
+              [data-stray=popover], [data-stray=slowpop] { inset: auto; visibility: visible; }
+              [data-stray=slowpop] { transition: visibility 5s; }`;
+            document.head.append(style);
+            const make = (name: string, tag = "button") => {
+              const element = document.createElement(tag);
+              element.dataset["stray"] = name;
+              element.textContent = `Stray ${name}`;
+              element.style.top = `${100 + names.indexOf(name) * 50}px`;
+              return element;
+            };
+            const inline = make("inline");
+            inline.style.setProperty("visibility", "visible", "important");
+            const pseudo = make("pseudo");
+            pseudo.style.top = "100px";
+            pseudo.style.left = "10px";
+            const host = make("shadow", "div");
+            host.attachShadow({ mode: "open" }).innerHTML =
+              '<button aria-label="Stray shadow" style="all: unset; display: block; width: 90px; height: 30px; background: rgb(255, 0, 0); visibility: visible !important"></button>';
+            const popover = make("popover", "div");
             popover.popover = "manual";
-            popover.style.cssText =
-              "visibility:visible;inset:auto;left:300px;top:400px;width:160px;height:50px;background:green;margin:0";
-            dock.append(button, popover);
+            const slowpop = make("slowpop", "div");
+            slowpop.popover = "manual";
+            dock.append(inline, make("sheet"), pseudo, host, make("slow"), popover, slowpop);
+            const plain = document.createElement("div");
+            plain.id = "plain";
+            dock.append(plain);
             popover.showPopover();
-          }),
+            slowpop.showPopover();
+          }, names),
         );
+        const paints = () =>
+          promise(async () => {
+            const found: Record<string, boolean> = {};
+            for (const name of names) {
+              const at = await page.evaluate((name) => {
+                const element = document.querySelector<HTMLElement>(`[data-stray=${name}]`);
+                if (element === null) throw new Error(`no ${name}`);
+                const box =
+                  name === "pseudo"
+                    ? { x: 300, y: 300, width: 90, height: 30 }
+                    : element.getBoundingClientRect();
+                return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+              }, name);
+              const [red, green, blue] = pixelOf(
+                await page.screenshot({
+                  clip: { x: Math.floor(at.x), y: Math.floor(at.y), width: 1, height: 1 },
+                }),
+              );
+              found[name] = red === 255 && green === 0 && blue === 0;
+            }
+            return found;
+          });
+        expect(yield* paints()).toEqual(Object.fromEntries(names.map((name) => [name, true])));
         yield* newSpace(window);
-        yield* Effect.sleep("1 second");
-        const hit = yield* promise(() =>
-          page.evaluate(() =>
-            ["stray", "stray-popover"].map((id) => {
-              const box = document.getElementById(id)?.getBoundingClientRect();
-              if (box === undefined) throw new Error(`no #${id}`);
-              const { left, top, width, height } = box;
-              const reached =
-                document
-                  .elementFromPoint(left + width / 2, top + height / 2)
-                  ?.closest("#stray, #stray-popover")?.id ?? null;
-              return [
-                reached,
-                document.getElementById(id)?.checkVisibility({ visibilityProperty: true }),
-              ];
-            }),
-          ),
+        yield* Effect.sleep("500 millis");
+        expect(yield* paints()).toEqual(Object.fromEntries(names.map((name) => [name, false])));
+
+        const reached = yield* promise(() =>
+          page.evaluate((names) => {
+            const found: Array<string> = [];
+            for (const name of names) {
+              const element = document.querySelector<HTMLElement>(`[data-stray=${name}]`);
+              const box =
+                name === "pseudo"
+                  ? { left: 300, top: 300, width: 90, height: 30 }
+                  : element?.getBoundingClientRect();
+              if (box === undefined) continue;
+              const hit = document.elementFromPoint(
+                box.left + box.width / 2,
+                box.top + box.height / 2,
+              );
+              if (hit?.closest("[data-stray]") !== null) found.push(name);
+            }
+            return found;
+          }, names),
         );
-        expect(hit).toEqual([
-          [null, false],
-          [null, false],
-        ]);
+        expect(reached).toEqual([]);
+        expect(
+          yield* promise(() =>
+            page.evaluate(() =>
+              document.getElementById("plain")?.checkVisibility({ visibilityProperty: true }),
+            ),
+          ),
+        ).toBe(false);
+
+        yield* promise(() => page.locator(".pico-space-title").first().focus());
+        const tabbed: Array<string> = [];
+        for (let press = 0; press < 40; press++) {
+          yield* promise(() => page.keyboard.press("Tab"));
+          const stray = yield* promise(() =>
+            page.evaluate(
+              () => document.activeElement?.closest(".pico-space-dock[hidden]") !== null,
+            ),
+          );
+          if (stray) tabbed.push(String(press));
+        }
+        expect(tabbed).toEqual([]);
+
+        const tree = yield* promise(async () => {
+          const cdp = await page.context().newCDPSession(page);
+          const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+          return nodes
+            .filter((node) => !node.ignored && String(node.name?.value ?? "").startsWith("Stray"))
+            .map((node) => String(node.name?.value));
+        });
+        expect(tree).toEqual([]);
       }).pipe(Effect.scoped),
     300_000,
   );

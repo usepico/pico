@@ -11,5 +11,5 @@ export const MessageTextView = Html.component({
 }).make({
   init: () => ({}),
   update: ($) => $.model,
-  view: (h) => h.span.onMount(CopiedChips()).children(...withChips(h, h.props.text)),
+  view: (h) => h.span.onMount(CopiedChips()).children(...withChips(h, h.props.text, "text")),
 });

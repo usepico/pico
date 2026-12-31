@@ -2677,3 +2677,25 @@ file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
 find = 'for (const row of touched) markOpen(row);'
 replace = 'for (const row of touched) if (!row.hasAttribute(openAttribute)) markOpen(row);'
 catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "follow an expanded item that is inserted into, or removed from, a row that is already far" }
+
+[[mutant]]
+id = 'conversation-ui: a mention of any type opens a conversation'
+file = 'plugins/conversation-ui/src/ui/mention-link.ts'
+find = 'mention?.type === sessionMention && isSession(mention.id)'
+replace = 'isSession(mention?.id)'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'conversation-ui: an id that is not a session opens a conversation'
+file = 'plugins/conversation-ui/src/ui/mention-link.ts'
+find = 'mention?.type === sessionMention && isSession(mention.id)'
+replace = 'mention?.type === sessionMention'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'conversation-ui: the session claim is not registered'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '''    claimSessionMentions,
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }

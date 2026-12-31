@@ -230,6 +230,7 @@
         "@usepico/automation": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/keys-ui": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/mentions-ui": "workspace:*",
         "@usepico/palette-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
@@ -355,6 +356,7 @@
         "@usepico/keys-ui": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/models-ui": "workspace:*",
         "@usepico/titles": "workspace:*",
@@ -367,7 +369,6 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/mentions": "workspace:*",
         "happy-dom": "catalog:",
       },
     },
@@ -448,6 +449,7 @@
         "@usepico/files-tools": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/mentions-ui": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -699,6 +701,7 @@
         "@pierre/highlights": "catalog:",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1085,7 +1088,9 @@
     "plugins/skills-ui": {
       "name": "@usepico/skills-ui",
       "dependencies": {
+        "@usepico/files-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/mentions-ui": "workspace:*",
         "@usepico/palette-ui": "workspace:*",
         "@usepico/skills": "workspace:*",
@@ -1095,8 +1100,8 @@
       "devDependencies": {
         "@usepico/composer-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
-        "@usepico/mentions": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/stats": {

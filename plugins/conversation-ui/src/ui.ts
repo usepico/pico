@@ -12,6 +12,7 @@ import { copyView } from "./ui/footer/copy.ts";
 import { footerList, RowFooterView } from "./ui/footer/footer.ts";
 import { timeView } from "./ui/footer/time.ts";
 import { choose } from "./ui/new-page/new-page.ts";
+import { claimSessionMentions } from "./ui/mention-link.ts";
 import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
 import { RowListView } from "./ui/row-list.ts";
@@ -42,6 +43,7 @@ export default UiPlugin.define(ConversationUi, {
   commands: [focusMessage],
   titles: [UiPlugin.title(Conversation, conversationTitle)],
   hooks: [
+    claimSessionMentions,
     ConversationUi.hooks.rows.on("init", foldRows),
     ConversationUi.hooks.footer.on("init", (items) => [
       ...items,

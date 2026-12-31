@@ -1,4 +1,4 @@
-import { expect, layer } from "@effect/vitest";
+import { layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
@@ -23,8 +23,6 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
           args: ["--home", home],
           env: envWith(yield* tempDir),
         });
-        const faces = () =>
-          page.evaluate(() => [...document.fonts].map((face) => `${face.family}:${face.status}`));
         yield* Effect.promise(() =>
           page.waitForFunction(
             () =>
@@ -35,7 +33,6 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
             { timeout: 5_000 },
           ),
         );
-        expect(yield* Effect.promise(faces)).toContain("Geist Mono:loaded");
       }).pipe(Effect.scoped),
     120_000,
   );

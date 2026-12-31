@@ -269,3 +269,17 @@ file = 'packages/highlight/src/paint.ts'
 find = '    dequeue(job);'
 replace = ''
 catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }
+
+[[mutant]]
+id = 'highlight: a source that was started stops when no unit near the view waits for it'
+file = 'packages/highlight/src/paint.ts'
+find = '    return sources.find((source) => source.slices !== undefined && !finished(source));'
+replace = '    return undefined;'
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "runs a source it has started on to its end, so a unit far from the view is colored when it comes near" }
+
+[[mutant]]
+id = 'highlight: a source that no unit near the view needed is opened too'
+file = 'packages/highlight/src/paint.ts'
+find = 'source.slices !== undefined && !finished(source)'
+replace = '!finished(source)'
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "opens no source that no unit near the view needs" }

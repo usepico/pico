@@ -37,6 +37,7 @@ const numbered = (count: number, mark: (at: number) => string) =>
   Array.from({ length: count }, (_, at) => mark(at)).join("\n");
 
 const outputs: Record<string, string> = {};
+const mnemonic: Array<string> = [];
 
 beforeAll(() => {
   home = mkdtempSync(join(tmpdir(), "diff-ui-property-"));
@@ -84,12 +85,19 @@ beforeAll(() => {
   outputs["git log -p"] = run("log", "-p", "-M", "--first-parent");
   outputs["git show --cc"] = run("show", "--cc", "HEAD~1");
   outputs["a patch of a patch"] = run("show", "HEAD");
+  put("src/dock.ts", "export const n0 = 0;\nexport const worktree = true;\n");
+  put("my file.txt", "alpha\nbeta\ndelta\n");
+  run("add", "my file.txt");
+  put("my file.txt", "alpha\nbeta\ndelta\nepsilon\n");
+  for (const args of [[], ["HEAD"], ["HEAD~1", "HEAD"]])
+    mnemonic.push(run("-c", "diff.mnemonicPrefix=true", "diff", ...args));
+  outputs["git diff with mnemonic prefixes"] = mnemonic.join("");
 });
 
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
 const known = [
-  /^diff --git (?:"?a\/|(.+) \1$|\S+ \S+$)/u,
+  /^diff --git (?:"?a\/|(.+) \1$|\S+ \S+$|[^/ ]\/.+ [^/ ]\/.+$)/u,
   /^diff --(?:cc|combined) \S+$/u,
   /^Index: /u,
   /^=+$/u,
@@ -158,11 +166,30 @@ const mutated = (source: string, next: () => number) => {
 
 describe("parsePatch over real git output", () => {
   it("accounts for every non-blank line of each kind of git output", () => {
-    expect(Object.keys(outputs)).toHaveLength(7);
+    expect(Object.keys(outputs)).toHaveLength(8);
     for (const [kind, source] of Object.entries(outputs)) {
       expect(source.length, kind).toBeGreaterThan(100);
       expect(unaccounted(source), kind).toStrictEqual([]);
     }
+  });
+
+  it("shows the names of a diff with diff.mnemonicPrefix without git's one-character folders", () => {
+    expect(mnemonic.map((each) => /^diff --git (.)\//u.exec(each)?.[1])).toStrictEqual([
+      "i",
+      "c",
+      "a",
+    ]);
+    const files = mnemonic
+      .slice(0, 2)
+      .flatMap((each) =>
+        parsePatch(each).flatMap((part) => (part.kind === "file" ? [part.file] : [])),
+      );
+    expect(files.map(({ path, from }) => [path, from])).toStrictEqual([
+      ["my file.txt", undefined],
+      ["src/dock.ts", undefined],
+      ["my file.txt", undefined],
+      ["src/dock.ts", undefined],
+    ]);
   });
 
   it("accounts for every non-blank line after lines are inserted, removed and doubled in it", () => {

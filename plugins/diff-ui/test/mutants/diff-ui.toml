@@ -567,3 +567,24 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "writes a file as text with its names, the rows of each hunk with their signs, and its notes" }
+
+[[mutant]]
+id = "diff-ui: a one-character folder that both names share is dropped"
+file = "plugins/diff-ui/src/patch.ts"
+find = "old.charAt(0) !== added.charAt(0) &&"
+replace = ""
+catcher = { test = "plugins/diff-ui/src/patch.test.ts", title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
+
+[[mutant]]
+id = "diff-ui: two names with another folder each lose it though their files differ"
+file = "plugins/diff-ui/src/patch.ts"
+find = "old.slice(2) === added.slice(2));"
+replace = "true);"
+catcher = { test = "plugins/diff-ui/src/patch.test.ts", title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
+
+[[mutant]]
+id = "diff-ui: only a/ and b/ are git's prefix"
+file = "plugins/diff-ui/src/patch.ts"
+find = 'old.charAt(1) === "/" &&'
+replace = "false &&"
+catcher = { test = "plugins/diff-ui/src/patch-property.test.ts", title = "shows the names of a diff with diff.mnemonicPrefix without git's one-character folders" }

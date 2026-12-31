@@ -265,6 +265,21 @@ describe("fileText", () => {
 });
 
 describe("parsePatch of other diffs", () => {
+  it("keeps a real one-character folder that both names share, and drops it only when it is the only difference", () => {
+    const folder = parsePatch(
+      "diff --git a/x.ts a/x.ts\n--- a/x.ts\n+++ a/x.ts\n@@ -1 +1 @@\n-a\n+b\n",
+    );
+    expect(files(folder).map(({ path, from }) => [path, from])).toStrictEqual([
+      ["a/x.ts", undefined],
+    ]);
+    const other = parsePatch("--- p/x.ts\n+++ q/x.ts\n@@ -1 +1 @@\n-a\n+b\n");
+    expect(files(other).map(({ path, from }) => [path, from])).toStrictEqual([["x.ts", undefined]]);
+    const longer = parsePatch("--- old/x.ts\n+++ new/x.ts\n@@ -1 +1 @@\n-a\n+b\n");
+    expect(files(longer).map(({ path, from }) => [path, from])).toStrictEqual([
+      ["new/x.ts", "old/x.ts"],
+    ]);
+  });
+
   it("reads plain diff -u, diff -r and Index: headers with timestamps", () => {
     const plain = parsePatch(
       "diff -u old/a.txt new/a.txt\n--- old/a.txt\t2026-01-05 10:00:00.000000000 +0000\n+++ new/a.txt\t2026-01-05 10:01:00.000000000 +0000\n@@ -1 +1 @@\n-a\n+b\n",

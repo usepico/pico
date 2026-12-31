@@ -124,7 +124,9 @@ const enqueue = (job: Job) => {
 
 // Colors the pieces of text that the units hold, a unit at a time, while it is near the view of its
 // scroller. A piece is the text of one element of the page, and the text of its source is
-// tokenized from the top in slices, so that the page gets the main thread back between them.
+// tokenized from the top in slices, so that the page gets the main thread back between them. A
+// source that a unit near the view needed runs on to its end after the sources such units wait for,
+// so a jump far down finds it colored. A source no unit near the view needed is never opened.
 // Returns the function that stops the work and leaves the page as it is.
 export const paint = (
   container: HTMLElement,
@@ -169,7 +171,7 @@ export const paint = (
       const source = piece === undefined ? undefined : sources[piece.source];
       if (source !== undefined) return source;
     }
-    return undefined;
+    return sources.find((source) => source.slices !== undefined && !finished(source));
   };
   const advance = (deadline: number) => {
     for (let source = nextSource(); source !== undefined; source = nextSource()) {

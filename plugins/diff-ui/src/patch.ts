@@ -62,16 +62,22 @@ const nameOf = (text: string) => {
   return tab === -1 ? text : text.slice(0, tab);
 };
 
-const unprefixed = (name: string, prefix: "a/" | "b/") =>
-  name.startsWith(prefix) ? name.slice(2) : name;
+const unprefixed = (name: string) => (name.charAt(1) === "/" ? name.slice(2) : name);
+
+// git puts a one-character folder before each name: a/ and b/, or with diff.mnemonicPrefix i/ and
+// w/, c/ and o/, 1/ and 2/. Two names that differ in that folder alone carry it.
+const prefixPair = (old: string, added: string) =>
+  (old.startsWith("a/") && added.startsWith("b/")) ||
+  (old.charAt(1) === "/" &&
+    added.charAt(1) === "/" &&
+    old.charAt(0) !== added.charAt(0) &&
+    old.slice(2) === added.slice(2));
 
 // The two names of `diff --git a/x b/x`, which a name with a space leaves ambiguous: git itself
 // takes the split where both sides name the same file.
 const gitNames = (rest: string) => {
   const strip = (a: string, b: string) =>
-    a.startsWith("a/") && b.startsWith("b/")
-      ? { a: a.slice(2), b: b.slice(2), prefixed: true }
-      : { a, b, prefixed: false };
+    prefixPair(a, b) ? { a: a.slice(2), b: b.slice(2), prefixed: true } : { a, b, prefixed: false };
   if (rest.startsWith('"')) {
     const first = quoted(rest);
     if (first === undefined) return undefined;
@@ -83,8 +89,7 @@ const gitNames = (rest: string) => {
   for (let at = rest.indexOf(" "); at !== -1; at = rest.indexOf(" ", at + 1)) {
     const [left, right] = [rest.slice(0, at), rest.slice(at + 1)];
     if (left === right) return { a: left, b: right, prefixed: false };
-    if (left.startsWith("a/") && right.startsWith("b/") && left.slice(2) === right.slice(2))
-      return strip(left, right);
+    if (prefixPair(left, right) && left.slice(2) === right.slice(2)) return strip(left, right);
   }
   const space = rest.indexOf(" ");
   return space === -1 ? undefined : strip(rest.slice(0, space), rest.slice(space + 1));
@@ -230,11 +235,8 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     if (git && at === afterHeader && oldName === undefined) return start + 1;
     const { hunks, next } = hunksAt(at);
     const gitPrefixed = names?.prefixed ?? false;
-    const prefixPair = oldName?.startsWith("a/") === true && newName?.startsWith("b/") === true;
-    const stripOld = (name: string) =>
-      gitPrefixed || (!git && prefixPair) ? unprefixed(name, "a/") : name;
-    const stripNew = (name: string) =>
-      gitPrefixed || (!git && prefixPair) ? unprefixed(name, "b/") : name;
+    const pair = oldName !== undefined && newName !== undefined && prefixPair(oldName, newName);
+    const stripBoth = (name: string) => (gitPrefixed || (!git && pair) ? unprefixed(name) : name);
     const renamedFrom = meta.get("rename from") ?? meta.get("copy from");
     const renamedTo = meta.get("rename to") ?? meta.get("copy to");
     const added = meta.has("new file mode") || oldName === "/dev/null";
@@ -255,15 +257,15 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
       (deleted
         ? shown(oldName) === undefined
           ? undefined
-          : stripOld(oldName ?? "")
+          : stripBoth(oldName ?? "")
         : shown(newName) === undefined
           ? undefined
-          : stripNew(newName ?? "")) ??
+          : stripBoth(newName ?? "")) ??
       (deleted ? names?.a : names?.b) ??
       "";
     const named = (name: string | undefined, strip: (name: string) => string) =>
       shown(name) === undefined ? undefined : strip(name ?? "");
-    const before = renamedFrom === undefined ? named(oldName, stripOld) : nameOf(renamedFrom);
+    const before = renamedFrom === undefined ? named(oldName, stripBoth) : nameOf(renamedFrom);
     const from = before === path ? undefined : before;
     const notes: Array<string> = [];
     if (binary) notes.push("Binary file");

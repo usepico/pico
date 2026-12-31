@@ -1,18 +1,23 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isHighlighted, paint, type PaintUnit } from "@usepico/highlight";
+import { paint, type PaintUnit } from "@usepico/highlight";
 
 let observed: Array<Element> = [];
+let seen: Array<(entries: Array<{ target: Element; isIntersecting: boolean }>) => void> = [];
 let frames: Array<() => void> = [];
 let stopFrames = false;
 
 beforeEach(() => {
   observed = [];
+  seen = [];
   frames = [];
   stopFrames = false;
   vi.stubGlobal(
     "IntersectionObserver",
     class {
+      constructor(callback: (typeof seen)[number]) {
+        seen.push(callback);
+      }
       observe(element: Element) {
         observed.push(element);
       }
@@ -38,14 +43,14 @@ const frame = () => {
 };
 
 // A unit is one div holding one span of text; `top` is where its box sits on the page.
-const unit = (text: string, source: number, top: number): PaintUnit => {
+const unit = (text: string, source: number, top: number, start = 0): PaintUnit => {
   const element = document.createElement("div");
   const target = document.createElement("span");
   target.textContent = text;
   element.append(target);
   element.getBoundingClientRect = () => ({ top, bottom: top + 20 }) as DOMRect;
   document.body.append(element);
-  return { element, pieces: [{ target, source, start: 0, end: text.length }] };
+  return { element, pieces: [{ target, source, start, end: start + text.length }] };
 };
 
 const colored = (unit: PaintUnit) => unit.element.querySelector("span span") !== null;
@@ -87,8 +92,40 @@ describe("paint", () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(100);
     expect(colored(plain)).toBe(false);
-    expect(isHighlighted("ts")).toBe(true);
-    expect(isHighlighted("ansi")).toBe(false);
-    expect(isHighlighted("no-such-language")).toBe(false);
+    const ansi = unit("const a = 1;", 0, 0);
+    paint(document.body, "ansi", code, [ansi]);
+    frame();
+    vi.advanceTimersByTime(100);
+    expect(colored(ansi)).toBe(false);
+  });
+
+  it("runs a source it has started on to its end, so a unit far from the view is colored when it comes near", () => {
+    const line = "const a = 1;\n";
+    const text = line.repeat(8000);
+    let now = 0;
+    vi.stubGlobal("performance", { now: () => (now += 5) });
+    const near = unit("const a = 1;", 0, 0);
+    const far = unit("const a = 1;", 0, 100000, text.length - line.length);
+    paint(document.body, "ts", [text], [near, far]);
+    frame();
+    vi.runAllTimers();
+    expect(colored(near)).toBe(true);
+    expect(colored(far)).toBe(false);
+    seen[0]?.([{ target: far.element, isIntersecting: true }]);
+    expect(colored(far)).toBe(true);
+  });
+
+  it("opens no source that no unit near the view needs", () => {
+    const near = unit("const a = 1;", 0, 0);
+    const far = unit("const c = 3;", 3, 100000);
+    paint(document.body, "ts", code, [near, far]);
+    frame();
+    vi.runAllTimers();
+    expect(colored(near)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    seen[0]?.([{ target: far.element, isIntersecting: true }]);
+    expect(colored(far)).toBe(false);
+    vi.runAllTimers();
+    expect(colored(far)).toBe(true);
   });
 });

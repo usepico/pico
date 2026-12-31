@@ -72,3 +72,10 @@ file = 'plugins/skills-ui/src/page.ts'
 find = 'h.p.class(styles.notice).children("The file page is not available")'
 replace = 'h.p.class(styles.notice).children("")'
 catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = "says that the file page is not available while pico/files-ui is off" }
+
+[[mutant]]
+id = 'skills-ui: the skill page has another name'
+file = 'plugins/skills-ui/src/api.ts'
+find = '"pico/skills-ui/skill-page"'
+replace = '"pico/skills-ui/skill"'
+catcher = { test = 'plugins/skills-ui/src/skill-page.test.ts', title = 'opens the skill page at /home/me/.agents/skills/code-review/SKILL.md' }

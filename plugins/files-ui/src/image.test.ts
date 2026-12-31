@@ -195,14 +195,17 @@ describe("the image view", () => {
         yield* world.file("/w/dot.png", Uint8Array.from([...png, 5]));
         yield* world.state("/w/dot.png", image("/w/dot.png", png.length + 1, "v2"));
         yield* settled(
-          () => element.textContent?.includes("Available when connected to pico") === true,
+          () =>
+            element.textContent?.includes(
+              "pico is not connected. This is the copy kept on this device and may not be the latest.",
+            ) === true,
         );
         expect(imgOf(element)?.getAttribute("src")).toBe(before);
 
         world.away(false);
         yield* TestClock.adjust("1 second");
         yield* settled(() => imgOf(element)?.getAttribute("src") !== before);
-        expect(element.textContent).not.toContain("Available when connected to pico");
+        expect(element.textContent).not.toContain("pico is not connected");
 
         world.hold(true);
         yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v3"));
@@ -210,8 +213,9 @@ describe("the image view", () => {
         yield* nth(world.held, 0).answer({ _tag: "Failed", message: "permission denied" });
         yield* settled(
           () =>
-            element.textContent?.includes("The image could not be read: permission denied") ===
-            true,
+            element.textContent?.includes(
+              "This copy could not be checked: permission denied. It may not be the latest.",
+            ) === true,
         );
       }),
   );

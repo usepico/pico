@@ -16,7 +16,7 @@ import { type Job, JobId } from "@usepico/jobs/api";
 import jobsUi from "@usepico/jobs-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, noEntries } from "@usepico/ui/testing";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
   LayoutLive,
@@ -124,6 +124,7 @@ const phone = Effect.gen(function* () {
     Query.layer(),
     daemon,
     noEntries,
+    memoryCopies(),
     Layer.succeedContext(drafts),
     LayoutLive(requests),
     TabsLive(tabs),

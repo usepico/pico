@@ -7,6 +7,7 @@ import { FileDescription, FileViewProps, Line } from "./schemas.ts";
 
 export { FilesUiApi } from "./actions.ts";
 export {
+  ContentHash,
   Entry,
   FileDescription,
   FileState,

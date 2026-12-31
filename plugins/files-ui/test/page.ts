@@ -22,7 +22,7 @@ import {
 } from "@usepico/files-ui/api";
 import { filesUi } from "@usepico/files-ui/testing";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { type Kept, memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Element as DomElementType, HTMLElement as HTMLElementType, Window } from "happy-dom";
 
 export const dom = globalThis as unknown as Window;
@@ -82,87 +82,107 @@ export const entry = (name: string, size = 0, kind: "file" | "directory" = "file
   mtime,
 });
 
-export const disk = Effect.sync(() => {
-  const states = new Map<string, SubscriptionRef.SubscriptionRef<FileState | null>>();
-  const listings = new Map<string, SubscriptionRef.SubscriptionRef<Listing | null>>();
-  const bytes = new Map<string, Uint8Array>();
-  const reads: Array<unknown> = [];
-  const held: Array<Held> = [];
-  const open = { watching: 0, listing: 0 };
-  let holding = false;
-  let away = false;
-  let attempts = 0;
-  const refOf = <A>(all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>, path: string) =>
-    Effect.gen(function* () {
-      const known = all.get(path);
-      if (known !== undefined) return known;
-      const made = yield* SubscriptionRef.make<A | null>(null);
-      all.set(path, made);
-      return made;
-    });
-  const following = <A>(
-    all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>,
-    path: string,
-    counter: "watching" | "listing",
-  ) =>
-    Stream.unwrap(
-      Effect.map(refOf(all, path), (ref) =>
-        SubscriptionRef.changes(ref).pipe(
-          Stream.filter((value): value is A => value !== null),
-          Stream.tap(() => Effect.void),
-          Stream.onStart(Effect.sync(() => void (open[counter] += 1))),
-          Stream.ensuring(Effect.sync(() => void (open[counter] -= 1))),
-        ),
-      ),
-    );
-  const daemon = Daemon.of({
-    call: ((_action: unknown, input: Held["input"]) =>
+export const sha256Of = (data: Uint8Array) =>
+  new Bun.CryptoHasher("sha256").update(data).digest("hex");
+
+// What pico/files-ui/read answers for the bytes of a read that asked for known.
+const answerOf = (data: Uint8Array, known: string | undefined) => {
+  const hash = sha256Of(data);
+  return hash === known ? { hash } : { hash, data };
+};
+
+// A disk over the copies of one device, which a test keeps to start another window on the same device.
+export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
+  Effect.sync(() => {
+    const states = new Map<string, SubscriptionRef.SubscriptionRef<FileState | null>>();
+    const listings = new Map<string, SubscriptionRef.SubscriptionRef<Listing | null>>();
+    const bytes = new Map<string, Uint8Array>();
+    const reads: Array<unknown> = [];
+    const held: Array<Held> = [];
+    const open = { watching: 0, listing: 0 };
+    let holding = false;
+    let away = false;
+    let attempts = 0;
+    const refOf = <A>(all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>, path: string) =>
       Effect.gen(function* () {
-        attempts += 1;
-        if (away) return yield* Effect.fail({ _tag: "Offline", reason: "not connected" } as const);
-        reads.push(input);
-        if (!holding) {
-          const data = bytes.get(input.path) ?? new Uint8Array();
-          return { data: data.slice(input.offset ?? 0, (input.offset ?? 0) + input.length) };
-        }
-        const gate = yield* Deferred.make<Uint8Array | DaemonFailed>();
-        held.push({
-          input,
-          answer: (answer) => Deferred.succeed(gate, answer).pipe(Effect.asVoid),
-        });
-        const answer = yield* Deferred.await(gate);
-        return answer instanceof Uint8Array ? { data: answer } : yield* Effect.fail(answer);
-      })) as never,
-    subscribe: ((action: { readonly name: string }, { path }: { readonly path: string }) =>
-      action.name.endsWith("/watch")
-        ? following(states, path, "watching")
-        : following(listings, path, "listing")) as never,
+        const known = all.get(path);
+        if (known !== undefined) return known;
+        const made = yield* SubscriptionRef.make<A | null>(null);
+        all.set(path, made);
+        return made;
+      });
+    const following = <A>(
+      all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>,
+      path: string,
+      counter: "watching" | "listing",
+    ) =>
+      Stream.unwrap(
+        Effect.map(refOf(all, path), (ref) =>
+          SubscriptionRef.changes(ref).pipe(
+            Stream.filter((value): value is A => value !== null),
+            Stream.tap(() => Effect.void),
+            Stream.onStart(Effect.sync(() => void (open[counter] += 1))),
+            Stream.ensuring(Effect.sync(() => void (open[counter] -= 1))),
+          ),
+        ),
+      );
+    const daemon = Daemon.of({
+      call: ((_action: unknown, input: Held["input"] & { readonly known?: string }) =>
+        Effect.gen(function* () {
+          attempts += 1;
+          if (away)
+            return yield* Effect.fail({ _tag: "Offline", reason: "not connected" } as const);
+          reads.push(input);
+          if (!holding) {
+            const data = bytes.get(input.path) ?? new Uint8Array();
+            return answerOf(
+              data.slice(input.offset ?? 0, (input.offset ?? 0) + input.length),
+              input.known,
+            );
+          }
+          const gate = yield* Deferred.make<Uint8Array | DaemonFailed>();
+          held.push({
+            input,
+            answer: (answer) => Deferred.succeed(gate, answer).pipe(Effect.asVoid),
+          });
+          const answer = yield* Deferred.await(gate);
+          return answer instanceof Uint8Array
+            ? answerOf(answer, input.known)
+            : yield* Effect.fail(answer);
+        })) as never,
+      subscribe: ((action: { readonly name: string }, { path }: { readonly path: string }) =>
+        action.name.endsWith("/watch")
+          ? following(states, path, "watching")
+          : following(listings, path, "listing")) as never,
+    });
+    return {
+      daemon,
+      kept,
+      reads,
+      attempts: () => attempts,
+      held,
+      open,
+      hold: (on: boolean) => {
+        holding = on;
+      },
+      away: (on: boolean) => {
+        away = on;
+      },
+      file: (path: string, text: string | Uint8Array) =>
+        Effect.sync(
+          () =>
+            void bytes.set(path, typeof text === "string" ? new TextEncoder().encode(text) : text),
+        ),
+      state: (path: string, state: FileState) =>
+        Effect.flatMap(refOf(states, path), (ref) => SubscriptionRef.set(ref, state)),
+      entries: (path: string, entries: Listing["entries"], truncated = false) =>
+        Effect.flatMap(refOf(listings, path), (ref) =>
+          SubscriptionRef.set(ref, { entries, truncated }),
+        ),
+    };
   });
-  return {
-    daemon,
-    reads,
-    attempts: () => attempts,
-    held,
-    open,
-    hold: (on: boolean) => {
-      holding = on;
-    },
-    away: (on: boolean) => {
-      away = on;
-    },
-    file: (path: string, text: string | Uint8Array) =>
-      Effect.sync(
-        () =>
-          void bytes.set(path, typeof text === "string" ? new TextEncoder().encode(text) : text),
-      ),
-    state: (path: string, state: FileState) =>
-      Effect.flatMap(refOf(states, path), (ref) => SubscriptionRef.set(ref, state)),
-    entries: (path: string, entries: Listing["entries"], truncated = false) =>
-      Effect.flatMap(refOf(listings, path), (ref) =>
-        SubscriptionRef.set(ref, { entries, truncated }),
-      ),
-  };
-});
+
+export const disk = Effect.suspend(() => diskOver(new Map()));
 
 export type Disk = Effect.Success<typeof disk>;
 
@@ -192,6 +212,7 @@ export const show = (
       }),
       noEntries,
       memoryDrafts(),
+      memoryCopies(world.kept),
       memoryTabs(),
       Layout.toLayer((open) => Effect.sync(() => void opened.push(open))),
     );

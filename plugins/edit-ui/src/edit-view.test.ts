@@ -11,7 +11,7 @@ import { ToolContent, ToolView, type ToolViewOf } from "@usepico/conversation-ui
 import { s1 } from "@usepico/conversation-ui/testing";
 import editUi from "@usepico/edit-ui/ui";
 import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 import { editViewType } from "./api.ts";
 
@@ -63,6 +63,7 @@ const show = (props: Props) =>
       }),
       noEntries,
       memoryDrafts(),
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),

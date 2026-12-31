@@ -35,7 +35,7 @@ import {
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 export type DetailsInput = {
@@ -406,6 +406,7 @@ export const show = (
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       drafts,
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.succeed(UiPlugin.Loaded, {

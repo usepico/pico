@@ -30,7 +30,7 @@ import {
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 // asked counts the times the composer asked for a workspace and ask is the id of the latest ask; both are on
@@ -186,6 +186,7 @@ export const openWindow = (
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       drafts,
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.succeed(UiPlugin.Loaded, {

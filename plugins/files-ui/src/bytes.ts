@@ -5,7 +5,19 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { readLimit, FileViewProps } from "./schemas.ts";
 import { sizeText } from "./ui/size.ts";
-import { type FileOf, FileOnDisk, note, reads, type ViewOf } from "./viewer-kit.ts";
+import {
+  type FileOf,
+  FileOnDisk,
+  foot,
+  note,
+  reads,
+  ReadStatus,
+  slowAfter,
+  statusAfter,
+  unconfirmedLine,
+  unread,
+  type ViewOf,
+} from "./viewer-kit.ts";
 import styles from "./ui/files.module.css";
 
 export interface BytesShown {
@@ -15,10 +27,30 @@ export interface BytesShown {
 
 const BytesMessage = UiSchema.TaggedEnum({
   Reading: {},
-  Loaded: { file: FileOnDisk, data: Schema.Uint8Array },
+  Loaded: { file: FileOnDisk, data: Schema.Uint8Array, kept: Schema.Boolean },
+  Checked: {},
+  Slow: {},
   Offline: {},
   Failed: { message: Schema.String },
 });
+
+const reading = (file: FileOf) =>
+  reads(file, file.size, "bytes").pipe(
+    Stream.map((read) => {
+      switch (read._tag) {
+        case "Got":
+          return BytesMessage.Loaded({ file, data: read.data, kept: read.kept });
+        case "Checked":
+          return BytesMessage.Checked();
+        case "Failed":
+          return BytesMessage.Failed({ message: read.message });
+        case "Offline":
+          return BytesMessage.Offline();
+        case "Reading":
+          return BytesMessage.Reading();
+      }
+    }),
+  );
 
 export const bytes = <R = never>(
   view: ViewOf<BytesShown, R>,
@@ -29,37 +61,36 @@ export const bytes = <R = never>(
     props: FileViewProps,
     model: Schema.Struct({
       last: Schema.NullOr(Schema.Struct({ file: FileOnDisk, data: Schema.Uint8Array })),
-      problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
+      status: ReadStatus,
     }),
     message: BytesMessage,
   }).make({
-    init: () => ({ last: null, problem: null }),
+    init: () => ({ last: null, status: unread }),
     update: {
-      Reading: ($) => $.evolve({ problem: () => null }),
-      Loaded: ($, { file, data }) =>
-        $.evolve({ last: () => ({ file, data }), problem: () => null }),
-      Offline: ($) => $.evolve({ problem: () => ({ offline: true, message: "" }) }),
-      Failed: ($, { message }) => $.evolve({ problem: () => ({ offline: false, message }) }),
+      Reading: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Reading" }) }),
+      Loaded: ($, { file, data, kept }) =>
+        kept && $.model.last?.file.path === file.path
+          ? $.model
+          : $.evolve({
+              last: () => ({ file, data }),
+              status: (status) => statusAfter(status, { _tag: "Got", kept }),
+            }),
+      Checked: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Checked" }) }),
+      Slow: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Slow" }) }),
+      Offline: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Offline" }) }),
+      Failed: ($, { message }) =>
+        $.evolve({ status: (status) => statusAfter(status, { _tag: "Failed", message }) }),
     },
     subscriptions: ({ props: { file } }) =>
       file.kind === "file" && file.size <= readLimit
         ? [
-            Subscription.make("bytes", [file.path, file.version], () =>
-              reads(file, file.size).pipe(
-                Stream.map((read) =>
-                  read._tag === "Got"
-                    ? BytesMessage.Loaded({ file, data: read.data })
-                    : read._tag === "Failed"
-                      ? BytesMessage.Failed({ message: read.message })
-                      : read._tag === "Offline"
-                        ? BytesMessage.Offline()
-                        : BytesMessage.Reading(),
-                ),
-              ),
+            Subscription.make("bytes", [file.path, file.version], () => reading(file)),
+            Subscription.make("slow", [file.path, file.version], () =>
+              Stream.map(slowAfter, () => BytesMessage.Slow()),
             ),
           ]
         : [],
-    view: (h, { last, problem }) => {
+    view: (h, { last, status }) => {
       const { file } = h.props;
       if (file.kind !== "file") return h.div;
       const noun = options?.noun ?? "file";
@@ -70,15 +101,19 @@ export const bytes = <R = never>(
           `This ${noun} is ${sizeText(file.size)}, more than ${sizeText(readLimit)}, so it is not shown.`,
         );
       const kept = last !== null && last.file.path === file.path ? last : null;
+      const { problem } = status;
+      const footLine = kept === null ? null : unconfirmedLine(status);
       return h.div
         .class(styles.viewer)
         .attr("aria-busy", kept === null && problem === null ? "true" : "false")
         .children(
-          problem !== null &&
+          kept === null &&
+            problem !== null &&
             (problem.offline
               ? note(h, "status", "Available when connected to pico")
               : note(h, "alert", `The ${noun} could not be read: ${problem.message}`)),
           kept !== null && view(h, kept),
+          footLine !== null && foot(h, footLine),
         );
     },
   });

@@ -5,7 +5,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { type BytesShown, FileView, FileViewer, FilesUi, readLimit } from "@usepico/files-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import type { Element } from "happy-dom";
-import { disk, found, nth, quiet, settled, show } from "../test/page.ts";
+import { disk, found, nth, quiet, settled, sha256Of, show } from "../test/page.ts";
 
 const type = "acme/size-ui/size";
 
@@ -42,7 +42,11 @@ describe("FileViewer.bytes", () => {
         world.hold(true);
         yield* world.state("/w/a.bin", found("/w/a.bin", 4, 2, "v2"));
         yield* settled(() => world.held.length === 1);
-        expect(world.held[0]?.input).toStrictEqual({ path: "/w/a.bin", length: 4 });
+        expect(world.held[0]?.input).toStrictEqual({
+          path: "/w/a.bin",
+          length: 4,
+          known: sha256Of(Uint8Array.of(7, 8, 9)),
+        });
         expect(text(element)).toContain("v1: 3 bytes from 7");
         yield* nth(world.held, 0).answer(Uint8Array.of(5, 6, 7, 8));
         yield* settled(() => text(element).includes("v2: 4 bytes from 5"));
@@ -108,13 +112,17 @@ describe("FileViewer.bytes", () => {
         world.away(true);
         yield* world.file("/w/a.bin", Uint8Array.of(1, 2));
         yield* world.state("/w/a.bin", found("/w/a.bin", 2, 2, "v2"));
-        yield* settled(() => text(element).includes("Available when connected to pico"));
+        yield* settled(() =>
+          text(element).includes(
+            "pico is not connected. This is the copy kept on this device and may not be the latest.",
+          ),
+        );
         expect(text(element)).toContain("v1: 3 bytes from 7");
 
         world.away(false);
         yield* TestClock.adjust("1 second");
         yield* settled(() => text(element).includes("v2: 2 bytes from 1"));
-        expect(text(element)).not.toContain("Available when connected to pico");
+        expect(text(element)).not.toContain("pico is not connected");
       }),
   );
 
@@ -135,14 +143,16 @@ describe("FileViewer.bytes", () => {
         yield* settled(() => world.held.length === 1);
         yield* nth(world.held, 0).answer({ _tag: "Failed", message: "permission denied" });
         yield* settled(() =>
-          text(element).includes("The picture could not be read: permission denied"),
+          text(element).includes(
+            "This copy could not be checked: permission denied. It may not be the latest.",
+          ),
         );
         expect(text(element)).toContain("v1: 3 bytes from 7");
 
         change({ path: "/w/b.bin" });
         yield* settled(() => world.held.length === 2);
         expect(text(element)).not.toContain("v1:");
-        expect(text(element)).not.toContain("could not be read");
+        expect(text(element)).not.toContain("could not be");
         yield* nth(world.held, 1).answer(Uint8Array.of(4, 4));
         yield* settled(() => text(element).includes("w1: 2 bytes from 4"));
       }),

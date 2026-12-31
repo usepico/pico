@@ -30,7 +30,7 @@ import {
   type ShownTabs,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 export const dom = globalThis as unknown as Window;
@@ -130,6 +130,7 @@ export const show = ({
       memoryTabs(SubscriptionRef.changes(shown)),
       Query.layer(),
       noEntries,
+      memoryCopies(),
       memoryDrafts(),
       Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.succeed(Daemon, {} as never),

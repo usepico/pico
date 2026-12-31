@@ -12,7 +12,7 @@ import { settled } from "@usepico/composer-ui/testing";
 import { type Row, rowTypes, SideView } from "@usepico/conversation-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import { railType } from "../src/api.ts";
 import messageRailUi from "../src/ui.ts";
@@ -74,6 +74,7 @@ export const show = (
         load: () => Stream.die("the rail loads no entry"),
       }),
       memoryDrafts(),
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.effect(

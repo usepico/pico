@@ -1,13 +1,15 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
-import { Daemon } from "@usepico/ui/client";
+import { Copies, Daemon } from "@usepico/ui/client";
 import { FilesUiApi } from "../actions.ts";
 import { FilesUi, Viewer } from "../api.ts";
-import { FileState } from "../schemas.ts";
+import { FileDescription, FileState } from "../schemas.ts";
 import { crumbsOf } from "./names.ts";
 import { idleTimeToLive, Offline, orOffline } from "./queries.ts";
 
@@ -32,19 +34,79 @@ export class Nearest extends Query.StreamService<Nearest>()("pico/files-ui/Neare
   idleTimeToLive,
 }) {}
 
+const DescriptionJson = Schema.fromJsonString(FileDescription);
+const encodeDescription = Schema.encodeSync(DescriptionJson);
+const decodeDescription = Schema.decodeUnknownOption(DescriptionJson);
+const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+
+// The description kept of a file is what shows which views to offer while pico is not there, with the
+// bytes each view keeps beside it.
+const described = "file";
+
 export const pageQueries = Layer.mergeAll(
   Opened.toLayer(
     Effect.gen(function* () {
       const daemon = yield* Daemon;
+      const copies = yield* Copies;
       const run = yield* FilesUi.hooks.viewers.runner;
+      const seenOf = (state: FileState): Stream.Stream<typeof Seen.Type> =>
+        state._tag !== "Found"
+          ? Stream.succeed({ _tag: "Seen" as const, state, viewers: [] })
+          : run(Stream.succeed({ file: state.file, viewers: [] })).pipe(
+              Stream.map(({ viewers }) => ({ _tag: "Seen" as const, state, viewers })),
+            );
       return ({ path }) =>
-        orOffline(daemon, daemon.subscribe(FilesUiApi.actions.watch, { path })).pipe(
-          Stream.switchMap((item): Stream.Stream<Item, never> => {
-            if (item._tag === "Offline") return Stream.succeed(item);
-            if (item._tag !== "Found")
-              return Stream.succeed({ _tag: "Seen" as const, state: item, viewers: [] });
-            return run(Stream.succeed({ file: item.file, viewers: [] })).pipe(
-              Stream.map(({ viewers }) => ({ _tag: "Seen" as const, state: item, viewers })),
+        Stream.callback<Item, string>((queue) =>
+          Effect.gen(function* () {
+            let heard = false;
+            let shownCopy = false;
+            const live = orOffline(
+              daemon,
+              daemon.subscribe(FilesUiApi.actions.watch, { path }),
+            ).pipe(
+              Stream.switchMap((item): Stream.Stream<Item, never> => {
+                if (item._tag === "Offline") return Stream.succeed(item);
+                if (item._tag !== "Found" || item.file.kind !== "file")
+                  return Stream.fromEffect(copies.delete(path)).pipe(
+                    Stream.flatMap(() => seenOf(item)),
+                  );
+                const { file } = item;
+                return Stream.fromEffect(
+                  Effect.flatMap(Clock.currentTimeMillis, (readAt) =>
+                    copies.put(path, described, {
+                      meta: "",
+                      data: encoder.encode(encodeDescription(file)),
+                      readAt,
+                    }),
+                  ),
+                ).pipe(Stream.flatMap(() => seenOf(item)));
+              }),
+            );
+            yield* Effect.forkScoped(
+              Stream.runForEach(live, (item) =>
+                Effect.sync(() => {
+                  if (item._tag === "Offline" && shownCopy) return;
+                  if (item._tag !== "Offline") heard = true;
+                  Queue.offerUnsafe(queue, item);
+                }),
+              ).pipe(Effect.catch((message) => Queue.fail(queue, message))),
+            );
+            yield* Effect.forkScoped(
+              Effect.gen(function* () {
+                const kept = yield* copies.get(path, described);
+                const file =
+                  kept === null ? Option.none() : decodeDescription(decoder.decode(kept.data));
+                if (Option.isNone(file) || file.value.kind !== "file") return;
+                const state: FileState = { _tag: "Found", file: file.value };
+                yield* Stream.runForEach(seenOf(state), (item) =>
+                  Effect.sync(() => {
+                    if (heard) return;
+                    shownCopy = true;
+                    Queue.offerUnsafe(queue, item);
+                  }),
+                );
+              }),
             );
           }),
         );

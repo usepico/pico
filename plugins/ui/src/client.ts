@@ -1,3 +1,4 @@
+export { Copies } from "./copies.ts";
 export { Daemon, type DaemonFailed } from "./daemon.ts";
 export {
   atHead,

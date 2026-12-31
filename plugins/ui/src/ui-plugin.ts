@@ -7,6 +7,7 @@ import * as Feature from "effect/ui/Feature";
 import type * as Query from "effect/ui/Query";
 import { PluginName } from "@usepico/kernel-api";
 import type { Command } from "./command/command.ts";
+import type { Copies } from "./copies.ts";
 import type { Daemon } from "./daemon.ts";
 import type { Drafts } from "./drafts.ts";
 import type { Entries } from "./entries.ts";
@@ -47,7 +48,7 @@ export interface Api<
   readonly hooks: Bound<Hooks>;
 }
 
-export type Services = Daemon | Drafts | Entries | Layout | Loaded | Tabs;
+export type Services = Copies | Daemon | Drafts | Entries | Layout | Loaded | Tabs;
 
 // What Feature.render adds to a component's requirements: the Feature's Self, whose key names it.
 interface Rendered {

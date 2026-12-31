@@ -16,7 +16,7 @@ import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, type Drafts, NewTabRequests, type ShownTabs, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
 import {
@@ -45,6 +45,7 @@ const todo = Effect.map(
           Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
           noEntries,
           memoryDrafts(),
+          memoryCopies(),
           memoryTabs(),
           LayoutLive(Effect.runSync(Queue.unbounded<OpenRequest>())),
           Layer.succeed(Daemon, {

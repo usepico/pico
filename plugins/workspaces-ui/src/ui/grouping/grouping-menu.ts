@@ -6,9 +6,9 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Menu from "effect/ui/kit/Menu";
 import { icon } from "@usepico/ui/client";
-import { Grouping } from "../groups.ts";
-import { GroupingQuery, SetGrouping } from "./grouping.ts";
-import styles from "./tree.module.css";
+import { Grouping } from "../../groups.ts";
+import { GroupingQuery, SetGrouping } from "./grouping-state.ts";
+import styles from "../tree.module.css";
 
 const choices: ReadonlyArray<{ readonly value: Grouping; readonly label: string }> = [
   { value: "workspace", label: "Group by workspace" },

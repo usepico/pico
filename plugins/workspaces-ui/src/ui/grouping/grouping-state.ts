@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
-import { Grouping } from "../groups.ts";
+import { Grouping } from "../../groups.ts";
 
 const key = "pico/workspaces-ui/grouping";
 const decode = Schema.decodeUnknownOption(Grouping);

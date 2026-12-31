@@ -35,7 +35,7 @@ import {
 } from "./menu/menu-actions.ts";
 import { icon } from "@usepico/ui/client";
 import { groupList } from "./group-list.ts";
-import { GroupingMenu } from "./grouping-menu.ts";
+import { GroupingMenu } from "./grouping/grouping-menu.ts";
 import { opener } from "./rows.ts";
 import { noticeView, TreeRoot, undoable } from "./notice.ts";
 import { initial, Target, TreeMessage, TreeModel } from "./tree-model.ts";

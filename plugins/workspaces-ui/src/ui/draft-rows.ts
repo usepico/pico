@@ -11,7 +11,7 @@ import { Drafts, Entries } from "@usepico/ui/client";
 import { byStatus, Group, Grouping, valueOf, withDraftsBack } from "../groups.ts";
 import { WorkspacesUi } from "../api.ts";
 import { States, withoutArchived } from "./times/states.ts";
-import { GroupingQuery } from "./grouping.ts";
+import { GroupingQuery } from "./grouping/grouping-state.ts";
 import { Marks } from "./marks.ts";
 import {
   DraftNode,

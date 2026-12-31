@@ -2160,14 +2160,14 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'names 
 
 [[mutant]]
 id = 'workspaces-ui: the choice of grouping is not kept on the device'
-file = 'plugins/workspaces-ui/src/ui/grouping.ts'
+file = 'plugins/workspaces-ui/src/ui/grouping/grouping-state.ts'
 find = 'Effect.try(() => storage()?.setItem(key, grouping))'
 replace = 'Effect.try(() => undefined)'
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''keeps each choice's collapsed groups apart and is kept on the device''' }
 
 [[mutant]]
 id = 'workspaces-ui: an unreadable stored grouping is Needs you first'
-file = 'plugins/workspaces-ui/src/ui/grouping.ts'
+file = 'plugins/workspaces-ui/src/ui/grouping/grouping-state.ts'
 find = '''(): Grouping => "workspace");'''
 replace = '''(): Grouping => "needs-you");'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''starts from today's list when nothing readable is stored''' }
@@ -2184,7 +2184,7 @@ id = 'workspaces-ui: a hold of another grouping holds the groups it had'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = 'held.grouping === now.grouping ? held.groups : []'
 replace = 'held.groups'
-catcher = { test = 'plugins/workspaces-ui/src/grouping-rules.test.ts', title = 'holds nothing: every session is drawn as the new groups give it' }
+catcher = { test = 'plugins/workspaces-ui/src/grouping-held.test.ts', title = 'applies a choice of grouping at once, and holds the groups it drew' }
 
 [[mutant]]
 id = 'workspaces-ui: a session that starts to ask while held moves at once'
@@ -2204,7 +2204,7 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'names 
 
 [[mutant]]
 id = 'workspaces-ui: the real window forgets the choice of grouping over a restart'
-file = 'plugins/workspaces-ui/src/ui/grouping.ts'
+file = 'plugins/workspaces-ui/src/ui/grouping/grouping-state.ts'
 find = 'return Option.getOrElse(decode(storage()?.getItem(key))'
 replace = 'return Option.getOrElse(decode(undefined)'
 catcher = { test = 'plugins/ui/desktop/src/session-grouping.large.test.ts', title = 'keeps the choice over a restart, and holds every row while the pointer is on the list, but for the choice itself', harness = 'vitest-large' }

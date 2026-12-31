@@ -40,7 +40,7 @@ import { paletteSources } from "./ui/palette.ts";
 import { used } from "./ui/mention/session-lookup.ts";
 import { OwnRow } from "./ui/rows.ts";
 import { folds } from "./ui/folds/folds.ts";
-import { grouping } from "./ui/grouping.ts";
+import { grouping } from "./ui/grouping/grouping-state.ts";
 import { Tree } from "./ui/tree.ts";
 
 declare module "@usepico/ui/client" {

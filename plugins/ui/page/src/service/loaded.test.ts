@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
@@ -86,27 +87,36 @@ class Bad extends Feature.Service<Bad>()("acme/bad/view", {
   }),
 }) {}
 
+const startsOfTwentyRuns = Effect.gen(function* () {
+  let starts = 0;
+  const counting = Stream.unwrap(
+    Effect.sync(() => {
+      starts += 1;
+      return Stream.make(claiming("acme/counting").hooks);
+    }),
+  );
+  const { loaded } = yield* windowOver([loadedPlugin("acme/counting", counting)]);
+  const run = yield* Links.runner.pipe(Effect.provideService(UiPlugin.Loaded, loaded));
+  const targets = yield* Effect.forEach(
+    Array.from({ length: 20 }),
+    () => run(Stream.succeed(link)).pipe(Stream.runHead),
+    { concurrency: "unbounded" },
+  );
+  expect(targets.map(Option.map((given) => given.target?.feature))).toStrictEqual(
+    Array.from({ length: 20 }, () => Option.some("acme/counting/page")),
+  );
+  return starts;
+}).pipe(Effect.scoped);
+
 it.effect("starts the hooks Stream of a plugin once for twenty link runs", () =>
-  Effect.gen(function* () {
-    let starts = 0;
-    const counting = Stream.unwrap(
-      Effect.sync(() => {
-        starts += 1;
-        return Stream.make(claiming("acme/counting").hooks);
-      }),
-    );
-    const { loaded } = yield* windowOver([loadedPlugin("acme/counting", counting)]);
-    const run = yield* Links.runner.pipe(Effect.provideService(UiPlugin.Loaded, loaded));
-    const targets = yield* Effect.forEach(
-      Array.from({ length: 20 }),
-      () => run(Stream.succeed(link)).pipe(Stream.runHead),
-      { concurrency: "unbounded" },
-    );
-    expect(targets.map(Option.map((given) => given.target?.feature))).toStrictEqual(
-      Array.from({ length: 20 }, () => Option.some("acme/counting/page")),
-    );
-    expect(starts).toBe(1);
-  }).pipe(Effect.scoped),
+  Effect.map(startsOfTwentyRuns, (starts) => expect(starts).toBe(1)),
+);
+
+it.effect("starts it once when the runs yield to each other every twenty steps", () =>
+  startsOfTwentyRuns.pipe(
+    Effect.provideService(Scheduler.MaxOpsBeforeYield, 20),
+    Effect.map((starts) => expect(starts).toBe(1)),
+  ),
 );
 
 it.effect("gives a reader that starts after a new list of plugins the new handlers first", () =>

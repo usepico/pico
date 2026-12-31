@@ -3064,14 +3064,29 @@ id = 'page window: a new list of plugins reads the handlers shared for the first
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
 find = '''          const known = sharedByList.get(list);
           if (known !== undefined) return Effect.succeed(known);
-          // Not the layer's scope: a reader of a closed layer would be interrupted, which a reader of
-          // the unshared stream is not.
+          // A scope nobody closes, not the layer's: a reader of a closed layer would be interrupted.
           return Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
             Scope.provide(Scope.makeUnsafe()),
-            Effect.tap((made) => Effect.sync(() => void sharedByList.set(list, made))),'''
+            // Effects yield between the lookup and here, so a reader may have inserted its share first.
+            Effect.map((made) => {
+              const first = sharedByList.get(list);
+              if (first !== undefined) return first;
+              sharedByList.set(list, made);'''
 replace = '''          const known = sharedByList.get(Array.prototype);
           if (known !== undefined) return Effect.succeed(known);
           return Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
             Scope.provide(Scope.makeUnsafe()),
-            Effect.tap((made) => Effect.sync(() => void sharedByList.set(Array.prototype, made))),'''
+            Effect.map((made) => {
+              const first = sharedByList.get(Array.prototype);
+              if (first !== undefined) return first;
+              sharedByList.set(Array.prototype, made);'''
 catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "gives a reader that starts after a new list of plugins the new handlers first" }
+
+[[mutant]]
+id = 'page window: a reader that built its share while another inserted one keeps its own'
+file = 'plugins/ui/page/src/service/contributions/loaded.ts'
+find = '''              const first = sharedByList.get(list);
+              if (first !== undefined) return first;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "starts it once when the runs yield to each other every twenty steps" }

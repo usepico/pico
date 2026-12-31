@@ -73,8 +73,7 @@ export const idsIn = (hook: UiHook.Hook<string | null>, plugins: ReadonlyArray<P
     Stream.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),
   );
 
-// loadedFrom over the commands and openers the shell hands to the plugins. The contributions of one list
-// of plugins are built once, whatever the number of readers.
+// loadedFrom over the commands and openers the shell hands to the plugins.
 export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =>
   Effect.gen(function* () {
     const sharedByList = new WeakMap<
@@ -89,11 +88,16 @@ export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =
         Effect.suspend(() => {
           const known = sharedByList.get(list);
           if (known !== undefined) return Effect.succeed(known);
-          // Not the layer's scope: a reader of a closed layer would be interrupted, which a reader of
-          // the unshared stream is not.
+          // A scope nobody closes, not the layer's: a reader of a closed layer would be interrupted.
           return Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
             Scope.provide(Scope.makeUnsafe()),
-            Effect.tap((made) => Effect.sync(() => void sharedByList.set(list, made))),
+            // Effects yield between the lookup and here, so a reader may have inserted its share first.
+            Effect.map((made) => {
+              const first = sharedByList.get(list);
+              if (first !== undefined) return first;
+              sharedByList.set(list, made);
+              return made;
+            }),
           );
         }),
       );

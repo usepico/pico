@@ -872,8 +872,8 @@ catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vi
 [[mutant]]
 id = 'pair: pair is not a command'
 file = 'packages/runtime/src/main.ts'
-find = 'Command.make("pair", {}, () => Home.use(run.pair)).pipe('
-replace = 'Command.make("pair2", {}, () => Home.use(run.pair)).pipe('
+find = 'Command.make("pair", { relay }'
+replace = 'Command.make("pair2", { relay }'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = "prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }
 
 [[mutant]]
@@ -882,3 +882,80 @@ file = 'packages/runtime/src/pair/text.ts'
 find = 'at ${clockTime(expiresAt)}.'
 replace = 'at ${clockTime(now)}.'
 catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "prints a code that decodes to the link beside it, with the host's name and when the link expires, exits 0, and each run's link replaces the one before" }
+
+[[mutant]]
+id = "pair --relay: a relay that runs already is restarted anyway"
+file = "packages/runtime/src/pair/pair.ts"
+find = "if (!(yield* turnedOn(home))) {"
+replace = "if (true) {"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "saves a changed address without a restart, offers a link through it, and says that phones paired through the old one have to pair again" }
+
+[[mutant]]
+id = "pair --relay: the relay is not switched on"
+file = "packages/runtime/src/pair/pair.ts"
+find = "if (!row.enabled) {"
+replace = "if (false) {"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+
+[[mutant]]
+id = "pair --relay: a relay on in pico.toml but not at start is not restarted"
+file = "packages/runtime/src/pair/pair.ts"
+find = "return row.enabledAtStart;"
+replace = "return true;"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+
+[[mutant]]
+id = "pair --relay: the restart's progress goes to stdout"
+file = "packages/runtime/src/pair/pair.ts"
+find = "progress: \"stderr\""
+replace = "progress: \"stdout\""
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+
+[[mutant]]
+id = "pair --relay: the same address saved again still says phones must pair again"
+file = "packages/runtime/src/pair/pair.ts"
+find = "if (typeof before === \"string\" && before !== address)"
+replace = "if (typeof before === \"string\")"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+
+[[mutant]]
+id = "pair --relay: a changed address does not say phones must pair again"
+file = "packages/runtime/src/pair/pair.ts"
+find = "if (typeof before === \"string\" && before !== address)"
+replace = "if (false)"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "saves a changed address without a restart, offers a link through it, and says that phones paired through the old one have to pair again" }
+
+[[mutant]]
+id = "pair --relay: a bad address exits 1"
+file = "packages/runtime/src/pair/pair.ts"
+find = "failWith(ExitCode.usage, `--relay: "
+replace = "failWith(ExitCode.failure, `--relay: "
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 64 with the form of an address for \"http://x\", does not print the address, and changes nothing" }
+
+[[mutant]]
+id = "pair --relay: a bad address is echoed in the error"
+file = "packages/runtime/src/pair/pair.ts"
+find = "`--relay: ${error.message}`"
+replace = "`--relay: ${error.message}: ${text}`"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 64 with the form of an address for \"wss://user:hunter2@relay.example\", does not print the address, and changes nothing" }
+
+[[mutant]]
+id = "pair --relay: --relay without a value does not name the form of an address"
+file = "packages/runtime/src/main.ts"
+find = "    Flag.withMetavar(\"wss://relay.example\"),\n"
+replace = ""
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 64 for --relay without a value and names the form of an address on stderr, before it asks pico anything, also when pico does not run" }
+
+[[mutant]]
+id = "pair --relay: a refused switch is not reported"
+file = "packages/runtime/src/pair/pair.ts"
+find = "if (switched._tag === \"Refused\")"
+replace = "if (false)"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 1 with the reason pico gives when pico.toml sets the relay in a form that cannot be switched, and pico keeps running" }
+
+[[mutant]]
+id = "restart: the helper's output goes to the caller's stdout whatever the caller asks"
+file = "packages/runtime/src/lifecycle/restart.ts"
+find = 'stdout: progress === "stderr" ? 2 : "inherit",'
+replace = 'stdout: "inherit",'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }

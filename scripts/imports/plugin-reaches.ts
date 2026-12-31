@@ -7,15 +7,15 @@ import { sourceFile, testFile } from "./test-import-rules.ts";
 
 // pico-runtime and its daemon import every plugin at run time, so their modules reach no plugin,
 // not even through another module, except the entries listed here: pico pair uses the client of the
-// pico that runs and the shape of pico/devices/offer. What those entries import is
-// not followed. Their tests may use a plugin's client.
+// pico that runs, the shape of pico/devices/offer and, for --relay, of pico/settings/get and save.
+// What those entries import is not followed. Their tests may use a plugin's client.
 const pluginFreeDirs: Readonly<Record<string, ReadonlyArray<string>>> = {
-  "packages/runtime/": ["@usepico/server/client", "@usepico/devices/api"],
+  "packages/runtime/": ["@usepico/server/client", "@usepico/devices/api", "@usepico/settings/api"],
   "packages/daemon/": [],
 };
 const pluginFreeRule = (dir: string) => {
   const entries = pluginFreeDirs[dir] ?? [];
-  return `code under ${dir} reaches no plugin${entries.length === 0 ? "" : ` but ${entries.join(" and ")}`} (the plugin-free rule in scripts/check-deps.ts)`;
+  return `code under ${dir} reaches no plugin${entries.length === 0 ? "" : ` but ${new Intl.ListFormat("en").format(entries)}`} (the plugin-free rule in scripts/check-deps.ts)`;
 };
 
 // What the layer table in scripts/check-deps.ts knows about a package name and a file.

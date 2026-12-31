@@ -37,9 +37,7 @@ export default UiPlugin.define(FilesUi, {
     }),
     FilesUi.offer(
       viewerTypes.image,
-      (file) =>
-        file.kind === "file" &&
-        (file.content === "image" || (file.content === "text" && isSvgName(file.path))),
+      (file) => file.kind === "file" && (file.content === "image" || isSvgName(file.path)),
       order,
     ),
   ],

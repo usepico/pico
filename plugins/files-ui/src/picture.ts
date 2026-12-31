@@ -28,8 +28,8 @@ const isIco = (head: Uint8Array) => {
   return (
     u32(head, 0) === 0x00010000 &&
     count >= 1 &&
-    head[9] === 0 &&
     u16(head, 10) <= 1 &&
+    [0, 1, 4, 8, 16, 24, 32].includes(u16(head, 12)) &&
     u32(head, 14) > 0 &&
     u32(head, 18) >= 6 + 16 * count
   );

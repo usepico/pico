@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import type { Element } from "happy-dom";
 import { readLimit } from "@usepico/files-ui/api";
 import { avif, bmp, browser, ico } from "../test/pictures.ts";
-import { checked, click, disk, labels, nth, settled, show } from "../test/page.ts";
+import { checked, click, disk, labels, nth, quiet, settled, show } from "../test/page.ts";
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const cutPng = Uint8Array.from([...png, 0xff]);
@@ -113,6 +114,53 @@ describe("the image view", () => {
       }),
   );
 
+  it.effect(
+    "keeps the picture on screen for 3 seconds when a new version of it is cut, and says nothing when a whole one follows",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        yield* world.file("/w/dot.png", png);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v1"));
+        const { element } = yield* show({ path: "/w/dot.png" }, world);
+        yield* settled(() => imgOf(element) !== null);
+
+        yield* world.file("/w/dot.png", cutPng);
+        yield* world.state("/w/dot.png", image("/w/dot.png", cutPng.length, "v2"));
+        yield* settled(() => world.reads.length === 2);
+        yield* TestClock.adjust("2 seconds");
+        yield* quiet;
+        expect(imgOf(element)).not.toBe(null);
+        expect(element.textContent).not.toContain(said);
+
+        yield* world.file("/w/dot.png", png);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v3"));
+        yield* settled(() => world.reads.length === 3);
+        yield* TestClock.adjust("5 seconds");
+        yield* quiet;
+        expect(imgOf(element)).not.toBe(null);
+        expect(element.textContent).not.toContain(said);
+
+        yield* world.file("/w/dot.png", cutPng);
+        yield* world.state("/w/dot.png", image("/w/dot.png", cutPng.length, "v4"));
+        yield* settled(() => element.textContent?.includes(said) === true);
+        expect(imgOf(element)).toBe(null);
+      }),
+  );
+
+  it.effect("says a picture that is damaged when it is first opened cannot be shown at once", () =>
+    Effect.gen(function* () {
+      yield* browser;
+      const world = yield* disk;
+      yield* world.file("/w/dot.png", cutPng);
+      yield* world.state("/w/dot.png", image("/w/dot.png", cutPng.length, "v1"));
+      const start = yield* Clock.currentTimeMillis;
+      const { element } = yield* show({ path: "/w/dot.png" }, world);
+      yield* settled(() => element.textContent?.includes(said) === true);
+      expect((yield* Clock.currentTimeMillis) - start).toBeLessThan(500);
+    }),
+  );
+
   it.effect("judges an SVG by whether the browser loads it", () =>
     Effect.gen(function* () {
       yield* browser;
@@ -183,7 +231,7 @@ describe("the image view", () => {
   );
 
   it.effect(
-    "offers a text file named .svg as an image first and as text second, and as text first at a line",
+    "offers a file named .svg as an image first and, when it is text, as text second, and as text first at a line",
     () =>
       Effect.gen(function* () {
         yield* browser;
@@ -208,6 +256,16 @@ describe("the image view", () => {
         const aimed = yield* show({ path: "/w/harbor.svg", line: { from: 3, to: 3 } }, world);
         yield* settled(() => aimed.element.querySelector("[data-lines]") !== null);
         expect(checked(aimed.element)).toBe("pico/files-ui · text");
+
+        const wide = Uint8Array.of(0xff, 0xfe, 0x3c, 0, 0x73, 0, 0x76, 0, 0x67, 0, 0x3e, 0);
+        yield* world.file("/w/harbor16.svg", wide);
+        yield* world.state(
+          "/w/harbor16.svg",
+          image("/w/harbor16.svg", wide.length, "v1", "binary"),
+        );
+        const utf16 = yield* show({ path: "/w/harbor16.svg" }, world);
+        yield* settled(() => imgOf(utf16.element) !== null);
+        expect(labels(utf16.element)).toStrictEqual([]);
 
         const other = yield* show({ path: "/w/harbor.txt" }, world);
         yield* settled(() => other.element.querySelector("pre") !== null);

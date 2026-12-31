@@ -2,7 +2,9 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { appendFile, mkdir, open as openFile, writeFile } from "node:fs/promises";
+import { crc32, deflateSync } from "node:zlib";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, shownOnLinux } from "../test/electron.ts";
 import { filesDemo } from "../test/files-ui-plugin.ts";
@@ -20,6 +22,31 @@ import {
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { written } from "../test/user-plugins.ts";
+
+// A PNG of noise, a few MB, to write in place a piece at a time.
+const noisy = (side: number) => {
+  const chunk = (type: string, body: Uint8Array) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length, 0);
+    head.write(type, 4, "latin1");
+    const tail = Buffer.alloc(4);
+    tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0);
+    return Buffer.concat([head, body, tail]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(side, 0);
+  header.writeUInt32BE(side, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.concat(
+    Array.from({ length: side }, () => Buffer.concat([Buffer.alloc(1), randomBytes(side * 3)])),
+  );
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows, { level: 1 })),
+    chunk("IEND", new Uint8Array()),
+  ]);
+};
 
 const lines = Array.from({ length: 200 }, (_, at) => `line ${at + 1}`).join("\n");
 
@@ -163,10 +190,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const pdf = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n";
         const files: Record<string, Uint8Array> = {
           "harbor.svg": text(xml),
+          "harbor16.svg": Uint8Array.from([0xff, 0xfe, ...Buffer.from(xml, "utf16le")]),
           "trap.svg": text(trap),
           "cut.svg": text(xml.slice(0, Math.floor(xml.length / 2))),
           "photo.txt": pictures.jpg,
           "swap.png": pictures.png,
+          "slow.png": pictures.png,
           "BMW.txt": text("BMW is a car maker\n"),
           "BM.csv": text("BM,1\n2,3\n"),
           "harbor.pdf": text(pdf),
@@ -222,7 +251,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             opening("harbor.svg:3", { from: 3, to: 3 }),
           ]),
         );
-        yield* startDaemon(home);
+        const daemon = yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         yield* shownOnLinux(window);
         const { page } = window;
@@ -283,6 +312,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => mark.getAttribute("data-lines"))).toBe("3-3");
 
         const before = yield* blobs();
+        yield* open("harbor16.svg");
+        yield* settled(widthOf("harbor16.svg"), (width) => width === 16);
+        expect(yield* promise(() => switcher.count())).toBe(0);
+        yield* closeTab(window, picture("harbor16.svg"));
+        yield* settled(blobs(), (live) => live === before);
+
         yield* open("trap.svg");
         yield* settled(widthOf("trap.svg"), (width) => width === 16);
         yield* Effect.sleep("1500 millis");
@@ -355,6 +390,44 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(widthOf("cut.png"), (width) => width === 16);
         yield* closeTab(window, picture("cut.png"));
 
+        yield* open("slow.png");
+        yield* settled(widthOf("slow.png"), (width) => width === 16);
+        yield* promise(() =>
+          page.evaluate(() => {
+            const frames: Array<string> = [];
+            Object.assign(window, { frames, sampling: true });
+            const sample = () => {
+              const img = document.querySelector<HTMLImageElement>('img[alt="slow.png"]');
+              const alert = [...document.querySelectorAll('[role="alert"]')].find((each) =>
+                each.textContent?.includes("contains errors"),
+              );
+              frames.push(
+                alert !== undefined ? "alert" : img?.complete === true ? "picture" : "none",
+              );
+              if ((window as unknown as { sampling: boolean }).sampling)
+                requestAnimationFrame(sample);
+            };
+            sample();
+          }),
+        );
+        const whole = noisy(1000);
+        const file = yield* Effect.promise(() => openFile(`${data}/slow.png`, "w"));
+        const step = Math.ceil(whole.length / 10);
+        for (let at = 0; at < whole.length; at += step) {
+          yield* Effect.promise(() => file.write(whole.subarray(at, at + step)));
+          yield* Effect.sleep("200 millis");
+        }
+        yield* Effect.promise(() => file.close());
+        yield* settled(widthOf("slow.png"), (width) => width === 1000);
+        const frames = yield* promise(() =>
+          page.evaluate(() => {
+            (window as unknown as { sampling: boolean }).sampling = false;
+            return (window as unknown as { frames: Array<string> }).frames;
+          }),
+        );
+        expect(new Set(frames)).toStrictEqual(new Set(["picture"]));
+        yield* closeTab(window, picture("slow.png"));
+
         yield* open("a.bin");
         const size = page.getByLabel("size");
         yield* promise(() => size.getByText("4 bytes, first 7").waitFor());
@@ -364,6 +437,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => size.getByText("2 bytes, first 3").waitFor({ timeout: 5_000 }));
 
         yield* closeTab(window, size);
+
+        const away = page.getByText("Available when connected to pico");
+        let running = daemon;
+        for (const [label, shown] of [
+          ["harbor.png", () => picture("harbor.png")],
+          ["a.bin", () => size.getByText("2 bytes, first 3")],
+        ] as const) {
+          yield* running.stop;
+          yield* open(label);
+          yield* promise(() => away.first().waitFor({ timeout: 30_000 }));
+          running = yield* startDaemon(home);
+          yield* promise(() => shown().waitFor({ timeout: 30_000 }));
+          expect(yield* promise(() => away.count())).toBe(0);
+        }
+        yield* running.stop;
       }).pipe(Effect.scoped),
     300_000,
   );

@@ -48,6 +48,7 @@ export const ico = (
     readonly type?: number;
     readonly reserved?: number;
     readonly planes?: number;
+    readonly bits?: number;
     readonly size?: number;
     readonly offset?: number;
   } = {},
@@ -63,7 +64,7 @@ export const ico = (
     0,
     entry.reserved ?? 0,
     ...le(entry.planes ?? 1, 2),
-    ...le(32, 2),
+    ...le(entry.bits ?? 32, 2),
     ...le(entry.size ?? 40, 4),
     ...le(entry.offset ?? 6 + 16 * count, 4),
     ...Array.from({ length: 40 }, () => 0),

@@ -69,15 +69,16 @@ export const bytes = <R = never>(
           "status",
           `This ${noun} is ${sizeText(file.size)}, more than ${sizeText(readLimit)}, so it is not shown.`,
         );
+      const kept = last !== null && last.file.path === file.path ? last : null;
       return h.div
         .class(styles.viewer)
-        .attr("aria-busy", last === null && problem === null ? "true" : "false")
+        .attr("aria-busy", kept === null && problem === null ? "true" : "false")
         .children(
           problem !== null &&
             (problem.offline
               ? note(h, "status", "Available when connected to pico")
               : note(h, "alert", `The ${noun} could not be read: ${problem.message}`)),
-          last !== null && view(h, { file: last.file, data: last.data }),
+          kept !== null && view(h, kept),
         );
     },
   });

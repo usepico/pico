@@ -31,7 +31,11 @@ const drawable = async (blob: Blob, url: string) => {
   }
 };
 
-const drawing = (file: typeof FileOnDisk.Type, data: Uint8Array) =>
+// A picture written in place is cut until the last write, and watch reports it only at the start and at the end
+// of a 2 s write, so a verdict of damage waits 3 s while a picture is on screen, and a newer version ends the wait.
+const patience = "3 seconds";
+
+const drawing = (file: typeof FileOnDisk.Type, data: Uint8Array, patient: boolean) =>
   Stream.callback<typeof Message.Type>((queue) =>
     Effect.gen(function* () {
       const type = pictureType(data) ?? (isSvgName(file.path) ? svgType : "");
@@ -41,6 +45,7 @@ const drawing = (file: typeof FileOnDisk.Type, data: Uint8Array) =>
         (made) => Effect.sync(() => URL.revokeObjectURL(made)),
       );
       const whole = yield* Effect.promise(() => drawable(blob, url));
+      if (!whole && patient) yield* Effect.sleep(patience);
       yield* Queue.offer(queue, whole ? Message.Drawn({ url }) : Message.Broken());
     }),
   );
@@ -56,8 +61,10 @@ const Picture = Html.component({
     Drawn: ($, { url }) => $.evolve({ url: () => url, broken: () => false }),
     Broken: ($) => $.evolve({ broken: () => true }),
   },
-  subscriptions: ({ props: { file, data } }) => [
-    Subscription.make("picture", [file.path, file.version], () => drawing(file, data)),
+  subscriptions: ({ props: { file, data }, model }) => [
+    Subscription.make("picture", [file.path, file.version], () =>
+      drawing(file, data, model.url !== null),
+    ),
   ],
   view: (h, { url, broken }) => {
     if (broken)

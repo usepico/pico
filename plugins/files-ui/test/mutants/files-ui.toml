@@ -1132,9 +1132,9 @@ replace = ''
 catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
 
 [[mutant]]
-id = 'files-ui: an ICO entry has a reserved byte of 0'
+id = 'files-ui: an ICO entry has a bit count of an icon'
 file = 'plugins/files-ui/src/picture.ts'
-find = 'head[9] === 0 &&'
+find = '[0, 1, 4, 8, 16, 24, 32].includes(u16(head, 12)) &&'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
 
@@ -1181,11 +1181,11 @@ replace = 'path.endsWith(".svg")'
 catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "types a BMP and an ICO by their bytes whatever the name, and an SVG by its name" }
 
 [[mutant]]
-id = 'files-ui: a text file named .svg is not offered the image view'
+id = 'files-ui: a file named .svg is not offered the image view'
 file = 'plugins/files-ui/src/ui.ts'
-find = '(file.content === "text" && isSvgName(file.path))'
-replace = 'false'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "offers a text file named .svg as an image first and as text second, and as text first at a line" }
+find = 'file.content === "image" || isSvgName(file.path)'
+replace = 'file.content === "image"'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "offers a file named .svg as an image first and, when it is text, as text second, and as text first at a line" }
 
 [[mutant]]
 id = 'files-ui: an image has no text'
@@ -1275,8 +1275,8 @@ catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view
 [[mutant]]
 id = 'files-ui: bytes are paired with the newest description'
 file = 'plugins/files-ui/src/bytes.ts'
-find = 'view(h, { file: last.file, data: last.data })'
-replace = 'view(h, { file, data: last.data })'
+find = 'view(h, kept)'
+replace = 'view(h, { file, data: kept.data })'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
 
 [[mutant]]
@@ -1305,3 +1305,24 @@ file = 'plugins/files-ui/src/viewer-kit.ts'
 find = 'if (length === 0) return'
 replace = 'if (false) return'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "calls the view with no bytes for an empty file, and reads nothing" }
+
+[[mutant]]
+id = 'files-ui: a cut picture replaces the one on screen at once'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = 'if (!whole && patient) yield* Effect.sleep(patience);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the picture on screen for 3 seconds when a new version of it is cut, and says nothing when a whole one follows" }
+
+[[mutant]]
+id = 'files-ui: a picture damaged when first opened waits to be said so'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = 'drawing(file, data, model.url !== null)'
+replace = 'drawing(file, data, true)'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a picture that is damaged when it is first opened cannot be shown at once" }
+
+[[mutant]]
+id = 'files-ui: bytes of another path are shown under the present path'
+file = 'plugins/files-ui/src/bytes.ts'
+find = 'last !== null && last.file.path === file.path ? last : null'
+replace = 'last'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "never shows the bytes of one path under another path's name, also when the other path's state is already known" }

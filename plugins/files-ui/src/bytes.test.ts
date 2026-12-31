@@ -148,6 +148,31 @@ describe("FileViewer.bytes", () => {
       }),
   );
 
+  it.effect(
+    "never shows the bytes of one path under another path's name, also when the other path's state is already known",
+    () =>
+      Effect.gen(function* () {
+        const { plugin } = sizeUi();
+        const world = yield* disk;
+        yield* world.file("/w/a.bin", Uint8Array.of(7, 8, 9));
+        yield* world.file("/w/b.bin", Uint8Array.of(4, 4));
+        yield* world.state("/w/a.bin", found("/w/a.bin", 3, 1, "v1"));
+        yield* world.state("/w/b.bin", found("/w/b.bin", 2, 1, "w1"));
+        // A second page on b.bin keeps its state known, so the first page meets it with no Loading step.
+        const { element, change } = yield* show({ path: "/w/a.bin", also: "/w/b.bin" }, world, [
+          plugin,
+        ]);
+        yield* settled(() => text(element).includes("v1: 3 bytes from 7"));
+
+        world.hold(true);
+        change({ path: "/w/b.bin" });
+        yield* settled(() => world.held.length === 1);
+        expect(text(element)).not.toContain("v1:");
+        yield* nth(world.held, 0).answer(Uint8Array.of(4, 4));
+        yield* settled(() => text(element).includes("w1: 2 bytes from 4"));
+      }),
+  );
+
   it.effect("stops asking again while pico is away when its page closes", () =>
     Effect.gen(function* () {
       const { plugin } = sizeUi();

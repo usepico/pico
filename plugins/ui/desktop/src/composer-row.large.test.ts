@@ -417,7 +417,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           const { page } = yield* opened(enabled("row-traps-ui"), list);
           yield* pause(page, 1_000);
           const { leaves, height } = yield* layoutOf(page);
+          const emptySpans = yield* promise(() => page.locator("form span:empty").count());
           return {
+            emptySpans,
             height,
             leaves: leaves.map(({ name, left, right, top }) => ({ name, left, right, top })),
           };
@@ -425,7 +427,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       const plain = yield* positions({});
       const hollow = yield* positions({ "row-traps-list": "hollow" });
       expect(plain.leaves.length).toBeGreaterThan(2);
-      expect(hollow).toStrictEqual(plain);
+      expect(hollow.emptySpans - plain.emptySpans).toBe(2);
+      expect({ ...hollow, emptySpans: 0 }).toStrictEqual({ ...plain, emptySpans: 0 });
     }),
   );
 

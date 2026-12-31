@@ -1,17 +1,24 @@
 import { expect, it } from "vitest";
 // Not used here: they make a change to either stylesheet select this test, which reads the CSS files.
-import "@usepico/conversation-ui/ui";
-import "@usepico/edit-ui/ui";
+import "@usepico/diff-ui/ui";
+import "@usepico/files-ui/ui";
+import "@usepico/markdown-ui/ui";
 import type { ThemeName } from "@usepico/theme-ui/api";
-import { addedHues, rows, signDistances } from "../test/edit-diff-contrast.ts";
+import {
+  addedHues,
+  diffSyntaxRows,
+  rows,
+  signDistances,
+  syntaxRows,
+} from "../test/edit-diff-contrast.ts";
 
-it("reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance", () => {
+it("reads the sign, line number and text of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance", () => {
   const all = rows();
   expect(all).toHaveLength(168);
   expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
 });
 
-it("draws the + sign and the - sign of an edit's diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance", () => {
+it("draws the + sign and the - sign of a diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance", () => {
   const all = signDistances();
   expect(all).toHaveLength(28);
   expect(all.filter(({ distance }) => distance < 0.1)).toStrictEqual([]);
@@ -33,4 +40,16 @@ it("draws the tint and the + sign of an added row from a green, between 115 and 
       return hue < low || hue > high;
     }),
   ).toStrictEqual([]);
+});
+
+it("reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance", () => {
+  const all = syntaxRows();
+  expect(all).toHaveLength(448);
+  expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
+});
+
+it("reads the added and the removed text of a diff's source at 4.5 to 1 or better in the text view and in a fence, in every theme and appearance", () => {
+  const all = diffSyntaxRows();
+  expect(all).toHaveLength(112);
+  expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
 });

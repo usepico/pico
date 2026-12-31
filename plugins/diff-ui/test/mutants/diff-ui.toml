@@ -1,0 +1,373 @@
+select = ['plugins/diff-ui/**', '!plugins/diff-ui/test/mutants/**']
+
+[[mutant]]
+id = "diff-ui: a hunk ends at its counts no more"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (sign === "-" && old > 0) {'
+replace = 'if (sign === "-") {'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows the message and diffstat of each commit of git format-patch as text between the files, and the signature that ends a mail as text and not as a removed line" }
+
+[[mutant]]
+id = "diff-ui: a line over the count of a hunk is a row"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '} else if (sign === "+" && added > 0) {'
+replace = '} else if (sign === "+") {'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
+
+[[mutant]]
+id = "diff-ui: the no newline marker is a row"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (sign === "\\") continue;'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "does not show the no newline marker as a line" }
+
+[[mutant]]
+id = "diff-ui: an empty line is not a context row"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '(sign === " " || line === "")'
+replace = 'sign === " "'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted counts as one, a hunk with the space of its empty context lines stripped, and numbers a hunk that does not start at line 1" }
+
+[[mutant]]
+id = "diff-ui: a context row takes the old line number"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '''
+rows.push({ sign: " ", line: newLine++, text });
+        oldLine++;'''
+replace = '''
+rows.push({ sign: " ", line: oldLine++, text });
+        newLine++;'''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted counts as one, a hunk with the space of its empty context lines stripped, and numbers a hunk that does not start at line 1" }
+
+[[mutant]]
+id = "diff-ui: an omitted count is zero"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'count(header[2], 1)'
+replace = 'count(header[2], 0)'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted counts as one, a hunk with the space of its empty context lines stripped, and numbers a hunk that does not start at line 1" }
+
+[[mutant]]
+id = "diff-ui: a huge count is read as it is"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'Math.min(Number(digits), largest)'
+replace = 'Number(digits)'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
+
+[[mutant]]
+id = "diff-ui: a patch with CRLF lines keeps its carriage returns"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'const crlf = split.length > 1 &&'
+replace = 'const crlf = false &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps tabs and drops the carriage return of a CRLF file, and reads a patch whose own lines end in CRLF" }
+
+[[mutant]]
+id = "diff-ui: a row of a CRLF file keeps its carriage return"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'line.endsWith("\r") ? line.slice(1, -1) : line.slice(1)'
+replace = 'line.slice(1)'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps tabs and drops the carriage return of a CRLF file, and reads a patch whose own lines end in CRLF" }
+
+[[mutant]]
+id = "diff-ui: an octal escape of a name has two digits at most"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '/^[0-7]{1,3}/u'
+replace = '/^[0-7]{1,2}/u'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
+
+[[mutant]]
+id = "diff-ui: a name keeps its timestamp or trailing tab"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'const tab = text.indexOf("\t");'
+replace = 'const tab = -1;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
+
+[[mutant]]
+id = "diff-ui: two names of a git header are split at the first space"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'left.slice(2) === right.slice(2))'
+replace = 'false)'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
+
+[[mutant]]
+id = "diff-ui: a name made without prefixes is split at the first space"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (left === right) return'
+replace = 'if (false) return'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
+
+[[mutant]]
+id = "diff-ui: a binary patch is read as text"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'while (/^(?:literal|delta) \d+$/u.test(lines[at] ?? "")) {'
+replace = 'while (false) {'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a binary file with a git binary patch, new or deleted, as one note, and keeps the text after it" }
+
+[[mutant]]
+id = "diff-ui: a binary file has no note"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (binary) notes.push("Binary file");'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a git diff as one file per change, with its path, its kind of change and rows numbered by the hunks" }
+
+[[mutant]]
+id = "diff-ui: a rename is a plain change"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'const change: Change = meta.has("rename from")'
+replace = 'const change: Change = false'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a git diff as one file per change, with its path, its kind of change and rows numbered by the hunks" }
+
+[[mutant]]
+id = "diff-ui: a new file is a plain change"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'const added = meta.has("new file mode") || oldName === "/dev/null";'
+replace = 'const added = false;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a git diff as one file per change, with its path, its kind of change and rows numbered by the hunks" }
+
+[[mutant]]
+id = "diff-ui: a deleted file is a plain change"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'const deleted = meta.has("deleted file mode") || newName === "/dev/null";'
+replace = 'const deleted = false;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a git diff as one file per change, with its path, its kind of change and rows numbered by the hunks" }
+
+[[mutant]]
+id = "diff-ui: a mode change is not noted"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'notes.push(`Mode changed from ${oldMode} to ${newMode}`);'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "says what changed in a file with no lines changed: a mode, a copy, an empty file, a rename" }
+
+[[mutant]]
+id = "diff-ui: an empty file is not noted"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'else if (change === "added" || change === "deleted") notes.unshift("Empty file");'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "says what changed in a file with no lines changed: a mode, a copy, an empty file, a rename" }
+
+[[mutant]]
+id = "diff-ui: a rename without changes is not noted"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (change === "renamed") notes.unshift("Renamed without changes");'
+replace = 'if (false) notes.unshift("Renamed without changes");'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "says what changed in a file with no lines changed: a mode, a copy, an empty file, a rename" }
+
+[[mutant]]
+id = "diff-ui: a plain diff needs no hunk after its names"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '!startsHeader(lines[at + 2], "@@ ")'
+replace = 'false'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "does not read a combined diff, prose or an empty file as a diff, and shows their text whole" }
+
+[[mutant]]
+id = "diff-ui: an Index: header is text"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'startsHeader(lines[at], "Index: ") ||'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads plain diff -u, diff -r and Index: headers with timestamps" }
+
+[[mutant]]
+id = "diff-ui: text before a file is dropped"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'if (pending.length > 0) parts.push({ kind: "text", text: pending.join("\n") });'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows the message and diffstat of each commit of git format-patch as text between the files, and the signature that ends a mail as text and not as a removed line" }
+
+[[mutant]]
+id = "diff-ui: the lines of a combined diff are rows"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'startsHeader(lines[at + 2], "@@ ")'
+replace = 'startsHeader(lines[at + 2], "@@")'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps the text of a combined diff that follows a normal file in its own text part" }
+
+[[mutant]]
+id = "diff-ui: an added row is not an ins"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = 'sign === "+" ? "ins" : sign === "-" ? "del" : "div"'
+replace = '"div"'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "draws each row with its sign, its number and its text, an ins for an added row and a del for a removed one, and a separator between hunks only" }
+
+[[mutant]]
+id = "diff-ui: a removed row is not a del"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = 'sign === "-" ? "del" : "div"'
+replace = '"div"'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "draws each row with its sign, its number and its text, an ins for an added row and a del for a removed one, and a separator between hunks only" }
+
+[[mutant]]
+id = "diff-ui: the sign is not shown as text"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = 'signElement.textContent = sign;'
+replace = 'signElement.textContent = "";'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "copies as the signs and the text of the rows, with no number in the text" }
+
+[[mutant]]
+id = "diff-ui: a row has no line number"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = 'row.dataset["line"] = String(line);'
+replace = ''
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "draws each row with its sign, its number and its text, an ins for an added row and a del for a removed one, and a separator between hunks only" }
+
+[[mutant]]
+id = "diff-ui: a separator stands before the first hunk"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = 'if (index > 0) {'
+replace = 'if (index >= 0) {'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "draws each row with its sign, its number and its text, an ins for an added row and a del for a removed one, and a separator between hunks only" }
+
+[[mutant]]
+id = "diff-ui: a hundred rows do not make a chunk"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = 'const chunkRows = 100;'
+replace = 'const chunkRows = 100000;'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "keeps every row of a long diff in order and its gaps, across chunks of rows" }
+
+[[mutant]]
+id = "diff-ui: the diff cannot be reached by keyboard"
+file = 'plugins/diff-ui/src/ui/diff.ts'
+find = 'tabindex: "0"'
+replace = 'tabindex: "-1"'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "draws each row with its sign, its number and its text, an ins for an added row and a del for a removed one, and a separator between hunks only" }
+
+[[mutant]]
+id = "diff-ui: the region is not named after the path"
+file = 'plugins/diff-ui/src/ui/diff.ts'
+find = '`Diff of ${path}`'
+replace = '"Diff"'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "draws each row with its sign, its number and its text, an ins for an added row and a del for a removed one, and a separator between hunks only" }
+
+[[mutant]]
+id = "diff-ui: a rename shows no old name"
+file = 'plugins/diff-ui/src/ui/diff.ts'
+find = 'from !== undefined && h.span'
+replace = 'false && h.span'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "heads the diff with the path and the label of the change, with both names of a rename, and the notes below it" }
+
+[[mutant]]
+id = "diff-ui: a change has no label"
+file = 'plugins/diff-ui/src/ui/diff.ts'
+find = 'change !== undefined &&'
+replace = 'false &&'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "heads the diff with the path and the label of the change, with both names of a rename, and the notes below it" }
+
+[[mutant]]
+id = "diff-ui: an empty diff shows an empty block"
+file = 'plugins/diff-ui/src/ui/diff.ts'
+find = 'size.rows > 0 &&'
+replace = 'true &&'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "heads the diff with the path and the label of the change, with both names of a rename, and the notes below it" }
+
+[[mutant]]
+id = "diff-ui: the notes are not shown"
+file = 'plugins/diff-ui/src/ui/diff.ts'
+find = 'notes.map((note, at)'
+replace = '[].map((note, at)'
+catcher = { test = 'plugins/diff-ui/src/diff-view.test.ts', title = "heads the diff with the path and the label of the change, with both names of a rename, and the notes below it" }
+
+[[mutant]]
+id = "diff-ui: a removed row has a 14% tint"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--destructive) 10%, transparent)'
+replace = 'color-mix(in oklab, var(--destructive) 14%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: the sign of a removed row is its token at 100%"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--destructive) 60%, var(--foreground))'
+replace = 'color-mix(in oklab, var(--destructive) 100%, var(--foreground))'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: the line number of a changed row is muted"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = '''
+.row[data-sign="-"]::before {
+  color: inherit;'''
+replace = '''
+.row[data-sign="-"]::before {
+  color: var(--muted-foreground);'''
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: an added row has a 25% tint"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--success) 10%, transparent)'
+replace = 'color-mix(in oklab, var(--success) 25%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: the sign of an added row is its token at 100%"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--success) 60%, var(--foreground))'
+replace = 'color-mix(in oklab, var(--success) 100%, var(--foreground))'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: an added row is tinted like a string in code"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--success) 10%, transparent)'
+replace = 'color-mix(in oklab, var(--syntax-string) 10%, transparent)'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the tint and the + sign of an added row from a green, between 115 and 165 degrees of OKLab hue, in every theme and appearance but Gruvbox's olive and Rosé Pine's teal, which keep their own range" }
+
+[[mutant]]
+id = "diff-ui: the sign of an added row is colored like a string in code"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--success) 60%, var(--foreground))'
+replace = 'color-mix(in oklab, var(--syntax-string) 60%, var(--foreground))'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the tint and the + sign of an added row from a green, between 115 and 165 degrees of OKLab hue, in every theme and appearance but Gruvbox's olive and Rosé Pine's teal, which keep their own range" }
+
+[[mutant]]
+id = "diff-ui: a keyword on a changed row is not mixed toward the text color"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--syntax-keyword) 40%, var(--foreground))'
+replace = 'color-mix(in oklab, var(--syntax-keyword) 100%, var(--foreground))'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: a comment on a changed row is mixed too little"
+file = 'plugins/diff-ui/src/ui/diff.module.css'
+find = 'color-mix(in oklab, var(--syntax-comment) 40%, var(--foreground))'
+replace = 'color-mix(in oklab, var(--syntax-comment) 90%, var(--foreground))'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads each syntax color of a changed row of a diff at 4.5 to 1 or better on that row, in every theme and appearance" }
+
+[[mutant]]
+id = "diff-ui: a name in capitals is not a patch"
+file = 'plugins/diff-ui/src/ui.ts'
+find = '/\.(?:patch|diff)$/iu'
+replace = '/\.(?:patch|diff)$/u'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: a .diff file is not a patch"
+file = 'plugins/diff-ui/src/ui.ts'
+find = '/\.(?:patch|diff)$/iu'
+replace = '/\.(?:patch)$/iu'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: a .patch file is not a patch"
+file = 'plugins/diff-ui/src/ui.ts'
+find = '/\.(?:patch|diff)$/iu'
+replace = '/\.(?:diff)$/iu'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: an empty file shows nothing"
+file = 'plugins/diff-ui/src/ui.ts'
+find = 'text.trim() === ""'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: a file with no diff does not say so"
+file = 'plugins/diff-ui/src/ui.ts'
+find = '!drawn &&'
+replace = 'false &&'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }
+
+[[mutant]]
+id = "diff-ui: a row of a changed line has the colors of the theme"
+file = 'plugins/diff-ui/src/ui/rows.ts'
+find = '[sign === " " ? piece : { ...piece, classes: changedClass }]'
+replace = '[piece]'
+catcher = { test = 'plugins/ui/desktop/src/diff-ui.large.test.ts', harness = 'vitest-large', title = "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut" }

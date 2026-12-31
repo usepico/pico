@@ -30,8 +30,8 @@ const rowsShown = (region: Locator) =>
       .evaluateAll((rows) =>
         rows.map((row) => [
           row.getAttribute("data-sign"),
-          row.children[0]?.textContent,
-          row.children[2]?.textContent,
+          row.getAttribute("data-line"),
+          row.children[1]?.textContent,
         ]),
       ),
   );

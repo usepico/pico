@@ -1,0 +1,215 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { mkdir, writeFile } from "node:fs/promises";
+import { tempDir } from "@usepico/kernel/testing";
+import type { Locator } from "playwright";
+import { combined, formatPatch, harborPatch, noNewline, prose } from "../test/diff-ui-patches.ts";
+import { BuiltApp, shownOnLinux } from "../test/electron.ts";
+import { filesDemo } from "../test/files-ui-plugin.ts";
+import { launch, openFromMenu, panels, promise, settled, tabIn } from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { written } from "../test/user-plugins.ts";
+
+const big = `${Array.from({ length: 50_000 }, (_, at) => `+export const b${at} = ${at};`).join("\n")}\n`;
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "5 minutes",
+})("the diff view of a patch file in the desktop window", (it) => {
+  it.effect(
+    "shows a patch as its files with their changes, rows and colors, offers the source, and says why for a file that is no diff or is cut",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        const data = `${home.dir}/data`;
+        const files: Record<string, string> = {
+          "harbor.patch": harborPatch,
+          "mails.patch": formatPatch,
+          "UPPER.DIFF": harborPatch,
+          "marks.patch": noNewline,
+          "empty.diff": "",
+          "prose.patch": prose,
+          "combined.diff": combined,
+          "huge.patch": `diff --git a/huge.ts b/huge.ts\nnew file mode 100644\n--- /dev/null\n+++ b/huge.ts\n@@ -0,0 +1,50000 @@\n${big}`,
+        };
+        yield* Effect.promise(async () => {
+          await mkdir(data, { recursive: true });
+          for (const [name, text] of Object.entries(files))
+            await writeFile(`${data}/${name}`, text);
+        });
+        yield* written(
+          home.home,
+          "files-demo",
+          filesDemo([
+            ...Object.keys(files).map((name) => ({ label: name, path: `${data}/${name}` })),
+            { label: "Line 12", path: `${data}/harbor.patch`, line: { from: 12, to: 12 } },
+          ]),
+        );
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* shownOnLinux(window);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "me/files-demo/demo");
+        const demo = tabIn(window, 0, "me/files-demo/demo");
+        const open = (label: string) =>
+          Effect.gen(function* () {
+            yield* promise(() => demo.click());
+            yield* promise(() => page.getByRole("button", { name: label, exact: true }).click());
+          });
+        const probe = (css: string) =>
+          promise(() =>
+            page.evaluate((value) => {
+              const each = document.createElement("span");
+              each.style.color = value;
+              document.body.append(each);
+              const color = getComputedStyle(each).color;
+              each.remove();
+              return color;
+            }, css),
+          );
+        const colorOf = (where: Locator) =>
+          promise(() => where.evaluate((each) => getComputedStyle(each).color));
+
+        yield* open("harbor.patch");
+        const regions = page.getByRole("region", { name: /^Diff of / });
+        yield* promise(() => regions.first().waitFor());
+        const headers = yield* promise(() =>
+          page.locator("p:has(+ [role=region]), p:has(b)").allInnerTexts(),
+        );
+        expect(headers).toStrictEqual([
+          "Modified assets/logo.png",
+          "Added src/crane.ts",
+          "Modified src/dock.ts",
+          "Deleted src/gone.ts",
+          "Renamed src/pier.ts → src/quay.ts",
+        ]);
+        expect(yield* promise(() => page.getByText("Binary file", { exact: true }).count())).toBe(
+          1,
+        );
+        const dock = page.getByRole("region", { name: "Diff of src/dock.ts" });
+        expect(
+          yield* promise(() =>
+            dock
+              .locator("[data-sign]")
+              .evaluateAll((rows) =>
+                rows.map(
+                  (row) =>
+                    `${row.tagName.toLowerCase()} ${row.getAttribute("data-sign")}${row.getAttribute("data-line")}`,
+                ),
+              ),
+          ),
+        ).toStrictEqual(["del -1", "del -2", "ins +1", "ins +2", "div  3", "div  4", "div  5"]);
+
+        const keyword = dock.locator("div[data-sign=' '] span span", { hasText: "export" }).first();
+        yield* settled(
+          promise(() => keyword.count()),
+          (count) => count > 0,
+        );
+        expect(yield* colorOf(keyword)).toBe(yield* probe("var(--syntax-keyword)"));
+        const mixed = dock.locator("ins span span", { hasText: "export" }).first();
+        expect(yield* colorOf(mixed)).toBe(
+          yield* probe("color-mix(in oklab, var(--syntax-keyword) 40%, var(--foreground))"),
+        );
+        const text = yield* promise(() =>
+          dock.evaluate((each) => {
+            const range = document.createRange();
+            range.selectNodeContents(each);
+            const selection = getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+            return selection?.toString() ?? "";
+          }),
+        );
+        expect(text).toContain(
+          '-export const berths = 12;\n-export const tide = "high";\n+export const berths = 14;',
+        );
+        expect(text.split("\n").filter((line) => /^\d+$/u.test(line))).toStrictEqual([]);
+
+        const tree = yield* promise(async () => {
+          const session = await page.context().newCDPSession(page);
+          const { nodes } = (await session.send("Accessibility.getFullAXTree")) as {
+            nodes: Array<{ role?: { value: string } }>;
+          };
+          return nodes.map((node) => node.role?.value);
+        });
+        expect(tree).toContain("insertion");
+        expect(tree).toContain("deletion");
+
+        yield* promise(() =>
+          page
+            .getByRole("radiogroup", { name: "Shown by" })
+            .getByRole("radio", { name: "pico/files-ui" })
+            .click(),
+        );
+        const source = page.getByRole("region", { name: "harbor.patch", exact: true });
+        const added = source.locator("span span", { hasText: "src/dock.ts" }).last();
+        yield* settled(
+          promise(() => added.count()),
+          (count) => count > 0,
+        );
+
+        yield* open("Line 12");
+        yield* promise(() => page.locator('[data-lines="12-12"]').waitFor());
+        expect(yield* promise(() => page.getByRole("region", { name: /^Diff of / }).count())).toBe(
+          0,
+        );
+
+        yield* open("UPPER.DIFF");
+        yield* promise(() => page.getByRole("region", { name: "Diff of src/dock.ts" }).waitFor());
+
+        yield* open("mails.patch");
+        yield* promise(() => page.getByText("Subject: [PATCH 1/2] Raise the berths").waitFor());
+        yield* promise(() => page.getByText("Subject: [PATCH 2/2] Note the tide").waitFor());
+        expect(yield* promise(() => page.getByRole("region", { name: /^Diff of / }).count())).toBe(
+          2,
+        );
+        expect(
+          yield* promise(() =>
+            page
+              .getByRole("region", { name: /^Diff of / })
+              .locator("[data-sign]")
+              .count(),
+          ),
+        ).toBe(3);
+
+        yield* open("marks.patch");
+        const marks = page.getByRole("region", { name: "Diff of a.txt" });
+        yield* promise(() => marks.waitFor());
+        expect(
+          yield* promise(() =>
+            marks.locator("[data-sign]").evaluateAll((rows) => rows.map((row) => row.textContent)),
+          ),
+        ).toStrictEqual([" first", "--- dashes", "+++ plus", "+tab\there"]);
+
+        yield* open("empty.diff");
+        yield* promise(() => page.getByText("This file is empty.").waitFor());
+        for (const name of ["prose.patch", "combined.diff"]) {
+          yield* open(name);
+          yield* promise(() =>
+            page
+              .getByText("No diff found in this file, so it is shown as text.")
+              .locator("visible=true")
+              .waitFor(),
+          );
+        }
+        yield* promise(() =>
+          page.getByText("@@@ -1,2 -1,2 +1,2 @@@").locator("visible=true").waitFor(),
+        );
+
+        yield* open("huge.patch");
+        yield* promise(() =>
+          page
+            .getByText(/^Showing the first 1 MiB of /u)
+            .locator("visible=true")
+            .waitFor(),
+        );
+        expect(
+          yield* promise(() => page.getByRole("region", { name: "Diff of huge.ts" }).count()),
+        ).toBe(1);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+});

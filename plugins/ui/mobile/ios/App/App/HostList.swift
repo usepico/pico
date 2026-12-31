@@ -75,9 +75,11 @@ struct HostList: Codable, Equatable {
         id.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil
     }
 
-    // True for a list that names every host once and a current host that it has.
+    // True for a list that names every host once, whose pairings each read and name their own host, and a current host that
+    // it has.
     var isWhole: Bool {
-        Set(hosts.map(\.hostId)).count == hosts.count && hosts.allSatisfy { Self.isId($0.hostId) }
+        Set(hosts.map(\.hostId)).count == hosts.count
+            && hosts.allSatisfy { Self.isId($0.hostId) && PairingText($0.pairing)?.hostId == $0.hostId }
             && (current == nil || hosts.contains { $0.hostId == current })
     }
 

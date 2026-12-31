@@ -25,22 +25,36 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private static let external: Set = ["http", "https", "mailto"]
-    private unowned let host: HostViewController
-    private unowned let screen: HostScreen
+    // Calls arrive on Capacitor's own queue, and this plugin can outlive its host's web view by a call in flight. What
+    // those calls read is copied here and never changes; what is the main queue's is reached through the weak references.
+    private let hostId: String
+    private let isHome: Bool
+    private let token: String?
+    private let pages: PageStore
+    private let pageView: PageView
+    private let store: HostStore
+    private weak var host: HostViewController?
+    private weak var screen: HostScreen?
 
     init(host: HostViewController, screen: HostScreen) {
+        hostId = host.hostId
+        isHome = host.isHome
+        token = host.token
+        pages = host.pages
+        pageView = host.pageView
+        store = screen.store
         self.host = host
         self.screen = screen
         super.init()
     }
 
     override func load() {
-        host.pageView.watchTrial()
+        pageView.watchTrial()
     }
 
     // src/home-file.ts names the same path. Only the page of the home that bun run mobile started gets it.
     @objc func readHome(_ call: CAPPluginCall) {
-        guard host.isHome else { return call.resolve() }
+        guard isHome else { return call.resolve() }
         do {
             call.resolve(["text": try String(contentsOf: HostScreen.homeFile, encoding: .utf8)])
         } catch CocoaError.fileReadNoSuchFile {
@@ -52,11 +66,11 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // Its own pairing, whatever the call brings.
     @objc func readPairing(_ call: CAPPluginCall) {
-        guard !host.isHome else { return call.resolve() }
-        switch screen.store.state {
+        guard !isHome else { return call.resolve() }
+        switch store.state {
         case .unreadable(let problem): call.reject(HostProblem.unreadable(problem).localizedDescription)
         case .ready(let list):
-            if let pairing = list.hosts.first(where: { $0.hostId == host.hostId })?.pairing {
+            if let pairing = list.hosts.first(where: { $0.hostId == hostId })?.pairing {
                 call.resolve(["text": pairing])
             } else {
                 call.resolve()
@@ -66,15 +80,23 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // A page says only that pico no longer accepts the pairing it started with, for its own host.
     @objc func writePairing(_ call: CAPPluginCall) {
-        guard let text = call.getString("text"), !host.isHome, PairingText.isUnpairing(text, host: host.hostId) else {
+        guard let text = call.getString("text"), !isHome, PairingText.isUnpairing(text, host: hostId) else {
             return call.reject("a page can only say that its own host unpaired it")
         }
         do {
-            try screen.store.change { $0.unpair(host.hostId, token: host.token) }
-            screen.listChanged()
+            try store.change { $0.unpair(hostId, token: token) }
+            DispatchQueue.main.async { [weak screen] in screen?.refresh() }
             call.resolve()
         } catch {
             call.reject(error.localizedDescription)
+        }
+    }
+
+    // The page wants to hear "leaving". The app counts the events it sends to a page that listens.
+    @objc override func addListener(_ call: CAPPluginCall) {
+        super.addListener(call)
+        if call.getString("eventName") == "leaving" {
+            DispatchQueue.main.async { [weak host] in host?.listens() }
         }
     }
 
@@ -82,7 +104,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     // and shown.
 
     @objc func pageStatus(_ call: CAPPluginCall) {
-        call.resolve(["text": host.pages.status()])
+        call.resolve(["text": pages.status()])
     }
 
     @objc func beginPage(_ call: CAPPluginCall) {
@@ -91,7 +113,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
                   let manifest = try? JSONDecoder().decode(Manifest.self, from: Data(text.utf8)) else {
                 throw PageProblem("beginPage needs the page's manifest")
             }
-            call.resolve(["missing": try host.pages.begin(manifest)])
+            call.resolve(["missing": try pages.begin(manifest)])
         } catch {
             call.reject(error.localizedDescription)
         }
@@ -101,7 +123,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         do {
             guard let id = call.getString("id"), let path = call.getString("path"),
                   let base64 = call.getString("base64") else { throw PageProblem("putPageFile needs an id, a path and the file") }
-            try host.pages.put(id: id, path: path, base64: base64)
+            try pages.put(id: id, path: path, base64: base64)
             call.resolve()
         } catch {
             call.reject(error.localizedDescription)
@@ -111,7 +133,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func finishPage(_ call: CAPPluginCall) {
         do {
             guard let id = call.getString("id") else { throw PageProblem("finishPage needs an id") }
-            call.resolve(["whole": try host.pages.finish(id: id)])
+            call.resolve(["whole": try pages.finish(id: id)])
         } catch {
             call.reject(error.localizedDescription)
         }
@@ -119,40 +141,41 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func pageOffered(_ call: CAPPluginCall) {
         guard let id = call.getString("id") else { return call.reject("pageOffered needs an id") }
-        host.pages.offered(id)
+        pages.offered(id)
         call.resolve()
     }
 
     @objc func usePage(_ call: CAPPluginCall) {
-        do {
-            guard let id = call.getString("id") else { throw PageProblem("usePage needs an id") }
-            try host.pages.use(id, inFront: screen.isFront(host))
-            host.pageView.show()
-            call.resolve()
-        } catch {
-            call.reject(error.localizedDescription)
+        guard let id = call.getString("id") else { return call.reject("usePage needs an id") }
+        DispatchQueue.main.async { [self] in
+            do {
+                try pages.use(id, inFront: host.flatMap { screen?.isFront($0) } ?? false)
+                pageView.show()
+                call.resolve()
+            } catch {
+                call.reject(error.localizedDescription)
+            }
         }
     }
 
     @objc func pageStarted(_ call: CAPPluginCall) {
-        host.pages.started()
-        host.pageView.watchTrial()
+        pages.started()
+        pageView.watchTrial()
         call.resolve()
     }
 
     @objc func pageFailed(_ call: CAPPluginCall) {
-        if host.pages.failed(call.getString("reason") ?? "it could not start") { host.pageView.show() }
+        if pages.failed(call.getString("reason") ?? "it could not start") { pageView.show() }
         call.resolve()
     }
 
-    // The app's own page opens over the host that shows. A page that the app asked to write what it keeps says the same
-    // when it has, and that is its answer. A host that does not show asks for nothing.
+    // Either the page says it wrote what the app asked it to, or the user pressed Hosts, which opens the app's own page over
+    // the host that shows. Asks says which: each event the app sent is answered by one call. A host that does not show
+    // opens nothing.
     @objc func showInstalledPage(_ call: CAPPluginCall) {
-        DispatchQueue.main.async { [self] in
-            if host.isSettling {
-                host.answered()
-            } else if screen.isShown(host) {
-                screen.openAppPage()
+        DispatchQueue.main.async { [weak self] in
+            if let host = self?.host, !host.answered(), self?.screen?.isShown(host) == true {
+                self?.screen?.openAppPage()
             }
             call.resolve()
         }
@@ -162,9 +185,18 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     // name is frameFile in plugins/ui/src/frame.ts.
     private static let frameDocument = "/frame.html"
 
+    private static func sameDocument(_ url: URL, _ shown: URL?) -> Bool {
+        guard let shown else { return false }
+        return url.absoluteString.split(separator: "#", omittingEmptySubsequences: false).first
+            == shown.absoluteString.split(separator: "#", omittingEmptySubsequences: false).first
+    }
+
     // A link opened in a new window has no target frame.
     override func shouldOverrideLoad(_ action: WKNavigationAction) -> NSNumber? {
         guard let url = action.request.url else { return true }
+        if action.targetFrame?.isMainFrame == true, action.navigationType == .reload || !Self.sameDocument(url, webView?.url) {
+            host?.pageChanged()
+        }
         if let frame = action.targetFrame {
             if !frame.isMainFrame, let start = bridge?.config.appStartServerURL,
                url.scheme == start.scheme, url.host == start.host, url.path == Self.frameDocument {

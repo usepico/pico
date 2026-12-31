@@ -3,10 +3,8 @@ import UIKit
 import WebKit
 
 // One host's web view: its own Capacitor bridge, its own data store, its own pages, and a Shell plugin that is bound to
-// this host and answers for no other.
+// this host and answers for no other. Everything of it but the ShellPlugin's own immutable parts runs on the main queue.
 final class HostViewController: CAPBridgeViewController {
-    nonisolated(unsafe) static var alive = 0
-
     let hostId: String
     let isHome: Bool
     // The token of the pairing this view started with: a page that says it was unpaired answers for that pairing only.
@@ -14,9 +12,12 @@ final class HostViewController: CAPBridgeViewController {
     let pages: PageStore
     private(set) var pageView: PageView!
     private(set) weak var shell: ShellPlugin?
-    private unowned let screen: HostScreen
-    private var waiting: [() -> Void] = []
-    private var settlingUntil = Date.distantPast
+    private weak var screen: HostScreen?
+    private var asks = Asks()
+    private var closed = false
+
+    // How long the app waits for a page to write what it keeps. The page gives up after three seconds.
+    private static let limit = 5.0
 
     init(screen: HostScreen, hostId: String, isHome: Bool, token: String?) {
         self.screen = screen
@@ -26,13 +27,10 @@ final class HostViewController: CAPBridgeViewController {
         pages = PageStore(root: HostPaths.dir(hostId).appending(path: "pages"))
         super.init(nibName: nil, bundle: nil)
         pageView = PageView(store: pages)
-        Self.alive += 1
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    deinit { Self.alive -= 1 }
 
     override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
         GuardedConfiguration(
@@ -40,10 +38,12 @@ final class HostViewController: CAPBridgeViewController {
     }
 
     override func capacitorDidLoad() {
+        guard let screen else { return }
         let shell = ShellPlugin(host: self, screen: screen)
         self.shell = shell
         bridge?.registerPluginInstance(shell)
         bridge?.registerPluginInstance(NoWebViewPlugin())
+        gateCalls(of: self, to: shell.jsName)
         pageView.controller = self
         let id = pages.shownAtStart()
         pages.setShowing(id)
@@ -64,36 +64,81 @@ final class HostViewController: CAPBridgeViewController {
         pageView.watchTrial()
     }
 
-    var isSettling: Bool { Date() < settlingUntil }
+    // The page asked to hear "leaving".
+    func listens() { asks.listen() }
 
-    // Asks the page to write what it keeps, and runs done when it has, or after two seconds.
+    // Asks the page to write what it keeps, and runs done when it answers, or when the limit has passed. A page that does
+    // not listen has nothing to write.
     func ask(then done: @escaping () -> Void = {}) {
-        guard let shell else { return done() }
-        settlingUntil = Date().addingTimeInterval(Self.limit)
-        waiting.append(done)
-        shell.notifyListeners("leaving", data: [:])
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.limit) { [weak self] in self?.answered() }
+        guard !closed, let id = asks.ask(then: done) else { return done() }
+        shell?.notifyListeners("leaving", data: [:])
+        stopWaiting(id)
     }
 
-    private static let limit = 2.0
+    // Runs done once the page has answered what it was asked so far, or when the limit has passed; at once when it
+    // was asked nothing.
+    func whenWritten(then done: @escaping () -> Void) {
+        guard !closed, let id = asks.settled(then: done) else { return DispatchQueue.main.async(execute: done) }
+        stopWaiting(id)
+    }
 
-    func answered() {
-        let done = waiting
-        waiting = []
-        settlingUntil = .distantPast
-        done.forEach { $0() }
+    private func stopWaiting(_ id: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.limit) { [weak self] in self?.asks.stopWaiting(id)?() }
+    }
+
+    // A call of the page that says it wrote what it keeps. False when no event was unanswered: the call is a press.
+    func answered() -> Bool {
+        guard let released = asks.answer() else { return false }
+        released.forEach { $0() }
+        return true
+    }
+
+    // The web view loads another page, or the same one again.
+    func pageChanged() {
+        asks.pageChanged().forEach { $0() }
     }
 
     // Takes the web view apart, so that nothing of it stays: not its page, its timers or its process.
     func close() {
+        guard !closed else { return }
+        closed = true
         pageView.stop()
-        answered()
+        pageChanged()
         webView?.stopLoading()
         webView?.configuration.userContentController.removeAllScriptMessageHandlers()
         willMove(toParent: nil)
         view.removeFromSuperview()
         removeFromParent()
     }
+}
+
+// Passes a call of a page to Capacitor's bridge only when it is for the one plugin that page may use. Capacitor's own
+// handler loads any CAPPlugin class by the name in the message, which gives the page the built-in WebView plugin and
+// runs init() of plugins that have none.
+final class GatedHandler: NSObject, WKScriptMessageHandler {
+    private let inner: WKScriptMessageHandler
+    private let plugin: String
+
+    init(_ inner: WKScriptMessageHandler, plugin: String) {
+        self.inner = inner
+        self.plugin = plugin
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, CallGate.allows(message.body, plugin: plugin) else { return }
+        inner.userContentController(controller, didReceive: message)
+    }
+}
+
+// Puts the gate in front of the handler Capacitor registered on the web view. A bridge that is not Capacitor's own
+// has no gate to put, and the app does not start with it.
+func gateCalls(of controller: CAPBridgeViewController, to plugin: String) {
+    guard let bridge = controller.bridge as? CapacitorBridge,
+          let content = controller.webView?.configuration.userContentController else {
+        fatalError("Capacitor's bridge has changed: its message handler cannot be gated")
+    }
+    content.removeScriptMessageHandler(forName: "bridge")
+    content.add(GatedHandler(bridge.webViewDelegationHandler, plugin: plugin), name: "bridge")
 }
 
 // What the web view shows: the page PageStore names, or the one the app came with. A page that is on trial is
@@ -119,6 +164,7 @@ final class PageView {
             guard let controller, let webView = controller.webView else { return }
             let caches: Set<String> = [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache]
             webView.configuration.websiteDataStore.removeData(ofTypes: caches, modifiedSince: .distantPast) { [self] in
+                (self.controller as? HostViewController)?.pageChanged()
                 store.setShowing(store.pageToShow())
                 self.controller?.setServerBasePath(path: store.pageToShow().map(store.path(of:)) ?? installed)
                 watchTrial()

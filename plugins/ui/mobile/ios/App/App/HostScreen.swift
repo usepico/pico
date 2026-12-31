@@ -24,7 +24,9 @@ public final class HostScreen: UIViewController {
     let store = HostStore(KeychainStorage())
     // The home that bun run mobile started, which keeps the app on it and is never in the list.
     private let homeId: String?
+    // One web view for each host, and never two for one host: a view that is going away stays here until it is gone.
     private var views: [String: HostViewController] = [:]
+    private var retiring: Set<String> = []
     // The hosts that are alive, the one shown last at the end.
     private var recent: [String] = []
     private var appPage: AppPageViewController?
@@ -59,6 +61,7 @@ public final class HostScreen: UIViewController {
         return HostPaths.homeId(serverDir: dir ?? "")
     }
 
+    // Everything below that is not static runs on the main queue.
     var isHome: Bool { homeId != nil }
 
     // The host that shows under the app's own page: the home, else the current host of the list.
@@ -67,6 +70,8 @@ public final class HostScreen: UIViewController {
     }
 
     var appPageVisible: Bool { appPageOpen || target == nil }
+
+    var pendingName: String? { pending?.removed.host.name }
 
     func isShown(_ host: HostViewController) -> Bool {
         host.hostId == target && !appPageVisible
@@ -106,11 +111,11 @@ public final class HostScreen: UIViewController {
         dispatchPrecondition(condition: .onQueue(.main))
         let shown = target.flatMap(hostView)
         let before = recent.last
-        if let shown {
+        if let shown, !retiring.contains(shown.hostId) {
             recent.removeAll { $0 == shown.hostId }
             recent.append(shown.hostId)
-            view.bringSubviewToFront(shown.view)
         }
+        if let shown { view.bringSubviewToFront(shown.view) }
         for (id, host) in views {
             host.view.isHidden = id != shown?.hostId
             if id != shown?.hostId { _ = host.webView?.resignFirstResponder() }
@@ -139,23 +144,28 @@ public final class HostScreen: UIViewController {
         return page
     }
 
-    // At most maxAlive hosts are alive: the one shown least lately goes, once its page has written what it keeps.
+    // At most maxAlive hosts are alive: the one shown least lately goes. It was asked to write when it was hidden.
     private func evict() {
-        while views.count > Self.maxAlive, let id = recent.first(where: { $0 != target && views[$0] != nil }) ?? views.keys.first(where: { $0 != target }) {
-            guard let host = views[id] else { break }
-            views[id] = nil
-            recent.removeAll { $0 == id }
-            host.ask { host.close() }
-        }
+        while let id = evictable() { retire(id) }
     }
 
-    // Takes a host's web view down at once, or after the page has written what it keeps.
-    private func drop(_ id: String, then done: @escaping () -> Void = {}) {
-        guard let host = views.removeValue(forKey: id) else { return done() }
+    private func evictable() -> String? {
+        let alive = views.keys.filter { !retiring.contains($0) }
+        guard alive.count > Self.maxAlive else { return nil }
+        return recent.first { $0 != target && alive.contains($0) } ?? alive.first { $0 != target }
+    }
+
+    // Takes a host's web view down once its page has written what it keeps, and shows again then: the host gets no new
+    // web view before this one is gone, since two pages on one data store lock each other out of its database.
+    private func retire(_ id: String) {
+        guard let host = views[id], retiring.insert(id).inserted else { return }
         recent.removeAll { $0 == id }
-        host.ask {
+        host.whenWritten { [weak self, host] in
             host.close()
-            done()
+            guard let self else { return }
+            if views[id] === host { views[id] = nil }
+            retiring.remove(id)
+            refresh()
         }
     }
 
@@ -176,66 +186,69 @@ public final class HostScreen: UIViewController {
         refresh()
     }
 
-    // MARK: The list
-
-    func listChanged() {
-        DispatchQueue.main.async { [self] in refresh() }
-    }
+    // MARK: The list. Each change is written to the keychain first and throws when that fails, with nothing changed.
 
     // Adds the host that a pairing is for, and shows it. A host that is there already starts again on its new pairing.
     func add(pairing: String) throws {
+        dispatchPrecondition(condition: .onQueue(.main))
         guard !isHome else { throw HostProblem.unknown }
         let host = try store.change { try $0.add(pairing: pairing) }
-        DispatchQueue.main.async { [self] in
-            // A host that pairs again while its removal can still be undone is the same host, and keeps what it has.
-            if pending?.removed.host.hostId == host.hostId {
-                pending?.finish.cancel()
-                pending = nil
-            }
-            appPageOpen = false
-            drop(host.hostId) { [self] in refresh() }
-            refresh()
+        // A host that pairs again while its removal can still be undone is the same host, and keeps what it has.
+        if pending?.removed.host.hostId == host.hostId {
+            pending?.finish.cancel()
+            pending = nil
         }
+        appPageOpen = false
+        retire(host.hostId)
+        refresh()
     }
 
     func rename(_ id: String, to name: String) throws {
+        dispatchPrecondition(condition: .onQueue(.main))
         try store.change { try $0.rename(id, to: name) }
-        listChanged()
+        refresh()
     }
 
     func show(_ id: String) throws {
+        dispatchPrecondition(condition: .onQueue(.main))
         try store.change { try $0.show(id) }
-        DispatchQueue.main.async { [self] in
-            appPageOpen = false
-            refresh()
-        }
+        appPageOpen = false
+        refresh()
     }
 
     // The list changes first, in one write. The files and the data store of the host go when the notice has run, or at
-    // the next start.
+    // the next start. The notice ends by a timer of the app, not of any page.
     func remove(_ id: String) throws -> String {
+        dispatchPrecondition(condition: .onQueue(.main))
         let removed = try store.change { try $0.remove(id) }
-        DispatchQueue.main.async { [self] in
-            finishRemoval()
-            let finish = DispatchWorkItem { [self] in finishRemoval() }
-            pending = (removed, finish)
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoSeconds, execute: finish)
-            drop(id)
-            refresh()
-        }
+        finishRemoval()
+        hold(removed)
+        retire(id)
+        refresh()
         return removed.host.name
     }
 
-    var pendingName: String? { pending?.removed.host.name }
+    private func hold(_ removed: Removed) {
+        let finish = DispatchWorkItem { [weak self] in self?.finishRemoval() }
+        pending = (removed, finish)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoSeconds, execute: finish)
+    }
 
-    func restore() {
-        DispatchQueue.main.async { [self] in
-            guard let (removed, finish) = pending else { return }
-            finish.cancel()
-            pending = nil
-            if (try? store.change { $0.restore(removed) }) == true { refresh() } else { purge(removed.host.hostId) }
-            appPage?.listChanged()
+    // Puts the removed host back. When the list cannot be written the host stays removed, its data stays, and the notice
+    // runs again so that Undo can be pressed again.
+    func restore() throws {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard let (removed, finish) = pending else { return }
+        finish.cancel()
+        pending = nil
+        do {
+            try store.change { $0.restore(removed) }
+        } catch {
+            hold(removed)
+            refresh()
+            throw error
         }
+        refresh()
     }
 
     private func finishRemoval() {
@@ -247,57 +260,76 @@ public final class HostScreen: UIViewController {
     }
 
     func readAgain() {
+        dispatchPrecondition(condition: .onQueue(.main))
         store.reload()
-        DispatchQueue.main.async { [self] in
-            sweep()
-            refresh()
-        }
+        sweep()
+        refresh()
     }
 
     func startOver() throws {
+        dispatchPrecondition(condition: .onQueue(.main))
         try store.startOver()
-        DispatchQueue.main.async { [self] in
-            sweep()
-            refresh()
-        }
+        sweep()
+        refresh()
     }
 
     // MARK: Files
 
-    // Removes what a host left on the phone: its pages, and its web data, which cannot go while a web view uses it, so it
-    // is tried again until it does, and at the latest the next start does it.
-    private func purge(_ id: String) {
-        try? FileManager.default.removeItem(at: HostPaths.dir(id))
-        Self.removeData(of: HostPaths.dataStore(id), tries: 10)
+    // Whether the list, a removal that can be undone, or the app itself holds a host's folder and data store.
+    // A list that could not be read says nothing, so everything stays.
+    private func holds(_ id: String) -> Bool {
+        guard let list = store.list else { return true }
+        return id == homeId || list.hosts.contains { $0.hostId == id } || pending?.removed.host.hostId == id
     }
 
-    private static func removeData(of store: UUID, tries: Int) {
-        Task { @MainActor in
+    // Whether the app keeps a data store: of a host that the list, the home or a removal that can be undone names, or its own.
+    private func holdsStore(_ id: UUID) -> Bool {
+        guard let list = store.list else { return true }
+        let hosts = list.hosts.map(\.hostId) + [homeId, pending?.removed.host.hostId].compactMap { $0 }
+        return id == AppPageViewController.dataStore || hosts.contains { HostPaths.dataStore($0) == id }
+    }
+
+    // Removes what a host left on the phone: its pages, and its web data, which cannot go while a web view uses it, so it
+    // is tried again until it does, and at the latest the next start does it. Whoever holds the host by then, a pairing
+    // made in the meantime for one, keeps it.
+    private func purge(_ id: String) {
+        guard !holds(id) else { return }
+        try? FileManager.default.removeItem(at: HostPaths.dir(id))
+        removeData(of: HostPaths.dataStore(id), unless: { [weak self] in self?.holds(id) ?? true }, tries: 10)
+    }
+
+    private func removeData(of store: UUID, unless held: @escaping @MainActor () -> Bool, tries: Int) {
+        Task { @MainActor [weak self] in
+            guard !held() else { return }
             do {
                 try await WKWebsiteDataStore.remove(forIdentifier: store)
             } catch where tries > 1 {
                 try? await Task.sleep(for: .seconds(1))
-                removeData(of: store, tries: tries - 1)
+                self?.removeData(of: store, unless: held, tries: tries - 1)
             } catch {}
         }
     }
 
-    // Removes every folder and data store that no host in a list that was read owns. A list that could not be read removes nothing.
+    // Removes every folder and data store that no host in a list that was read owns. A list that could not be read removes
+    // nothing. What is owned is asked again right before each removal.
     private func sweep() {
-        guard let list = store.list else { return }
-        let known = Set(list.hosts.map(\.hostId) + [homeId].compactMap { $0 })
+        guard store.list != nil else { return }
         for name in (try? FileManager.default.contentsOfDirectory(atPath: HostPaths.root.path)) ?? []
-        where !known.contains(name) {
+        where !holds(name) {
             try? FileManager.default.removeItem(at: HostPaths.root.appending(path: name))
         }
-        let owned = Set(known.map(HostPaths.dataStore) + [AppPageViewController.dataStore])
         // WebKit crashes when this runs before a web view has started its network process.
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(2))
-            for id in await WKWebsiteDataStore.allDataStoreIdentifiers where !owned.contains(id) {
-                Self.removeData(of: id, tries: 10)
+            for id in await WKWebsiteDataStore.allDataStoreIdentifiers {
+                self?.removeUnowned(id)
             }
         }
+    }
+
+    private func removeUnowned(_ id: UUID) {
+        guard !holdsStore(id) else { return }
+        removeData(of: id, unless: { [weak self] in self?.holdsStore(id) ?? true }, tries: 10)
     }
 
     // MARK: Links and the app leaving the front
@@ -323,6 +355,8 @@ public final class HostScreen: UIViewController {
     @objc private func became() {
         for host in views.values { host.setFront(isFront(host)) }
         endBackground()
+        // The keychain is locked until the first unlock after a start, so a list that could not be read may be readable now.
+        if case .unreadable = store.state { readAgain() }
     }
 
     private func endBackground() {
@@ -361,6 +395,7 @@ public final class AppPageViewController: CAPBridgeViewController {
         self.plugin = plugin
         bridge?.registerPluginInstance(plugin)
         bridge?.registerPluginInstance(NoWebViewPlugin())
+        gateCalls(of: self, to: plugin.jsName)
     }
 
     public override func updateAppLocationIfNeeded() {}

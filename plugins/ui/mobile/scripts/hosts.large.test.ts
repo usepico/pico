@@ -28,6 +28,7 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       "swiftc",
       join(app, "PageStore.swift"),
       join(app, "HostList.swift"),
+      join(app, "HostAsks.swift"),
       join(mobile, "test/store/main.swift"),
       "-o",
       program(),
@@ -262,12 +263,89 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       }
     });
 
+    it("says that a list is damaged when the pairing of one of its hosts is not a pairing or names another host", async () => {
+      const listWith = (pairing: string) =>
+        JSON.stringify({
+          current: "a",
+          hosts: [{ hostId: "a", hostName: "Harbor", name: "Harbor", pairing }],
+        });
+      for (const pairing of ["{", "{}", paired("b", "Harbor"), '{"_tag":"Unpaired","hostId":"b"}']) {
+        const text = listWith(pairing);
+        await writeFile(join(root, "list.json"), text);
+        const damaged = await hosts([]);
+        expect([pairing, damaged.state]).toStrictEqual([pairing, { unreadable: "it is damaged" }]);
+        expect(damaged.kept).toBe(text);
+      }
+      await writeFile(join(root, "list.json"), listWith('{"_tag":"Unpaired","hostId":"a"}'));
+      expect(names(await hosts([]))).toStrictEqual(["Harbor"]);
+    });
+
     it("keeps the list as it was when the keychain refuses the write", async () => {
       await hosts([add("a", "Harbor")]);
       const refused = await hosts([add("b", "lab")], "--write-fails", "the keychain is locked");
       expect(refused.results).toStrictEqual([{ error: "the keychain is locked" }]);
       expect(names(refused)).toStrictEqual(["Harbor"]);
       expect(names(await hosts([]))).toStrictEqual(["Harbor"]);
+    });
+  });
+
+  describe("the events a host's page is asked to answer", () => {
+    interface AsksAnswer {
+      readonly results: ReadonlyArray<number | string | null>;
+      readonly ran: ReadonlyArray<string>;
+      readonly unanswered: number;
+    }
+    const asks = async (...words: ReadonlyArray<string>) => {
+      const { stdout, stderr } = await ran(program(), "asks", ...words);
+      if (stdout === "") throw new Error(stderr);
+      return JSON.parse(stdout) as AsksAnswer;
+    };
+
+    it("takes the call that answers an event as the answer, and every other call as a press", async () => {
+      const answer = await asks("listen", "answer", "ask:a", "answer", "answer");
+      expect(answer.results.filter((result) => typeof result === "string")).toStrictEqual([
+        "press",
+        "answered",
+        "press",
+      ]);
+      expect(answer.ran).toStrictEqual(["a"]);
+    });
+
+    it("still takes the answer of an event as an answer after the app stopped waiting for it", async () => {
+      const answer = await asks("listen", "ask:a", "stop:1", "answer", "answer");
+      expect(answer.ran).toStrictEqual(["a"]);
+      expect(answer.results.slice(3)).toStrictEqual(["answered", "press"]);
+    });
+
+    it("takes the answers in the order of the events, and runs what waited for each as it is answered", async () => {
+      const answer = await asks("listen", "ask:a", "ask:b", "answer", "answer");
+      expect(answer.ran).toStrictEqual(["a", "b"]);
+      const first = await asks("listen", "ask:a", "ask:b", "answer");
+      expect(first.ran).toStrictEqual(["a"]);
+      expect(first.unanswered).toBe(1);
+    });
+
+    it("waits for every event sent so far, and not at all when none is unanswered", async () => {
+      const waiting = await asks("listen", "ask:a", "ask:b", "settled:w", "answer");
+      expect(waiting.ran).toStrictEqual(["a"]);
+      expect((await asks("listen", "ask:a", "ask:b", "settled:w", "answer", "answer")).ran).toStrictEqual([
+        "a",
+        "b",
+        "w",
+      ]);
+      expect((await asks("listen", "settled:w")).ran).toStrictEqual(["w-now"]);
+    });
+
+    it("sends nothing to a page that does not listen, since it has nothing to write, and counts every call of it as a press", async () => {
+      const answer = await asks("ask:a", "answer");
+      expect(answer.ran).toStrictEqual(["a-now"]);
+      expect(answer.results).toStrictEqual([null, "press"]);
+    });
+
+    it("forgets the events of a page that was replaced, and runs what waited for them", async () => {
+      const answer = await asks("listen", "ask:a", "change", "answer", "ask:b");
+      expect(answer.ran).toStrictEqual(["a", "b-now"]);
+      expect(answer.results.slice(2)).toStrictEqual([null, "press", null]);
     });
   });
 
@@ -292,6 +370,28 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       ];
       for (const [path, allowed] of cases)
         expect([path, await answered("servable", path)]).toStrictEqual([path, allowed]);
+    });
+
+    it("passes a call of the one plugin a page may use, and nothing else a page can send the message handler", async () => {
+      const message = (pluginId: string, type = "message") =>
+        JSON.stringify({ type, pluginId, methodName: "pageStatus", callbackId: "1", options: {} });
+      const allowed = (plugin: string, body: string) => answered("gate", plugin, body);
+      expect(await allowed("Shell", message("Shell"))).toBe(true);
+      expect(await allowed("Hosts", message("Hosts"))).toBe(true);
+      for (const [plugin, body] of [
+        ["Shell", message("CAPWebViewPlugin")],
+        ["Shell", message("WebView")],
+        ["Shell", message("HostsPlugin")],
+        ["Shell", message("ShellPlugin")],
+        ["Shell", message("Hosts")],
+        ["Hosts", message("Shell")],
+        ["Shell", message("Shell", "cordova")],
+        ["Shell", message("Shell", "js.error")],
+        ["Shell", JSON.stringify({ pluginId: "Shell" })],
+        ["Shell", JSON.stringify("Shell")],
+        ["Shell", JSON.stringify([{ type: "message", pluginId: "Shell" }])],
+      ] as const)
+        expect([plugin, body, await allowed(plugin, body)]).toStrictEqual([plugin, body, false]);
     });
 
     it("says that pico no longer accepts a pairing only for its own host, and for no pairing that is a Paired one", async () => {

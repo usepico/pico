@@ -15,7 +15,11 @@
 //   show                        pageToShow
 //   status
 //
-// "names servable <path>" and "names unpairing <text> <host id>" answer PageStore.isPageFile and PairingText.isUnpairing.
+// "asks <word>..." runs the words on one Asks: listen, ask:<name>, settled:<name>, answer, stop:<id>, change. It prints
+// each answer, and the names of what ran, in order; a name ends in -now when it ran at once.
+//
+// "names servable <path>", "names unpairing <text> <host id>" and "names gate <plugin> <json>" answer PageStore.isPageFile,
+// PairingText.isUnpairing and CallGate.allows.
 //
 // "hosts <dir> <script.json> [--read-fails <text>] [--write-fails <text>] [--text <file>]" runs the ops of the script
 // on the list kept in dir/list.json, as one start of the app, and prints each answer, the list after them, and the
@@ -94,10 +98,40 @@ if arguments[0] == "hosts" {
     exit(0)
 }
 
+if arguments[0] == "asks" {
+    var asks = Asks()
+    var ran: [String] = []
+    var results: [Any] = []
+    for word in arguments.dropFirst() {
+        let parts = word.split(separator: ":").map(String.init)
+        switch parts[0] {
+        case "listen": asks.listen(); results.append(NSNull())
+        case "ask":
+            let id = asks.ask { ran.append(parts[1]) }
+            if id == nil { ran.append(parts[1] + "-now") }
+            results.append(id.map { $0 as Any } ?? NSNull())
+        case "settled":
+            let id = asks.settled { ran.append(parts[1]) }
+            if id == nil { ran.append(parts[1] + "-now") }
+            results.append(id.map { $0 as Any } ?? NSNull())
+        case "answer":
+            let released = asks.answer()
+            released?.forEach { $0() }
+            results.append(released == nil ? "press" : "answered")
+        case "stop": asks.stopWaiting(Int(parts[1])!)?(); results.append(NSNull())
+        case "change": asks.pageChanged().forEach { $0() }; results.append(NSNull())
+        default: exit(2)
+        }
+    }
+    print(json: ["results": results, "ran": ran, "unanswered": asks.unanswered])
+    exit(0)
+}
+
 if arguments[0] == "names" {
     switch arguments[1] {
     case "servable": print(json: ["answer": PageStore.isPageFile(path: arguments[2])])
     case "unpairing": print(json: ["answer": PairingText.isUnpairing(arguments[2], host: arguments[3])])
+    case "gate": print(json: ["answer": CallGate.allows(try! JSONSerialization.jsonObject(with: Data(arguments[3].utf8), options: .fragmentsAllowed), plugin: arguments[2])])
     default: exit(2)
     }
     exit(0)

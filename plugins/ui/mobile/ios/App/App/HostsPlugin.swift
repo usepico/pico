@@ -23,48 +23,54 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(pendingLink))
     ]
 
-    private unowned let screen: HostScreen
+    private weak var screen: HostScreen?
 
     init(screen: HostScreen) {
         self.screen = screen
         super.init()
     }
 
-    private func settle(_ call: CAPPluginCall, code: String? = nil, _ work: () throws -> JSObject?) {
-        do {
-            if let answer = try work() { call.resolve(answer) } else { call.resolve() }
-        } catch let problem as HostProblem {
-            if case .taken = problem { call.reject(problem.localizedDescription, "taken") } else { call.reject(problem.localizedDescription) }
-        } catch {
-            call.reject(error.localizedDescription)
+    // The screen is the main queue's, so every call is answered there. A failure is a text a person can read.
+    private func onMain(_ call: CAPPluginCall, _ work: @escaping (HostScreen) throws -> JSObject?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let screen = self?.screen else { return call.reject("the app is closing") }
+            do {
+                if let answer = try work(screen) { call.resolve(answer) } else { call.resolve() }
+            } catch HostProblem.taken(let name) {
+                call.reject(HostProblem.taken(name).localizedDescription, "taken")
+            } catch {
+                call.reject(error.localizedDescription)
+            }
         }
     }
 
     // The state of the list as the page shows it. A host's token and keys stay here.
     @objc func list(_ call: CAPPluginCall) {
-        if screen.isHome { return call.resolve(["_tag": "Home"]) }
-        switch screen.store.state {
-        case .unreadable(let problem): call.resolve(["_tag": "Unreadable", "problem": problem])
-        case .ready(let list):
-            let hosts: [JSObject] = list.hosts.map { host in
-                let pairing = PairingText(host.pairing)
-                return [
-                    "hostId": host.hostId,
-                    "name": host.name,
-                    "hostName": host.hostName,
-                    "paired": pairing?.paired ?? false,
-                    "relays": pairing?.relays ?? []
-                ]
+        onMain(call) { screen in
+            if screen.isHome { return ["_tag": "Home"] }
+            switch screen.store.state {
+            case .unreadable(let problem): return ["_tag": "Unreadable", "problem": problem]
+            case .ready(let list):
+                let hosts: [JSObject] = list.hosts.map { host in
+                    let pairing = PairingText(host.pairing)
+                    return [
+                        "hostId": host.hostId,
+                        "name": host.name,
+                        "hostName": host.hostName,
+                        "paired": pairing?.paired ?? false,
+                        "relays": pairing?.relays ?? []
+                    ]
+                }
+                var state: JSObject = ["_tag": "Ready", "hosts": hosts, "current": list.current ?? NSNull()]
+                state["pending"] = screen.pendingName.map { ["name": $0] } ?? NSNull()
+                return state
             }
-            var state: JSObject = ["_tag": "Ready", "hosts": hosts, "current": list.current ?? NSNull()]
-            state["pending"] = screen.pendingName.map { ["name": $0] } ?? NSNull()
-            call.resolve(state)
         }
     }
 
     @objc func add(_ call: CAPPluginCall) {
         guard let pairing = call.getString("pairing") else { return call.reject("add needs the pairing") }
-        settle(call) {
+        onMain(call) { screen in
             try screen.add(pairing: pairing)
             return nil
         }
@@ -74,7 +80,7 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let id = call.getString("hostId"), let name = call.getString("name") else {
             return call.reject("rename needs a host and a name")
         }
-        settle(call) {
+        onMain(call) { screen in
             try screen.rename(id, to: name)
             return nil
         }
@@ -82,17 +88,19 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func remove(_ call: CAPPluginCall) {
         guard let id = call.getString("hostId") else { return call.reject("remove needs a host") }
-        settle(call) { ["name": try screen.remove(id)] }
+        onMain(call) { screen in ["name": try screen.remove(id)] }
     }
 
     @objc func restore(_ call: CAPPluginCall) {
-        screen.restore()
-        call.resolve()
+        onMain(call) { screen in
+            try screen.restore()
+            return nil
+        }
     }
 
     @objc func show(_ call: CAPPluginCall) {
         guard let id = call.getString("hostId") else { return call.reject("show needs a host") }
-        settle(call) {
+        onMain(call) { screen in
             try screen.show(id)
             return nil
         }
@@ -100,19 +108,21 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // Goes back to the host that shows, when there is one.
     @objc func close(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            self.screen.closeAppPage()
-            call.resolve()
+        onMain(call) { screen in
+            screen.closeAppPage()
+            return nil
         }
     }
 
     @objc func readAgain(_ call: CAPPluginCall) {
-        screen.readAgain()
-        call.resolve()
+        onMain(call) { screen in
+            screen.readAgain()
+            return nil
+        }
     }
 
     @objc func startOver(_ call: CAPPluginCall) {
-        settle(call) {
+        onMain(call) { screen in
             try screen.startOver()
             return nil
         }

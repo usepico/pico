@@ -23,6 +23,7 @@
 		9575E857302683D7004C1ED7 /* ScannerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E856302683D5004C1ED7 /* ScannerViewController.swift */; };
 		9575E861302683D7004C1ED7 /* PageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E860302683D5004C1ED7 /* PageStore.swift */; };
 		9575E871302683D7004C1ED7 /* HostList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E870302683D5004C1ED7 /* HostList.swift */; };
+		9575E8733026840A004C1ED7 /* HostAsks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E8723026840A004C1ED7 /* HostAsks.swift */; };
 		9575E873302683D7004C1ED7 /* HostScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E872302683D5004C1ED7 /* HostScreen.swift */; };
 		9575E875302683D7004C1ED7 /* HostsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E874302683D5004C1ED7 /* HostsPlugin.swift */; };
 /* End PBXBuildFile section */
@@ -45,6 +46,7 @@
 		9575E856302683D5004C1ED7 /* ScannerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScannerViewController.swift; sourceTree = "<group>"; };
 		9575E860302683D5004C1ED7 /* PageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageStore.swift; sourceTree = "<group>"; };
 		9575E870302683D5004C1ED7 /* HostList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostList.swift; sourceTree = "<group>"; };
+		9575E8723026840A004C1ED7 /* HostAsks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostAsks.swift; sourceTree = "<group>"; };
 		9575E872302683D5004C1ED7 /* HostScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostScreen.swift; sourceTree = "<group>"; };
 		9575E874302683D5004C1ED7 /* HostsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostsPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -89,6 +91,7 @@
 				9575E874302683D5004C1ED7 /* HostsPlugin.swift */,
 				9575E872302683D5004C1ED7 /* HostScreen.swift */,
 				9575E870302683D5004C1ED7 /* HostList.swift */,
+				9575E8723026840A004C1ED7 /* HostAsks.swift */,
 				9575E860302683D5004C1ED7 /* PageStore.swift */,
 				9575E852302683D5004C1ED7 /* KeychainStorage.swift */,
 				9575E854302683D5004C1ED7 /* QRReader.swift */,
@@ -190,6 +193,7 @@
 				9575E875302683D7004C1ED7 /* HostsPlugin.swift in Sources */,
 				9575E873302683D7004C1ED7 /* HostScreen.swift in Sources */,
 				9575E871302683D7004C1ED7 /* HostList.swift in Sources */,
+				9575E8733026840A004C1ED7 /* HostAsks.swift in Sources */,
 				9575E861302683D7004C1ED7 /* PageStore.swift in Sources */,
 				9575E857302683D7004C1ED7 /* ScannerViewController.swift in Sources */,
 				9575E855302683D7004C1ED7 /* QRReader.swift in Sources */,

@@ -61,7 +61,9 @@ const logSince = (file: string, offset: number) =>
   Effect.gen(function* () {
     const lines = yield* tailOf(file, offset);
     if (lines.length === 0)
-      return yield* Console.error(`usepico: pico-launcher wrote nothing to ${file} since this start`);
+      return yield* Console.error(
+        `usepico: pico-launcher wrote nothing to ${file} since this start`,
+      );
     yield* Console.error(`usepico: the output of pico-launcher since this start, from ${file}:`);
     yield* Console.error(lines.slice(-logLines).join("\n"));
   });

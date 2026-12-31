@@ -136,7 +136,9 @@ describe("install:home", () => {
     expect(startupFiles.filter((file) => existsSync(join(root, file)))).toEqual([]);
     expect(readdirSync(join(home, "cache", "build"))).toEqual([]);
 
-    const started = spawnSync(join(bin, "usepico"), ["--home", home, "start"], { encoding: "utf8" });
+    const started = spawnSync(join(bin, "usepico"), ["--home", home, "start"], {
+      encoding: "utf8",
+    });
     expect(started.status).toBe(0);
     const running = statusOf(home);
     cleanups.push(() => {

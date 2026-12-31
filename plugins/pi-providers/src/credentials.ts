@@ -123,10 +123,9 @@ const markLogins = (copy: Database) =>
       WHERE credential_type = 'api_key' AND json_valid(data)`,
   );
 
-// A blank key or access token is no credential. Dropping it lets the resolver, readyIn and the
-// refusal agree the provider has none. JavaScript's trim decides, because // SQLite's strips only spaces. The store lists the rows as pi-ai reads them; a sealed row or one
-// whose data is not JSON is not listed, so it stays. This runs before reload(), whose
-// pruneDuplicates could let a blank login displace a real one of the same account.
+// A blank key or access token is no credential. Dropping it here makes the resolver, readyIn and
+// the refusal agree. It runs before reload(), whose pruneDuplicates could let a blank login
+// displace a real one of the same account.
 const dropBlank = (store: SqliteAuthCredentialStore, copy: Database) => {
   const drop = copy.query("DELETE FROM auth_credentials WHERE id = ?");
   for (const { id, credential } of store.listAuthCredentials()) {

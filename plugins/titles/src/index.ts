@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 import { CompletionApi } from "@usepico/completion/api";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { boundedLine, LoopApi } from "@usepico/loop/api";
 import { ModelsApi } from "@usepico/models/api";
 import { Setting, SettingsApi } from "@usepico/settings/api";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -13,9 +13,6 @@ import { sharedLists } from "./list.ts";
 import { newTitle } from "./entry.ts";
 import { titleLength } from "./prompt.ts";
 import { titleModel } from "./settings.ts";
-import { bounded } from "./title.ts";
-
-const lineBreaks = /\s*(?:\r\n|[\n\r\u2028\u2029])\s*/gu;
 
 export const titles = Plugin.define(TitlesApi, {
   requires: [KernelApi, TranscriptApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],
@@ -56,7 +53,7 @@ export const titles = Plugin.define(TitlesApi, {
         set: {
           run: ({ session, title }) =>
             Effect.gen(function* () {
-              const stored = bounded(title.trim().replace(lineBreaks, " "), titleLength).trimEnd();
+              const stored = boundedLine(title, titleLength);
               const written = yield* Actions.call(TranscriptApi.actions.write, {
                 session,
                 entries: [newTitle(stored)],

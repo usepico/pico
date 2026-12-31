@@ -3,7 +3,8 @@ import { Action, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 
 export { titleKind } from "./entry.ts";
-export { bounded, titleIn, titleOf } from "./title.ts";
+export { bounded } from "@usepico/loop/api";
+export { titleIn, titleOf } from "./title.ts";
 
 const Title = Schema.String.check(
   Schema.makeFilter((title: string) => title.trim() !== "", { expected: "a title with text" }),

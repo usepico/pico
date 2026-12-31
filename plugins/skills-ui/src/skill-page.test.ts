@@ -51,14 +51,10 @@ describe("a skill mention", () => {
     Effect.gen(function* () {
       const [title] = skillsUi.titles;
       if (typeof title?.of !== "function") return yield* Effect.die("no title");
-      const names = yield* Effect.forEach(
-        ["/s/code-review/SKILL.md", "/s/deploy/"],
-        (path) =>
-          title.of({ path }).pipe(
-            Stream.take(1),
-            Stream.runCollect,
-            Effect.provideContext(Context.empty() as never),
-          ),
+      const names = yield* Effect.forEach(["/s/code-review/SKILL.md", "/s/deploy/"], (path) =>
+        title
+          .of({ path })
+          .pipe(Stream.take(1), Stream.runCollect, Effect.provideContext(Context.empty() as never)),
       );
       expect(names).toStrictEqual([["code-review"], ["deploy"]]);
     }),

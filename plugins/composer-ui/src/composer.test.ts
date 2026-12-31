@@ -207,14 +207,17 @@ describe("the conversation", () => {
         ];
         yield* settled(() => chips().length === 2);
         yield* settled(() => chips()[0]?.getAttribute("role") === "link");
-        expect(chips().map((chip) => [chip.getAttribute("role"), chip.getAttribute("tabindex")]))
-          .toStrictEqual([
-            ["link", "0"],
-            ["img", null],
-          ]);
+        expect(
+          chips().map((chip) => [chip.getAttribute("role"), chip.getAttribute("tabindex")]),
+        ).toStrictEqual([
+          ["link", "0"],
+          ["img", null],
+        ]);
         click(element, '[aria-label="Unsent message"] [data-mention]');
         yield* settled(() => opened.length > 0);
-        expect(opened).toStrictEqual([{ feature: "acme/words-ui/page", props: {}, where: "reveal" }]);
+        expect(opened).toStrictEqual([
+          { feature: "acme/words-ui/page", props: {}, where: "reveal" },
+        ]);
       }).pipe(Effect.scoped),
   );
 });

@@ -61,7 +61,9 @@ const pathLink = <M>(
     view: (opener) => {
       const link = opener.link(linkTo(h, href));
       const content = inlines(h, children, { key: "image", inLink: true, base });
-      return opener.claimed ? link.class(styles.opens).children(...content) : link.children(...content);
+      return opener.claimed
+        ? link.class(styles.opens).children(...content)
+        : link.children(...content);
     },
   });
 
@@ -95,7 +97,12 @@ const inlines = <M>(
             fallback: () => {
               if (inLink) return h.span.children(each.alt);
               return webHref(each.href) === undefined
-                ? pathLink(h, { key: `link ${at.key}`, href: each.href, base, children: [{ kind: "text", text: each.alt }] })
+                ? pathLink(h, {
+                    key: `link ${at.key}`,
+                    href: each.href,
+                    base,
+                    children: [{ kind: "text", text: each.alt }],
+                  })
                 : linkTo(h, each.href).children(each.alt);
             },
           }),

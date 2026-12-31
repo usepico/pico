@@ -488,9 +488,16 @@ describe("Markdown", () => {
       const harbor = "mention:acme/harbor/note?id=%2Fa%20b";
       const shownLinks = Effect.gen(function* () {
         const opened: Array<Parameters<typeof Layout.make>[0]> = [];
-        const element = yield* show(`[@harbor](${harbor}) and [site](site.md)`, [harborUi], [], opened);
+        const element = yield* show(
+          `[@harbor](${harbor}) and [site](site.md)`,
+          [harborUi],
+          [],
+          opened,
+        );
         yield* settled(() => element.querySelectorAll('a[role="link"]').length === 2);
-        const [mention, plain] = [...element.querySelectorAll("a")] as unknown as Array<EventTarget>;
+        const [mention, plain] = [
+          ...element.querySelectorAll("a"),
+        ] as unknown as Array<EventTarget>;
         const fire = (link: EventTarget | undefined, event: Event) =>
           Effect.gen(function* () {
             const before = opened.length;

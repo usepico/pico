@@ -165,42 +165,77 @@ export default Plugin.define(Plugin.api("acme/tickets-ui", {}), {
 });
 ```
 
-`src/ui.ts` has the group of the list. `MentionSource` and `UiPlugin.api` take the type as a string, and the `sources` hook takes it as `ActionName.make(type)`. `search` answers a Stream of whole lists, each replacing the group's rows. An item's `type` is the mention type the daemon half expands, which is not the type of the source.
+`src/ui.ts` has the group of the list, the page that a click on a chip of the type opens, and the claim of that chip. A chip in a message already sent runs the `pico/ui/links` hook with the marker's href, and is clickable only when a handler of your plugin sets a target, a Feature under your plugin's name. `readMention` reads the type and id from the href and gives undefined for any other link. A claim in the `final` stage lets another plugin's `extend` claim win. `MentionSource` and `UiPlugin.api` take the type as a string, and the `sources` hook takes it as `ActionName.make(type)`. `search` answers a Stream of whole lists, each replacing the group's rows. An item's `type` is the mention type the daemon half expands, which is not the type of the source.
 
 ```ts
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
+import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
+import { readMention } from "@usepico/mentions/api";
 import { MentionSource, MentionsUi } from "@usepico/mentions-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { Links, UiPlugin } from "@usepico/ui/client";
 
 const type = "acme/tickets-ui/tickets";
+const ticket = "acme/tickets-ui/ticket";
 
 const tickets = [
   { id: "T-101", title: "Dock lights flicker", state: "open" },
   { id: "T-102", title: "Kelp survey", state: "closed" },
 ];
 
+class TicketPage extends Feature.Service<TicketPage>()("acme/tickets-ui/ticket-page", {
+  props: Schema.Struct({ id: Schema.String }),
+}) {}
+
+const TicketView = Html.component({
+  name: "TicketPage",
+  props: TicketPage.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p(`Ticket ${h.props.id}`),
+});
+
 export default UiPlugin.define(
-  UiPlugin.api("acme/tickets-ui", { features: [MentionSource(type)] }),
+  UiPlugin.api("acme/tickets-ui", { features: [MentionSource(type), TicketPage] }),
   {
-    features: MentionSource(type).toLayer({
-      search: (query) =>
-        Stream.make(
-          tickets
-            .filter(({ id, title }) => `${id} ${title}`.toLowerCase().includes(query.toLowerCase()))
-            .map(({ id, title, state }) => ({
-              type: "acme/tickets-ui/ticket",
-              id,
-              label: `${id} ${title}`,
-              detail: state,
-            })),
-        ),
-    }),
+    features: Layer.merge(
+      MentionSource(type).toLayer({
+        search: (query) =>
+          Stream.make(
+            tickets
+              .filter(({ id, title }) =>
+                `${id} ${title}`.toLowerCase().includes(query.toLowerCase()),
+              )
+              .map(({ id, title, state }) => ({
+                type: ticket,
+                id,
+                label: `${id} ${title}`,
+                detail: state,
+              })),
+          ),
+      }),
+      TicketPage.toLayer(TicketView),
+    ),
     hooks: [
       MentionsUi.hooks.sources.on("extend", (all) => [
         ...all,
         { type: ActionName.make(type), title: "Tickets" },
       ]),
+      Links.on("final", (link) => {
+        const mention = readMention(link.href);
+        return link.target === null && mention?.type === ticket
+          ? {
+              ...link,
+              target: { feature: "acme/tickets-ui/ticket-page", props: { id: mention.id } },
+            }
+          : link;
+      }),
     ],
   },
 );

@@ -141,7 +141,10 @@ describe("the mention marker", () => {
       ["a closing parenthesis", "mention:pico/files-tools/file?id=%2Fa)"],
       ["a marker around it", "[@a](mention:pico/files-tools/file?id=%2Fa)"],
       ["text before it", " mention:pico/files-tools/file?id=%2Fa"],
-      ["two mentions", "mention:pico/files-tools/file?id=%2Famention:pico/files-tools/file?id=%2Fb"],
+      [
+        "two mentions",
+        "mention:pico/files-tools/file?id=%2Famention:pico/files-tools/file?id=%2Fb",
+      ],
       ["an empty href", ""],
     ])("gives undefined for %s", (_name, href) => {
       expect(readMention(href)).toBeUndefined();

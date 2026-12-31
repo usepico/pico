@@ -126,7 +126,11 @@ it.effect(
       yield* settled(() => opened.length > 0);
       yield* settled(() => opened.length > 1);
       expect(opened).toStrictEqual([
-        { feature: "pico/conversation-ui/conversation", props: { session: other }, where: "reveal" },
+        {
+          feature: "pico/conversation-ui/conversation",
+          props: { session: other },
+          where: "reveal",
+        },
       ]);
     }),
 );

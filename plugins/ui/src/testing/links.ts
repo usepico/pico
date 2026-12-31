@@ -12,10 +12,9 @@ export const claimedTarget = (
 ) =>
   Effect.gen(function* () {
     const run = yield* Links.runner;
-    const [claimed] = yield* run(Stream.succeed({ href: link.href, base: link.base ?? null, target: null })).pipe(
-      Stream.take(1),
-      Stream.runCollect,
-    );
+    const [claimed] = yield* run(
+      Stream.succeed({ href: link.href, base: link.base ?? null, target: null }),
+    ).pipe(Stream.take(1), Stream.runCollect);
     return claimed?.target ?? null;
   }).pipe(
     Effect.provideService(Loaded, {

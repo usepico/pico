@@ -21,8 +21,9 @@ const Opening = UiSchema.TaggedEnum({
 
 // The browser's own, which the types this package is checked with leave out.
 const selectionOf = (): { readonly isCollapsed: boolean } | null | undefined =>
-  (globalThis as { readonly getSelection?: () => { readonly isCollapsed: boolean } | null })
-    .getSelection?.();
+  (
+    globalThis as { readonly getSelection?: () => { readonly isCollapsed: boolean } | null }
+  ).getSelection?.();
 
 // A click that ends a drag across text fires on the element that holds both ends, and leaves what
 // the drag selected.

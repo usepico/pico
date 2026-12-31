@@ -27,7 +27,9 @@ describe("an automation mention", () => {
   it.effect("is not claimed for another type", () =>
     Effect.gen(function* () {
       expect(
-        yield* claimedTarget([automationUi], { href: hrefOf("acme/ops/tick", "pico/skills/skill") }),
+        yield* claimedTarget([automationUi], {
+          href: hrefOf("acme/ops/tick", "pico/skills/skill"),
+        }),
       ).toBeNull();
     }),
   );

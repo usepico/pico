@@ -1,10 +1,23 @@
 # @usepico/retention
 
-Deletes old executions and the scratch directories of sessions that have been archived for long, by two automations that run on a schedule only when the person switches their crons on, and on request.
+Deletes old automation executions, and the scratch directories of sessions that have been archived for some days. It runs on a schedule you switch on, or when you start it by hand.
 
-Owns: the automations `pico/retention/executions` and `pico/retention/scratch`, with their crons off by default, and the settings `pico/retention/executionsCron`, `executionsDays`, `scratchCron` and `scratchDays`.
+A session archived 4 days ago has a scratch directory. Both schedules are off. Starting the scratch cleanup by hand deletes it:
 
-Rules for other plugins:
+```
+pico/retention/executions  crons: ["0 4 * * *"]  cronsOn: false
+pico/retention/scratch  crons: ["0 4 * * *"]  cronsOn: false
+scratch directories: ["01KDVDNA006WS0A7AS7VS1T4TR"]
+start pico/retention/scratch { days: 3 } → {"status":"succeeded","result":{"deleted":1}}
+scratch directories: []
+```
 
-- The owners delete and this plugin only calls them: `pico/automation/prune` and `pico/scratch/prune`. A plugin that keeps data of its own that should age out registers its own automation with `cronsOn: false`, and calls its own delete.
-- A cron and its days count only while the switch of the automation's crons is on, which the person sets on the automation's page. Editing a setting alone schedules nothing.
+## How it behaves
+
+- Settings choose when each cleanup runs and how many days it keeps: `executionsCron` and `scratchCron`, `executionsDays` (90) and `scratchDays` (3).
+- The session and its messages stay. Only the scratch directory goes.
+- It only calls the deleting actions, `pico/automation/prune` and `pico/scratch/prune`. Another plugin whose data should age out registers its own automation with `cronsOn: false` and deletes its own data.
+
+## Watch out
+
+- A cron and its days count only while the schedule is switched on, on the automation's page in [automation-ui](../automation-ui/README.md). Changing a setting alone schedules nothing.

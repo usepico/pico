@@ -1,11 +1,19 @@
 # @usepico/pins
 
-Keeps which sessions the user pinned and in what order, one list for all their devices.
+Keeps the sessions you pinned, in the order you pinned them. The list is the same on all your devices.
 
-Owns: the term pin and the pins database.
+Three sessions, A, B and C. Each line pins or unpins one, then shows the list:
 
-Rules for other plugins:
+```
+pin { session: B, pinned: true } → Changed; list: [B]
+pin { session: A, pinned: true } → Changed; list: [B, A]
+pin { session: B, pinned: true } → Unchanged; list: [B, A]
+pin { session: B, pinned: false } → Changed; list: [A]
+pin { session: B, pinned: true } → Changed; list: [A, B]
+```
 
-- A client that shows pins reads `pico/pins/list` and draws its list without pins while the plugin is off.
-- A client that saves the list waits for one that pico sends at its start before it draws from the saved one, as another device may have changed the pins meanwhile.
-- A pin is not part of a session. An archived session keeps its pin, and a deleted session loses it.
+## How it behaves
+
+- Pinned sessions come oldest pin first. Pinning a pinned session keeps its place. A session unpinned and pinned again goes to the end.
+- An archived session keeps its pin. A deleted session loses it.
+- [workspaces-ui](../workspaces-ui/README.md) shows the pinned sessions in a group called Pinned.

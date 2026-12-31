@@ -1,11 +1,21 @@
 # @usepico/relay
 
-Carries a paired device's encrypted connection to this machine's pico through a relay that cannot read it, once it is turned on.
+Lets a paired device reach this pico through a relay, a server that passes encrypted bytes and cannot read them. It is off until you turn it on and give it the relay's address.
 
-Owns: the setting `pico/relay/url`, the relay's address, with no default, which pico follows while it runs; and in its data directory `route-secret.json`, the secret that gives the server id the relay knows this pico by.
+Without an address no device has a route. After saving one, the link `pico/devices/offer` makes holds it:
 
-Rules for other plugins:
+```
+offer with no address → fails: no route reaches this pico: run `usepico pair --relay wss://relay.example` to turn on pico/relay and …
+save pico/relay/url "ws://127.0.0.1:9", then offer → routes in the link: [{"_tag":"Relay","relay":"ws://127.0.0.1:9","serverId":"…"}]
+route-secret.json: keys routeSecret; mode 600
+```
 
-- It is off unless `[plugins."@usepico/relay"]` has `enabled = true`, and it connects to nothing until `pico/relay/url` is saved too. A new address drops the connections the old one held, the devices' too.
-- It adds its route to pico/devices's `routes` while it has an address, and passes the bytes of each device's connection to a pico/devices ticket without reading them. It holds no host key and no device.
+## How it behaves
+
+- It is off unless `[plugins."@usepico/relay"]` in `pico.toml` has `enabled = true`. It connects to nothing until `pico/relay/url` is saved too.
+- A new address takes effect at once. The connections of the old one drop, the devices' too.
+- It adds its route to the `routes` of [devices](../devices/README.md) while it has an address, and passes each device's bytes to a ticket of devices without reading them. It holds no host key and no device.
+
+## Watch out
+
 - Losing `route-secret.json` gives a new server id, so that paired devices no longer find this pico through the relay until they pair again.

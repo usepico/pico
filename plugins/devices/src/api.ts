@@ -55,7 +55,7 @@ export const DevicesApi = Plugin.api("pico/devices", {
     }),
     ticket: Action.define({
       description:
-        "Answer a websocket URL for a transport plugin to carry one device's connection to: the transport passes the device's bytes over it unread, and pico/devices does the encryption, pairing and admission behind it. The URL holds a ticket that works for the first connection within 10 seconds, only on this machine, and anyone who has it can start a handshake, so keep it out of logs and messages. Starts pico/devices's listener on loopback when it is the first call.",
+        "Answer a websocket URL for a transport plugin to carry one device's connection to: the transport passes the device's bytes over it unread, and pico/devices does the encryption, pairing and admission behind it. The URL holds a ticket that works for the first connection within 10 seconds, only on this machine, and anyone who has it can start a handshake, so keep it out of logs and messages. Starts pico/devices's listener on loopback when it is the first call. A transport plugin asks for one ticket for each connection a device makes and passes the device's bytes to the websocket and back without reading them; it never touches the host key or a device. The websocket ends with close code 1000 when pico/devices means to end the connection, as for a rejected or revoked device, and with no close frame when pico/devices gave the connection's place to a newer one. Close the transport's side the same way.",
       output: Schema.Struct({ url: Schema.String }),
     }),
   },

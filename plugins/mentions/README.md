@@ -1,12 +1,40 @@
 # @usepico/mentions
 
-Shows the model a readable `@name` and a short `<mention>` block for each mention marker in a message, and stores the message as written.
+Shows the model each mention in your message as a readable `@name` and a short `<mention>` block after the message. Your message is stored as you wrote it.
 
-Owns: the marker `[@name](mention:<type>?id=<id>)` with its writer, its parser and `readMention`, which reads one link destination, in `@usepico/mentions/api`, the term mention type, and the hook `pico/mentions/expand`.
+A plugin `acme/tickets` answers the mention type `acme/tickets/ticket`:
 
-Rules for other plugins:
+```ts
+Hooks.on(
+  MentionsApi.hooks.expand,
+  (items) =>
+    Effect.succeed(
+      items.map((item) =>
+        item.type === "acme/tickets/ticket"
+          ? { ...item, text: `https://tickets.example/t/${item.id}` }
+          : item,
+      ),
+    ),
+  { stage: "extend" },
+)
+```
 
-- A plugin that gets a link destination that may be a mention, such as in the `pico/ui/links` hook, reads it with `readMention` and has no parser of its own.
-- A type is `<your plugin name>/<name>`. Export its name from your api, and answer it in `pico/mentions/expand` with a short reference such as an absolute path, never content.
-- A marker is expanded again in every request and nothing is stored, so a type must answer from its marker alone.
+```
+stored:
+Is [@login bug](mention:acme/tickets/ticket?id=42) fixed?
+
+the model reads:
+Is @login bug fixed?
+
+<mention name="@login bug" type="acme/tickets/ticket">
+https://tickets.example/t/42
+</mention>
+```
+
+## How it behaves
+
+- A mention type is `<plugin name>/<name>`, and its plugin owns it. Only that plugin's handlers of `pico/mentions/expand` run for it.
+- Every request expands every marker again and nothing is stored. A type must answer from its marker alone.
+- Answer with a short reference, such as an absolute path, never the content.
 - Without pico/mentions, markers reach the model as written. A plugin that handles `expand` needs no `requires` entry for it.
+- [The marker](docs/marker.md) has its format and the functions that read and write it.

@@ -1,14 +1,38 @@
 # @usepico/settings
 
-Keeps the values of the settings that plugins declare in a database of its own, checks a new value before it is saved, and tells a plugin when its value changes. It also keeps the secrets that plugins declare in the OS keychain.
+Keeps the values of the settings that plugins declare, checks a new value before it saves it, and tells the plugin when its value changes. Secrets such as API keys go in your OS keychain.
 
-Owns: the term setting, a key such as `pico/relay/url` that starts with the name of the plugin that owns it; the hooks `define` and `check`; the actions `list`, `get`, `watch` and `save`; `settings.db` in its data directory, which holds the saved values; the term secret, a key of the same form that is not a setting, with the hook `define-secret`, the actions `secrets`, `save-secret` and `read-secret`, and `keychain-id` in its data directory, the random id that names this home's keychain entries; and `Setting` and `Secret` in `@usepico/settings/api`.
+A plugin declares a setting with a check, and a secret:
 
-Rules for other plugins:
+```ts
+const days = { key: "acme/notes/days", title: "Days to keep notes", description: "…", schema: Schema.Int, default: 30 } as const;
+const token = { key: "acme/notes/token", title: "Sync token", description: "…" } as const;
 
-- Declare a setting with `Setting.define` in setup, and read it with `Setting.get` or `Setting.changes` where it is used. Setup cannot call actions, so a plugin that reads a value once, such as in a `pico/kernel/started` handler, declares `restart: true`.
-- Only the plugin that owns a setting reads it, checks it with `Setting.check`, and acts on a change. A user plugin may keep a constant in its own code instead of a setting.
-- A value is Json that its schema accepts. A saved value that the schema no longer accepts reads as the default, and `list` says why.
-- A secret, such as an API key a person types, goes in `Secret.define`, never in a setting: every client can list every setting. Read it with `Secret.get` where it is used, which answers `Redacted` or null while it is not set and fails while the keychain cannot be read. Only the owning plugin reads it. The person sets it on the Settings page.
-- A token that refreshes itself stays with its login plugin.
-- A plugin that requires `SettingsApi` is off while `pico.toml` turns `@usepico/settings` off. `pico.toml` holds no other setting than `enabled`.
+setup: () =>
+  Effect.gen(function* () {
+    yield* Setting.define(days);
+    yield* Setting.check(days, (value) => Effect.succeed(value > 365 ? "At most 365 days." : null));
+    yield* Secret.define(token);
+  }),
+```
+
+The calls the Settings page makes:
+
+```
+save { set: { "acme/notes/days": 400 } } → {"_tag":"Refused","problems":[{"key":"acme/notes/days","path":[],"message":"At most 365 days."}]}
+save { set: { "acme/notes/days": 90 } } → {"_tag":"Saved"}
+get { key: "acme/notes/days" } → 90
+secrets → [{"key":"acme/notes/token","isSet":false}]
+secrets after save-secret → [{"key":"acme/notes/token","isSet":true}]
+```
+
+## How it behaves
+
+- A key starts with the name of its plugin, as in `pico/relay/url`. Saved values are in `settings.db`. A save does all of it or none.
+- A saved value its schema no longer accepts reads as the default, and `list` says why.
+- [Using settings and secrets](docs/using.md) has the rules for plugin authors.
+
+## Watch out
+
+- A secret never appears in `list`, `get`, `watch` or `save`, and only its owner reads it.
+- `keychain-id` in the data directory names this home's keychain entries. Without it every secret of the home reads as not set.

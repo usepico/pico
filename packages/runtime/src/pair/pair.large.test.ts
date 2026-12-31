@@ -5,12 +5,14 @@ import { serve } from "@usepico/relay-service/local";
 import { seedSettings } from "@usepico/settings/testing";
 import { built, homeWith, pathWithServiceManagers } from "../../test/lifecycle-process.ts";
 import { pairedWith } from "../../test/phone.ts";
-import { imageOf } from "../../test/qr-image.ts";
+import { escape, imageOf } from "../../test/qr-image.ts";
 import { writeFile } from "../../test/runtime-process.ts";
 
 const relayOn = '[plugins."@usepico/relay"]\nenabled = true\n';
 
-const visible = (line: string) => line.replace(/\u001b\[[\d;]*m/gu, "");
+const sgr = new RegExp(`${escape}\\[[\\d;]*m`, "gu");
+const markup = new RegExp(`${escape}\\[38;5;(?:16|231);48;5;(?:16|231)m|▀|${escape}\\[0m`, "gu");
+const visible = (line: string) => line.replace(sgr, "");
 
 // The printed output cut into its parts: the lines before the code, the code, the link, and what follows it.
 const parts = (stdout: string) => {
@@ -94,12 +96,12 @@ describe("pico pair", () => {
         expect(run.code).toBe(0);
         const { code, link } = parts(run.stdout);
         expect(decoded(code)).toBe(link);
+        expect(code.slice(0, 2).join("")).not.toContain(";16");
         for (const line of code) {
-          expect([...visible(line)].length).toBeLessThanOrEqual(80);
-          expect(line.endsWith("\u001b[0m")).toBe(true);
-          expect(line.replace(/\u001b\[38;5;(?:16|231);48;5;(?:16|231)m|▀|\u001b\[0m/gu, "")).toBe(
-            "",
-          );
+          expect(line.startsWith(`${escape}[38;5;231;48;5;231m▀▀▀▀`)).toBe(true);
+          expect(visible(line).length).toBeLessThanOrEqual(80);
+          expect(line.endsWith(`${escape}[0m`)).toBe(true);
+          expect(line.replace(markup, "")).toBe("");
         }
       }).pipe(Effect.scoped),
     180_000,

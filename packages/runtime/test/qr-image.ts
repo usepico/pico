@@ -1,7 +1,12 @@
-// Rebuilds the picture a terminal draws from the lines terminalCode prints, as grey pixels that a QR reader takes.
+const esc = String.fromCharCode(27);
+const token = new RegExp(`${esc}\\[38;5;(\\d+);48;5;(\\d+)m|(▀)|${esc}\\[0m`, "gu");
+
+export const escape = esc;
+
+// Rebuilds the picture a terminal draws from the printed lines, as grey pixels that a QR reader takes.
 export const imageOf = (lines: ReadonlyArray<string>, scale = 4) => {
   const rows = lines.flatMap((line) => {
-    const cells = [...line.matchAll(/\u001b\[38;5;(\d+);48;5;(\d+)m|(▀)|\u001b\[0m/gu)];
+    const cells = [...line.matchAll(token)];
     let top = 231;
     let bottom = 231;
     const pairs: Array<[number, number]> = [];

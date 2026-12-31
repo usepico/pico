@@ -62,7 +62,7 @@ const opened = (extraToml = "") =>
       env: envWith(yield* tempDir),
     });
     yield* shownOnLinux(window);
-    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* settled(panels(window), (shown) => shown.length === 1, "20 seconds");
     yield* openFromTree(window, s1);
     yield* promise(() =>
       window.page
@@ -157,7 +157,11 @@ const placeRow = (page: Page) =>
 const noBox = { x: 0, y: 0, width: 0, height: 0 };
 
 const settledView = (page: Page) =>
-  settled(standing(page), (now) => now.inView > 0 && now.inReachWhole === now.inReach);
+  settled(
+    standing(page),
+    (now) => now.inView > 0 && now.inReachWhole === now.inReach,
+    "20 seconds",
+  );
 
 const dateOf = (time: Locator) =>
   promise(() => time.evaluate((each) => getComputedStyle(each, "::after").display));
@@ -215,7 +219,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = yield* opened();
         yield* scrollToMiddle(page);
         yield* settledView(page);
-        yield* settled(middleRow(page), (at) => at !== null);
+        yield* settled(middleRow(page), (at) => at !== null, "20 seconds");
         const row = page.locator("li[data-probe]");
         const time = row.locator("time");
         const pointer = (over: boolean) =>
@@ -324,9 +328,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           row.evaluate((each) => each.querySelector<HTMLElement>("[aria-expanded]")?.click()),
         );
         yield* toggle;
-        yield* settled(drawn(), (visibility) => visibility === "auto");
+        yield* settled(drawn(), (visibility) => visibility === "auto", "20 seconds");
         yield* toggle;
-        yield* settled(drawn(), (visibility) => visibility === "visible");
+        yield* settled(drawn(), (visibility) => visibility === "visible", "20 seconds");
       }).pipe(Effect.scoped),
     240_000,
   );

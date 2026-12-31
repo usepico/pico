@@ -8,7 +8,7 @@ echo build >> "${root}/cargo-calls"
 . "${root}/during-build"
 if grep -q broken packages/launcher/src/main.rs; then echo "error: broken source" >&2; exit 101; fi
 mkdir -p target/debug
-for name in pico pico-launcher; do
+for name in usepico pico-launcher; do
   cat packages/launcher/src/main.rs packages/launcher/src/.part.rs .cargo/config.toml rust-toolchain.toml > "target/debug/$name" 2>/dev/null
   echo "{\\"target\\":{\\"name\\":\\"$name\\"},\\"executable\\":\\"$PWD/target/debug/$name\\"}"
 done
@@ -64,7 +64,7 @@ const withFakeCargo = Effect.gen(function* () {
 
 const contents = ({ pico, launcher }: Built) => Effect.all([fileText(pico), fileText(launcher)]);
 
-describe("the pico and pico-launcher that tests share", () => {
+describe("the usepico and pico-launcher that tests share", () => {
   it.live(
     "are built once for every checkout with the same Rust sources and compiler, and again for an edit or another compiler",
     () =>

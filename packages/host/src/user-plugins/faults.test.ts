@@ -63,7 +63,7 @@ describe("the plugins of an earlier daemon of the same launcher", () => {
         const { report, scope } = yield* start(home, "77");
         expect(statuses(report)).toStrictEqual({
           "@me/bad": off(
-            "pico was killed or got stuck while this plugin's module was loading; if the plugin did that, fix it, then run pico restart",
+            "pico was killed or got stuck while this plugin's module was loading; if the plugin did that, fix it, then run usepico restart",
           ),
           "@me/good": on,
         });
@@ -97,7 +97,7 @@ describe("the plugins of an earlier daemon of the same launcher", () => {
       const { report } = yield* start(home, "77");
       expect(statuses(report)).toStrictEqual({
         "@me/a": off(
-          "pico was killed or got stuck while this plugin's setup ran; if the plugin did that, fix it, then run pico restart",
+          "pico was killed or got stuck while this plugin's setup ran; if the plugin did that, fix it, then run usepico restart",
         ),
         "@me/b": off("it threw earlier"),
       });
@@ -200,7 +200,7 @@ describe("an exit while a plugin loads", () => {
             expect((yield* written(home)).off).toStrictEqual([
               {
                 package: "@me/slow",
-                reason: `process.exit(${code}) was called while ${phase === "module" ? "its module was loading" : "its setup ran"}, and nothing in its stack says by what; if the plugin did, fix it, then run pico restart`,
+                reason: `process.exit(${code}) was called while ${phase === "module" ? "its module was loading" : "its setup ran"}, and nothing in its stack says by what; if the plugin did, fix it, then run usepico restart`,
               },
             ]);
             open("slow");
@@ -229,7 +229,7 @@ export default { ...quiet, api: { ...quiet.api, name: "me/loud" }, setup: () => 
           {
             package: "@me/loud",
             reason: expect.stringMatching(
-              /^its code called process\.exit\(0\) while its setup ran, at loud\/index\.ts:\d+; fix it, then run pico restart$/u,
+              /^its code called process\.exit\(0\) while its setup ran, at loud\/index\.ts:\d+; fix it, then run usepico restart$/u,
             ),
           },
         ]);

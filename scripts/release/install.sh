@@ -46,12 +46,12 @@ finish() {
   code=$?
   trap : HUP INT TERM
   if [ -z "$finished" ]; then
-    for name in pico pico-launcher; do
+    for name in usepico pico-launcher; do
       if [ -f "$tmp/old/$name" ]; then mv -f "$tmp/old/$name" "$home/bin/$name"; fi
     done
     if [ -n "$stopped" ]; then
       echo "starting pico again" >&2
-      "$home/bin/pico" --home "$home" start >&2 || echo "error: could not start it; run: pico --home $home start" >&2
+      "$home/bin/usepico" --home "$home" start >&2 || echo "error: could not start it; run: usepico --home $home start" >&2
     fi
     if [ -n "$unpacked" ]; then restore_app; fi
   fi
@@ -85,7 +85,7 @@ report() {
   echo "Open pico's window:"
   echo "  open $(quote "$home/app/pico.app") --args --home $(quote "$home")"
   echo
-  echo "Add pico to your PATH, for example in ~/.zshrc:"
+  echo "Add usepico to your PATH, for example in ~/.zshrc:"
   if [ -n "${PICO_HOME:-}" ]; then
     echo "  export PATH=$(quote "$home/bin"):\"\$PATH\""
     echo "  export PICO_HOME=$(quote "$home")"
@@ -132,16 +132,16 @@ main() {
   if [ -n "$running" ] && [ "$running" != "$version" ]; then
     echo "stopping pico"
     stopped=1
-    "$home/bin/pico" --home "$home" stop || fail "could not stop pico"
+    "$home/bin/usepico" --home "$home" stop || fail "could not stop pico"
   fi
   mkdir -p "$home/bin" "$tmp/old" || fail "could not create $home/bin"
-  for name in pico pico-launcher; do
+  for name in usepico pico-launcher; do
     if [ -f "$home/bin/$name" ]; then
       cp -p "$home/bin/$name" "$tmp/copy-$name" || fail "could not copy $home/bin/$name"
       mv "$tmp/copy-$name" "$tmp/old/$name"
     fi
   done
-  for name in pico pico-launcher; do
+  for name in usepico pico-launcher; do
     mv -f "$tmp/bin/$name" "$home/bin/$name" || fail "could not install $home/bin/$name"
   done
   if [ -e "$home/app" ]; then
@@ -151,7 +151,7 @@ main() {
   fi
   mv "$tmp/app" "$home/app" || fail "could not install $home/app"
   "$home/bin/pico-launcher" stage --home "$home" "$tmp/release" || fail "could not stage $version"
-  "$home/bin/pico" --home "$home" start || fail "pico did not start"
+  "$home/bin/usepico" --home "$home" start || fail "pico did not start"
   running=$(running_version)
   if [ "$running" != "$version" ]; then
     fail "pico runs ${running:-no version}, not $version"

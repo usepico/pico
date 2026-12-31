@@ -117,7 +117,7 @@ describe("install:home", () => {
     expect(existsSync(join(root, "home"))).toBe(false);
   });
 
-  it("installs pico and pico-launcher into the home's bin and a release of this checkout as current, with no plugin outside it, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
+  it("installs usepico and pico-launcher into the home's bin and a release of this checkout as current, with no plugin outside it, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
     const root = tempRoot();
     const home = join(root, "home");
     const bin = join(home, "bin");
@@ -125,7 +125,7 @@ describe("install:home", () => {
     const first = install(root, ["--home", "home"]);
     expect(first.stderr).not.toMatch(/install-home:/u);
     expect(first.code).toBe(0);
-    expect(readdirSync(bin).toSorted()).toEqual(["pico", "pico-launcher"]);
+    expect(readdirSync(bin).toSorted()).toEqual(["usepico", "pico-launcher"]);
     expect(first.stdout).toContain(`installed ${version} as current\n`);
     expect(readdirSync(home).toSorted()).toEqual(["bin", "cache", "state", "versions"]);
     expect(readdirSync(join(home, "versions"))).toEqual([version]);
@@ -136,7 +136,7 @@ describe("install:home", () => {
     expect(startupFiles.filter((file) => existsSync(join(root, file)))).toEqual([]);
     expect(readdirSync(join(home, "cache", "build"))).toEqual([]);
 
-    const started = spawnSync(join(bin, "pico"), ["--home", home, "start"], { encoding: "utf8" });
+    const started = spawnSync(join(bin, "usepico"), ["--home", home, "start"], { encoding: "utf8" });
     expect(started.status).toBe(0);
     const running = statusOf(home);
     cleanups.push(() => {
@@ -153,7 +153,7 @@ describe("install:home", () => {
     }
 
     const dead = deadPid();
-    writeFileSync(join(bin, `.install-${dead}-pico`), "half a binary");
+    writeFileSync(join(bin, `.install-${dead}-usepico`), "half a binary");
     mkdirSync(join(home, "cache", "build", String(dead)));
     writeFileSync(join(home, "cache", "build", String(dead), "release"), "half a build");
     const other = spawnSync("sh", ["-c", "sleep 900 >/dev/null 2>&1 & echo $!"], {
@@ -162,10 +162,10 @@ describe("install:home", () => {
     const live = Number(other.stdout.trim());
     expect(isAlive(live)).toBe(true);
     cleanups.push(() => process.kill(live, "SIGKILL"));
-    writeFileSync(join(bin, `.install-${live}-pico`), "another install's copy");
+    writeFileSync(join(bin, `.install-${live}-usepico`), "another install's copy");
     mkdirSync(join(home, "cache", "build", String(live)));
     // This test's own pid is alive, so only their age marks these as a killed run's leftovers.
-    const old = statSync(join(bin, "pico")).mtimeMs / 1000 - 7 * 60 * 60;
+    const old = statSync(join(bin, "usepico")).mtimeMs / 1000 - 7 * 60 * 60;
     writeFileSync(join(bin, `.install-${process.pid}-pico-launcher`), "an old copy");
     utimesSync(join(bin, `.install-${process.pid}-pico-launcher`), old, old);
     mkdirSync(join(home, "cache", "build", String(process.pid)));
@@ -176,17 +176,17 @@ describe("install:home", () => {
     writeFileSync(join(stuck, "locked", "pico-launcher"), "a retired binary");
     chmodSync(join(stuck, "locked"), 0o500);
     cleanups.push(() => chmodSync(join(stuck, "locked"), 0o700));
-    const inodes = ["pico", "pico-launcher"].map((name) => statSync(join(bin, name)).ino);
+    const inodes = ["usepico", "pico-launcher"].map((name) => statSync(join(bin, name)).ino);
     const again = install(root, ["--home", home]);
     expect(again.code).toBe(0);
     expect(again.stdout).toContain(`pico is already at ${version}\n`);
     expect(readdirSync(bin).toSorted()).toEqual([
       `.install-${dead}-pico-launcher.old`,
-      `.install-${live}-pico`,
-      "pico",
+      `.install-${live}-usepico`,
+      "usepico",
       "pico-launcher",
     ]);
-    for (const [index, name] of ["pico", "pico-launcher"].entries())
+    for (const [index, name] of ["usepico", "pico-launcher"].entries())
       expect(statSync(join(bin, name)).ino).not.toBe(inodes[index]);
     expect(readdirSync(join(home, "cache", "build"))).toEqual([String(live)]);
     const after = statusOf(home);
@@ -256,7 +256,7 @@ describe("install:home", () => {
     expect(next.stderr).not.toMatch(/install-home:/u);
     expect(next.code).toBe(0);
     expect(readdirSync(builds)).toEqual([]);
-    expect(readdirSync(join(home, "bin")).toSorted()).toEqual(["pico", "pico-launcher"]);
+    expect(readdirSync(join(home, "bin")).toSorted()).toEqual(["usepico", "pico-launcher"]);
 
     const lines = next.stdout.split("\n");
     const exported = lines[lines.findIndex((line) => line.startsWith("Add ")) + 1] ?? "";
@@ -270,7 +270,7 @@ describe("install:home", () => {
     );
     expect(shell.stdout.split("\n")).toEqual([
       join(home, "bin"),
-      "pico",
+      "usepico",
       "--home",
       home,
       "start",

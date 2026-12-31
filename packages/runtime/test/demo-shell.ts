@@ -1,5 +1,5 @@
 // Runs pico/shell on a home that `bun run install:home --home <home>` built, through the home's own
-// pico start, restart and stop, with a local model server in place of Anthropic that calls bash with
+// usepico start, restart and stop, with a local model server in place of Anthropic that calls bash with
 // the command a user message names after "run: ". A client sends each message through pico/server and
 // reads the transcript back. Usage: bun packages/runtime/test/demo-shell.ts <home> <work dir>
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
@@ -55,7 +55,7 @@ const main = Effect.gen(function* () {
     Effect.gen(function* () {
       const from = yield* Clock.currentTimeMillis;
       const run = yield* finished({
-        runtime: [`${home}/bin/pico`],
+        runtime: [`${home}/bin/usepico`],
         args: ["--home", home, command],
         root,
         env,
@@ -158,7 +158,7 @@ const main = Effect.gen(function* () {
   );
   yield* send("long", "sleep 35; echo done");
   yield* send("background", "sleep 45; echo background");
-  yield* send("stopped", "sleep 70; echo outlived pico stop");
+  yield* send("stopped", "sleep 70; echo outlived usepico stop");
   yield* firstResult("long");
   yield* firstResult("background");
   yield* firstResult("stopped");
@@ -166,7 +166,7 @@ const main = Effect.gen(function* () {
   yield* say(`pico/jobs/list {session: long}:\n${(listed as { readonly text: string }).text}`);
 
   yield* Console.log(
-    "\n# 3. pico restart with one command in the foreground and one in the background",
+    "\n# 3. usepico restart with one command in the foreground and one in the background",
   );
   yield* send("foreground", "sleep 12; echo foreground");
   const foreground = yield* until(commandDir("foreground"));
@@ -183,7 +183,7 @@ const main = Effect.gen(function* () {
   yield* oneNotice("foreground");
   yield* oneNotice("background");
 
-  yield* Console.log("\n# 4. pico stop with a command in the background");
+  yield* Console.log("\n# 4. usepico stop with a command in the background");
   const stopped = yield* until(commandDir("stopped"));
   yield* pico("stop");
   yield* say(`after stop, group ${stopped.pgid}:\n  ${alive(stopped.pgid).join("\n  ")}`);

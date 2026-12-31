@@ -55,7 +55,7 @@ const cargoBuild = (dir: string) => {
       "build",
       "--locked",
       "--bin",
-      "pico",
+      "usepico",
       "--bin",
       "pico-launcher",
       "--target-dir",
@@ -76,9 +76,9 @@ const cargoBuild = (dir: string) => {
         typeof executable === "string" ? [[target?.name, executable] as const] : [],
       ),
   );
-  const pico = executables.get("pico");
+  const pico = executables.get("usepico");
   const launcher = executables.get("pico-launcher");
-  if (pico === undefined || launcher === undefined) throw new Error("cargo built no pico");
+  if (pico === undefined || launcher === undefined) throw new Error("cargo built no usepico");
   return { pico, launcher };
 };
 
@@ -93,7 +93,7 @@ export const builtFrom = (checkout: string): Built => {
     }
     const entry = `${cache}/${keyOf(sources, dir)}`;
     mkdirSync(entry, { recursive: true });
-    const binaries = { pico: `${entry}/pico`, launcher: `${entry}/pico-launcher` };
+    const binaries = { pico: `${entry}/usepico`, launcher: `${entry}/pico-launcher` };
     using lock = new Database(`${entry}/lock.sqlite`);
     lock.run("PRAGMA busy_timeout = 600000");
     lock.run("BEGIN EXCLUSIVE");

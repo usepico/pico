@@ -130,7 +130,7 @@ export const killProcessesOf = (home: string) => {
   }
 };
 
-// `pico start` detaches the launcher, so no parent pid ties it to the test. A detached sh holds the read end of a
+// `usepico start` detaches the launcher, so no parent pid ties it to the test. A detached sh holds the read end of a
 // pipe only the test process holds, so EOF means the test process is gone however it went. It kills the launcher
 // first so it cannot restart its daemon, and keeps looking for 1 s after EOF for a start still on its way. The
 // home goes in by environment so processesOf(home) does not list the sh.

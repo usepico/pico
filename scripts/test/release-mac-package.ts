@@ -12,7 +12,7 @@ export const packaged = (
 ) => {
   const root = tempDir();
   mkdirSync(join(root, "binaries"));
-  written(join(root, "binaries", "pico"), pico);
+  written(join(root, "binaries", "usepico"), pico);
   written(join(root, "binaries", "pico-launcher"), `${launcherStub}# ${version}\n`);
   const release = join(root, "stage", "release");
   mkdirSync(release, { recursive: true });

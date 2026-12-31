@@ -102,7 +102,7 @@ describe("a start that a plugin refuses", () => {
             "  @me/imports, @me/notes",
             "    pico runs without user plugins because its start with them was refused:",
             `    - ${message}`,
-            "    Fix the problem, then run `pico restart` to try a normal start again.",
+            "    Fix the problem, then run `usepico restart` to try a normal start again.",
             "",
           ].join("\n"),
         );
@@ -250,7 +250,7 @@ describe("a start that a plugin refuses", () => {
     writeFile(`${home}/data/@usepico/profiles/profiles.db/keep`, "");
 
   it.live(
-    "does not run when pico/profiles is on but its setup fails, also with a user plugin installed or @usepico/daemon turned off: pico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left",
+    "does not run when pico/profiles is on but its setup fails, also with a user plugin installed or @usepico/daemon turned off: usepico start exits 79 and names pico/profiles and the reason, the launcher gives up after one restricted start and no daemon is left",
     () =>
       Effect.gen(function* () {
         for (const [folders, toml] of [

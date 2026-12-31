@@ -16,7 +16,7 @@ export const launcherVariable = "PICO_LAUNCHER";
 
 export const failWith = (code: number, ...lines: ReadonlyArray<string>) =>
   Effect.andThen(
-    Effect.forEach(lines, (line) => Console.error(`pico: ${line}`), { discard: true }),
+    Effect.forEach(lines, (line) => Console.error(`usepico: ${line}`), { discard: true }),
     Effect.fail(new ExitWith({ code })),
   );
 
@@ -28,7 +28,7 @@ export const targetOf = (home: string, command: string) =>
     if (launcher === "")
       return yield* failWith(
         ExitCode.usage,
-        `${command} needs the path to pico-launcher in ${launcherVariable}; run it as \`pico ${command}\`, which sets ${launcherVariable} to the pico-launcher beside it`,
+        `${command} needs the path to pico-launcher in ${launcherVariable}; run it as \`usepico ${command}\`, which sets ${launcherVariable} to the pico-launcher beside it`,
       );
     return { home, launcher } satisfies Target;
   });

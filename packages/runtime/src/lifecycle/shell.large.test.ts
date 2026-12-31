@@ -64,9 +64,9 @@ const diagnosis = (home: string) =>
     );
   });
 
-describe("pico/shell in a release under pico start, restart and stop", () => {
+describe("pico/shell in a release under usepico start, restart and stop", () => {
   it.live(
-    "commands in the foreground and the background keep running across pico restart and pico stop; after the next start each command's job ends with one report, and one whose processes were killed while pico was stopped ends failed",
+    "commands in the foreground and the background keep running across usepico restart and usepico stop; after the next start each command's job ends with one report, and one whose processes were killed while pico was stopped ends failed",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -220,7 +220,7 @@ describe("pico/shell in a release under pico start, restart and stop", () => {
               ),
             ],
           ]);
-          yield* Effect.logInfo(`pico restart took ${restartMillis} ms`);
+          yield* Effect.logInfo(`usepico restart took ${restartMillis} ms`);
         }).pipe(Effect.tapCause(() => diagnosis(home)));
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     600_000,

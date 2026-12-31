@@ -22,7 +22,7 @@ const packaged = (
 ) => {
   const root = tempDir();
   mkdirSync(join(root, "binaries"));
-  written(join(root, "binaries", "pico.exe"), pico);
+  written(join(root, "binaries", "usepico.exe"), pico);
   written(join(root, "binaries", "pico-launcher.exe"), launcher);
   const release = join(root, "stage", "release");
   mkdirSync(release, { recursive: true });
@@ -115,7 +115,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     const run = install(packaged("2026.1229.0"), env);
     expect(run.code).toBe(0);
     expect(state(home, "running")).toBe("2026.1229.0");
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(run.stdout).toContain(`pico 2026.1229.0 is running in ${home}`);
     expect(run.stdout).toContain(`  $env:Path = '${home}/bin;' + $env:Path\n`);
@@ -158,7 +158,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.code).toBe(0);
     expect(state(home, "stops")).toBe("stop");
     expect(state(home, "running")).toBe("2026.1229.1");
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.1");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.1");
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -166,7 +166,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     const first = packaged("2026.1229.0");
     const { home, env } = setup();
     expect(install(first, env).code).toBe(0);
-    const files = ["pico.exe", "pico-launcher.exe"].map((name) => join(home, "bin", name));
+    const files = ["usepico.exe", "pico-launcher.exe"].map((name) => join(home, "bin", name));
     const before = files.map((file) => statSync(file).ino);
     const run = install(first, env);
     expect(run.code).toBe(0);
@@ -189,7 +189,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.stderr).toContain("pico install: pico-2026.1229.1-windows-x64.tar.gz has sha256 ");
     expect(state(home, "running")).toBe("2026.1229.0");
     expect(state(home, "stops")).toBe("");
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -223,7 +223,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     const second = packaged("2026.1229.1");
     const other = openApps(
       join(home, ".."),
-      join(home, "bin", "pico.exe"),
+      join(home, "bin", "usepico.exe"),
       `${home}-app/app/pico.exe`,
       `${home}/application/pico.exe`,
     );
@@ -239,7 +239,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(state(home, "running")).toBe("2026.1229.1");
     expect(state(home, "stops")).toBe(stops);
     expect(appVersion(home)).toBe("2026.1229.1");
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.1");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.1");
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -281,14 +281,14 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.stderr).toContain("could not move");
     expect(appVersion(home)).toBe("2026.1229.0");
     expect(state(home, "running")).toBe("2026.1229.0");
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(leftovers(home)).toEqual([]);
   });
 
   it("keeps the new app when pico was not running and the new pico fails after staging, and starts nothing", () => {
     const { home, env } = setup();
     expect(install(packaged("2026.1229.0"), env).code).toBe(0);
-    Bun.spawnSync([join(home, "bin", "pico.exe"), "--home", home, "stop"]);
+    Bun.spawnSync([join(home, "bin", "usepico.exe"), "--home", home, "stop"]);
     expect(state(home, "running")).toBe("");
     const run = install(packaged("2026.1229.1", [], "#!/bin/sh\nexit 1\n"), env);
     expect(run.code).not.toBe(0);
@@ -323,7 +323,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(staged.stdout).toContain("starting pico again");
     expect(state(home, "running")).toBe("2026.1229.0");
     expect(appVersion(home)).toBe(state(home, "running"));
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(leftovers(home)).toEqual([]);
   });
@@ -336,7 +336,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(broken.stderr).toContain("pico did not start");
     expect(state(home, "running")).not.toBe("");
     expect(appVersion(home)).toBe(state(home, "running"));
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(leftovers(home)).toEqual([]);
   });
 
@@ -352,7 +352,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.stdout).not.toContain("could not put back");
     expect(state(home, "stops")).toBe("stop");
     expect(state(home, "start-while-launcher-alive")).toBe("");
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(state(home, "running")).not.toBe("");
     expect(leftovers(home)).toEqual([]);
@@ -397,7 +397,7 @@ describe("install.ps1", { timeout: 60_000 }, () => {
     expect(run.stdout).toContain("exit=7 tls=True failed=1");
     expect(run.stdout).toContain("starting pico again");
     expect(state(home, "start-while-launcher-alive")).toBe("");
-    expect(readFileSync(join(home, "bin", "pico.exe"), "utf8")).toContain("# 2026.1229.0");
+    expect(readFileSync(join(home, "bin", "usepico.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(readFileSync(join(home, "bin", "pico-launcher.exe"), "utf8")).toContain("# 2026.1229.0");
     expect(state(home, "running")).not.toBe("");
     expect(appVersion(home)).toBe(state(home, "running"));
@@ -424,8 +424,8 @@ describe("install.ps1", { timeout: 60_000 }, () => {
       expect(run.stdout).toContain("exit=7 tls=True failed=1");
       const [left] = leftovers(home);
       expect(left).toBeDefined();
-      const kept = join(home, left ?? "", "old", "pico.exe");
-      expect(run.stdout).toContain(`could not put back pico.exe; the old one is ${kept}`);
+      const kept = join(home, left ?? "", "old", "usepico.exe");
+      expect(run.stdout).toContain(`could not put back usepico.exe; the old one is ${kept}`);
       expect(run.stdout).toContain(`keeping ${join(home, left ?? "")}`);
       expect(readFileSync(kept, "utf8")).toContain("# 2026.1229.0");
     } finally {
@@ -625,7 +625,7 @@ describe("packageRelease for windows-x64", () => {
         .filter((path) => /^(\.\/)?(bin|release)\/[^/]+$/u.test(path))
         .map((path) => path.replace(/^\.\//u, ""))
         .toSorted(),
-    ).toEqual(["bin/pico-launcher.exe", "bin/pico.exe", "release/release.json"]);
+    ).toEqual(["bin/pico-launcher.exe", "bin/usepico.exe", "release/release.json"]);
     const sha = readFileSync(`${pkg.archive}.sha256`, "utf8");
     const script = readFileSync(join(pkg.out, "install.ps1"), "utf8");
     expect(script).toContain(

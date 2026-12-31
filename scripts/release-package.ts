@@ -9,9 +9,9 @@ const usage =
   "usage: bun scripts/release-package.ts --target <darwin-arm64|windows-x64> --stage <dir with release/ and app/> --binaries <dir> --version <version> --repo <owner/name> --out <dir>";
 
 const targets = {
-  "darwin-arm64": { binaries: ["pico", "pico-launcher"], app: "pico.app", installer: "install.sh" },
+  "darwin-arm64": { binaries: ["usepico", "pico-launcher"], app: "pico.app", installer: "install.sh" },
   "windows-x64": {
-    binaries: ["pico.exe", "pico-launcher.exe"],
+    binaries: ["usepico.exe", "pico-launcher.exe"],
     app: "pico.exe",
     installer: "install.ps1",
   },

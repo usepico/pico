@@ -57,8 +57,8 @@ New-Item -ItemType Directory -Force -Path `$env:TEMP | Out-Null
 try { Get-Content -Raw -LiteralPath '$share\package\install.ps1' | iex; `$r = 'installed' } catch { `$r = 'refused: ' + `$_.Exception.Message }
 `$lines = @("tools=`$(`$tools -join ',')", "user=`$([Environment]::UserName)", "elevated=`$elevated", `$r, "home=`$(Test-Path `$env:PICO_HOME)")
 if (`$r -eq 'installed') {
-  `$lines += (& (Join-Path `$env:PICO_HOME 'bin\pico.exe') --home `$env:PICO_HOME status 2>&1 | ForEach-Object { "`$_" })
-  & (Join-Path `$env:PICO_HOME 'bin\pico.exe') --home `$env:PICO_HOME stop
+  `$lines += (& (Join-Path `$env:PICO_HOME 'bin\usepico.exe') --home `$env:PICO_HOME status 2>&1 | ForEach-Object { "`$_" })
+  & (Join-Path `$env:PICO_HOME 'bin\usepico.exe') --home `$env:PICO_HOME stop
 }
 Set-Content -LiteralPath '$share\out' -Value `$lines -Encoding ascii
 "@

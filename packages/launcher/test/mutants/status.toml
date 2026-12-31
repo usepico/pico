@@ -12,7 +12,7 @@ id = 'status creates the launch.json lock'
 file = 'packages/launcher/src/status.rs'
 find = 'let lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;'
 replace = 'let lock = Some(launch_json::lock(home, launch_json::LOCK_WAIT)?);'
-catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing' }
+catcher = { test = 'packages/launcher/tests/usepico.rs', title = 'a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing' }
 
 [[mutant]]
 id = 'status probes the launcher without the launch.json lock'
@@ -30,7 +30,7 @@ find = '''
     }
 '''
 replace = ''
-catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_version_a_running_launcher_runs_wins_over_current' }
+catcher = { test = 'packages/launcher/tests/usepico.rs', title = 'the_version_a_running_launcher_runs_wins_over_current' }
 
 [[mutant]]
 id = 'status reports no launcher in a home without launch.json'

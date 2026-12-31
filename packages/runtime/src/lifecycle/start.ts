@@ -61,8 +61,8 @@ const logSince = (file: string, offset: number) =>
   Effect.gen(function* () {
     const lines = yield* tailOf(file, offset);
     if (lines.length === 0)
-      return yield* Console.error(`pico: pico-launcher wrote nothing to ${file} since this start`);
-    yield* Console.error(`pico: the output of pico-launcher since this start, from ${file}:`);
+      return yield* Console.error(`usepico: pico-launcher wrote nothing to ${file} since this start`);
+    yield* Console.error(`usepico: the output of pico-launcher since this start, from ${file}:`);
     yield* Console.error(lines.slice(-logLines).join("\n"));
   });
 
@@ -82,7 +82,7 @@ const waitReady = (
     const gaveUp = (code: number, message: string) =>
       Effect.gen(function* () {
         yield* Console.log("stopped waiting");
-        yield* Console.error(`pico: ${message}`);
+        yield* Console.error(`usepico: ${message}`);
         yield* logSince(log.file, log.offset);
         return yield* new ExitWith({ code });
       });
@@ -126,7 +126,7 @@ const waitReady = (
           ExitCode.failure,
           `the daemon was not ready within ${Duration.format(
             readyWait,
-          )}; pico-launcher keeps trying, so run \`pico status\` to check on it or \`pico stop\` to stop it`,
+          )}; pico-launcher keeps trying, so run \`usepico status\` to check on it or \`usepico stop\` to stop it`,
         );
       yield* Effect.sleep(poll);
     }

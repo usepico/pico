@@ -235,7 +235,9 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
             ),
             Layer.effectDiscard(showTheme(document.documentElement, written, keyPrefix)),
             Layer.effectDiscard(showIcons),
-            Layer.effectDiscard(Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave(false)))),
+            Layer.effectDiscard(
+              Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave(false))),
+            ),
           ).pipe(Layer.provide(OpenHosts.toLayer(() => leave(true))));
           return run.pipe(Layer.provideMerge(mounts.pipe(Layer.provideMerge(status))));
         }),

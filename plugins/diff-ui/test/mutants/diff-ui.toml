@@ -40,13 +40,6 @@ replace = 'count(header[2], 0)'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "takes omitted counts as one, a hunk with the space of its empty context lines stripped, and numbers a hunk that does not start at line 1" }
 
 [[mutant]]
-id = "diff-ui: a huge count is read as it is"
-file = 'plugins/diff-ui/src/patch.ts'
-find = 'Math.min(Number(digits), largest)'
-replace = 'Number(digits)'
-catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows lines that the counts leave over as text, and stops a hunk whose counts are too large at the next header" }
-
-[[mutant]]
 id = "diff-ui: a patch with CRLF lines keeps its carriage returns"
 file = 'plugins/diff-ui/src/patch.ts'
 find = 'const crlf = split.length > 1 &&'

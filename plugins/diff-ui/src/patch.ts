@@ -96,7 +96,7 @@ const gitMeta =
 const binaryFiles = /^Binary files .* differ$/u;
 const largest = Number.MAX_SAFE_INTEGER;
 const count = (digits: string | undefined, otherwise: number) =>
-  digits === undefined ? otherwise : Math.min(Number(digits), largest);
+  digits === undefined ? otherwise : Number(digits);
 const noNewline = "\\ No newline at end of file";
 
 const startsHeader = (line: string | undefined, prefix: string) =>

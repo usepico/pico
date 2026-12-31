@@ -250,24 +250,6 @@ replace = ''
 catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }
 
 [[mutant]]
-id = 'highlight: a stopped paint still measures'
-file = 'packages/highlight/src/paint.ts'
-find = '''
-  const measure = () => {
-    if (stopped) return;'''
-replace = '  const measure = () => {'
-catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }
-
-[[mutant]]
-id = 'highlight: a stopped paint still starts'
-file = 'packages/highlight/src/paint.ts'
-find = '''
-  const start = (deadline: number) => {
-    if (stopped) return;'''
-replace = '  const start = (deadline: number) => {'
-catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }
-
-[[mutant]]
 id = 'highlight: a language the library does not know opens a source'
 file = 'packages/highlight/src/paint.ts'
 find = '!isHighlighted(lang)'
@@ -280,3 +262,10 @@ file = 'packages/highlight/src/highlight.ts'
 find = 'name === "ansi" || '
 replace = ''
 catcher = { test = 'packages/highlight/src/paint.test.ts', title = "leaves a text as it is for a language it does not know" }
+
+[[mutant]]
+id = 'highlight: a stopped paint is still run'
+file = 'packages/highlight/src/paint.ts'
+find = '    dequeue(job);'
+replace = ''
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors units from a timer when the window draws no frames, and does nothing when it is stopped first" }

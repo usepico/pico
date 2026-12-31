@@ -100,6 +100,11 @@ interface Job {
 
 const queued: Array<Job> = [];
 
+const dequeue = (job: Job) => {
+  const at = queued.indexOf(job);
+  if (at !== -1) queued.splice(at, 1);
+};
+
 // The paints queued before a frame run together at the start of its rendering, where reading the
 // page costs the layout that the frame needs anyway, and write before it is drawn. A window the
 // system does not draw runs no frames, so a timer runs them as well.
@@ -203,7 +208,6 @@ export const paint = (
   };
   let scroller: HTMLElement | null = null;
   let observer: IntersectionObserver | undefined;
-  let stopped = false;
   let timer = 0;
   const tick = () => {
     timer = 0;
@@ -212,10 +216,9 @@ export const paint = (
     schedule();
   };
   const schedule = () => {
-    if (timer === 0 && !stopped && nextSource() !== undefined) timer = window.setTimeout(tick, 0);
+    if (timer === 0 && nextSource() !== undefined) timer = window.setTimeout(tick, 0);
   };
   const measure = () => {
-    if (stopped) return;
     scroller = scrollerOf(container);
     const view = scroller?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
     const margin = view.bottom - view.top;
@@ -225,7 +228,6 @@ export const paint = (
     }
   };
   const start = (deadline: number) => {
-    if (stopped) return;
     advance(deadline);
     flush();
     schedule();
@@ -247,9 +249,10 @@ export const paint = (
     );
     for (const { unit } of states) observer.observe(unit.element);
   };
-  enqueue({ measure, start });
+  const job = { measure, start };
+  enqueue(job);
   return () => {
-    stopped = true;
+    dequeue(job);
     clearTimeout(timer);
     for (const { slices: reading } of sources) reading?.dispose();
     observer?.disconnect();

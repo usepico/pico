@@ -150,6 +150,16 @@ describe("parsePatch of git output", () => {
       ["x", ["a", "b"]],
       ["y", ["c", "d"]],
     ]);
+    const kept = parsePatch(git("a.ts", "@@ -1,5 +1,5 @@\n-a\n+b\n@@ -20 +20 @@\n-c\n+d\n"));
+    expect(rows(files(kept)[0])).toStrictEqual([
+      ["-1|a", "+1|b"],
+      ["-20|c", "+20|d"],
+    ]);
+    const met = parsePatch(git("a.ts", "@@ -1 +1 @@\n--- x\n+++ y\n@@ -5 +5 @@\n-c\n+d\n"));
+    expect(rows(files(met)[0])).toStrictEqual([
+      ["-1|-- x", "+1|++ y"],
+      ["-5|c", "+5|d"],
+    ]);
   });
 
   it("scans fifty thousand Index: lines in linear time", () => {

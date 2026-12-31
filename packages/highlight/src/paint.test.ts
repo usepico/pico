@@ -84,6 +84,7 @@ describe("paint", () => {
     const plain = unit("const a = 1;", 0, 0);
     paint(document.body, "no-such-language", code, [plain]);
     frame();
+    expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(100);
     expect(colored(plain)).toBe(false);
     expect(isHighlighted("ts")).toBe(true);

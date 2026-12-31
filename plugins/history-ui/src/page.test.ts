@@ -263,6 +263,17 @@ describe("the History page", () => {
         yield* wait("1 second");
         expect(page.titles()).toStrictEqual(["Draft release notes"]);
         expect(page.text()).not.toContain("Searching…");
+
+        const slower = yield* held;
+        pico.state.searchGate = () => slower.wait;
+        yield* page.type(box, "cachex");
+        yield* wait("1 second");
+        expect(page.titles()).toStrictEqual(["Draft release notes"]);
+        expect(page.text()).toContain("Searching…");
+        expect(page.text()).not.toContain("No matching sessions.");
+        yield* slower.release;
+        yield* wait("1 second");
+        expect(page.text()).toContain("No matching sessions.");
       }).pipe(Effect.scoped),
   );
 
@@ -522,7 +533,7 @@ describe("the History page", () => {
         const pico = picoDouble();
         yield* seeded(pico);
         pico.state.hits = [
-          { session: ids.review, seq: 12, snippet: "the cache drops", matches: [[4, 9]] },
+          { session: ids.speed, seq: 12, snippet: "the cache drops", matches: [[4, 9]] },
         ];
         const page = yield* show(pico);
         yield* page.type(page.one("input[type=search]"), "cache");
@@ -531,11 +542,11 @@ describe("the History page", () => {
         expect(page.texts("li p")).toStrictEqual(["the cache drops"]);
 
         pico.state.hits = [
-          { session: ids.review, seq: 13, snippet: "a newer cache message", matches: [[8, 13]] },
+          { session: ids.speed, seq: 13, snippet: "a newer cache message", matches: [[8, 13]] },
         ];
         yield* pico.states([
-          { session: ids.speed, archived: false, lastMessage: now - 12 * 60_000 },
-          { session: ids.review, archived: true, lastMessage: now - 60_000 },
+          { session: ids.speed, archived: false, lastMessage: now - 60_000 },
+          { session: ids.review, archived: true, lastMessage: at(2026, 12, 30, 10) },
           { session: ids.notes, archived: false, lastMessage: at(2026, 12, 22, 15) },
           { session: ids.plan, archived: false, lastMessage: at(2026, 11, 3, 9) },
           { session: ids.maps, archived: true, lastMessage: at(2025, 8, 5, 9) },
@@ -545,7 +556,20 @@ describe("the History page", () => {
         yield* wait("2 seconds");
         expect(pico.state.searches).toHaveLength(2);
         expect(page.texts("li p")).toStrictEqual(["a newer cache message"]);
-        expect(page.days().map(({ day }) => day)).toStrictEqual(["Today"]);
+        expect(page.days().map(({ day }) => day)).toStrictEqual(["Today", "Yesterday"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a child session out of the list after the list of children stops naming it",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble();
+        yield* seeded(pico);
+        const page = yield* show(pico);
+        yield* pico.children([]);
+        yield* settled();
+        expect(page.titles()).not.toContain("A child session");
       }).pipe(Effect.scoped),
   );
 });

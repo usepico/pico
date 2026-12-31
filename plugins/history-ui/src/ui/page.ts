@@ -14,10 +14,9 @@ import { isMod, Layout } from "@usepico/ui/client";
 import type { Workspace } from "@usepico/workspaces/api";
 import { HistoryPage } from "../api.ts";
 import { ageLabel } from "./age.ts";
-import { Heir, unarchive, Unarchive } from "./commands.ts";
+import { Heir, Message, Unarchive } from "./commands.ts";
 import { Everything, Link, notConnected, queries, Searching } from "./data.ts";
 import { byDay } from "./days.ts";
-import { Message } from "./message.ts";
 import type { Root } from "./roots.ts";
 import {
   anyWorkspace,

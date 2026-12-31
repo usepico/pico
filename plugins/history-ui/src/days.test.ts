@@ -55,7 +55,7 @@ describe("the day group of a time", () => {
   it("puts a time in the future in today, and reads yesterday across a new year", () => {
     const now = local(2027, 1, 1, 0, 5);
     expect(
-      labels(now, [local(2027, 1, 1, 9), local(2026, 12, 31, 23, 59), local(2026, 12, 30)]),
+      labels(now, [local(2027, 1, 2, 9), local(2026, 12, 31, 23, 59), local(2026, 12, 30)]),
     ).toStrictEqual(["Today", "Yesterday", "December 2026"]);
   });
 });

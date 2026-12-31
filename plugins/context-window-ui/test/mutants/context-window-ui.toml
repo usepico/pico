@@ -193,14 +193,14 @@ id = "context-window-ui: the cost line does not say it is an estimate"
 file = 'plugins/context-window-ui/src/words.ts'
 find = 'Session cost (est.) '
 replace = 'Session cost '
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only" }
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks for this session only" }
 
 [[mutant]]
 id = "context-window-ui: the cost is asked for no session"
 file = 'plugins/context-window-ui/src/ui/usage.ts'
-find = 'daemon.call(StatsApi.actions.report, { session, by: [] })'
-replace = 'daemon.call(StatsApi.actions.report, { by: [] } as never)'
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only" }
+find = '.call(ContextWindowUiApi.actions.cost, { session })'
+replace = '.call(ContextWindowUiApi.actions.cost, {} as never)'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks for this session only" }
 
 [[mutant]]
 id = "context-window-ui: a failed call shows a cost of 0"
@@ -215,13 +215,6 @@ file = 'plugins/context-window-ui/src/words.ts'
 find = 'Math.min(1 - Math.floor(Math.log10(amount)), 20)'
 replace = '2'
 catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "writes a cost under a cent with its first two significant digits" }
-
-[[mutant]]
-id = "context-window-ui: a source that could not be read gives a partial sum"
-file = 'plugins/context-window-ui/src/ui/usage.ts'
-find = 'failed.length > 0 ? null : (rows[0]?.usage.cost ?? null)'
-replace = 'rows[0]?.usage.cost ?? null'
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "shows no cost line when a source could not be read, since the sum would understate" }
 
 [[mutant]]
 id = "context-window-ui: closing the tooltip leaves its call running"
@@ -243,3 +236,31 @@ file = 'plugins/context-window-ui/src/ui/meter.ts'
 find = 'Tip(h, { key: now.session, props:'
 replace = 'Tip(h, { props:'
 catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "opens closed on a session whose usage is still cached, without the amount of the session it came from" }
+
+[[mutant]]
+id = "context-window-ui: the cost leaves out completions"
+file = 'plugins/context-window-ui/src/index.ts'
+find = 'values: ["model-result", completionKind]'
+replace = 'values: ["model-result"]'
+catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "sums the stored cost of the session's replies and completions of every purpose, and leaves out failed requests and other sessions" }
+
+[[mutant]]
+id = "context-window-ui: a request without a stored cost adds 0"
+file = 'plugins/context-window-ui/src/index.ts'
+find = 'if (usage.cost === undefined) costed = false;'
+replace = 'if (usage.cost === undefined) total += 0;'
+catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "answers null, not 0, when one reply or one completion has no stored cost, and when the session has no request or does not exist" }
+
+[[mutant]]
+id = "context-window-ui: a session without a request costs 0"
+file = 'plugins/context-window-ui/src/index.ts'
+find = 'requests > 0 && costed ? total : null'
+replace = 'costed ? total : null'
+catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "answers null, not 0, when one reply or one completion has no stored cost, and when the session has no request or does not exist" }
+
+[[mutant]]
+id = "context-window-ui: the cost reads one page of entries"
+file = 'plugins/context-window-ui/src/index.ts'
+find = 'if (last === undefined) break;'
+replace = 'break;'
+catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "adds a cost of 0 and sums a session that spans several pages of entries" }

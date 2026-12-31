@@ -59,12 +59,16 @@ export const daemonDouble = Effect.gen(function* () {
   const subscribed: Array<SessionId> = [];
   const asked: Array<SessionId> = [];
   const interrupted: Array<SessionId> = [];
-  let report: (session: SessionId) => Effect.Effect<unknown, DaemonFailed> = () =>
-    Effect.fail({ _tag: "Failed", message: "no plugin provides pico/stats/report", invalid: true });
+  let cost: (session: SessionId) => Effect.Effect<number | null, DaemonFailed> = () =>
+    Effect.fail({
+      _tag: "Failed",
+      message: "no plugin provides pico/context-window-ui/cost",
+      invalid: true,
+    });
   const daemon = Daemon.of({
     call: ((_action: unknown, input: { session: SessionId }) => {
       asked.push(input.session);
-      return report(input.session).pipe(
+      return cost(input.session).pipe(
         Effect.onInterrupt(() => Effect.sync(() => void interrupted.push(input.session))),
       );
     }) as never,
@@ -91,8 +95,8 @@ export const daemonDouble = Effect.gen(function* () {
     subscribed,
     asked,
     interrupted,
-    answerReports: (answer: typeof report) => {
-      report = answer;
+    answerCosts: (answer: typeof cost) => {
+      cost = answer;
     },
     send: (session: SessionId, item: Item) =>
       Effect.andThen(feedOf(session), (feed) => SubscriptionRef.set(feed, item)),

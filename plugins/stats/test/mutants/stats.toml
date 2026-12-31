@@ -289,14 +289,7 @@ r.value ->> '$.usage.cacheRead', r.value ->> '$.usage.cacheWrite', r.value ->> '
 replace = '''
 r.value ->> '$.usage.cacheRead', r.value ->> '$.usage.cacheWrite', NULL,
 '''
-catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from the requests recorded under its id, those of a reply rewound since and of a compaction included, and none of its child session's or of another session's" }
-
-[[mutant]]
-id = "stats: a report of one session counts every session"
-file = "plugins/stats/src/store.ts"
-find = "...(session === undefined ? [] : [sql`requests.session = ${session}`]),"
-replace = "...(session === undefined ? [] : []),"
-catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from the requests recorded under its id, those of a reply rewound since and of a compaction included, and none of its child session's or of another session's" }
+catcher = { test = "plugins/stats/src/report.test.ts", title = "gives each session the cost of the requests recorded under its id, those of a reply rewound since and of a compaction included, and its child session's apart from its parent's" }
 
 [[mutant]]
 id = "stats: a row sums the cost of the requests that have one"
@@ -334,22 +327,8 @@ replace = '''
 catcher = { test = "plugins/stats/src/report.test.ts", title = "gives each day and each source its own cost, and none to one that holds a request without, also when its requests lie in different 15-minute slots" }
 
 [[mutant]]
-id = "stats: a report ignores the session it is asked for"
-file = "plugins/stats/src/index.ts"
-find = "store.sums({ from, to, groups, session })"
-replace = "store.sums({ from, to, groups })"
-catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from the requests recorded under its id, those of a reply rewound since and of a compaction included, and none of its child session's or of another session's" }
-
-[[mutant]]
-id = "stats: a report does not take a session"
-file = "plugins/stats/src/api.ts"
-find = "session: Schema.optionalKey(SessionId),\n      }),"
-replace = "session: Schema.optionalKey(Schema.Never),\n      }),"
-catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from the requests recorded under its id, those of a reply rewound since and of a compaction included, and none of its child session's or of another session's" }
-
-[[mutant]]
 id = "stats: a request has no column for its cost"
 file = "plugins/stats/src/migrations/0001-stats.ts"
 find = "  cost REAL,\n"
 replace = ""
-catcher = { test = "plugins/stats/src/report.test.ts", title = "answers the cost of one session from the requests recorded under its id, those of a reply rewound since and of a compaction included, and none of its child session's or of another session's" }
+catcher = { test = "plugins/stats/src/report.test.ts", title = "gives each session the cost of the requests recorded under its id, those of a reply rewound since and of a compaction included, and its child session's apart from its parent's" }

@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
 import { CompactionApi, ContextUsage } from "@usepico/compaction/api";
-import { StatsApi } from "@usepico/stats/api";
+import { ContextWindowUiApi } from "../api.ts";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon } from "@usepico/ui/client";
 
@@ -36,12 +36,9 @@ const costLayer = Cost.toLayer(
   Daemon.useSync(
     (daemon) =>
       ({ session }) =>
-        daemon.call(StatsApi.actions.report, { session, by: [] }).pipe(
-          Effect.map(({ rows, failed }) =>
-            failed.length > 0 ? null : (rows[0]?.usage.cost ?? null),
-          ),
-          Effect.orElseSucceed(() => null),
-        ),
+        daemon
+          .call(ContextWindowUiApi.actions.cost, { session })
+          .pipe(Effect.orElseSucceed(() => null)),
   ),
 );
 

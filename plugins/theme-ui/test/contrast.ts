@@ -42,8 +42,8 @@ export interface Row {
   readonly ratio: number;
 }
 
-// Text on the surfaces the window draws it on: foreground, muted-foreground and destructive on every
-// surface, each *-foreground on its own color, and each syntax color on muted, where code is drawn.
+// Text on the surfaces the window draws it on: foreground, muted-foreground, destructive and success on
+// every surface, each *-foreground on its own color, and each syntax color on muted, where code is drawn.
 // secondary and accent are translucent, so they are taken over background and over sidebar.
 export const rows = (): ReadonlyArray<Row> =>
   ThemeName.literals.flatMap((theme) =>
@@ -70,12 +70,9 @@ export const rows = (): ReadonlyArray<Row> =>
           ]);
       for (const name of Object.keys(tokens).filter((token) => token.startsWith("syntax-")))
         pairs.push([`${name} on muted`, parse(color(name)), parse(color("muted"))]);
-      for (const surface of surfaces)
-        pairs.push([
-          `destructive on ${surface}`,
-          parse(color("destructive")),
-          parse(color(surface)),
-        ]);
+      for (const text of ["destructive", "success"])
+        for (const surface of surfaces)
+          pairs.push([`${text} on ${surface}`, parse(color(text)), parse(color(surface))]);
       return pairs.map(([pair, text, surface]) => ({
         theme,
         appearance,

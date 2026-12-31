@@ -335,22 +335,22 @@ export const show = (pico: Pico) =>
         all("li[data-session]").find(
           (each) => each.querySelector("[data-open] span")?.textContent === title,
         ),
-      click: (target: HTMLElement | undefined, keys: Record<string, boolean> = {}) =>
+      click: (target: HTMLElement | null | undefined, keys: Record<string, boolean> = {}) =>
         Effect.suspend(() => {
-          if (target === undefined) return Effect.die("nothing to click");
+          if (target == null) return Effect.die("nothing to click");
           target.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, ...keys }) as never);
           return settled();
         }),
-      type: (target: HTMLElement | undefined, value: string) =>
+      type: (target: HTMLElement | null | undefined, value: string) =>
         Effect.suspend(() => {
-          if (target === undefined) return Effect.die("nothing to type in");
+          if (target == null) return Effect.die("nothing to type in");
           (target as unknown as HTMLInputElement).value = value;
           target.dispatchEvent(new dom.Event("input", { bubbles: true }) as never);
           return settled();
         }),
-      pick: (target: HTMLElement | undefined, value: string) =>
+      pick: (target: HTMLElement | null | undefined, value: string) =>
         Effect.suspend(() => {
-          if (target === undefined) return Effect.die("nothing to pick from");
+          if (target == null) return Effect.die("nothing to pick from");
           (target as unknown as HTMLSelectElement).value = value;
           target.dispatchEvent(new dom.Event("change", { bubbles: true }) as never);
           return settled();

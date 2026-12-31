@@ -514,4 +514,38 @@ describe("the History page", () => {
         expect(page.text()).not.toContain("Loading…");
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "searches again a second after a session gets a message, so that a snippet is of the messages it has now",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble();
+        yield* seeded(pico);
+        pico.state.hits = [
+          { session: ids.review, seq: 12, snippet: "the cache drops", matches: [[4, 9]] },
+        ];
+        const page = yield* show(pico);
+        yield* page.type(page.one("input[type=search]"), "cache");
+        yield* wait("1 second");
+        expect(pico.state.searches).toHaveLength(1);
+        expect(page.texts("li p")).toStrictEqual(["the cache drops"]);
+
+        pico.state.hits = [
+          { session: ids.review, seq: 13, snippet: "a newer cache message", matches: [[8, 13]] },
+        ];
+        yield* pico.states([
+          { session: ids.speed, archived: false, lastMessage: now - 12 * 60_000 },
+          { session: ids.review, archived: true, lastMessage: now - 60_000 },
+          { session: ids.notes, archived: false, lastMessage: at(2026, 12, 22, 15) },
+          { session: ids.plan, archived: false, lastMessage: at(2026, 11, 3, 9) },
+          { session: ids.maps, archived: true, lastMessage: at(2025, 8, 5, 9) },
+          { session: ids.fresh, archived: false, lastMessage: null },
+          { session: ids.child, archived: false, lastMessage: now - 60_000 },
+        ]);
+        yield* wait("2 seconds");
+        expect(pico.state.searches).toHaveLength(2);
+        expect(page.texts("li p")).toStrictEqual(["a newer cache message"]);
+        expect(page.days().map(({ day }) => day)).toStrictEqual(["Today"]);
+      }).pipe(Effect.scoped),
+  );
 });

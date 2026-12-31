@@ -13,6 +13,7 @@
     "@usepico/compaction": "workspace:*",
     "@usepico/composer-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/stats": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"

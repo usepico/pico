@@ -1,19 +1,26 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { CompletionApi } from "@usepico/completion/api";
 import { Actions } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { runEnds, until } from "@usepico/loop/testing";
+import { answer } from "@usepico/models/testing";
+import { rewind } from "@usepico/rewind";
+import { RewindApi } from "@usepico/rewind/api";
+import { SessionsApi } from "@usepico/sessions/api";
 import {
   boot,
   byPurpose,
   chatted,
   completed,
+  costing,
   create,
   record,
+  replyUsing,
   report,
   S1,
+  S2,
   scriptedModels,
   source,
+  sessionsMounts,
   tempDir,
   used,
 } from "../test/stats.ts";
@@ -66,35 +73,158 @@ describe("pico/stats/report", () => {
   );
 
   it.effect(
-    "hands its sources the cost stored with each request and still reports the four counts only",
+    "answers the cost of one session from the requests recorded under its id, those of a reply rewound since and of a compaction included, and none of its child session's or of another session's",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
-        const { rows, chat, aside } = yield* boot(
-          { dir, models },
+        const answers = yield* boot(
+          { dir, models, sources: [["rewind", rewind], ...sessionsMounts] },
           Effect.gen(function* () {
-            yield* create();
-            yield* chatted(models, { ...used(100, 10, 1000, 7), cost: 0.0125 }, S1, 1);
-            yield* completed(models, "aside", { ...used(30, 3), cost: 0.5 });
+            yield* create(S1, dir);
+            yield* create(S2, dir);
+            yield* chatted(models, costing(used(100), 0.5), S1, 1);
+            const second = yield* chatted(models, costing(used(100), 1), S1, 2);
+            yield* completed(models, "compaction", costing(used(100), 0.34), S1);
+            yield* chatted(models, costing(used(100), 5), S2, 1);
+            const before = yield* report({ session: S1, by: [] });
+            const rewound = yield* Actions.call(RewindApi.actions.to, {
+              session: S1,
+              input: second,
+            });
+            const spawned = yield* Actions.call(SessionsApi.actions.spawn, {
+              prompt: "help",
+              cwd: dir,
+              session: S1,
+            });
+            if (spawned._tag !== "Spawned") return yield* Effect.die(spawned);
+            yield* answer(models, replyUsing(costing(used(100), 2)));
+            yield* until(spawned.session, runEnds(1));
             return {
-              rows: yield* byPurpose,
-              chat: yield* Actions.call(LoopApi.actions.requests, { after: null }),
-              aside: yield* Actions.call(CompletionApi.actions.requests, { after: null }),
+              before,
+              rewound,
+              child: spawned.session,
+              one: yield* report({ session: S1, by: [] }),
+              byPurpose: yield* report({ session: S1, by: ["purpose"] }),
+              bySession: yield* report({ by: ["session"] }),
+              all: yield* report({}),
+              none: yield* report({ session: S1, from: 1_000, to: 1_000 }),
             };
           }),
         );
-        expect(chat.map(({ usage }) => usage)).toStrictEqual([
-          { ...used(100, 10, 1000, 7), cost: 0.0125 },
+        expect(answers.rewound._tag).toBe("Rewound");
+        expect(answers.before.rows[0]?.requests).toBe(3);
+        expect(answers.before.rows[0]?.usage.cost).toBeCloseTo(1.84, 10);
+        expect(answers.one).toStrictEqual(answers.before);
+        expect(
+          answers.byPurpose.rows.map(({ purpose, requests }) => [purpose, requests]),
+        ).toStrictEqual([
+          ["chat", 2],
+          ["compaction", 1],
         ]);
-        expect(aside.map(({ usage }) => usage)).toStrictEqual([{ ...used(30, 3), cost: 0.5 }]);
-        expect(rows).toStrictEqual({
-          rows: [
-            { purpose: "aside", requests: 1, usage: used(30, 3) },
-            { purpose: "chat", requests: 1, usage: used(100, 10, 1000, 7) },
-          ],
-          failed: [],
-        });
+        const costs = new Map(
+          answers.bySession.rows.map(({ session, usage }) => [session, usage.cost]),
+        );
+        expect(costs.get(S1)).toBeCloseTo(1.84, 10);
+        expect(costs.get(answers.child)).toBeCloseTo(2, 10);
+        expect(costs.get(S2)).toBeCloseTo(5, 10);
+        expect(answers.all.rows[0]?.requests).toBe(5);
+        expect(answers.all.rows[0]?.usage.cost).toBeCloseTo(8.84, 10);
+        expect(answers.none.rows).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves cost out of a row when one of its requests has none, and does not mistake 0 for none",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const rows = yield* boot(
+          { dir, models },
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* create(S2);
+            yield* chatted(models, costing(used(10), 0.5), S1, 1);
+            yield* chatted(models, used(10), S1, 2);
+            yield* chatted(models, costing(used(10), 0), S2, 1);
+            return (yield* report({ by: ["session"] })).rows;
+          }),
+        );
+        expect(rows).toStrictEqual([
+          { session: S1, requests: 2, usage: used(20, 10) },
+          { session: S2, requests: 1, usage: costing(used(10), 0) },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives each day and each source its own cost, and none to one that holds a request without, also when its requests lie in different 15-minute slots",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const day = Date.UTC(2025, 0, 10);
+        const minutes = (n: number) => day + n * 60_000;
+        const next = Date.UTC(2025, 0, 11);
+        const costed = source("acme/costed", [
+          record("1", minutes(1), 1, 0.25),
+          record("2", minutes(20), 1, 0.5),
+          record("3", next, 1, 1),
+        ]);
+        const partly = source("acme/partly", [
+          record("1", minutes(1), 1, 0.25),
+          record("2", minutes(20), 1),
+          record("3", next, 1, 1),
+        ]);
+        const answer = yield* boot(
+          { dir, models, sources: [costed.mount, partly.mount] },
+          Effect.gen(function* () {
+            return {
+              byDay: yield* report({ by: ["day", "source"] }),
+              total: yield* report({ by: ["source"] }),
+            };
+          }),
+        );
+        expect(
+          answer.byDay.rows.map(({ day: d, source: name, requests, usage }) => [
+            d,
+            name,
+            requests,
+            usage.cost,
+          ]),
+        ).toStrictEqual([
+          ["2025-01-10", "acme/costed", 2, 0.75],
+          ["2025-01-10", "acme/partly", 2, undefined],
+          ["2025-01-11", "acme/costed", 1, 1],
+          ["2025-01-11", "acme/partly", 1, 1],
+        ]);
+        expect(answer.total.rows.map(({ usage }) => usage.cost)).toStrictEqual([1.75, undefined]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives each model its own cost, and none to the model that holds a request without",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const images = source("acme/images", [
+          record("1", 1_000, 1, 0.25, "draw"),
+          record("2", 1_000, 1, 0.5, "draw"),
+          record("3", 1_000, 1, 1, "paint"),
+          record("4", 1_000, 1, undefined, "paint"),
+        ]);
+        const rows = yield* boot(
+          { dir, models, sources: [images.mount] },
+          Effect.map(report({ by: ["model"] }), ({ rows: all }) =>
+            all.map(({ model, requests, usage }) => [model?.model, requests, usage.cost]),
+          ),
+        );
+        expect(rows).toStrictEqual([
+          ["draw", 2, 0.75],
+          ["paint", 2, undefined],
+        ]);
       }).pipe(Effect.scoped),
   );
 

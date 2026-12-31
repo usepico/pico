@@ -19,6 +19,14 @@ const prefix = "Context window usage:";
 const asOf = "as of last reply";
 const compacted = "Compacted. Updates after the next reply.";
 
+const dollars = (amount: number) => {
+  if (amount >= 0.01 || amount === 0) return `$${amount.toFixed(2)}`;
+  const shown = amount.toFixed(Math.min(1 - Math.floor(Math.log10(amount)), 20));
+  return Number(shown) >= 0.01 ? "$0.01" : `$${shown}`;
+};
+
+export const costLine = (cost: number) => `Session cost (est.) ${dollars(cost)}`;
+
 export const wordsOf = ({ used, contextWindow, compactsAbove }: ContextUsage): Words => {
   if (used === null)
     return {

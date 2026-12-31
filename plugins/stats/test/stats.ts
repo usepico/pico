@@ -26,6 +26,7 @@ export { tempDir, untilSleeping } from "@usepico/kernel/testing";
 export { fable, scriptedModels } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS2T4TR");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 
@@ -35,6 +36,8 @@ export const used = (input: number, output = 5, cacheRead = 0, cacheWrite = 0) =
   cacheRead,
   cacheWrite,
 });
+
+export const costing = (counts: Reply["usage"], cost: number) => ({ ...counts, cost });
 
 export const replyUsing = (counts: Reply["usage"]): Reply => ({ ...text("ok"), usage: counts });
 
@@ -104,13 +107,15 @@ export const create = (session = S1, cwd = "/work/one") =>
 // waits for the run to end.
 export const chatted = (models: Models, counts: Reply["usage"], session = S1, nth = 1) =>
   Effect.gen(function* () {
-    yield* Actions.call(LoopApi.actions.send, {
+    const sent = yield* Actions.call(LoopApi.actions.send, {
       session,
       id: nth === 1 ? I1 : I2,
       text: `message ${nth}`,
     });
+    if (sent._tag !== "Sent") return yield* Effect.die(sent);
     yield* answer(models, replyUsing(counts));
     yield* until(session, runEnds(nth));
+    return sent.seq;
   });
 
 export const completed = (models: Models, purpose: string, counts: Reply["usage"], session = S1) =>
@@ -235,14 +240,20 @@ export const audit = (withTools: boolean) =>
       }),
   });
 
-export const record = (id: string, at = 1_000, input = 1): RequestRecord => ({
+export const record = (
+  id: string,
+  at = 1_000,
+  input = 1,
+  cost?: number,
+  model = "draw",
+): RequestRecord => ({
   id,
   at,
   startedAt: null,
   error: null,
   purpose: "image",
-  model: { provider: "acme", model: "draw" },
-  usage: used(input, 0),
+  model: { provider: "acme", model },
+  usage: cost === undefined ? used(input, 0) : costing(used(input, 0), cost),
 });
 
 export const writeEntries = (

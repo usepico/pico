@@ -20,6 +20,7 @@
     "@usepico/completion": "workspace:*",
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
+    "@usepico/rewind": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/tools": "workspace:*"
   }

@@ -72,6 +72,13 @@ const rowItems = (window: Window) =>
     })),
   );
 
+const costTip = (tip: Locator) =>
+  settled(
+    promise(() => tip.innerText()),
+    (text) => text.includes("Session cost"),
+    "20 seconds",
+  );
+
 const sentId = (n: number) => `01KDVDNAZ9GMVY4WD7SY5WV10${n}`;
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -120,7 +127,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(meter).toBeLessThan(sendAt ?? 0);
         yield* promise(() => meterOf(window).hover());
         yield* promise(() => tip.waitFor());
-        expect(yield* promise(() => tip.innerText())).toBe("64k / 200k tokens · as of last reply");
+        expect(yield* costTip(tip)).toBe(
+          "64k / 200k tokens · as of last reply\n\nSession cost (est.) $0.01",
+        );
 
         yield* script("pico/loop/set-model", { session: s1, model: opus });
         yield* promise(() => named(window, "6%").waitFor());
@@ -145,11 +154,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const warning = yield* promise(() => colorOf(meterOf(window)));
         expect(warning).toBe("rgb(164, 98, 0)");
         expect(warning).not.toBe(quiet);
+        yield* promise(() => page.mouse.move(0, 0));
+        yield* promise(() => tip.waitFor({ state: "hidden" }));
         yield* promise(() => meterOf(window).hover());
         yield* promise(() => tip.waitFor());
-        expect(yield* promise(() => tip.innerText())).toBe(
-          "156k / 200k tokens · as of last reply\n\nCompacts automatically above 75%",
+        expect(yield* costTip(tip)).toBe(
+          "156k / 200k tokens · as of last reply\n\nCompacts automatically above 75%\n\nSession cost (est.) $0.33",
         );
+        const reportOf = (input: {
+          readonly session?: string;
+          readonly by: ReadonlyArray<string>;
+        }) =>
+          back("pico/stats/report", input) as Effect.Effect<{
+            readonly rows: ReadonlyArray<{
+              readonly purpose?: string;
+              readonly session?: string;
+              readonly requests: number;
+              readonly usage: { readonly cost?: number };
+            }>;
+            readonly failed: ReadonlyArray<unknown>;
+          }>;
+        const byPurpose = yield* settled(
+          reportOf({ session: s1, by: ["purpose"] }),
+          ({ rows }) => rows.some(({ purpose, requests }) => purpose === "title" && requests === 3),
+          "30 seconds",
+        );
+        expect(byPurpose.failed).toStrictEqual([]);
+        expect(byPurpose.rows.map(({ purpose, requests }) => [purpose, requests])).toStrictEqual([
+          ["chat", 3],
+          ["title", 3],
+        ]);
+        const total = yield* reportOf({ session: s1, by: [] });
+        expect(total.rows).toHaveLength(1);
+        expect(total.rows[0]?.requests).toBe(6);
+        expect(total.rows[0]?.usage.cost).toBeCloseTo(0.33, 2);
         yield* promise(() => page.emulateMedia({ colorScheme: "dark" }));
         yield* settled(
           promise(() => colorOf(meterOf(window))),
@@ -160,16 +198,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const summaries = () =>
           home.requests.filter(({ body }) => JSON.stringify(body).includes("Write a summary"));
         expect(summaries()).toHaveLength(0);
+        const costBefore = total.rows[0]?.usage.cost ?? 0;
         yield* back("pico/compaction/compact", { session: s1 });
         const dash = named(window, "not measured since the last compaction");
         yield* promise(() => dash.waitFor({ timeout: 20_000 }));
         expect(yield* promise(() => dash.textContent())).toBe("–");
         expect(yield* promise(() => dash.locator("circle").count())).toBe(1);
         expect(yield* promise(() => colorOf(dash))).toBe(quiet);
+        yield* promise(() => page.mouse.move(0, 0));
+        yield* promise(() => tip.waitFor({ state: "hidden" }));
         yield* promise(() => dash.hover());
         yield* promise(() => tip.waitFor());
-        expect(yield* promise(() => tip.innerText())).toBe(
-          "Compacted. Updates after the next reply.",
+        expect(yield* costTip(tip)).toBe(
+          "Compacted. Updates after the next reply.\n\nSession cost (est.) $0.33",
+        );
+        const compacted = yield* reportOf({ session: s1, by: ["purpose"] });
+        const compaction = compacted.rows.find(({ purpose }) => purpose === "compaction");
+        expect(compaction?.requests).toBe(1);
+        expect(compaction?.usage.cost ?? 0).toBeGreaterThan(0);
+        const afterCompaction = yield* reportOf({ session: s1, by: [] });
+        expect(afterCompaction.rows[0]?.usage.cost).toBeCloseTo(
+          costBefore + (compaction?.usage.cost ?? 0),
+          10,
         );
 
         const fourth = (yield* back("pico/loop/send", {
@@ -178,11 +228,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           text: filling({ input: 20_000 }),
         })) as { readonly seq: number };
         yield* promise(() => named(window, "10%").waitFor({ timeout: 20_000 }));
+        yield* promise(() => page.mouse.move(0, 0));
+        yield* promise(() => tip.waitFor({ state: "hidden" }));
+        yield* promise(() => meterOf(window).hover());
+        yield* promise(() => tip.waitFor());
+        expect(yield* costTip(tip)).toBe(
+          "20k / 200k tokens · as of last reply\n\nSession cost (est.) $0.35",
+        );
+        yield* promise(() => page.mouse.move(0, 0));
         yield* back("pico/rewind/to", { session: s1, input: fourth.seq });
         yield* promise(() => dash.waitFor({ timeout: 20_000 }));
         yield* back("pico/rewind/to", { session: s1, input: first.seq });
         yield* promise(() => meterOf(window).waitFor({ state: "detached", timeout: 20_000 }));
         expect(yield* rowItems(window)).toStrictEqual(bare);
+        const child = (yield* back("pico/sessions/spawn", {
+          prompt: filling({ input: 50_000 }),
+          cwd: project,
+          session: s1,
+        })) as { readonly session: string };
+        yield* settled(
+          reportOf({ session: child.session, by: [] }),
+          ({ rows }) => rows.length === 1,
+          "30 seconds",
+        );
+        const ofAll = yield* settled(
+          reportOf({ by: ["session"] }),
+          ({ rows }) => rows.some(({ session }) => session === child.session),
+          "30 seconds",
+        );
+        const rowOf = (session: string) => ofAll.rows.find((row) => row.session === session);
+        const ofParent = rowOf(s1);
+        const ofChild = rowOf(child.session);
+        expect(ofChild?.usage.cost ?? 0).toBeGreaterThan(0);
+        expect(ofChild?.requests).toBe(1);
+        expect(ofParent?.requests).toBeGreaterThan(0);
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -223,10 +302,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             break;
         }
         yield* promise(() => tip.waitFor({ timeout: 2_000 }));
-        expect(yield* promise(() => tip.innerText())).toBe("64k / 200k tokens · as of last reply");
+        expect(yield* costTip(tip)).toBe(
+          "64k / 200k tokens · as of last reply\n\nSession cost (est.) $0.01",
+        );
         expect(
-          yield* promise(() => meterOf(window).getAttribute("aria-describedby")),
-        ).not.toBeNull();
+          yield* promise(() =>
+            meterOf(window).evaluate((each) => {
+              const id = each.getAttribute("aria-describedby");
+              return id === null ? null : document.getElementById(id)?.textContent;
+            }),
+          ),
+        ).toContain("Session cost (est.) $0.01");
 
         yield* promise(() => page.keyboard.press("Enter"));
         yield* promise(() => page.waitForTimeout(300));
@@ -335,6 +421,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           longName: true,
         });
         expect(fits?.gap).toBeGreaterThanOrEqual(8);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "shows the ring and the tokens and no cost line while pico/stats is off",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith('[plugins."@usepico/stats"]\nenabled = false\n');
+        yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        const project = `${home.dir}/harbor`;
+        yield* makeDirectory(project);
+        const { id: workspace } = (yield* script("pico/workspaces/create", {
+          name: "harbor",
+          projects: [project],
+        })) as { readonly id: string };
+        yield* script("pico/loop/create", { id: s1, cwd: project, model: haiku });
+        yield* script("pico/workspaces/open", { workspace, session: s1 });
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: sentId(1),
+          text: filling({ input: 4_000, cacheRead: 60_000 }),
+        });
+        const window = yield* opened(home.home);
+        yield* openFromTree(window, s1);
+        const tip = window.page.getByRole("tooltip");
+        yield* promise(() => named(window, "32%").waitFor({ timeout: 20_000 }));
+        yield* promise(() => meterOf(window).hover());
+        yield* promise(() => tip.waitFor());
+        yield* promise(() => window.page.waitForTimeout(1_000));
+        expect(yield* promise(() => tip.innerText())).toBe("64k / 200k tokens · as of last reply");
       }).pipe(Effect.scoped),
     240_000,
   );

@@ -231,7 +231,7 @@ export const stats = Plugin.define(StatsApi, {
 
       return {
         report: {
-          run: ({ from, to, by = [], timeZone = "UTC" }) =>
+          run: ({ from, to, by = [], timeZone = "UTC", session }) =>
             Effect.gen(function* () {
               if (from !== undefined && to !== undefined && from > to)
                 return yield* ActionFailed.failed(`from ${from} is after to ${to}`);
@@ -241,7 +241,7 @@ export const stats = Plugin.define(StatsApi, {
               });
               const { unread } = yield* pull;
               const groups = new Set(by);
-              const sums = yield* Effect.orDie(store.sums({ from, to, groups }));
+              const sums = yield* Effect.orDie(store.sums({ from, to, groups, session }));
               return { rows: rowsOf(sums, groups, dayOf), failed: unread };
             }),
         },

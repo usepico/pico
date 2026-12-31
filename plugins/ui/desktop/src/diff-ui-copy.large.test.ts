@@ -101,19 +101,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               page.evaluate(() => (window as unknown as { copied: Array<string> }).copied.at(-1)),
             );
           });
-        const awayAndBack = Effect.gen(function* () {
-          yield* promise(() =>
-            page.evaluate(async () => {
+        const scrollTo = (top: number) =>
+          promise(() =>
+            page.evaluate((top) => {
               let scroller: Element | null = document.querySelector("[data-sign]");
               while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY))
                 scroller = scroller.parentElement;
-              const scrolled = scroller ?? document.documentElement;
-              scrolled.scrollTop = 1e6;
-              await new Promise((done) => setTimeout(done, 600));
-              scrolled.scrollTop = 0;
-              await new Promise((done) => setTimeout(done, 600));
-            }),
+              (scroller ?? document.documentElement).scrollTop = top;
+            }, top),
           );
+        const awayAndBack = Effect.gen(function* () {
+          yield* scrollTo(1e6);
+          yield* Effect.sleep("600 millis");
+          yield* scrollTo(0);
+          yield* Effect.sleep("600 millis");
         });
         const selected = promise(() => page.evaluate(() => getSelection()?.toString()));
 

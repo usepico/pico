@@ -1326,3 +1326,59 @@ file = 'plugins/files-ui/src/bytes.ts'
 find = 'last !== null && last.file.path === file.path ? last : null'
 replace = 'last'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "never shows the bytes of one path under another path's name, also when the other path's state is already known" }
+
+[[mutant]]
+id = 'files-ui: every file is colored as ts'
+file = 'plugins/files-ui/src/ui/text.ts'
+find = 'const lang = languageOf(file.path);'
+replace = 'const lang = "ts";'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "colors code in the text view in the theme's colors, light and dark, leaves other files plain, keeps the text, its lines and the marked lines, and follows a change on disk" }
+
+[[mutant]]
+id = 'files-ui: coloring a chunk keeps no selection'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'if (selection === null || (anchor.kept === undefined && focus.kept === undefined)) return;'
+replace = 'return;'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'files-ui: a chunk far from the view is colored too'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'if (isIntersecting && !chunk.colored && colorable(chunk)) color(chunk);'
+replace = 'if (!chunk.colored && colorable(chunk)) color(chunk);'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'files-ui: a chunk that leaves the view keeps its spans'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'else if (!isIntersecting && chunk.colored) release(chunk);'
+replace = 'else if (false) release(chunk);'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'files-ui: a chunk comes into view uncolored for a frame'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'rootMargin: "100% 0px"'
+replace = 'rootMargin: "0px"'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'files-ui: colored runs take no syntax class'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'span.className = syntaxClass[each.syntax] ?? "";'
+replace = 'span.className = "";'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "colors code in the text view in the theme's colors, light and dark, leaves other files plain, keeps the text, its lines and the marked lines, and follows a change on disk" }
+
+[[mutant]]
+id = 'files-ui: a run that crosses a chunk is kept whole in both chunks'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'chunk.end - each.start,'
+replace = 'each.text.length,'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'files-ui: a small file is colored only after its first paint'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'if (text.length <= syncLimit) return show(pre, lang, text);'
+replace = 'if (false) return show(pre, lang, text);'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }

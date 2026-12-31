@@ -1,7 +1,7 @@
 import { codeToTokens, isSupportedLanguage } from "@pierre/highlights";
 import { cssVariables } from "@pierre/highlights/themes";
 
-type Syntax =
+export type Syntax =
   | "keyword"
   | "string"
   | "comment"
@@ -28,9 +28,16 @@ const syntaxOf = new Map<string, Syntax>([
   ["property", "variable"],
   ["punctuation", "punctuation"],
   ["operator", "punctuation"],
+  ["title", "function"],
+  ["tag", "function"],
+  ["attribute", "number"],
+  ["selector", "type"],
+  ["label", "type"],
+  ["link", "string"],
+  ["text-literal", "string"],
 ]);
 
-const variable = /^var\(--hls-([a-z]+)/u;
+const variable = /^var\(--hls-([a-z-]+)\)$/u;
 
 const aliases: Readonly<Record<string, string>> = {
   console: "shellsession",
@@ -46,7 +53,12 @@ export const highlight = (lang: string, text: string): ReadonlyArray<Run> | unde
   for (const token of codeToTokens(text, { lang: name, theme: cssVariables }).tokens.flat()) {
     if (token.offset > at) runs.push([text.slice(at, token.offset), undefined]);
     const kind = token.color === undefined ? undefined : variable.exec(token.color)?.[1];
-    runs.push([token.content, kind === undefined ? undefined : syntaxOf.get(kind)]);
+    runs.push([
+      token.content,
+      kind === undefined
+        ? undefined
+        : (syntaxOf.get(kind) ?? syntaxOf.get(kind.split("-", 1)[0] ?? kind)),
+    ]);
     at = token.offset + token.content.length;
   }
   if (at < text.length) runs.push([text.slice(at), undefined]);

@@ -232,35 +232,3 @@ ul.list > .task::before {
   color: var(--muted-foreground);
   font: 400 12px/34px var(--font-mono);
 }
-
-.keyword {
-  color: var(--syntax-keyword);
-}
-
-.string {
-  color: var(--syntax-string);
-}
-
-.comment {
-  color: var(--syntax-comment);
-}
-
-.function {
-  color: var(--syntax-function);
-}
-
-.number {
-  color: var(--syntax-number);
-}
-
-.type {
-  color: var(--syntax-type);
-}
-
-.variable {
-  color: var(--syntax-variable);
-}
-
-.punctuation {
-  color: var(--syntax-punctuation);
-}

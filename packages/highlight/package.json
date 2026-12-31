@@ -1,0 +1,12 @@
+{
+  "name": "@usepico/highlight",
+  "private": true,
+  "description": "Splits code into runs of text with their syntax, and gives the class that colors each syntax.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@pierre/highlights": "catalog:"
+  }
+}

@@ -294,10 +294,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const dockMarker =
           text.slice(expectedMarkers.join(" ").length + 1).split(" go +0")[0] ?? "";
         expect(
-          [ids[6], ids[7]].some(
-            (id) => dockMarker === writeMention({ label: "Dock lights", type: sessionType, id }),
+          [ids[6], ids[7]].map((id) =>
+            writeMention({ label: "Dock lights", type: sessionType, id: id ?? "" }),
           ),
-        ).toBe(true);
+        ).toContain(dockMarker);
         const request = yield* settled(
           Effect.sync(() =>
             home.requests

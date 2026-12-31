@@ -174,6 +174,13 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
           yield* settled(() => title() !== "" && (title() !== before || shown().length !== count));
           endSlides();
         }),
+      // Asks to open a tab at a place in it, and waits until the request has been carried out.
+      openAt: (tab: { readonly feature: string; readonly props: unknown }, at: unknown) =>
+        Effect.gen(function* () {
+          yield* Queue.offer(requests, { ...tab, at, where: "tab", caller: null });
+          yield* Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
+          endSlides();
+        }),
       // A finger that goes through these points, 16 ms apart, and leaves the screen after the last.
       touch: (points: ReadonlyArray<readonly [x: number, y: number]>, ending = "touchend") => {
         const at = (type: string, [x, y]: readonly [number, number], n: number) => {

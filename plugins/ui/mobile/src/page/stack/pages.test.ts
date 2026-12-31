@@ -83,6 +83,31 @@ describe("the phone's stack of pages", () => {
   );
 
   it.effect(
+    "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        const arriving = () => phone.shown().map((page) => page.hasAttribute("data-arriving"));
+        const place = { session: "01KDVDNA006WS0A7AS7VS1T4T1", seq: 3 };
+
+        yield* phone.open(item("1"));
+        expect(arriving()).toStrictEqual([false, false]);
+
+        yield* phone.openAt(item("1"), place);
+        expect(arriving()).toStrictEqual([false, true]);
+
+        yield* phone.open(item("2"));
+        yield* phone.open(item("3"));
+        yield* phone.openAt(item("2"), place);
+        expect(phone.inView()).toStrictEqual([phone.shown()[2]]);
+        expect(arriving()).toStrictEqual([false, true, true]);
+
+        yield* phone.open(item("4"));
+        expect(arriving()).toStrictEqual([false, true, true, false]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "offers in the menu what the plugins list, without the session list it opens from",
     () =>
       Effect.gen(function* () {

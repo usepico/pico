@@ -103,6 +103,65 @@ const sending = (
 const rolesOf = (chips: ReturnType<typeof chipsIn>) =>
   promise(() => chips.evaluateAll((all) => all.map((one) => one.getAttribute("role"))));
 
+const userPlugin = (name: string, ui: string) => ({
+  "package.json": JSON.stringify({
+    name: `@me/${name}`,
+    type: "module",
+    exports: { ".": "./src/index.ts", "./ui": "./src/ui.ts" },
+  }),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import { Plugin } from "@usepico/kernel-api";
+export default Plugin.define(Plugin.api("me/${name}", {}), { setup: () => Effect.succeed({}) });
+`,
+  "src/ui.ts": ui,
+});
+
+const pageOf = (name: string, label: string) => `import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Feature from "effect/ui/Feature";
+import * as Html from "effect/ui/html/Html";
+import { readMention } from "@usepico/mentions/api";
+import { Links, UiPlugin } from "@usepico/ui/client";
+
+class Page extends Feature.Service<Page>()("me/${name}/page", {
+  props: Schema.Struct({ id: Schema.String }),
+}) {}
+
+const View = Html.component({
+  name: "Page",
+  props: Page.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p.attr("aria-label", "${label}").children(\`${label} \${h.props.id}\`),
+});
+
+export default UiPlugin.define(UiPlugin.api("me/${name}", { features: [Page] }), {
+  features: Page.toLayer(View),
+  hooks: [
+    Links.on("EXTENDSTAGE", (link) => {
+      const mention = readMention(link.href);
+      return link.target === null && mention?.type === "TYPE"
+        ? { ...link, target: { feature: "me/${name}/page", props: { id: mention.id } } }
+        : link;
+    }),
+  ],
+});
+`;
+
+const words = userPlugin(
+  "words",
+  pageOf("words", "Word").replace("EXTENDSTAGE", "final").replace("TYPE", "me/words/word"),
+);
+const override = userPlugin(
+  "file-override",
+  pageOf("file-override", "Override")
+    .replace("EXTENDSTAGE", "extend")
+    .replace("TYPE", "pico/files-tools/file"),
+);
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "8 minutes",
@@ -264,4 +323,37 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         }).pipe(Effect.scoped),
       300_000,
     );
+
+  it.effect(
+    "opens the mention a user plugin claims for its own page, and lets a user plugin that claims a file mention in the extend stage win over pico/files-ui",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world("", { words, "file-override": override });
+        const { window, project } = w;
+        const message = `${chip("harbor", "me/words/word", "harbor")} ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)}`;
+        const chips = yield* sending(w, message, 2);
+        yield* settled(rolesOf(chips), (roles) => roles.every((role) => role === "link"));
+        yield* promise(() => chips.nth(0).click());
+        yield* promise(() =>
+          window.page.getByLabel("Word", { exact: true }).waitFor({ timeout: 10_000 }),
+        );
+        expect(
+          yield* promise(() => window.page.getByLabel("Word", { exact: true }).innerText()),
+        ).toBe("Word harbor");
+        yield* promise(() =>
+          window.page
+            .getByRole("tab", { name: "first", exact: true })
+            .click({ position: { x: 4, y: 4 } }),
+        );
+        yield* promise(() => chips.nth(1).click());
+        yield* promise(() =>
+          window.page.getByLabel("Override", { exact: true }).waitFor({ timeout: 10_000 }),
+        );
+        expect(
+          yield* promise(() => window.page.getByLabel("Override", { exact: true }).innerText()),
+        ).toBe(`Override ${project}/plan.md`);
+        expect((yield* panels(window)).flat().some((tab) => tab.startsWith("plan.md"))).toBe(false);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

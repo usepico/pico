@@ -45,9 +45,12 @@ it.live(
               ),
             );
         });
+        // macOS reports a just filled folder late, to it or its parent: until the held entry is known nothing gets through, then only its reports.
+        seen.only = "";
         const list = yield* listed(`${dir}/big`);
         const first: Listing = yield* list.next(0, "5 seconds", () => true);
         const held = first.entries[0]?.name ?? "";
+        seen.only = held;
         yield* Effect.sleep("2 seconds");
         const reads = seen.readdirs.filter((path) => path === `${dir}/big`).length;
         yield* Effect.promise(() => appendFile(`${dir}/big/${held}`, "yy"));
@@ -92,6 +95,14 @@ const replaceFolder = (folder: string, body: string) =>
 
 const opens = (folder: string) => seen.opened.filter((path) => path === folder).length;
 
+// A stream shows a replaced folder's new content as soon as it reads it again, which may be before macOS has reported the replacement to the folder's parent, so the reopen follows a moment after.
+const reopenedAfter = (folder: string, before: number) =>
+  Effect.gen(function* () {
+    for (let waited = 0; waited < 2_000 && opens(folder) <= before; waited += 10)
+      yield* Effect.sleep("10 millis");
+    expect(opens(folder)).toBeGreaterThan(before);
+  });
+
 it.live(
   "opens a folder again for a stream that still holds it after another stream that did so left",
   () =>
@@ -111,15 +122,14 @@ it.live(
             yield* replaceFolder(folder, "xx");
             yield* list.next(1, "2 seconds", ({ entries }) => entries[0]?.size === 2);
             yield* file.next(1, "2 seconds", () => true);
-            expect(opens(folder)).toBeGreaterThan(before);
+            yield* reopenedAfter(folder, before);
           }),
         );
         yield* Effect.sleep("400 millis");
         const before = opens(folder);
         yield* replaceFolder(folder, "xxx");
         yield* file.next(2, "2 seconds", () => true);
-        yield* Effect.sleep("400 millis");
-        expect(opens(folder)).toBeGreaterThan(before);
+        yield* reopenedAfter(folder, before);
       }),
     ),
 );

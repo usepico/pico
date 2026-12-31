@@ -9,7 +9,7 @@ import { SessionTree } from "../api.ts";
 import { Current, Discard, Discarded, New, Restore } from "./commands.ts";
 import { confirmArchive } from "./confirm-archive.ts";
 import { EditWorkspace } from "./edit-workspace.ts";
-import { entered, folded, withHeld } from "../hold.ts";
+import { entered, folded, type Valued, withHeld } from "../hold.ts";
 import { FoldsQuery, SetFold, toggled } from "./folds/folds.ts";
 import {
   bringOf,
@@ -18,6 +18,7 @@ import {
   groupsChanged,
   noFolds,
   noGroups,
+  type Queried,
   refolded,
   reheld,
   seenOf,
@@ -40,8 +41,11 @@ import { GroupingMenu } from "./grouping/grouping-menu.ts";
 import { opener } from "./rows.ts";
 import { noticeView, TreeRoot, undoable } from "./notice.ts";
 import { initial, Target, TreeMessage, TreeModel } from "./tree-model.ts";
-import { choiceOf, itemsOf } from "./menu/row-menu.ts";
+import { emitsOf, itemsOf } from "./menu/row-menu.ts";
 import styles from "./tree.module.css";
+
+const valueOf = (result: Queried<Valued>) => AsyncResult.getOrElse(result, () => noGroups);
+const groupsOf = (result: Queried<Valued>) => valueOf(result).groups;
 
 export const Tree = Html.component({
   name: "SessionTree",
@@ -119,14 +123,23 @@ export const Tree = Html.component({
         ? $.model
         : $.evolve({ notice: null });
     },
-    OpenedMenu: ($, { target }) =>
-      target === null ? $.model : $.evolve({ menu: { open: true, target } }),
+    OpenedMenu: ($, { target }) => {
+      if (target === null) return $.model;
+      const { pinned } = withHeld(
+        valueOf($.queries.groups),
+        $.model.held,
+        bringOf($.queries.current),
+      );
+      return $.evolve({
+        menu: { open: true, target, pinned: target._tag === "Session" && pinned.has(target.id) },
+      });
+    },
     ClosedMenu: ($) => $.evolve({ menu: { ...$.model.menu, open: false } }),
     PickedChoice: ($, { choice }) => {
       const { target } = $.model.menu;
       if (target === null) return $.model;
       const lists = AsyncResult.getOrElse($.queries.lists, () => null);
-      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
+      const groups = groupsOf($.queries.groups);
       if (target._tag === "Workspace") {
         const workspace = lists?.workspaces.find(
           (each) => each.workspace.id === target.id,
@@ -146,14 +159,10 @@ export const Tree = Html.component({
         return $.evolve({ notice: null }).run(setPinned(groups, session, choice === "pin"));
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
-    ClickedArchive: ($, { session }) => {
-      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
-      return $.evolve({ notice: null }).run(askToArchive(groups, session));
-    },
-    ClickedUnpin: ($, { session }) => {
-      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
-      return $.evolve({ notice: null }).run(setPinned(groups, session, false));
-    },
+    ClickedArchive: ($, { session }) =>
+      $.evolve({ notice: null }).run(askToArchive(groupsOf($.queries.groups), session)),
+    ClickedUnpin: ($, { session }) =>
+      $.evolve({ notice: null }).run(setPinned(groupsOf($.queries.groups), session, false)),
     GroupsChanged: ($, { groups, drafts }) => {
       const { held, draftsSeen } = $.model;
       const { collapsed } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
@@ -178,7 +187,7 @@ export const Tree = Html.component({
     Hovered: ($, { over }) => {
       if (!over) return $.evolve({ held: null });
       if ($.model.held !== null) return $.model;
-      const value = AsyncResult.getOrElse($.queries.groups, () => noGroups);
+      const value = valueOf($.queries.groups);
       const { more } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
       return $.evolve({
         held: entered(value, new Set(more), seenOf($.queries.current, $.model.focus)),
@@ -218,8 +227,7 @@ export const Tree = Html.component({
     const groups = AsyncResult.value(h.queries.groups);
     const value = Option.getOrElse(groups, () => noGroups);
     const draftOf = new Map(value.drafts.map((node) => [node.id, node] as const));
-    const pins = new Set(value.pins);
-    const menuPinned = menu.target?._tag === "Session" && pins.has(menu.target.id);
+    const { shown, pinned } = withHeld(value, held, bringOf(h.queries.current));
     // The groups wait until pico/loop has told the archived sessions apart from the others.
     const lists =
       AsyncResult.isSuccess(h.queries.lists) && Option.isNone(groups)
@@ -253,22 +261,11 @@ export const Tree = Html.component({
               ),
             ContextMenu.ContextMenu(h, {
               key: "menu",
-              props: { open: menu.open, items: itemsOf(menu.target, menuPinned) },
-              onEmit: {
-                RequestedOpen: ({ triggerId }) =>
-                  TreeMessage.OpenedMenu({ target: triggers.get(triggerId ?? "") ?? null }),
-                RequestedClose: () => TreeMessage.ClosedMenu(),
-                Picked: ({ value }) =>
-                  Option.match(choiceOf(value), {
-                    onNone: () => undefined,
-                    onSome: (choice) => TreeMessage.PickedChoice({ choice }),
-                  }),
-                Highlighted: () => undefined,
-                Settled: () => undefined,
-              },
+              props: { open: menu.open, items: itemsOf(menu.target, menu.pinned) },
+              onEmit: emitsOf(triggers),
               view: (parts) =>
                 groupList(h, parts, {
-                  shown: withHeld(value, held, bringOf(h.queries.current)),
+                  shown,
                   grouping: value.grouping,
                   collapsed,
                   expanded,
@@ -279,7 +276,8 @@ export const Tree = Html.component({
                   asking,
                   menuTarget: menu.target,
                   triggers,
-                  pins,
+                  pins: pinned,
+                  menuPinned: menu.pinned,
                 }),
             }),
           ],

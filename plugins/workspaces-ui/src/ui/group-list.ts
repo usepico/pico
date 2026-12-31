@@ -26,6 +26,7 @@ export interface GroupList {
   readonly menuTarget: Target | null;
   readonly triggers: Map<string, Target>;
   readonly pins: ReadonlySet<SessionId>;
+  readonly menuPinned: boolean;
 }
 
 const messageOf = (event: RowEvent) => {
@@ -87,11 +88,6 @@ export const groupList = (
           },
         ),
       ),
-      menuOf(
-        h,
-        parts,
-        list.menuTarget,
-        list.menuTarget?._tag === "Session" && list.pins.has(list.menuTarget.id),
-      ),
+      menuOf(h, parts, list.menuTarget, list.menuPinned),
       pill(h, list.asking),
     );

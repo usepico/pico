@@ -328,6 +328,22 @@ describe("when pico/pins cannot be read", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "draws no saved pin when the first answer says pico/pins is off, with no list of sessions yet",
+    () =>
+      Effect.gen(function* () {
+        const device = yield* saved([3, 4]);
+        const { daemon, element } = yield* grouped("workspace", { pinsHeld: true }).pipe(
+          Effect.provideService(Device, device),
+        );
+        yield* daemon.set.holdSessions(true);
+        yield* daemon.set.pinsFailure({ _tag: "Failed", message: "no such action", invalid: true });
+        yield* daemon.set.holdPins(false);
+        yield* settled(() => element.querySelectorAll("section li").length > 0, 40);
+        expect(groupsOf(element).map(({ heading }) => heading)).toStrictEqual(["demo", "site"]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("draws a switch of the grouping at once while pico is silent", () =>
     Effect.gen(function* () {
       const { element } = yield* grouped("workspace", { pinsHeld: true });

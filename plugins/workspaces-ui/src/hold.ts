@@ -6,6 +6,7 @@ import { type Group, Grouping } from "./groups.ts";
 export interface Valued {
   readonly grouping: Grouping;
   readonly groups: ReadonlyArray<Group>;
+  readonly pins: ReadonlyArray<SessionId>;
   readonly moved: ReadonlyArray<SessionId>;
 }
 
@@ -14,6 +15,7 @@ export interface Valued {
 export const Order = Schema.Struct({
   grouping: Grouping,
   moved: Schema.Array(SessionId),
+  pins: Schema.Array(SessionId),
   groups: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -38,13 +40,18 @@ const HeldGroups = Schema.Array(
 );
 
 // A hold is made from one grouping and holds nothing of another: the groups of the other grouping are drawn as
-// they come.
-export const Held = Schema.Struct({ grouping: Grouping, groups: HeldGroups });
+// they come. `pinned` is the sessions that were drawn as pinned, which what a row offers follows.
+export const Held = Schema.Struct({
+  grouping: Grouping,
+  groups: HeldGroups,
+  pinned: Schema.Array(SessionId),
+});
 export type Held = typeof Held.Type;
 
-export const orderOf = ({ grouping, groups, moved }: Valued): Order => ({
+export const orderOf = ({ grouping, groups, moved, pins }: Valued): Order => ({
   grouping,
   moved,
+  pins,
   groups: groups.map(({ id, title, sessions }) => ({
     id,
     title,
@@ -54,11 +61,12 @@ export const orderOf = ({ grouping, groups, moved }: Valued): Order => ({
 });
 
 export const entered = (
-  { grouping, groups }: Valued,
+  { grouping, groups, pins }: Valued,
   expanded: ReadonlySet<string>,
   seen: Seen,
 ): Held => ({
   grouping,
+  pinned: pins,
   groups: groups.map(({ id, title, sessions }) => {
     const { rows, button } = rowsOf(id, sessions, {
       expanded: expanded.has(id),
@@ -97,6 +105,9 @@ const settle = <K>(held: ReadonlyArray<K>, now: ReadonlyArray<K>): Array<K> => {
 // - A group keeps its place and its rows when it goes and returns.
 // - A session in `now.moved` is one that this window's user pinned or unpinned: it goes at once to the group the
 //   value lists it in, drawn there, and that group joins at once.
+// - A session pico has had since the pointer entered keeps the pinned state it was drawn with, so that its
+//   buttons offer the same until the pointer leaves. A moved session, and one that is new to pico, take the
+//   value's.
 // - A group that is new in the value joins at once only when it holds a session new to pico, a moved one or no
 //   session at all. Otherwise it waits for the pointer to leave.
 // - A hold of another grouping holds nothing: every session is new to pico, so the hold starts anew from the
@@ -118,8 +129,15 @@ export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): H
   for (const { id, sessions } of [...heldGroups, ...admitted])
     for (const session of sessions) if (!home.has(session)) home.set(session, id);
   const current = new Map(admitted.map((group) => [group.id, group]));
+  const pinned = [
+    ...new Set([
+      ...now.pins.filter((session) => !known.has(session) || moved.has(session)),
+      ...held.pinned.filter((session) => known.has(session) && !moved.has(session)),
+    ]),
+  ];
   return {
     grouping: now.grouping,
+    pinned,
     groups: settle(
       heldGroups.map(({ id }) => id),
       admitted.map(({ id }) => id),
@@ -156,29 +174,38 @@ export interface Shown {
   readonly retained: boolean;
 }
 
+export interface Drawn {
+  readonly shown: ReadonlyArray<Shown>;
+  readonly pinned: ReadonlySet<SessionId>;
+}
+
 export const withHeld = (
-  { grouping, groups, moved }: Valued,
+  { grouping, groups, moved, pins }: Valued,
   held: Held | null,
   bring: ReadonlySet<SessionId>,
-): ReadonlyArray<Shown> => {
-  if (held === null) return groups.map((group) => ({ group, drawn: null, retained: false }));
+): Drawn => {
+  if (held === null)
+    return {
+      shown: groups.map((group) => ({ group, drawn: null, retained: false })),
+      pinned: new Set(pins),
+    };
   const listed = new Map(groups.flatMap((group) => group.sessions).map((each) => [each.id, each]));
   const byId = new Map(groups.map((group) => [group.id, group]));
-  return folded(held, orderOf({ grouping, groups, moved }), bring).groups.flatMap(
-    ({ id, title, sessions, drawn, more }) => {
-      const rows = sessions.flatMap((session) => listed.get(session) ?? []);
-      const group = byId.get(id);
-      return group === undefined && rows.length === 0
-        ? []
-        : [
-            {
-              group: { id, title: group?.title ?? title, sessions: rows },
-              drawn: new Set(drawn),
-              retained: more,
-            },
-          ];
-    },
-  );
+  const settled = folded(held, orderOf({ grouping, groups, moved, pins }), bring);
+  const shown = settled.groups.flatMap(({ id, title, sessions, drawn, more }) => {
+    const rows = sessions.flatMap((session) => listed.get(session) ?? []);
+    const group = byId.get(id);
+    return group === undefined && rows.length === 0
+      ? []
+      : [
+          {
+            group: { id, title: group?.title ?? title, sessions: rows },
+            drawn: new Set(drawn),
+            retained: more,
+          },
+        ];
+  });
+  return { shown, pinned: new Set(settled.pinned) };
 };
 
 // A click on a heading or on the button of one group works that group out anew from what it shows now, and
@@ -190,7 +217,7 @@ export const reworked = (
   bring: ReadonlySet<SessionId>,
   seen: Seen,
 ): Held => {
-  const shown = withHeld(value, held, bring);
+  const { shown } = withHeld(value, held, bring);
   const settled = folded(held, orderOf(value), bring);
   return {
     ...settled,

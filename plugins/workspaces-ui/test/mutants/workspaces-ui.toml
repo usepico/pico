@@ -1643,10 +1643,8 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "archives a
 id = 'workspaces-ui: the archive button archives without asking about a child that runs'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '''
-    ClickedArchive: ($, { session }) => {
-      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
-      return $.evolve({ notice: null }).run(askToArchive(groups, session));
-    },
+    ClickedArchive: ($, { session }) =>
+      $.evolve({ notice: null }).run(askToArchive(groupsOf($.queries.groups), session)),
 '''
 replace = '''
     ClickedArchive: ($, { session }) => $.evolve({ notice: null }).run(archiveSession(session, "it")),
@@ -2256,8 +2254,8 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '
 [[mutant]]
 id = 'workspaces-ui: a hold starts from the order of another grouping'
 file = 'plugins/workspaces-ui/src/ui/folds/seen.ts'
-find = '''orderOf({ grouping, groups, moved }),'''
-replace = '''orderOf({ grouping: "workspace", groups, moved }),'''
+find = '''orderOf({ grouping, groups, moved, pins }),'''
+replace = '''orderOf({ grouping: "workspace", groups, moved, pins }),'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-held.test.ts', title = '''shows the mark of a session that starts to ask in place, and moves it when the pointer leaves''' }
 
 [[mutant]]
@@ -2719,3 +2717,66 @@ file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
 find = 'pinsSoon(start),'
 replace = 'pinsSoon({ settled: false }),'
 catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "draws a switch of the grouping at once while pico is silent" }
+
+[[mutant]]
+id = 'workspaces-ui: a row held on the list takes the pin of another device'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'now.pins.filter((session) => !known.has(session) || moved.has(session))'
+replace = 'now.pins'
+catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "stays Archive for a session another device pins, until the pointer leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: a row held on the list loses the pin it was drawn with when another device unpins'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'held.pinned.filter((session) => known.has(session) && !moved.has(session))'
+replace = '[]'
+catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "stays Unpin for a session another device unpins, until the pointer leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: the pin of the user in this window waits for the pointer to leave in what a row offers'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'now.pins.filter((session) => !known.has(session) || moved.has(session))'
+replace = 'now.pins.filter((session) => !known.has(session))'
+catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "follows the user's own pin at once, and the value for a session new to pico" }
+
+[[mutant]]
+id = 'workspaces-ui: a session new to pico keeps no pin while the pointer is on the list'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = 'now.pins.filter((session) => !known.has(session) || moved.has(session))'
+replace = 'now.pins.filter((session) => moved.has(session))'
+catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "follows the user's own pin at once, and the value for a session new to pico" }
+
+[[mutant]]
+id = 'workspaces-ui: the menu of a row opens with the entry of the value and not of the hold'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'pinned: target._tag === "Session" && pinned.has(target.id)'
+replace = 'pinned: target._tag === "Session" && value.pins.includes(target.id)'
+catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "stays Archive for a session another device pins, until the pointer leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: an open menu changes its entry when another device pins'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'itemsOf(menu.target, menu.pinned)'
+replace = 'itemsOf(menu.target, menu.target?._tag === "Session" && pinned.has(menu.target.id))'
+catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "keeps the entry of a menu that is open when another device pins" }
+
+[[mutant]]
+id = 'workspaces-ui: the button of a failed pinned row keeps its element when Unpin turns into Archive'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = '''            .key(pinned ? "unpin" : "archive")
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "goes to the row's own button when Unpin turns into Archive" }
+
+[[mutant]]
+id = 'workspaces-ui: a missing pico/pins on the first answer still waits for the list of sessions'
+file = 'plugins/workspaces-ui/src/ui/pins/pins.ts'
+find = '''      Stream.catch((failed) =>
+        isMissing(failed)
+          ? missing
+'''
+replace = '''      Stream.catch((failed) =>
+        false
+          ? missing
+'''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "draws no saved pin when the first answer says pico/pins is off, with no list of sessions yet" }

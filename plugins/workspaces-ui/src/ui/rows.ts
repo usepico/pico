@@ -108,6 +108,7 @@ const ownContent = <Msg>(
         mark !== "running" &&
           mark !== "needs you" &&
           h.button
+            .key(pinned ? "unpin" : "archive")
             .class(styles.archive, pinned && styles.unpin)
             .attrs({
               type: "button",

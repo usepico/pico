@@ -14,7 +14,7 @@ export type Pinned = typeof PinList.Type;
 export const noPins: Pinned = [];
 
 // The sessions pico/pins lists, oldest pin first. The device keeps the last list, and a failure after one leaves
-// it. Without pico/pins the list is empty. Any other failure ends the subscription, so the list of sessions, which
+// it. Without pico/pins the list is empty, from the first answer that says so. Any other failure ends the subscription, so the list of sessions, which
 // comes anew at each connection, asks again.
 export class Pins extends Query.StreamService<Pins>()("pico/workspaces-ui/Pins", {
   success: PinList,
@@ -31,14 +31,13 @@ export const pins = Pins.toLayer(
       ),
       Stream.never,
     );
-    const ask = listed.pipe(
-      Stream.catch((failed) =>
-        isMissing(failed) ? Stream.concat(Stream.succeed(noPins), Stream.never) : known,
-      ),
-    );
+    const missing = Stream.concat(Stream.succeed(noPins), Stream.never);
+    const ask = listed.pipe(Stream.catch((failed) => (isMissing(failed) ? missing : known)));
     return listed.pipe(
-      Stream.catch(() =>
-        daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(Stream.switchMap(() => ask)),
+      Stream.catch((failed) =>
+        isMissing(failed)
+          ? missing
+          : daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(Stream.switchMap(() => ask)),
       ),
       Stream.mapError(failedText),
     );

@@ -1,11 +1,12 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Html from "effect/ui/html/Html";
 import type * as ContextMenu from "effect/ui/kit/ContextMenu";
 import { icon, type IconName } from "@usepico/ui/client";
-import { Choice, Target } from "../tree-model.ts";
+import { Choice, Target, TreeMessage } from "../tree-model.ts";
 import styles from "../tree.module.css";
 
-export const choiceOf = Schema.decodeUnknownOption(Choice);
+const choiceOf = Schema.decodeUnknownOption(Choice);
 
 interface Entry {
   readonly value: Choice;
@@ -71,3 +72,16 @@ export const menuOf = <Msg>(
           ]),
         ),
     );
+
+export const emitsOf = (triggers: ReadonlyMap<string, Target>) => ({
+  RequestedOpen: ({ triggerId }: { readonly triggerId?: string | null | undefined }) =>
+    TreeMessage.OpenedMenu({ target: triggers.get(triggerId ?? "") ?? null }),
+  RequestedClose: () => TreeMessage.ClosedMenu(),
+  Picked: ({ value }: { readonly value: string }) =>
+    Option.match(choiceOf(value), {
+      onNone: () => undefined,
+      onSome: (choice) => TreeMessage.PickedChoice({ choice }),
+    }),
+  Highlighted: () => undefined,
+  Settled: () => undefined,
+});

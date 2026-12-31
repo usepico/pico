@@ -58,6 +58,7 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
   const navigations: Array<Parameters<ReturnType<Parts["openWindow"]>["webContents"]["on"]>[1]> =
     [];
   const loaded: Array<string> = [];
+  const readyListeners: Array<() => void> = [];
   const permissionHandlers: Array<
     Parameters<
       ReturnType<Parts["openWindow"]>["webContents"]["session"]["setPermissionRequestHandler"]
@@ -97,6 +98,8 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
           },
         },
         on: () => {},
+        once: (_, listener) => void readyListeners.push(listener),
+        show: () => void events.push("show"),
         close: () => void closes.push("close"),
         loadURL: (url) => Promise.resolve(void loaded.push(url)),
       } satisfies ReturnType<Parts["openWindow"]>;
@@ -110,6 +113,8 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
   };
   return {
     parts,
+    // Tells that the window's page is ready to show.
+    ready: () => readyListeners.forEach((listener) => listener()),
     events,
     windows,
     opened,
@@ -139,6 +144,7 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
 const launched = async (switches: ReadonlyArray<string>, platform: NodeJS.Platform) => {
   const electron = fakeElectron(switches);
   await start(electron.parts, { argv: [], env: { PICO_HOME: "/homes/a" }, dir: "/app", platform });
+  electron.ready();
   return { events: electron.events, show: electron.windows.map((options) => options.show) };
 };
 
@@ -152,7 +158,10 @@ describe("the desktop app's main process", () => {
       events: ["ready"],
       show: [false],
     });
-    expect(await launched([], "darwin")).toStrictEqual({ events: ["ready"], show: [true] });
+    expect(await launched([], "darwin")).toStrictEqual({
+      events: ["ready", "show"],
+      show: [false],
+    });
   });
 
   it("hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux", async () => {

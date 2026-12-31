@@ -49,8 +49,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows a
 [[mutant]]
 id = 'desktop main: --background still shows the window'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'show: !background,'
-replace = 'show: true,'
+find = 'if (!background) window.once("ready-to-show", () => window.show());'
+replace = 'window.show();'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
 
 [[mutant]]
@@ -404,7 +404,7 @@ catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vite
 [[mutant]]
 id = 'desktop theme: the window never runs the theme hook'
 file = 'plugins/ui/desktop/src/page/window.ts'
-find = '          Layer.effectDiscard(showTheme(document.documentElement, written)),'
+find = '          Layer.effectDiscard(showTheme(document.documentElement, written, home)),'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
 
@@ -3084,6 +3084,13 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = '.pico-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--popover); color: var(--popover-foreground); border: 0; border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.08), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08)), 0 12px 36px -8px var(--shadow);'
 replace = '.pico-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--popover); color: var(--popover-foreground); border: 0; border-radius: var(--pico-panel-radius); box-shadow: 0 0 0 1px light-dark(rgb(20 20 40 / 0.08), transparent), inset 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.08)), 0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent);'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }
+
+[[mutant]]
+id = 'desktop theme: the window starts on the default colors'
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = 'rememberedTokens(home)'
+replace = 'rememberedTokens("")'
+catcher = { test = 'plugins/ui/desktop/src/theme-ui-start.large.test.ts', harness = 'vitest-large', title = "paints no frame in the default colors when it opens on Solarized with pico stopped" }
 
 [[mutant]]
 id = "desktop shell: the page may frame any file of its own origin"

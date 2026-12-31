@@ -1,10 +1,13 @@
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as References from "effect/References";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import type * as Query from "effect/ui/Query";
 import { Window } from "happy-dom";
 import { Theme, type UiHook, UiPlugin } from "@usepico/ui/client";
@@ -46,8 +49,8 @@ const throwing = Theme.on("filter", () => {
 const showingTheme = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =>
   Effect.gen(function* () {
     const root = document.documentElement;
-    yield* showTheme(root, writeTokens(root, Theme.defaults)).pipe(
-      Effect.provideService(Plugins, Plugins.of({ plugins })),
+    yield* showTheme(root, writeTokens(root, Theme.defaults), "home/").pipe(
+      Effect.provideService(Plugins, Plugins.of({ plugins, settled: Effect.void })),
     );
     return () => /^light-dark\((.*?), /u.exec(root.style.getPropertyValue("--background"))?.[1];
   });
@@ -234,6 +237,197 @@ it.effect(
       expect(ended).toStrictEqual(["acme/live"]);
       expect(now()).toBe(defaultLight);
       expect(logs).toStrictEqual([]);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+const finished = (fiber: Fiber.Fiber<void>) => Effect.sync(() => fiber.pollUnsafe() !== undefined);
+
+// Lets the other fibers run, so that what can finish without the clock has.
+const quiet = Effect.yieldNow.pipe(Effect.repeat({ times: 300 }));
+
+it.effect(
+  "the handlers are settled once every plugin that gives them as a Stream has given its first list, and not before",
+  () =>
+    Effect.gen(function* () {
+      const lists = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const { handlersSettled } = yield* windowWith(
+        modules({ "acme/live": Stream.fromQueue(lists), "acme/list": [appending("l")] }),
+      );
+      const waiting = yield* Effect.forkScoped(handlersSettled);
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      yield* Queue.offer(lists, [appending("A")]);
+      yield* Fiber.join(waiting);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 10 seconds",
+  () =>
+    Effect.gen(function* () {
+      const { handlersSettled } = yield* windowWith(modules({ "acme/silent": Stream.never }));
+      const waiting = yield* Effect.forkScoped(handlersSettled);
+      yield* quiet;
+      yield* TestClock.adjust("9 seconds");
+      expect(yield* finished(waiting)).toBe(false);
+      yield* TestClock.adjust("2 seconds");
+      yield* Fiber.join(waiting);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "the handlers are settled for the latest list of plugins: a plugin of a new list that is still loading holds them back although the plugin it replaces has ended",
+  () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      const first = yield* startServer(home, serverDir, []);
+      const gate = yield* Deferred.make<void>();
+      const lists = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const next = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const old = UiPlugin.define(UiPlugin.api("acme/live", {}), {
+        hooks: Stream.fromQueue(lists),
+      });
+      const replaced = UiPlugin.define(UiPlugin.api("acme/live", {}), {
+        hooks: Stream.fromQueue(next),
+      });
+      const source = listing((text) =>
+        text === "v1"
+          ? Effect.succeed({ default: old })
+          : Effect.as(Deferred.await(gate), { default: replaced }),
+      );
+      source.set([{ plugin: "acme/live", text: "v1" }]);
+      const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const waiting = yield* Effect.forkScoped(window.handlersSettled);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      source.set([{ plugin: "acme/live", text: "v2" }]);
+      yield* first.stop;
+      yield* startServer(home, serverDir, []);
+      yield* window.reconnect(Effect.void);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Broken"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      yield* Deferred.succeed(gate, undefined);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      yield* Queue.offer(next, [appending("B")]);
+      yield* Fiber.join(waiting);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "the 10 seconds a Stream has to give its list run from the connection, not from the first complete list of plugins",
+  () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      yield* startServer(home, serverDir, []);
+      const gate = yield* Deferred.make<void>();
+      const silent = UiPlugin.define(UiPlugin.api("acme/silent", {}), { hooks: Stream.never });
+      const source = listing(() => Effect.as(Deferred.await(gate), { default: silent }));
+      source.set([{ plugin: "acme/silent", text: "silent" }]);
+      const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const waiting = yield* Effect.forkScoped(window.handlersSettled);
+      yield* quiet;
+      yield* TestClock.adjust("9 seconds");
+      yield* Deferred.succeed(gate, undefined);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      yield* TestClock.adjust("2 seconds");
+      yield* Fiber.join(waiting);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "the handlers are settled when a Stream dies before it gives a list",
+  () =>
+    Effect.gen(function* () {
+      const { handlersSettled } = yield* windowWith(modules({ "acme/dies": Stream.die("gone") }));
+      const waiting = yield* Effect.forkScoped(handlersSettled);
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(true);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "a plugin whose module is slow to load keeps the remembered colors on show until it has loaded",
+  () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      yield* startServer(home, serverDir, []);
+      const gate = yield* Deferred.make<void>();
+      const started = yield* Deferred.make<void>();
+      const solarized = { light: "#fdf6e3", dark: "#002b36" };
+      const module = UiPlugin.define(UiPlugin.api("pico/theme-ui", {}), {
+        hooks: [Theme.on("init", (tokens) => ({ ...tokens, background: solarized }))],
+      });
+      const source = listing(() =>
+        Effect.andThen(
+          Deferred.succeed(started, undefined),
+          Effect.as(Deferred.await(gate), { default: module }),
+        ),
+      );
+      source.set([{ plugin: "pico/theme-ui", text: "theme" }]);
+      const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const root = document.documentElement;
+      const written = writeTokens(root, { ...Theme.defaults, background: solarized });
+      yield* showTheme(root, written, "home/").pipe(
+        Effect.provideService(
+          Plugins,
+          Plugins.of({ plugins: window.plugins, settled: window.handlersSettled }),
+        ),
+      );
+      yield* Deferred.await(started);
+      yield* TestClock.adjust("600 millis");
+      yield* window.until((list) =>
+        list.some((plugin) => plugin._tag === "Broken" && plugin.loading === "slow"),
+      );
+      yield* quiet;
+      expect(root.style.getPropertyValue("--background")).toBe("light-dark(#fdf6e3, #002b36)");
+      yield* Deferred.succeed(gate, undefined);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(root.style.getPropertyValue("--background")).toBe("light-dark(#fdf6e3, #002b36)");
+    }).pipe(Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "never writes the defaults between the settling of the handlers and the list of a Stream that has just given it",
+  () =>
+    Effect.gen(function* () {
+      const lists = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const window = yield* windowWith(modules({ "pico/theme-ui": Stream.fromQueue(lists) }));
+      const solarized = { light: "#fdf6e3", dark: "#002b36" };
+      const root = document.createElement("html");
+      const background: Array<string> = [];
+      const setProperty = root.style.setProperty.bind(root.style);
+      root.style.setProperty = (name: string, value: string | null) => {
+        if (name === "--background") background.push(value ?? "");
+        setProperty(name, value);
+      };
+      const written = writeTokens(root, { ...Theme.defaults, background: solarized });
+      yield* showTheme(root, written, "home/").pipe(
+        Effect.provideService(
+          Plugins,
+          Plugins.of({ plugins: window.plugins, settled: window.handlersSettled }),
+        ),
+      );
+      yield* quiet;
+      yield* Queue.offer(lists, [
+        Theme.on("init", (tokens) => ({ ...tokens, background: solarized })),
+      ]);
+      yield* quiet;
+      expect(background.at(-1)).toBe("light-dark(#fdf6e3, #002b36)");
+      expect(background.filter((value) => value.includes(defaultLight))).toStrictEqual([]);
     }).pipe(Effect.provide(capture), Effect.scoped),
   30_000,
 );

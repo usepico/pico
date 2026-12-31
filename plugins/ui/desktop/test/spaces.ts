@@ -162,6 +162,7 @@ export const showWith = (
         Plugins,
         Plugins.of({
           plugins: lists(plugins),
+          settled: Effect.void,
         }),
       ),
       Effect.provideService(ShellCommands, shell),

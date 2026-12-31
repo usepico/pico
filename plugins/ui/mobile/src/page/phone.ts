@@ -18,9 +18,9 @@ import {
 } from "@usepico/ui-page/front-end";
 import { writeIcons } from "@usepico/ui-page/icons";
 import { showIcons } from "@usepico/ui-page/show-icons";
-import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
+import { registerColors, rememberedTokens, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { AskPairing, type UpdateState, UpdateStatus, WhichPicoStatus } from "./api.ts";
-import { FrontEnd, type ShownPico } from "./service/front-end.ts";
+import { connectionOf, FrontEnd, type ShownPico } from "./service/front-end.ts";
 import { browserHandover } from "./service/handover.ts";
 import type { Pages } from "./service/pages.ts";
 import { statusOf } from "./service/pairing.ts";
@@ -170,17 +170,37 @@ const PicoStatus = Layer.effect(
   ),
 );
 
+const lastKey = "pico/ui/theme-last";
+
+// The key of the pico this phone showed last. Its colors are written before the native bridge has said which
+// pico is shown now, so a phone that starts on a remembered theme does not show the defaults first.
+const lastShown = () => {
+  try {
+    return localStorage.getItem(lastKey);
+  } catch {
+    return null;
+  }
+};
+
+const keepShown = (keyPrefix: string) => {
+  try {
+    localStorage.setItem(lastKey, keyPrefix);
+  } catch {
+    // A blocked store costs only the next start its first colors.
+  }
+};
+
 // The stack of pages under the bar, the connection's status, and the theme and stylesheets of the plugins,
 // then the part that takes pico's later pages.
-const front = (
-  { shell, content, importEntry, store }: Phone,
-  pico: ShownPico,
-  written: ReturnType<typeof writeTokens>,
-) =>
-  Layer.unwrap(
+const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
+  const { shell, content, importEntry, store } = phone;
+  return Layer.unwrap(
     Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) =>
       Layer.unwrap(
         Effect.gen(function* () {
+          const { keyPrefix } = yield* connectionOf(pico, shell);
+          const written = writeTokens(document.documentElement, rememberedTokens(keyPrefix), first);
+          keepShown(keyPrefix);
           const drafts = yield* DraftStore;
           const stack = yield* StackStore;
           const kept = Effect.andThen(drafts.written, stack.written).pipe(
@@ -214,7 +234,7 @@ const front = (
                 DraftsLive,
               ),
             ),
-            Layer.effectDiscard(showTheme(document.documentElement, written)),
+            Layer.effectDiscard(showTheme(document.documentElement, written, keyPrefix)),
             Layer.effectDiscard(showIcons),
             Layer.effectDiscard(Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))),
           ).pipe(Layer.provide(AskPairing.toLayer(() => leave)));
@@ -226,13 +246,18 @@ const front = (
       ),
     ),
   );
+};
 
-// Shows pico/ui's default theme and icons at once, then the pico this phone is for, the way the page pico built for it
+// Shows the theme the pico shown last showed last, or pico/ui's default, and the default icons at once, then the pico this phone is for, the way the page pico built for it
 // shows it. A phone with no pico to show has no use for this page, and asks the app for its own.
 export const launchPhone = (phone: Phone) => {
   const pages = elementById("pages");
   registerColors();
-  const written = writeTokens(document.documentElement, Theme.defaults);
+  const last = lastShown();
+  const first = writeTokens(
+    document.documentElement,
+    last === null ? Theme.defaults : rememberedTokens(last),
+  );
   writeIcons(Icons.defaults);
   Layer.launch(
     Layer.unwrap(
@@ -242,7 +267,7 @@ export const launchPhone = (phone: Phone) => {
           yield* Effect.ignore(phone.shell.pages.showInstalled);
           return Layer.empty;
         }
-        return front(phone, pico, written);
+        return front(phone, pico, first);
       }),
     ).pipe(Layer.provide(WhichPico.layer(phone.shell))),
   ).pipe(Effect.catchCause(failedToStart(phone.shell.pages, pages)), Effect.runFork);

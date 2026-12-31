@@ -164,7 +164,7 @@ export const pluginsWith = (
         Layer.provide(Layer.succeedContext(store)),
       ),
     );
-    const { plugins } = Context.get(context, Plugins);
+    const { plugins, settled: handlersSettled } = Context.get(context, Plugins);
     const { links } = Context.get(context, Connection);
     const linked = (tag: "Connected" | "Disconnected") =>
       links.pipe(
@@ -173,6 +173,8 @@ export const pluginsWith = (
       );
     return {
       plugins,
+      // Ends when the plugins have loaded and their Streams of handlers have given a first list.
+      handlersSettled,
       // What commands of the plugins asked the window to open.
       requests,
       // The commands the shell offers.

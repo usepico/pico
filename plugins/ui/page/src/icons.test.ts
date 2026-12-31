@@ -93,7 +93,10 @@ describe("the window's icons", () => {
         ]);
         const scope = yield* Scope.make();
         yield* showIcons.pipe(
-          Effect.provideService(Plugins, Plugins.of({ plugins: SubscriptionRef.changes(lists) })),
+          Effect.provideService(
+            Plugins,
+            Plugins.of({ plugins: SubscriptionRef.changes(lists), settled: Effect.void }),
+          ),
           Scope.provide(scope),
         );
         const settled = (check: () => boolean) =>

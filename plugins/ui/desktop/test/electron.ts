@@ -32,6 +32,15 @@ const buildApp = async (dir: string) => {
     naming: "main.js",
   });
   if (!entry.success) throw new AggregateError(entry.logs, "the test entry build failed");
+  const recorder = await Bun.build({
+    entrypoints: [`${import.meta.dirname}/frame-recorder.ts`],
+    outdir: `${dir}/${testApp}`,
+    target: "node",
+    format: "cjs",
+    external: ["electron"],
+    naming: "frame-recorder.cjs",
+  });
+  if (!recorder.success) throw new AggregateError(recorder.logs, "the frame recorder build failed");
   const app = Schema.decodeSync(PackageJson)(await Bun.file(`${dir}/package.json`).text());
   await Bun.write(
     `${dir}/${testApp}/package.json`,
@@ -40,8 +49,24 @@ const buildApp = async (dir: string) => {
 };
 
 // What test/electron-main.ts leaves on the main process's globalThis.
+// A run of animation frames in which the page computed the same colors; firstFrame counts from the page's first.
+export interface PageFrames {
+  readonly firstFrame: number;
+  readonly frames: number;
+  readonly at: number;
+  readonly background: string;
+  readonly sidebar: string;
+  readonly root: string;
+  readonly body: string;
+}
+
 interface Harness {
-  readonly harness: { readonly opened: Array<string>; readonly unguardedWindows: number };
+  readonly harness: {
+    readonly opened: Array<string>;
+    readonly unguardedWindows: number;
+    readonly frames: Array<ReadonlyArray<string>>;
+    readonly pageFrames: Array<PageFrames>;
+  };
 }
 
 export interface Window {
@@ -49,6 +74,10 @@ export interface Window {
   readonly page: Page;
   // The URLs the app passed to shell.openExternal since the last read; it opens none of them.
   readonly opened: Effect.Effect<ReadonlyArray<string>>;
+  // The colors sampled in each frame the window painted since it opened, when PICO_TEST_FRAMES is set in env.
+  readonly frames: Effect.Effect<ReadonlyArray<ReadonlyArray<string>>>;
+  // What the page computed in each of its animation frames from the first, as runs of the same, with PICO_TEST_FRAMES.
+  readonly pageFrames: Effect.Effect<ReadonlyArray<PageFrames>>;
 }
 
 // The window stays open until the scope closes or the test calls quit, which quits the app the way
@@ -80,6 +109,12 @@ export const openApp = (
     const opened = Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.opened.splice(0)),
     );
+    const frames = Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.frames.slice()),
+    );
+    const pageFrames = Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.pageFrames.slice()),
+    );
     const page = yield* Effect.promise(() => app.firstWindow());
     const unguarded = yield* Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.unguardedWindows),
@@ -88,7 +123,7 @@ export const openApp = (
       return yield* Effect.die(
         new Error(`${unguarded} window(s) opened before shell.openExternal was replaced`),
       );
-    return { app, page, opened } satisfies Window;
+    return { app, page, opened, frames, pageFrames } satisfies Window;
   });
 
 // A hidden window paints no frames under Xvfb, so animation frames, observers and screenshots never run there; macOS paints it hidden.

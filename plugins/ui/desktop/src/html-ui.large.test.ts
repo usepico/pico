@@ -167,6 +167,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ([color, , marker]) => color === "rgb(255, 0, 0)" && marker === "1",
         );
         expect((yield* inFrame("#added"))[0]).toBe("rgb(1, 2, 3)");
+        const schemeInFrame = promise(() =>
+          page.locator("html").evaluate((root) => getComputedStyle(root).colorScheme),
+        );
+        yield* promise(() =>
+          window.page.evaluate(() =>
+            document.documentElement.style.setProperty("color-scheme", "dark"),
+          ),
+        );
+        yield* settled(schemeInFrame, (scheme) => scheme === "dark");
+        expect((yield* inFrame("#p"))[2]).toBe("1");
+        yield* promise(() =>
+          window.page.evaluate(() => document.documentElement.style.removeProperty("color-scheme")),
+        );
+        yield* settled(schemeInFrame, (scheme) => scheme === "light dark");
       }).pipe(Effect.scoped),
     300_000,
   );

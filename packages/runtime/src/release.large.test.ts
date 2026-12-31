@@ -301,6 +301,7 @@ describe("a release", () => {
                   "- settings (settings_list, settings_save): List and change pico's settings, such as how long automations are kept.",
                 ].join("\n"),
               },
+              { text: expect.stringMatching(/^To show the user an HTML page/u) },
               { text: expect.stringMatching(/^# Ended runs\n/u) },
               { text: expect.stringMatching(/^# Ledger\n/u) },
               {
@@ -406,7 +407,7 @@ describe("a release", () => {
         if (listed._tag !== "Success") return yield* Effect.die(listed);
         const page = yield* Schema.decodeUnknownEffect(PhonePage)(listed.output);
         const packages = [
-          ..."composer context-window conversation files images jobs keys markdown mentions mermaid models palette relay settings skills tree usage workspaces"
+          ..."composer context-window conversation files images jobs keys markdown mentions mermaid models palette relay settings skills theme tree usage workspaces"
             .split(" ")
             .map((name) => `${name}-ui`),
           "ask",

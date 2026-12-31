@@ -276,6 +276,7 @@ export const startDaemon = (home: {
     const stdout = out.stdout;
     return {
       report: stdout,
+      pid: child.pid,
       stop: Effect.promise(async () => {
         child.kill("SIGTERM");
         await child.exited;

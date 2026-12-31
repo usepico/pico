@@ -33,7 +33,7 @@ const token = ({ page }: Window, name: string) =>
 const tokenIs = (window: Window, name: string, hex: string) =>
   settled(token(window, name), (shown) => shown === rgbOf(hex), "1 second");
 
-// The theme plugin's Stream of Theme handlers at stage init, and a plugin of the user's with a list of
+// The theme plugin's Stream of Theme handlers at stage extend, and a plugin of the user's with a list of
 // handlers at filter that sets only primary.
 const mine = panel("mine", {
   contributes: `hooks: [Theme.on("filter", (tokens) => ({ ...tokens, primary: { light: "#123456", dark: "#123456" } }))],`,
@@ -129,6 +129,43 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             window.page.locator('section[aria-label="mine"]').getByText("asked 1").count(),
           ),
         ).toBe(1);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  it.effect(
+    "gives a theme with one background color the color-scheme of that color's lightness in any notation the browser takes, and the system's again with another theme",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(paletteOff);
+        yield* written(home.home, "theme", acmeTheme);
+        yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const save = (name: string) =>
+          script("pico/settings/save", { set: { [themeSetting]: name }, reset: [] });
+        const scheme = () =>
+          promise(() =>
+            window.page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+          );
+        const isScheme = (expected: string) =>
+          settled(scheme(), (shown) => shown === expected, "1 second");
+        yield* appearance(window, "light");
+        yield* isScheme("light dark");
+        yield* save("Night");
+        yield* isScheme("dark");
+        yield* save("Default");
+        yield* isScheme("light dark");
+        yield* appearance(window, "dark");
+        yield* save("Paper");
+        yield* isScheme("light");
+        yield* save("Solarized");
+        yield* isScheme("light dark");
       }).pipe(Effect.scoped),
     600_000,
   );

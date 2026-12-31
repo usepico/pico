@@ -1119,6 +1119,18 @@
         "@usepico/tools": "workspace:*",
       },
     },
+    "plugins/theme-ui": {
+      "name": "@usepico/theme-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/settings": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
     "plugins/titles": {
       "name": "@usepico/titles",
       "dependencies": {
@@ -2647,6 +2659,8 @@
     "@usepico/sqlite": ["@usepico/sqlite@workspace:packages/sqlite"],
 
     "@usepico/stats": ["@usepico/stats@workspace:plugins/stats"],
+
+    "@usepico/theme-ui": ["@usepico/theme-ui@workspace:plugins/theme-ui"],
 
     "@usepico/time-text": ["@usepico/time-text@workspace:packages/time-text"],
 

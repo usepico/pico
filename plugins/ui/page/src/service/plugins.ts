@@ -24,6 +24,7 @@ import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
 import { readyCommands } from "./contributions/commands.ts";
 import { readyPresets } from "./contributions/presets.ts";
 import { handlersOf } from "./contributions/handlers.ts";
+import { handlersSettled } from "./contributions/settled.ts";
 import { loadedFromShell } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
 import { loadFailuresOf, type Plugin } from "./contributions/plugin.ts";
@@ -66,10 +67,15 @@ const limit = Duration.seconds(10);
 // The plugins whose front-end code the window runs: those the shell's source lists, each imported, and
 // its layer built once for every root that shows its Features. Their persisted answers stay in the device
 // store under keyPrefix, so a window that starts while pico/server is down shows what it showed before
-// under the same prefix. The stream starts at the first list the window has.
+// under the same prefix. The stream starts at the first list the window has. settled ends when no plugin of the list is still
+// loading and each that gives its handlers as a Stream has given its first list, or, if that takes too long,
+// once the window has been connected to pico for a while.
 export class Plugins extends Context.Service<
   Plugins,
-  { readonly plugins: Stream.Stream<ReadonlyArray<Plugin>> }
+  {
+    readonly plugins: Stream.Stream<ReadonlyArray<Plugin>>;
+    readonly settled: Effect.Effect<void>;
+  }
 >()("pico/ui-page/Plugins") {
   static readonly layer = (keyPrefix: string) =>
     Layer.effect(
@@ -109,6 +115,7 @@ export class Plugins extends Context.Service<
         >();
         // The end of the last layer of each plugin that left, which its next one waits for.
         const closing = new Map<string, Fiber.Fiber<void>>();
+        const handlersGiven = new Map<string, Effect.Effect<void>>();
 
         const build = ({
           code,
@@ -162,7 +169,8 @@ export class Plugins extends Context.Service<
                 }),
               ),
             );
-            const hooks = yield* handlersOf(plugin, ui.hooks, own, scope);
+            const { hooks, given } = yield* handlersOf(plugin, ui.hooks, own, scope);
+            handlersGiven.set(keyOf(code), given);
             const lease = yield* leaseOn(scope);
             leases.set(keyOf(code), { plugin, ...lease });
             return {
@@ -310,8 +318,12 @@ export class Plugins extends Context.Service<
           ),
           Effect.forkScoped,
         );
+        const settled = handlersSettled(published, connection.links, (plugin) =>
+          handlersGiven.get(keyOf(plugin)),
+        );
         return Plugins.of({
           plugins: published,
+          settled,
         });
       }),
     );

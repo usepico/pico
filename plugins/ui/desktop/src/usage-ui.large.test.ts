@@ -1,12 +1,10 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
-import type { TranscriptApi } from "@usepico/transcript/api";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   boxOf,
@@ -24,56 +22,9 @@ import {
 } from "../test/layout-window.ts";
 import { betweenPico } from "../test/new-session.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { entries, many, reply, type Step, text, tokens } from "../test/usage-entries.ts";
 
-type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
-
-const model = { provider: "anthropic", model: "claude-fable-5" };
-const reply = (content: ReadonlyArray<Schema.Json>, usage: Record<string, number>): NewEntry => ({
-  kind: "model-result",
-  data: { _tag: "Reply", model, content, stop: "end", usage, seen: 1 },
-});
-const call = (id: string): Schema.Json => ({
-  type: "call",
-  id,
-  name: "bash",
-  input: { command: "ls" },
-});
-const text = (said: string): Schema.Json => ({ type: "text", text: said });
-const tokens = (input: number, cost?: number) => ({
-  input,
-  output: input * 2,
-  cacheRead: input * 100,
-  cacheWrite: input * 3,
-  ...(cost === undefined ? {} : { cost }),
-});
-
-// A question answered by a text and a call, a call alone and a final text, then a second question whose
-// reply has no stored cost.
-const entries: ReadonlyArray<NewEntry> = [
-  { kind: "model", key: "model", data: { model } },
-  {
-    kind: "input",
-    key: "01KDVDNAZ9GMVY4WD7SY5WW002",
-    data: { from: "pico/server", text: "fix login" },
-  },
-  { kind: "run-start", data: {} },
-  reply([text("First text"), call("c1")], tokens(1000, 0.01)),
-  { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
-  reply([call("c2")], tokens(2000, 0.02)),
-  { kind: "tool-result", data: { call: "c2", failed: false, text: "ok" } },
-  reply([text("Final text")], tokens(4000, 0.04)),
-  { kind: "run-end", data: { _tag: "Done" } },
-  {
-    kind: "input",
-    key: "01KDVDNAZ9GMVY4WD7SY5WW003",
-    data: { from: "pico/server", text: "and again" },
-  },
-  { kind: "run-start", data: {} },
-  reply([text("Old text")], tokens(500)),
-  { kind: "run-end", data: { _tag: "Done" } },
-];
-
-const openedWith = (entries: ReadonlyArray<NewEntry>, count: number) =>
+const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
   Effect.gen(function* () {
     const picoHome = yield* picoHomeWith();
     const { dir, home, release, env } = picoHome;
@@ -86,7 +37,11 @@ const openedWith = (entries: ReadonlyArray<NewEntry>, count: number) =>
       projects: [project],
     })) as { readonly id: string };
     yield* script("pico/transcript/create", { id: s1, cwd: project });
-    yield* script("pico/transcript/write", { session: s1, entries });
+    for (const step of entries)
+      yield* script("pico/transcript/write", {
+        session: s1,
+        entries: [Effect.isEffect(step) ? yield* step : step],
+      });
     yield* script("pico/workspaces/open", { workspace, session: s1 });
     const window = yield* openApp(yield* BuiltApp, {
       userData: yield* tempDir,
@@ -130,6 +85,9 @@ const tableOf = ({ page }: Window) =>
       ),
   );
 
+// The model time is measured from the writes, a few milliseconds off the 49 s that gives 48 tok/s.
+const speed = /^2\.4k · ~4[789] tok\/s$/u;
+
 const dump = (value: unknown) => JSON.stringify(value);
 
 const place = (button: Locator) =>
@@ -165,29 +123,33 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "4 minutes",
 })("the Usage button in the reply footer of the desktop window", (it) => {
   it.effect(
-    "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open",
+    "shows the cost and the numbers behind it for the question up to the last text, and no button under an earlier text, closes on Escape and on a click outside with the focus back on the button",
     () =>
       Effect.gen(function* () {
         const { window, daemon, picoHome, footers, usage } = yield* opened;
         const [first, last, old] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
-        expect(yield* promise(() => footers.locator('button[aria-label="Usage"]').count())).toBe(3);
+        expect(yield* promise(() => footers.locator('button[aria-label="Usage"]').count())).toBe(2);
+        expect(yield* promise(() => usage(first).count())).toBe(0);
+        yield* promise(() => first.locator("xpath=..").hover());
+        yield* Effect.sleep("600 millis");
+        expect(yield* promise(() => usage(first).count())).toBe(0);
         expect(yield* promise(() => panelOf(window).count())).toBe(0);
 
         yield* promise(() => usage(last).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 6);
-        expect(yield* tableOf(window)).toStrictEqual([
-          ["Kind", "This message", "Since you asked"],
-          ["Input", "4,000", "7,000"],
-          ["Cache read", "400,000", "700,000"],
-          ["Cache write", "12,000", "21,000"],
-          ["Output", "8,000", "14,000"],
-          ["Estimated cost", "$0.04", "$0.07"],
+        yield* settled(tableOf(window), (rows) => rows.length === 4);
+        const rows = yield* tableOf(window);
+        expect([rows[0], rows[1], rows[3]]).toStrictEqual([
+          ["Estimated cost", "$0.09"],
+          ["Input", "195k · 93% cached"],
+          ["Model requests", "3"],
         ]);
+        expect(rows[2]?.[0]).toBe("Output");
+        expect(rows[2]?.[1]).toMatch(speed);
         expect(yield* promise(() => panelOf(window).locator("p").first().textContent())).toMatch(
           /fable/iu,
         );
         expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("true");
-        expect(yield* promise(() => panelOf(window).getByRole("columnheader").count())).toBe(3);
+        expect(yield* promise(() => panelOf(window).getByRole("columnheader").count())).toBe(0);
 
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* settled(
@@ -196,29 +158,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(yield* focusIsOn(usage(last))).toBe(true);
 
-        yield* promise(() => usage(first).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 6);
-        expect((yield* tableOf(window)).at(1)).toStrictEqual(["Input", "1,000", "1,000"]);
-        yield* promise(() => window.page.mouse.move(0, 0));
-        yield* Effect.sleep("600 millis");
-        expect(
-          yield* promise(() => first.evaluate((each) => Number(getComputedStyle(each).opacity))),
-        ).toBe(1);
+        yield* promise(() => usage(last).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 4);
         yield* promise(() => window.page.mouse.click(2, 2));
         yield* settled(
           promise(() => panelOf(window).count()),
           (count) => count === 0,
         );
-        expect(yield* focusIsOn(usage(first))).toBe(true);
+        expect(yield* focusIsOn(usage(last))).toBe(true);
 
         yield* promise(() => usage(old).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 5);
-        expect((yield* tableOf(window)).map(([label]) => label)).toStrictEqual([
-          "Kind",
-          "Input",
-          "Cache read",
-          "Cache write",
-          "Output",
+        yield* settled(tableOf(window), (rows) => rows.length === 3);
+        expect(yield* tableOf(window)).toStrictEqual([
+          ["Input", "52k · 96% cached"],
+          ["Output", "1k"],
+          ["Model requests", "1"],
         ]);
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* settled(
@@ -240,8 +194,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startDaemon(picoHome);
         yield* settled(statusOf(window), (status) => status !== "Disconnected", "30 seconds");
         yield* promise(() => usage(last).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 6, "30 seconds");
-        expect((yield* tableOf(window)).at(-1)).toStrictEqual(["Estimated cost", "$0.04", "$0.07"]);
+        yield* settled(tableOf(window), (rows) => rows.length === 4, "30 seconds");
+        expect((yield* tableOf(window)).at(0)).toStrictEqual(["Estimated cost", "$0.09"]);
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -260,7 +214,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const open = Effect.gen(function* () {
           yield* promise(() => usage(last).click());
-          yield* settled(tableOf(window), (rows) => rows.length === 6);
+          yield* settled(tableOf(window), (rows) => rows.length === 4);
         });
 
         yield* open;
@@ -287,18 +241,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, footers, usage } = yield* opened;
-        const [first, last] = [footers.nth(0), footers.nth(1)] as const;
+        const [last, old] = [footers.nth(1), footers.nth(2)] as const;
         yield* resize(window, 1400, 1000);
+        yield* promise(() => usage(old).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 3);
         yield* promise(() => usage(last).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 6);
-        yield* promise(() => usage(first).click());
-        yield* settled(tableOf(window), (rows) => rows.at(1)?.at(1) === "1,000");
+        yield* settled(tableOf(window), (rows) => rows.length === 4);
         yield* settled(
           promise(() => panelOf(window).count()),
           (count) => count === 1,
         );
-        expect(yield* promise(() => usage(first).getAttribute("aria-expanded"))).toBe("true");
-        expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("false");
+        expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("true");
+        expect(yield* promise(() => usage(old).getAttribute("aria-expanded"))).toBe("false");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -309,10 +263,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window, footers, usage } = yield* opened;
         yield* promise(() => usage(footers.nth(1)).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 6);
+        yield* settled(tableOf(window), (rows) => rows.length === 4);
         expect(
           yield* promise(() => window.page.getByRole("dialog", { name: "Usage" }).count()),
         ).toBe(1);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "has no button under a text while its run goes on, and one under its last text once the run ends, without a reload",
+    () =>
+      Effect.gen(function* () {
+        const running = entries.slice(0, 4);
+        const { picoHome, footers, usage } = yield* openedWith(running, 1);
+        expect(yield* promise(() => usage(footers).count())).toBe(0);
+        const script = yield* scriptOn(picoHome.home);
+        yield* script("pico/transcript/write", {
+          session: s1,
+          entries: [{ kind: "run-end", data: { _tag: "Done" } }],
+        });
+        yield* settled(
+          promise(() => usage(footers).count()),
+          (count) => count === 1,
+          "15 seconds",
+        );
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -323,14 +298,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       const { page } = window;
       yield* resize(window, width, 900);
       yield* pickSidebar(window, "Sessions");
-      yield* promise(() => usage(footers.nth(0)).click());
-      yield* settled(tableOf(window), (rows) => rows.length === 6);
+      yield* promise(() => usage(footers.nth(1)).click());
+      yield* settled(tableOf(window), (rows) => rows.length === 4);
       yield* Effect.sleep("300 millis");
       return {
         conversation: yield* boxOf(page.locator('[aria-label="Conversation"]')),
         sidebarBox: yield* boxOf(sidebar(window)),
         panelBox: yield* boxOf(panelOf(window)),
-        footerBox: yield* boxOf(footers.nth(0)),
+        footerBox: yield* boxOf(footers.nth(1)),
       };
     }).pipe(Effect.scoped);
 
@@ -341,7 +316,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { conversation, sidebarBox, panelBox, footerBox } = yield* placed(1400);
         expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(conversation.x + 1);
         expect(Math.abs(panelBox.x - footerBox.x)).toBeLessThan(2);
-        expect(panelBox.width).toBeLessThanOrEqual(360);
+        expect(panelBox.width).toBeLessThanOrEqual(264);
         expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(
           conversation.x + conversation.width,
         );
@@ -350,11 +325,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps the panel within a conversation too narrow for 360 px, beside the sidebar",
+    "keeps the panel within a conversation too narrow for 264 px, beside the sidebar",
     () =>
       Effect.gen(function* () {
         const { conversation, sidebarBox, panelBox } = yield* placed(760);
-        expect(conversation.width).toBeLessThan(360);
+        expect(conversation.width).toBeLessThan(264);
         expect(sidebarBox.x + sidebarBox.width).toBeLessThanOrEqual(conversation.x + 1);
         expect(panelBox.x).toBeGreaterThanOrEqual(conversation.x);
         expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(
@@ -369,14 +344,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, footers, usage } = yield* opened;
-        const first = footers.nth(0);
+        const first = footers.nth(1);
         const dateShown = promise(() =>
           first
             .locator("[data-full]")
             .evaluate((time) => getComputedStyle(time, "::after").display),
         );
         yield* promise(() => usage(first).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 6);
+        yield* settled(tableOf(window), (rows) => rows.length === 4);
         yield* promise(() => window.page.mouse.move(0, 0));
         expect(yield* dateShown).toBe("none");
         yield* promise(() => usage(first).click());
@@ -390,20 +365,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     240_000,
   );
 });
-
-const many: ReadonlyArray<NewEntry> = [
-  { kind: "model", key: "model", data: { model } },
-  {
-    kind: "input",
-    key: "01KDVDNAZ9GMVY4WD7SY5WW002",
-    data: { from: "pico/server", text: "question" },
-  },
-  { kind: "run-start", data: {} },
-  ...Array.from({ length: 10 }, (_, at) =>
-    reply([text(`Reply ${at}: ${"text ".repeat(90)}`)], tokens(100, 0.01)),
-  ),
-  { kind: "run-end", data: { _tag: "Done" } },
-];
 
 const geometry = ({ page }: Window) =>
   promise(() =>
@@ -433,7 +394,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   const wait = settled;
   const shown = (window: Window) =>
     Effect.gen(function* () {
-      yield* wait(tableOf(window), (rows) => rows.length === 6);
+      yield* wait(tableOf(window), (rows) => rows.length === 4);
       yield* Effect.sleep("600 millis");
       return yield* geometry(window);
     });
@@ -547,7 +508,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         const button = usage(footers.nth(9));
         yield* promise(() => button.click());
-        yield* wait(tableOf(window), (rows) => rows.length === 6);
+        yield* wait(tableOf(window), (rows) => rows.length === 4);
         const box = yield* boxOf(page.locator('[aria-label="Conversation"]'));
         yield* promise(() => page.mouse.click(box.x + box.width - 6, box.y + 30));
         yield* wait(
@@ -557,12 +518,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* wait(focusIsOn(button), (focused) => focused);
 
         yield* promise(() => button.click());
-        yield* wait(tableOf(window), (rows) => rows.length === 6);
+        yield* wait(tableOf(window), (rows) => rows.length === 4);
         const text = page.getByText("Reply 8:").first();
         const at = yield* boxOf(text);
-        yield* promise(() => page.mouse.move(at.x + 4, at.y + 120));
+        const top = Math.max(at.y, box.y) + 30;
+        yield* promise(() => page.mouse.move(at.x + 4, top));
         yield* promise(() => page.mouse.down());
-        yield* promise(() => page.mouse.move(at.x + 300, at.y + 120, { steps: 5 }));
+        yield* promise(() => page.mouse.move(at.x + 300, top, { steps: 5 }));
         yield* promise(() => page.mouse.up());
         yield* wait(
           promise(() => panelOf(window).count()),
@@ -608,7 +570,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* Effect.sleep("1500 millis");
           const early = yield* geometry(window);
           yield* pico.release;
-          yield* wait(tableOf(window), (rows) => rows.length === 6, "30 seconds");
+          yield* wait(tableOf(window), (rows) => rows.length === 4, "30 seconds");
           yield* Effect.sleep("1000 millis");
           const late = yield* geometry(window);
           const text = dump({ rate, early, late });

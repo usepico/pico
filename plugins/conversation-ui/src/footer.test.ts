@@ -75,6 +75,7 @@ const itemOf = (plugin: string, name = "gauge") => {
         view: (h) =>
           h.span
             .attr("data-item", type)
+            .attr("data-last", String(h.props.last))
             .children(`${h.props.session} ${h.props.seq} ${h.props.at} ${h.props.text}`),
       }),
     ),
@@ -416,6 +417,11 @@ describe("the footer hook", () => {
         expect(
           [...element.querySelectorAll("[data-item]")].map((item) => item.textContent),
         ).toStrictEqual([`${s1} ${two.seq} 2000 one`, `${s1} ${two.seq} 2000 two`]);
+        expect(
+          [...element.querySelectorAll("[data-item]")].map((item) =>
+            item.getAttribute("data-last"),
+          ),
+        ).toStrictEqual(["false", "true"]);
       }).pipe(Effect.scoped),
   );
 

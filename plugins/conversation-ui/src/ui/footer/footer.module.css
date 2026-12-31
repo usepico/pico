@@ -20,6 +20,10 @@
   display: none;
 }
 
+.footer > span:empty {
+  display: none;
+}
+
 .item {
   display: inline-flex;
   align-items: center;

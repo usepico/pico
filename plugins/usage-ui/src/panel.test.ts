@@ -5,30 +5,27 @@ import { daemonDouble, settled, show } from "../test/panel.ts";
 
 const dom = globalThis as unknown as import("happy-dom").Window;
 const fable = { provider: "anthropic", model: "claude-fable-5" };
-const found = (cost?: number, sinceCost?: number) => ({
+const found = (usage: Record<string, number>, modelMs: number | null = 49_000) => ({
   _tag: "Found",
   model: fable,
-  usage: {
-    input: 1200,
-    output: 640,
-    cacheRead: 52000,
-    cacheWrite: 3100,
-    ...(cost === undefined ? {} : { cost }),
-  },
-  since: {
-    input: 4600,
-    output: 2350,
-    cacheRead: 181000,
-    cacheWrite: 9800,
-    ...(sinceCost === undefined ? {} : { cost: sinceCost }),
-  },
+  usage,
+  requests: 3,
+  ...(modelMs === null ? {} : { modelMs }),
 });
+const sum = {
+  input: 4600,
+  output: 2350,
+  cacheRead: 181000,
+  cacheWrite: 9800,
+  cost: 0.09,
+};
+const { cost: _cost, ...uncosted } = sum;
 
 describe("the usage item in the footer", () => {
   it.effect("reads nothing while closed, and reads the numbers when the button is pressed", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;
-      yield* double.answerWith(found(0.03, 0.09));
+      yield* double.answerWith(found(sum));
       const { button, cells } = yield* show(double);
       yield* settled(() => button() !== null);
       yield* settled(() => false);
@@ -37,52 +34,76 @@ describe("the usage item in the footer", () => {
       expect(button()?.getAttribute("aria-haspopup")).toBe("dialog");
       expect(button()?.hasAttribute("aria-expanded")).toBe(false);
       button()?.click();
-      yield* settled(() => cells().length === 6);
+      yield* settled(() => cells().length === 4);
       expect(button()?.getAttribute("aria-expanded")).toBe("true");
       expect(cells()).toStrictEqual([
-        ["Kind", "This message", "Since you asked"],
-        ["Input", "1,200", "4,600"],
-        ["Cache read", "52,000", "181,000"],
-        ["Cache write", "3,100", "9,800"],
-        ["Output", "640", "2,350"],
-        ["Estimated cost", "$0.03", "$0.09"],
+        ["Estimated cost", "$0.09"],
+        ["Input", "195k · 93% cached"],
+        ["Output", "2.4k · ~48 tok/s"],
+        ["Model requests", "3"],
       ]);
       expect(double.usageCalls()).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "leaves the cost row out for a reply without a cost, and shows the reply's own cost with an empty sum when one reply in the sum has none",
-    () =>
-      Effect.gen(function* () {
-        const double = yield* daemonDouble;
-        yield* double.answerWith(found(undefined, undefined));
-        const { button, cells, panel } = yield* show(double);
-        yield* settled(() => button() !== null);
-        button()?.click();
-        yield* settled(() => cells().length === 5);
-        expect(cells().map(([label]) => label)).toStrictEqual([
-          "Kind",
-          "Input",
-          "Cache read",
-          "Cache write",
-          "Output",
-        ]);
-        expect(panel()?.textContent).not.toContain("$");
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("shows the reply's own cost and no amount for a sum that has a gap", () =>
+  it.effect("shows no button when the text is not the last of its run", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;
-      yield* double.answerWith(found(0.0042, undefined));
-      const { button, cells } = yield* show(double);
-      yield* settled(() => button() !== null);
-      button()?.click();
-      yield* settled(() => cells().length === 6);
-      expect(cells().at(-1)).toStrictEqual(["Estimated cost", "$0.0042", ""]);
+      const { element, button } = yield* show(double, false);
+      yield* settled(() => false);
+      expect(button()).toBeNull();
+      expect(element.querySelector("span")?.textContent).toBe("");
+      expect(double.calls).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect("leaves the cost row out of a sum without a cost and keeps the other rows", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      yield* double.answerWith(found(uncosted));
+      const { button, cells, panel } = yield* show(double);
+      yield* settled(() => button() !== null);
+      button()?.click();
+      yield* settled(() => cells().length === 3);
+      expect(cells()).toStrictEqual([
+        ["Input", "195k · 93% cached"],
+        ["Output", "2.4k · ~48 tok/s"],
+        ["Model requests", "3"],
+      ]);
+      expect(panel()?.textContent).not.toContain("$");
+    }).pipe(Effect.scoped),
+  );
+
+  for (const [name, answer, input, output] of [
+    ["no start time", found(sum, null), "195k · 93% cached", "2.4k"],
+    ["a sum of no time", found(sum, 0), "195k · 93% cached", "2.4k"],
+    [
+      "a speed below one token a second",
+      found({ ...sum, output: 100 }, 1_000_000),
+      "195k · 93% cached",
+      "100",
+    ],
+    [
+      "nothing read from the cache",
+      found({ input: 640, output: 2350, cacheRead: 0, cacheWrite: 0, cost: 0.09 }),
+      "640",
+      "2.4k · ~48 tok/s",
+    ],
+  ] as const)
+    it.effect(`leaves out the words after the dot that ${name} cannot back`, () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        yield* double.answerWith(answer);
+        const { button, cells } = yield* show(double);
+        yield* settled(() => button() !== null);
+        button()?.click();
+        yield* settled(() => cells().length === 4);
+        expect(cells().slice(1, 3)).toStrictEqual([
+          ["Input", input],
+          ["Output", output],
+        ]);
+      }).pipe(Effect.scoped),
+    );
 
   it.effect(
     "says it cannot read the numbers while pico is away, and reads again when opened once pico is back",
@@ -100,9 +121,9 @@ describe("the usage item in the footer", () => {
         expect(panel()?.querySelector("[role='alert']")).not.toBeNull();
         button()?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         yield* settled(() => panel() === null);
-        yield* double.answerWith(found(0.03, 0.09));
+        yield* double.answerWith(found(sum));
         button()?.click();
-        yield* settled(() => cells().length === 6);
+        yield* settled(() => cells().length === 4);
         expect(double.usageCalls()).toHaveLength(2);
       }).pipe(Effect.scoped),
   );
@@ -110,11 +131,11 @@ describe("the usage item in the footer", () => {
   it.effect("closes on Escape and returns the focus to the button", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;
-      yield* double.answerWith(found(0.03, 0.09));
+      yield* double.answerWith(found(sum));
       const { button, panel, cells } = yield* show(double);
       yield* settled(() => button() !== null);
       button()?.click();
-      yield* settled(() => cells().length === 6);
+      yield* settled(() => cells().length === 4);
       dom.document.dispatchEvent(
         new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
       );
@@ -134,11 +155,11 @@ describe("the usage item in the footer", () => {
       () =>
         Effect.gen(function* () {
           const double = yield* daemonDouble;
-          yield* double.answerWith(found(0.03, 0.09));
+          yield* double.answerWith(found(sum));
           const { element, button, panel, cells } = yield* show(double);
           yield* settled(() => button() !== null);
           button()?.click();
-          yield* settled(() => cells().length === 6);
+          yield* settled(() => cells().length === 4);
           const heading = dom.document.createElement("h2");
           heading.tabIndex = -1;
           dom.document.body.append(heading);

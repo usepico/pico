@@ -6,6 +6,7 @@ import * as Html from "effect/ui/html/Html";
 import {
   Conversation,
   ConversationUi,
+  FooterView,
   type NewWorkspaceEvent,
   type Row,
   RowList,
@@ -100,3 +101,7 @@ export const listsConversationUis = UiPlugin.api("acme/bubbles-ui", { features: 
 
 type Created = Extract<typeof NewWorkspaceEvent.Type, { readonly _tag: "Created" }>;
 export const idOfCreated = ({ workspace }: Created): WorkspaceId => workspace;
+
+const gaugeView = FooterView("acme/gauge-ui/gauge");
+declare const footerProps: typeof gaugeView.props.Type;
+export const isLast: boolean = footerProps.last;

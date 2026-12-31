@@ -51,7 +51,7 @@
 
 .popup {
   box-sizing: border-box;
-  width: min(360px, var(--available-width, 100%));
+  width: min(264px, var(--available-width, 100%));
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -85,18 +85,10 @@
 
 .table th,
 .table td {
-  padding: 3px 0 3px 12px;
+  padding: 3px 0 3px 10px;
   text-align: right;
   font-weight: 400;
-}
-
-.table td {
   white-space: nowrap;
-}
-
-.table thead th {
-  color: var(--muted-foreground);
-  font-size: 12px;
 }
 
 .table th[scope="row"] {
@@ -105,29 +97,18 @@
   text-align: left;
 }
 
-.table tbody tr:nth-last-child(2):has(+ .total) th,
-.table tbody tr:nth-last-child(2):has(+ .total) td {
-  padding-bottom: 8px;
-}
-
-.total th,
-.total td {
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
+.cost th,
+.cost td {
+  padding-bottom: 7px;
   font-weight: 600;
 }
 
-.total th[scope="row"] {
+.cost th[scope="row"] {
   color: var(--foreground);
 }
 
-.hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.dim {
+  color: var(--muted-foreground);
 }
 
 @media (pointer: coarse) {

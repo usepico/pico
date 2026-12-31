@@ -2092,22 +2092,22 @@ catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a
 [[mutant]]
 id = 'conversation-ui: a footer item gets no text'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = 'props: { session, seq, text: source, at },'
-replace = 'props: { session, seq, text: "", at },'
+find = 'props: { session, seq, text: source, at, last },'
+replace = 'props: { session, seq, text: "", at, last },'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
 
 [[mutant]]
 id = 'conversation-ui: a footer item gets no time'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = 'props: { session, seq, text: source, at },'
-replace = 'props: { session, seq, text: source, at: 0 },'
+find = 'props: { session, seq, text: source, at, last },'
+replace = 'props: { session, seq, text: source, at: 0, last },'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
 
 [[mutant]]
 id = 'conversation-ui: a footer item gets the wrong seq'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = 'props: { session, seq, text: source, at },'
-replace = 'props: { session, seq: row.seqs.length, text: source, at },'
+find = 'props: { session, seq, text: source, at, last },'
+replace = 'props: { session, seq: row.seqs.length, text: source, at, last },'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
 
 [[mutant]]
@@ -2549,3 +2549,21 @@ file = 'plugins/conversation-ui/src/ui/new-workspace.module.css'
 find = '0 12px 36px -8px var(--shadow)'
 replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = 'conversation-ui: a footer item is told every text is the last'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'props: { session, seq, text: source, at, last },'
+replace = 'props: { session, seq, text: source, at, last: true },'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }
+
+[[mutant]]
+id = 'conversation-ui: an item that renders nothing takes a gap'
+file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
+find = '''.footer > span:empty {
+  display: none;
+}'''
+replace = '''.footer > span:empty {
+  display: inline;
+}'''
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }

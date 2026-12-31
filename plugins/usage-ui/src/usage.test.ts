@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
 import {
   compaction,
   failedReply,
@@ -12,36 +13,47 @@ import {
   S1,
   S2,
   seqAt,
+  storedAt,
+  tookMs,
   usageOf,
   used,
 } from "../test/usage.ts";
 
+const stored = TestClock.setTime(storedAt);
+
 describe("pico/usage-ui/usage", () => {
   it.effect(
-    "answers a final text's own usage and the exact sum of a question's three replies, and the first reply's own usage twice",
+    "answers the exact sum of a question's three replies with the number of requests and the model time, and the first reply alone twice",
     () =>
       inSession((written) =>
         Effect.gen(function* () {
+          yield* stored;
           const seqs = yield* written(S1, [
             message("fix login"),
-            replyOf(used(1, 1, 0.01)),
+            tookMs(used(1, 1, 0.01), 10_000),
             { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
-            replyOf(used(2, 2, 0.02)),
+            tookMs(used(2, 2, 0.02), 15_000),
             { kind: "tool-result", data: { call: "c2", failed: false, text: "ok" } },
-            replyOf(used(4, 4, 0.04)),
+            tookMs(used(4, 4, 0.04), 24_000),
           ]);
           expect(yield* usageOf(S1, seqAt(seqs, 5))).toStrictEqual({
             _tag: "Found",
             model: fable,
-            usage: used(4, 4, 0.04),
-            since: { input: 7, output: 7, cacheRead: 70, cacheWrite: 14, cost: 0.07 },
+            usage: { input: 7, output: 7, cacheRead: 70, cacheWrite: 14, cost: 0.07 },
+            requests: 3,
+            modelMs: 49_000,
           });
-          expect(yield* usageOf(S1, seqAt(seqs, 1))).toMatchObject({
+          expect(yield* usageOf(S1, seqAt(seqs, 1))).toStrictEqual({
+            _tag: "Found",
+            model: fable,
             usage: used(1, 1, 0.01),
-            since: used(1, 1, 0.01),
+            requests: 1,
+            modelMs: 10_000,
           });
           expect(yield* usageOf(S1, seqAt(seqs, 3))).toMatchObject({
-            since: { input: 3, cost: expect.closeTo(0.03, 10) },
+            usage: { input: 3, cost: expect.closeTo(0.03, 10) },
+            requests: 2,
+            modelMs: 25_000,
           });
         }),
       ),
@@ -61,9 +73,9 @@ describe("pico/usage-ui/usage", () => {
             replyOf(used(10, 10, 0.1)),
             replyOf(used(20, 20, 0.2)),
           ]);
-          const sinceOf = (at: number) => usageOf(S1, seqAt(seqs, at));
-          expect(yield* sinceOf(3)).toMatchObject({ since: { input: 3 } });
-          expect(yield* sinceOf(6)).toMatchObject({ since: { input: 30 } });
+          const sumAt = (at: number) => usageOf(S1, seqAt(seqs, at));
+          expect(yield* sumAt(3)).toMatchObject({ usage: { input: 3 }, requests: 2 });
+          expect(yield* sumAt(6)).toMatchObject({ usage: { input: 30 }, requests: 2 });
         }),
       ),
   );
@@ -73,38 +85,67 @@ describe("pico/usage-ui/usage", () => {
     () =>
       inSession((written) =>
         Effect.gen(function* () {
+          yield* stored;
           yield* written(S2, [message("elsewhere"), replyOf(used(500, 500, 5))]);
           const seqs = yield* written(S1, [
-            replyOf(used(1, 1, 0.01)),
+            tookMs(used(1, 1, 0.01), 1_000),
             compaction,
-            failedReply,
-            replyOf(used(2, 2, 0.02)),
+            failedReply(storedAt - 7_000),
+            tookMs(used(2, 2, 0.02), 2_000),
           ]);
-          expect(yield* usageOf(S1, seqAt(seqs, 3))).toMatchObject({ since: { input: 3 } });
+          expect(yield* usageOf(S1, seqAt(seqs, 3))).toMatchObject({
+            usage: { input: 3 },
+            requests: 2,
+            modelMs: 3_000,
+          });
         }),
       ),
   );
 
   it.effect(
-    "leaves the cost out of a reply that has none, and out of a sum with one such reply, while the other replies keep theirs",
+    "leaves the cost out of a sum with one reply that has none, while the other numbers keep every reply",
     () =>
       inSession((written) =>
         Effect.gen(function* () {
           const seqs = yield* written(S1, [
             message("one"),
+            replyOf(used(1, 1, 0.01)),
             replyOf(used(1, 1)),
             replyOf(used(2, 2, 0.02)),
           ]);
-          const old = yield* usageOf(S1, seqAt(seqs, 1));
-          const latest = yield* usageOf(S1, seqAt(seqs, 2));
-          expect(old).toMatchObject({ _tag: "Found", usage: { input: 1 } });
-          expect(old._tag === "Found" && "cost" in old.usage).toBe(false);
-          expect(old._tag === "Found" && "cost" in old.since).toBe(false);
-          expect(latest._tag === "Found" && latest.usage.cost).toBe(0.02);
-          expect(latest._tag === "Found" && "cost" in latest.since).toBe(false);
-          expect(latest).toMatchObject({ since: { input: 3 } });
+          const gap = yield* usageOf(S1, seqAt(seqs, 3));
+          expect(gap).toStrictEqual({
+            _tag: "Found",
+            model: fable,
+            usage: { input: 4, output: 4, cacheRead: 40, cacheWrite: 8 },
+            requests: 3,
+          });
+          const before = yield* usageOf(S1, seqAt(seqs, 1));
+          expect(before._tag === "Found" && before.usage.cost).toBe(0.01);
         }),
       ),
+  );
+
+  it.effect("leaves the model time out of a sum with one reply that has no start time", () =>
+    inSession((written) =>
+      Effect.gen(function* () {
+        yield* stored;
+        const seqs = yield* written(S1, [
+          message("one"),
+          tookMs(used(1, 1, 0.01), 10_000),
+          replyOf(used(1, 1, 0.01)),
+          tookMs(used(2, 2, 0.02), 24_000),
+        ]);
+        const gap = yield* usageOf(S1, seqAt(seqs, 3));
+        expect(gap).toStrictEqual({
+          _tag: "Found",
+          model: fable,
+          usage: { input: 4, output: 4, cacheRead: 40, cacheWrite: 8, cost: 0.04 },
+          requests: 3,
+        });
+        expect(yield* usageOf(S1, seqAt(seqs, 1))).toMatchObject({ modelMs: 10_000 });
+      }),
+    ),
   );
 
   it.effect("names the model of the reply asked about after a switch in the middle of a run", () =>
@@ -134,12 +175,12 @@ describe("pico/usage-ui/usage", () => {
             ...Array.from({ length: 120 }, (_, at) => notice(`build ${at}`)),
             ...Array.from({ length: 250 }, () => replyOf(used(1, 1, 0.01))),
             { kind: "tool-result", data: { call: "c0", failed: false, text: "ok" } },
-            failedReply,
+            failedReply(),
             { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
           ]);
           const last = seqAt(seqs, 372);
           const answer = yield* usageOf(S1, last);
-          expect(answer).toMatchObject({ since: { input: 250, output: 250 } });
+          expect(answer).toMatchObject({ usage: { input: 250, output: 250 }, requests: 250 });
           expect(yield* usageOf(S1, seqAt(seqs, 0))).toStrictEqual({ _tag: "NotFound" });
           expect(yield* usageOf(S1, seqAt(seqs, 373))).toStrictEqual({ _tag: "NotFound" });
           expect(yield* usageOf(S1, seqAt(seqs, 374))).toStrictEqual({ _tag: "NotFound" });

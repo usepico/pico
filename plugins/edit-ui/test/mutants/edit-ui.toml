@@ -3,60 +3,48 @@ select = ['plugins/edit-ui/**', '!plugins/edit-ui/test/mutants/**']
 [[mutant]]
 id = "edit-ui: no jump between hunks is found"
 file = 'plugins/edit-ui/src/diff.ts'
-find = 'jump: old && after !== undefined && at !== after,'
-replace = 'jump: false,'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
+find = '(old && after !== undefined && at !== after)'
+replace = 'false'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "hands the diff the path, each stored row with its sign, number and text, and a hunk for each jump between hunks, in a capped box" }
 
 [[mutant]]
 id = "edit-ui: an added row moves the expected old line"
 file = 'plugins/edit-ui/src/diff.ts'
 find = 'if (old) after = at + 1;'
 replace = 'after = at + 1;'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "hands the diff the path, each stored row with its sign, number and text, and a hunk for each jump between hunks, in a capped box" }
 
 [[mutant]]
 id = "edit-ui: a cut diff drops its last row"
 file = 'plugins/edit-ui/src/diff.ts'
 find = 'lines.pop();'
 replace = 'lines.splice(-2);'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut" }
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "hands over every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut" }
 
 [[mutant]]
 id = "edit-ui: a last piece of a cut diff that does not read is an error"
 file = 'plugins/edit-ui/src/diff.ts'
 find = 'if (cut !== undefined && index === lines.length - 1) break;'
 replace = ''
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut" }
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "hands over every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut" }
 
 [[mutant]]
 id = "edit-ui: a CRLF line keeps its carriage return"
 file = 'plugins/edit-ui/src/diff.ts'
 find = 'text: text.endsWith("\r") ? text.slice(0, -1) : text,'
 replace = 'text,'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "keeps a line's tabs and bars and drops the carriage return of a CRLF file, and shows a line of any length as one row" }
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "keeps a line's tabs and bars and drops the carriage return of a CRLF file, and hands over a line of any length whole" }
 
 [[mutant]]
 id = "edit-ui: a row that does not read is skipped"
 file = 'plugins/edit-ui/src/diff.ts'
-find = '''      return undefined;
+find = '''
+      return undefined;
     }'''
-replace = '''      continue;
+replace = '''
+      continue;
     }'''
 catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "leaves a call to pico/conversation-ui's content when it failed, ran another action, still runs or has an output it cannot read" }
-
-[[mutant]]
-id = "edit-ui: added and removed rows are plain divs"
-file = 'plugins/edit-ui/src/ui/edit.ts'
-find = 'const element = sign === "+" ? h.ins : sign === "-" ? h.del : h.div;'
-replace = 'const element = h.div;'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
-
-[[mutant]]
-id = "edit-ui: the diff cannot be reached by keyboard"
-file = 'plugins/edit-ui/src/ui/edit.ts'
-find = 'tabindex: "0"'
-replace = 'tabindex: "-1"'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks" }
 
 [[mutant]]
 id = "edit-ui: a failed call is drawn as a diff"
@@ -73,112 +61,64 @@ replace = 'false'
 catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "leaves a call to pico/conversation-ui's content when it failed, ran another action, still runs or has an output it cannot read" }
 
 [[mutant]]
-id = "edit-ui: a deleted file is not named"
+id = "edit-ui: a deleted file is not marked"
 file = 'plugins/edit-ui/src/ui/edit.ts'
-find = 'output.tag === undefined &&'
-replace = 'false &&'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "names a deleted file's path with Deleted and shows its removed rows, and a moved file by its new path" }
+find = 'output.tag === undefined ?'
+replace = 'false ?'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "marks a deleted file as deleted and shows its removed rows, and shows a moved file by its new path" }
 
 [[mutant]]
-id = "edit-ui: an empty diff shows an empty block"
+id = "edit-ui: an empty diff does not say what the tool said"
 file = 'plugins/edit-ui/src/ui/edit.ts'
-find = 'diff.rows.length === 0 && h.p.class(styles.note).children(result.text),'
-replace = 'false,'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "says what the tool said when the diff is empty, in place of an empty block" }
+find = '...(empty ? [result.text] : [])'
+replace = '...(false ? [result.text] : [])'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "says what the tool said when the diff is empty" }
 
 [[mutant]]
 id = "edit-ui: a cut diff does not say so"
 file = 'plugins/edit-ui/src/ui/edit.ts'
-find = 'diff.cut !== undefined &&'
-replace = 'false &&'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut" }
+find = 'diff.cut === undefined'
+replace = 'true'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "hands over every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut" }
 
 [[mutant]]
-id = "edit-ui: the sign is not shown as text"
+id = "edit-ui: the diff is not capped"
 file = 'plugins/edit-ui/src/ui/edit.ts'
-find = 'h.span.class(styles.sign).children(sign),'
-replace = 'h.span.class(styles.sign).children(""),'
-catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "shows the signs as text beside each row, so that a copy reads as a diff, and no sign on a context row" }
+find = 'height: "capped",'
+replace = 'height: "content",'
+catcher = { test = 'plugins/edit-ui/src/edit-view.test.ts', title = "hands the diff the path, each stored row with its sign, number and text, and a hunk for each jump between hunks, in a capped box" }
 
 [[mutant]]
 id = "edit-ui: edit has no view"
 file = 'plugins/edit-ui/src/ui.ts'
 find = '{ tool: "edit", type'
 replace = '{ tool: "edit-not", type'
-catcher = { test = 'plugins/ui/desktop/src/edit-ui.large.test.ts', harness = 'vitest-large', title = "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again" }
+catcher = { test = 'plugins/ui/desktop/src/edit-ui.large.test.ts', title = "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again", harness = 'vitest-large' }
 
 [[mutant]]
 id = "edit-ui: it stays on without pico/files-tools"
 file = 'plugins/edit-ui/src/index.ts'
-find = 'requires: [UiApi, ConversationUiApi, FilesToolsApi]'
-replace = 'requires: [UiApi, ConversationUiApi]'
-catcher = { test = 'plugins/edit-ui/src/requires.test.ts', title = "is off without pico/ui, pico/conversation-ui or pico/files-tools, and says which" }
+find = 'requires: [UiApi, ConversationUiApi, DiffUiApi, FilesToolsApi]'
+replace = 'requires: [UiApi, ConversationUiApi, DiffUiApi]'
+catcher = { test = 'plugins/edit-ui/src/requires.test.ts', title = "is off without pico/ui, pico/conversation-ui, pico/files-tools or pico/diff-ui, and says which" }
 
 [[mutant]]
 id = "edit-ui: it stays on without pico/conversation-ui"
 file = 'plugins/edit-ui/src/index.ts'
-find = 'requires: [UiApi, ConversationUiApi, FilesToolsApi]'
-replace = 'requires: [UiApi, FilesToolsApi]'
-catcher = { test = 'plugins/edit-ui/src/requires.test.ts', title = "is off without pico/ui, pico/conversation-ui or pico/files-tools, and says which" }
+find = 'requires: [UiApi, ConversationUiApi, DiffUiApi, FilesToolsApi]'
+replace = 'requires: [UiApi, DiffUiApi, FilesToolsApi]'
+catcher = { test = 'plugins/edit-ui/src/requires.test.ts', title = "is off without pico/ui, pico/conversation-ui, pico/files-tools or pico/diff-ui, and says which" }
+
+[[mutant]]
+id = "edit-ui: it stays on without pico/diff-ui"
+file = 'plugins/edit-ui/src/index.ts'
+find = 'requires: [UiApi, ConversationUiApi, DiffUiApi, FilesToolsApi]'
+replace = 'requires: [UiApi, ConversationUiApi, FilesToolsApi]'
+catcher = { test = 'plugins/edit-ui/src/requires.test.ts', title = "is off without pico/ui, pico/conversation-ui, pico/files-tools or pico/diff-ui, and says which" }
 
 [[mutant]]
 id = "edit-ui: its hook handler is of another plugin's name"
 file = 'plugins/edit-ui/src/api.ts'
 find = 'UiPlugin.api("pico/edit-ui"'
 replace = 'UiPlugin.api("pico/edit-ui-x"'
-catcher = { test = 'plugins/ui/desktop/src/edit-ui.large.test.ts', harness = 'vitest-large', title = "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again" }
-
-[[mutant]]
-id = "edit-ui: a removed row has a 14% tint"
-file = 'plugins/edit-ui/src/ui/edit.module.css'
-find = 'color-mix(in oklab, var(--destructive) 10%, transparent)'
-replace = 'color-mix(in oklab, var(--destructive) 14%, transparent)'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
-
-[[mutant]]
-id = "edit-ui: the sign of a removed row is its token at 100%"
-file = 'plugins/edit-ui/src/ui/edit.module.css'
-find = 'color-mix(in oklab, var(--destructive) 60%, var(--foreground))'
-replace = 'color-mix(in oklab, var(--destructive) 100%, var(--foreground))'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
-
-[[mutant]]
-id = "edit-ui: the line number of a changed row is muted"
-file = 'plugins/edit-ui/src/ui/edit.module.css'
-find = '''
-.row[data-sign="-"] .number {
-  color: inherit;
-}'''
-replace = '''
-.row[data-sign="-"] .number {
-  color: var(--muted-foreground);
-}'''
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
-
-[[mutant]]
-id = "edit-ui: an added row has a 25% tint"
-file = 'plugins/edit-ui/src/ui/edit.module.css'
-find = 'color-mix(in oklab, var(--success) 10%, transparent)'
-replace = 'color-mix(in oklab, var(--success) 25%, transparent)'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
-
-[[mutant]]
-id = "edit-ui: the sign of an added row is its token at 100%"
-file = 'plugins/edit-ui/src/ui/edit.module.css'
-find = 'color-mix(in oklab, var(--success) 60%, var(--foreground))'
-replace = 'color-mix(in oklab, var(--success) 100%, var(--foreground))'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
-
-[[mutant]]
-id = "edit-ui: an added row is tinted like a string in code"
-file = 'plugins/edit-ui/src/ui/edit.module.css'
-find = 'color-mix(in oklab, var(--success) 10%, transparent)'
-replace = 'color-mix(in oklab, var(--syntax-string) 10%, transparent)'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the tint and the + sign of an added row from a green, between 115 and 165 degrees of OKLab hue, in every theme and appearance" }
-
-[[mutant]]
-id = "edit-ui: the sign of an added row is colored like a string in code"
-file = 'plugins/edit-ui/src/ui/edit.module.css'
-find = 'color-mix(in oklab, var(--success) 60%, var(--foreground))'
-replace = 'color-mix(in oklab, var(--syntax-string) 60%, var(--foreground))'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the tint and the + sign of an added row from a green, between 115 and 165 degrees of OKLab hue, in every theme and appearance" }
+catcher = { test = 'plugins/ui/desktop/src/edit-ui.large.test.ts', title = "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again", harness = 'vitest-large' }

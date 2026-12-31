@@ -2678,6 +2678,7 @@ find = 'for (const row of touched) markOpen(row);'
 replace = 'for (const row of touched) if (!row.hasAttribute(openAttribute)) markOpen(row);'
 catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "follow an expanded item that is inserted into, or removed from, a row that is already far" }
 
+[[mutant]]
 id = 'conversation-ui: a mention of any type opens a conversation'
 file = 'plugins/conversation-ui/src/ui/mention-link.ts'
 find = 'mention?.type === sessionMention && isSession(mention.id)'

@@ -3,9 +3,10 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 
-// One folder for every test of this process, in the working directory because a temporary directory may be
-// mounted so that nothing in it runs, as /dev/shm is on CI.
-const dir = join(process.cwd(), `.fake-scutil-${process.pid}`);
+// One folder for every test of this process, under the checkout's node_modules because a temporary directory
+// may be mounted so that nothing in it runs, as /dev/shm is on CI, and because other tests list the top of the
+// working directory and must not see it.
+const dir = join(process.cwd(), "node_modules", `.fake-scutil-${process.pid}`);
 
 // Makes this process a computer of the given platform whose scutil is the script given, or has none, until
 // the scope closes. Nothing else is on the PATH.

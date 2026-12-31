@@ -50,6 +50,25 @@ export const tabIn = (window: Window, n: number, title: string) =>
 
 export const texts = (locator: Locator) => promise(() => locator.allInnerTexts());
 
+// innerText of each match, read while the rows around it are not skipped for being far from the view.
+// A step of a fold is a row inside a row, and each skips its contents on its own.
+export const textsInRows = (locator: Locator) =>
+  promise(() =>
+    locator.evaluateAll((elements) =>
+      elements.map((element) => {
+        const skipping: Array<HTMLElement> = [];
+        for (let each = element.parentElement; each; each = each.parentElement) {
+          if (getComputedStyle(each).contentVisibility === "auto") skipping.push(each);
+        }
+        const before = skipping.map((each) => each.style.contentVisibility);
+        for (const each of skipping) each.style.contentVisibility = "visible";
+        const text = (element as HTMLElement).innerText;
+        skipping.forEach((each, at) => (each.style.contentVisibility = before[at] ?? ""));
+        return text;
+      }),
+    ),
+  );
+
 // Each Space's title, with the current one marked.
 export const spaces = ({ page }: Window) =>
   promise(() =>

@@ -14,6 +14,7 @@ import {
   showsPanels,
   statusOf,
   texts,
+  textsInRows,
 } from "../test/layout-window.ts";
 import {
   FirstParty,
@@ -106,15 +107,19 @@ const rowsShown = (window: Window, session: string) =>
   settled(
     promise(() =>
       rowsOf(window, session).evaluateAll((rows) =>
-        rows.map((row) => ({
-          type: row.getAttribute("data-type") ?? "",
-          text: [...row.children]
+        rows.map((row) => {
+          // A row far from the view skips its contents, and innerText of those is "".
+          const skipped = row.style.contentVisibility;
+          row.style.contentVisibility = "visible";
+          const text = [...row.children]
             .filter((part) => !part.hasAttribute("data-footer"))
             .map((part) => (part as HTMLElement).innerText)
             .join(" ")
             .replaceAll(/\s+/gu, " ")
-            .trim(),
-        })),
+            .trim();
+          row.style.contentVisibility = skipped;
+          return { type: row.getAttribute("data-type") ?? "", text };
+        }),
       ),
     ),
     (rows) => rows.every(({ text }) => text !== "Agent"),
@@ -285,7 +290,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => fold.getByRole("button", { name: /^Worked for/u }).click());
         yield* promise(() => fold.getByRole("button", { name: "bash" }).waitFor());
         expect(yield* promise(() => fold.locator("ol > li").count())).toBe(2);
-        expect(yield* texts(fold.locator("ol > li button b"))).toStrictEqual(["Thinking", "bash"]);
+        expect(yield* textsInRows(fold.locator("ol > li button b"))).toStrictEqual([
+          "Thinking",
+          "bash",
+        ]);
 
         yield* promise(() => fold.getByRole("button", { name: "bash" }).click());
         const input = fold.getByLabel("Input");
@@ -452,7 +460,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => fold.getByRole("button", { name: /^Worked for/u }).click());
         yield* promise(() => fold.getByRole("button", { name: "bash" }).waitFor());
         expect(yield* promise(() => fold.locator("ol > li").count())).toBe(2);
-        expect(yield* texts(fold.locator("ol > li button b"))).toStrictEqual(["Thinking", "bash"]);
+        expect(yield* textsInRows(fold.locator("ol > li button b"))).toStrictEqual([
+          "Thinking",
+          "bash",
+        ]);
       }).pipe(Effect.scoped),
     180_000,
   );

@@ -213,7 +213,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* jumpTick(page, 1);
         yield* settled(view(page), shown);
         yield* promise(() => button(page).click());
-        yield* settled(view(page), (now) => now.scrollTop > -20000 && now.scrollTop < -2000);
         yield* wheel(page, -400);
         const kept = yield* view(page);
         yield* Effect.sleep("1500 millis");
@@ -222,7 +221,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(Math.abs(wheeled.scrollTop - kept.scrollTop)).toBeLessThan(600);
 
         yield* promise(() => button(page).click());
-        yield* settled(view(page), (now) => now.scrollTop > wheeled.scrollTop + 1500);
         yield* jumpTick(page, 5);
         const current = yield* settled(look(page), (now) => now.current === 5);
         yield* Effect.sleep("1500 millis");

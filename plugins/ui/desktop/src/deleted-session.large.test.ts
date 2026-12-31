@@ -81,6 +81,48 @@ const remove = (script: Effect.Success<ReturnType<typeof homeWith>>["script"], s
     script("pico/loop/delete", { session }),
   );
 
+// Records each state of the conversation the page shows: its status text and how many message fields
+// it has, one entry for each change of either.
+const watch = ({ page }: Window, session: string) =>
+  promise(() =>
+    page.evaluate((label) => {
+      const log: Array<string> = [];
+      Reflect.set(globalThis, "watched", log);
+      const look = () => {
+        const text =
+          document.querySelector(`section[aria-label="${label}"]`)?.textContent?.trim() ?? "none";
+        const fields = document.querySelectorAll('[role="textbox"], textarea').length;
+        const state = `${text} | fields ${fields}`;
+        if (log.at(-1) !== state) log.push(state);
+      };
+      look();
+      new MutationObserver(look).observe(document, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    }, `Session ${session}`),
+  );
+
+const watched = ({ page }: Window) =>
+  promise(() => page.evaluate(() => [...(Reflect.get(globalThis, "watched") as Array<string>)]));
+
+// Every row of every table of the device database, but the ones of the table named, as text.
+const dump = (window: Window, except: string) =>
+  promise(async () => {
+    await window.page.waitForFunction(() => "hooks" in globalThis);
+    return window.page.evaluate(async (skipped) => {
+      const { hooks } = globalThis as Page;
+      const tables = await hooks.query("SELECT name FROM sqlite_master WHERE type = 'table'");
+      const rows: Array<string> = [];
+      for (const { name } of tables as ReadonlyArray<{ readonly name: string }>)
+        if (name !== skipped && !name.startsWith("sqlite_"))
+          rows.push(JSON.stringify(await hooks.query(`SELECT * FROM "${name}"`)));
+      return rows.join("\n");
+    }, except);
+  });
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "3 minutes",
@@ -162,6 +204,54 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           (count) => count === 3,
         );
         expect(yield* promise(() => again.page.getByText("could not be loaded").count())).toBe(0);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "says so in a window that opens again while pico is stopped, with no Loading and no message field when pico comes back, and the device holds nothing of the session",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon, script } = yield* homeWith([deleted]);
+        const userData = yield* tempDir;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const window = yield* launch(home.home, userData);
+            yield* openAll(window, [deleted]);
+            yield* remove(script, deleted);
+            yield* promise(() =>
+              conversationOf(window, deleted).getByText("This session was deleted.").waitFor(),
+            );
+            const saved = promise(() =>
+              window.page.evaluate(() => (globalThis as Page).hooks.storedLayout()),
+            );
+            yield* settled(saved, (layout) => layout?.includes("Deleted session") === true);
+            const kept = yield* settled(
+              dump(window, "device_deleted"),
+              (text) => !text.includes(deleted),
+            );
+            expect(kept).not.toContain(`in ${deleted}`);
+            yield* quit(window);
+          }),
+        );
+        yield* daemon.stop;
+
+        const again = yield* launch(home.home, userData);
+        yield* watch(again, deleted);
+        yield* settled(
+          promise(() => conversationOf(again, deleted).innerText()),
+          (text) => text === "This session was deleted.",
+        );
+        expect(
+          yield* promise(() => again.page.getByRole("textbox", { name: "Message" }).count()),
+        ).toBe(0);
+        const before = (yield* watched(again)).length;
+        yield* startDaemon(home);
+        yield* Effect.sleep("4 seconds");
+        expect((yield* watched(again)).slice(before - 1)).toStrictEqual([
+          "This session was deleted. | fields 0",
+        ]);
+        expect(yield* dump(again, "device_deleted")).not.toContain(deleted);
       }).pipe(Effect.scoped),
     180_000,
   );

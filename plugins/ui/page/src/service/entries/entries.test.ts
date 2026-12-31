@@ -218,8 +218,20 @@ describe("a deleted session", () => {
         const two = yield* offline.read(offline.entries.of(s2));
         yield* until("S2", () => two.seen.length > 0);
         yield* quiet;
-        expect(one.seen).toStrictEqual([]);
+        expect(one).toMatchObject({ seen: [], ended: isDeleted });
+        expect(two.ended).toStrictEqual([]);
         expect(seqsOf(two.seen[0])).toStrictEqual([18]);
+        expect(offline.asked("outline")).toStrictEqual([]);
+        yield* offline.close;
+
+        const connected = yield* openWindow(pico, file);
+        yield* connected.linked("Connected");
+        const again = yield* connected.read(connected.entries.of(s1));
+        yield* until("the end", () => again.ended.length > 0);
+        yield* quiet;
+        expect(again.ended).toStrictEqual(isDeleted);
+        expect(connected.asked("outline")).toStrictEqual([]);
+        expect(connected.asked("gone")).toStrictEqual([{ sessions: [s2] }]);
       }).pipe(Effect.scoped),
     30_000,
   );
@@ -255,8 +267,8 @@ describe("a deleted session", () => {
 
         const offline = yield* openWindow({ serverDir: "/nonexistent" }, file);
         const held = yield* offline.read(offline.entries.of(s1));
-        yield* quiet;
-        expect(held.seen).toStrictEqual([]);
+        yield* until("the end", () => held.ended.length > 0);
+        expect(held).toMatchObject({ seen: [], ended: isDeleted });
       }).pipe(Effect.scoped),
     30_000,
   );
@@ -279,6 +291,7 @@ describe("a deleted session", () => {
         const one = yield* a.read(a.entries.of(s1));
         yield* until("S1", () => one.seen.length > 0);
         expect(seqsOf(one.seen[0])).toStrictEqual(upTo(17));
+        expect(one.ended).toStrictEqual([]);
       }).pipe(Effect.scoped),
     30_000,
   );

@@ -161,15 +161,20 @@ export const EntriesLive = (pico: string) =>
       const copies = yield* RcMap.make({
         lookup: (session: SessionId) =>
           Effect.gen(function* () {
-            const copy = yield* Effect.acquireRelease(
+            const { copy, marked } = yield* Effect.acquireRelease(
               turn(
-                Effect.tap(openLiveCopy(session, table, turn), (copy) => {
+                Effect.gen(function* () {
+                  const copy = yield* openLiveCopy(session, table, turn);
                   open.add(copy);
-                  return unremoved.has(session) ? copy.deleted : Effect.void;
+                  const marked = yield* Effect.orElseSucceed(table.deleted(session), () => false);
+                  if (marked || unremoved.has(session)) yield* copy.deleted;
+                  return { copy, marked };
                 }),
               ),
-              (copy) => Effect.sync(() => open.delete(copy)),
+              ({ copy }) => Effect.sync(() => open.delete(copy)),
             );
+            // The device has the answer, so pico need not be asked.
+            if (marked) return copy;
             yield* learn([session]);
             const input = Stream.fromEffect(
               Effect.flatMap(copy.start, (after) => encoded(outline, { session, after })),

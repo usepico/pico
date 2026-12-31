@@ -136,6 +136,13 @@ describe("the entries on the device", () => {
       yield* b.forget([s1, s2]);
       expect(yield* b.sessions).toStrictEqual([]);
       expect(yield* a.all(inA)).toStrictEqual([entry(1)]);
+      expect([yield* a.deleted(s1), yield* b.deleted(s1), yield* b.deleted(s2)]).toStrictEqual([
+        false,
+        true,
+        true,
+      ]);
+      yield* a.forget([s1]);
+      expect(yield* a.deleted(s1)).toBe(true);
     }).pipe(Effect.scoped),
   );
 

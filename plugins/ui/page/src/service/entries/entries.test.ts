@@ -263,6 +263,7 @@ describe("a deleted session", () => {
         const again = yield* window.read(window.entries.of(s1));
         yield* until("the end again", () => again.ended.length > 0);
         expect(again).toMatchObject({ seen: [], ended: isDeleted });
+        yield* quiet;
         yield* window.close;
 
         const offline = yield* openWindow({ serverDir: "/nonexistent" }, file);
@@ -274,24 +275,103 @@ describe("a deleted session", () => {
   );
 
   it.effect(
-    "stays on the device for another pico that has it, whose window alone asks for it",
+    "stays on the device for another pico that has it, also when the pico of another key deleted its own",
     () =>
       Effect.gen(function* () {
         const { file } = yield* seenBefore;
         const other = yield* makePico;
         yield* other.start;
+        yield* other.create(s1);
+        yield* other.write(s1, note("in b"));
         const b = yield* openWindow(other, file, "b/");
-        const none = yield* b.read(b.entries.of(s1));
-        yield* until("b's question", () => b.received("gone").length > 0);
+        const held = yield* b.read(b.entries.of(s1));
+        yield* until("b's S1", () => held.seen.length > 0);
+        yield* other.remove(s1);
+        yield* until("b's end", () => held.ended.length > 0);
+        expect(held.ended).toStrictEqual(isDeleted);
         yield* quiet;
-        expect(b.asked("gone")).toStrictEqual([{ sessions: [s1] }]);
-        expect(none.ended).toStrictEqual(isDeleted);
         yield* b.close;
         const a = yield* openWindow({ serverDir: "/nonexistent" }, file, "a/");
         const one = yield* a.read(a.entries.of(s1));
         yield* until("S1", () => one.seen.length > 0);
         expect(seqsOf(one.seen[0])).toStrictEqual(upTo(17));
         expect(one.ended).toStrictEqual([]);
+        const again = yield* openWindow({ serverDir: "/nonexistent" }, file, "b/");
+        const gone = yield* again.read(again.entries.of(s1));
+        yield* until("b's end", () => gone.ended.length > 0);
+        expect(gone.ended).toStrictEqual(isDeleted);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "is not kept as deleted when pico never had the session, so a window shows it once pico has it",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* makePico;
+        yield* pico.start;
+        const file = `${yield* tempDir}/device.db`;
+        const window = yield* openWindow(pico, file);
+        const before = yield* window.read(window.entries.of(s1));
+        yield* until("the end", () => before.ended.length > 0);
+        yield* until("the question", () => window.asked("pico/transcript/was-deleted").length > 0);
+        yield* quiet;
+        expect(window.asked("pico/transcript/was-deleted")).toStrictEqual([{ session: s1 }]);
+        yield* window.close;
+
+        yield* pico.create(s1);
+        yield* pico.write(s1, note("later"));
+        const next = yield* openWindow(pico, file);
+        const after = yield* next.read(next.entries.of(s1));
+        yield* until("the session", () => after.seen.length > 0);
+        yield* quiet;
+        expect(after.seen.at(-1)?.map(({ data }) => data)).toContain("later");
+        expect(after.ended).toStrictEqual([]);
+        yield* next.close;
+
+        const offline = yield* openWindow({ serverDir: "/nonexistent" }, file);
+        const held = yield* offline.read(offline.entries.of(s1));
+        yield* until("the stored session", () => held.seen.length > 0);
+        yield* quiet;
+        expect(held.ended).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "stays on the device, unmarked, when the connection ends before pico says whether it was deleted, and is removed and marked on the next connection",
+    () =>
+      Effect.gen(function* () {
+        const { pico, server, file } = yield* seenBefore;
+        yield* pico.remove(s1);
+        yield* server.stop;
+        const running = yield* pico.start;
+        const window = yield* openWindow(pico, file);
+        window.gates.wasDeleted.closeUnsafe();
+        yield* until("the question", () => window.asked("pico/transcript/was-deleted").length > 0);
+        yield* running.stop;
+        yield* window.linked("Disconnected");
+        window.gates.wasDeleted.openUnsafe();
+        yield* quiet;
+        yield* window.close;
+
+        const offline = yield* openWindow({ serverDir: "/nonexistent" }, file);
+        const one = yield* offline.read(offline.entries.of(s1));
+        yield* until("the stored session", () => one.seen.length > 0);
+        yield* quiet;
+        expect(one.ended).toStrictEqual([]);
+        yield* offline.close;
+
+        yield* pico.start;
+        const next = yield* openWindow(pico, file);
+        yield* until("gone", () => next.received("gone").length > 0);
+        yield* quiet;
+        yield* next.close;
+
+        const last = yield* openWindow({ serverDir: "/nonexistent" }, file);
+        const marked = yield* last.read(last.entries.of(s1));
+        yield* until("the end", () => marked.ended.length > 0);
+        expect(marked).toMatchObject({ seen: [], ended: isDeleted });
       }).pipe(Effect.scoped),
     30_000,
   );

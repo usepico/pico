@@ -91,20 +91,23 @@ const over = (sql: SqlClient.SqlClient, pico: string) => {
         Effect.flatMap(decodeMarks),
         Effect.map((rows) => rows.length > 0),
       ),
-    forget: (sessions: ReadonlyArray<SessionId>) =>
-      Effect.flatMap(encodeSessions(sessions), (json) => {
-        const theirs = sql`pico = ${pico} AND session IN (SELECT value FROM json_each(${json}))`;
-        return sql.withTransaction(
-          Effect.gen(function* () {
-            yield* sql`
+    forget: (sessions: ReadonlyArray<SessionId>, deleted: ReadonlyArray<SessionId>) =>
+      Effect.flatMap(
+        Effect.zip(encodeSessions(sessions), encodeSessions(deleted)),
+        ([json, deletedJson]) => {
+          const theirs = sql`pico = ${pico} AND session IN (SELECT value FROM json_each(${json}))`;
+          return sql.withTransaction(
+            Effect.gen(function* () {
+              yield* sql`
               INSERT OR IGNORE INTO device_deleted (pico, session)
-              SELECT ${pico}, value FROM json_each(${json})
+              SELECT ${pico}, value FROM json_each(${deletedJson})
             `;
-            yield* sql`DELETE FROM device_entries WHERE held IN (SELECT id FROM device_sessions WHERE ${theirs})`;
-            yield* sql`DELETE FROM device_sessions WHERE ${theirs}`;
-          }),
-        );
-      }),
+              yield* sql`DELETE FROM device_entries WHERE held IN (SELECT id FROM device_sessions WHERE ${theirs})`;
+              yield* sql`DELETE FROM device_sessions WHERE ${theirs}`;
+            }),
+          );
+        },
+      ),
   };
 };
 

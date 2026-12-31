@@ -6,7 +6,15 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
-import { launch, newSpace, openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import {
+  launch,
+  newSpace,
+  openFromTree,
+  panels,
+  promise,
+  settled,
+  statusOf,
+} from "../test/layout-window.ts";
 import {
   FirstParty,
   paletteOff,
@@ -108,7 +116,8 @@ const watch = ({ page }: Window, session: string) =>
 const watched = ({ page }: Window) =>
   promise(() => page.evaluate(() => [...(Reflect.get(globalThis, "watched") as Array<string>)]));
 
-// Every row of every table of the device database, but the ones of the table named, as text.
+// Every row of every table of the device database but the one named, each column as text. The
+// key-value table stores its values as BLOBs, so each column is cast before it is read.
 const dump = (window: Window, except: string) =>
   promise(async () => {
     await window.page.waitForFunction(() => "hooks" in globalThis);
@@ -116,12 +125,21 @@ const dump = (window: Window, except: string) =>
       const { hooks } = globalThis as Page;
       const tables = await hooks.query("SELECT name FROM sqlite_master WHERE type = 'table'");
       const rows: Array<string> = [];
-      for (const { name } of tables as ReadonlyArray<{ readonly name: string }>)
-        if (name !== skipped && !name.startsWith("sqlite_"))
-          rows.push(JSON.stringify(await hooks.query(`SELECT * FROM "${name}"`)));
+      for (const { name } of tables as ReadonlyArray<{ readonly name: string }>) {
+        if (name === skipped || name.startsWith("sqlite_")) continue;
+        const columns = await hooks.query(`SELECT name FROM pragma_table_info('${name}')`);
+        const casts = (columns as ReadonlyArray<{ readonly name: string }>)
+          .map((column) => `CAST("${column.name}" AS TEXT) AS "${column.name}"`)
+          .join(", ");
+        rows.push(JSON.stringify(await hooks.query(`SELECT ${casts} FROM "${name}"`)));
+      }
       return rows.join("\n");
     }, except);
   });
+
+const title = "Violet lantern title";
+const message = "violet lantern message";
+const typed = "amber compass draft";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
@@ -218,6 +236,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           Effect.gen(function* () {
             const window = yield* launch(home.home, userData);
             yield* openAll(window, [deleted]);
+            yield* script("pico/titles/set", { session: deleted, title });
+            yield* script("pico/loop/send", {
+              session: deleted,
+              id: "01KDVDNAZ9GMVY4WD7SY5WV0Z1",
+              text: message,
+            });
+            yield* promise(() =>
+              conversationOf(window, deleted).getByText(replyTo(message)).waitFor(),
+            );
+            yield* promise(() =>
+              conversationOf(window, deleted).getByRole("textbox", { name: "Message" }).fill(typed),
+            );
+            // The device holds the title, the message and the unsent draft before the deletion.
+            yield* settled(
+              dump(window, "device_deleted"),
+              (text) => [title, message, typed].every((each) => text.includes(each)),
+              "30 seconds",
+            );
             yield* remove(script, deleted);
             yield* promise(() =>
               conversationOf(window, deleted).getByText("This session was deleted.").waitFor(),
@@ -228,7 +264,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             yield* settled(saved, (layout) => layout?.includes("Deleted session") === true);
             const kept = yield* settled(
               dump(window, "device_deleted"),
-              (text) => !text.includes(deleted),
+              (text) => [title, message, typed].every((each) => !text.includes(each)),
+              "30 seconds",
             );
             expect(kept).not.toContain(`in ${deleted}`);
             yield* quit(window);
@@ -247,11 +284,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         ).toBe(0);
         const before = (yield* watched(again)).length;
         yield* startDaemon(home);
-        yield* Effect.sleep("4 seconds");
+        yield* settled(statusOf(again), (status) => status === "Connected", "30 seconds");
+        yield* Effect.sleep("2 seconds");
         expect((yield* watched(again)).slice(before - 1)).toStrictEqual([
           "This session was deleted. | fields 0",
         ]);
-        expect(yield* dump(again, "device_deleted")).not.toContain(deleted);
+        const left = yield* dump(again, "device_deleted");
+        for (const text of [title, message, typed, `in ${deleted}`])
+          expect(left).not.toContain(text);
       }).pipe(Effect.scoped),
     180_000,
   );

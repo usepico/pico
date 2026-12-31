@@ -1502,8 +1502,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 [[mutant]]
 id = "page entries: a session's row goes though its draft is stuck"
 file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'Effect.andThen(drafts.forget(sessions), table.forget(sessions))'
-replace = 'Effect.andThen(Effect.ignore(drafts.forget(sessions)), table.forget(sessions))'
+find = 'Effect.andThen(drafts.forget(sessions), table.forget(sessions, marked))'
+replace = 'Effect.andThen(Effect.ignore(drafts.forget(sessions)), table.forget(sessions, marked))'
 catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "keeps the session's row while it cannot be removed, so the next connection asks for the session and removes both" }
 
 [[mutant]]
@@ -3089,8 +3089,8 @@ catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title 
 [[mutant]]
 id = 'page device entries: a deleted session is not kept as deleted'
 file = 'plugins/ui/page/src/service/entries/device-entries.ts'
-find = 'SELECT ${pico}, value FROM json_each(${json})'
-replace = 'SELECT ${pico}, value FROM json_each(${json}) WHERE false'
+find = 'SELECT ${pico}, value FROM json_each(${deletedJson})'
+replace = 'SELECT ${pico}, value FROM json_each(${deletedJson}) WHERE false'
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
 
 [[mutant]]
@@ -3098,7 +3098,7 @@ id = 'page device entries: a session deleted on one pico is deleted on every pic
 file = 'plugins/ui/page/src/service/entries/device-entries.ts'
 find = 'FROM device_deleted WHERE pico = ${pico} AND session = ${session}'
 replace = 'FROM device_deleted WHERE session = ${session}'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays on the device for another pico that has it, whose window alone asks for it' }
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays on the device for another pico that has it, also when the pico of another key deleted its own' }
 
 [[mutant]]
 id = 'page entries: a session pico does not have yet is asked about, and kept as deleted'
@@ -3113,3 +3113,24 @@ file = 'plugins/ui/page/src/service/entries/migrations/0001-entries.ts'
 find = 'PRIMARY KEY (pico, session)'
 replace = 'PRIMARY KEY (session)'
 catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are kept apart for each pico, also when both hold a session of the same id' }
+
+[[mutant]]
+id = 'page entries: a session pico never had is kept as deleted'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'table.forget(sessions, marked)'
+replace = 'table.forget(sessions, sessions)'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'is not kept as deleted when pico never had the session, so a window shows it once pico has it' }
+
+[[mutant]]
+id = 'page entries: a session is kept as deleted when the question whether it was deleted failed'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'Exit.isSuccess(exit) ? { session, deleted: exit.value } : null'
+replace = '{ session, deleted: Exit.isSuccess(exit) ? exit.value : true }'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays on the device, unmarked, when the connection ends before pico says whether it was deleted, and is removed and marked on the next connection' }
+
+[[mutant]]
+id = 'page device entries: a session removed without a mark is marked'
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = 'SELECT ${pico}, value FROM json_each(${deletedJson})'
+replace = 'SELECT ${pico}, value FROM json_each(${json})'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are removed without a mark for a session that is not among those marked' }

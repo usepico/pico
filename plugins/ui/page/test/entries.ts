@@ -120,7 +120,12 @@ export const openWindow = (
     let open = 0;
     let garbled = false;
     // While one is closed, the answers of its action stay on their way to the window.
-    const gates = { details: yield* Latch.make(true), outline: yield* Latch.make(true) };
+    const gates = {
+      details: yield* Latch.make(true),
+      outline: yield* Latch.make(true),
+      // Closed, it holds back the question whether a session was deleted, until it opens.
+      wasDeleted: yield* Latch.make(true),
+    };
     const recording = (link: Link): Link =>
       link._tag !== "Connected"
         ? link
@@ -129,7 +134,13 @@ export const openWindow = (
             client: {
               call: (action, input, options) => {
                 asked.push({ action, input });
-                const answer = link.client.call(action, input, options);
+                const answer =
+                  action === "pico/transcript/was-deleted"
+                    ? Effect.andThen(
+                        gates.wasDeleted.await,
+                        link.client.call(action, input, options),
+                      )
+                    : link.client.call(action, input, options);
                 return action === "pico/conversation-ui/details"
                   ? Effect.tap(answer, () =>
                       Effect.andThen(
@@ -192,7 +203,9 @@ export const openWindow = (
       );
     const of = (all: ReadonlyArray<Asked>, name: string) =>
       all
-        .filter(({ action }) => action === `pico/conversation-ui/${name}`)
+        .filter(
+          ({ action }) => action === (name.includes("/") ? name : `pico/conversation-ui/${name}`),
+        )
         .map(({ input }) => input);
     return {
       entries: Context.get(context, Entries),

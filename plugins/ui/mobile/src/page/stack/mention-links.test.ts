@@ -178,7 +178,7 @@ const phone = Effect.gen(function* () {
   );
   const [bar, pages] = [document.createElement("header"), document.createElement("main")];
   document.body.replaceChildren(bar, pages);
-  yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
+  yield* showStack({ bar, pages, hosts: () => {} }, requests, tabs).pipe(
     Effect.provideService(
       Plugins,
       Plugins.of({ plugins: Stream.make(plugins), settled: Effect.void }),

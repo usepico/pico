@@ -27,7 +27,7 @@ const at = (
   shown: string | null,
   refused: PageStatus["refused"] = null,
   ready: string | null = null,
-): PageStatus => ({ shown, ready, refused, detour: false });
+): PageStatus => ({ shown, ready, refused });
 
 // The app as a test sees it: what it holds, and each call the page made, in order. finishes is how many times
 // finish answers false before it answers true.
@@ -64,8 +64,7 @@ const phone = (status: PageStatus, held: ReadonlyArray<string> = [], finishes = 
       }),
     started: Effect.void,
     failed: () => Effect.void,
-    showInstalled: Effect.void,
-    showStored: Effect.void,
+    showInstalled: () => Effect.void,
   };
   return { pages, calls };
 };
@@ -387,7 +386,7 @@ describe("the swap to a page that is ready", () => {
 });
 
 describe("what the app says of the pages it keeps", () => {
-  it("is read as the app writes it, with no page shown for the page the app came with", () => {
+  it("is read as the app writes it, with no page shown for the page the app came with, and with no regard for a detour field that older apps wrote", () => {
     const decode = Schema.decodeUnknownSync(Schema.fromJsonString(PageStatus));
     expect(
       decode(
@@ -397,15 +396,11 @@ describe("what the app says of the pages it keeps", () => {
       shown: null,
       ready: "cccccccccccc",
       refused: { id: "bbbbbbbbbbbb", reason: "it did not start" },
-      detour: false,
     });
-    expect(
-      decode('{"shown":"aaaaaaaaaaaa","ready":null,"refused":null,"detour":true}'),
-    ).toStrictEqual({
+    expect(decode('{"shown":"aaaaaaaaaaaa","ready":null,"refused":null}')).toStrictEqual({
       shown: "aaaaaaaaaaaa",
       ready: null,
       refused: null,
-      detour: true,
     });
   });
 });

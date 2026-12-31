@@ -41,11 +41,11 @@ describe("the phone's stack of pages", () => {
         phone.button("acme/todo/list")?.click();
         phone.endSlides();
         yield* settled(() => phone.pages.querySelector("input") !== null);
-        expect([phone.title(), phone.button("Open a page"), phone.button("Pair")]).toStrictEqual([
-          "list",
-          undefined,
-          undefined,
-        ]);
+        expect([
+          phone.title(),
+          phone.button("Open a page"),
+          phone.button("Hosts") !== undefined,
+        ]).toStrictEqual(["list", undefined, true]);
         expect(phone.inView()).toStrictEqual([phone.shown()[1]]);
         expect(
           phone.button("Back")?.querySelector("svg[aria-hidden=true] > use")?.getAttribute("href"),

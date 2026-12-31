@@ -22,6 +22,20 @@ export const deviceStore = StackStore.layer("/home/a/server/").pipe(
   Layer.provideMerge(KeyValueStore.layerMemory),
 );
 
+// The stack store of a host that was just paired: it never saved a stack.
+export const freshStack = (prefix = "a/") =>
+  StackStore.layer(prefix).pipe(Layer.provide(KeyValueStore.layerMemory));
+
+// The stack store of a phone that saved its stack before, so that nothing opens by itself at the start.
+export const savedStack = (prefix = "a/") =>
+  StackStore.layer(prefix).pipe(
+    Layer.provide(
+      Layer.effectDiscard(
+        Effect.flatMap(KeyValueStore.KeyValueStore, (kv) => kv.set(`${prefix}pico/ui/stack`, "[]")),
+      ).pipe(Layer.provideMerge(KeyValueStore.layerMemory)),
+    ),
+  );
+
 const width = 400;
 
 export interface Slide {
@@ -110,7 +124,7 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       Effect.sync(() => told.push(each)),
     ).pipe(Effect.forkScoped);
     const drafts = yield* built;
-    yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
+    yield* showStack({ bar, pages, hosts: () => {} }, requests, tabs).pipe(
       Effect.provideService(
         Plugins,
         Plugins.of({ plugins: Stream.make([workspaces, todo]), settled: Effect.void }),

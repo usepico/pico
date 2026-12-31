@@ -5,7 +5,7 @@ import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
-import { AskPairing, type UpdateState, UpdateStatus, WhichPicoStatus } from "../api.ts";
+import { OpenHosts, type UpdateState, UpdateStatus, WhichPicoStatus } from "../api.ts";
 
 const Message = UiSchema.TaggedEnum({ PressedPair: {} });
 
@@ -70,7 +70,7 @@ export const Status = Html.component({
   },
 }).make({
   init: () => ({}),
-  update: { PressedPair: ($) => $.run(AskPairing.make().pipe(Command.asNoop)) },
+  update: { PressedPair: ($) => $.run(OpenHosts.make().pipe(Command.asNoop)) },
   view: (h) => {
     const progress = Option.getOrUndefined(AsyncResult.value(h.queries.update));
     return h.div.children(

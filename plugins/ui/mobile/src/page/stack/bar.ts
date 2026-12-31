@@ -10,14 +10,14 @@ const button = (label: string, name: IconName) => {
   return made;
 };
 
-// The bar over the pages: the menu button and the way to the pairing page on home, a back button on every
-// other page, and the title of the page in view, with a dot after it while the page has unsaved changes.
+// The bar over the pages: the menu button on home, a back button on every other page, the way to the app's hosts on every
+// page, and the title of the page in view, with a dot after it while the page has unsaved changes.
 export const makeBar = (
   header: HTMLElement,
   actions: {
     readonly back: () => void;
     readonly menu: (button: HTMLElement) => void;
-    readonly pair: () => void;
+    readonly hosts: () => void;
   },
 ) => {
   const menu = button("Open a page", "menu");
@@ -31,15 +31,14 @@ export const makeBar = (
   dot.setAttribute("role", "img");
   dot.setAttribute("aria-label", "Unsaved changes");
   heading.append(name, dot);
-  const pair = element("button", "pico-bar-button pico-bar-text", "Pair");
-  pair.addEventListener("click", actions.pair);
-  header.prepend(menu, back, heading, pair);
+  const hosts = element("button", "pico-bar-button pico-bar-text", "Hosts");
+  hosts.addEventListener("click", actions.hosts);
+  header.prepend(menu, back, heading, hosts);
   return {
     show: (stack: Stack, title: string, unsaved: boolean) => {
       const atHome = stack.length === 1;
       menu.hidden = !atHome;
       back.hidden = atHome;
-      pair.hidden = !atHome;
       name.textContent = atHome ? "Sessions" : title;
       heading.toggleAttribute("data-unsaved", unsaved);
     },

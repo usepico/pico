@@ -1,9 +1,9 @@
 import Foundation
 import Security
 
-// The text the page saves about the pico this phone is paired with, in one keychain item, which an
-// update changes in one step.
-enum SavedPairing {
+// The list of hosts, as one keychain item, which every change replaces in one step. The item of the phone's single
+// pairing from before several hosts is a different one, and nothing reads it.
+struct KeychainStorage: HostStorage {
     struct Failure: LocalizedError {
         let status: OSStatus
 
@@ -13,13 +13,13 @@ enum SavedPairing {
         }
     }
 
-    private static let item: [CFString: Any] = [
+    private let item: [CFString: Any] = [
         kSecClass: kSecClassGenericPassword,
-        kSecAttrService: "com.usepico.pico.pairing",
-        kSecAttrAccount: "pico"
+        kSecAttrService: "com.usepico.pico.hosts",
+        kSecAttrAccount: "list"
     ]
 
-    static func read() throws -> String? {
+    func read() throws -> String? {
         let query = item.merging([kSecReturnData: true]) { $1 }
         var found: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &found)
@@ -28,7 +28,7 @@ enum SavedPairing {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func write(_ text: String) throws {
+    func write(_ text: String) throws {
         let value: [CFString: Any] = [
             kSecValueData: Data(text.utf8),
             kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly

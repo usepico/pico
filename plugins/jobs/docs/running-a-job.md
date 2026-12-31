@@ -4,15 +4,16 @@ A plugin that runs work in the background for a session records it as a job, so 
 
 ```ts
 // Start. The cancel action must be an action of your own plugin.
-yield* Actions.call(JobsApi.actions.start, {
-  id, // a ULID you choose
-  session,
-  title: "bun test",
-  cancel: "acme/worker/stop",
-});
+yield *
+  Actions.call(JobsApi.actions.start, {
+    id, // a ULID you choose
+    session,
+    title: "bun test",
+    cancel: "acme/worker/stop",
+  });
 
 // ... the work, then end it. The report reaches the model once, as a notice.
-yield* Actions.call(JobsApi.actions.finish, { id, state: "done", report: "412 tests passed" });
+yield * Actions.call(JobsApi.actions.finish, { id, state: "done", report: "412 tests passed" });
 ```
 
 - The cancel action gets `{ job }`, stops the work, and calls `finish` with the state `cancelled`. It runs when the model cancels the job and when the session is archived.

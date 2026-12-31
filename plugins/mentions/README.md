@@ -16,7 +16,7 @@ Hooks.on(
       ),
     ),
   { stage: "extend" },
-)
+);
 ```
 
 ```

@@ -1,12 +1,32 @@
 # @usepico/completion
 
-Sends one model request for a session and records in the session what the reply used.
+Lets a plugin ask the session's model for one reply, such as a title or a side question, and records what the reply used, so that the session's usage counts it.
 
-Owns: the `completion` entry kind, with the caller's purpose, the model and the reply's usage or error.
+A plugin's action handler, given a `session`, calls it:
 
-Rules for other plugins:
+```ts
+Actions.call(CompletionApi.actions.run, {
+  session,
+  purpose: "title",
+  model: { provider: "anthropic", model: "claude-fable-5" },
+  messages: [{ role: "user", parts: [{ type: "text", text: "Name this chat in three words." }] }],
+});
+```
 
-- A plugin that needs one reply from a model for a session calls `pico/completion/run`, not `pico/models/reply`, so the session records what the reply used. Only `pico/loop` sends requests of its own.
-- `runRefusingTools` of `@usepico/completion/api` is the call that answers every tool call of a reply as refused, with the caller's text, and asks once more.
-- `pico/completion/requests` is a source of `pico/stats`: it answers a record for each completion entry, a failed one with its error's tag and no usage.
-- A plugin that reads a session's entries leaves `completion` entries out of what it shows or sends to a model.
+It answers, and leaves an entry in the session:
+
+```
+run   -> {"_tag":"Reply","content":[{"type":"text","text":"Printer offline fix"}],"usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0}}
+entry -> completion {"purpose":"title","model":{"provider":"anthropic","model":"claude-fable-5"},"usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0},"startedAt":"…"}
+```
+
+## How it behaves
+
+- One call is one request and one `completion` entry, described in [the entry](docs/entry.md). It never retries.
+- It keeps no conversation. To go on, send the messages again with each call.
+- A tool call in the reply does not run.
+
+## Watch out
+
+- Send a request for a session with `pico/completion/run`, not `pico/models/reply`, or the session records nothing. Only `pico/loop` sends its own.
+- Leave `completion` entries out of what you show or send to a model.

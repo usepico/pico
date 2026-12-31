@@ -1,9 +1,23 @@
 # @usepico/images
 
-Keeps the images of a session as files, small enough for a model request, hands them to other plugins by reference, reads image files for `pico/files-tools`, and, in the loop's reply hook, copies the local and web images a reply shows into the reply's embeds.
+Lets the model see images, and shows the images in its replies. It keeps each image a session uses as a file small enough for a model request.
 
-Owns: the term image reference. The embeds it writes into replies have the type `pico/images-ui/image`, whose data is an image reference.
+The model reads a picture with `read` of [files-tools](../files-tools/README.md). The tool result carries a reference, not the bytes:
 
-Rules for other plugins:
+```
+read  logo.png
+-> PNG image, 3x2
 
-- An entry, a hook value or an action's answer carries an image's reference, never its bytes; the plugin that sends or draws the image reads them with the reference.
+stored with the tool result, in place of the bytes:
+[{"session":"01KDVDNA006WS0A7AS7VS1T4TR","hash":"…","mime":"image/png","width":3,"height":2}]
+```
+
+## How it behaves
+
+- `pico/images/add` keeps a PNG, JPEG, GIF or WebP as an upright PNG or JPEG of at most 1568 pixels a side and about 500 KB. The same image added again gives the same reference.
+- The images of a reply's `![alt](path)`, local or from the web, become embeds of type `pico/images-ui/image`, drawn by [images-ui](../images-ui/README.md).
+- Images are deleted with their session.
+
+## Watch out
+
+- Put the reference in an entry, a hook value or an action's answer, never the bytes. The plugin that sends or draws the image reads them with `pico/images/read`.

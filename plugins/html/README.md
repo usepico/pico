@@ -1,11 +1,24 @@
 # @usepico/html
 
-Tells the model it can show an HTML page in its reply with `![title](/abs/page.html)`, keeps a copy of the page when the reply is written, and draws the copy in the conversation with `pico/html-ui`, with an Open button that shows it in a page beside the conversation.
+Lets the model show an HTML page in its reply. The page appears in the conversation with an Open button, and stays as it was when the reply was written.
 
-Owns: the embed type `pico/html/page`, whose data is `{ session, hash, name }`, and the copies under the plugin's data folder, `<session>/<sha256>/<name>`, which a delete of the session removes.
+The model writes the page to a file and names it in its reply. The reply's embed holds a reference to a copy:
 
-Rules for other plugins:
+```
+reply   Here they are:
+        ![Tides](/home/ana/tides.html)
+embeds  [{"path":"/home/ana/tides.html","type":"pico/html/page","data":{"session":"…","hash":"aecf0694…","name":"tides.html"}}]
 
-- Only a daemon holds a copy's path. A front end reads a page by its embed's data through `pico/html/read` and never stores the path it gets.
-- The plugin adds a system part to every model request, at priority 350. It is the same text each time, so it does not break the provider's prompt cache.
-- The plugin requires `pico/html-ui`, `pico/files-ui`, `pico/markdown-ui`, `pico/ui` and `pico/transcript`, and is off while any of them is.
+after tides.html changed to <h1>Changed</h1>, pico/html/read answers "<h1>Harbor tides</h1>"
+```
+
+## How it behaves
+
+- Every request tells the model how to show a page. The text is the same each time, so the provider's prompt cache still works.
+- Only `.html` and `.htm` files of text up to 1 MiB are copied. Any other path in a reply stays a link.
+- Copies live in `<session>/<sha256>/<name>` under the plugin's data folder, and are deleted with the session.
+- The page is drawn by [html-ui](../html-ui/README.md). Without it, or without files-ui, markdown-ui, ui or transcript, this plugin is off.
+
+## Watch out
+
+- What a page loads from the web loads again each time it is shown.

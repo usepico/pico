@@ -1,9 +1,30 @@
 # @usepico/fold
 
-Shortens later model requests to the inputs and the last reply of each completed run, and keeps a session's ledger entries, which the model writes, invalidates, searches across sessions and reads through tools, and ends each model request but the summary request with a notice of the entries the request can see.
+Keeps long conversations cheap for the model. Once a run is done, later requests keep only its messages and the last reply, and the model keeps what must last in a ledger.
 
-Owns: the `ledger` tool group, the system prompt's parts about ended runs and the ledger, and the terms ledger entry, current entry and version.
+In its first run the model wrote `ledger_write {"key": "status/daemon", "summary": "daemon runs build abc"}` and answered "Noted.". The request of the second run:
 
-Rules for other plugins:
+```
+  user      Check the daemon
+  assistant Noted.
+  user      Which build runs?
+  tail:
+    [from pico/fold]
+    <ledger>
+    status/daemon #1 (…): daemon runs build abc
+    </ledger>
+```
 
-- A version belongs to the newest entry its session had when it was written; a request whose init handlers leave that entry out shows no such version in its notice.
+The tool calls of the first run are gone. The entry is in the notice.
+
+## How it behaves
+
+- The model has `ledger_write`, `ledger_invalidate`, `ledger_search` and `ledger_read` in every request.
+- You still see the whole conversation. Only the model's requests are shortened.
+- The notice lists the ledger entries and ends each request, except the one that writes a compaction summary.
+- Entries of all sessions can be searched and read. Terms are in [the ledger](docs/ledger.md).
+
+## Watch out
+
+- The model keeps only what its last reply says and the ledger holds. Details it left out are gone for later runs.
+- A session's ledger entries are deleted with the session.

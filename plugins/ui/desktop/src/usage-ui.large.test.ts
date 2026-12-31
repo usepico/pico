@@ -1,13 +1,10 @@
 import { expect, layer } from "@effect/vitest";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
-import type { TranscriptApi } from "@usepico/transcript/api";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   boxOf,
@@ -25,84 +22,15 @@ import {
 } from "../test/layout-window.ts";
 import { betweenPico } from "../test/new-session.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
-
-type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
-
-const model = { provider: "anthropic", model: "claude-fable-5" };
-const reply = (
-  content: ReadonlyArray<Schema.Json>,
-  usage: Record<string, number>,
-  startedAt?: number,
-): NewEntry => ({
-  kind: "model-result",
-  data: {
-    _tag: "Reply",
-    model,
-    content,
-    stop: "end",
-    usage,
-    seen: 1,
-    ...(startedAt === undefined ? {} : { startedAt }),
-  },
-});
-
-// An entry made at the moment it is written, so that its start time is that long before the time pico stores.
-type Step = NewEntry | Effect.Effect<NewEntry>;
-const took = (
-  content: ReadonlyArray<Schema.Json>,
-  usage: Record<string, number>,
-  seconds: number,
-): Step =>
-  Effect.map(Clock.currentTimeMillis, (now) => reply(content, usage, now - seconds * 1000));
-
-const call = (id: string): Schema.Json => ({
-  type: "call",
-  id,
-  name: "bash",
-  input: { command: "ls" },
-});
-const text = (said: string): Schema.Json => ({ type: "text", text: said });
-const tokens = (input: number, cost?: number) => ({
-  input,
-  output: input * 2,
-  cacheRead: input * 100,
-  cacheWrite: input * 3,
-  ...(cost === undefined ? {} : { cost }),
-});
-
-const used = (input: number, cacheRead: number, cacheWrite: number, output: number) => ({
-  input,
-  cacheRead,
-  cacheWrite,
-  output,
-  cost: 0.03,
-});
-
-// A question answered by a text and a call, a call alone and a final text, which took 10, 15 and 24
-// seconds, then a second question whose reply has no stored cost and no start time.
-const entries: ReadonlyArray<Step> = [
-  { kind: "model", key: "model", data: { model } },
-  {
-    kind: "input",
-    key: "01KDVDNAZ9GMVY4WD7SY5WW002",
-    data: { from: "pico/server", text: "fix login" },
-  },
-  { kind: "run-start", data: {} },
-  took([text("First text"), call("c1")], used(1200, 52000, 3100, 640), 10),
-  { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
-  took([call("c2")], used(1400, 60000, 3300, 700), 15),
-  { kind: "tool-result", data: { call: "c2", failed: false, text: "ok" } },
-  took([text("Final text")], used(2000, 69000, 3400, 1010), 24),
-  { kind: "run-end", data: { _tag: "Done" } },
-  {
-    kind: "input",
-    key: "01KDVDNAZ9GMVY4WD7SY5WW003",
-    data: { from: "pico/server", text: "and again" },
-  },
-  { kind: "run-start", data: {} },
-  reply([text("Old text")], tokens(500)),
-  { kind: "run-end", data: { _tag: "Done" } },
-];
+import {
+  entries,
+  model,
+  type NewEntry,
+  reply,
+  type Step,
+  text,
+  tokens,
+} from "../test/usage-entries.ts";
 
 const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
   Effect.gen(function* () {

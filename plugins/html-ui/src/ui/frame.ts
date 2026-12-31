@@ -110,7 +110,6 @@ const ShowFrame = Mount.makeStream(
         // keeps the page, which then answers. One that does not is shown again, once.
         const lost = (slot: Slot) => {
           if (slot.loads <= slot.reports || recovered || !slot.frame.isConnected) return;
-          if (slot === shown && waiting !== undefined) return;
           const before = slot.pongs;
           const ping: FrameCommand = { kind: "ping" };
           slot.frame.contentWindow?.postMessage(ping, "*");

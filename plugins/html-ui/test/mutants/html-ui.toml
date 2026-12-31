@@ -72,7 +72,7 @@ id = "html-ui: a frame waiting to replace the old one takes clicks"
 file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'frame.inert = replacing;'
 replace = 'frame.inert = false;'
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
 
 [[mutant]]
 id = "html-ui: a new version replaces the old one before it has loaded"
@@ -164,7 +164,7 @@ replace = 'html: current.html,'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "answer the ready of a page only with the page it was opened for, so that a page that asks again and again never sees the page that is to replace it" }
 
 [[mutant]]
-id = "html-ui: a page that is busy at its start is shown again"
+id = "html-ui: a frame that has not said as much as it has loaded is asked while its page is busy"
 file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'if (slot.loads <= slot.reports ||'
 replace = 'if (slot.reports >= 2 ||'

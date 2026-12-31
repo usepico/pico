@@ -143,6 +143,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("3 seconds");
         yield* promise(() => page.locator("#one").evaluate(() => scrollTo(0, 1200)));
         yield* Effect.sleep("1 second");
+        expect(
+          yield* promise(() => window.page.locator('iframe[title="hang.html"][inert]').count()),
+        ).toBe(1);
         expect(yield* promise(() => page.locator("#one").count())).toBe(1);
         yield* settled(
           promise(() => page.locator("#one").count()),
@@ -306,13 +309,13 @@ setInterval(() => parent.postMessage({ kind: "ready" }, "*"), 100);
         const { seen, evil } = yield* recording;
         const busy = `<h1 id="busy">A busy page</h1><script>
 fetch("${evil.http}/busy-run").catch(() => {});
-const end = Date.now() + 5000;
+const end = Date.now() + 8000;
 while (Date.now() < end) {}
 </script>`;
         const { open, frame } = yield* setup("", { "busy.html": busy });
         yield* open("busy-html", "busy.html");
         yield* promise(() => frame("busy.html").locator("#busy").waitFor({ timeout: 60_000 }));
-        yield* Effect.sleep("12 seconds");
+        yield* Effect.sleep("16 seconds");
         expect(seen.filter(({ path }) => path === "/busy-run")).toHaveLength(1);
       }).pipe(Effect.scoped),
     300_000,

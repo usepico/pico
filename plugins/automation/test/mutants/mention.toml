@@ -1,0 +1,29 @@
+select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
+
+[[mutant]]
+id = 'automation: any type is answered as an automation'
+file = 'plugins/automation/src/index.ts'
+find = 'item.type === automationMention && item.id !== ""'
+replace = 'item.id !== ""'
+catcher = { test = 'plugins/automation/src/mention.test.ts', title = 'answers a mention of an automation with its name, and none that has no name' }
+
+[[mutant]]
+id = 'automation: an empty name is answered'
+file = 'plugins/automation/src/index.ts'
+find = 'item.type === automationMention && item.id !== ""'
+replace = 'item.type === automationMention'
+catcher = { test = 'plugins/automation/src/mention.test.ts', title = 'answers a mention of an automation with its name, and none that has no name' }
+
+[[mutant]]
+id = 'automation: the answer for an automation is empty'
+file = 'plugins/automation/src/index.ts'
+find = '? { ...item, text: item.id }'
+replace = '? { ...item, text: "" }'
+catcher = { test = 'plugins/automation/src/mention.test.ts', title = 'answers a mention of an automation with its name, and none that has no name' }
+
+[[mutant]]
+id = 'automation: the automation mention type is another'
+file = 'plugins/automation/src/api.ts'
+find = '"pico/automation/automation"'
+replace = '"pico/automation/automations"'
+catcher = { test = 'plugins/automation/src/mention.test.ts', title = 'answers a mention of an automation with its name, and none that has no name' }

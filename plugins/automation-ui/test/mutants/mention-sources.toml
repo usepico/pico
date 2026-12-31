@@ -1,0 +1,29 @@
+select = ['plugins/automation-ui/**', '!plugins/automation-ui/test/mutants/**']
+
+[[mutant]]
+id = 'automation-ui mentions: the type is another'
+file = 'plugins/automation-ui/src/ui/mention/mention.ts'
+find = 'type: automationMention,'
+replace = 'type: "pico/automation/automations",'
+catcher = { test = 'plugins/automation-ui/src/mention.test.ts', title = "lists every automation for an empty query, by its short name beside its plugin" }
+
+[[mutant]]
+id = 'automation-ui mentions: the group has no order'
+file = 'plugins/automation-ui/src/ui.ts'
+find = 'title: "Automations", order: 4'
+replace = 'title: "Automations"'
+catcher = { test = 'plugins/automation-ui/src/mention.test.ts', title = "lists its group last, with order 4" }
+
+[[mutant]]
+id = 'automation-ui mentions: the id is the short name'
+file = 'plugins/automation-ui/src/ui/mention/automation-lookup.ts'
+find = 'id: automation,'
+replace = 'id: shortName(automation),'
+catcher = { test = 'plugins/automation-ui/src/mention.test.ts', title = "finds an automation by the words typed, marking them in its name" }
+
+[[mutant]]
+id = 'automation-ui mentions: the group is listed under another type'
+file = 'plugins/automation-ui/src/api.ts'
+find = 'automationMentionsType = "pico/automation-ui/automation-mentions"'
+replace = 'automationMentionsType = "pico/automation-ui/automation-mentions-2"'
+catcher = { test = 'plugins/automation-ui/src/mention.test.ts', title = 'lists its group last, with order 4' }

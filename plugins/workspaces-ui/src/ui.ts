@@ -16,7 +16,15 @@ import { KeysUi } from "@usepico/keys-ui/api";
 import { PaletteUi } from "@usepico/palette-ui/api";
 import { Daemon, type DaemonFailed, Drafts, FirstOpen, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
-import { SessionRow, SessionTree, sessionsType, WorkspacesUi, workspacesType } from "./api.ts";
+import { MentionsUi } from "@usepico/mentions-ui/api";
+import {
+  SessionRow,
+  SessionTree,
+  sessionMentionsType,
+  sessionsType,
+  WorkspacesUi,
+  workspacesType,
+} from "./api.ts";
 import { conversationOf, discardLeft, Members, newSession } from "./new-session.ts";
 import { type SessionLists, statesAsMarks } from "./tree.ts";
 import { sessionStates } from "./ui/times/states.ts";
@@ -27,7 +35,9 @@ import { isMissing, menuCommands } from "./ui/menu/menu-commands.ts";
 import { commands, current, discarded } from "./ui/commands.ts";
 import { type Marked, Marks } from "./ui/marks.ts";
 import { newSessionCommand } from "./ui/new-session-command.ts";
-import { paletteSources, used } from "./ui/palette.ts";
+import { sessionMentions } from "./ui/mention/mention.ts";
+import { paletteSources } from "./ui/palette.ts";
+import { used } from "./ui/mention/session-lookup.ts";
 import { OwnRow } from "./ui/rows.ts";
 import { folds } from "./ui/folds/folds.ts";
 import { Tree } from "./ui/tree.ts";
@@ -206,7 +216,7 @@ export default UiPlugin.define(WorkspacesUi, {
     ]),
     Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
     Layer.merge(editWorkspace),
-    Layer.merge(paletteSources.pipe(Layer.provide(searchable))),
+    Layer.merge(Layer.mergeAll(paletteSources, sessionMentions).pipe(Layer.provide(searchable))),
   ),
   openers,
   commands: [starting],
@@ -216,6 +226,10 @@ export default UiPlugin.define(WorkspacesUi, {
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,
       { key: "Mod+N", command: starting.id, sidebar: SessionTree[Feature.TypeId].name },
+    ]),
+    MentionsUi.hooks.sources.on("extend", (all) => [
+      ...all,
+      { type: ActionName.make(sessionMentionsType), title: "Sessions", order: 3 },
     ]),
     PaletteUi.hooks.sources.on("extend", (all) => [...searchGroups, ...all]),
     PaletteUi.hooks["new-tab"].on("extend", (all) => [...searchGroups, ...all]),

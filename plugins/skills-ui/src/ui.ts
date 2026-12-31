@@ -34,7 +34,7 @@ export default UiPlugin.define(SkillsUi, {
   hooks: [
     MentionsUi.hooks.sources.on("init", (all) => [
       ...all,
-      { type: ActionName.make(skillsSourceType), title: "Skills" },
+      { type: ActionName.make(skillsSourceType), title: "Skills", order: 1 },
     ]),
   ],
 });

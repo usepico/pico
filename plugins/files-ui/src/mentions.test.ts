@@ -238,7 +238,7 @@ describe("the files source of the list of @", () => {
 const skills = [
   MentionsUi.hooks.sources.on("init", (all) => [
     ...all,
-    { type: ActionName.make("pico/skills-ui/skills"), title: "Skills" },
+    { type: ActionName.make("pico/skills-ui/skills"), title: "Skills", order: 1 },
   ]),
 ];
 
@@ -268,15 +268,15 @@ describe("the groups of the list of @", () => {
     Effect.gen(function* () {
       expect(yield* groupsWith([])).toStrictEqual(
         Option.some([
-          { type: "pico/skills-ui/skills", title: "Skills" },
-          { type: filesSourceType, title: "Files" },
+          { type: "pico/skills-ui/skills", title: "Skills", order: 1 },
+          { type: filesSourceType, title: "Files", order: 2 },
         ]),
       );
     }),
   );
 
   it.effect(
-    "leaves the Files group to a filter handler of another plugin, which may drop or reorder it",
+    "leaves the Files group to a filter handler of another plugin, which may drop it or set its order",
     () =>
       Effect.gen(function* () {
         expect(
@@ -285,13 +285,19 @@ describe("the groups of the list of @", () => {
               all.filter(({ title }) => title !== "Files"),
             ),
           ]),
-        ).toStrictEqual(Option.some([{ type: "pico/skills-ui/skills", title: "Skills" }]));
+        ).toStrictEqual(
+          Option.some([{ type: "pico/skills-ui/skills", title: "Skills", order: 1 }]),
+        );
         expect(
-          yield* groupsWith([MentionsUi.hooks.sources.on("filter", (all) => all.toReversed())]),
+          yield* groupsWith([
+            MentionsUi.hooks.sources.on("filter", (all) =>
+              all.map((source) => (source.title === "Files" ? { ...source, order: 0 } : source)),
+            ),
+          ]),
         ).toStrictEqual(
           Option.some([
-            { type: filesSourceType, title: "Files" },
-            { type: "pico/skills-ui/skills", title: "Skills" },
+            { type: "pico/skills-ui/skills", title: "Skills", order: 1 },
+            { type: filesSourceType, title: "Files", order: 0 },
           ]),
         );
       }),

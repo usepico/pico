@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions": "workspace:*",
     "@usepico/sqlite": "workspace:*",
     "effect": "catalog:"
   },

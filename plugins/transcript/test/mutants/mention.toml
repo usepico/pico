@@ -1,0 +1,29 @@
+select = ['plugins/transcript/**', '!plugins/transcript/test/mutants/**']
+
+[[mutant]]
+id = 'transcript: an id that is no session id is answered'
+file = 'plugins/transcript/src/index.ts'
+find = 'item.type === sessionMention && isSession(item.id)'
+replace = 'item.type === sessionMention'
+catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = 'leaves a session id that is no ULID as it is, beside a session marker that is expanded' }
+
+[[mutant]]
+id = 'transcript: any type is answered as a session'
+file = 'plugins/transcript/src/index.ts'
+find = 'item.type === sessionMention && isSession(item.id)'
+replace = 'isSession(item.id)'
+catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = "leaves a type pico/transcript does not own as it is, beside a session marker that is expanded" }
+
+[[mutant]]
+id = 'transcript: the answer for a session is empty'
+file = 'plugins/transcript/src/index.ts'
+find = '? { ...item, text: item.id }'
+replace = '? { ...item, text: "" }'
+catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = "gives a session's id, the same after the session is deleted" }
+
+[[mutant]]
+id = 'transcript: the session mention type is another'
+file = 'plugins/transcript/src/api.ts'
+find = '"pico/transcript/session"'
+replace = '"pico/transcript/sessions"'
+catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = "expands the marker of a session written out in full" }

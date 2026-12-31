@@ -109,7 +109,9 @@ describe("the skills source", () => {
         }),
       );
       const first = yield* Stream.runHead(run(Stream.succeed([])));
-      expect(first).toStrictEqual(Option.some([{ type: skillsSourceType, title: "Skills" }]));
+      expect(first).toStrictEqual(
+        Option.some([{ type: skillsSourceType, title: "Skills", order: 1 }]),
+      );
     }),
   );
 });

@@ -2,7 +2,7 @@
 
 Stores sessions and their entries in SQLite and streams each entry once it is committed.
 
-Owns: the terms session, entry, seq, kind and key, and a mark (id and time) for each deleted session.
+Owns: the terms session, entry, seq, kind and key, a mark (id and time) for each deleted session, and the mention type `pico/transcript/session`, which expands to the session's id, also when the session is deleted.
 
 Rules for other plugins:
 

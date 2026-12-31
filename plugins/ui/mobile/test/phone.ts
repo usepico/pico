@@ -43,6 +43,8 @@ export interface PhoneOptions {
   readonly uis?: ReadonlyArray<UiPlugin.Defined>;
   readonly entries?: Layer.Layer<Entries>;
   readonly answers?: Record<string, unknown>;
+  // What each subscription answers, by action name, in place of the phone's own empty lists.
+  readonly streams?: Record<string, Stream.Stream<unknown>>;
 }
 
 // The phone with the front ends given, pico's own for the tree, the conversation, its message field
@@ -77,6 +79,8 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
           return answers[name];
         }),
       subscribe: ({ name }: { readonly name: string }) => {
+        const given = options.streams?.[name];
+        if (given !== undefined) return given;
         if (name === "pico/workspaces/watch") return Stream.make(open);
         if (name === "pico/sessions/children") return Stream.make([]);
         if (name === "pico/loop/states") return Stream.make([]);

@@ -34,6 +34,8 @@ import {
   Registration,
 } from "./registration.ts";
 
+export const automationMention = "pico/automation/automation";
+
 export const listLimit = 100;
 export const logLimit = { default: 100, max: 1000 };
 

@@ -767,6 +767,21 @@ replace = 'field !== at.ours'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "ends the wait when the focus goes outside the tab, and lands in no field after that" }
 
 [[mutant]]
+id = "desktop focus: a person's key stops the window from giving the focus back to the field it landed in"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'if (at.acted && !(withNobody(document.activeElement) && field === at.ours)) return "stop";'
+replace = 'if (at.acted) return "stop";'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus back in the field of the tab they show when the person pressed a key before a frame takes the focus away" }
+
+[[mutant]]
+id = "desktop focus: the focus counts as landed before a frame has passed over it"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = '''            yield* nextFrame;
+            return true;'''
+replace = '''            return true;'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the focus in the field of the tab they show when a frame queued before it takes the focus away once it has landed" }
+
+[[mutant]]
 id = "desktop focus: a person's key after the landing does not keep the focus on the card's question"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = 'if (at.acted) return "stop";'

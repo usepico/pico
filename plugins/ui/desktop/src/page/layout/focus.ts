@@ -53,8 +53,8 @@ const settle = (content: HTMLElement, pre: (at: Landing) => Step) =>
     ({ at }) => {
       const step = (): Step => {
         if (at.landed) {
-          if (at.acted) return "stop";
           const field = content.querySelector<HTMLElement>("[data-autofocus]");
+          if (at.acted && !(withNobody(document.activeElement) && field === at.ours)) return "stop";
           if (field !== null && field !== at.ours && content.contains(document.activeElement)) {
             field.focus();
             if (document.activeElement !== field) return "retry";

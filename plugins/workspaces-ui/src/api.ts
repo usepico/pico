@@ -55,6 +55,12 @@ const pageRules = ({ plugin, input, output }: UiHook.Ran<ReadonlyArray<Page>>) =
     ({ feature }) => !known.has(feature) && !feature.startsWith(`${plugin}/`),
   );
   if (added !== undefined) return `added the page ${added.feature}, which is outside ${plugin}/`;
+  const given = new Map<string, string>(input.map((page) => [page.feature, page.icon]));
+  const restyled = output.find(
+    ({ feature, icon }) => given.has(feature) && given.get(feature) !== icon,
+  );
+  if (restyled !== undefined)
+    return `changed the icon of the page ${restyled.feature}, which a handler may move or drop but not edit`;
   const repeated = output.find(
     ({ feature }, at) => output.findIndex((page) => page.feature === feature) !== at,
   );
@@ -63,7 +69,7 @@ const pageRules = ({ plugin, input, output }: UiHook.Ran<ReadonlyArray<Page>>) =
 
 export const Pages = UiHook.define({
   description:
-    "The pages that the session tree lists in a row of buttons below its sessions, in order, each as { feature, icon }. The value starts empty. feature is the name of a Feature that a UI plugin lists in `tabs`: the button shows that tab's title and the icon, and a click opens the tab in the Panel in use, or shows it where it is open already, in any Panel or Space. Mod+click opens it beside. A page whose Feature is not in `tabs` shows nothing. A handler may keep, reorder or drop any page, and adds pages only of Features under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui. A handler that adds another plugin's Feature, lists a Feature twice, throws or returns pages the schema rejects is skipped with a warning that names its plugin.",
+    "The pages that the session tree lists in a row of buttons below its sessions, in order, each as { feature, icon }. The value starts empty. feature is the name of a Feature that a UI plugin lists in `tabs`: the button shows that tab's title and the icon, and a click opens the tab in the Panel in use, or shows it where it is open already, in any Panel or Space. Mod+click opens it beside. A page whose Feature is not in `tabs` shows nothing. icon is the the name of an icon: one of pico's own set, or one that a UI plugin adds in a handler of pico/ui/icons under its plugin name with / as -, such as acme-notes-ui-notes. The type of a user plugin is checked against these names. A name that nothing draws leaves an empty space beside a title that still works. A handler may keep, reorder or drop any page, but not edit one, and adds pages only of Features under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui. A handler that adds another plugin's Feature, changes the icon of a page it got, lists a Feature twice, throws or returns pages the schema rejects is skipped with a warning that names its plugin.",
   value: Schema.Array(Page),
   onFailure: "skip",
   check: pageRules,

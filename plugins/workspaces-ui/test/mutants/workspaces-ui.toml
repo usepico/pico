@@ -2868,3 +2868,24 @@ file = 'plugins/workspaces-ui/src/ui/tree-model.ts'
 find = 'ClickedPage: { feature: Schema.String, props: Schema.Unknown, where: Where },'
 replace = 'ClickedPages: { feature: Schema.String, props: Schema.Unknown, where: Where },'
 catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "opens the page's tab with its props where it shows, beside at Mod+click and Mod+Enter, and nothing at Control+click on a Mac" }
+
+[[mutant]]
+id = 'workspaces-ui: a handler changes the icon of a page it got'
+file = 'plugins/workspaces-ui/src/api.ts'
+find = 'given.has(feature) && given.get(feature) !== icon'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'skips a handler that changes the icon of a page it got, and keeps the page as it was' }
+
+[[mutant]]
+id = 'workspaces-ui: a page has no tooltip with its whole title'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = '.attr("title", title)'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/history-sidebar-entry.large.test.ts', harness = 'vitest-large', title = 'cuts the title of a page that is longer than the sidebar to one line that ends in an ellipsis, with the whole title in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: the title of a page is not cut to one line'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'h.span.class(styles.name).children(title)'
+replace = 'h.span.children(title)'
+catcher = { test = 'plugins/ui/desktop/src/history-sidebar-entry.large.test.ts', harness = 'vitest-large', title = 'cuts the title of a page that is longer than the sidebar to one line that ends in an ellipsis, with the whole title in its tooltip' }

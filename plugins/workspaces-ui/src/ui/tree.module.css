@@ -163,6 +163,7 @@
 }
 
 .session,
+.page,
 .opener {
   border: 0;
   border-radius: 8px;
@@ -171,7 +172,8 @@
   cursor: pointer;
 }
 
-.session {
+.session,
+.page {
   position: relative;
   display: flex;
   align-items: center;
@@ -243,6 +245,7 @@
 }
 
 .session:hover,
+.page:hover,
 .opener:hover,
 :hover > .opener,
 [data-popup-open] > .session,
@@ -262,6 +265,7 @@
 }
 
 .session:active,
+.page:active,
 .opener:active {
   background: var(--accent);
   color: var(--foreground);
@@ -273,6 +277,7 @@
 }
 
 .session:focus-visible,
+.page:focus-visible,
 .opener:focus-visible,
 .new:focus-visible,
 .discard:focus-visible,
@@ -551,6 +556,7 @@
   }
 
   .session,
+  .page,
   .heading {
     height: 44px;
   }
@@ -589,6 +595,7 @@
 
   .new,
   .session,
+  .page,
   .opener,
   .own,
   .discard {
@@ -838,52 +845,4 @@
 
 .paged .undo {
   margin-bottom: 4px;
-}
-
-.page {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  margin: 0;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text2);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color 0.14s,
-    color 0.14s;
-}
-
-.page:hover {
-  background: var(--hover);
-}
-
-.page:active {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.page:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-@media (pointer: coarse) {
-  .page {
-    height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page {
-    transition: none;
-  }
 }

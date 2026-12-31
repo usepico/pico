@@ -115,6 +115,26 @@ describe("the pages hook", () => {
     ],
     "the page acme/bad-ui/x twice",
   );
+
+  it.effect(
+    "skips a handler that changes the icon of a page it got, and keeps the page as it was",
+    () =>
+      Effect.gen(function* () {
+        const { features, warnings } = yield* ran(
+          plugin("acme/history-ui", extend({ feature: history, icon: "clock" })),
+          plugin(
+            "acme/zed-ui",
+            WorkspacesUi.hooks.pages.on("extend", (all) =>
+              all.map((page) => ({ ...page, icon: "x" })),
+            ),
+          ),
+        );
+        expect(features).toStrictEqual([history]);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain("acme/zed-ui");
+        expect(warnings[0]).toContain(`the icon of the page ${history}`);
+      }),
+  );
 });
 
 const tab = (feature: string, title: string, props: unknown = {}) => ({

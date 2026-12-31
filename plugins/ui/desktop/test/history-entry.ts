@@ -10,11 +10,19 @@ import { treeOf } from "./session-menus.ts";
 import { idAt, model } from "./session-folding.ts";
 import { type Files, written } from "./user-plugins.ts";
 
-const sessionIds = (count: number) =>
-  Array.from({ length: count }, (_, at) => idAt(1_700_000_000_000 + at * 60_000, 0));
+// A session of a person's: its title and how long ago it was made, which is also when its last message is.
+export interface Seed {
+  readonly title: string;
+  readonly ago: number;
+}
+
+const sessionIds = (seeds: ReadonlyArray<Seed> | number) =>
+  typeof seeds === "number"
+    ? Array.from({ length: seeds }, (_, at) => idAt(1_700_000_000_000 + at * 60_000, 0))
+    : seeds.map(({ ago }, at) => idAt(Date.now() - ago, at));
 
 export const homeWithSessions = (
-  count: number,
+  sessions: ReadonlyArray<Seed> | number,
   {
     toml = "",
     plugins = {},
@@ -31,13 +39,16 @@ export const homeWithSessions = (
       name: "harbor",
       projects: [project],
     })) as { readonly id: string };
-    const ids = sessionIds(count);
+    const ids = sessionIds(sessions);
     for (const [at, id] of ids.entries()) {
       yield* script("pico/loop/create", { id, cwd: project, model });
       yield* script("pico/workspaces/open", { workspace, session: id });
       yield* script("pico/titles/set", {
         session: id,
-        title: `Session ${String(at + 1).padStart(2, "0")}`,
+        title:
+          typeof sessions === "number"
+            ? `Session ${String(at + 1).padStart(2, "0")}`
+            : (sessions[at]?.title ?? ""),
       });
     }
     // Writes pico.toml for the next daemon.

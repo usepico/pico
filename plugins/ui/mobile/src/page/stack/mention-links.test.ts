@@ -211,16 +211,15 @@ it.effect(
         "Other log",
         "check",
       ]);
-      // The conversation of the other session has the entries of this one in the double, so its page has the
-      // same title; what tells it from the conversation below is a second conversation in the stack.
-      const conversations = () => pages.querySelectorAll('[aria-label="User"]').length;
+      const conversationOf = (id: string) =>
+        pages.querySelectorAll(`[aria-label="Session ${id}"]`).length;
       const opened: ReadonlyArray<readonly [string, () => boolean]> = [
         [
           "a page titled harbor-review",
           () => bar.textContent?.startsWith("harbor-review") === true,
         ],
         ["a page titled plan.md", () => bar.textContent?.startsWith("plan.md") === true],
-        ["a second conversation", () => conversations() === 2],
+        [`the conversation of ${s2}`, () => conversationOf(s2) === 1],
         [
           "the page of acme/ci/check",
           () =>
@@ -235,8 +234,8 @@ it.effect(
           .find((each) => each.getAttribute("aria-label") === "Back")
           ?.click();
         yield* settled(
-          () => bar.textContent?.startsWith("Open") === true && conversations() === 1,
-          "Back shows only the conversation",
+          () => bar.textContent?.startsWith("Open") === true && conversationOf(s2) === 0,
+          "Back leaves no conversation of the other session",
         );
         expect(chips()).toHaveLength(4);
       }

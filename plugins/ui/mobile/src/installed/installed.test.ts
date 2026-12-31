@@ -34,7 +34,7 @@ it.effect(
     Effect.gen(function* () {
       const phone = yield* phoneShell();
       phone.keychain.saved =
-        '{"_tag":"Unpaired","hostId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}';
+        '{"_tag":"Unpaired","hostId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}';
       launchGetting(phone.shell);
       yield* settled(() => textOf("getting").includes("This phone was unpaired"));
       [...document.querySelectorAll("button")]

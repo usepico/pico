@@ -32,7 +32,8 @@ export const devices = Plugin.define(DevicesApi, {
       const home = (yield* Paths.user).replace(/[\\/][^\\/]*$/u, "");
       const homedir = yield* Paths.homedir;
       const kept = yield* readIdentity(data);
-      const store = yield* openDevices(data, hostNameOf(home, homedir));
+      const hostName = hostNameOf(home, homedir);
+      const store = yield* openDevices(data, hostName);
       // Before the new identity is written, so that a pico that dies in between does it again.
       if (kept === undefined) yield* store.unpairAll;
       const keyPair = kept ?? (yield* createIdentity(data));
@@ -67,6 +68,7 @@ export const devices = Plugin.define(DevicesApi, {
               const routes = yield* Hooks.run(DevicesApi.hooks.routes, [], { plugins: "all" });
               const [first, ...rest] = routes;
               if (first === undefined) return yield* ActionFailed.failed(noRoute);
+              const name = yield* hostName;
               const { secret, expiresAt } = yield* store.offer;
               const link = yield* Effect.orDie(
                 Schema.encodeEffect(OfferLink)({
@@ -75,7 +77,7 @@ export const devices = Plugin.define(DevicesApi, {
                   routes: [first, ...rest],
                 }),
               );
-              return { link, expiresAt };
+              return { link, expiresAt, hostName: name };
             }),
         },
         devices: { run: () => store.list },

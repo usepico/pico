@@ -530,8 +530,8 @@ catcher = { test = 'plugins/devices/src/big-messages.large.test.ts', harness = '
 [[mutant]]
 id = "devices: the name of the computer is read once"
 file = 'plugins/devices/src/index.ts'
-find = 'openDevices(data, hostNameOf(home, homedir))'
-replace = 'openDevices(data, yield* Effect.cached(hostNameOf(home, homedir)))'
+find = 'openDevices(data, hostName)'
+replace = 'openDevices(data, yield* Effect.cached(hostName))'
 catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "holds the name the computer has at each pairing, not the one it had at boot" }
 
 [[mutant]]
@@ -603,3 +603,42 @@ file = 'plugins/devices/src/index.ts'
 find = 'listen({ keyPair, devices: store, serverUrl }).pipe(Scope.provide(scope))'
 replace = 'Effect.andThen(Deferred.await(services), listen({ keyPair, devices: store, serverUrl })).pipe(Scope.provide(scope))'
 catcher = { test = 'plugins/devices/src/listener.test.ts', title = "answers a ticket asked for in a plugin's handler of pico/kernel/started, and pairs a device over its connection" }
+
+[[mutant]]
+id = "devices: offer reads the computer's name after it makes the link"
+file = 'plugins/devices/src/index.ts'
+find = '''
+              const name = yield* hostName;
+              const { secret, expiresAt } = yield* store.offer;
+'''
+replace = '''
+              const { secret, expiresAt } = yield* store.offer;
+              const name = yield* hostName;
+'''
+catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "leaves the last link valid when the call ends while it reads the computer's name" }
+
+[[mutant]]
+id = "devices: offer reads the computer's name before it looks for a route"
+file = 'plugins/devices/src/index.ts'
+find = '''
+              const routes = yield* Hooks.run(DevicesApi.hooks.routes, [], { plugins: "all" });
+'''
+replace = '''
+              yield* hostName;
+              const routes = yield* Hooks.run(DevicesApi.hooks.routes, [], { plugins: "all" });
+'''
+catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "fails with what to turn on without waiting for the computer's name when no route exists" }
+
+[[mutant]]
+id = 'devices: offer answers a name of its own'
+file = 'plugins/devices/src/index.ts'
+find = 'hostName: name }'
+replace = 'hostName: "pico" }'
+catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "answers the name a device gets when it pairs with the link" }
+
+[[mutant]]
+id = 'devices: offer has the default 5 seconds'
+file = 'plugins/devices/src/api.ts'
+find = 'timeout: Duration.seconds(10),'
+replace = 'timeout: Duration.seconds(1),'
+catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "answers with the hostname after 5 seconds when scutil hangs, and not a timeout" }

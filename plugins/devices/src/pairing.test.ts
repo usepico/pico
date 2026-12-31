@@ -1,5 +1,7 @@
+import { hostname } from "node:os";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { OfferLink } from "@usepico/devices/api";
@@ -47,6 +49,51 @@ describe("pico/devices/offer", { timeout: 20_000 }, () => {
           expect(json).not.toContain(secret);
         }
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("pico/devices/offer and the computer's name", { timeout: 30_000 }, () => {
+  it.live("answers the name a device gets when it pairs with the link", () =>
+    Effect.gen(function* () {
+      const { pico, root } = yield* booted;
+      yield* computer("darwin", "echo Harbor");
+      const { link, hostName } = yield* pico.offer;
+      const folder = (root.split("/").pop() ?? "").replace(/^\./u, "");
+      expect(hostName).toBe(`Harbor/${folder}`);
+      expect((yield* pair(pico, link)).hostName).toBe(hostName);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("answers with the hostname after 5 seconds when scutil hangs, and not a timeout", () =>
+    Effect.gen(function* () {
+      const { pico } = yield* booted;
+      yield* computer("darwin", "/bin/sleep 30");
+      const { hostName } = yield* pico.offer;
+      expect(hostName).toContain(hostname());
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "fails with what to turn on without waiting for the computer's name when no route exists",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* boot(yield* tempDir, []);
+        yield* computer("darwin", "/bin/sleep 30");
+        const refused = yield* Effect.timeoutOption(Effect.flip(pico.offer), "600 millis");
+        expect(Option.map(refused, ({ message }) => message)).toStrictEqual(
+          Option.some(expect.stringContaining("pico/relay/url")),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.live("leaves the last link valid when the call ends while it reads the computer's name", () =>
+    Effect.gen(function* () {
+      const { pico } = yield* booted;
+      const first = yield* pico.link;
+      yield* computer("darwin", "/bin/sleep 30");
+      expect(yield* Effect.timeoutOption(pico.offer, "600 millis")).toStrictEqual(Option.none());
+      yield* pair(pico, first);
+    }).pipe(Effect.scoped),
   );
 });
 

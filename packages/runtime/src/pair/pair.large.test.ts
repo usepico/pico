@@ -1,0 +1,155 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as JsQr from "jsqr";
+import { serve } from "@usepico/relay-service/local";
+import { seedSettings } from "@usepico/settings/testing";
+import { built, homeWith, pathWithServiceManagers } from "../../test/lifecycle-process.ts";
+import { pairedWith } from "../../test/phone.ts";
+import { imageOf } from "../../test/qr-image.ts";
+import { writeFile } from "../../test/runtime-process.ts";
+
+const relayOn = '[plugins."@usepico/relay"]\nenabled = true\n';
+
+const visible = (line: string) => line.replace(/\u001b\[[\d;]*m/gu, "");
+
+// The printed output cut into its parts: the lines before the code, the code, the link, and what follows it.
+const parts = (stdout: string) => {
+  const lines = stdout.split("\n");
+  const at = lines.findIndex((line) => line.startsWith("usepico://"));
+  return {
+    header: lines[0],
+    code: lines.slice(1, at),
+    link: lines[at] ?? "",
+    after: lines.slice(at + 1),
+  };
+};
+
+const jsQR = JsQr.default.default;
+
+const decoded = (code: ReadonlyArray<string>) => {
+  const { data, width, height } = imageOf(code);
+  return jsQR(data, width, height)?.data;
+};
+
+const picoWith = (toml: string, relay: string, computer = "Harbor") =>
+  Effect.gen(function* () {
+    const picoHome = yield* homeWith(built);
+    const { root, home, run } = picoHome;
+    yield* writeFile(`${home}/user/pico.toml`, toml);
+    if (relay !== "")
+      yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/relay/url": relay });
+    yield* writeFile(`${root}/fake-bin/scutil`, `#!/bin/sh\necho ${computer}\n`);
+    Bun.spawnSync(["chmod", "+x", `${root}/fake-bin/scutil`]);
+    const env = { PATH: `${root}/fake-bin:${yield* pathWithServiceManagers(root)}`, TZ: "UTC" };
+    return {
+      ...picoHome,
+      pico: (...args: ReadonlyArray<string>) => run(args, env),
+      picoIn: (zone: string, ...args: ReadonlyArray<string>) => run(args, { ...env, TZ: zone }),
+    };
+  });
+
+describe("pico pair", () => {
+  it.live(
+    "prints a code that decodes to the link beside it, with the host's name and when the link expires, exits 0, and each run's link replaces the one before",
+    () =>
+      Effect.gen(function* () {
+        const relay = yield* serve({});
+        const { pico, home } = yield* picoWith(relayOn, relay.url);
+        expect((yield* pico("start")).code).toBe(0);
+        const first = yield* pico("pair");
+        expect(first.code).toBe(0);
+        expect(first.stderr).toBe("");
+        const shown = parts(first.stdout);
+        expect(shown.header).toBe(
+          `Scan with pico on your phone to pair with Harbor/${home.split("/").pop()}:`,
+        );
+        expect(decoded(shown.code)).toBe(shown.link);
+        expect(shown.after[0]).toMatch(/^The link expires in 10 minutes, at \d\d:\d\d UTC\.$/u);
+        expect(shown.after[1]).toBe(
+          "Anyone with the link can control this pico: treat it like a password.",
+        );
+        const second = parts((yield* pico("pair")).stdout);
+        expect(second.link).not.toBe(shown.link);
+        expect(yield* pairedWith(shown.link)).toMatchObject({
+          _tag: "AuthRejected",
+          reason: "unknown",
+        });
+        expect(yield* pairedWith(second.link)).toMatchObject({
+          _tag: "Paired",
+          hostName: shown.header?.replace(/^.*pair with (.*):$/u, "$1"),
+        });
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live.each([20, 60])(
+    "draws the code of a relay address of %s characters in 80 columns or fewer, in explicit black on white",
+    (length) =>
+      Effect.gen(function* () {
+        const relay = `wss://${"r".repeat(length - "wss://".length - ".invalid".length)}.invalid`;
+        expect(relay).toHaveLength(length);
+        const { pico } = yield* picoWith(relayOn, relay);
+        expect((yield* pico("start")).code).toBe(0);
+        const run = yield* pico("pair");
+        expect(run.code).toBe(0);
+        const { code, link } = parts(run.stdout);
+        expect(decoded(code)).toBe(link);
+        for (const line of code) {
+          expect([...visible(line)].length).toBeLessThanOrEqual(80);
+          expect(line.endsWith("\u001b[0m")).toBe(true);
+          expect(line.replace(/\u001b\[38;5;(?:16|231);48;5;(?:16|231)m|▀|\u001b\[0m/gu, "")).toBe(
+            "",
+          );
+        }
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "shows the expiry as a clock time in the time zone of the terminal",
+    () =>
+      Effect.gen(function* () {
+        const relay = yield* serve({});
+        const { pico, picoIn } = yield* picoWith(relayOn, relay.url);
+        expect((yield* pico("start")).code).toBe(0);
+        const utc = parts((yield* pico("pair")).stdout).after[0];
+        const tokyo = parts((yield* picoIn("Asia/Tokyo", "pair")).stdout).after[0];
+        expect(utc).toMatch(/at \d\d:\d\d UTC\.$/u);
+        expect(tokyo).toMatch(/at \d\d:\d\d GMT\+9\.$/u);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "exits 3 with one line that names `pico start` and prints nothing when pico does not run",
+    () =>
+      Effect.gen(function* () {
+        const { pico, home } = yield* picoWith(relayOn, "ws://127.0.0.1:9");
+        expect(yield* pico("pair")).toEqual({
+          code: 3,
+          stdout: "",
+          stderr: `pico: pico is not running for ${home}; start it with \`pico start\`\n`,
+        });
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live.each([
+    ["relay is off", "", "ws://127.0.0.1:9"] as const,
+    ["has no address", relayOn, ""] as const,
+  ])(
+    "exits 1 with one line that says what to turn on and prints nothing when pico/relay %s",
+    ([, toml, address]) =>
+      Effect.gen(function* () {
+        const { pico } = yield* picoWith(toml, address);
+        expect((yield* pico("start")).code).toBe(0);
+        const run = yield* pico("pair");
+        expect(run.code).toBe(1);
+        expect(run.stdout).toBe("");
+        expect(run.stderr.trimEnd().split("\n")).toHaveLength(1);
+        expect(run.stderr).toContain('enabled = true under [plugins."@usepico/relay"]');
+        expect(run.stderr).toContain("pico/relay/url");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

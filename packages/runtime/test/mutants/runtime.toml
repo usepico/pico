@@ -763,3 +763,73 @@ file = 'packages/runtime/src/lifecycle/config.ts'
 find = ': [...(current === undefined ? [] : [current]), options.staged];'
 replace = ': [options.staged];'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'during a trial, restart and update check the plugins of the current version, not of the release that runs the command, so a bad enabled for a plugin only the current version has is refused' }
+
+[[mutant]]
+id = 'pair: the code has error correction level M'
+file = 'packages/runtime/src/pair/qr.ts'
+find = 'minCorrectionLevel: correction.L'
+replace = 'minCorrectionLevel: correction.M'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "draws the code of a relay address of 60 characters in 80 columns or fewer, in explicit black on white" }
+
+[[mutant]]
+id = 'pair: the quiet zone is 3 modules'
+file = 'packages/runtime/src/pair/qr.ts'
+find = 'const quietZone = 4;'
+replace = 'const quietZone = 3;'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "draws the code of a relay address of 20 characters in 80 columns or fewer, in explicit black on white" }
+
+[[mutant]]
+id = 'pair: the code is white on black'
+file = 'packages/runtime/src/pair/qr.ts'
+find = 'return dark && code.get(column, row) ? black : white;'
+replace = 'return dark && code.get(column, row) ? white : black;'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "draws the code of a relay address of 20 characters in 80 columns or fewer, in explicit black on white" }
+
+[[mutant]]
+id = 'pair: a code line is not reset'
+file = 'packages/runtime/src/pair/qr.ts'
+find = 'return drawn + reset;'
+replace = 'return drawn;'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "draws the code of a relay address of 20 characters in 80 columns or fewer, in explicit black on white" }
+
+[[mutant]]
+id = 'pair: the expiry counts seconds as minutes'
+file = 'packages/runtime/src/pair/text.ts'
+find = '(expiresAt - now) / 60_000'
+replace = '(expiresAt - now) / 1000'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "prints a code that decodes to the link beside it, with the host's name and when the link expires, exits 0, and each run's link replaces the one before" }
+
+[[mutant]]
+id = 'pair: the expiry is in UTC'
+file = 'packages/runtime/src/pair/text.ts'
+find = 'timeZoneName: "short",'
+replace = 'timeZoneName: "short", timeZone: "UTC",'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "shows the expiry as a clock time in the time zone of the terminal" }
+
+[[mutant]]
+id = 'pair: no running pico exits 1'
+file = 'packages/runtime/src/pair/pair.ts'
+find = 'ExitCode.notRunning,'
+replace = 'ExitCode.failure,'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 3 with one line that names `pico start` and prints nothing when pico does not run" }
+
+[[mutant]]
+id = 'pair: the running pico is not asked of the launcher'
+file = 'packages/runtime/src/pair/pair.ts'
+find = '(yield* launcherStatus(target)).launcher === null'
+replace = 'false'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 3 with one line that names `pico start` and prints nothing when pico does not run" }
+
+[[mutant]]
+id = "pair: offer's failure is not printed as pico gave it"
+file = 'packages/runtime/src/pair/pair.ts'
+find = 'failWith(ExitCode.failure, outcome.message)'
+replace = 'failWith(ExitCode.failure, "offer failed")'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 1 with one line that says what to turn on and prints nothing when pico/relay relay is off" }
+
+[[mutant]]
+id = 'pair: pair is not a command'
+file = 'packages/runtime/src/main.ts'
+find = 'Command.make("pair", {}, () => Home.use(run.pair)).pipe('
+replace = 'Command.make("pair2", {}, () => Home.use(run.pair)).pipe('
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = "prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }

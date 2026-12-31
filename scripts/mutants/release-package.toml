@@ -1,6 +1,8 @@
 select = [
   'scripts/release-package.ts',
   'scripts/release/published.ts',
+  'scripts/release/nightly.ts',
+  'scripts/release-version.ts',
   'scripts/release/install.sh',
   'scripts/release/install.ps1',
   '.github/workflows/release.yml',
@@ -333,14 +335,14 @@ id = "release workflow: publish does not wait for the build"
 file = '.github/workflows/release.yml'
 find = 'needs: [version, build]'
 replace = 'needs: [version]'
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from main, after every build and its smoke test succeeded, and only when something is new" }
 
 [[mutant]]
 id = "release workflow: a pull request publishes"
 file = '.github/workflows/release.yml'
-find = "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
-replace = "if: github.event_name == 'workflow_dispatch'"
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+find = "if: github.ref == 'refs/heads/main' && needs.version.outputs.skip != 'true'"
+replace = "if: needs.version.outputs.skip != 'true'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from main, after every build and its smoke test succeeded, and only when something is new" }
 
 [[mutant]]
 id = "release workflow: the macOS smoke test is dropped"
@@ -350,7 +352,7 @@ find = '''
         run: scripts/release/smoke.sh "$RUNNER_TEMP/stage" target/release dist "$VERSION" "$REPO"
 '''
 replace = ''
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from main, after every build and its smoke test succeeded, and only when something is new" }
 
 [[mutant]]
 id = "release workflow: the Windows smoke test is dropped"
@@ -363,14 +365,14 @@ replace = '''
       - if: matrix.target == 'windows-x64'
         shell: pwsh
         run: echo scripts/release/smoke.ps1'''
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from main, after every build and its smoke test succeeded, and only when something is new" }
 
 [[mutant]]
 id = "release workflow: the Developer Mode smoke test is dropped"
 file = '.github/workflows/release.yml'
 find = 'run: scripts/release/smoke-developer-mode.ps1'
 replace = 'run: echo scripts/release/smoke-developer-mode.ps1'
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from main, after every build and its smoke test succeeded, and only when something is new" }
 
 [[mutant]]
 id = "release workflow: the Windows build is dropped"
@@ -380,7 +382,7 @@ find = '''
             runner: windows-latest
 '''
 replace = ''
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from a dispatch on main, after every build and its smoke test succeeded" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from main, after every build and its smoke test succeeded, and only when something is new" }
 
 [[mutant]]
 id = "release workflow: the Windows binaries are not checked for the Visual C++ runtime"
@@ -412,7 +414,7 @@ permissions:
 replace = '''
 permissions:
   contents: write'''
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > gives write access to the publishing job alone" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > gives write access to the publishing and nightly jobs alone" }
 
 [[mutant]]
 id = "release workflow: the build job may write"
@@ -425,7 +427,7 @@ replace = '''
     permissions:
       contents: write
 '''
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > gives write access to the publishing job alone" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > gives write access to the publishing and nightly jobs alone" }
 
 [[mutant]]
 id = "release workflow: no pull request builds"
@@ -456,14 +458,14 @@ id = "release workflow: a publishing run is cancelled by the next"
 file = '.github/workflows/release.yml'
 find = 'cancel-in-progress: false'
 replace = 'cancel-in-progress: true'
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > queues publishing runs in one group without cancelling a running one" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > queues every run on main in one group without cancelling a running one" }
 
 [[mutant]]
 id = "release workflow: publishing runs do not share a group"
 file = '.github/workflows/release.yml'
 find = "'publish' || github.ref"
 replace = 'github.run_id || github.ref'
-catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > queues publishing runs in one group without cancelling a running one" }
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > queues every run on main in one group without cancelling a running one" }
 
 [[mutant]]
 id = "release workflow: checkout keeps its credentials"
@@ -471,21 +473,16 @@ file = '.github/workflows/release.yml'
 find = '''
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - id: version'''
 replace = '''
         with:
           persist-credentials: true
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - id: version'''
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > pins every action by commit, keeps no credentials from checkout, and passes GitHub values to scripts only through env" }
-
-[[mutant]]
-id = "release version: the tags are not read"
-file = 'scripts/release-version.ts'
-find = 'readFileSync(0, "utf8")'
-replace = '""'
-catcher = { test = 'scripts/release/published.test.ts', title = "release-version.ts > prints the version after the highest N among the tags on standard input, for today's UTC date" }
 
 [[mutant]]
 id = "release: the recorded commit is a short name"
@@ -979,3 +976,141 @@ file = 'scripts/release/install.sh'
 find = '''  if [ -n "$tmp" ] && [ -z "$finished" ] && [ -n "$(ls -A "$tmp/old" 2>/dev/null)" ]; then'''
 replace = '''  if false; then'''
 catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > keeps the old app and says where it is when it cannot put it back" }
+
+[[mutant]]
+id = "release decision: a checkout with the newest version's files releases again"
+file = 'scripts/release-version.ts'
+find = 'if (git("rev-parse", "HEAD^{tree}") === git("rev-parse", `${tag}^{tree}`))'
+replace = 'if (false)'
+catcher = { test = 'scripts/release-version.test.ts', title = "release-version.ts > releases after one new commit, and skips again when the next commit reverts it" }
+
+[[mutant]]
+id = "release decision: a checkout behind the newest version releases older code"
+file = 'scripts/release-version.ts'
+find = 'if (ancestor.status === 0)'
+replace = 'if (false)'
+catcher = { test = 'scripts/release-version.test.ts', title = "release-version.ts > skips when the checkout is an ancestor of the newest version" }
+
+[[mutant]]
+id = "release decision: the newest version is the last tag by text"
+file = 'scripts/release/published.ts'
+find = '.toSorted(compareVersions)'
+replace = '.toSorted()'
+catcher = { test = 'scripts/release/published.test.ts', title = "newestVersion > orders by number, not by text, and ignores tags that are not versions" }
+
+[[mutant]]
+id = "release decision: the nightly tag counts as a version"
+file = 'scripts/release/published.ts'
+find = '''
+    .filter((tag) => publishedVersionPattern.test(tag))'''
+replace = '''
+    .filter((tag) => tag !== "")'''
+catcher = { test = 'scripts/release/published.test.ts', title = "newestVersion > orders by number, not by text, and ignores tags that are not versions" }
+
+[[mutant]]
+id = "release workflow: a pull request at a commit with nothing new stops building"
+file = '.github/workflows/release.yml'
+find = "if: github.ref != 'refs/heads/main' || needs.version.outputs.skip != 'true'"
+replace = "if: needs.version.outputs.skip != 'true'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > publishes only from main, after every build and its smoke test succeeded, and only when something is new" }
+
+[[mutant]]
+id = "release workflow: nightly does not run when publish was skipped"
+file = '.github/workflows/release.yml'
+find = "if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.version.result == 'success' }}"
+replace = "if: github.ref == 'refs/heads/main' && needs.version.result == 'success'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > updates nightly after publish on main whether or not publish ran, but not when the run was cancelled or its version job failed" }
+
+[[mutant]]
+id = "release workflow: the retry run is dropped"
+file = '.github/workflows/release.yml'
+find = '''
+    - cron: "17 3 * * *"
+      timezone: America/Vancouver'''
+replace = ''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > runs daily at 01:17 and 03:17 Vancouver time, the second as the retry" }
+
+[[mutant]]
+id = "release nightly: a draft version is installed"
+file = 'scripts/release/nightly.ts'
+find = 'source.isDraft ||'
+replace = ''
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when the newest version is a draft, lacks an asset, or has no release" }
+
+[[mutant]]
+id = "release nightly: a version missing an asset is installed"
+file = 'scripts/release/nightly.ts'
+find = ' || missing.length > 0'
+replace = ''
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when the newest version is a draft, lacks an asset, or has no release" }
+
+[[mutant]]
+id = "release nightly: an installer that differs stays"
+file = 'scripts/release/nightly.ts'
+find = 'held === undefined || held.digest !== digest'
+replace = 'held === undefined'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > moves an existing nightly to a newer version, and a second run changes nothing" }
+
+[[mutant]]
+id = "release nightly: an installer that matches is uploaded again"
+file = 'scripts/release/nightly.ts'
+find = 'held === undefined || held.digest !== digest'
+replace = 'true'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces only the installer that differs" }
+
+[[mutant]]
+id = "release nightly: the notes are written before the installers"
+file = 'scripts/release/nightly.ts'
+find = 'const nightly = view("nightly");'
+replace = '''const nightly = view("nightly");
+    if (nightly !== undefined) run(["release", "edit", "nightly", "--notes", notes(repo, version)]);'''
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > keeps the old notes when the job dies between the two installers, and the next run finishes" }
+
+[[mutant]]
+id = "release nightly: the notes are never rewritten"
+file = 'scripts/release/nightly.ts'
+find = 'nightly.body.replaceAll("\r\n", "\n") !== wanted'
+replace = 'false'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > moves an existing nightly to a newer version, and a second run changes nothing" }
+
+[[mutant]]
+id = "release nightly: the version comes from the first tag, not the newest"
+file = 'scripts/release/nightly.ts'
+find = 'newestVersion(readFileSync(0, "utf8").split("\n"))'
+replace = 'readFileSync(0, "utf8").split("\n")[0]'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > creates nightly from the newest version's own installers, with the commands and that version in its notes" }
+
+[[mutant]]
+id = "release nightly: a draft nightly stays a draft"
+file = 'scripts/release/nightly.ts'
+find = 'if (nightly.isDraft)'
+replace = 'if (false)'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > completes and publishes a nightly draft that an earlier run left" }
+
+[[mutant]]
+id = "release nightly: a version asset that is not uploaded yet counts as published"
+file = 'scripts/release/nightly.ts'
+find = 'asset.name === name && asset.state === "uploaded"'
+replace = 'asset.name === name'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when a version asset is not uploaded yet" }
+
+[[mutant]]
+id = "release nightly: an installer that never finished uploading counts as held"
+file = 'scripts/release/nightly.ts'
+find = 'const held = uploaded(nightly, name);'
+replace = 'const held = nightly.assets.find((asset) => asset.name === name);'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer in nightly that never finished uploading" }
+
+[[mutant]]
+id = "release nightly: a missing installer is not put back"
+file = 'scripts/release/nightly.ts'
+find = 'held === undefined || held.digest !== digest'
+replace = 'held !== undefined && held.digest !== digest'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > puts back an installer that a run removed before it could upload the new one" }
+
+[[mutant]]
+id = "release nightly: an installer with a null digest counts as matching"
+file = 'scripts/release/nightly.ts'
+find = 'const digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
+replace = 'const digest = uploaded(source, name)?.digest;'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer whose digest GitHub reports as null" }

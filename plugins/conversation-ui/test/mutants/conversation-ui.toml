@@ -3403,3 +3403,17 @@ replace = '''  z-index: 0;
   flex: none;
   height: 0;'''
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "works without the message rail and in a Panel 500 px wide, by a jump from the search box, and shows nowhere on the page of a new session" }
+
+[[mutant]]
+id = 'conversation-ui: a wheel turn over the jump button does not move the view'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = "scroller.scrollBy({ top: event.deltaY });"
+replace = "void event;"
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "passes a wheel turn over the button on to the conversation, also from a tick jump where a row is held" }
+
+[[mutant]]
+id = 'conversation-ui: a message sent from the field does not take the view to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = "if (here && !toEnd.gliding()) toEnd.start();"
+replace = "void here;"
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "takes the view to the end when the person sends from the message field, by Enter or by the Send button, and moves nothing when it was at the end" }

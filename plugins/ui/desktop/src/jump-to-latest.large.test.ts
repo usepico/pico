@@ -150,6 +150,96 @@ const jumpByMessage = (window: Window, text: string) =>
     yield* press(window, "Enter");
   });
 
+const field = (page: Page) => page.getByRole("textbox", { name: "Message" });
+
+// Sends the text from the message field, by Enter or by the Send button.
+const typed = async (page: Page, text: string, how: "enter" | "button") => {
+  await field(page).fill(text);
+  if (how === "enter") await page.keyboard.press("Enter");
+  else await page.getByRole("button", { name: "Send", exact: true }).click();
+};
+
+const sendFrom = (page: Page, text: string, how: "enter" | "button") =>
+  promise(() => typed(page, text, how));
+
+// Whether the user's row with the text stands inside the conversation's view.
+const rowShown = (page: Page, text: string) =>
+  promise(() =>
+    page.evaluate((words) => {
+      const area = document.querySelector('[aria-label="Conversation"]')?.getBoundingClientRect();
+      const row = [...document.querySelectorAll('li[data-type="pico/conversation-ui/user"]')].find(
+        (each) => (each.textContent ?? "").includes(words),
+      );
+      const box = row?.getBoundingClientRect();
+      return (
+        area !== undefined &&
+        box !== undefined &&
+        box.top >= area.top - 1 &&
+        box.bottom <= area.bottom + 1
+      );
+    }, text),
+  );
+
+// The tick that is current and how many there are.
+const current = (page: Page) => look(page).pipe(Effect.map((now) => [now.current, now.ticks]));
+
+// The first user row that stands whole in the view, and where its top stands below the view's top.
+const anchor = (page: Page) =>
+  promise(() =>
+    page.evaluate(() => {
+      const area = document.querySelector('[aria-label="Conversation"]')?.getBoundingClientRect();
+      for (const row of document.querySelectorAll('li[data-type="pico/conversation-ui/user"]')) {
+        const box = row.getBoundingClientRect();
+        if (area !== undefined && box.top >= area.top + 20 && box.bottom <= area.bottom)
+          return { seqs: row.getAttribute("data-seqs") ?? "", top: box.top - area.top };
+      }
+      return null;
+    }),
+  );
+
+const anchorTop = (page: Page, seqs: string) =>
+  promise(() =>
+    page.evaluate((each) => {
+      const area = document.querySelector('[aria-label="Conversation"]')?.getBoundingClientRect();
+      const row = document.querySelector(`li[data-seqs="${each}"]`)?.getBoundingClientRect();
+      return area === undefined || row === undefined ? null : row.top - area.top;
+    }, seqs),
+  );
+
+// scrollTop on each animation frame for 1.5 s, started before the page.evaluate it is given returns.
+const sampling = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<ReadonlyArray<number>>((done) => {
+        const scroller = document.querySelector('[aria-label="Conversation"]');
+        const seen: Array<number> = [];
+        const began = performance.now();
+        const frame = () => {
+          seen.push(scroller?.scrollTop ?? Number.NaN);
+          if (performance.now() - began < 1500) requestAnimationFrame(frame);
+          else done(seen);
+        };
+        frame();
+      }),
+  );
+
+const atTheEnd = (page: Page, text: string) =>
+  Effect.gen(function* () {
+    yield* settled(
+      Effect.all([view(page), rowShown(page, text)]),
+      ([now, row]) => now.scrollTop === 0 && hidden(now) && row,
+      "20 seconds",
+    );
+    yield* Effect.sleep("3 seconds");
+    const [now, row] = yield* Effect.all([view(page), rowShown(page, text)]);
+    expect(now.scrollTop).toBe(0);
+    expect(hidden(now)).toBe(true);
+    expect(row).toBe(true);
+    const [at, ticks] = yield* current(page);
+    expect(at).toBe(ticks);
+    yield* promise(() => page.getByText(`Reply to: ${text}`).waitFor({ timeout: 20_000 }));
+  });
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "5 minutes",
@@ -386,6 +476,157 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         expect(landed).toBe(0);
+      }),
+  );
+
+  it.effect(
+    "passes a wheel turn over the button on to the conversation, also from a tick jump where a row is held",
+    () =>
+      Effect.gen(function* () {
+        const { window, page } = yield* railHome();
+        yield* open(window, long);
+        yield* resizedTo(window, 1400, 900);
+        yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
+        yield* settled(view(page), hidden);
+        const rest = yield* promise(() =>
+          page.evaluate(() => {
+            const box = document.querySelector("[data-latest]")?.getBoundingClientRect();
+            return { x: (box?.left ?? 0) + 18, y: (box?.top ?? 0) + 18 };
+          }),
+        );
+        yield* promise(() => page.mouse.move(rest.x, rest.y));
+        yield* promise(() => page.mouse.wheel(0, -100));
+        yield* settled(view(page), shown);
+        yield* Effect.sleep("500 millis");
+        const first = (yield* view(page)).scrollTop;
+        expect(first).toBeLessThan(-80);
+        yield* promise(() => page.mouse.wheel(0, -100));
+        yield* Effect.sleep("1 second");
+        const second = (yield* view(page)).scrollTop;
+        expect(second).toBeLessThan(first - 90);
+
+        yield* jumpTick(page, 1);
+        yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
+        yield* Effect.sleep("500 millis");
+        const held = (yield* view(page)).scrollTop;
+        yield* promise(() => page.mouse.move(rest.x, rest.y));
+        yield* promise(() => page.mouse.wheel(0, 400));
+        yield* Effect.sleep("1500 millis");
+        const moved = (yield* view(page)).scrollTop;
+        expect(moved).toBeGreaterThan(held + 300);
+        expect(moved).toBeLessThan(-2000);
+      }),
+  );
+
+  it.effect(
+    "takes the view to the end when the person sends from the message field, by Enter or by the Send button, and moves nothing when it was at the end",
+    () =>
+      Effect.gen(function* () {
+        const { window, page } = yield* railHome();
+        yield* open(window, long);
+        yield* resizedTo(window, 1400, 900);
+        yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
+
+        yield* jumpTick(page, 1);
+        yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
+        yield* sendFrom(page, "First from the top", "enter");
+        yield* atTheEnd(page, "First from the top");
+
+        yield* wheel(page, -3000);
+        yield* settled(view(page), (now) => now.scrollTop < -80 && shown(now));
+        yield* sendFrom(page, "Second by the button", "button");
+        yield* atTheEnd(page, "Second by the button");
+
+        const still = yield* promise(async () => {
+          const seen = sampling(page);
+          await typed(page, "Third at the end", "enter");
+          return seen;
+        });
+        expect(still.length).toBeGreaterThan(5);
+        expect(still.every((top) => top === 0)).toBe(true);
+        yield* atTheEnd(page, "Third at the end");
+
+        yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
+        yield* jumpTick(page, 1);
+        yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
+        const landing = yield* promise(async () => {
+          const seen = sampling(page);
+          await typed(page, "Fourth, reduced", "enter");
+          return seen;
+        });
+        const first = landing.findIndex((top) => top === 0);
+        expect(first).toBeGreaterThan(0);
+        expect(Math.abs((landing[first - 1] ?? 0) - (landing[0] ?? 0))).toBeLessThan(100);
+      }),
+  );
+
+  it.effect(
+    "takes the view to the end when a message is sent while a run is going, keeps a wheel turn after the send, and moves a reader who does not send by nothing that arrives",
+    () =>
+      Effect.gen(function* () {
+        const { window, page, script } = yield* railHome();
+        yield* open(window, long);
+        yield* resizedTo(window, 1400, 900);
+        yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
+
+        yield* sendFrom(page, "tool: sleep 300", "enter");
+        yield* promise(() =>
+          page.getByRole("button", { name: "Stop", exact: true }).waitFor({ timeout: 20_000 }),
+        );
+        yield* wheel(page, -3000);
+        yield* settled(view(page), (now) => now.scrollTop < -80 && shown(now));
+        const before = yield* anchor(page);
+        expect(before).not.toBeNull();
+        yield* script("pico/transcript/write", {
+          session: long,
+          entries: [
+            { kind: "input", data: { from: "acme/other-device", text: "From another device" } },
+            {
+              kind: "model-result",
+              data: {
+                _tag: "Reply",
+                model: { provider: "anthropic", model: "claude-haiku-4-5" },
+                content: [{ type: "text", text: "A reply nobody sent for" }],
+                stop: "end",
+                usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+                seen: 1,
+              },
+            },
+          ] as unknown as Schema.Json,
+        });
+        yield* Effect.sleep("2 seconds");
+        const after = yield* anchorTop(page, before?.seqs ?? "");
+        expect(Math.abs((after ?? Number.NaN) - (before?.top ?? 0))).toBeLessThan(2);
+        expect((yield* view(page)).scrollTop).toBeLessThan(-80);
+
+        yield* sendFrom(page, "Steer while it runs", "enter");
+        yield* settled(
+          Effect.all([view(page), rowShown(page, "Steer while it runs")]),
+          ([now, row]) => now.scrollTop === 0 && hidden(now) && row,
+          "20 seconds",
+        );
+        yield* Effect.sleep("3 seconds");
+        const [now, row] = yield* Effect.all([view(page), rowShown(page, "Steer while it runs")]);
+        expect(now.scrollTop).toBe(0);
+        expect(row).toBe(true);
+        expect(hidden(now)).toBe(true);
+
+        yield* wheel(page, -3000);
+        yield* settled(view(page), (each) => each.scrollTop < -80 && shown(each));
+        yield* promise(async () => {
+          await field(page).fill("Then a wheel turn");
+          await page.keyboard.press("Enter");
+          await page.mouse.wheel(0, -400);
+        });
+        yield* Effect.sleep("600 millis");
+        const wheeled = yield* anchor(page);
+        expect((yield* view(page)).scrollTop).toBeLessThan(-80);
+        yield* promise(() => page.getByRole("button", { name: "Stop", exact: true }).click());
+        yield* promise(() => page.getByText("Interrupted").first().waitFor({ timeout: 20_000 }));
+        yield* Effect.sleep("2 seconds");
+        expect((yield* view(page)).scrollTop).toBeLessThan(-80);
+        const kept = yield* anchorTop(page, wheeled?.seqs ?? "");
+        expect(Math.abs((kept ?? Number.NaN) - (wheeled?.top ?? 0))).toBeLessThan(2);
       }),
   );
 

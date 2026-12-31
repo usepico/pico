@@ -306,6 +306,19 @@ describe("parsePatch of other diffs", () => {
     expect(files(words)).toStrictEqual([]);
   });
 
+  it("reads the binary add and delete git writes, and a block cut right after literal 0 confirms nothing", () => {
+    const real =
+      "diff --git a/x.bin b/x.bin\ndeleted file mode 100644\nindex 5e07d261855586626d75321e8ab899341f972802..0000000000000000000000000000000000000000\nGIT binary patch\nliteral 0\nHcmV?d00001\n\nliteral 6\nNcmZQzWJ*j*1^@zG0V)6h\n\ndiff --git a/y.bin b/y.bin\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..a903574af00b573ad9bdb2bccf8d93ed00c675de\nGIT binary patch\nliteral 2\nJcmZQz1^@sB00aO4\n\nliteral 0\nHcmV?d00001\n";
+    expect(files(parsePatch(real)).map((file) => [file.path, file.change])).toStrictEqual([
+      ["x.bin", "deleted"],
+      ["y.bin", "added"],
+    ]);
+    expect(texts(parsePatch(real))).toStrictEqual([]);
+    const cut =
+      "diff --git old/a.bin new/b.bin\nindex 1111111..2222222 100644\nGIT binary patch\nliteral 0\n";
+    expect(files(parsePatch(cut))).toStrictEqual([]);
+  });
+
   it("reads plain diff -u, diff -r and Index: headers with timestamps", () => {
     const plain = parsePatch(
       "diff -u old/a.txt new/a.txt\n--- old/a.txt\t2026-01-05 10:00:00.000000000 +0000\n+++ new/a.txt\t2026-01-05 10:01:00.000000000 +0000\n@@ -1 +1 @@\n-a\n+b\n",

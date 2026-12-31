@@ -156,7 +156,7 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
         binary = true;
         at++;
         while (/^(?:literal|delta) \d+$/u.test(lines[at] ?? "")) {
-          blockRead ||= lines[at] === "literal 0" || isPayload(lines[at + 1]);
+          blockRead ||= isPayload(lines[at + 1]);
           at++;
           while (isPayload(lines[at])) at++;
           if (lines[at] === "") at++;

@@ -40,6 +40,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n\\ IMPORTANT unparsed annotation\n+new\n",
           "nested.diff":
             "diff --git a/notes.diff b/notes.diff\n--- a/notes.diff\n+++ b/notes.diff\n@@ -1,2 +1,2 @@\n @@ -1 +1 @@\n-+old line\n++new line\n",
+          "spaced.patch":
+            "diff --git a/ lead.txt b/new.txt\nsimilarity index 100%\nrename from  lead.txt\nrename to new.txt\n",
           "prose.patch": prose,
           "combined.diff": combined,
           "huge.patch": `diff --git a/huge.ts b/huge.ts\nnew file mode 100644\n--- /dev/null\n+++ b/huge.ts\n@@ -0,0 +1,50000 @@\n${big}`,
@@ -169,6 +171,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* open("UPPER.DIFF");
         yield* promise(() => page.getByRole("region", { name: "Diff of src/dock.ts" }).waitFor());
+
+        yield* open("spaced.patch");
+        const spaced = page.locator("p:has(b):visible");
+        yield* promise(() => spaced.first().waitFor());
+        expect(yield* promise(() => spaced.first().innerText())).toBe(
+          "Renamed  lead.txt → new.txt",
+        );
 
         yield* open("mails.patch");
         yield* promise(() => page.getByText("Subject: [PATCH 1/2] Raise the berths").waitFor());

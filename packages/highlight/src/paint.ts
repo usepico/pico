@@ -123,11 +123,9 @@ const enqueue = (job: Job) => {
 };
 
 // Colors the pieces of text that the units hold, a unit at a time, while it is near the view of its
-// scroller. The first pass of a frame tokenizes only what the units near the view lack, up to a
-// budget that covers the end of a 1 MiB file, so that frame is not drawn plain. A piece is the text of one element of the page, and the text of its source is
-// tokenized from the top in slices, so that the page gets the main thread back between them. A
-// source that a unit near the view needed runs on to its end after the sources such units wait for,
-// so a jump far down finds it colored. A source no unit near the view needed is never opened.
+// scroller. The first pass of a frame tokenizes only what the units near the view lack, for at most
+// 100 ms. Past that the frame is drawn plain and the next tick colors it. A source no unit near the
+// view needed is never opened; one that was runs on to its end, so a jump far down finds it colored.
 // Returns the function that stops the work and leaves the page as it is.
 export const paint = (
   container: HTMLElement,

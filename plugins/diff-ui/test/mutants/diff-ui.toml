@@ -734,3 +734,10 @@ file = 'plugins/diff-ui/src/patch.ts'
 find = '!blockRead &&'
 replace = 'true &&'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "confirms the header of a binary patch whose names no other line confirms by its block, and by nothing less" }
+
+[[mutant]]
+id = "diff-ui: a block cut right after its literal line confirms the header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'blockRead ||= isPayload(lines[at + 1]);'
+replace = 'blockRead ||= true;'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads the binary add and delete git writes, and a block cut right after literal 0 confirms nothing" }

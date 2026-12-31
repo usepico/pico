@@ -1,12 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newestVersion } from "./published.ts";
 
 const installers = ["install.sh", "install.ps1"] as const;
-const placeholder = "Updating to the newest version.";
 
 const gh = (args: ReadonlyArray<string>) =>
   spawnSync("gh", args, { encoding: "utf8", maxBuffer: 1024 ** 3 });
@@ -21,7 +19,11 @@ interface ReleaseView {
   readonly isDraft: boolean;
   readonly name: string;
   readonly body: string;
-  readonly assets: ReadonlyArray<{ readonly name: string }>;
+  readonly assets: ReadonlyArray<{
+    readonly name: string;
+    readonly state: string;
+    readonly digest: string | null;
+  }>;
 }
 
 const view = (tag: string): ReleaseView | undefined => {
@@ -30,8 +32,6 @@ const view = (tag: string): ReleaseView | undefined => {
   if (/release not found/u.test(result.stderr)) return undefined;
   throw new Error(`gh release view ${tag} failed: ${result.stderr.trim()}`);
 };
-
-const sha256 = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
 const notes = (repo: string, version: string) => {
   const url = `https://github.com/${repo}/releases/download/nightly`;
@@ -55,10 +55,12 @@ const main = () => {
       `pico-${version}-${target}.tar.gz.sha256`,
     ]),
   ];
-  const missing = needed.filter((name) => !source?.assets.some((asset) => asset.name === name));
+  const uploaded = (release: ReleaseView | undefined, name: string) =>
+    release?.assets.find((asset) => asset.name === name && asset.state === "uploaded");
+  const missing = needed.filter((name) => uploaded(source, name) === undefined);
   if (source === undefined || source.isDraft || missing.length > 0)
     throw new Error(
-      `${version} is not fully published (${source === undefined ? "no release" : source.isDraft ? "a draft" : `missing ${missing.join(", ")}`}), so nightly stays where it is`,
+      `${version} is not fully published (${source === undefined ? "no release" : source.isDraft ? "a draft" : `missing or unfinished ${missing.join(", ")}`}), so nightly stays where it is`,
     );
   const work = mkdtempSync(join(tmpdir(), "nightly-"));
   try {
@@ -71,6 +73,7 @@ const main = () => {
       work,
     ]);
     const files = installers.map((name) => join(work, name));
+    const wanted = notes(repo, version);
     const nightly = view("nightly");
     if (nightly === undefined) {
       run([
@@ -83,24 +86,20 @@ const main = () => {
         "--title",
         "Nightly",
         "--notes",
-        placeholder,
+        wanted,
       ]);
     } else {
       for (const name of installers) {
-        const current = join(work, `current-${name}`);
-        const held = nightly.assets.some((asset) => asset.name === name);
-        if (held) run(["release", "download", "nightly", "-p", name, "-O", current, "--clobber"]);
-        if (!held || sha256(current) !== sha256(join(work, name)))
+        const held = uploaded(nightly, name);
+        const digest = uploaded(source, name)?.digest;
+        if (held === undefined || held.digest !== digest)
           run(["release", "upload", "nightly", join(work, name), "--clobber"]);
       }
+      if (nightly.body.replaceAll("\r\n", "\n") !== wanted || nightly.name !== "Nightly")
+        run(["release", "edit", "nightly", "--title", "Nightly", "--notes", wanted]);
+      if (nightly.isDraft)
+        run(["release", "edit", "nightly", "--draft=false", "--prerelease", "--latest=false"]);
     }
-    const wanted = notes(repo, version);
-    if (
-      nightly === undefined ||
-      nightly.body.replaceAll("\r\n", "\n") !== wanted ||
-      nightly.name !== "Nightly"
-    )
-      run(["release", "edit", "nightly", "--title", "Nightly", "--notes", wanted]);
     console.log(`nightly installs ${version}`);
   } finally {
     rmSync(work, { recursive: true, force: true });

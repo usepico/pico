@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,10 +9,12 @@ interface FakeRelease {
   name: string;
   body: string;
   assets: Record<string, string>;
+  starter?: string[];
 }
 
 // A stand-in for gh that keeps releases in state.json and appends each write to calls.log.
 const fakeGh = `#!/usr/bin/env bun
+import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const dir = process.env.FAKE_DIR;
 const state = JSON.parse(readFileSync(dir + "/state.json", "utf8"));
@@ -23,10 +26,12 @@ const log = (line) => appendFileSync(dir + "/calls.log", line + "\\n");
 const fail = (text) => { console.error(text); process.exit(1); };
 const tag = rest[0];
 if (cmd !== "release") fail("unexpected " + cmd);
+const digest = (text) => "sha256:" + createHash("sha256").update(text).digest("hex");
 if (sub === "view") {
   const release = state[tag];
   if (!release) fail("release not found");
-  console.log(JSON.stringify({ isDraft: release.isDraft, name: release.name, body: release.body, assets: Object.keys(release.assets).map((name) => ({ name })) }));
+  const starter = release.starter ?? [];
+  console.log(JSON.stringify({ isDraft: release.isDraft, name: release.name, body: release.body, assets: Object.keys(release.assets).map((name) => starter.includes(name) ? { name, state: "starter", digest: digest(release.assets[name]) } : { name, state: "uploaded", digest: digest(release.assets[name]) }) }));
 } else if (sub === "download") {
   for (const name of flags("-p")) {
     if (state[tag].assets[name] === undefined) fail("no asset " + name);
@@ -34,11 +39,21 @@ if (sub === "view") {
   }
 } else if (sub === "upload" || sub === "create") {
   const files = rest.slice(1).filter((arg, at, all) => arg.startsWith("/") && !all[at - 1]?.startsWith("--"));
-  const release = sub === "create" ? (state[tag] = { isDraft: false, name: flag("--title"), body: flag("--notes"), assets: {} }) : state[tag];
+  const release = sub === "create" ? (state[tag] = { isDraft: true, name: flag("--title"), body: flag("--notes"), assets: {} }) : state[tag];
   if (!release) fail("release not found");
   for (const file of files) {
+    const name = file.split("/").pop();
     if (sub === "upload" && process.env.FAIL_UPLOAD === String(state.uploads = (state.uploads ?? 0) + 1)) { save(); fail("upload failed"); }
-    release.assets[file.split("/").pop()] = readFileSync(file, "utf8");
+    if (sub === "upload" && rest.includes("--clobber") && release.assets[name] !== undefined) {
+      delete release.assets[name];
+      if (process.env.STOP_AFTER_DELETE === "1") { save(); fail("stopped after delete"); }
+    }
+    release.assets[name] = readFileSync(file, "utf8");
+    if (release.starter) release.starter = release.starter.filter((held) => held !== name);
+  }
+  if (sub === "create") {
+    if (process.env.STOP_BEFORE_PUBLISH === "1") { save(); fail("stopped before publish"); }
+    release.isDraft = false;
   }
   log(sub + " " + tag + " " + files.map((f) => f.split("/").pop()).join(","));
   save();
@@ -46,6 +61,7 @@ if (sub === "view") {
   const release = state[tag];
   release.name = flag("--title") ?? release.name;
   release.body = flag("--notes") ?? release.body;
+  if (rest.includes("--draft=false")) release.isDraft = false;
   log("edit " + tag);
   save();
 } else fail("unexpected " + sub);
@@ -207,5 +223,69 @@ describe("nightly.ts", () => {
       expect(state().nightly).toBeUndefined();
       expect(calls()).toEqual([]);
     }
+  });
+
+  it("completes and publishes a nightly draft that an earlier run left", () => {
+    const { state, nightly } = setup({ "2026.1230.1": published("2026.1230.1") });
+    const tags = ["2026.1230.1"];
+    expect(nightly(tags, { STOP_BEFORE_PUBLISH: "1" }).code).toBe(1);
+    expect(state().nightly?.isDraft).toBe(true);
+    expect(nightly(tags).code).toBe(0);
+    expect(state().nightly).toEqual({
+      isDraft: false,
+      name: "Nightly",
+      body: notesFor("2026.1230.1"),
+      assets: { "install.sh": "sh 2026.1230.1", "install.ps1": "ps 2026.1230.1" },
+    });
+  });
+
+  it("leaves nightly alone when a version asset is not uploaded yet", () => {
+    const unfinished = {
+      ...published("2026.1230.1"),
+      starter: ["pico-2026.1230.1-windows-x64.tar.gz"],
+    };
+    const { state, calls, nightly } = setup({ "2026.1230.1": unfinished });
+    const run = nightly(["2026.1230.1"]);
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("is not fully published");
+    expect(state().nightly).toBeUndefined();
+    expect(calls()).toEqual([]);
+  });
+
+  it("replaces an installer in nightly that never finished uploading", () => {
+    const { state, nightly } = setup({
+      "2026.1230.1": published("2026.1230.1"),
+      nightly: {
+        isDraft: false,
+        name: "Nightly",
+        body: notesFor("2026.1230.1"),
+        assets: { "install.sh": "sh 2026.1230.1", "install.ps1": "ps 2026.1230.1" },
+        starter: ["install.ps1"],
+      },
+    });
+    expect(nightly(["2026.1230.1"]).code).toBe(0);
+    expect(state().nightly?.starter).toEqual([]);
+    expect(state().nightly?.assets["install.ps1"]).toBe("ps 2026.1230.1");
+  });
+
+  it("puts back an installer that a run removed before it could upload the new one", () => {
+    const { state, nightly } = setup({
+      "2026.1230.0": published("2026.1230.0"),
+      "2026.1230.1": published("2026.1230.1"),
+      nightly: {
+        isDraft: false,
+        name: "Nightly",
+        body: notesFor("2026.1230.0"),
+        assets: { "install.sh": "sh 2026.1230.0", "install.ps1": "ps 2026.1230.0" },
+      },
+    });
+    const tags = ["2026.1230.0", "2026.1230.1"];
+    expect(nightly(tags, { STOP_AFTER_DELETE: "1" }).code).toBe(1);
+    expect(Object.keys(state().nightly?.assets ?? {})).toEqual(["install.ps1"]);
+    expect(nightly(tags).code).toBe(0);
+    expect(state().nightly?.assets).toEqual({
+      "install.sh": "sh 2026.1230.1",
+      "install.ps1": "ps 2026.1230.1",
+    });
   });
 });

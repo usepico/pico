@@ -1047,14 +1047,14 @@ catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leav
 [[mutant]]
 id = "release nightly: an installer that differs stays"
 file = 'scripts/release/nightly.ts'
-find = 'sha256(current) !== sha256(join(work, name))'
-replace = 'false'
+find = 'held === undefined || held.digest !== digest'
+replace = 'held === undefined'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > moves an existing nightly to a newer version, and a second run changes nothing" }
 
 [[mutant]]
 id = "release nightly: an installer that matches is uploaded again"
 file = 'scripts/release/nightly.ts'
-find = 'sha256(current) !== sha256(join(work, name))'
+find = 'held === undefined || held.digest !== digest'
 replace = 'true'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces only the installer that differs" }
 
@@ -1079,3 +1079,31 @@ file = 'scripts/release/nightly.ts'
 find = 'newestVersion(readFileSync(0, "utf8").split("\n"))'
 replace = 'readFileSync(0, "utf8").split("\n")[0]'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > creates nightly from the newest version's own installers, with the commands and that version in its notes" }
+
+[[mutant]]
+id = "release nightly: a draft nightly stays a draft"
+file = 'scripts/release/nightly.ts'
+find = 'if (nightly.isDraft)'
+replace = 'if (false)'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > completes and publishes a nightly draft that an earlier run left" }
+
+[[mutant]]
+id = "release nightly: a version asset that is not uploaded yet counts as published"
+file = 'scripts/release/nightly.ts'
+find = 'asset.name === name && asset.state === "uploaded"'
+replace = 'asset.name === name'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > leaves nightly alone when a version asset is not uploaded yet" }
+
+[[mutant]]
+id = "release nightly: an installer that never finished uploading counts as held"
+file = 'scripts/release/nightly.ts'
+find = 'const held = uploaded(nightly, name);'
+replace = 'const held = nightly.assets.find((asset) => asset.name === name);'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer in nightly that never finished uploading" }
+
+[[mutant]]
+id = "release nightly: a missing installer is not put back"
+file = 'scripts/release/nightly.ts'
+find = 'held === undefined || held.digest !== digest'
+replace = 'held !== undefined && held.digest !== digest'
+catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > puts back an installer that a run removed before it could upload the new one" }

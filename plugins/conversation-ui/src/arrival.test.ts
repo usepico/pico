@@ -12,15 +12,19 @@ import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conv
 
 const stood = new Map<HTMLElement, number>();
 
-// A scroller that holds the rows standAt places and moves them as scrollBy would.
+// A scroller that holds the rows standAt places and moves them as scrollTo would.
 const scrollerOf = (element: DomElement) => {
   stood.clear();
   const scroller = element.querySelector('[aria-label="Conversation"]') as unknown as HTMLElement;
   const scrolled: Array<{ top: number; behavior: string }> = [];
   scroller.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
-  scroller.scrollBy = ((options: { top: number; behavior: string }) => {
-    scrolled.push(options);
-    for (const [row, top] of stood) standAt(row, top - options.top);
+  let scrollTop = 0;
+  Object.defineProperty(scroller, "scrollTop", { get: () => scrollTop });
+  scroller.scrollTo = ((options: { top: number; behavior: string }) => {
+    const top = options.top - scrollTop;
+    scrollTop = options.top;
+    scrolled.push({ top, behavior: options.behavior });
+    for (const [row, at] of stood) standAt(row, at - top);
   }) as never;
   return { scroller, scrolled };
 };

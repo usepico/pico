@@ -835,7 +835,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title =
 [[mutant]]
 id = "phone page: the app's word that a link is coming is not heard"
 file = 'plugins/ui/mobile/src/page/phone.ts'
-find = 'Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))'
+find = 'Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave(false)))'
 replace = 'Effect.void'
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "asks the app for its own page when the app says that a link is about to replace it, once what it keeps is written" }
 
@@ -1264,7 +1264,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "says t
 [[mutant]]
 id = "getting: a host with no pairing does not ask for the app's own page"
 file = 'plugins/ui/mobile/src/installed/installed.ts'
-find = 'yield* Effect.ignore(shell.pages.showInstalled);'
+find = 'yield* Effect.ignore(shell.pages.showInstalled(true));'
 replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/ui/mobile/src/installed/installed.test.ts', title = "asks the app for its own page when the host has no pairing to fetch with" }
 
@@ -1337,3 +1337,34 @@ file = 'plugins/ui/mobile/src/app/view/hosts-message.ts'
 find = '.class("pico-problem").attr("role", "alert").children(problem)'
 replace = '.class("pico-problem").children(problem)'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says that nothing changed, with the reason, for a show and a remove that failed" }
+
+[[mutant]]
+id = "phone page: a press on Hosts is sent as the answer to an event"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'hosts: () => runFork(leave(true)),'
+replace = 'hosts: () => runFork(leave(false)),'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and asks the app for its own page to pair" }
+
+[[mutant]]
+id = "phone page: the answer to an event is sent as a press"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'Stream.runForEach(shell.leaving, () => leave(false))'
+replace = 'Stream.runForEach(shell.leaving, () => leave(true))'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "asks the app for its own page when the app says that a link is about to replace it, once what it keeps is written" }
+
+[[mutant]]
+id = "hosts page: the current host loses its mark while it is renamed"
+file = 'plugins/ui/mobile/src/app/view/host-row.ts'
+find = 'current && h.span.class("pico-tag").children("Current"),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "keeps the Current mark on the current host while its name is a field" }
+
+[[mutant]]
+id = "hosts page: the start screen does not say that an Undo failed"
+file = 'plugins/ui/mobile/src/app/view/start-screens.ts'
+find = '''      problemOf(h, failure),
+      h.button
+        .key("scan")'''
+replace = '''      h.button
+        .key("scan")'''
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says so on the start screen, which still has the Undo" }

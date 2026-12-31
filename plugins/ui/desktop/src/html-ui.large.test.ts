@@ -277,6 +277,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .evaluate((button) => (button as HTMLElement).click()),
         );
         yield* settled(heightOf("grow"), (height) => height >= small + 300, "30 seconds");
+        yield* promise(() => frame("link").locator("#l").waitFor({ timeout: 30_000 }));
+        yield* clickReceived(frame("link").locator("#l"));
+        yield* Effect.sleep("2 seconds");
+        expect(yield* window.opened).toStrictEqual(["https://example.com/a?b=1#c"]);
 
         const tab = tabIn(window, 0, "me/embed/panel");
         const target = yield* contentOf(window, 1);

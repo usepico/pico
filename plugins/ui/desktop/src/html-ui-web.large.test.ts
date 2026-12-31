@@ -84,7 +84,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(window.page.url()).toBe(appUrl);
         expect(strays(window, appUrl, `${evil.http}/site`)).toStrictEqual([]);
-        expect(yield* window.opened).toStrictEqual([]);
+        expect(yield* window.opened).toStrictEqual([`${evil.http}/nav/link`]);
         expect(web.seen.map(({ path }) => path)).toStrictEqual(
           expect.arrayContaining(["/script.js", "/style.css", "/font.woff2", "/image.png"]),
         );
@@ -383,6 +383,170 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
         );
         yield* Effect.sleep("10 seconds");
         expect(seen.filter(({ path }) => path === "/alive-run")).toHaveLength(1);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+  it.effect(
+    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state",
+    () =>
+      Effect.gen(function* () {
+        const source = "https://example.com/a?b=1#c";
+        const links = `<button id="count" onclick="total.textContent = String(Number(total.textContent) + 1)">Count</button><output id="total">0</output>
+<style>#part:target{color:rgb(255,0,0)}</style><a id="source" href="${source}">source</a>
+<a id="blank" href="https://example.com/blank" target="_blank">blank</a>
+<a id="http" href="http://example.com/plain">http</a>
+<a id="mail" href="mailto:harbor@example.com">mail</a>
+<a id="image" href="https://example.com/image"><img alt="pic" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+<a id="bold" href="https://example.com/bold"><b>bold</b></a>
+<a id="enter" href="https://example.com/enter">enter</a>
+<a id="mod" href="https://example.com/mod">mod</a>
+<a id="spaced" href="   https://example.com/spaced">spaced</a>
+<map name="m"><area id="area" shape="rect" coords="0,0,60,20" href="https://example.com/area" alt="area"></map><img usemap="#m" width="60" height="20" alt="map" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<svg width="120" height="30"><a id="svg" href="https://example.com/svg"><text y="20">svg</text></a></svg>
+<div id="host"></div><script>host.attachShadow({ mode: "open" }).innerHTML = '<a id="shadow" href="https://example.com/shadow">shadow</a>';</script>
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="30"><a id="xlink" xlink:href="https://example.com/xlink"><text y="20">xlink</text></a></svg>
+<div onclick="total.title = 'card'"><a id="stop" href="https://example.com/stop" onclick="event.stopPropagation()">stop</a></div>
+<a id="change" href="https://example.com/old" onclick="this.href = 'https://example.com/new'">change</a>
+<a id="gone" href="https://example.com/gone" onclick="this.remove()">gone</a>
+<a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
+<a id="hash" href="#part">hash</a>
+<a id="file" href="file:///etc/hosts">file</a>
+<a id="js" href="javascript:total.textContent = 'ran'">js</a>
+<a id="acme" href="acme:x">acme</a>
+<a id="rel" href="./other.html">rel</a>
+<a id="own" href="https://example.com/own" onclick="event.preventDefault()">own</a>
+<div style="height:2000px"></div><p id="part">part</p>`;
+        const { window, open, frame } = yield* setup("", { "links.html": links });
+        yield* open("links-html", "links.html");
+        const page = frame("links.html");
+        yield* promise(() => page.locator("#count").waitFor({ timeout: 20_000 }));
+        yield* clickReceived(page.locator("#count"));
+        yield* promise(() => page.locator("#hash").scrollIntoViewIfNeeded());
+        const scrolled = yield* promise(() => page.locator("body").evaluate(() => scrollY));
+        const windows = () => window.app.windows().length;
+        const before = windows();
+        const taken = (click: Effect.Effect<void>, wait: "first" | "1500 millis") =>
+          Effect.gen(function* () {
+            yield* click;
+            const calls: Array<string> = [];
+            for (let each = 0; each < 100; each++) {
+              calls.push(...(yield* window.opened));
+              if (calls.length > 0 && wait === "first") break;
+              yield* Effect.sleep("50 millis");
+              if (each >= 30 && wait === "1500 millis") break;
+            }
+            return calls;
+          });
+        const afterGap = Effect.sleep("1100 millis");
+        const click = (
+          id: string,
+          options?: Parameters<ReturnType<typeof page.locator>["click"]>[0],
+        ) => promise(() => page.locator(id).click(options));
+        const opens = [
+          ["#source", source],
+          ["#blank", "https://example.com/blank"],
+          ["#http", "http://example.com/plain"],
+          ["#mail", "mailto:harbor@example.com"],
+          ["#image img", "https://example.com/image"],
+          ["#bold b", "https://example.com/bold"],
+          ["#spaced", "https://example.com/spaced"],
+          ["img[usemap]", "https://example.com/area"],
+          ["#svg", "https://example.com/svg"],
+          ["#shadow", "https://example.com/shadow"],
+          ["#xlink", "https://example.com/xlink"],
+          ["#stop", "https://example.com/stop"],
+          ["#change", "https://example.com/new"],
+          ["#gone", "https://example.com/gone"],
+        ] as const;
+        for (const [id, address] of opens) {
+          yield* afterGap;
+          expect(yield* taken(click(id), "first")).toStrictEqual([address]);
+        }
+        yield* afterGap;
+        expect(
+          yield* taken(
+            promise(async () => {
+              await page.locator("#enter").focus();
+              await window.page.keyboard.press("Enter");
+            }),
+            "first",
+          ),
+        ).toStrictEqual(["https://example.com/enter"]);
+        yield* afterGap;
+        expect(
+          yield* taken(click("#mod", { modifiers: ["ControlOrMeta"] }), "first"),
+        ).toStrictEqual(["https://example.com/mod"]);
+        yield* afterGap;
+        expect(
+          yield* taken(
+            promise(() => page.locator("#source").dblclick()),
+            "1500 millis",
+          ),
+        ).toStrictEqual(["https://example.com/a?b=1#c"]);
+        for (const id of ["#file", "#js", "#acme", "#rel", "#own", "#windowCancel"]) {
+          yield* afterGap;
+          expect(yield* taken(click(id), "1500 millis")).toStrictEqual([]);
+          expect(yield* promise(() => page.locator("#total").innerText())).toBe("1");
+        }
+        const scrollTop = () => promise(() => page.locator("body").evaluate(() => scrollY));
+        for (let each = 0; each < 2; each++) {
+          yield* promise(() => page.locator("body").evaluate(() => scrollTo(0, 0)));
+          yield* click("#hash");
+          expect(yield* window.opened).toStrictEqual([]);
+          expect(yield* scrollTop()).toBeGreaterThan(scrolled);
+          expect(
+            yield* promise(() =>
+              page.locator("#part").evaluate((element) => getComputedStyle(element).color),
+            ),
+          ).toBe("rgb(255, 0, 0)");
+          yield* promise(() => page.locator("body").evaluate(() => (location.hash = "")));
+        }
+        expect(yield* promise(() => page.locator("#total").innerText())).toBe("1");
+        expect(windows()).toBe(before);
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+  it.effect(
+    "open nothing for a page that clicks its own link or posts every message of the frame on its own, and none for a click in pico's own window while it posts, and at most one address a second for one click in the page while it posts every 50 ms, ending with the click's activation",
+    () =>
+      Effect.gen(function* () {
+        const forger = `<button id="count">Count</button><a id="real" href="https://example.com/real">real</a>
+<script>
+const spam = () => {
+  for (const message of [{ kind: "ready" }, { kind: "loaded" }, { kind: "pong" }, { kind: "scroll", top: 1 }, { kind: "height", height: 50 }])
+    parent.postMessage(message, "*");
+  for (const options of ["*", { targetOrigin: "*", includeUserActivation: true }])
+    parent.postMessage({ kind: "open", url: "https://spam.example/" }, options);
+};
+document.getElementById("real").click();
+spam();
+setInterval(spam, 50);
+</script>`;
+        const { window, open, frame } = yield* setup("", { "nav.html": forger });
+        yield* open("nav-html", "nav.html");
+        const page = frame("nav.html");
+        // A locator that reads the page runs a script in its frame, which Playwright gives an activation.
+        yield* promise(() =>
+          window.page.locator('iframe[title="nav.html"]:not([inert])').waitFor({ timeout: 20_000 }),
+        );
+        yield* Effect.sleep("8 seconds");
+        expect(yield* window.opened).toStrictEqual([]);
+        for (let each = 0; each < 3; each++) {
+          yield* promise(() =>
+            window.page.getByRole("tab", { name: "nav.html", exact: true }).click(),
+          );
+          yield* Effect.sleep("1 second");
+        }
+        expect(yield* window.opened).toStrictEqual([]);
+        yield* clickReceived(page.locator("#count"));
+        // Playwright's reads of the frame give it a fresh activation, so the page is not read until the count is done.
+        yield* Effect.sleep("8 seconds");
+        const opened = yield* window.opened;
+        expect(opened.length).toBeGreaterThanOrEqual(2);
+        expect(opened.length).toBeLessThanOrEqual(6);
+        yield* Effect.sleep("2 seconds");
+        expect(yield* window.opened).toStrictEqual([]);
+        expect(new Set(opened)).toStrictEqual(new Set(["https://spam.example/"]));
       }).pipe(Effect.scoped),
     300_000,
   );

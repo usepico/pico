@@ -26,6 +26,8 @@ const fontBytes = fetch(new URL("onest.woff2", import.meta.url))
 
 const decode = Schema.decodeUnknownOption(FrameReport);
 
+const minimumBetweenOpens = 1000;
+
 const Message = UiSchema.TaggedEnum({ Height: { height: Schema.Finite } });
 
 // The tokens on the window's root, which a theme plugin may add to, and the color-scheme it has.
@@ -70,6 +72,7 @@ const ShowFrame = Mount.makeStream(
         let waiting: Slot | undefined;
         let held: number | undefined;
         let recovered = false;
+        let lastOpen = -minimumBetweenOpens;
         const font = yield* Effect.promise(() => fontBytes);
         const open = (page: Page) => {
           const frame = document.createElement("iframe");
@@ -134,6 +137,20 @@ const ShowFrame = Mount.makeStream(
           slot.frame.inert = false;
           if (held !== undefined) Queue.offerUnsafe(heights, Message.Height({ height: held }));
         };
+        // Chromium says on a message whether its frame was clicked, and its window.open does not use the click up.
+        // WebKit says nothing, and its web view refuses a window.open whose message was not sent in a tap of the frame.
+        const openOutside = (
+          event: MessageEvent & { readonly userActivation?: { readonly isActive: boolean } | null },
+          url: string,
+        ) => {
+          if ("userActivation" in event) {
+            const now = performance.now();
+            if (event.userActivation?.isActive !== true || now - lastOpen < minimumBetweenOpens)
+              return;
+            lastOpen = now;
+          }
+          window.open(url, "_blank", "noopener,noreferrer");
+        };
         const onMessage = (event: MessageEvent) => {
           const slot = [shown, waiting].find((each) => each?.frame.contentWindow === event.source);
           if (slot === undefined) return;
@@ -148,6 +165,8 @@ const ShowFrame = Mount.makeStream(
             if (shown === undefined) promote(slot);
             if (slot === shown)
               Queue.offerUnsafe(heights, Message.Height({ height: report.height }));
+          } else if (report.kind === "open") {
+            if (slot === shown) openOutside(event, report.url);
           } else if (report.kind === "scroll" && slot === shown) {
             scroll = report.top;
             const command: FrameCommand = { kind: "scroll", top: scroll };

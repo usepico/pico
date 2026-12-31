@@ -604,10 +604,17 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
 
 [[mutant]]
+id = "ui frame: a report that asks to open an address is not taken"
+file = 'plugins/ui/src/frame/frame.ts'
+find = 'Schema.Struct({ kind: Schema.tag("open"), url: Schema.String.check(isExternalAddress) }),'
+replace = ''
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
+
+[[mutant]]
 id = "ui frame: a click on a link takes a page away"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")'
-replace = 'false)'
+find = 'link.setAttribute("target", "_blank");'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep a page and what was done in it when a link is clicked twice or a form is posted, send nothing to either address, and still run the handlers of the page" }
 
 [[mutant]]

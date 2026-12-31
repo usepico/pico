@@ -192,19 +192,11 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 id = "html-ui: a link a page clicks while it is parsed leaves the frame"
 file = 'plugins/ui/src/frame/frame.html'
 find = '''
-      addEventListener("click", (event) => {
-        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
-          event.preventDefault();
-      });
-'''
+      addEventListener(
+        "click",'''
 replace = '''
-      setTimeout(() => addEventListener("click", (event) => {
-        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
-          event.preventDefault();
-      }));
-'''
+      setTimeout(addEventListener, 0,
+        "click",'''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep a page and what was done in it when a link is clicked twice or a form is posted, send nothing to either address, and still run the handlers of the page" }
 
 [[mutant]]
@@ -220,3 +212,125 @@ file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'if (slot.pongs > before) slot.reports = slot.loads;'
 replace = 'if (false) slot.reports = slot.loads;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep a page that is still there when its frame is thought to have left: it answers a question and is not run again" }
+
+[[mutant]]
+id = "html-ui: a click on a link reports no address"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'post({ kind: "open", url });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: the frame does not ask the browser to say whether it was clicked"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'includeUserActivation: true'
+replace = 'includeUserActivation: false'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: an area of an image map is no link"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'node.matches("a[*|href], area[*|href]")'
+replace = 'node.matches("a[*|href]")'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a link of an open shadow root is not found"
+file = 'plugins/ui/src/frame/frame.html'
+find = '.composedPath()'
+replace = '.composedPath().filter((node) => !(node instanceof Element) || node.getRootNode() === document)'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: an anchor link leaves the frame for the browser"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (before === null || before.trim()[0] === "#") return;'
+replace = 'if (before === null) return;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click on an anchor link is cancelled"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (before === null || before.trim()[0] === "#") return;'
+replace = 'if (before === null) return; if (before.trim()[0] === "#") return event.preventDefault();'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a link whose page handler cancels the click is still opened"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (url !== null && !event.defaultPrevented) post({ kind: "open", url });'
+replace = 'if (url !== null) post({ kind: "open", url });'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a file address is opened in the browser"
+file = 'plugins/ui/src/frame/frame.ts'
+find = 'new Set(["http:", "https:", "mailto:"])'
+replace = 'new Set(["http:", "https:", "mailto:", "file:"])'
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
+
+[[mutant]]
+id = "html-ui: an address that is no url is taken in a report"
+file = 'plugins/ui/src/frame/frame.ts'
+find = 'parsed !== null && externalSchemes.has(parsed.protocol)'
+replace = 'parsed === null || externalSchemes.has(parsed.protocol)'
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
+
+[[mutant]]
+id = "html-ui: a message sent without a click of the frame opens the browser"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'event.userActivation?.isActive !== true ||'
+replace = 'false ||'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "open nothing for a page that clicks its own link or posts every message of the frame on its own, and none for a click in pico's own window while it posts, and at most one address a second for one click in the page while it posts every 50 ms, ending with the click's activation" }
+
+[[mutant]]
+id = "html-ui: a second address opens within a second"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'now - lastOpen < minimumBetweenOpens'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "open nothing for a page that clicks its own link or posts every message of the frame on its own, and none for a click in pico's own window while it posts, and at most one address a second for one click in the page while it posts every 50 ms, ending with the click's activation" }
+
+[[mutant]]
+id = "html-ui: the page in a Panel opens no link"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'if (slot === shown) openOutside(event, report.url);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+
+[[mutant]]
+id = "html-ui: a click is decided before the page has handled it"
+file = 'plugins/ui/src/frame/frame.html'
+find = '''
+          setTimeout(() => {
+            if (target === null)'''
+replace = '''
+          queueMicrotask(() => {
+            if (target === null)'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: the address of a link is read before the page has handled the click"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'const url = address();'
+replace = 'const url = before;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a link whose click does not reach the window is not found"
+file = 'plugins/ui/src/frame/frame.html'
+find = '''
+        true,
+      );
+      addEventListener("submit"'''
+replace = '''
+        false,
+      );
+      addEventListener("submit"'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a link of an svg with an xlink address is not found"
+file = 'plugins/ui/src/frame/frame.html'
+find = '?? link.getAttributeNS(xlink, "href")'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }

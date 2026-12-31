@@ -1,9 +1,11 @@
 <!doctype html><meta charset="utf-8" />
 <script>
   (() => {
+    const xlink = "http://www.w3.org/1999/xlink";
     let written = false;
     let wanted = 0;
-    const post = (report) => parent.postMessage(report, "*");
+    const post = (report) =>
+      parent.postMessage(report, { targetOrigin: "*", includeUserActivation: true });
     const spacing = {
       fill: "body{margin:0;padding:16px}",
       content: "body{margin:0}body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}",
@@ -65,11 +67,28 @@
         if (wanted > 0) scrollTo(0, wanted);
         post({ kind: "loaded" });
       });
-      addEventListener("click", (event) => {
-        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
-          event.preventDefault();
-      });
+      addEventListener(
+        "click",
+        (event) => {
+          const link = event
+            .composedPath()
+            .find((node) => node instanceof Element && node.matches("a[*|href], area[*|href]"));
+          if (!link) return;
+          const address = () => link.getAttribute("href") ?? link.getAttributeNS(xlink, "href");
+          const before = address();
+          if (before === null || before.trim()[0] === "#") return;
+          const target = link.getAttribute("target");
+          // The sandbox allows no popups, so a click on a link to _blank does nothing by itself.
+          link.setAttribute("target", "_blank");
+          setTimeout(() => {
+            if (target === null) link.removeAttribute("target");
+            else link.setAttribute("target", target);
+            const url = address();
+            if (url !== null && !event.defaultPrevented) post({ kind: "open", url });
+          }, 0);
+        },
+        true,
+      );
       addEventListener("submit", (event) => event.preventDefault());
       document.write(
         '<!doctype html><style id="pico-theme">@layer pico{:root{}}</style><style>' +

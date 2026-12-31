@@ -2,12 +2,20 @@ import * as Schema from "effect/Schema";
 
 export const frameFile = "frame.html";
 
+const externalSchemes = new Set(["http:", "https:", "mailto:"]);
+
+const isExternalAddress = Schema.makeFilter((url: string) => {
+  const parsed = URL.parse(url);
+  return parsed !== null && externalSchemes.has(parsed.protocol);
+});
+
 export const FrameReport = Schema.Union([
   Schema.Struct({ kind: Schema.tag("ready") }),
   Schema.Struct({ kind: Schema.tag("loaded") }),
   Schema.Struct({ kind: Schema.tag("pong") }),
   Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
   Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite }),
+  Schema.Struct({ kind: Schema.tag("open"), url: Schema.String.check(isExternalAddress) }),
 ]);
 export type FrameReport = typeof FrameReport.Type;
 

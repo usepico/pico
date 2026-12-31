@@ -260,6 +260,7 @@ const View = Html.component({
       h.p.children("Before ", ${embedPage("short", '<p id="short">One paragraph.</p>')}, " after"),
       h.p.children(${embedPage("tall", '<div id="tall" style="height:5000px;background:#abc"></div><p>bottom</p>')}),
       h.p.children(${embedPage("vh", '<style>body{min-height:100vh;padding:20px}</style><p id="vh">Full height</p>')}),
+      h.p.children(${embedPage("link", '<a id="l" href="https://example.com/a?b=1#c">source</a>')}),
       h.p.children(${embedPage("grow", "<button id=\"g\" onclick=\"document.body.append(Object.assign(document.createElement('div'), { style: 'height:300px' }))\">Grow</button>")}),
     ),
 });

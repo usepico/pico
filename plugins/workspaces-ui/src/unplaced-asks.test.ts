@@ -239,7 +239,7 @@ describe("the questions about sessions in no workspace", () => {
             ? Effect.gen(function* () {
                 first = false;
                 yield* Deferred.await(release);
-                return yield* Effect.fail({ _tag: "Failed", message: "busy" });
+                return yield* Effect.fail({ _tag: "Failed", message: "busy" } as const);
               })
             : Effect.succeed(null),
         );

@@ -212,13 +212,56 @@ describe("pico/sessions/attention", () => {
               waits,
             );
             yield* quiet;
-            yield* Actions.call(LoopApi.actions.delete, { session: child });
+            yield* archive(child);
+            const deleted = yield* Actions.call(LoopApi.actions.delete, { session: child });
             yield* quiet;
-            return { before, after: count(), latest: latest() };
+            return { before, after: count(), latest: latest(), deleted };
           }),
         );
+        expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
         expect(seen.after).toBe(seen.before);
         expect(seen.latest).toStrictEqual({ running: 1, waiting: [] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not count a child that runs when its parent is deleted, in an item a slow reader reads after the delete",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const gate = yield* Deferred.make<void>();
+            const got: Array<Item> = [];
+            yield* (yield* Actions.subscribe(SessionsApi.actions.attention, {})).pipe(
+              Stream.runForEach((item) =>
+                Effect.suspend(() => {
+                  got.push(item);
+                  return got.length === 1 ? Deferred.await(gate) : Effect.void;
+                }),
+              ),
+              Effect.forkScoped,
+            );
+            yield* Effect.repeat(Effect.yieldNow, { until: () => got.length === 1 });
+            yield* started(R1, dir);
+            yield* quiet;
+            const response = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+            const child = response._tag === "Spawned" ? response.session : R3;
+            yield* answer(models, child, text("ok"));
+            yield* put(child, run);
+            yield* quiet;
+            yield* archive(R1);
+            const deleted = yield* Actions.call(LoopApi.actions.delete, { session: R1 });
+            yield* Deferred.succeed(gate, undefined);
+            yield* quiet;
+            return { got, deleted };
+          }),
+        );
+        expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
+        expect(seen.got.map(({ running }) => running)).toStrictEqual([0, 1, 0]);
       }).pipe(Effect.scoped),
   );
 
@@ -285,6 +328,8 @@ describe("pico/sessions/attention", () => {
           }),
         );
         expect(seen[0]).toStrictEqual({ running: 0, waiting: [] });
+        expect(seen.some(({ running }) => running === 1)).toBe(true);
+        expect(seen.at(-1)).toStrictEqual({ running: 0, waiting: [] });
         expect(
           seen.filter((item, i) => i > 0 && isDeepStrictEqual(item, seen[i - 1])),
         ).toStrictEqual([]);

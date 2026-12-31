@@ -1290,7 +1290,7 @@ catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "
 [[mutant]]
 id = 'sessions: attention counts every session as a root'
 file = 'plugins/sessions/src/index.ts'
-find = 'attentionStream((session) => children.has(session))'
+find = 'attentionStream((session) => everChildren.has(session))'
 replace = 'attentionStream(() => false)'
 catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "leaves both numbers as they were while a child session runs, waits and is answered, also one of a child, and for a child that is deleted" }
 
@@ -1307,3 +1307,10 @@ file = 'plugins/sessions/src/attention/attention.ts'
 find = '.pipe(Stream.changes),'
 replace = '.pipe(Stream.take(Number.MAX_SAFE_INTEGER)),'
 catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "never sends two equal items in a row to a reader that holds an item while the value changes and changes back" }
+
+[[mutant]]
+id = 'sessions: attention forgets a child once it is deleted'
+file = 'plugins/sessions/src/index.ts'
+find = 'attentionStream((session) => everChildren.has(session))'
+replace = 'attentionStream((session) => children.has(session))'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "does not count a child that runs when its parent is deleted, in an item a slow reader reads after the delete" }

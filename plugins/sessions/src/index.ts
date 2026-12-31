@@ -35,6 +35,7 @@ export const sessions = Plugin.define(SessionsApi, {
       const scope = yield* Scope.Scope;
       const store = yield* openStore(yield* Paths.data);
       const children = new Set((yield* Effect.orDie(store.children)).map(({ child }) => child));
+      const everChildren = new Set(children);
       const rows = childRows(store, children);
       const { startJob, finish, gone, sendTo, deliver, dropped, orphaned } = delivery(store);
       const locked = sessionLocks();
@@ -174,6 +175,7 @@ export const sessions = Plugin.define(SessionsApi, {
                     store.spawned({ child, parent, root, reported: Seq.make(0) }, job, prompt),
                   );
                   children.add(child);
+                  everChildren.add(child);
                   yield* giveTitle(child, title, prompt);
                   const open = { child, job, prompt };
                   if (
@@ -214,7 +216,7 @@ export const sessions = Plugin.define(SessionsApi, {
             Effect.map(Effect.orDie(store.byJob(job)), (open) => open?.child ?? null),
         },
         children: { run: () => childPairs(store) },
-        attention: { run: () => attentionStream((session) => children.has(session)) },
+        attention: { run: () => attentionStream((session) => everChildren.has(session)) },
         parent: {
           run: ({ session }) =>
             Effect.flatMap(rows.isChild(session), (child) =>

@@ -7,7 +7,20 @@ import { homeFilePath } from "../src/home-file.ts";
 import { buildApp, bundleId } from "./app.ts";
 import { mirrorHome, mirrorHomeUntil } from "./home-mirror.ts";
 import { simctl } from "./simctl.ts";
+import { simulatorWindow } from "./simulator-window.ts";
 import { heldSimulator } from "./simulator.ts";
+
+const showWindow = (simulator: string) => {
+  const developer = Bun.spawnSync(["xcode-select", "-p"]).stdout.toString().trim();
+  const command = simulatorWindow(developer, simulator);
+  if (command === undefined)
+    return console.error(
+      `mobile: no Simulator.app or DeviceHub.app in ${developer}, so no simulator window opens`,
+    );
+  const opened = Bun.spawnSync(command);
+  if (!opened.success)
+    console.error(`mobile: ${command[0]} failed: ${opened.stderr.toString().trim()}`);
+};
 
 const start = async () => {
   const args = Bun.argv.slice(2);
@@ -16,7 +29,7 @@ const start = async () => {
     options: {
       home: { type: "string" },
       simulator: { type: "string" },
-      // Leaves the Simulator app closed.
+      // Opens no simulator window.
       background: { type: "boolean" },
     },
   });
@@ -37,8 +50,7 @@ const start = async () => {
   const mirroring = mirrorHomeUntil(stop.signal, launch.serverDir, file);
   try {
     await simctl("launch", simulator, bundleId);
-    if (values.background !== true)
-      Bun.spawnSync(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", simulator]);
+    if (values.background !== true) showWindow(simulator);
     process.stdout.write(
       `pico runs in the simulator ${simulator}, on the pico at ${launch.serverDir}\n`,
     );

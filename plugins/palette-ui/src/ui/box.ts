@@ -72,7 +72,6 @@ export const BoxView = Html.component({
       Typed: ($, { query }) => sync($, State.typed($.model, query)),
       Answered: ($, { search, answers }) => sync($, State.answered($.model, search, answers)),
       Highlighted: ($, { value, reason }) => sync($, State.highlighted($.model, value, reason)),
-      PointerMoved: ($) => sync($, State.pointerMoved($.model)),
       NoticeEnded: ($) => $.evolve({ notice: () => null }),
       Waited: ($) => $.evolve({ waited: () => true }),
       Picked: ($, { type, id }) => {
@@ -173,7 +172,7 @@ export const BoxView = Html.component({
                 mode: "none",
                 inline: true,
                 autoHighlight: "always",
-                highlightItemOnHover: model.hovering,
+                highlightItemOnHover: true,
                 keepHighlight: true,
               },
               onEmit: {
@@ -205,58 +204,56 @@ export const BoxView = Html.component({
                       }),
                     ),
                   ),
-                  ac
-                    .list(h.div.class(styles.list).on("pointermove", Message.PointerMoved()))
-                    .children(
-                      ...groups.map(({ source, shown }) => {
-                        if (shown._tag === "Nothing") return false;
-                        if (shown._tag === "Line")
-                          return h.div
-                            .key(source.type)
-                            .class(styles.group)
-                            .children(
-                              h.div.class(...heading(source)).children(source.title),
-                              h.p.class(styles.line).attr("role", "status").children(shown.text),
-                            );
-                        if (!shown.live)
-                          return h.div
-                            .key(source.type)
-                            .class(styles.group)
-                            .attr("aria-hidden", "true")
-                            .children(
-                              h.div.class(...heading(source)).children(source.title),
-                              ...shown.rows.map((row, at) =>
-                                h.div
-                                  .key(row.id)
-                                  .class(styles.row)
-                                  .attr(
-                                    "data-highlighted",
-                                    lit === source.type && at === 0 ? "" : undefined,
-                                  )
-                                  .children(...content(source, row)),
-                              ),
-                            );
-                        return ac
-                          .group({
-                            element: h.div.key(source.type).class(styles.group),
-                            group: source.type,
-                          })
+                  ac.list(h.div.class(styles.list)).children(
+                    ...groups.map(({ source, shown }) => {
+                      if (shown._tag === "Nothing") return false;
+                      if (shown._tag === "Line")
+                        return h.div
+                          .key(source.type)
+                          .class(styles.group)
                           .children(
-                            ac
-                              .groupLabel({ element: h.div, group: source.type })
-                              .class(...heading(source))
-                              .children(source.title),
-                            ...shown.rows.map((row) =>
-                              ac
-                                .item({
-                                  element: h.div.key(row.id).class(styles.row),
-                                  value: valueOf(model.pin, source.type, row.id),
-                                })
+                            h.div.class(...heading(source)).children(source.title),
+                            h.p.class(styles.line).attr("role", "status").children(shown.text),
+                          );
+                      if (!shown.live)
+                        return h.div
+                          .key(source.type)
+                          .class(styles.group)
+                          .attr("aria-hidden", "true")
+                          .children(
+                            h.div.class(...heading(source)).children(source.title),
+                            ...shown.rows.map((row, at) =>
+                              h.div
+                                .key(row.id)
+                                .class(styles.row)
+                                .attr(
+                                  "data-highlighted",
+                                  lit === source.type && at === 0 ? "" : undefined,
+                                )
                                 .children(...content(source, row)),
                             ),
                           );
-                      }),
-                    ),
+                      return ac
+                        .group({
+                          element: h.div.key(source.type).class(styles.group),
+                          group: source.type,
+                        })
+                        .children(
+                          ac
+                            .groupLabel({ element: h.div, group: source.type })
+                            .class(...heading(source))
+                            .children(source.title),
+                          ...shown.rows.map((row) =>
+                            ac
+                              .item({
+                                element: h.div.key(row.id).class(styles.row),
+                                value: valueOf(model.pin, source.type, row.id),
+                              })
+                              .children(...content(source, row)),
+                          ),
+                        );
+                    }),
+                  ),
                   noMatch &&
                     h.p
                       .class(styles.line, styles.none)

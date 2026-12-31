@@ -5,7 +5,6 @@ type Chosen = { readonly type: string; readonly id: string } | null;
 
 export interface Core extends Drawn {
   readonly chosen: Chosen;
-  readonly hovering: boolean;
   readonly picked: { readonly type: string; readonly id: string; readonly seq: number } | null;
 }
 
@@ -16,7 +15,6 @@ export const opened = (core: Core): Core => ({
   query: "",
   search: core.search + 1,
   chosen: null,
-  hovering: false,
   answers: {},
   waited: false,
   picked: null,
@@ -27,7 +25,6 @@ export const typed = (core: Core, query: string): Core => ({
   query,
   search: core.search + 1,
   chosen: null,
-  hovering: false,
   waited: false,
 });
 
@@ -59,7 +56,6 @@ export const answered = (
     answers: next,
     pin: kept ? core.pin : core.pin + 1,
     chosen: kept ? chosen : null,
-    hovering: false,
   };
 };
 
@@ -72,9 +68,6 @@ export const highlighted = (core: Core, value: string | null, reason: Reason): C
     ? core
     : { ...core, chosen };
 };
-
-export const pointerMoved = (core: Core): Core =>
-  core.hovering ? core : { ...core, hovering: true };
 
 export const picked = (core: Core, type: string, id: string): Core => {
   const held = core.answers[type];

@@ -22,15 +22,12 @@ describe("a group that answers again", () => {
       .flatMap(({ rows }) => rows.filter((r) => r.selected))
       .map((r) => r.text);
 
-  // A moving mouse sends two moves: the first starts the box's hover gate, the second is the kit's.
   const movePointerOver = (target: DomElement | undefined) =>
     Effect.gen(function* () {
-      for (const movementX of [4, 4]) {
-        target?.dispatchEvent(
-          new dom.PointerEvent("pointermove", { pointerType: "mouse", movementX, bubbles: true }),
-        );
-        yield* settle;
-      }
+      target?.dispatchEvent(
+        new dom.PointerEvent("pointermove", { pointerType: "mouse", movementX: 4, bubbles: true }),
+      );
+      yield* settle;
     });
 
   it.effect("keeps the selection on the row the user moved to", () =>

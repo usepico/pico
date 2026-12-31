@@ -42,7 +42,6 @@ export const Message = UiSchema.TaggedEnum({
     value: Schema.NullOr(Schema.String),
     reason: Schema.Literals(["keyboard", "pointer", "none"]),
   },
-  PointerMoved: {},
   NoticeEnded: {},
   Ran: {
     opened: Schema.NullOr(Opened),

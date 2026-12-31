@@ -19,7 +19,6 @@ const empty: State.Core = {
   waited: false,
   query: "",
   chosen: null,
-  hovering: false,
   picked: null,
 };
 
@@ -86,8 +85,7 @@ describe("the selection of the palette box", () => {
           selected = pick(items());
           core = State.highlighted(core, selected, "keyboard");
         } else if (event === "pointer") {
-          core = State.pointerMoved(core);
-          if (core.hovering && !blurred && items().length > 0) {
+          if (!blurred && items().length > 0) {
             selected = pick(items());
             core = State.highlighted(core, selected, "pointer");
           }

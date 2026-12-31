@@ -40,52 +40,68 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "4 minutes",
 })("the search box of the desktop window", (it) => {
+  const thirdRow = (window: Window) =>
+    Effect.gen(function* () {
+      const bounds = yield* promise(() => window.page.getByRole("option").nth(2).boundingBox());
+      if (bounds === null) throw new Error("no row bounds");
+      return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    });
+
+  const selectedRows = (window: Window) =>
+    Effect.map(rowsOf(window), (groups) =>
+      groups.flatMap(({ rows }) => rows.filter((row) => row.selected).map(({ text }) => text)),
+    );
+
   it.effect(
-    "does not select the row under a mouse that rests where the box opens, and follows it once it moves",
+    "does not select the row under a mouse that rests where the box opens",
     () =>
       Effect.gen(function* () {
         const { home } = yield* homeWithSessions();
         const window = yield* launchWithBox(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* promise(() => page.mouse.move(640, 300));
+        yield* press(window, mod("k"));
+        yield* promise(() => boxOf(window).waitFor());
+        yield* settled(rowsOf(window), (shown) => shown.length === 3);
+        const at = yield* thirdRow(window);
+        const first = (yield* selectedRows(window))[0];
+        yield* press(window, "Escape");
+        yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
+        yield* promise(() => page.mouse.move(at.x, at.y));
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
         yield* settled(rowsOf(window), (shown) => shown.length === 3);
         yield* Effect.sleep("600 millis");
-        const selected = () =>
-          Effect.map(rowsOf(window), (groups) =>
-            groups.flatMap(({ rows }) =>
-              rows.filter((row) => row.selected).map(({ text }) => text),
-            ),
-          );
-        const shown = yield* rowsOf(window);
-        const first = shown[0]?.rows[0]?.text;
-        expect(
-          shown.flatMap(({ rows }) => rows.filter((row) => row.selected).map(({ text }) => text)),
-        ).toStrictEqual([first]);
-        const rows = page.getByRole("option");
-        const last = rows.nth(2);
-        const bounds = yield* promise(() => last.boundingBox());
-        if (bounds === null) throw new Error("no row bounds");
-        yield* promise(() => page.mouse.move(bounds.x + 10, bounds.y - 40));
+        expect(yield* selectedRows(window)).toStrictEqual([first]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "selects a row after one pointer event onto it, and Enter opens that row",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithSessions();
+        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* promise(() => page.mouse.move(5, 5));
+        yield* press(window, mod("k"));
+        yield* promise(() => boxOf(window).waitFor());
+        yield* settled(rowsOf(window), (shown) => shown.length === 3);
+        yield* Effect.sleep("600 millis");
+        const third = (yield* rowsOf(window)).flatMap(({ rows }) => rows)[2]?.text ?? "";
+        const first = (yield* selectedRows(window))[0];
+        expect(first).not.toBe(third);
+        const at = yield* thirdRow(window);
+        yield* promise(() => page.mouse.move(at.x, at.y, { steps: 1 }));
+        yield* settled(selectedRows(window), ([now]) => now === third);
+        yield* press(window, "Enter");
+        const [id = ""] = Object.values(sessions).find(([, name]) => third.includes(name)) ?? [];
+        expect(id).not.toBe("");
         yield* promise(() =>
-          page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 8 }),
+          page.locator(`section[aria-label="Session ${id}"]`).waitFor({ timeout: 10_000 }),
         );
-        yield* promise(() =>
-          page.mouse.move(bounds.x + bounds.width / 2 + 20, bounds.y + bounds.height / 2 + 2, {
-            steps: 4,
-          }),
-        );
-        yield* settled(selected(), ([now]) => now !== first);
-        const moved = (yield* selected())[0];
-        yield* promise(() =>
-          page.mouse.move(bounds.x + bounds.width + 150, bounds.y + bounds.height / 2, {
-            steps: 6,
-          }),
-        );
-        yield* Effect.sleep("400 millis");
-        expect(yield* selected()).toStrictEqual([moved]);
       }).pipe(Effect.scoped),
     240_000,
   );

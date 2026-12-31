@@ -351,6 +351,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     240_000,
   );
 
+  it.effect(
+    "has no button under a text while its run goes on, and one under its last text once the run ends, without a reload",
+    () =>
+      Effect.gen(function* () {
+        const running = entries.slice(0, 4);
+        const { picoHome, footers, usage } = yield* openedWith(running, 1);
+        expect(yield* promise(() => usage(footers).count())).toBe(0);
+        const script = yield* scriptOn(picoHome.home);
+        yield* script("pico/transcript/write", {
+          session: s1,
+          entries: [{ kind: "run-end", data: { _tag: "Done" } }],
+        });
+        yield* settled(
+          promise(() => usage(footers).count()),
+          (count) => count === 1,
+          "15 seconds",
+        );
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
   const placed = (width: number) =>
     Effect.gen(function* () {
       const { window, footers, usage } = yield* opened;

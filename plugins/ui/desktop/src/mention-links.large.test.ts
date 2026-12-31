@@ -537,14 +537,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const edge = (at: number, side: "left" | "right") =>
           promise(async () => {
             const frame = chips.nth(at).locator("xpath=..");
+            await frame.scrollIntoViewIfNeeded();
             const box = await frame.boundingBox();
             if (box === null) throw new Error("no frame box");
-            await page.mouse.move(2, 2);
-            const x = side === "left" ? box.x + 2 : box.x + box.width - 2;
-            await page.mouse.move(x, box.y + box.height / 2);
+            const position = { x: side === "left" ? 2 : box.width - 2, y: box.height / 2 };
+            await frame.hover({ position });
             const pointer = await frame.evaluate((one) => getComputedStyle(one).cursor);
-            await page.mouse.down();
-            await page.mouse.up();
+            await frame.click({ position });
             return pointer;
           });
         expect(yield* edge(0, "left")).toBe("pointer");

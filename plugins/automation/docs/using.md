@@ -24,7 +24,7 @@ The workflow and its body are Effect's own: `Workflow.make("<your plugin>/<name>
 ## Start an automation
 
 - A body that needs another automation's result calls that workflow's `execute(payload)`. A second `execute` with the same idempotency key answers the execution the first one made, until a `prune` deletes it. Then `execute` runs the automation again.
-- Code outside a body calls `pico/automation/start` with a ULID you choose. A new id runs the automation again, also for the same payload. After a `prune`, an id no later than a pruned execution's answers `Expired`.
+- Code outside a body calls `pico/automation/start` with a ULID you choose. A new id runs the automation again, also for the same payload. After a `prune`, an id no later than a pruned execution's may answer `Expired`.
 
 ## Read executions
 

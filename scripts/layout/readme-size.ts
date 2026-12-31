@@ -1,3 +1,5 @@
+import { marked, type Token, type Tokens } from "marked";
+
 const totalLimit = 300;
 const unitLimit = 40;
 const oldFormatLines = 20;
@@ -6,53 +8,45 @@ export const readmeFormat = `"# @usepico/<dir>", what it does, a concrete exampl
 
 const oldFormat = /^Owns:/mu;
 const hasWord = /[\p{L}\p{N}]/u;
-const fence = /^\s*```/u;
-const listItem = /^\s*(?:[-*+]|\d+\.)\s/u;
-const tableRow = /^\s*\|/u;
-
 const wordsIn = (text: string) => text.split(/\s+/u).filter((token) => hasWord.test(token)).length;
 
 interface Unit {
   readonly kind: "paragraph" | "list item" | "table row";
-  readonly line: number;
-  readonly words: number;
+  readonly text: string;
 }
 
-const unitsOf = (text: string) => {
-  const units: Unit[] = [];
-  let fenced = false;
-  let gap = false;
-  let open: { kind: Unit["kind"]; line: number; text: string } | undefined;
-  const flush = () => {
-    if (open !== undefined)
-      units.push({ kind: open.kind, line: open.line, words: wordsIn(open.text) });
-    open = undefined;
-  };
-  for (const [at, line] of text.split("\n").entries()) {
-    const number = at + 1;
-    const wasGap: boolean = gap;
-    gap = false;
-    if (wasGap && !/^\s/u.test(line) && line.trim() !== "") flush();
-    if (fenced) {
-      if (fence.test(line)) fenced = false;
-    } else if (fence.test(line)) {
-      flush();
-      fenced = true;
-    } else if (line.trim() === "") {
-      if (open?.kind === "list item") gap = true;
-      else flush();
-    } else if (tableRow.test(line)) {
-      flush();
-      units.push({ kind: "table row", line: number, words: wordsIn(line) });
-    } else if (listItem.test(line)) {
-      flush();
-      open = { kind: "list item", line: number, text: line };
-    } else if (open === undefined) open = { kind: "paragraph", line: number, text: line };
-    else open.text += ` ${line}`;
-  }
-  flush();
-  return units;
-};
+const unitsIn = (tokens: ReadonlyArray<Token>): ReadonlyArray<Unit> =>
+  tokens.flatMap((token): ReadonlyArray<Unit> => {
+    switch (token.type) {
+      case "paragraph":
+        return [{ kind: "paragraph", text: token.text }];
+      case "blockquote":
+        return unitsIn(token.tokens ?? []);
+      case "table":
+        return [token.header, ...token.rows].map((row) => ({
+          kind: "table row",
+          text: row.map((cell: { text: string }) => cell.text).join(" "),
+        }));
+      case "list":
+        return token.items.flatMap((item: Tokens.ListItem) => {
+          const own = (part: Token) => part.type === "text" || part.type === "paragraph";
+          return [
+            {
+              kind: "list item" as const,
+              text: item.tokens
+                .filter(own)
+                .map((part) => part.raw)
+                .join(" "),
+            },
+            ...unitsIn(item.tokens.filter((part) => !own(part))),
+          ];
+        });
+      default:
+        return [];
+    }
+  });
+
+const opening = (text: string) => `${text.trim().split(/\s+/u).slice(0, 4).join(" ")}…`;
 
 export const readmeSizeProblems = (path: string, text: string): ReadonlyArray<string> => {
   // TODO: delete this branch, and the paragraph of AGENTS.md "Plugin READMEs" that starts "Until every README is converted", once no README has an "Owns:" line.
@@ -64,17 +58,18 @@ export const readmeSizeProblems = (path: string, text: string): ReadonlyArray<st
         ]
       : [];
   }
-  const units = unitsOf(text);
   const total = wordsIn(text);
   return [
     ...(total > totalLimit
       ? [`${path} has ${total} words; cut it to ${totalLimit}: ${readmeFormat}.`]
       : []),
-    ...units
-      .filter((unit) => unit.words > unitLimit)
-      .map(
-        (unit) =>
-          `${path}:${unit.line} has a ${unit.kind} of ${unit.words} words; cut it to ${unitLimit}.`,
-      ),
+    ...unitsIn(marked.lexer(text)).flatMap((unit) => {
+      const count = wordsIn(unit.text);
+      return count > unitLimit
+        ? [
+            `${path} has a ${unit.kind} of ${count} words ("${opening(unit.text)}"); cut it to ${unitLimit}.`,
+          ]
+        : [];
+    }),
   ];
 };

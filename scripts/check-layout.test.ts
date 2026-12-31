@@ -289,6 +289,7 @@ describe("READMEs", () => {
     Array.from({ length: Math.ceil(count / 40) }, (_, at) =>
       words(Math.min(40, count - at * 40)),
     ).join("\n\n");
+  const w4 = "word word word word";
   const named = (body: string) => `# @usepico/x\n\nIt does a thing.\n\n${body}\n`;
 
   it("fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines", () => {
@@ -371,19 +372,27 @@ describe("READMEs", () => {
       check40(`- ${words(30)}\n- ${words(30)}\n\n${words(30)}\n\n${words(30)}`),
       check40(`1. ${words(30)}\n2. ${words(30)}`),
       check40(`- ${words(20)}\n\n  ${words(20)}\n\n${words(30)}`),
-    ]).toEqual([[], [], [], [], [], [], [], []]);
+      check40(`- ${words(30)}\n  - ${words(30)}\n\n  ${words(10)}`),
+      check40(`- one\n  - ${words(25)}\n\n  ${words(15)}`),
+      check40(`\`\`\`\`\n\`\`\`\n${words(80)}\n\`\`\`\n\`\`\`\``),
+      check40(`> \`\`\`\n> ${words(80)}\n> \`\`\``),
+    ]).toEqual(Array.from({ length: 12 }, () => []));
     expect([
       check40(wrapped(41)),
       check40(`- ${wrapped(41)}`),
       check40(`- one\n  - ${wrapped(41)}`),
       check40(`| a | b |\n| --- | --- |\n| ${words(20)} | ${words(21)} |`),
       check40(`- ${words(25)}\n\n  ${words(25)}`),
+      check40(`- ${words(25)}\n  - one\n\n  ${words(25)}`),
+      check40(`> ${words(41)}`),
     ]).toEqual([
-      ["plugins/rewind/README.md:5 has a paragraph of 41 words; cut it to 40."],
-      ["plugins/rewind/README.md:5 has a list item of 41 words; cut it to 40."],
-      ["plugins/rewind/README.md:6 has a list item of 41 words; cut it to 40."],
-      ["plugins/rewind/README.md:7 has a table row of 41 words; cut it to 40."],
-      ["plugins/rewind/README.md:5 has a list item of 50 words; cut it to 40."],
+      [`plugins/rewind/README.md has a paragraph of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a table row of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 50 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 50 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a paragraph of 41 words ("${w4}…"); cut it to 40.`],
     ]);
   });
 

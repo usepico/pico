@@ -325,50 +325,8 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, 
 [[mutant]]
 id = 'READMEs: 40 words in a paragraph fail'
 file = 'scripts/layout/readme-size.ts'
-find = 'unit.words > unitLimit'
+find = 'count > unitLimit'
 replace = 'unit.words >= unitLimit'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
-
-[[mutant]]
-id = 'READMEs: fenced code is a paragraph'
-file = 'scripts/layout/readme-size.ts'
-find = '    if (fenced) {'
-replace = '    if (false) {'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
-
-[[mutant]]
-id = 'READMEs: a blank line does not end a paragraph'
-file = 'scripts/layout/readme-size.ts'
-find = 'else flush();'
-replace = 'else void 0;'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
-
-[[mutant]]
-id = 'READMEs: the lines of a table row join the rows around them'
-file = 'scripts/layout/readme-size.ts'
-find = 'else if (tableRow.test(line)) {'
-replace = 'else if (false) {'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
-
-[[mutant]]
-id = 'READMEs: a list item does not start a unit'
-file = 'scripts/layout/readme-size.ts'
-find = '} else if (listItem.test(line)) {'
-replace = '} else if (false) {'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
-
-[[mutant]]
-id = 'READMEs: a numbered item is not a list item'
-file = 'scripts/layout/readme-size.ts'
-find = '(?:[-*+]|\d+\.)'
-replace = '(?:[-*+])'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
-
-[[mutant]]
-id = 'READMEs: the wrapped lines of one paragraph count apart'
-file = 'scripts/layout/readme-size.ts'
-find = 'else open.text += ` ${line}`;'
-replace = 'else open.text = line;'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
 
 [[mutant]]
@@ -481,15 +439,43 @@ replace = 'package/u'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a Cargo.toml whose version keys sit outside its [package] table' }
 
 [[mutant]]
-id = 'READMEs: a blank line ends a list item'
+id = 'READMEs: a paragraph is no unit'
 file = 'scripts/layout/readme-size.ts'
-find = 'if (open?.kind === "list item") gap = true;'
-replace = 'if (false) gap = true;'
+find = 'return [{ kind: "paragraph", text: token.text }];'
+replace = 'return [];'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
 
 [[mutant]]
-id = 'READMEs: an unindented line after a list item joins it'
+id = 'READMEs: a paragraph in a blockquote is no unit'
 file = 'scripts/layout/readme-size.ts'
-find = 'if (wasGap && !/^\s/u.test(line) && line.trim() !== "") flush();'
-replace = 'if (false) flush();'
+find = 'return unitsIn(token.tokens ?? []);'
+replace = 'return [];'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: a table row is no unit'
+file = 'scripts/layout/readme-size.ts'
+find = '[token.header, ...token.rows]'
+replace = '[]'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: a nested list item is no unit'
+file = 'scripts/layout/readme-size.ts'
+find = '...unitsIn(item.tokens.filter((part) => !own(part))),'
+replace = ''
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: a nested list counts in its parent item'
+file = 'scripts/layout/readme-size.ts'
+find = '.filter(own)'
+replace = '.filter(() => true)'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: a second paragraph of a list item counts apart'
+file = 'scripts/layout/readme-size.ts'
+find = 'part.type === "text" || part.type === "paragraph"'
+replace = 'part.type === "text"'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }

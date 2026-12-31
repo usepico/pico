@@ -39,7 +39,7 @@ steps:  [{ name: "count orders", attempt: 1, status: "succeeded", result: 12 }]
 
 ## How it behaves
 
-- The function you give `Automation.define` is the body. After a restart it starts from the top. A finished step, which is an `Activity`, answers its saved result and does not run again.
+- The function you give `Automation.define` is the body. After a restart it starts from the top. A finished `Activity` answers its saved result and does not run again.
 - Work that must not run in many executions at once goes in `Automation.slot`. Executions wait their turn.
 - In [automation-ui](../automation-ui/README.md) the user sees executions, switches a schedule off and starts one by hand. A start by hand works with the schedule off.
 - More for plugin authors: [using pico/automation](docs/using.md).

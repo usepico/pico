@@ -156,8 +156,8 @@ catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "give
 [[mutant]]
 id = "context-window-ui: the plugin stays on without pico/compaction"
 file = 'plugins/context-window-ui/src/index.ts'
-find = 'requires: [UiApi, ComposerUiApi, CompactionApi],'
-replace = 'requires: [UiApi, ComposerUiApi],'
+find = 'requires: [UiApi, ComposerUiApi, CompactionApi, TranscriptApi],'
+replace = 'requires: [UiApi, ComposerUiApi, TranscriptApi],'
 catcher = { test = 'plugins/context-window-ui/src/requires.test.ts', title = "is on beside pico/composer-ui and pico/compaction, and off without either, so no meter calls an action nobody runs" }
 
 [[mutant]]
@@ -207,7 +207,7 @@ id = "context-window-ui: a failed call shows a cost of 0"
 file = 'plugins/context-window-ui/src/ui/usage.ts'
 find = 'Effect.orElseSucceed(() => null)'
 replace = 'Effect.orElseSucceed(() => 0)'
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "shows no cost line when the row has no cost, when there is no row, and when the call fails" }
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "shows no cost line when the session has no known cost, and when the call fails" }
 
 [[mutant]]
 id = "context-window-ui: an amount under a cent reads as $0.00"
@@ -264,3 +264,10 @@ file = 'plugins/context-window-ui/src/index.ts'
 find = 'if (last === undefined) break;'
 replace = 'break;'
 catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "adds a cost of 0 and sums a session that spans several pages of entries" }
+
+[[mutant]]
+id = "context-window-ui: the cost has no answer for an unknown cost"
+file = 'plugins/context-window-ui/src/api.ts'
+find = 'output: Schema.NullOr(Schema.Finite),'
+replace = 'output: Schema.Finite,'
+catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "answers null, not 0, when one reply or one completion has no stored cost, and when the session has no request or does not exist" }

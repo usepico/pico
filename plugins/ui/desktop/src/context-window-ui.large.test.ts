@@ -60,16 +60,19 @@ const rowOf = ({ page }: Window) => page.locator("form > div").last();
 // The left edge of each of the row's visible items, in order, and the row's own width.
 const rowItems = (window: Window) =>
   promise(() =>
-    rowOf(window).evaluate((row) => ({
-      edges: [...row.children].flatMap((child) => {
-        const box = child.getBoundingClientRect();
-        return box.width === 0 ? [] : [Math.round(box.left)];
-      }),
-      gaps: [...row.children]
-        .filter((child) => child.getBoundingClientRect().width > 0)
-        .map((child) => Math.round(child.getBoundingClientRect().width)),
-      overflow: row.scrollWidth - row.clientWidth,
-    })),
+    rowOf(window).evaluate((row) => {
+      const leaves = [...row.querySelectorAll(":scope > div > div > *")];
+      return {
+        edges: leaves.flatMap((child) => {
+          const box = child.getBoundingClientRect();
+          return box.width === 0 ? [] : [Math.round(box.left)];
+        }),
+        gaps: leaves
+          .filter((child) => child.getBoundingClientRect().width > 0)
+          .map((child) => Math.round(child.getBoundingClientRect().width)),
+        overflow: row.scrollWidth - row.clientWidth,
+      };
+    }),
   );
 
 const sentId = (n: number) => `01KDVDNAZ9GMVY4WD7SY5WV10${n}`;

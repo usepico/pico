@@ -937,7 +937,14 @@ catcher = { test = 'plugins/automation-ui/src/mention-link.test.ts', title = "sa
 [[mutant]]
 id = 'automation-ui: the page says so while pico is away'
 file = 'plugins/automation-ui/src/ui/automation/automation.ts'
-find = '''isConnected(link) &&
+find = '''isListed(link) &&
             registered._tag === "None"'''
 replace = 'registered._tag === "None"'
 catcher = { test = 'plugins/automation-ui/src/mention-link.test.ts', title = "says nothing while pico is away, since the registry may be out of date" }
+
+[[mutant]]
+id = 'automation-ui: the page says so after a failed request for the automations'
+file = 'plugins/automation-ui/src/ui/connection.ts'
+find = '({ connected, listed }) => connected && listed'
+replace = '({ connected }) => connected'
+catcher = { test = 'plugins/automation-ui/src/mention-link.test.ts', title = "says nothing when the request for the automations failed, since the list is then empty or old" }

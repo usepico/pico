@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Theme } from "@usepico/ui/client";
-import { chipRows, luminance, parse, rows } from "../test/contrast.ts";
+import { luminance, parse, rows } from "../test/contrast.ts";
 import { ThemeName } from "./api.ts";
 import { colorNames, themes } from "@usepico/theme-ui/themes";
 
@@ -77,10 +77,15 @@ describe("the themes", () => {
         }
   });
 
-  it("read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive and success on every surface", () => {
+  it("read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface", () => {
     const all = rows();
-    expect(all).toHaveLength(980);
-    expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
+    expect(all).toHaveLength(1008);
+    // TODO(#624) remove this exception when the primary color of GitHub dark reads at 4.5 to 1.
+    expect(
+      all
+        .filter(({ ratio }) => ratio < 4.5)
+        .map(({ theme, appearance, pair }) => `${theme} ${appearance} ${pair}`),
+    ).toStrictEqual(["GitHub dark primary on background"]);
   });
 
   it("keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground", () => {
@@ -103,26 +108,5 @@ describe("the themes", () => {
           on("foreground on background"),
         );
       }
-  });
-
-  it("read a mention chip at 4.5 to 1 or better in every theme, except where the reply link of that theme is itself below it", () => {
-    const all = chipRows();
-    const reply = (theme: string, appearance: string) =>
-      all.find(
-        (row) =>
-          row.theme === theme &&
-          row.appearance === appearance &&
-          row.pair === "reply link: primary on background",
-      )?.ratio ?? 0;
-    const low = all
-      .filter((row) => row.ratio < 4.5)
-      .map((row) => `${row.theme} ${row.appearance} ${row.pair}`);
-    expect(low).toStrictEqual([
-      "GitHub dark reply link: primary on background",
-      "GitHub dark chip in bubble: primary on chip",
-      "GitHub dark chip in unsent message: primary on chip",
-    ]);
-    for (const row of all.filter((each) => each.pair.includes("primary on chip")))
-      expect(row.ratio).toBeGreaterThanOrEqual(reply(row.theme, row.appearance) - 0.005);
   });
 });

@@ -26,8 +26,9 @@ const selectionOf = (): { readonly isCollapsed: boolean } | null | undefined =>
   ).getSelection?.();
 
 // A click that ends a drag across text leaves the selection the drag made. A press that is only a click
-// collapses the selection, also an older one elsewhere.
-const endsDrag = () => selectionOf()?.isCollapsed === false;
+// collapses the selection, also an older one elsewhere. A click without a press, which a screen reader or a
+// script sends, has a count of 0 and collapses nothing, so a selection says nothing about it.
+const endsDrag = (clickCount: number) => clickCount > 0 && selectionOf()?.isCollapsed === false;
 
 const placeOf = (
   plain: "reuse" | "reveal",
@@ -68,7 +69,10 @@ export const OpenLink = Html.component({
           : builder.on(
               "click",
               (click) => {
-                const where = click.button === 0 && !endsDrag() ? placeOf(plain, click) : undefined;
+                const where =
+                  click.button === 0 && !endsDrag(click.clickCount)
+                    ? placeOf(plain, click)
+                    : undefined;
                 return where === undefined ? undefined : Opening.Opened({ target, where });
               },
               { preventDefault: false },

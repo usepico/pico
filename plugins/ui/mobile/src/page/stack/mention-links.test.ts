@@ -71,9 +71,10 @@ beforeEach(() => {
   Element.prototype.animate = () => ({ onfinish: null, cancel: () => {} }) as never;
 });
 
-const settled = (check: () => boolean) =>
+const settled = (check: () => boolean, expected: string) =>
   Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
     Effect.repeat({ until: check, times: 1_000 }),
+    Effect.andThen(() => (check() ? Effect.void : Effect.die(`still not: ${expected}`))),
   );
 
 // The phone over a device that holds the outline of the session and fetches the rest of an entry
@@ -194,27 +195,49 @@ it.effect(
   "a chip of a sent message on the phone's session page opens the page of what it names on top of the conversation, and Back returns to the conversation, for each of the four kinds",
   () =>
     Effect.gen(function* () {
-      const { bar, chips } = yield* phone;
+      const { bar, pages, chips } = yield* phone;
       const buttons = () => [...bar.ownerDocument.querySelectorAll("button")];
       const named = (label: string) => buttons().find((each) => each.textContent === label);
-      yield* settled(() => named("Harbor") !== undefined);
+      yield* settled(() => named("Harbor") !== undefined, "the Harbor tab button is shown");
       named("Harbor")?.click();
-      yield* settled(() => chips().length === 4);
-      yield* settled(() => chips().every((chip) => chip.getAttribute("role") === "link"));
+      yield* settled(() => chips().length === 4, "the conversation shows 4 chips");
+      yield* settled(
+        () => chips().every((chip) => chip.getAttribute("role") === "link"),
+        "every chip is a link",
+      );
       expect(chips().map((chip) => chip.getAttribute("aria-label"))).toStrictEqual([
         "harbor-review",
         "plan.md",
         "Other log",
         "check",
       ]);
-      const titles = ["harbor-review", "plan.md", "Deleted session", "acme/ci/check"];
-      for (const [at, title] of titles.entries()) {
+      // The conversation of the other session has the entries of this one in the double, so its page has the
+      // same title; what tells it from the conversation below is a second conversation in the stack.
+      const conversations = () => pages.querySelectorAll('[aria-label="User"]').length;
+      const opened: ReadonlyArray<readonly [string, () => boolean]> = [
+        [
+          "a page titled harbor-review",
+          () => bar.textContent?.startsWith("harbor-review") === true,
+        ],
+        ["a page titled plan.md", () => bar.textContent?.startsWith("plan.md") === true],
+        ["a second conversation", () => conversations() === 2],
+        [
+          "the page of acme/ci/check",
+          () =>
+            bar.textContent?.startsWith("check") === true &&
+            pages.textContent?.includes("acme/ci/check") === true,
+        ],
+      ];
+      for (const [at, [expected, check]] of opened.entries()) {
         chips()[at]?.click();
-        yield* settled(() => bar.textContent?.startsWith(title) === true);
+        yield* settled(check, expected);
         buttons()
           .find((each) => each.getAttribute("aria-label") === "Back")
           ?.click();
-        yield* settled(() => bar.textContent?.startsWith("Open") === true);
+        yield* settled(
+          () => bar.textContent?.startsWith("Open") === true && conversations() === 1,
+          "Back shows only the conversation",
+        );
         expect(chips()).toHaveLength(4);
       }
     }).pipe(Effect.provide(store), Effect.scoped),

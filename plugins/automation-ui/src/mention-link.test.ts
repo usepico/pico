@@ -86,4 +86,17 @@ describe("the page of an automation that is not registered", () => {
       expect(page.text()).not.toContain(notice);
     }),
   );
+
+  it.effect(
+    "says nothing when the request for the automations failed, since the list is then empty or old",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([]);
+        pico.state.listFails = true;
+        const page = yield* show(AutomationPage, { automation: "acme/ops/tick" }, pico.layer);
+        yield* pico.executions("acme/ops/tick", []);
+        yield* wait("1 second");
+        expect(page.text()).not.toContain(notice);
+      }),
+  );
 });

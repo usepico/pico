@@ -543,13 +543,22 @@ describe("Markdown", () => {
         Effect.gen(function* () {
           const { link, fire, opened } = yield* shownLink;
           selectText(link);
-          yield* fire(mouse(), 0);
+          yield* fire(mouse({ detail: 1 }), 0);
           expect(opened).toStrictEqual([]);
           yield* fire(key("Enter"), 1);
           expect(opened).toHaveLength(1);
           document.getSelection()?.removeAllRanges();
-          yield* fire(mouse(), 2);
+          yield* fire(mouse({ detail: 1 }), 2);
           expect(opened).toHaveLength(2);
+        }),
+      );
+
+      it.effect("opens for a click without a press, as a screen reader sends it", () =>
+        Effect.gen(function* () {
+          const { link, fire, opened } = yield* shownLink;
+          selectText(link);
+          yield* fire(mouse({ detail: 0 }), 1);
+          expect(opened).toHaveLength(1);
         }),
       );
     });

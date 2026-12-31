@@ -147,7 +147,7 @@ it.effect("opens the chip beside with Enter and Mod, and does not open from a se
     const text = chip?.firstChild;
     if (chip == null || text == null) throw new Error("no chip");
     dom.getSelection().setBaseAndExtent(text, 0, text, 3);
-    chip.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, button: 0 }));
+    chip.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, button: 0, detail: 1 }));
     yield* settled(() => opened.length > 0);
     expect(opened).toStrictEqual([]);
     dom.getSelection().removeAllRanges();

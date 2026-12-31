@@ -672,15 +672,15 @@ catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a 
 [[mutant]]
 id = 'ui links: a right or middle click opens'
 file = 'plugins/ui/src/links/open-link.ts'
-find = 'click.button === 0 && !endsDrag() ? placeOf(plain, click) : undefined'
-replace = '!endsDrag() ? placeOf(plain, click) : undefined'
+find = 'click.button === 0 && !endsDrag(click.clickCount)'
+replace = '!endsDrag(click.clickCount)'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
 
 [[mutant]]
 id = 'ui links: a click that ends a selection opens'
 file = 'plugins/ui/src/links/open-link.ts'
-find = 'click.button === 0 && !endsDrag() ?'
-replace = 'click.button === 0 ?'
+find = '!endsDrag(click.clickCount)'
+replace = 'true'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens nothing, while Enter still opens" }
 
 [[mutant]]
@@ -698,3 +698,10 @@ find = '''link: p.part(["a", "span"], (builder) =>
 replace = '''link: p.part(["a", "span"], (builder) =>
         false'''
 catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'ui links: a click without a press waits for a selection to go'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'clickCount > 0 && selectionOf()'
+replace = 'selectionOf()'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens for a click without a press, as a screen reader sends it" }

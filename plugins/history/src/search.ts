@@ -56,7 +56,8 @@ export const search =
         ...(input.exceptSessions === undefined ? {} : { exceptSessions: input.exceptSessions }),
       };
       if (terms.length > 0) yield* forgetDeleted(store);
-      const find = store.search(matchQuery(terms), scope, { order, limit, offset });
+      const onePerSession = input.onePerSession ?? false;
+      const find = store.search(matchQuery(terms), scope, { order, limit, offset, onePerSession });
       const { rows, total } = terms.length === 0 ? { rows: [], total: 0 } : yield* find;
       const matched = rows.map((message) => ({ message, hit: hitOf(message, terms, zone) }));
       const hits = matched.map(({ hit }) => hit);
@@ -69,6 +70,7 @@ export const search =
           total,
           offset,
           order,
+          onePerSession,
           own: input.session,
           indexing: !(yield* Ref.get(caughtUp)),
           zone,

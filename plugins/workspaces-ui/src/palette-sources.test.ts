@@ -289,6 +289,197 @@ describe("the Sessions source of the search box", () => {
   );
 });
 
+describe("the archived sessions in the Sessions source of the search box", () => {
+  const closed = workspace(3, "attic", true);
+  const labels = (answer: ReadonlyArray<{ readonly label: string }> | undefined) =>
+    answer?.map(({ label }) => label);
+  // The newest list the source has sent once the window has had its time, as the archived sessions follow the others.
+  const latest = (double: Effect.Success<typeof daemonDouble>, query: string) =>
+    Effect.gen(function* () {
+      let last = undefined as Effect.Success<ReturnType<typeof double.searched>>;
+      const fiber = yield* Effect.forkScoped(
+        Stream.runForEach(double.searchStream(sessionsType, query), (items) =>
+          Effect.sync(() => void (last = items)),
+        ),
+      );
+      yield* settled(() => false, 60);
+      yield* Fiber.interrupt(fiber);
+      return last;
+    });
+
+  it.effect(
+    "lists an archived session after the others that match, with its workspace and Archived, whatever its use",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [warm, review] = ids(2) as [
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+        ];
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, [warm, review]);
+        yield* set.titles([
+          { session: warm, title: "Warm the cache at start" },
+          { session: review, title: "Review the cache change" },
+        ]);
+        yield* set.states([{ ...row(review, 90), archived: true }, row(warm, 10)]);
+        const answer = yield* latest(double, "cache");
+        expect(answer?.map(({ label, detail }) => [label, detail])).toStrictEqual([
+          ["Warm the cache at start", "harbor"],
+          ["Review the cache change", "harbor · Archived"],
+        ]);
+        expect(answer?.[1]?.marks).toStrictEqual([[11, 16]]);
+      }),
+  );
+
+  it.effect("does not let archived sessions push the others out of the 20 rows", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const open = letters.slice(0, 20);
+      const archived = letters.slice(20);
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, letters);
+      yield* set.titles(letters.map((session) => ({ session, title: `cache ${session.at(-1)}` })));
+      yield* set.states([
+        ...open.map((session) => row(session, 1)),
+        ...archived.map((session) => ({ ...row(session, 99), archived: true })),
+      ]);
+      const answer = yield* latest(double, "cache");
+      expect(answer).toHaveLength(20);
+      expect(answer?.some(({ detail }) => detail?.endsWith("Archived"))).toBe(false);
+      yield* set.states([
+        ...open.slice(0, 18).map((session) => row(session, 1)),
+        ...[...open.slice(18), ...archived].map((session) => ({
+          ...row(session, 99),
+          archived: true,
+        })),
+      ]);
+      const mixed = yield* latest(double, "cache");
+      expect(mixed?.map(({ detail }) => detail)).toStrictEqual([
+        ...Array.from({ length: 18 }, () => "harbor"),
+        "harbor · Archived",
+        "harbor · Archived",
+      ]);
+    }),
+  );
+
+  it.effect("lists no archived session for an empty query, and none for the word archived", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a, b] = ids(2) as [ReturnType<typeof sessionId>, ReturnType<typeof sessionId>];
+      yield* set.workspaces([harbor]);
+      yield* set.members(harbor.id, [a, b]);
+      yield* set.titles([a, b].map(titled));
+      yield* set.states([{ ...row(b, 5), archived: true }, row(a, 1)]);
+      expect(labels(yield* latest(double, ""))).toStrictEqual(["Title 1"]);
+      expect(yield* latest(double, "archived")).toStrictEqual([]);
+      expect(yield* latest(double, "harbor")).toHaveLength(2);
+    }),
+  );
+
+  it.effect(
+    "finds an archived session of an archived workspace and one in no workspace by its title, not a child",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [a, b, c, d] = ids(4) as [
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+        ];
+        yield* set.workspaces([harbor, closed]);
+        yield* set.members(harbor.id, [a]);
+        yield* set.members(closed.id, [b]);
+        yield* set.titles([a, b, c, d].map(titled));
+        yield* set.children([{ parent: c, child: d }]);
+        yield* set.states([
+          row(a, 1),
+          { ...row(b, 2), archived: true },
+          { ...row(c, 3), archived: true },
+          { ...row(d, 4), archived: true },
+        ]);
+        const answer = yield* latest(double, "title");
+        expect(answer?.map(({ label, detail }) => [label, detail])).toStrictEqual([
+          ["Title 1", "harbor"],
+          ["Title 3", "No workspace · Archived"],
+          ["Title 2", "attic · Archived"],
+        ]);
+        const opened = yield* answer?.[2]?.run ?? Effect.die("no row");
+        expect(sessionIn((opened as { props: unknown }).props)).toBe(b);
+        expect(labels(yield* latest(double, "attic"))).toStrictEqual(["Title 2"]);
+      }),
+  );
+
+  it.effect(
+    "lists the sessions that are not archived while the archived workspaces are not listed",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [a, b, c] = ids(3) as [
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+        ];
+        yield* set.closedWorkspaces("held");
+        yield* set.workspaces([harbor, closed]);
+        yield* set.members(harbor.id, [a, b]);
+        yield* set.members(closed.id, [c]);
+        yield* set.titles([a, b, c].map(titled));
+        yield* set.states([
+          row(a, 1),
+          { ...row(b, 2), archived: true },
+          { ...row(c, 3), archived: true },
+        ]);
+        expect(labels(yield* latest(double, "title"))).toStrictEqual(["Title 1"]);
+        yield* set.closedWorkspaces("listed");
+        yield* settled(() => false, 60);
+        expect(labels(yield* latest(double, "title"))).toStrictEqual([
+          "Title 1",
+          "Title 3",
+          "Title 2",
+        ]);
+      }),
+  );
+
+  it.effect(
+    "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [a, b, c, d] = ids(4) as [
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+          ReturnType<typeof sessionId>,
+        ];
+        yield* set.closedWorkspaces("failed");
+        yield* set.workspaces([harbor, closed]);
+        yield* set.members(harbor.id, [a, b]);
+        yield* set.members(closed.id, [c]);
+        yield* set.titles([a, b, c, d].map(titled));
+        yield* set.states([
+          row(a, 1),
+          { ...row(b, 2), archived: true },
+          { ...row(c, 3), archived: true },
+          { ...row(d, 4), archived: true },
+        ]);
+        expect(
+          (yield* latest(double, "title"))?.map(({ label, detail }) => [label, detail]),
+        ).toStrictEqual([
+          ["Title 1", "harbor"],
+          ["Title 2", "harbor · Archived"],
+        ]);
+      }),
+  );
+});
+
 describe("the Workspaces source of the search box", () => {
   it.effect("answers nothing for an empty query, and finds a workspace by its name", () =>
     Effect.gen(function* () {

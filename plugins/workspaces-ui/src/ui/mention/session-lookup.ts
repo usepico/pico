@@ -9,7 +9,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import { sessionRows } from "../../palette.ts";
+import { archivedGroups, type ClosedWorkspace, sessionRows } from "../../palette.ts";
 import { treeOf } from "../../tree.ts";
 import { DraftRows, Lists } from "../draft-rows.ts";
 import { States, withoutArchived } from "../times/states.ts";
@@ -104,4 +104,42 @@ export const listedSessions = Stream.merge(
   Stream.map(([lists, drafts, archived, uses]) =>
     sessionRows(withoutArchived(treeOf(lists, drafts), new Set(archived)), uses),
   ),
+);
+
+const closedWorkspaces = Stream.unwrap(
+  Effect.map(Daemon, (daemon) =>
+    daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }).pipe(
+      Stream.switchMap((closed) =>
+        closed.length === 0
+          ? Stream.succeed<ReadonlyArray<ClosedWorkspace>>([])
+          : Stream.zipLatestAll(
+              ...closed.map(({ id, name }) =>
+                daemon
+                  .subscribe(WorkspacesApi.actions.sessions, { workspace: id })
+                  .pipe(Stream.map((sessions) => ({ name, sessions }))),
+              ),
+            ),
+      ),
+      Stream.map((closed): ReadonlyArray<ClosedWorkspace> | null => closed),
+      Stream.catch(() => Stream.concat(Stream.succeed(null), Stream.never)),
+    ),
+  ),
+);
+
+// The archived root sessions, newest used first, with the name of their workspace, as Mod+K lists them after
+// the others. They come once pico has listed the archived workspaces, and a failure of that list leaves out
+// the sessions it would place. A slow list holds back only these sessions: Mod+K starts from [] for them.
+export const archivedSessions = Stream.zipLatestAll(
+  Lists.changes({}).pipe(Stream.flatMap(valueOf)),
+  States.changes({}).pipe(
+    Stream.flatMap(valueOf),
+    Stream.map(({ archived }) => new Set(archived)),
+  ),
+  Used.changes({}).pipe(Stream.flatMap(valueOf)),
+  closedWorkspaces,
+).pipe(
+  Stream.map(([lists, archived, uses, closed]) =>
+    sessionRows(archivedGroups(archived, lists, closed), uses),
+  ),
+  Stream.catch(() => Stream.concat(Stream.succeed([]), Stream.never)),
 );

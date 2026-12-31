@@ -150,6 +150,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     const called: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
     const sessionsHeld = yield* SubscriptionRef.make(false);
     const workspacesHeld = yield* SubscriptionRef.make(false);
+    const closedAnswer = yield* SubscriptionRef.make<"listed" | "held" | "failed">("listed");
     const workspacesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
     const subscribed: Array<string> = [];
     const opened: Array<Opened> = [];
@@ -186,7 +187,16 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     ): Stream.Stream<unknown, DaemonFailed> => {
       switch (name) {
         case "pico/workspaces/watch":
-          if (input["archived"] === true) return SubscriptionRef.changes(archived);
+          if (input["archived"] === true)
+            return SubscriptionRef.changes(closedAnswer).pipe(
+              Stream.switchMap((answer) =>
+                answer === "held"
+                  ? Stream.never
+                  : answer === "failed"
+                    ? Stream.fail({ _tag: "Failed", message: "pico is busy" } as DaemonFailed)
+                    : SubscriptionRef.changes(archived),
+              ),
+            );
           return SubscriptionRef.changes(workspacesHeld).pipe(
             Stream.switchMap((held) =>
               held ? Stream.never : SubscriptionRef.changes(workspacesFailure),
@@ -327,6 +337,10 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         // Whether pico/transcript/sessions holds its first list back, as a connection that is not up yet does.
         // pico/workspaces/watch sends no list while held, and fails while failure is set, after the lists it sent.
         holdWorkspaces: (held: boolean) => SubscriptionRef.set(workspacesHeld, held),
+        // What each new subscription to pico/workspaces/watch of the archived workspaces does: send the list, send
+        // nothing, or fail.
+        closedWorkspaces: (answer: "listed" | "held" | "failed") =>
+          SubscriptionRef.set(closedAnswer, answer),
         workspacesFailure: (failure: DaemonFailed | null) =>
           SubscriptionRef.set(workspacesFailure, failure),
         holdSessions: (held: boolean) => SubscriptionRef.set(sessionsHeld, held),

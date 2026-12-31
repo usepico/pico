@@ -17,4 +17,4 @@ export const sha256 = (data: Uint8Array) =>
   );
 
 export const hashOf = (text: string) =>
-  Option.getOrUndefined(Schema.decodeUnknownOption(ContentHash)(text));
+  Option.getOrUndefined(Schema.decodeOption(ContentHash)(text));

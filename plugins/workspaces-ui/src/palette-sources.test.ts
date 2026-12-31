@@ -107,7 +107,7 @@ describe("the Sessions source of the search box", () => {
       yield* set.members(harbor.id, [a, b]);
       yield* set.titles([a, b].map(titled));
       yield* double.searched(sessionsType, "title");
-      yield* TestClock.adjust("3 seconds");
+      yield* TestClock.adjust("5 seconds");
       yield* set.holdStates(true);
       const labels = (answer: ReadonlyArray<{ readonly label: string }> | undefined) =>
         answer?.map(({ label }) => label);

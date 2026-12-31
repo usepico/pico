@@ -240,6 +240,28 @@ const atTheEnd = (page: Page, text: string) =>
     yield* promise(() => page.getByText(`Reply to: ${text}`).waitFor({ timeout: 20_000 }));
   });
 
+// A wheel turn with the pointer on the button. The Linux Chromium under xvfb does not hand a real wheel
+// over the shown button to the page at all, so when none arrives within 300 ms the same turn is
+// dispatched on the button.
+const turnOver = (page: Page, at: { x: number; y: number }, delta: number) =>
+  promise(async () => {
+    await page.evaluate(() => {
+      const heard = { count: 0 };
+      (window as unknown as { heard: typeof heard }).heard = heard;
+      window.addEventListener("wheel", () => heard.count++, { capture: true, once: true });
+    });
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, delta);
+    await new Promise((done) => setTimeout(done, 300));
+    await page.evaluate((deltaY) => {
+      const heard = (window as unknown as { heard: { count: number } }).heard;
+      if (heard.count === 0)
+        document
+          .querySelector("[data-latest]")
+          ?.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true }));
+    }, delta);
+  });
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "5 minutes",
@@ -500,7 +522,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("500 millis");
         const first = (yield* view(page)).scrollTop;
         expect(first).toBeLessThan(-80);
-        yield* promise(() => page.mouse.wheel(0, -100));
+        yield* turnOver(page, rest, -100);
         yield* Effect.sleep("1 second");
         const second = (yield* view(page)).scrollTop;
         expect(second).toBeLessThan(first - 90);
@@ -509,8 +531,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
         yield* Effect.sleep("500 millis");
         const held = (yield* view(page)).scrollTop;
-        yield* promise(() => page.mouse.move(rest.x, rest.y));
-        yield* promise(() => page.mouse.wheel(0, 400));
+        yield* turnOver(page, rest, 400);
         yield* Effect.sleep("1500 millis");
         const moved = (yield* view(page)).scrollTop;
         expect(moved).toBeGreaterThan(held + 300);

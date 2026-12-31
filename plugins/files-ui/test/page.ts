@@ -110,6 +110,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
     let holding = false;
     let away = false;
     let attempts = 0;
+    let probes = 0;
     const refOf = <A>(all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>, path: string) =>
       Effect.gen(function* () {
         const known = all.get(path);
@@ -137,12 +138,14 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
       call: ((_action: unknown, input: Held["input"] & { readonly known?: string }) =>
         Effect.gen(function* () {
           // The probe that tells whether pico is there: it fails at once, as a relative path does.
-          if (input.path === "")
+          if (input.path === "") {
+            probes += 1;
             return yield* Effect.fail(
               away
                 ? ({ _tag: "Offline", reason: "not connected" } as const)
                 : ({ _tag: "Failed", message: "path must be absolute", invalid: true } as const),
             );
+          }
           attempts += 1;
           if (away)
             return yield* Effect.fail({ _tag: "Offline", reason: "not connected" } as const);
@@ -174,6 +177,7 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
       kept,
       reads,
       attempts: () => attempts,
+      probes: () => probes,
       held,
       open,
       hold: (on: boolean) => {

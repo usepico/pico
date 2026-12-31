@@ -96,7 +96,10 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
     update: {
       Reading: ($) => $.evolve({ problem: () => null }),
       Loaded: ($, { path, data }) => {
-        const cut = data.length === textLimit;
+        const cut =
+          data.length === textLimit &&
+          $.props.file.kind === "file" &&
+          $.props.file.size > textLimit;
         const key = `${path}:${keyOf($.props.line)}`;
         const next = $.evolve({
           loaded: () => ({ path, text: decoded(data, cut), cut }),

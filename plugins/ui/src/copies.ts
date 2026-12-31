@@ -28,7 +28,9 @@ export class Copies extends Context.Service<
       part: string,
       copy: Copy & { readonly began: number },
     ) => Effect.Effect<void>;
-    // Removes every part of the key, and makes a put that began before this call keep nothing.
-    readonly delete: (key: string) => Effect.Effect<void>;
+    // Removes the parts of the key that were put by reads that began before began, a number from begin,
+    // and makes a later-running put that began before it keep nothing. A caller takes began in the step that
+    // learns the key is gone, so that nothing it waits for first can remove what is put afterwards.
+    readonly delete: (key: string, began: number) => Effect.Effect<void>;
   }
 >()("pico/ui/Copies") {}

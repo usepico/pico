@@ -17,24 +17,30 @@ export interface Ordering {
   // Whether a put whose read began at began may go on, which it may not when a later put or a delete of the
   // key came first. An accepted put is remembered.
   readonly accept: (key: string, part: string, began: number) => boolean;
-  readonly deleted: (key: string) => void;
+  // Notes a delete of the key taken at began, after which puts that began earlier are not accepted.
+  readonly deleted: (key: string, began: number) => void;
+  // The parts of the key that a put accepted after began, which a delete taken at began leaves.
+  readonly newer: (key: string, began: number) => ReadonlyArray<string>;
 }
 
 export const ordering = (): Ordering => {
   let clock = 0;
-  const accepted = new Map<string, number>();
+  const accepted = new Map<string, Map<string, number>>();
   const deletedAt = new Map<string, number>();
   return {
     begin: Effect.sync(() => (clock += 1)),
     accept: (key, part, began) => {
-      const at = `${key}\u0000${part}`;
-      if (began < (deletedAt.get(key) ?? 0) || began < (accepted.get(at) ?? 0)) return false;
-      accepted.set(at, began);
+      const parts = accepted.get(key) ?? new Map<string, number>();
+      if (began < (deletedAt.get(key) ?? 0) || began < (parts.get(part) ?? 0)) return false;
+      parts.set(part, began);
+      accepted.set(key, parts);
       return true;
     },
-    deleted: (key) => {
-      deletedAt.set(key, (clock += 1));
+    deleted: (key, began) => {
+      deletedAt.set(key, Math.max(began, deletedAt.get(key) ?? 0));
     },
+    newer: (key, began) =>
+      [...(accepted.get(key) ?? [])].filter(([, at]) => at > began).map(([part]) => part),
   };
 };
 
@@ -80,9 +86,11 @@ export const copiesOver = (
           }),
         )
         .pipe(quietly("kept", undefined), Effect.asVoid),
-    delete: (key) =>
-      Effect.sync(() => order.deleted(key)).pipe(
-        Effect.andThen(writing.withPermits(1)(table.drop(key))),
+    delete: (key, began) =>
+      Effect.sync(() => order.deleted(key, began)).pipe(
+        Effect.andThen(
+          writing.withPermits(1)(Effect.suspend(() => table.drop(key, order.newer(key, began)))),
+        ),
         quietly("removed", undefined),
         Effect.asVoid,
       ),

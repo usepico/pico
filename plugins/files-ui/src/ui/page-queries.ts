@@ -57,13 +57,15 @@ export const pageQueries = Layer.mergeAll(
             );
       // The copies of a path that is gone or is no file: the one kept under the path as given and the ones
       // under the absolute path the description of an earlier visit named.
-      const forget = (path: string) =>
+      // began is taken in the step that hears the path is gone, so that a file written again at once keeps
+      // what is put for it afterwards.
+      const forget = (path: string, began: number) =>
         Effect.gen(function* () {
           const kept = yield* copies.get(path, described);
           const file = kept === null ? Option.none() : decodeDescription(decoder.decode(kept.data));
           if (Option.isSome(file) && file.value.path !== path)
-            yield* copies.delete(file.value.path);
-          yield* copies.delete(path);
+            yield* copies.delete(file.value.path, began);
+          yield* copies.delete(path, began);
         });
       return ({ path }) =>
         Stream.callback<Item, string>((queue) =>
@@ -77,9 +79,9 @@ export const pageQueries = Layer.mergeAll(
               Stream.switchMap((item): Stream.Stream<Item, never> => {
                 if (item._tag === "Offline") return Stream.succeed(item);
                 if (item._tag !== "Found" || item.file.kind !== "file")
-                  return Stream.fromEffect(Effect.forkDetach(forget(path))).pipe(
-                    Stream.flatMap(() => seenOf(item)),
-                  );
+                  return Stream.fromEffect(
+                    Effect.flatMap(copies.begin, (began) => Effect.forkDetach(forget(path, began))),
+                  ).pipe(Stream.flatMap(() => seenOf(item)));
                 const { file } = item;
                 return Stream.fromEffect(
                   Effect.gen(function* () {

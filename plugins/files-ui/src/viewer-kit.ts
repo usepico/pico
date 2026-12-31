@@ -3,7 +3,7 @@ import * as Feature from "effect/ui/Feature";
 import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import type * as Html from "effect/ui/html/Html";
-import { FileOnDisk, type FileViewProps } from "./schemas.ts";
+import { ContentHash, FileOnDisk, type FileViewProps } from "./schemas.ts";
 import styles from "./ui/files.module.css";
 
 export { FileOnDisk };
@@ -11,7 +11,7 @@ export { FileOnDisk };
 // What the Content of a file reports to the view that renders it.
 export const ContentEvent = UiSchema.TaggedEnum({
   Reading: {},
-  Got: { file: FileOnDisk, data: Schema.Uint8Array },
+  Got: { file: FileOnDisk, data: Schema.Uint8Array, hash: ContentHash },
   Offline: {},
   Failed: { message: Schema.String },
 });
@@ -34,11 +34,5 @@ export type FolderOf = Extract<(typeof FileViewProps.Type)["file"], { readonly k
 
 export const note = <Msg>(h: Html.H<Msg>, role: "status" | "alert", text: string) =>
   h.p.class(styles.notice).attr("role", role).children(text);
-
-export const foot = <Msg>(h: Html.H<Msg>, text: string, over: boolean) =>
-  h.p
-    .class(over ? `${styles.foot} ${styles.over}` : styles.foot)
-    .attr("role", "status")
-    .children(text);
 
 export type ViewOf<Shown, R> = <Msg>(h: Html.H<Msg>, shown: Shown) => View.Content<Msg, R>;

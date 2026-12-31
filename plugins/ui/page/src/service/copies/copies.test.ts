@@ -113,7 +113,7 @@ describe("the copies of a device", { timeout: 30_000 }, () => {
       const { store, count, bytes } = yield* device();
       const copies = store.of("acme/a-ui");
       const began = yield* copies.begin;
-      yield* copies.delete("/w/a.txt");
+      yield* copies.delete("/w/a.txt", yield* copies.begin);
       yield* copies.put("/w/a.txt", "text", { meta: "m", data: megabytes(1), began });
       expect(yield* copies.get("/w/a.txt", "text")).toBeNull();
       yield* put(copies, "/w/a.txt", megabytes(1));
@@ -128,7 +128,7 @@ describe("the copies of a device", { timeout: 30_000 }, () => {
       const copies = store.of("acme/a-ui");
       const writing = yield* Effect.forkChild(put(copies, "/w/a.txt", megabytes(6)));
       while ((yield* bytes) === 0) yield* Effect.yieldNow;
-      yield* copies.delete("/w/a.txt");
+      yield* copies.delete("/w/a.txt", yield* copies.begin);
       yield* Fiber.join(writing);
       expect(yield* copies.get("/w/a.txt", "text")).toBeNull();
       expect([yield* count, yield* bytes]).toStrictEqual([0, 0]);
@@ -204,7 +204,7 @@ describe("the copies of a device", { timeout: 30_000 }, () => {
       yield* put(copies, "/w/a", megabytes(2), "text");
       yield* put(copies, "/w/a", megabytes(1), "bytes");
       yield* put(copies, "/w/b", megabytes(1));
-      yield* copies.delete("/w/a");
+      yield* copies.delete("/w/a", yield* copies.begin);
       expect(yield* copies.get("/w/a", "text")).toBeNull();
       expect(yield* copies.get("/w/a", "bytes")).toBeNull();
       expect(yield* copies.get("/w/b", "text")).not.toBeNull();
@@ -232,7 +232,7 @@ describe("the copies of a device", { timeout: 30_000 }, () => {
         expect(yield* c.get("/w/x", "text")).toBeNull();
         yield* put(b, "/w/x", Uint8Array.of(2));
         yield* put(c, "/w/x", Uint8Array.of(3));
-        yield* b.delete("/w/x");
+        yield* b.delete("/w/x", yield* b.begin);
         expect((yield* a.get("/w/x", "text"))?.data).toStrictEqual(Uint8Array.of(1));
         expect((yield* c.get("/w/x", "text"))?.data).toStrictEqual(Uint8Array.of(3));
 
@@ -253,7 +253,7 @@ describe("the copies of a device", { timeout: 30_000 }, () => {
       const copies = store.of("acme/a-ui");
       yield* put(copies, "/w/a", megabytes(1));
       expect(yield* copies.get("/w/a", "text")).toBeNull();
-      yield* copies.delete("/w/a");
+      yield* copies.delete("/w/a", yield* copies.begin);
     }),
   );
 
@@ -273,7 +273,7 @@ describe("the copies of a device", { timeout: 30_000 }, () => {
         const { store } = yield* device();
         const [putting, deleting] = [store.of("acme/a-ui"), store.of("acme/a-ui")];
         const began = yield* putting.begin;
-        yield* deleting.delete("/w/a.txt");
+        yield* deleting.delete("/w/a.txt", yield* deleting.begin);
         yield* putting.put("/w/a.txt", "text", { meta: "m", data: megabytes(1), began });
         expect(yield* putting.get("/w/a.txt", "text")).toBeNull();
       }),
@@ -297,5 +297,31 @@ describe("the copies of a device", { timeout: 30_000 }, () => {
         expect(yield* bytes).toBeLessThanOrEqual(10 * MB);
         expect(yield* copies.get("/w/x", "bytes")).not.toBeNull();
       }),
+  );
+
+  it.effect("leaves a copy put after the delete's number, whichever runs first", () =>
+    Effect.gen(function* () {
+      const { store } = yield* device();
+      const copies = store.of("acme/a-ui");
+      yield* put(copies, "/w/a.txt", megabytes(1), "file");
+      const taken = yield* copies.begin;
+      yield* put(copies, "/w/a.txt", megabytes(1), "text");
+      yield* copies.delete("/w/a.txt", taken);
+      expect(yield* copies.get("/w/a.txt", "text")).not.toBeNull();
+      expect(yield* copies.get("/w/a.txt", "file")).toBeNull();
+    }),
+  );
+
+  it.effect("never gives the id of a deleted copy to another", () =>
+    Effect.gen(function* () {
+      const { store, sql } = yield* device();
+      const copies = store.of("acme/a-ui");
+      yield* put(copies, "/w/a", Uint8Array.of(1, 2, 3));
+      const [old] = yield* sql.unsafe<{ readonly id: number }>("SELECT id FROM device_copies");
+      yield* copies.delete("/w/a", yield* copies.begin);
+      yield* put(copies, "/w/b", Uint8Array.of(7, 8, 9));
+      const [next] = yield* sql.unsafe<{ readonly id: number }>("SELECT id FROM device_copies");
+      expect(next?.id).not.toBe(old?.id);
+    }),
   );
 });

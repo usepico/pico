@@ -6,7 +6,18 @@ import * as TestClock from "effect/testing/TestClock";
 import type { Element } from "happy-dom";
 import { readLimit } from "@usepico/files-ui/api";
 import { avif, bmp, browser, ico } from "../test/pictures.ts";
-import { checked, click, disk, labels, nth, quiet, settled, show } from "../test/page.ts";
+import {
+  checked,
+  click,
+  disk,
+  diskOver,
+  labels,
+  nth,
+  quiet,
+  settled,
+  sha256Of,
+  show,
+} from "../test/page.ts";
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const cutPng = Uint8Array.from([...png, 0xff]);
@@ -275,5 +286,24 @@ describe("the image view", () => {
         yield* settled(() => other.element.querySelector("pre") !== null);
         expect(labels(other.element)).toStrictEqual([]);
       }),
+  );
+
+  it.effect("draws changed bytes whose kept copy was read at the version the file has now", () =>
+    Effect.gen(function* () {
+      yield* browser;
+      const kept = new Map([
+        ["/w/a.png", new Map([["bytes", { meta: sha256Of(png), data: png, began: 1 }]])],
+      ]);
+      const world = yield* diskOver(kept);
+      yield* world.file("/w/a.png", avif);
+      yield* world.state("/w/a.png", image("/w/a.png", avif.length, "v2"));
+      world.hold(true);
+      const { element } = yield* show({ path: "/w/a.png" }, world);
+      yield* settled(() => world.held.length === 1 && imgOf(element) !== null);
+      const before = imgOf(element)?.getAttribute("src");
+      yield* nth(world.held, 0).answer(avif);
+      yield* settled(() => imgOf(element)?.getAttribute("src") !== before);
+      expect(imgOf(element)).not.toBe(null);
+    }),
   );
 });

@@ -9,11 +9,13 @@ import * as Component from "effect/ui/Component";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Copies, Daemon } from "@usepico/ui/client";
+import * as Mount from "effect/ui/Mount";
+import { Copies, Daemon, WatchShown } from "@usepico/ui/client";
 import { FilesUiApi } from "../actions.ts";
 import { ContentHash, readLimit, textLimit } from "../schemas.ts";
-import { Content, ContentEvent, foot } from "../viewer-kit.ts";
+import { Content, ContentEvent } from "../viewer-kit.ts";
 import { hashOf, sha256 } from "./hash.ts";
+import styles from "./files.module.css";
 import { Link, queries } from "./queries.ts";
 
 const Message = UiSchema.TaggedEnum({
@@ -24,6 +26,7 @@ const Message = UiSchema.TaggedEnum({
   Offline: {},
   Failed: { message: Schema.String },
   Linked: { connected: Schema.Boolean },
+  Shown: { shown: Schema.Boolean },
 });
 
 // What the reads have told about the content on screen.
@@ -35,6 +38,7 @@ const Model = Schema.Struct({
   problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
   gone: Schema.Boolean,
   again: Schema.Int,
+  shown: Schema.Boolean,
 });
 
 const limits = { text: textLimit, bytes: readLimit } as const;
@@ -115,7 +119,7 @@ export const ContentView = Html.component({
   queries: {
     link: {
       query: Link,
-      args: () => ({}),
+      args: ({ model }) => (model.shown ? {} : undefined),
       onChange: (result) =>
         Option.match(AsyncResult.value(result), {
           onNone: () => undefined,
@@ -132,16 +136,22 @@ export const ContentView = Html.component({
       problem: null,
       gone: false,
       again: 0,
+      shown: true,
     }),
     update: {
+      // A failure is cleared when a check starts, but "not connected" stays until pico has answered.
       Reading: ($) =>
-        $.evolve({ confirmed: () => false, slow: () => false }).emit(ContentEvent.Reading()),
+        $.evolve({
+          confirmed: () => false,
+          slow: () => false,
+          problem: (problem) => (problem?.offline === true ? problem : null),
+        }).emit(ContentEvent.Reading()),
       Got: ($, { data, hash, kept }) =>
         $.evolve({
           screen: () => hash,
           confirmed: () => !kept,
           problem: () => null,
-        }).emit(ContentEvent.Got({ file: $.props.file, data })),
+        }).emit(ContentEvent.Got({ file: $.props.file, data, hash })),
       Checked: ($) => $.evolve({ confirmed: () => true, problem: () => null }),
       Slow: ($) => $.evolve({ slow: () => true }),
       Offline: ($) =>
@@ -150,6 +160,7 @@ export const ContentView = Html.component({
         $.evolve({ problem: () => ({ offline: false, message }) }).emit(
           ContentEvent.Failed({ message }),
         ),
+      Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
       Linked: ($, { connected }) =>
         connected
           ? $.model.gone
@@ -174,7 +185,14 @@ export const ContentView = Html.component({
     ],
     view: (h, model) => {
       const line = model.screen === null ? null : (unconfirmedLine(model) ?? h.props.note ?? null);
-      return line === null ? h.span : foot(h, line, h.props.over === true);
+      const shown = WatchShown().pipe(Mount.map((shown) => Message.Shown({ shown })));
+      return line === null
+        ? h.span.onMount(shown)
+        : h.p
+            .class(h.props.over === true ? `${styles.foot} ${styles.over}` : styles.foot)
+            .attr("role", "status")
+            .onMount(shown)
+            .children(line);
     },
   })
   .pipe(Component.provide(queries));

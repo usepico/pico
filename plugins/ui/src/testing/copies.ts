@@ -27,10 +27,13 @@ export const memoryCopiesOver = (held: Map<string, Map<string, Kept>>) => {
         parts.set(part, copy);
         held.set(key, parts);
       }),
-    delete: (key) =>
+    delete: (key, began) =>
       Effect.sync(() => {
-        deleted.set(key, (clock += 1));
-        held.delete(key);
+        deleted.set(key, Math.max(began, deleted.get(key) ?? 0));
+        const parts = held.get(key);
+        if (parts === undefined) return;
+        for (const [part, kept] of parts) if (kept.began <= began) parts.delete(part);
+        if (parts.size === 0) held.delete(key);
       }),
   });
 };

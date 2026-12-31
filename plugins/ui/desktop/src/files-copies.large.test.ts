@@ -54,6 +54,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "size.bin": Uint8Array.of(7, 0, 1, 2),
           "big.txt": lines("big"),
           "same.txt": "aaaa",
+          "chg.png": pictures.png,
         };
         yield* Effect.promise(async () => {
           await mkdir(data, { recursive: true });
@@ -220,6 +221,46 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await writeFile(`${data}/same.txt`, "bbbb");
           await utimes(`${data}/same.txt`, mtime, mtime);
         });
+        // A picture changed while its tab was closed: the old one shows first, then the new one, with no blank.
+        yield* proxy.slow(0);
+        yield* open("chg.png");
+        const chg = page.locator('img[alt="chg.png"]');
+        yield* promise(() => chg.waitFor());
+        yield* Effect.sleep("1500 millis");
+        yield* closeNamed("chg.png");
+        yield* Effect.promise(() => writeFile(`${data}/chg.png`, pictures.gif));
+        yield* proxy.slow(slowly);
+        yield* open("chg.png");
+        yield* promise(() => chg.waitFor({ timeout: 900 }));
+        const oldSrc = yield* promise(() => chg.getAttribute("src"));
+        yield* promise(() =>
+          page.evaluate(() => {
+            const trail: Array<string> = [];
+            const read = () =>
+              trail.push(
+                document.querySelector('img[alt="chg.png"]')?.getAttribute("src") ?? "none",
+              );
+            new MutationObserver(read).observe(document.body, {
+              subtree: true,
+              childList: true,
+              attributes: true,
+            });
+            Object.assign(window, { sources: trail });
+          }),
+        );
+        yield* promise(() =>
+          page.waitForFunction(
+            (was) => document.querySelector('img[alt="chg.png"]')?.getAttribute("src") !== was,
+            oldSrc,
+            { timeout: 6_000 },
+          ),
+        );
+        const sources = yield* promise(() =>
+          page.evaluate(() => (window as unknown as { sources: Array<string> }).sources),
+        );
+        expect(sources.filter((source) => source === "none")).toStrictEqual([]);
+        yield* closeNamed("chg.png");
+
         yield* proxy.slow(slowly);
         yield* open("same.txt");
         const same = body("same.txt");

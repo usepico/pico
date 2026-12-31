@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { FileViewProps, readLimit } from "./schemas.ts";
+import { ContentHash, FileViewProps, readLimit } from "./schemas.ts";
 import { sizeText } from "./ui/size.ts";
 import {
   Content,
@@ -16,11 +16,14 @@ import styles from "./ui/files.module.css";
 export interface BytesShown {
   readonly file: FileOf;
   readonly data: Uint8Array;
+  // The content hash of data, which differs between two readings with different bytes. A view keys what it
+  // draws from data on it, as the file's version may be the one of other bytes.
+  readonly hash: ContentHash;
 }
 
 const BytesMessage = UiSchema.TaggedEnum({
   Reading: {},
-  Loaded: { file: FileOnDisk, data: Schema.Uint8Array },
+  Loaded: { file: FileOnDisk, data: Schema.Uint8Array, hash: ContentHash },
   Offline: {},
   Failed: { message: Schema.String },
 });
@@ -30,7 +33,7 @@ const heard = (event: typeof ContentEvent.Type) => {
     case "Reading":
       return BytesMessage.Reading();
     case "Got":
-      return BytesMessage.Loaded({ file: event.file, data: event.data });
+      return BytesMessage.Loaded({ file: event.file, data: event.data, hash: event.hash });
     case "Offline":
       return BytesMessage.Offline();
     case "Failed":
@@ -46,7 +49,9 @@ export const bytes = <R = never>(
     name: "FileBytes",
     props: FileViewProps,
     model: Schema.Struct({
-      last: Schema.NullOr(Schema.Struct({ file: FileOnDisk, data: Schema.Uint8Array })),
+      last: Schema.NullOr(
+        Schema.Struct({ file: FileOnDisk, data: Schema.Uint8Array, hash: ContentHash }),
+      ),
       problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
     }),
     message: BytesMessage,
@@ -54,8 +59,8 @@ export const bytes = <R = never>(
     init: () => ({ last: null, problem: null }),
     update: {
       Reading: ($) => $.evolve({ problem: () => null }),
-      Loaded: ($, { file, data }) =>
-        $.evolve({ last: () => ({ file, data }), problem: () => null }),
+      Loaded: ($, { file, data, hash }) =>
+        $.evolve({ last: () => ({ file, data, hash }), problem: () => null }),
       Offline: ($) => $.evolve({ problem: () => ({ offline: true, message: "" }) }),
       Failed: ($, { message }) => $.evolve({ problem: () => ({ offline: false, message }) }),
     },

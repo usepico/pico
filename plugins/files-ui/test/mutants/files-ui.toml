@@ -1191,7 +1191,7 @@ catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file
 [[mutant]]
 id = 'files-ui: an image is drawn again only when its size changes'
 file = 'plugins/files-ui/src/ui/image.ts'
-find = '[file.path, file.version]'
+find = '[file.path, hash]'
 replace = '[file.path, file.size]'
 catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the old image on screen while it reads a changed file" }
 
@@ -1449,7 +1449,7 @@ catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows the kep
 [[mutant]]
 id = 'files-ui: a file that is gone keeps its copies'
 file = 'plugins/files-ui/src/ui/page-queries.ts'
-find = "Effect.forkDetach(forget(path))"
+find = "Effect.forkDetach(forget(path, began))"
 replace = "Effect.void"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "drops every copy of a file that is gone or that cannot be read" }
 
@@ -1490,7 +1490,7 @@ catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "shows content
 [[mutant]]
 id = "files-ui: the copies under the absolute path stay when the path as given is gone"
 file = "plugins/files-ui/src/ui/page-queries.ts"
-find = "yield* copies.delete(file.value.path);"
+find = "yield* copies.delete(file.value.path, began);"
 replace = "yield* Effect.void;"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy under the absolute path the description names, and removes it with the one under the path as given" }
 
@@ -1563,3 +1563,38 @@ file = "plugins/files-ui/src/ui/content.ts"
 find = 'const shownFirst = "250 millis";'
 replace = 'const shownFirst = "0 millis";'
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "writes the copy of new bytes after the view showed them, not before" }
+
+[[mutant]]
+id = "files-ui: a file written again at once loses what is put for it"
+file = "plugins/files-ui/src/ui/page-queries.ts"
+find = "Effect.flatMap(copies.begin, (began) => Effect.forkDetach(forget(path, began)))"
+replace = "Effect.forkDetach(Effect.flatMap(copies.begin, (began) => forget(path, began)))"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "keeps what is put for a file that is deleted and written again at once" }
+
+[[mutant]]
+id = "files-ui: a failed check stays when the next one starts"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "problem: (problem) => (problem?.offline === true ? problem : null),"
+replace = "problem: (problem) => problem,"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "clears a failed check when the next one starts, and keeps not connected" }
+
+[[mutant]]
+id = "files-ui: not connected goes when the next check starts"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "problem: (problem) => (problem?.offline === true ? problem : null),"
+replace = "problem: () => null,"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "says pico is not connected over the copy of a file that was viewed, and not over one that never was, and drops the line when pico is back" }
+
+[[mutant]]
+id = "files-ui: the text of exactly 1 MiB loses an incomplete last character"
+file = "plugins/files-ui/src/viewer.ts"
+find = "&&\n          $.props.file.size > textLimit;"
+replace = ";"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "shows an incomplete character at the end of a file of exactly 1 MiB" }
+
+[[mutant]]
+id = "files-ui: a hidden tab asks pico whether it is there"
+file = "plugins/files-ui/src/ui/content.ts"
+find = "args: ({ model }) => (model.shown ? {} : undefined),"
+replace = "args: () => ({}),"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "asks pico whether it is there only while its tab is shown, and at once when it shows" }

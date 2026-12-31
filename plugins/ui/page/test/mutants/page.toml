@@ -3087,7 +3087,7 @@ catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = 
 [[mutant]]
 id = "ui-page copies: an older read replaces a copy read later"
 file = "plugins/ui/page/src/service/copies/copies.ts"
-find = "if (began < (deletedAt.get(key) ?? 0) || began < (accepted.get(at) ?? 0)) return false;"
+find = "if (began < (deletedAt.get(key) ?? 0) || began < (parts.get(part) ?? 0)) return false;"
 replace = "if (began < (deletedAt.get(key) ?? 0)) return false;"
 catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps the copy of the later read when an older read arrives after it, and the older one pushes nothing out and deletes nothing" }
 [[mutant]]
@@ -3117,8 +3117,8 @@ catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = 
 [[mutant]]
 id = "ui-page copies: removing a key removes the other keys of the plugin"
 file = "plugins/ui/page/src/service/copies/device-copies.ts"
-find = "drop: (key: string) =>\n      sql`SELECT id FROM device_copies WHERE ${of(key)}`"
-replace = "drop: (key: string) =>\n      sql`SELECT id FROM device_copies WHERE pico = ${pico} AND plugin = ${plugin}`"
+find = "sql`SELECT id, part FROM device_copies WHERE ${of(key)}`"
+replace = "sql`SELECT id, part FROM device_copies WHERE pico = ${pico} AND plugin = ${plugin}`"
 catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "removes every part of a key and their bytes, and no other key" }
 [[mutant]]
 id = 'ui-page copies: a copy that cannot be stored fails the caller'
@@ -3136,8 +3136,8 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives
 [[mutant]]
 id = "ui-page copies: a put that began before a delete of its key keeps its copy"
 file = "plugins/ui/page/src/service/copies/copies.ts"
-find = "if (began < (deletedAt.get(key) ?? 0) || began < (accepted.get(at) ?? 0)) return false;"
-replace = "if (began < (accepted.get(at) ?? 0)) return false;"
+find = "if (began < (deletedAt.get(key) ?? 0) || began < (parts.get(part) ?? 0)) return false;"
+replace = "if (began < (parts.get(part) ?? 0)) return false;"
 catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps nothing of a put that began before a delete of its key" }
 
 [[mutant]]
@@ -3188,3 +3188,17 @@ file = 'plugins/ui/page/src/service/front-end.ts'
 find = 'Layer.provideMerge(CopyStore.layer(keyPrefix)),'
 replace = 'Layer.provideMerge(CopyStore.layer("")),'
 catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "keeps the copies of each key prefix apart on one device database" }
+
+[[mutant]]
+id = "ui-page copies: a copy id is used again after its copy is deleted"
+file = "plugins/ui/page/src/service/copies/migrations/0001-copies.ts"
+find = "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+replace = "id INTEGER PRIMARY KEY,"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "never gives the id of a deleted copy to another" }
+
+[[mutant]]
+id = "ui-page copies: a delete removes a copy put after its number"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "table.drop(key, order.newer(key, began))"
+replace = "table.drop(key, [])"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "leaves a copy put after the delete's number, whichever runs first" }

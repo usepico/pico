@@ -13,6 +13,9 @@ const decodeHeld = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, meta: Schema.String, size: Schema.Int })),
 );
 const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodePart = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, part: Schema.String })),
+);
 const decodeRowsGone = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Int })));
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Int })));
 const decodeBytes = Schema.decodeUnknownEffect(
@@ -80,9 +83,11 @@ const over = (sql: SqlClient.SqlClient, pico: string, plugin: string) => {
         Effect.flatMap(decodeId),
         Effect.flatMap(removeAll),
       ),
-    drop: (key: string) =>
-      sql`SELECT id FROM device_copies WHERE ${of(key)}`.pipe(
-        Effect.flatMap(decodeId),
+    // Removes the key's parts but the ones named.
+    drop: (key: string, keep: ReadonlyArray<string> = []) =>
+      sql`SELECT id, part FROM device_copies WHERE ${of(key)}`.pipe(
+        Effect.flatMap(decodePart),
+        Effect.map((rows) => rows.filter(({ part }) => !keep.includes(part))),
         Effect.flatMap(removeAll),
       ),
   };

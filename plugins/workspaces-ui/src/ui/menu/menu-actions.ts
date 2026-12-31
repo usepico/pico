@@ -25,7 +25,7 @@ import {
   undoable,
   UndoButton,
 } from "../notice.ts";
-import { TreeMessage } from "../tree-model.ts";
+import { TreeMessage, type TreeModel } from "../tree-model.ts";
 
 export const focusUndo = HtmlCommand.focus(UndoButton, () => Component.noop);
 
@@ -52,6 +52,21 @@ const FocusUndoIfFree = Command.make(
 );
 
 export const focusUndoIfFree = FocusUndoIfFree.make({ tree: TreeRoot });
+
+// The menu of the row, or of the workspace, whose archive just answered closes: its entries would act on
+// what is gone.
+export const menuAfter = (
+  menu: (typeof TreeModel.Type)["menu"],
+  undo: Undo,
+): (typeof TreeModel.Type)["menu"] => {
+  const { target } = menu;
+  const ofArchived =
+    target !== null &&
+    (undo._tag === "Session"
+      ? target._tag === "Session" && target.id === undo.session
+      : undo._tag === "Workspace" && target._tag === "Workspace" && target.id === undo.workspace);
+  return ofArchived ? { ...menu, open: false } : menu;
+};
 
 const noticed = (notice: Notice) => TreeMessage.Noticed({ notice });
 

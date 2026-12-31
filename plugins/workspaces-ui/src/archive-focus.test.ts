@@ -73,3 +73,51 @@ describe("the focus when an archive answers", () => {
       }).pipe(Effect.scoped),
   );
 });
+
+describe("the menu of a row whose archive answers", () => {
+  const rowMenuOpen = (element: DomElement) =>
+    [...element.querySelectorAll('[role="menu"]')].some(
+      (menu) =>
+        menu.querySelector('[role="menuitem"]') !== null && !menu.hasAttribute("data-closed"),
+    );
+
+  const archiveThenOpenMenuOf = (reopened: number) =>
+    Effect.gen(function* () {
+      const { daemon, element, states } = yield* withSessions();
+      const answered = yield* Deferred.make<void>();
+      daemon.answer("pico/loop/archive", (input) =>
+        Effect.gen(function* () {
+          yield* Deferred.await(answered);
+          Object.assign(states[0] ?? {}, { archived: true });
+          yield* daemon.set.states(states as never);
+          return archived(String(input["session"]));
+        }),
+      );
+      rightClick(element, rowOf(0));
+      yield* settled(() => rowMenuOpen(element));
+      pick(element, "Archive");
+      yield* settled(() => !rowMenuOpen(element));
+      rightClick(element, rowOf(reopened));
+      yield* settled(() => rowMenuOpen(element));
+      expect(rowMenuOpen(element)).toBe(true);
+      yield* Deferred.succeed(answered, undefined);
+      yield* settled(() => status(element) === "Archived Title 0");
+      return element;
+    });
+
+  it.effect("closes the menu the user opened again on that row", () =>
+    Effect.gen(function* () {
+      const element = yield* archiveThenOpenMenuOf(0);
+      yield* settled(() => !rowMenuOpen(element));
+      expect(rowMenuOpen(element)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("leaves open the menu of another row", () =>
+    Effect.gen(function* () {
+      const element = yield* archiveThenOpenMenuOf(1);
+      yield* settled(() => !rowMenuOpen(element), 50);
+      expect(rowMenuOpen(element)).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+});

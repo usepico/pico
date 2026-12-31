@@ -632,7 +632,9 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives 
 [[mutant]]
 id = 'workspaces-ui: Archived has no Undo to take focus'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'notice.undo === null ? $.evolve({ notice }) : $.evolve({ notice }).run(focusUndoIfFree),'
+find = '''notice.undo === null
+        ? $.evolve({ notice })
+        : $.evolve({ notice, menu: menuAfter($.model.menu, notice.undo) }).run(focusUndoIfFree),'''
 replace = '$.evolve({ notice }),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives an idle session at once, which leaves the tree with Archived and Undo below it, and Undo brings the row back to its place" }
 
@@ -2227,7 +2229,7 @@ id = 'workspaces-ui: the marks are not saved for a start while pico is away'
 file = 'plugins/workspaces-ui/src/ui/marks/marks.ts'
 find = '''  persist: true,
 '''
-replace = ''
+replace = ''''''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '''draws the saved lists and marks while pico is away''' }
 
 [[mutant]]
@@ -3127,3 +3129,10 @@ file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = ''' && active.closest('[role="menu"]') === null'''
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "leaves the grouping menu open when the archive answers while the user has it open" }
+
+[[mutant]]
+id = 'workspaces-ui: the menu of a row stays open when that row is archived'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
+find = 'return ofArchived ? { ...menu, open: false } : menu;'
+replace = 'return menu;'
+catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "closes the menu the user opened again on that row" }

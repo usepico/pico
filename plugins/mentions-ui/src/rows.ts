@@ -37,7 +37,7 @@ type Group =
 const groupCap = 5;
 
 // Smaller order first, a group with none after every group with one, and the hook's order among equals.
-export const inOrder = (sources: ReadonlyArray<Source>) =>
+const inOrder = (sources: ReadonlyArray<Source>) =>
   sources.toSorted((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0);
 
 const hasRows = (group: Group) =>

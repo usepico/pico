@@ -16,7 +16,7 @@ interface Heard {
 
 // The overviews the window has, else why it has none: pico is away, or its answer failed. Overviews is
 // not saved and sends nothing while pico is away, so the link tells that.
-export const heard = Stream.merge(
+const heard = Stream.merge(
   Registry.changes({}).pipe(Stream.map((link) => ({ _tag: "Link" as const, link }))),
   Overviews.changes({}).pipe(Stream.map((result) => ({ _tag: "Overviews" as const, result }))),
 ).pipe(

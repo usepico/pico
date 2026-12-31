@@ -49,7 +49,7 @@ export const awayWithout = <R>(
     ),
   );
 
-export class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
+class Used extends Query.StreamService<Used>()("pico/workspaces-ui/Used", {
   success: Uses,
   idleTimeToLive: "2 seconds",
 }) {}

@@ -97,7 +97,7 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
     }),
     open: Action.define({
       description:
-        "Put a session in a workspace and answer Opened with the session's working directory, which open creates. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace, and WorkspaceArchived when the session is in no workspace yet and this one is archived. Answers SessionDeleted, putting the session nowhere and creating no folder, when a session with this id was deleted: its id is never a session again, so call open with a new id.",
+        "Put a session in a workspace and answer Opened with cwd, a directory that open creates for the session. The session's own cwd does not change: for the session to work there, create it with this directory as its cwd. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace, and WorkspaceArchived when the session is in no workspace yet and this one is archived. Answers SessionDeleted, putting the session nowhere and creating no folder, when a session with this id was deleted: its id is never a session again, so call open with a new id.",
       input: Schema.Struct({ workspace: WorkspaceId, session: SessionId }),
       output: Schema.Union([
         Opened,

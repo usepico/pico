@@ -1,5 +1,6 @@
 // Takes the pictures of plugins' READMEs from the real desktop app, all in one window on one home.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import type { Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
@@ -20,11 +21,9 @@ const deviceScale = 2;
 const margin = 12;
 const patience = 20_000;
 
-class ShotFailed extends Error {
-  constructor(path: string, what: string, cause: unknown) {
-    super(`${path}: ${what}: ${cause instanceof Error ? cause.message : String(cause)}`);
-  }
-}
+class ShotFailed extends Data.TaggedError("pico/ui-desktop/ShotFailed")<{
+  readonly message: string;
+}> {}
 
 const markOver = (page: Page, marks: ReadonlyArray<Mark>) =>
   page.evaluate((each) => {
@@ -75,20 +74,25 @@ const regionOf = (page: Page, selectors: ReadonlyArray<string>) =>
   );
 
 const step = <A>(path: string, what: string, run: () => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: (cause) => new ShotFailed(path, what, cause) }).pipe(
-    Effect.orDie,
-  );
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) =>
+      new ShotFailed({
+        message: `${path}: ${what}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      }),
+  }).pipe(Effect.orDie);
 
 const shoot = (window: Window, plugin: string, shot: Shot) =>
   Effect.gen(function* () {
     const path = pictureOf(plugin, shot.name);
     const { page } = window;
-    yield* step(path, `opening session ${shot.session}`, async () => {
-      const tabs = tabIn(window, 0, "Sessions");
-      if ((await tabs.count()) === 0) await Effect.runPromise(openFromMenu(window, 0, "Sessions"));
-      else await tabs.click();
-      await sessionRow(window, shot.session).click({ timeout: patience });
-    });
+    const tab = tabIn(window, 0, "Sessions");
+    const opened = yield* step(path, "looking for the Sessions tab", () => tab.count());
+    if (opened === 0) yield* openFromMenu(window, 0, "Sessions");
+    else yield* step(path, "opening the Sessions tab", () => tab.click());
+    yield* step(path, `opening session ${shot.session}`, () =>
+      sessionRow(window, shot.session).click({ timeout: patience }),
+    );
     const { act } = shot;
     if (act !== undefined) yield* step(path, "its steps", () => act(page));
     yield* step(path, `waiting for ${shot.wait}`, () =>

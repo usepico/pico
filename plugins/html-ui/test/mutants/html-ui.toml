@@ -69,7 +69,7 @@ scroll = report.top;
 replace = '''
 scroll = 0;
               swap(handing);'''
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, also when the old page has not reported that place yet" }
 
 [[mutant]]
 id = "html-ui: a frame waiting to replace the old one takes clicks"

@@ -569,13 +569,6 @@ replace = '<style id="pico-theme">:root{}</style>'
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "give a page the window's colors in light and dark, follow the system appearance and a changed or added token without a reload, and let the page's own rules win" }
 
 [[mutant]]
-id = "ui frame: a new version of a page does not restore the scroll place"
-file = 'plugins/ui/src/frame/frame.html'
-find = 'wanted = scroll;'
-replace = 'wanted = 0;'
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
-
-[[mutant]]
 id = "ui frame: a page of content height has the margins of its first child"
 file = 'plugins/ui/src/frame/frame.html'
 find = 'body>:first-child{margin-top:0}'

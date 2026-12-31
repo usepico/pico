@@ -15,6 +15,7 @@ import {
   sessionRow,
   settled,
   statusOf,
+  tabIn,
   texts,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
@@ -98,9 +99,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ];
         expect(yield* shown(0)).toStrictEqual(drawn);
 
+        // Moving the tree to a new Space opens the session there: its tab in the first Space stays.
         // The second tab has the rows when it mounts. In the first they came later.
-        yield* click(window.page.locator(".pico-spaces"), "New Space");
-        yield* openSession;
+        yield* promise(() => tabIn(window, 0, "Sessions").click({ button: "right" }));
+        yield* promise(() =>
+          window.page.locator(".pico-menu").getByText("New Space", { exact: true }).click(),
+        );
+        yield* promise(() => sessionRow(window, session).click());
         yield* settled(
           promise(() => conversations.count()),
           (count) => count === 2,

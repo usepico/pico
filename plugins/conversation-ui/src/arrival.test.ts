@@ -338,8 +338,10 @@ describe("a conversation that is given a place", () => {
         yield* settled(() => scrolled.length === 2);
 
         const field = messageField(element) as NonNullable<ReturnType<typeof messageField>>;
+        field.dispatchEvent(new Event("pointerdown", { bubbles: true }));
         typeInto(field, "and now?");
         yield* idle;
+        expect(scroller.hasAttribute("data-gliding")).toBe(false);
         standAt(row, 520);
         yield* daemon.commit([said("typing does not end it")]);
         yield* settled(() => scrolled.length === 3);

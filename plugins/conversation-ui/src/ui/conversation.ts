@@ -260,6 +260,20 @@ export const ConversationView = Html.component({
           .attr("aria-label", "Conversation")
           .onMount(Scroller({ session }))
           .children(content),
+        // A zero-height stand between the scroller and the message field, so that the button is placed
+        // without CSS anchor positioning, which iOS 18 lacks. Tab reaches it from the field backwards, and
+        // only while it shows.
+        page._tag === "Session" &&
+          AsyncResult.isSuccess(rows) &&
+          h.div.class(styles.latestPlace).children(
+            h.button
+              .class(styles.latest)
+              .attr("type", "button")
+              .attr("aria-label", "Jump to latest")
+              .attr(latestAttribute, "")
+              .onMount(WatchAway())
+              .children(icon(h, "arrow-down", styles.latestIcon)),
+          ),
         // One key under one parent on every page, or a letter typed as the session starts would be lost.
         !deleted &&
           page._tag !== "Discarded" &&
@@ -301,17 +315,6 @@ export const ConversationView = Html.component({
             },
             fallback: () => status("The form for a new workspace is not available"),
           }),
-
-        // After the message field, so that Tab from the conversation to the field passes neither the button nor a strip.
-        page._tag === "Session" &&
-          AsyncResult.isSuccess(rows) &&
-          h.button
-            .class(styles.latest)
-            .attr("type", "button")
-            .attr("aria-label", "Jump to latest")
-            .attr(latestAttribute, "")
-            .onMount(WatchAway())
-            .children(icon(h, "arrow-down", styles.latestIcon)),
         page._tag === "Session" &&
           AsyncResult.isSuccess(rows) &&
           Sides(h, { key: "sides", props: { session, rows: rows.value.rows } }),

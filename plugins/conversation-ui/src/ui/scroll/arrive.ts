@@ -67,6 +67,9 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     };
     const release = () => {
       toEnd.stop();
+      letGo();
+    };
+    const letGo = () => {
       placeRow(null);
       wanted = null;
       stopWaiting?.();
@@ -110,6 +113,9 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const person = () => {
       if (held !== null || wanted !== null || toEnd.gliding()) release();
     };
+    const sends = () => {
+      if (held !== null || wanted !== null) letGo();
+    };
     // A press ends a hold wherever it is, but a place that waits only at the scrollbar, the press on the
     // scroller itself, as a press on the rows that are drawn moves nothing.
     const pressed = (event: Event) => {
@@ -145,7 +151,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
           ).map(({ id }) => id);
           const before = sent;
           sent = new Set([...(before ?? []), ...ids]);
-          if (before !== null && ids.some((id) => !before.has(id))) person();
+          if (before !== null && ids.some((id) => !before.has(id))) sends();
         }),
       ),
     );

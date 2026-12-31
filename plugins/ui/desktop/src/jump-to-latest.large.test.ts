@@ -31,7 +31,16 @@ const view = (page: Page) =>
       const rects = (selector: string) =>
         [...document.querySelectorAll(selector)].map((each) => each.getBoundingClientRect());
       const rail = rects('nav[aria-label="Your messages"]')[0];
-      const reply = rects('li[data-type="pico/conversation-ui/assistant"]').at(-1);
+      const area0 = scroller?.getBoundingClientRect();
+      const replies = [
+        ...document.querySelectorAll('li[data-type="pico/conversation-ui/assistant"]'),
+      ];
+      const reply = replies.at(-1)?.getBoundingClientRect();
+      const inView = replies.filter((each) => {
+        const box0 = each.getBoundingClientRect();
+        return area0 !== undefined && box0.bottom > area0.top && box0.top < area0.bottom;
+      });
+      const streamed = (inView.at(-1)?.textContent ?? "").match(/Streamed part (\d+)\./g) ?? [];
       return {
         scrollTop: scroller?.scrollTop ?? Number.NaN,
         opacity: style === null ? null : Number(style.opacity),
@@ -58,6 +67,7 @@ const view = (page: Page) =>
           box.right > rail.left &&
           box.top < rail.bottom &&
           box.bottom > rail.top,
+        newestStreamed: Math.max(0, ...streamed.map((each) => Number.parseInt(each.slice(14)))),
         lastReplyShown:
           reply !== undefined && area !== undefined && reply.bottom <= area.bottom + 1,
       };
@@ -80,13 +90,13 @@ const wheel = (page: Page, delta: number) =>
     yield* promise(() => page.mouse.wheel(0, delta));
   });
 
-// The elements Tab stops on in turn, from the message field, until the focus has gone round.
+// The elements Shift+Tab stops on in turn, from the message field, until the focus has gone round.
 const tabStops = (page: Page) =>
   promise(async () => {
     await page.getByRole("textbox", { name: "Message" }).focus();
     const stops: Array<string> = [];
-    for (let step = 0; step < 12; step++) {
-      await page.keyboard.press("Tab");
+    for (let step = 0; step < 3; step++) {
+      await page.keyboard.press("Shift+Tab");
       stops.push(
         await page.evaluate(() => {
           const active = document.activeElement;
@@ -96,6 +106,7 @@ const tabStops = (page: Page) =>
         }),
       );
     }
+    await page.getByRole("textbox", { name: "Message" }).focus();
     return stops;
   });
 
@@ -177,6 +188,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const stops = yield* tabStops(page);
         expect(stops, stops.join(" | ")).toContain("latest");
         yield* wheel(page, 100000);
+        const leaving = yield* promise(() =>
+          page.evaluate(() => {
+            const latest = document.querySelector("[data-latest]");
+            const at = latest?.getBoundingClientRect();
+            if (latest === null || at === undefined) return null;
+            const top = document.elementFromPoint(at.left + 18, at.top + 18);
+            return {
+              open: top?.closest("[data-latest]") !== null,
+              away: latest.hasAttribute("data-away"),
+            };
+          }),
+        );
+        expect(leaving?.open).toBe(false);
         yield* settled(view(page), hidden);
 
         const field = page.getByRole("textbox", { name: "Message" });
@@ -220,8 +244,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* jumpTick(page, 1);
         yield* settled(view(page), shown);
-        yield* promise(() => button(page).click());
-        yield* wheel(page, -400);
+        const onButton = yield* promise(async () => {
+          const box = await button(page).boundingBox();
+          await page.mouse.move((box?.x ?? 0) + 18, (box?.y ?? 0) + 18);
+          await page.mouse.down();
+          await page.mouse.up();
+          return page.evaluate(() => {
+            const at = document.querySelector("[data-latest]")?.getBoundingClientRect();
+            return at === undefined ? null : { x: at.left + 18, y: at.top + 18 };
+          });
+        });
+        expect(onButton).not.toBeNull();
+        yield* promise(() => page.mouse.wheel(0, -400));
         const kept = yield* view(page);
         yield* Effect.sleep("1500 millis");
         const wheeled = yield* view(page);
@@ -250,6 +284,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(jumped.scrollTop).toBeLessThan(-80);
         expect(Math.abs((jumped.offsets[4] ?? Number.NaN) - 8)).toBeLessThanOrEqual(1);
         expect(current.scrollTop).toBeLessThan(0);
+
+        yield* jumpTick(page, 1);
+        yield* settled(view(page), shown);
+        yield* promise(() => field.click());
+        yield* promise(() => page.keyboard.type("sent while it glides"));
+        yield* promise(async () => {
+          const box = await button(page).boundingBox();
+          await page.mouse.move((box?.x ?? 0) + 18, (box?.y ?? 0) + 18);
+          await page.mouse.down();
+          await page.mouse.up();
+          await page.keyboard.press("Enter");
+        });
+        yield* Effect.sleep("1500 millis");
+        expect((yield* view(page)).scrollTop).toBe(0);
       }),
   );
 
@@ -289,12 +337,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const writer = yield* Effect.forkChild(stream);
         yield* Effect.sleep("600 millis");
+        const writtenAtPress = written;
         yield* promise(() => button(page).click());
         yield* atEnd(page);
         yield* Effect.sleep("1 second");
         const streaming = yield* view(page);
         expect(streaming.scrollTop).toBe(0);
         expect(streaming.lastReplyShown).toBe(true);
+        expect(streaming.newestStreamed).toBeGreaterThan(writtenAtPress);
         yield* Fiber.interrupt(writer);
         expect(written).toBeGreaterThan(3);
         expect((yield* view(page)).scrollTop).toBe(0);
@@ -308,11 +358,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 const scroller = document.querySelector('[aria-label="Conversation"]');
                 const column = document.querySelector<HTMLElement>("[data-through]");
                 document.querySelector<HTMLElement>("[data-latest]")?.click();
-                let frame = 0;
-                const grow = () => {
-                  frame++;
-                  if (column !== null) column.style.paddingBottom = `${28 + 25 * frame}px`;
-                  if (frame < 120) return requestAnimationFrame(grow);
+                const began = performance.now();
+                const grow = (now: number) => {
+                  const passed = now - began;
+                  if (column !== null) column.style.paddingBottom = `${28 + 4.5 * passed}px`;
+                  if (passed < 1000) return requestAnimationFrame(grow);
                   const top = scroller?.scrollTop ?? Number.NaN;
                   if (column !== null) column.style.paddingBottom = "";
                   return done(top);

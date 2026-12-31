@@ -9,7 +9,9 @@ export type Syntax =
   | "number"
   | "type"
   | "variable"
-  | "punctuation";
+  | "punctuation"
+  | "inserted"
+  | "deleted";
 
 export type Run = readonly [text: string, syntax: Syntax | undefined];
 
@@ -35,6 +37,8 @@ const syntaxOf = new Map<string, Syntax>([
   ["label", "type"],
   ["link", "string"],
   ["text-literal", "string"],
+  ["diff-plus", "inserted"],
+  ["diff-minus", "deleted"],
 ]);
 
 const variable = /^var\(--hls-([a-z-]+)\)$/u;
@@ -52,9 +56,16 @@ export interface Slices {
   dispose: () => void;
 }
 
-export const slices = (lang: string, text: string, longestLine?: number): Slices | undefined => {
+const nameOf = (lang: string) => {
   const name = aliases[lang.toLowerCase()] ?? lang.toLowerCase();
-  if (name === "ansi" || !isSupportedLanguage(name)) return undefined;
+  return name === "ansi" || !isSupportedLanguage(name) ? undefined : name;
+};
+
+export const isHighlighted = (lang: string) => nameOf(lang) !== undefined;
+
+export const slices = (lang: string, text: string, longestLine?: number): Slices | undefined => {
+  const name = nameOf(lang);
+  if (name === undefined) return undefined;
   const tokenizer = new StreamTokenizer({
     lang: name,
     theme: cssVariables,

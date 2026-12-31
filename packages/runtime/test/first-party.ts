@@ -20,6 +20,7 @@ const plugins = [
   "conversation-ui",
   "daemon",
   "devices",
+  "diff-ui",
   "edit-ui",
   "fetch",
   "files-tools",

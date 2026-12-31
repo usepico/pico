@@ -133,7 +133,23 @@ describe("the page of a session pico does not have", () => {
           });
         expect(chosen()).toBe("Workspace: demo");
         expect(element.querySelectorAll('[aria-haspopup="menu"] svg')).toHaveLength(2);
-        expect(items()).toStrictEqual(["demo true", "site false", "New workspace… entry"]);
+        expect(items()).toStrictEqual([
+          "demo true",
+          "site false",
+          "No workspace false",
+          "New workspace… entry",
+        ]);
+        expect(
+          [...element.querySelectorAll('[role="menu"] > *, [role="menu"] [role="group"] > *')]
+            .map((each) => each.getAttribute("role"))
+            .filter((role) => role !== "group"),
+        ).toStrictEqual([
+          "menuitemradio",
+          "menuitemradio",
+          "separator",
+          "menuitemradio",
+          "menuitem",
+        ]);
         expect(element.textContent).toContain("/tmp/demo");
         expect(element.textContent).toContain("⏎ send · ⇧⏎ newline");
         yield* drafts.update(s1, (draft) => ({ ...draft, text: "hello" }));
@@ -149,11 +165,20 @@ describe("the page of a session pico does not have", () => {
         yield* SubscriptionRef.set(workspaces, [demo]);
         yield* settled(() => text() === "What should we do?");
         expect([text(), chosen()]).toStrictEqual(["What should we do?", "Choose a workspace"]);
-        expect(items()).toStrictEqual(["demo false", "New workspace… entry"]);
+        expect(items()).toStrictEqual(["demo false", "No workspace false", "New workspace… entry"]);
         yield* choose(demo.id);
         yield* settled(() => text() === "What should we do in demo?");
         expect((yield* drafts.of(s1)).start?.workspace).toBe(demo.id);
-        expect(items()).toStrictEqual(["demo true", "New workspace… entry"]);
+        expect(items()).toStrictEqual(["demo true", "No workspace false", "New workspace… entry"]);
+        yield* choose("none");
+        yield* settled(() => chosen() === "Workspace: No workspace");
+        expect(chosen()).toBe("Workspace: No workspace");
+        expect(element.querySelector('[aria-haspopup="menu"]')?.textContent).toBe("No workspace");
+        expect([text(), (yield* drafts.of(s1)).start?.workspace]).toStrictEqual([
+          "What should we do?",
+          "none",
+        ]);
+        expect(items()).toStrictEqual(["demo false", "No workspace true", "New workspace… entry"]);
       }).pipe(Effect.scoped),
   );
 

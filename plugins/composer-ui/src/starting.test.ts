@@ -11,7 +11,7 @@ import {
   settled,
   typeInto,
 } from "@usepico/composer-ui/testing";
-import { DraftMessageState } from "@usepico/ui/client";
+import { DraftMessageState, noWorkspace } from "@usepico/ui/client";
 import { attached, fileOf, pick, refusals, unsent } from "../test/composer.ts";
 import { fable, newDraft, opus, p, picoWith, q } from "../test/pico.ts";
 
@@ -50,6 +50,28 @@ describe("the first message of a session pico does not have", () => {
         pressEnter(field, {});
         yield* settled(() => pico.sent.length === 2);
         expect(pico.calls.slice(4)).toStrictEqual(["send"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes to no workspace when the draft chose none: pico/workspaces/open gets null, and a Retry after any lost answer sends it once, to one session",
+    () =>
+      Effect.gen(function* () {
+        for (const step of steps)
+          yield* Effect.gen(function* () {
+            const pico = yield* picoWith([newDraft(s, "hello", fable, noWorkspace)]);
+            const { element, field } = yield* pico.window.show(s);
+            yield* pico.cutAfter(step);
+            pressEnter(field, {});
+            yield* settled(() => unsent(element).length === 1);
+            click(element, '[aria-label="Unsent message"] button');
+            yield* settled(() => unsent(element).length === 0);
+            yield* idle;
+            expect(new Set(pico.sent.map(({ id }) => id)).size).toBe(1);
+            expect(pico.sessions.get(s)).toStrictEqual({ workspace: null, model: fable });
+            expect(pico.sessions.size).toBe(1);
+            expect((yield* pico.drafts.of(s)).start).toBeNull();
+          }).pipe(Effect.scoped);
       }).pipe(Effect.scoped),
   );
 

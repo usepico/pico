@@ -410,7 +410,7 @@ describe("the form for a new workspace", () => {
         type("Name", "shop");
         create();
         yield* settled(() => opened.length > 0);
-        expect(yield* choices).toStrictEqual(["demo"]);
+        expect(yield* choices).toStrictEqual(["demo", "No workspace"]);
         yield* SubscriptionRef.set(workspaces, [demo]);
         yield* settled(() => heading() === "What should we do in shop?");
         expect(heading()).toBe("What should we do in shop?");

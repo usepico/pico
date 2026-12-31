@@ -25,15 +25,12 @@ export const answerOf = (ask: Ask | null) =>
 export const endedAs = (ask: Ask | null, state: Ask["state"], from: ReadonlyArray<Ask["state"]>) =>
   ask !== null && from.includes(ask.state) ? { ask: { ...ask, state } } : {};
 
-// What the list of workspaces means for an open ask: none known to exist opens the form, and a failure with no
-// earlier list withdraws it, as it does not say that there are none.
+// What the list of workspaces means for an open ask: a failure with no earlier list withdraws it. An empty list
+// leaves it open, as the menu has No workspace and New workspace… for it.
 export const decided = (
   ask: Ask | null,
   list: AsyncResult.AsyncResult<ReadonlyArray<Workspace>, unknown>,
 ) => {
-  if (ask?.state !== "open") return {};
-  const known = AsyncResult.value(list);
-  if (Option.isNone(known))
-    return AsyncResult.isFailure(list) ? endedAs(ask, "withdrawn", ["open"]) : {};
-  return known.value.length === 0 ? { creating: ask.session } : {};
+  if (ask?.state !== "open" || Option.isSome(AsyncResult.value(list))) return {};
+  return AsyncResult.isFailure(list) ? endedAs(ask, "withdrawn", ["open"]) : {};
 };

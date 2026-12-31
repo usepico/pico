@@ -70,6 +70,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* chooseModel(window, "opus-5-5");
         yield* promise(() => newPage(window).field.fill("Read the README"));
         yield* send(window);
+        yield* promise(() => window.page.getByRole("menuitem", { name: "New workspace…" }).click());
         yield* settled(typedFocus(window), (label) => label === "Name");
         yield* fill(window, { folder: "/typed/before" });
         yield* promise(() => window.page.keyboard.press("Escape"));
@@ -79,6 +80,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(yield* fieldValue(newPage(window).field)).toBe("Read the README");
 
         yield* send(window);
+        yield* promise(() => window.page.getByRole("menuitem", { name: "New workspace…" }).click());
         yield* settled(typedFocus(window), (label) => label === "Name");
         const demo = `${home.dir}/demo`;
         yield* chooseFolder(window, { folder: demo });
@@ -251,7 +253,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* focused("Workspace: site");
         yield* press("ArrowUp");
         yield* focused("New workspace…");
-        yield* press("ArrowUp", "ArrowUp");
+        yield* press("ArrowUp", "ArrowUp", "ArrowUp");
         yield* focused("demo");
         yield* press("Enter");
         yield* showsDraft(window, inDemo);

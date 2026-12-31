@@ -20,7 +20,7 @@ import {
   writeFile,
 } from "../test/workspaces.ts";
 
-const open = (workspace: WorkspaceId, session: SessionId) =>
+const open = (workspace: WorkspaceId | null, session: SessionId) =>
   Actions.call(WorkspacesApi.actions.open, { workspace, session });
 
 const of = (session: SessionId) => Actions.call(WorkspacesApi.actions.of, { session });
@@ -117,6 +117,134 @@ describe("open", () => {
         expect(tags).toStrictEqual(["Opened", "SessionInOtherWorkspace"]);
         const lost = answers.find(({ _tag }) => _tag === "SessionInOtherWorkspace");
         expect(lost).toStrictEqual({ _tag: "SessionInOtherWorkspace", workspace: mine?.id });
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("open with no workspace", () => {
+  it.effect(
+    "answers Opened with a directory of the session's own, the same on every call, and records no workspace",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* asUi(dir, () =>
+          Effect.gen(function* () {
+            const first = yield* open(null, S1);
+            const again = yield* open(null, S1);
+            const other = yield* open(null, S2);
+            return {
+              first,
+              again,
+              other,
+              ofs: [yield* of(S1), yield* of(S2)],
+              folders: [
+                yield* isDirectory(`${dir}/workspaces/none/${S1}`),
+                yield* isDirectory(`${dir}/workspaces/none/${S2}`),
+              ],
+            };
+          }),
+        );
+        const opened = (session: SessionId) => ({
+          _tag: "Opened",
+          cwd: `${dir}/workspaces/none/${session}`,
+        });
+        expect(seen).toStrictEqual({
+          first: opened(S1),
+          again: opened(S1),
+          other: opened(S2),
+          ofs: [null, null],
+          folders: [true, true],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers SessionInOtherWorkspace with the workspace of a session that is in one, and makes no folder; opening the session of no workspace in a workspace still works",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* asUi(dir, () =>
+          Effect.gen(function* () {
+            const w1 = yield* create("one", []);
+            yield* open(w1, S1);
+            const refused = yield* open(null, S1);
+            yield* open(null, S2);
+            const joined = yield* open(w1, S2);
+            return {
+              w1,
+              refused,
+              joined,
+              folder: yield* isDirectory(`${dir}/workspaces/none/${S1}`),
+              mine: (yield* of(S2))?.id,
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          w1: seen.w1,
+          refused: { _tag: "SessionInOtherWorkspace", workspace: seen.w1 },
+          joined: { _tag: "Opened", cwd: `${dir}/workspaces/${seen.w1}/${S2}` },
+          folder: false,
+          mine: seen.w1,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers SessionDeleted for the id of a deleted session, making no folder, and for one whose delete has run the workspaces' hook and not yet pico/transcript's",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const entered = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const pausing = Hooks.on(
+          LoopApi.hooks.deleted,
+          (deleted) =>
+            Effect.as(
+              Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(release)),
+              deleted,
+            ),
+          { stage: "filter" },
+        );
+        const seen = yield* asUi(
+          dir,
+          () =>
+            Effect.gen(function* () {
+              yield* Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" });
+              yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
+              const deleted = yield* open(null, S1);
+              yield* Actions.call(LoopApi.actions.create, {
+                id: S2,
+                cwd: "/tmp/w",
+                model: fable,
+              });
+              yield* Actions.call(LoopApi.actions.archive, { session: S2, archived: true });
+              const deleting = yield* Effect.forkChild(
+                Actions.call(LoopApi.actions.delete, { session: S2 }),
+              );
+              yield* Deferred.await(entered);
+              const during = yield* open(null, S2);
+              yield* Deferred.succeed(release, undefined);
+              yield* Fiber.join(deleting);
+              return {
+                deleted,
+                during,
+                folder: yield* isDirectory(`${dir}/workspaces/none/${S1}`),
+                folderOfDeleting: yield* isDirectory(`${dir}/workspaces/none/${S2}`),
+                of: yield* of(S2),
+                other: yield* open(null, S3),
+              };
+            }),
+          {},
+          pausing,
+        );
+        expect(seen).toMatchObject({
+          deleted: { _tag: "SessionDeleted" },
+          during: { _tag: "SessionDeleted" },
+          folder: false,
+          folderOfDeleting: false,
+          of: null,
+          other: { _tag: "Opened" },
+        });
       }).pipe(Effect.scoped),
   );
 });
@@ -230,12 +358,20 @@ describe("after a restart", () => {
               const during = yield* open(w1, S1);
               yield* Deferred.succeed(release, undefined);
               yield* Fiber.join(deleting);
-              return { during, workspace: yield* of(S1) };
+              return {
+                during,
+                workspace: yield* of(S1),
+                folder: yield* isDirectory(`${dir}/workspaces/${w1}/${S1}`),
+              };
             }),
           {},
           pausing,
         );
-        expect(seen).toMatchObject({ during: { _tag: "SessionDeleted" }, workspace: null });
+        expect(seen).toMatchObject({
+          during: { _tag: "SessionDeleted" },
+          workspace: null,
+          folder: false,
+        });
       }).pipe(Effect.scoped),
   );
 });

@@ -5,13 +5,12 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import { SessionId } from "@usepico/transcript/api";
-import { type Draft, Drafts, headOf, isSending } from "@usepico/ui/client";
-import { WorkspaceId } from "@usepico/workspaces/api";
+import { type Draft, Drafts, DraftWorkspace, headOf, isSending } from "@usepico/ui/client";
 
 // What a conversation shows above its message field.
 export const Page = UiSchema.TaggedEnum({
   Session: {},
-  New: { workspace: Schema.NullOr(WorkspaceId) },
+  New: { workspace: Schema.NullOr(DraftWorkspace) },
   Starting: {},
   Discarded: {},
 });

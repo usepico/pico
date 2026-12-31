@@ -17,6 +17,7 @@ import {
   settled,
   tabIn,
 } from "../test/layout-window.ts";
+import { startSampling, stopSampling } from "../test/frame-sampler.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { written } from "../test/user-plugins.ts";
 
@@ -322,20 +323,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => page.evaluate(() => getSelection()?.toString() ?? ""));
 
         yield* promise(() =>
-          page.evaluate(() => {
-            const frames = { shown: 0, plain: 0, stop: false };
-            (window as unknown as { opened: typeof frames }).opened = frames;
-            const tick = () => {
-              const pre = document.querySelector(
-                "[role=region][aria-label='big.ts'] pre:not([aria-hidden])",
-              );
-              if ((pre?.textContent?.length ?? 0) > 0) {
-                frames.shown++;
-                if (pre?.querySelector("span span") === null) frames.plain++;
-              }
-              if (!frames.stop) requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
+          startSampling(page, "opened", () => {
+            const pre = document.querySelector(
+              "[role=region][aria-label='big.ts'] pre:not([aria-hidden])",
+            );
+            if ((pre?.textContent?.length ?? 0) === 0) return undefined;
+            return pre?.querySelector("span span") === null;
           }),
         );
         const body = yield* open("Big", "big.ts");
@@ -344,16 +337,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // No frame at the open shows plain text.
         yield* Effect.sleep("300 millis");
-        const opened = yield* promise(() =>
-          page.evaluate(() => {
-            const frames = (
-              window as unknown as { opened: { shown: number; plain: number; stop: boolean } }
-            ).opened;
-            frames.stop = true;
-            return frames;
-          }),
-        );
-        expect(opened.shown).toBeGreaterThan(5);
+        const opened = yield* promise(() => stopSampling(page, "opened"));
+        expect(opened.seen).toBeGreaterThan(5);
         expect(opened.plain).toBe(0);
 
         // A selection made in a chunk that is later colored, released, and colored again stays and copies the same.
@@ -470,25 +455,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* scrollTo(body, 1500);
         yield* Effect.sleep("300 millis");
         yield* promise(() =>
-          page.evaluate(() => {
-            const frames = { plain: 0, total: 0, stop: false };
-            (window as unknown as { frames: typeof frames }).frames = frames;
-            const tick = () => {
-              const pane = document.querySelector(
-                "[role=region][tabindex='0'][aria-label='big.ts']",
-              ) as HTMLElement;
-              const box = pane.getBoundingClientRect();
-              const seen = [...pane.querySelectorAll("pre:not([aria-hidden]) > span")].filter(
-                (chunk) => {
-                  const rect = chunk.getBoundingClientRect();
-                  return rect.bottom > box.top && rect.top < box.bottom;
-                },
-              );
-              frames.total++;
-              if (seen.some((chunk) => chunk.childElementCount === 0)) frames.plain++;
-              if (!frames.stop) requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
+          startSampling(page, "frames", () => {
+            const pane = document.querySelector(
+              "[role=region][tabindex='0'][aria-label='big.ts']",
+            ) as HTMLElement;
+            const box = pane.getBoundingClientRect();
+            return [...pane.querySelectorAll("pre:not([aria-hidden]) > span")]
+              .filter((chunk) => {
+                const rect = chunk.getBoundingClientRect();
+                return rect.bottom > box.top && rect.top < box.bottom;
+              })
+              .some((chunk) => chunk.childElementCount === 0);
           }),
         );
         for (let n = 0; n < 3; n++) {
@@ -505,58 +482,35 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         }
         yield* Effect.sleep("300 millis");
-        const frames = yield* promise(() =>
-          page.evaluate(() => {
-            const seen = (
-              window as unknown as { frames: { plain: number; total: number; stop: boolean } }
-            ).frames;
-            seen.stop = true;
-            return seen;
-          }),
-        );
-        expect(frames.total).toBeGreaterThan(20);
+        const frames = yield* promise(() => stopSampling(page, "frames"));
+        expect(frames.seen).toBeGreaterThan(20);
         expect(frames.plain).toBe(0);
         expect(yield* promise(() => body.evaluate((each) => each.scrollTop))).toBe(1500 * 20);
 
         // The marked lines are where their text is, with colored chunks above, and again after a scroll away and back.
         yield* promise(() =>
-          page.evaluate(() => {
-            const frames = { seen: 0, plain: 0, stop: false };
-            (window as unknown as { linked: typeof frames }).linked = frames;
-            const tick = () => {
-              const region = document.querySelector("[data-lines]")?.closest("[role=region]");
-              const chunk = [
-                ...(region?.querySelectorAll("pre:not([aria-hidden]) > span") ?? []),
-              ].find((each) => each.textContent?.includes("line3400 ="));
-              const box = region?.getBoundingClientRect();
-              const rect = chunk?.getBoundingClientRect();
-              if (
-                box !== undefined &&
-                rect !== undefined &&
-                rect.bottom > box.top &&
-                rect.top < box.bottom
-              ) {
-                frames.seen++;
-                if (chunk?.childElementCount === 0) frames.plain++;
-              }
-              if (!frames.stop) requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
+          startSampling(page, "linked", () => {
+            const region = document.querySelector("[data-lines]")?.closest("[role=region]");
+            const chunk = [
+              ...(region?.querySelectorAll("pre:not([aria-hidden]) > span") ?? []),
+            ].find((each) => each.textContent?.includes("line3400 ="));
+            const box = region?.getBoundingClientRect();
+            const rect = chunk?.getBoundingClientRect();
+            if (
+              box === undefined ||
+              rect === undefined ||
+              rect.bottom <= box.top ||
+              rect.top >= box.bottom
+            )
+              return undefined;
+            return chunk?.childElementCount === 0;
           }),
         );
         const marked = yield* open("Marked", "big.ts");
         const mark = page.locator("[data-lines='3400-3404']");
         yield* promise(() => mark.waitFor());
         yield* Effect.sleep("300 millis");
-        const linked = yield* promise(() =>
-          page.evaluate(() => {
-            const seen = (
-              window as unknown as { linked: { seen: number; plain: number; stop: boolean } }
-            ).linked;
-            seen.stop = true;
-            return seen;
-          }),
-        );
+        const linked = yield* promise(() => stopSampling(page, "linked"));
         // The frames that show the marked lines are never plain.
         expect(linked.seen).toBeGreaterThan(0);
         expect(linked.plain).toBe(0);

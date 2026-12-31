@@ -10,7 +10,7 @@ import type { Opened, Row } from "@usepico/composer-ui/api";
 import { writeMention } from "@usepico/mentions/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { WorkspacesApi } from "@usepico/workspaces/api";
-import { Daemon, Drafts, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Drafts, noWorkspace, UiPlugin } from "@usepico/ui/client";
 import { checked } from "./items.ts";
 import { stops } from "./punctuation.ts";
 
@@ -163,7 +163,9 @@ const resolveWhere = (session: SessionId, draft: Draft) =>
       } satisfies Where;
     const chosen = draft.start.workspace;
     const workspaces =
-      chosen === null ? [] : yield* call(daemon.call(WorkspacesApi.actions.list, {}));
+      chosen === null || chosen === noWorkspace
+        ? []
+        : yield* call(daemon.call(WorkspacesApi.actions.list, {}));
     return {
       session,
       started: false,

@@ -1,15 +1,8 @@
-type Sign = " " | "+" | "-";
-
-export interface DiffRow {
-  readonly sign: Sign;
-  readonly line: number;
-  readonly text: string;
-  // The row is the first of a hunk that starts after unseen lines.
-  readonly jump: boolean;
-}
+import type { DiffRow } from "@usepico/diff-ui/api";
 
 export interface ParsedDiff {
-  readonly rows: ReadonlyArray<DiffRow>;
+  // The rows between two jumps, which are the unseen lines between two hunks.
+  readonly hunks: ReadonlyArray<ReadonlyArray<DiffRow>>;
   // Set when pico/files-tools cut the diff: how many characters it kept of how many.
   readonly cut: { readonly kept: number; readonly total: number } | undefined;
 }
@@ -20,7 +13,7 @@ const marker = /^\[diff cut: (\d+) of (\d+) characters shown\]$/u;
 // A context row and a removed row carry the line of the old file, an added row the line of the new
 // one. A cut diff ends in a marker after a prefix of its last row.
 export const parseDiff = (diff: string): ParsedDiff | undefined => {
-  if (diff === "") return { rows: [], cut: undefined };
+  if (diff === "") return { hunks: [], cut: undefined };
   const lines = diff.split("\n");
   const last = lines.at(-1)?.match(marker);
   const cut =
@@ -28,7 +21,7 @@ export const parseDiff = (diff: string): ParsedDiff | undefined => {
       ? undefined
       : { kept: Number(last[1]), total: Number(last[2]) };
   if (cut !== undefined) lines.pop();
-  const rows: Array<DiffRow> = [];
+  const hunks: Array<Array<DiffRow>> = [];
   let after: number | undefined;
   for (const [index, line] of lines.entries()) {
     const found = row.exec(line);
@@ -39,13 +32,13 @@ export const parseDiff = (diff: string): ParsedDiff | undefined => {
     const [, sign, number, text = ""] = found;
     const at = Number(number);
     const old = sign !== "+";
-    rows.push({
-      sign: sign as Sign,
+    if (hunks.length === 0 || (old && after !== undefined && at !== after)) hunks.push([]);
+    hunks.at(-1)?.push({
+      sign: sign as DiffRow["sign"],
       line: at,
       text: text.endsWith("\r") ? text.slice(0, -1) : text,
-      jump: old && after !== undefined && at !== after,
     });
     if (old) after = at + 1;
   }
-  return { rows, cut };
+  return { hunks, cut };
 };

@@ -125,6 +125,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         );
         yield* chooseModel(window, "opus-5-5");
         yield* typeAndSend(window, "Read the README");
+        yield* promise(() => window.page.getByRole("menuitem", { name: "New workspace…" }).click());
         yield* promise(() => formIn(window).form.waitFor());
         yield* fill(window, { folder: `${home.dir}/harbor` });
         yield* promise(() => formIn(window).create.click());
@@ -134,6 +135,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           promise(() => newPage(window).workspace.innerText()),
           (label) => label === "harbor",
         );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "sends to no workspace when the first send's menu has No workspace picked, in a home with no workspace, and the chip then says so",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "opus-5-5");
+        yield* typeAndSend(window, "Read the README");
+        const menu = window.page.getByRole("menu");
+        yield* promise(() => menu.waitFor());
+        expect(yield* promise(() => menu.getByRole("menuitemradio").allInnerTexts())).toStrictEqual(
+          ["No workspace"],
+        );
+        yield* promise(() => menu.getByRole("menuitemradio", { name: "No workspace" }).click());
+        yield* hasSessions(home.home, [" | claude-opus-5-5 | Read the README +0"]);
       }).pipe(Effect.scoped),
     180_000,
   );

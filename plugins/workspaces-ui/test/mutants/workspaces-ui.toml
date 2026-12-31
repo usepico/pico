@@ -249,8 +249,8 @@ catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "ope
 [[mutant]]
 id = "workspaces-ui: New always starts in the first workspace"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = '? workspace.id === draft.start.workspace'
-replace = '? workspace.name === draft.start.workspace'
+find = '(open(workspace) ?? first)'
+replace = 'first'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
 
 [[mutant]]
@@ -913,8 +913,8 @@ catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "sta
 [[mutant]]
 id = "workspaces-ui: a draft without a workspace has no row"
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'const unplaced = unlisted.filter((node) => node.workspace === null);'
-replace = 'const unplaced = unlisted.filter((node) => node.workspace === "");'
+find = 'const unplaced = unlisted.filter((node) => node.workspace === null && !titleOf.has(node.id));'
+replace = 'const unplaced = unlisted.filter((node) => node.workspace === "" && !titleOf.has(node.id));'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "of no workspace that holds something has a group of its own, headed No workspace, before the workspaces and only while there is one, with Discard and Undo as everywhere, and an empty tree has a note" }
 
 [[mutant]]
@@ -934,7 +934,7 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "of no wo
 [[mutant]]
 id = "workspaces-ui: a new session is in no workspace though a workspace is open"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'drafts.begin(session, found?.workspace.id ?? null)'
+find = 'drafts.begin(session, workspace)'
 replace = 'drafts.begin(session, null)'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "reuses the blank draft of a session in use, with or without a workspace, and starts another beside one that has text, in the first workspace when its own is none" }
 
@@ -948,8 +948,8 @@ catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "is 
 [[mutant]]
 id = "workspaces-ui: a new session drops the last list of workspaces when the next one fails"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'Option.flatMap(failed ? yield* read : first, AsyncResult.value)'
-replace = 'Option.flatMap(failed ? yield* read : first, (result) => AsyncResult.isSuccess(result) ? AsyncResult.value(result) : Option.none())'
+find = 'Option.flatMap(failed ? yield* read : listed, AsyncResult.value)'
+replace = 'Option.flatMap(failed ? yield* read : listed, (result) => AsyncResult.isSuccess(result) ? AsyncResult.value(result) : Option.none())'
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }
 
 [[mutant]]
@@ -976,7 +976,7 @@ catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "goe
 [[mutant]]
 id = 'workspaces-ui: a press after a failed list does not ask for the list again'
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'if (failed) yield* Members.invalidate({}).pipe(Effect.provideContext(members));'
+find = 'if (failed) yield* Members.invalidate({}).pipe(Effect.provideContext(known));'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/new-session.test.ts', title = "keeps the last list when the workspaces fail later, and leaves the draft without a workspace only when none was ever listed" }
 
@@ -1053,8 +1053,8 @@ catcher = { test = 'plugins/workspaces-ui/src/chat-preset.test.ts', title = 'dis
 [[mutant]]
 id = 'workspaces-ui chat: a new draft is not told to the caller'
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'Effect.andThen(drafts.begin(session, found?.workspace.id ?? null), began(session)),'
-replace = 'drafts.begin(session, found?.workspace.id ?? null),'
+find = 'Effect.andThen(drafts.begin(session, workspace), began(session))'
+replace = 'drafts.begin(session, workspace)'
 catcher = { test = 'plugins/workspaces-ui/src/chat-preset.test.ts', title = 'discards the draft when the window stops the preset after it began it' }
 
 [[mutant]]
@@ -1131,8 +1131,8 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 [[mutant]]
 id = "workspaces-ui palette: new-session ignores the workspace chosen"
 file = 'plugins/workspaces-ui/src/new-session.ts'
-find = 'workspaces.find(({ workspace }) => workspace.id === chosen) ??'
-replace = ''
+find = 'const chose = open(chosen);'
+replace = 'const chose = undefined;'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "starts a new session in the workspace chosen, in the Panel in use" }
 
 [[mutant]]
@@ -2893,8 +2893,8 @@ catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows eac
 [[mutant]]
 id = 'workspaces-ui: the tree lists no session of no workspace'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'lists.unplaced.flatMap'
-replace = '[].flatMap'
+find = '...lists.unplaced,'
+replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are listed under No workspace above the workspaces once pico says they have none" }
 
 [[mutant]]
@@ -2902,7 +2902,7 @@ id = 'workspaces-ui: a draft of no workspace leaves its row before pico has answ
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'unplaced.includes(id)'
 replace = 'true'
-catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "keep the row of a new session without a workspace until pico has answered for it, and show it once" }
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "keep the row of a new session without a workspace until pico has answered for it, as a draft that says Sending until pico lists it and as a session from then, and show it once" }
 
 [[mutant]]
 id = 'workspaces-ui: an empty No workspace group stays once its session is pinned'
@@ -3036,3 +3036,87 @@ file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'yield* Effect.sleep(waitMillis);'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never show the child of a session that pico lists before it records the parent, also without pico/titles" }
+
+[[mutant]]
+id = 'workspaces-ui: a draft of No workspace is a row of a missing workspace'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'draft.start.workspace === noWorkspace ? null : draft.start.workspace,'
+replace = 'draft.start.workspace,'
+catcher = { test = 'plugins/workspaces-ui/src/drafts-none.test.ts', title = 'is a row under No workspace while it holds something, moves to the workspace the user switches it to, and goes back' }
+
+[[mutant]]
+id = 'workspaces-ui: a draft moved from No workspace to a new workspace jumps to the missing ones'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '(last === null || isOpen(last)) &&'
+replace = 'last !== null && isOpen(last) &&'
+catcher = { test = 'plugins/workspaces-ui/src/drafts-none.test.ts', title = 'stays under No workspace while the lists do not have the workspace the user made for it, and moves there once they do' }
+
+[[mutant]]
+id = 'workspaces-ui: a draft of no workspace leaves its row before the tree confirmed the session'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '? unplaced.includes(id)'
+replace = '? true'
+catcher = { test = 'plugins/workspaces-ui/src/drafts-none.test.ts', title = 'is one row all the way of its first message, in every order of what pico and the device tell of it, until the tree has confirmed the session in No workspace' }
+
+[[mutant]]
+id = 'workspaces-ui: New session from a draft of none starts in a workspace'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'return workspace === noWorkspace ? noWorkspace : (open(workspace) ?? first);'
+replace = 'return open(workspace) ?? first;'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-none.test.ts', title = 'starts in no workspace from a draft that chose none, with text or blank, and a blank one stays the same draft' }
+
+[[mutant]]
+id = 'workspaces-ui: New session ignores the sessions confirmed in No workspace'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'unplaced.includes(inUse)'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-none.test.ts', title = 'starts in no workspace from a session the tree has confirmed to be in none, without asking pico again' }
+
+[[mutant]]
+id = 'workspaces-ui: New session from a session pico says has no workspace takes the first'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'placed === null ? noWorkspace : (open(placed.id) ?? first)'
+replace = 'open(placed?.id) ?? first'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-none.test.ts', title = 'asks pico about a session the window has not placed yet, as the one sent a moment ago, and starts in no workspace on its answer of null' }
+
+[[mutant]]
+id = 'workspaces-ui: New session takes no answer of pico for the first workspace'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (Option.isNone(asked) || asked.value[0] === null) return first;'
+replace = 'if (Option.isNone(asked)) return noWorkspace;'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-none.test.ts', title = 'starts in the first workspace when pico fails or does not answer within the bound, and when no conversation is in use' }
+
+[[mutant]]
+id = 'workspaces-ui: New session asks pico about a session an open workspace lists'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (there !== undefined) return there.workspace.id;'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/new-session-none.test.ts', title = 'starts in the workspace of a session an open workspace lists without asking pico, and in the first one for a session in an archived workspace' }
+
+[[mutant]]
+id = 'workspaces-ui: New session takes a session pico does not have for one in no workspace'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (Option.isNone(asked) || asked.value[0] === null) return first;'
+replace = 'if (Option.isNone(asked)) return first;'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-none.test.ts', title = "starts in the first workspace from a conversation pico does not have, as a discarded draft's or a deleted session's, with a tree showing the lists or none" }
+
+[[mutant]]
+id = 'workspaces-ui: New session goes by the lists the window holds for whether pico has a session'
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'daemon.call(TranscriptApi.actions.session, { session: inUse }),'
+replace = 'Effect.succeed(held._tag === "Some" && !held.value.titles.some(({ session }) => session === inUse) ? null : { id: inUse, cwd: "" }),'
+catcher = { test = 'plugins/workspaces-ui/src/new-session-none.test.ts', title = "starts in no workspace from a session pico has that the lists the window holds do not have yet, as one the titles are late with or one opened from History" }
+
+[[mutant]]
+id = 'workspaces-ui: a session sent in no workspace vanishes until the tree confirms it'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'node.workspace === null && titleOf.has(node.id) && !lists.unplaced.includes(node.id)'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/drafts-none.test.ts', title = "is one row all the way of its first message, in every order of what pico and the device tell of it, until the tree has confirmed the session in No workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: a session sent in no workspace shows twice until the tree confirms it'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'node.workspace === null && !titleOf.has(node.id)'
+replace = 'node.workspace === null'
+catcher = { test = 'plugins/workspaces-ui/src/drafts-none.test.ts', title = "is one row all the way of its first message, in every order of what pico and the device tell of it, until the tree has confirmed the session in No workspace" }

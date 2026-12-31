@@ -43,6 +43,7 @@ const markOver = (page: Page, marks: ReadonlyArray<Mark>) =>
         background: "#d6336c",
         color: "#fff",
         font: "600 13px/22px sans-serif",
+        fontFamily: getComputedStyle(document.body).fontFamily,
         textAlign: "center",
         zIndex: "2147483647",
         pointerEvents: "none",

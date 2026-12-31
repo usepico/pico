@@ -1854,7 +1854,7 @@ replace = 'message._tag === "Removed" || message._tag === "Retried"'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "moves the focus to the message field after Retry and after Discard" }
 
 [[mutant]]
-id = 'composer-ui: a message the session holds is cleared by the Discard click path'
+id = 'composer-ui: a message the session holds moves the focus when it clears itself'
 file = 'plugins/composer-ui/src/ui/unsent.ts'
 find = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => cleared(id))))'
 replace = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => discarded(id))))'

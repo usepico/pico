@@ -8,6 +8,7 @@ import {
   contentOf,
   drag,
   fieldValue,
+  focusIsOn,
   launch,
   openFromMenu,
   panel,
@@ -108,6 +109,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByRole("heading", { name: "release" }).waitFor());
         expect(yield* startedOf(script, release)).toBe(0);
 
+        // Pico focuses the tab title when it handles Mod+N, and takes the focus back from a field moved there before.
+        yield* settled(focusIsOn(page.getByRole("tab", { name: "release" })), (is) => is);
         yield* promise(() => sidebarToggle(window).focus());
         yield* press(window, mod("/"));
         yield* promise(() => keysList(window).waitFor());
@@ -137,9 +140,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => keysList(window).isVisible()),
           (visible) => !visible,
         );
-        expect(
-          yield* promise(() => sidebarToggle(window).evaluate((b) => b === document.activeElement)),
-        ).toBe(true);
+        yield* settled(focusIsOn(sidebarToggle(window)), (is) => is);
         const [button, end] = yield* promise(() =>
           Promise.all([
             keysButton(window).boundingBox(),

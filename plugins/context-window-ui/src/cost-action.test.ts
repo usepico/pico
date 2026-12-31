@@ -89,9 +89,11 @@ describe("pico/context-window-ui/cost", () => {
           session: S1,
           where: { _tag: "In", field: "kind", values: ["input"] },
         });
+        const last = entries.at(-1);
+        if (last === undefined) return yield* Effect.die("no input");
         const rewound = yield* Actions.call(RewindApi.actions.to, {
           session: S1,
-          input: entries.at(-1)!.seq,
+          input: last.seq,
         });
         expect(rewound._tag).toBe("Rewound");
         expect(yield* costOf(S1)).toBeCloseTo(1.84, 10);

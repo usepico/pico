@@ -5,7 +5,16 @@ import { tempDir } from "@usepico/kernel/testing";
 import { Theme } from "@usepico/ui/client";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled, statusOf, texts } from "../test/layout-window.ts";
+import {
+  openFromTree,
+  panels,
+  promise,
+  settled,
+  statusOf,
+  textInRows,
+  texts,
+  textsInRows,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, saying, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -168,16 +177,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send(plan);
         const reply = replyShowing(window, "Plan");
         yield* promise(() => reply.locator("pre code span").first().waitFor({ timeout: 5_000 }));
-        yield* settled(
-          promise(() => reply.locator("ul > li").allInnerTexts()),
-          (items) => items.length === 2,
-        );
+        yield* settled(textsInRows(reply.locator("ul > li")), (items) => items.length === 2);
 
-        expect(yield* promise(() => reply.locator("h1").innerText())).toBe("Plan");
-        expect(yield* promise(() => reply.locator("ul > li").allInnerTexts())).toStrictEqual([
-          "a",
-          "b",
-        ]);
+        expect(yield* textInRows(reply.locator("h1"))).toBe("Plan");
+        expect(yield* textsInRows(reply.locator("ul > li"))).toStrictEqual(["a", "b"]);
         expect(
           yield* promise(() =>
             reply
@@ -204,10 +207,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["left", "right"],
           ["left", "right"],
         ]);
-        expect(yield* promise(() => reply.locator("pre code").innerText())).toBe(
-          "const n: number = 1",
-        );
-        const shown = yield* promise(() => reply.innerText());
+        expect(yield* textInRows(reply.locator("pre code"))).toBe("const n: number = 1");
+        const shown = yield* textInRows(reply);
         expect(shown).not.toContain("#");
         expect(shown).not.toContain("|");
 
@@ -234,33 +235,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const reply = replyShowing(window, "Here:");
         yield* shown(window, "Here:", '[aria-label="Tree"] >> nth=1');
         const trees = reply.locator('[aria-label="Tree"]');
-        expect(yield* promise(() => trees.allInnerTexts())).toStrictEqual([
-          "src\na.ts\nb.ts",
-          "lib\nc.ts",
-        ]);
-        expect(yield* promise(() => reply.locator("pre").allInnerTexts())).toStrictEqual([
-          "- d.ts",
-        ]);
+        expect(yield* textsInRows(trees)).toStrictEqual(["src\na.ts\nb.ts", "lib\nc.ts"]);
+        expect(yield* textsInRows(reply.locator("pre"))).toStrictEqual(["- d.ts"]);
         const src = trees.first().getByRole("button", { name: "src" });
         expect(yield* promise(() => src.getAttribute("aria-expanded"))).toBe("true");
         yield* promise(() => src.click());
-        yield* settled(
-          promise(() => trees.first().innerText()),
-          (text) => text === "src",
-        );
+        yield* settled(textInRows(trees.first()), (text) => text === "src");
         expect(yield* promise(() => src.getAttribute("aria-expanded"))).toBe("false");
         yield* promise(() => src.click());
-        yield* settled(
-          promise(() => trees.first().innerText()),
-          (text) => text === "src\na.ts\nb.ts",
-        );
+        yield* settled(textInRows(trees.first()), (text) => text === "src\na.ts\nb.ts");
 
         yield* restartWith(window, home, daemon, "@usepico/tree-ui", false);
         yield* settled(
           promise(() => reply.locator("pre code").count()),
           (count) => count === 3,
         );
-        expect(yield* promise(() => reply.locator("pre code").allInnerTexts())).toStrictEqual([
+        expect(yield* textsInRows(reply.locator("pre code"))).toStrictEqual([
           "- src\n  - a.ts\n  - b.ts",
           "- lib\n  - c.ts",
           "- d.ts",
@@ -288,7 +278,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send(plan);
         const reply = replyShowing(window, "# Plan");
         yield* promise(() => reply.waitFor({ timeout: 5_000 }));
-        expect(yield* promise(() => reply.locator("p").innerText())).toBe(plan);
+        expect(yield* textInRows(reply.locator("p"))).toBe(plan);
         expect(yield* promise(() => reply.locator("h1, table, pre").count())).toBe(0);
 
         const field = conversationOf(window).getByRole("textbox", { name: "Message" });
@@ -317,12 +307,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const reply = replyShowing(window, "Plan");
         yield* shown(window, "Plan", "pre code span");
         yield* shown(window, "Plan", "ul > li");
-        expect(yield* promise(() => reply.locator("h1").allInnerTexts())).toStrictEqual(["Plan"]);
+        expect(yield* textsInRows(reply.locator("h1"))).toStrictEqual(["Plan"]);
         expect(yield* promise(() => reply.locator("table tr").count())).toBe(2);
-        expect(yield* promise(() => reply.innerText())).not.toContain("not from the model");
-        expect(yield* promise(() => reply.locator("pre code").innerText())).toBe(
-          "const n: number = 1",
-        );
+        expect(yield* textInRows(reply)).not.toContain("not from the model");
+        expect(yield* textInRows(reply.locator("pre code"))).toBe("const n: number = 1");
         expect(yield* promise(() => window.page.getByText("Stolen code").count())).toBe(0);
         expect(yield* menuNotices(window)).toStrictEqual([
           "acme/squatter-md-ui provides pico/markdown-ui/code/block-view, which is outside acme/squatter-md-ui/, so the window leaves it out; to replace another plugin's Feature, name it in replaces",
@@ -361,7 +349,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send("```nonsense-lang\nfoo bar = 1\n```\n\nSee below.");
         const reply = replyShowing(window, "See");
         yield* shown(window, "See", "pre code");
-        expect(yield* promise(() => reply.locator("pre code").innerText())).toBe("foo bar = 1");
+        expect(yield* textInRows(reply.locator("pre code"))).toBe("foo bar = 1");
         expect(yield* promise(() => reply.locator("pre code span").count())).toBe(0);
         expect(yield* computedIn(window, "See", "pre", "font-family")).toBe(
           yield* promise(() =>
@@ -561,12 +549,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send("Broken:\n\n```mermaid\nflowchart TD\n  A[Start -->\n```");
         const broken = replyShowing(window, "Broken:");
         yield* shown(window, "Broken:", '[role="alert"]');
-        expect(yield* promise(() => broken.getByRole("alert").innerText())).toMatch(
+        expect(yield* textInRows(broken.getByRole("alert"))).toMatch(
           /^Diagram not drawn: Parse error on line 2: /u,
         );
-        expect(yield* promise(() => broken.locator("pre code").innerText())).toBe(
-          "flowchart TD\n  A[Start -->",
-        );
+        expect(yield* textInRows(broken.locator("pre code"))).toBe("flowchart TD\n  A[Start -->");
         expect(
           yield* promise(() =>
             broken.locator('[class*="pele"], svg:not([data-footer] svg)').count(),

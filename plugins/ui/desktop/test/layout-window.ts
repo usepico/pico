@@ -50,14 +50,18 @@ export const tabIn = (window: Window, n: number, title: string) =>
 
 export const texts = (locator: Locator) => promise(() => locator.allInnerTexts());
 
-// innerText of each match, read while the rows around it are not skipped for being far from the view.
+// innerText of each match, read while it and the rows around it are not skipped for being far from the view.
 // A step of a fold is a row inside a row, and each skips its contents on its own.
 export const textsInRows = (locator: Locator) =>
   promise(() =>
     locator.evaluateAll((elements) =>
       elements.map((element) => {
         const skipping: Array<HTMLElement> = [];
-        for (let each = element.parentElement; each; each = each.parentElement) {
+        for (
+          let each: HTMLElement | null = element as HTMLElement;
+          each;
+          each = each.parentElement
+        ) {
           if (getComputedStyle(each).contentVisibility === "auto") skipping.push(each);
         }
         const before = skipping.map((each) => each.style.contentVisibility);
@@ -66,6 +70,23 @@ export const textsInRows = (locator: Locator) =>
         skipping.forEach((each, at) => (each.style.contentVisibility = before[at] ?? ""));
         return text;
       }),
+    ),
+  );
+
+// The one match's innerText, read the same way.
+export const textInRows = (locator: Locator) =>
+  Effect.map(textsInRows(locator), (all) => (all.length === 1 ? all[0] : `${all.length} matches`));
+
+// Scrolls the element into view, as a person would to read it, and waits until the browser draws it:
+// a row far from the view skips its contents, so they have no box.
+export const scrolledTo = (locator: Locator) =>
+  Effect.andThen(
+    promise(() => locator.scrollIntoViewIfNeeded()),
+    settled(
+      promise(() =>
+        locator.evaluate((each) => each.checkVisibility({ contentVisibilityAuto: true })),
+      ),
+      Boolean,
     ),
   );
 

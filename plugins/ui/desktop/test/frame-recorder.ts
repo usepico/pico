@@ -1,6 +1,6 @@
-const { ipcRenderer } = require("electron");
+import { ipcRenderer } from "electron";
 
-if (process.isMainFrame) {
+if ((process as { isMainFrame?: boolean }).isMainFrame === true) {
   const first = performance.now();
   const colorsOf = () => {
     const root = document.documentElement;

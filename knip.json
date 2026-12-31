@@ -27,6 +27,7 @@
         "src/page/page.ts",
         "test/blank-page.ts",
         "test/electron-main.ts",
+        "test/frame-recorder.ts",
         "test/leak-owner.ts",
         "scripts/smoke-app.ts",
         "test/smoke-model.ts"

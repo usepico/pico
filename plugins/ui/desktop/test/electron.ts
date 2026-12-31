@@ -32,10 +32,15 @@ const buildApp = async (dir: string) => {
     naming: "main.js",
   });
   if (!entry.success) throw new AggregateError(entry.logs, "the test entry build failed");
-  await Bun.write(
-    `${dir}/${testApp}/frame-recorder.cjs`,
-    Bun.file(`${import.meta.dirname}/frame-recorder.cjs`),
-  );
+  const recorder = await Bun.build({
+    entrypoints: [`${import.meta.dirname}/frame-recorder.ts`],
+    outdir: `${dir}/${testApp}`,
+    target: "node",
+    format: "cjs",
+    external: ["electron"],
+    naming: "frame-recorder.cjs",
+  });
+  if (!recorder.success) throw new AggregateError(recorder.logs, "the frame recorder build failed");
   const app = Schema.decodeSync(PackageJson)(await Bun.file(`${dir}/package.json`).text());
   await Bun.write(
     `${dir}/${testApp}/package.json`,

@@ -15,7 +15,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "5 minutes",
 })("the file and folder pages of pico/files-ui with a plugin its mentions use turned off", (it) => {
-  for (const off of ["pico/mentions-ui", "pico/mentions", "pico/files-tools"]) {
+  for (const off of ["@usepico/mentions-ui", "@usepico/mentions", "@usepico/files-tools"]) {
     it.effect(
       `open a text file and a folder with ${off} off`,
       () =>
@@ -36,6 +36,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ]),
           );
           const { report } = yield* startDaemon(home);
+          expect(report).toMatch(new RegExp(`^${off} .* off +disabled in pico\\.toml$`, "mu"));
           expect(report).toMatch(/^@me\/files-demo +me\/files-demo +on$/mu);
           const window = yield* launch(home.home, yield* tempDir);
           yield* shownOnLinux(window);

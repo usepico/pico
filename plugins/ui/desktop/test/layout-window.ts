@@ -235,6 +235,13 @@ export const openFromTree = (window: Window, session: string) =>
 export const newSpace = ({ page }: Window) =>
   promise(() => page.getByRole("button", { name: "New Space", exact: true }).click());
 
+// The New tab box reveals a tab that is open already, so a second tab of one session comes from moving the tree.
+export const moveToNewSpace = (window: Window, n: number, title: string) =>
+  promise(async () => {
+    await tabIn(window, n, title).click({ button: "right" });
+    await window.page.locator(".pico-menu").getByText("New Space", { exact: true }).click();
+  });
+
 // The content of the tab active in the current Space's Panel n, which dockview draws over the Panel.
 export const shownIn = (window: Window, n: number) =>
   Effect.map(

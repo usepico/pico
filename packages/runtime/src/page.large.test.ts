@@ -10,6 +10,8 @@ import { bare, manifest, withPageHalf, written } from "../test/user-plugins.ts";
 
 const shared = sharedRelease();
 
+const perStart = 6;
+
 const started = (root: string) =>
   spawned({ runtime: runtimeOf(shared()), args: ["--home", `${root}/home`, "daemon"], root });
 
@@ -28,7 +30,10 @@ const copied = (home: string, name: string) =>
     for (const path of ["package.json", ...source.map((file) => `src/${file}`)]) {
       if (!/\.(?:tsx?|css|json|md)$/u.test(path)) continue;
       const text = yield* fs.readFileString(`${from}/${path}`);
-      const mine = text.replaceAll(`@usepico/${name}`, `@me/${name}`);
+      // imageEmbedType comes from pico/images, which the copy does not rewrite.
+      const mine = text
+        .replaceAll(`@usepico/${name}`, `@me/${name}`)
+        .replaceAll("EmbedView(imageEmbedType)", `EmbedView("pico/${name}/image")`);
       yield* writeFile(`${to}/${path}`, mine.replaceAll(`pico/${name}`, `me/${name}`));
     }
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
@@ -42,14 +47,19 @@ describe("the page a start builds", () => {
         const names = (yield* entries(`${shared()}/plugins`)).filter((name) =>
           name.endsWith("-ui"),
         );
-        for (const name of names) yield* copied(`${root}/home`, name);
-        const daemon = yield* started(root);
-        yield* daemon.ready;
-        const mine = daemon
-          .stdout()
-          .split("\n")
-          .filter((line) => line.startsWith("@me/"));
-        expect(mine).toEqual(names.map((name) => row(`@me/${name}`, `me/${name}`, "on")));
+        // One start type checks all its user plugins within 20 s, which 22 copies miss on 4 cores.
+        for (let at = 0; at < names.length; at += perStart) {
+          const batch = names.slice(at, at + perStart);
+          const dir = `${root}/start-${at}`;
+          for (const name of batch) yield* copied(`${dir}/home`, name);
+          const daemon = yield* started(dir);
+          yield* daemon.ready;
+          const mine = daemon
+            .stdout()
+            .split("\n")
+            .filter((line) => line.startsWith("@me/"));
+          expect(mine).toEqual(batch.map((name) => row(`@me/${name}`, `me/${name}`, "on")));
+        }
       }).pipe(Effect.scoped),
     120_000,
   );

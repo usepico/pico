@@ -13,7 +13,7 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import {
   layoutOf,
-  newSpace,
+  moveToNewSpace,
   openFromMenu,
   panels,
   promise,
@@ -155,9 +155,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* click(batchesOf(conversationOf(first, s2)), /^Worked for/u);
         yield* click(conversationOf(first, s2), "read");
         yield* promise(() => pictures(first).nth(2).waitFor());
-        // A click here would put s1 in the place of s2.
-        yield* newSpace(first);
-        yield* openFromMenu(first, 0, "Sessions");
+        // A click in the tree of this Space would put s1 in the place of s2.
+        yield* moveToNewSpace(first, 0, "Sessions");
         yield* promise(() => sessionRow(first, s1).click());
         const one = conversationOf(first, s1);
         yield* shows(one, "done two");

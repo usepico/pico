@@ -52,8 +52,8 @@ catcher = { test = 'plugins/ui/desktop/src/markdown-preview.large.test.ts', harn
 [[mutant]]
 id = 'markdown-preview: a relative link reads from no folder'
 file = 'plugins/markdown-preview/src/ui.ts'
-find = 'props: { text, base, embeds: embedsOf(text, base) }'
-replace = 'props: { text, embeds: embedsOf(text, base) }'
+find = 'props: { text, base, localEmbed: ActionName.make(pictureType) }'
+replace = 'props: { text, localEmbed: ActionName.make(pictureType) }'
 catcher = { test = 'plugins/ui/desktop/src/markdown-preview.large.test.ts', harness = 'vitest-large', title = "open a relative link of a markdown file from the file's own folder, in the place of the open page with a click and beside it with Mod, also in a file of the home" }
 
 [[mutant]]
@@ -64,31 +64,10 @@ replace = 'UiPlugin.api("pico/markdown-previews", {'
 catcher = { test = 'plugins/ui/desktop/src/markdown-preview.large.test.ts', harness = 'vitest-large', title = "open a markdown file rendered with a switcher to its source and back, give other names no preview, and follow the file on disk keeping the scroll place" }
 
 [[mutant]]
-id = 'markdown-preview: a picture takes the folder of another text'
-file = 'plugins/markdown-preview/src/embeds.ts'
-find = 'last?.text === text && last.base === base'
-replace = 'last?.text === text'
-catcher = { test = 'plugins/markdown-preview/src/embeds.test.ts', title = "gives the same embeds for the same text and another folder's paths for another folder" }
-
-[[mutant]]
-id = 'markdown-preview: an embed names the destination and not the path'
-file = 'plugins/markdown-preview/src/embeds.ts'
-find = 'data: { path: found.path }'
-replace = 'data: { path: href }'
-catcher = { test = 'plugins/markdown-preview/src/embeds.test.ts', title = "gives each picture that is a path an embed with the absolute path its destination names from the file's folder, and none to a web address, another scheme or a picture in code" }
-
-[[mutant]]
-id = 'markdown-preview: a destination that is no path gets an embed'
-file = 'plugins/markdown-preview/src/embeds.ts'
-find = 'found === undefined ? [] : [{ path: href, type, data: { path: found.path } }]'
-replace = '[{ path: href, type, data: { path: found?.path ?? href } }]'
-catcher = { test = 'plugins/markdown-preview/src/embeds.test.ts', title = "gives each picture that is a path an embed with the absolute path its destination names from the file's folder, and none to a web address, another scheme or a picture in code" }
-
-[[mutant]]
 id = 'markdown-preview: the preview draws no picture'
 file = 'plugins/markdown-preview/src/ui.ts'
-find = 'props: { text, base, embeds: embedsOf(text, base) }'
-replace = 'props: { text, base }'
+find = 'base, localEmbed: ActionName.make(pictureType) }'
+replace = 'base }'
 catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "show each local picture in place no wider than the column with its alt text, say why one is not drawn, keep the web pictures and the HTML as they were, and leave the document whole" }
 
 [[mutant]]

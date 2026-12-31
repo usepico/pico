@@ -9,7 +9,7 @@ import { FilesUiApi } from "../actions.ts";
 import { FilesUi, Viewer } from "../api.ts";
 import { FileState } from "../schemas.ts";
 import { crumbsOf } from "./names.ts";
-import { describing } from "./described.ts";
+import { describing } from "./kept/described.ts";
 import { idleTimeToLive, Offline } from "./queries.ts";
 
 export const Seen = Schema.Struct({
@@ -17,8 +17,6 @@ export const Seen = Schema.Struct({
   state: FileState,
   viewers: Schema.Array(Viewer),
 });
-
-type Item = typeof Seen.Type | typeof Offline.Type;
 
 export class Opened extends Query.StreamService<Opened>()("pico/files-ui/Opened", {
   args: { path: Schema.String },

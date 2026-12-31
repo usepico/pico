@@ -5,8 +5,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
 import { Copies, Daemon } from "@usepico/ui/client";
-import { FilesUiApi } from "../actions.ts";
-import { ContentHash, readLimit, textLimit } from "../schemas.ts";
+import { FilesUiApi } from "../../actions.ts";
+import { ContentHash, readLimit, textLimit } from "../../schemas.ts";
 import { hashOf, sha256 } from "./hash.ts";
 
 export const readCases = {

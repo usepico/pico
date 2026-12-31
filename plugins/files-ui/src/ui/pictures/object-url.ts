@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { isSvgName, pictureType, svgType } from "../picture.ts";
+import { isSvgName, pictureType, svgType } from "../../picture.ts";
 
 // Chromium draws part of a cut raster picture and fires load, and only createImageBitmap, which decodes
 // the whole picture (an animation's first frame), refuses it. It refuses an SVG as well, so an SVG is judged by the load and error of an image.

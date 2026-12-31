@@ -8,12 +8,12 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import { Copies, Daemon } from "@usepico/ui/client";
-import { isSvgName } from "../picture.ts";
-import { ContentHash, FileState, readLimit } from "../schemas.ts";
-import { describing } from "./described.ts";
+import { isSvgName } from "../../picture.ts";
+import { ContentHash, FileState, readLimit } from "../../schemas.ts";
+import { describing } from "../kept/described.ts";
 import { objectUrl } from "./object-url.ts";
-import { Offline } from "./queries.ts";
-import { reading } from "./reading.ts";
+import { Offline } from "../queries.ts";
+import { reading } from "../kept/reading.ts";
 
 // An entry outlives the view that asked for it by this long, which carries a picture over the moment when
 // an edit of its document gives the block it stands in another key and so another view.
@@ -110,10 +110,9 @@ const pixelsOf = (
               case "Got":
                 return draw(message.data, message.hash);
               case "Offline":
-                return Effect.sync(
-                  () =>
-                    void (screen === null && Queue.offerUnsafe(queue, { _tag: "Offline", path })),
-                );
+                return Effect.sync(() => {
+                  if (screen === null) Queue.offerUnsafe(queue, { _tag: "Offline", path });
+                });
               case "Failed":
                 return Effect.sync(
                   () =>

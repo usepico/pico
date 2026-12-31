@@ -88,6 +88,7 @@ const framesUi = UiPlugin.define(UiPlugin.api("acme/frame-ui", { features: [Fram
         h.span
           .attr("role", "img")
           .attr("data-in-link", String(h.props.inLink))
+          .attr("data-data", JSON.stringify(h.props.data))
           .children(`${h.props.alt} ${typeof h.props.data === "string" ? h.props.data : ""}`),
     }),
   ),
@@ -126,6 +127,8 @@ const harborUi = UiPlugin.define(UiPlugin.api("acme/harbor-ui", {}), {
     ),
   ],
 });
+
+const localData = JSON.stringify({ href: "img/a.png", base: "/w/docs" });
 
 const imageAt = (path: string, mark: string) => ({
   path,
@@ -315,6 +318,24 @@ describe("Markdown", () => {
           ["/a.png", null, "x"],
           ["https://example.com", "https://example.com/", "p"],
         ]);
+      }),
+  );
+
+  it.effect(
+    "draws the local embed of each image with a local destination with the base of the text",
+    () =>
+      Effect.gen(function* () {
+        const element = yield* show(
+          {
+            text: "![a](img/a.png) ![w](https://example.com/w.png)",
+            base: "/w/docs",
+            localEmbed: ActionName.make(frame),
+          },
+          [framesUi],
+        );
+        yield* settled(() => element.querySelectorAll('[role="img"]').length === 1);
+        expect(element.querySelector('[role="img"]')?.getAttribute("data-data")).toBe(localData);
+        expect(element.querySelectorAll("a").length).toBe(1);
       }),
   );
 

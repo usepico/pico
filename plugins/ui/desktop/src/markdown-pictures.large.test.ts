@@ -184,7 +184,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* opener(window, "tall.md");
         const body = bodyOf(window, "tall.md");
         yield* promise(() => body.getByText("Paragraph 160.").waitFor({ timeout: 30_000 }));
-        yield* promise(() => body.locator("img").first().waitFor({ timeout: 30_000 }));
+        yield* promise(() => body.locator('img[alt="p4"]').waitFor({ timeout: 30_000 }));
         yield* Effect.sleep("2 seconds");
         const places = () =>
           promise(() =>
@@ -240,7 +240,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* daemon.stop;
         yield* opener(window, "guide.md");
         yield* promise(() => body.locator('img[alt="Dock"]').waitFor({ timeout: 30_000 }));
-        yield* promise(() => window.page.getByText(away).first().waitFor({ timeout: 30_000 }));
+        yield* promise(() =>
+          window.page.getByText(away).and(window.page.locator("p")).waitFor({ timeout: 30_000 }),
+        );
         yield* promise(() => body.getByText("Last paragraph.").waitFor({ timeout: 30_000 }));
         expect(yield* promise(() => body.innerText())).toContain("Filler paragraph 1.");
       }).pipe(Effect.scoped),

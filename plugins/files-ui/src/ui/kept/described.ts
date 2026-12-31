@@ -5,9 +5,9 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { type Copies, type Daemon } from "@usepico/ui/client";
 import type * as Context from "effect/Context";
-import { FilesUiApi } from "../actions.ts";
-import { FileDescription, FileState } from "../schemas.ts";
-import { Offline, orOffline } from "./queries.ts";
+import { FilesUiApi } from "../../actions.ts";
+import { FileDescription, FileState } from "../../schemas.ts";
+import { Offline, orOffline } from "../queries.ts";
 
 const DescriptionJson = Schema.fromJsonString(FileDescription);
 const encodeDescription = Schema.encodeSync(DescriptionJson);

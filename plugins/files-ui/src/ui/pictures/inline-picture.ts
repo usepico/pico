@@ -6,11 +6,11 @@ import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { OpenLink, WatchShown } from "@usepico/ui/client";
-import { FilePicture } from "../api.ts";
-import { readLimit } from "../schemas.ts";
-import { mebibytes } from "./size.ts";
+import { FilePicture } from "../../api.ts";
+import { readLimit } from "../../schemas.ts";
+import { mebibytes } from "../size.ts";
 import { Drawn, isPicture, Pictured, Pixels, pictureQueries } from "./picture-queries.ts";
-import { NearView } from "./shown.ts";
+import { NearView } from "../shown.ts";
 import styles from "./picture.module.css";
 
 const Message = UiSchema.TaggedEnum({

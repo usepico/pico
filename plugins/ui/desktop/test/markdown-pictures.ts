@@ -2,24 +2,15 @@
 // A home whose files-demo plugin opens markdown files with pictures in the file page, and what a test asks of the open page.
 import * as Effect from "effect/Effect";
 import { mkdir, writeFile } from "node:fs/promises";
-import { drawn, photo, plain, quarters } from "@usepico/images/testing";
+import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltApp } from "./electron.ts";
 import { filesDemo, type Opening } from "./files-ui-plugin.ts";
-import {
-  closeTab,
-  launch,
-  openFromMenu,
-  panels,
-  promise,
-  settled,
-  tabIn,
-} from "./layout-window.ts";
-import { picoHomeWith, startDaemon } from "./pico.ts";
+import { launch, openFromMenu, panels, promise, settled, tabIn } from "./layout-window.ts";
+import { picoHomeWith } from "./pico.ts";
 import { written } from "./user-plugins.ts";
 import type { Window } from "./electron.ts";
 
-export const guideText = (abs: string) =>
+const guideText = (abs: string) =>
   [
     "# Guide",
     "![Dock](img/dock.png) ![](../logo.svg) ![x](<" +
@@ -36,10 +27,10 @@ export const guideText = (abs: string) =>
     "Last paragraph.",
   ].join("\n\n");
 
-export const mebibyte = 1_048_576;
+const mebibyte = 1_048_576;
 
 // A picture after every fourth of 160 paragraphs, so that some are within a view of the top and some are far.
-export const tallText = Array.from({ length: 160 }, (_, at) =>
+const tallText = Array.from({ length: 160 }, (_, at) =>
   at % 4 === 3 ? `Paragraph ${at + 1}. ![p${at + 1}](img/dock.png)` : `Paragraph ${at + 1}.`,
 ).join("\n\n");
 
@@ -115,14 +106,15 @@ export const instrument = (window: Window) =>
   promise(() =>
     window.page.evaluate(() => {
       const seen = { created: 0, revoked: 0 };
-      const { createObjectURL, revokeObjectURL } = URL;
+      const createObjectURL = URL.createObjectURL.bind(URL);
+      const revokeObjectURL = URL.revokeObjectURL.bind(URL);
       URL.createObjectURL = (blob: Blob | MediaSource) => {
         seen.created += 1;
-        return createObjectURL.call(URL, blob);
+        return createObjectURL(blob);
       };
       URL.revokeObjectURL = (url: string) => {
         seen.revoked += 1;
-        revokeObjectURL.call(URL, url);
+        revokeObjectURL(url);
       };
       (globalThis as unknown as { pictures: typeof seen }).pictures = seen;
     }),
@@ -135,7 +127,7 @@ export const urlCounts = (window: Window) =>
     ),
   );
 
-export interface Frame {
+interface Frame {
   readonly scrollTop: number;
   readonly pictures: ReadonlyArray<{
     readonly alt: string;
@@ -194,5 +186,3 @@ export const stopSampling = (window: Window) =>
       return sampled.frames;
     }),
   );
-
-export { BuiltApp, closeTab, startDaemon };

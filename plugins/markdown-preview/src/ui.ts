@@ -2,16 +2,18 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import { FilePicture, FileView, FileViewer, FilesUi } from "@usepico/files-ui/api";
+import { FilePicture, FileView, FileViewer, FilesUi, pathOfHref } from "@usepico/files-ui/api";
+import { ActionName } from "@usepico/kernel-api";
 import { EmbedView, Markdown } from "@usepico/markdown-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { MarkdownPreview, pictureType, previewType } from "./api.ts";
-import { embedsOf } from "./embeds.ts";
 import { folderOf, isMarkdown } from "./paths.ts";
 import styles from "./ui/page.module.css";
 
 const Embed = EmbedView(pictureType);
-const readPath = Schema.decodeUnknownOption(Schema.Struct({ path: Schema.String }));
+const readTarget = Schema.decodeUnknownOption(
+  Schema.Struct({ href: Schema.String, base: Schema.NullOr(Schema.String) }),
+);
 
 const PictureEmbed = Html.component({
   name: "MarkdownPreviewPicture",
@@ -23,7 +25,8 @@ const PictureEmbed = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const { data, alt, inLink } = h.props;
-    const file = Option.getOrUndefined(readPath(data));
+    const target = Option.getOrUndefined(readTarget(data));
+    const file = target === undefined ? undefined : pathOfHref(target.href, target.base);
     return file === undefined
       ? h.span.children(alt)
       : FilePicture.render(h, {
@@ -42,7 +45,7 @@ export default UiPlugin.define(MarkdownPreview, {
         return h.div.class(styles.column).children(
           Markdown.render(h, {
             key: "markdown",
-            props: { text, base, embeds: embedsOf(text, base) },
+            props: { text, base, localEmbed: ActionName.make(pictureType) },
             fallback: () => h.pre.class(styles.source).children(text),
           }),
         );

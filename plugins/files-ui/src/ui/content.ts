@@ -12,7 +12,7 @@ import { WatchShown } from "@usepico/ui/client";
 import { ContentHash } from "../schemas.ts";
 import { Content, ContentEvent } from "../viewer-kit.ts";
 import styles from "./files.module.css";
-import { readCases, reading } from "./reading.ts";
+import { readCases, reading } from "./kept/reading.ts";
 import { Link, queries } from "./queries.ts";
 
 const Message = UiSchema.TaggedEnum({

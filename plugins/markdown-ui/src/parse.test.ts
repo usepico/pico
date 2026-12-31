@@ -139,6 +139,48 @@ describe("parse", () => {
     ]);
   });
 
+  it("gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links", () => {
+    const local = (href: string, alt: string, base: string | null = "/w/docs") => ({
+      kind: "embed",
+      href,
+      alt,
+      type: frame,
+      data: { href, base },
+    });
+    const link = (href: string, alt: string) => ({
+      kind: "link",
+      href,
+      children: [text(alt)],
+    });
+    expect(
+      parse(
+        "![a](img/a.png) ![b](/abs/b.png) ![c](~/c.png) ![d](https://x.test/d.png) ![e](data:image/png;base64,AA) ![f](//x.test/f.png) ![g](named.png)",
+        [at("named.png", "named")],
+        { type: frame, base: "/w/docs" },
+      ),
+    ).toStrictEqual([
+      paragraph(
+        "0",
+        local("img/a.png", "a"),
+        text(" "),
+        local("/abs/b.png", "b"),
+        text(" "),
+        local("~/c.png", "c"),
+        text(" "),
+        link("https://x.test/d.png", "d"),
+        text(" "),
+        link("data:image/png;base64,AA", "e"),
+        text(" "),
+        link("//x.test/f.png", "f"),
+        text(" "),
+        { kind: "embed", href: "named.png", alt: "g", type: frame, data: "named" },
+      ),
+    ]);
+    expect(parse("![a](a.png)", [], { type: frame, base: null })).toStrictEqual([
+      paragraph("0", local("a.png", "a", null)),
+    ]);
+  });
+
   it("labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone", () => {
     expect(parse("![*hello* &copy; \\*x\\* `y`](https://example.com/p.png)")).toStrictEqual([
       paragraph("0", {

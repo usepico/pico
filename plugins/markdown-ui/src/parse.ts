@@ -4,10 +4,15 @@ import { ActionName } from "@usepico/kernel-api";
 import { type Block, type BlockName, blockTypes, type Embed, type Inline } from "./api.ts";
 import { marked } from "./marked.ts";
 import { memo } from "./memo.ts";
+import { isLocalDestination } from "./web.ts";
 
-type Embeds = ReadonlyMap<string, Embed>;
+interface Embeds {
+  readonly named: ReadonlyMap<string, Embed>;
+  // The embed type of every image whose destination is local and has no embed of its own, with the folder its data names.
+  readonly local: { readonly type: ActionName; readonly base: string | null } | undefined;
+}
 
-const noEmbeds: Embeds = new Map();
+const noEmbeds: Embeds = { named: new Map(), local: undefined };
 
 const merge = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
   inlines.reduce<Array<Inline>>((merged, inline) => {
@@ -66,7 +71,12 @@ const inline = (token: Token, embeds: Embeds): ReadonlyArray<Inline> => {
     case "image": {
       const href = decode(known.href);
       const alt = plain(inlines(known.tokens, noEmbeds)) || known.href;
-      const embed = embeds.get(href);
+      const named = embeds.named.get(href);
+      const embed =
+        named ??
+        (embeds.local !== undefined && isLocalDestination(href)
+          ? { path: href, type: embeds.local.type, data: { href, base: embeds.local.base } }
+          : undefined);
       return embed === undefined
         ? linkTo(known.href, [{ kind: "text", text: alt }])
         : [{ kind: "embed", href, alt, type: embed.type, data: embed.data }];
@@ -159,8 +169,12 @@ const block = (token: Token, embeds: Embeds): ReadonlyArray<Parsed> => {
   }
 };
 
-export const parse = (text: string, embeds: ReadonlyArray<Embed> = []): ReadonlyArray<Block> =>
-  blocks(marked.lexer(text), new Map(embeds.map((embed) => [embed.path, embed])));
+export const parse = (
+  text: string,
+  embeds: ReadonlyArray<Embed> = [],
+  local?: { readonly type: ActionName; readonly base: string | null },
+): ReadonlyArray<Block> =>
+  blocks(marked.lexer(text), { named: new Map(embeds.map((embed) => [embed.path, embed])), local });
 
 // A conversation shows the same texts on each update, so each is lexed once while it stays among the
 // last ones shown. A parsed text takes about 20 times its length in heap, so the texts kept also have

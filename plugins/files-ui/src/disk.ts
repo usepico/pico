@@ -2,8 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { constants, type Stats } from "node:fs";
 import { open, stat } from "node:fs/promises";
-import { dimensionsOf } from "./dimensions.ts";
-import { isPdf, pictureType } from "./picture.ts";
+import { dimensionsOf, isPdf, pictureType } from "./picture.ts";
 import type { Dimensions, FileState } from "./schemas.ts";
 
 export const reasonOf = (error: unknown) => {

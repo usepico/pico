@@ -5,12 +5,12 @@ import * as Stream from "effect/Stream";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { ContentHash } from "../schemas.ts";
-import { FileViewer } from "../viewer.ts";
-import { FileOnDisk } from "../viewer-kit.ts";
-import { basename } from "./names.ts";
+import { ContentHash } from "../../schemas.ts";
+import { FileViewer } from "../../viewer.ts";
+import { FileOnDisk } from "../../viewer-kit.ts";
+import { basename } from "../names.ts";
 import { objectUrl } from "./object-url.ts";
-import styles from "./files.module.css";
+import styles from "../files.module.css";
 
 const Message = UiSchema.TaggedEnum({ Drawn: { url: Schema.String }, Broken: {} });
 

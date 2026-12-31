@@ -14,16 +14,19 @@ export const MarkdownView = Html.component({
 }).make({
   init: () => ({}),
   update: ($) => $.model,
-  view: (h) =>
-    h.div.class(styles.markdown).children(
+  view: (h) => {
+    const { text, embeds, base, localEmbed } = h.props;
+    const local = localEmbed === undefined ? undefined : { type: localEmbed, base: base ?? null };
+    return h.div.class(styles.markdown).children(
       LinkBase(h, {
         key: "base",
-        props: { base: h.props.base ?? null },
+        props: { base: base ?? null },
         view: () =>
           LevelView(h, {
             key: "blocks",
-            props: { blocks: parsed(h.props.text, h.props.embeds) },
+            props: { blocks: parsed(text, embeds, local) },
           }),
       }),
-    ),
+    );
+  },
 });

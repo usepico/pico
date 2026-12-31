@@ -3,7 +3,6 @@ import * as Feature from "effect/ui/Feature";
 import { ActionName } from "@usepico/kernel-api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 
-export { destinations } from "./destinations.ts";
 export { MarkdownUiApi } from "./plugin-api.ts";
 export { type EmbedOf, replyEmbeds, type WebEmbedOf } from "./reply-embeds.ts";
 
@@ -159,6 +158,7 @@ export class Markdown extends Feature.Service<Markdown>()("pico/markdown-ui/mark
     text: Schema.String,
     embeds: Schema.optionalKey(Schema.Array(Embed)),
     base: Schema.optionalKey(Schema.String),
+    localEmbed: Schema.optionalKey(ActionName),
   }),
 }) {}
 

@@ -21,6 +21,7 @@ import {
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
 import { exists } from "./daemon.ts";
+import { ownedBy } from "./owner.ts";
 import { finished, transport } from "./plugins.ts";
 
 const fixtures = `${import.meta.dirname}/../../test/fixtures`;
@@ -246,6 +247,7 @@ export const startDaemon = (home: {
             "--no-env-file",
             `--config=${home.release}/bunfig.toml`,
             `--tsconfig-override=${home.release}/tsconfig.json`,
+            `--preload=${import.meta.dirname}/daemon-owner.ts`,
             `${home.release}/packages/runtime/src/main.ts`,
             "--home",
             home.home,
@@ -253,7 +255,7 @@ export const startDaemon = (home: {
           ],
           {
             cwd: home.home,
-            env: { ...process.env, ...home.env },
+            env: { ...process.env, ...home.env, ...ownedBy(process.pid) },
             stdout: "pipe",
             stderr: "pipe",
           },

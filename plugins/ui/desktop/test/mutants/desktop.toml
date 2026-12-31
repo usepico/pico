@@ -2819,9 +2819,23 @@ catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 
 [[mutant]]
 id = 'desktop test: an Electron outlives the test process that opened it'
 file = 'plugins/ui/desktop/test/owner.ts'
-find = 'process.ppid !== owner'
-replace = 'process.ppid === -1'
+find = 'process.ppid === owner'
+replace = 'process.ppid !== -1'
 catcher = { test = 'plugins/ui/desktop/src/electron-owner.large.test.ts', harness = 'vitest-large', title = 'is gone within 5 s of the test process being killed, also while its main thread is stuck' }
+
+[[mutant]]
+id = 'desktop test: a daemon outlives the test process that started it'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = '''`--preload=${import.meta.dirname}/daemon-owner.ts`,'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/daemon-owner.large.test.ts', harness = 'vitest-large', title = 'is gone within 10 s of the test process being killed' }
+
+[[mutant]]
+id = 'desktop test: a daemon is not told which test process owns it'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = '''...home.env, ...ownedBy(process.pid) },'''
+replace = '''...home.env },'''
+catcher = { test = 'plugins/ui/desktop/src/daemon-owner.large.test.ts', harness = 'vitest-large', title = 'is gone within 10 s of the test process being killed' }
 
 [[mutant]]
 id = 'desktop package: the app keeps the Electron identifier'

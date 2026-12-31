@@ -1144,3 +1144,38 @@ file = 'plugins/settings-ui/src/ui/state.ts'
 find = 'FailedToLoad: { failures: Schema.Array(LoadFailure) },'
 replace = 'Unused: { failures: Schema.Array(LoadFailure) },'
 catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "says on the row of a plugin whose UI did not load why, leaves its switch on and its title as it is, and drops the line while the plugin is chosen off, once its UI loads, and for a plugin pico lists as off" }
+
+[[mutant]]
+id = "settings-ui: the page requires pico/keys-ui, which the Plugins page then locks"
+file = 'plugins/settings-ui/src/index.ts'
+find = 'requires: [UiApi, SettingsApi, DaemonApi],'
+replace = 'requires: [UiApi, SettingsApi, DaemonApi, (await import("@usepico/keys-ui/api")).KeysUiApi],'
+catcher = { test = 'plugins/settings-ui/src/requires.test.ts', title = "is on beside pico/ui, pico/settings and pico/daemon, and off without any of them" }
+
+[[mutant]]
+id = "settings-ui: Mod+, is bound to no command"
+file = 'plugins/settings-ui/src/ui.ts'
+find = '{ key: "Mod+,", command: openSettings.id }'
+replace = '{ key: "Mod+.", command: openSettings.id }'
+catcher = { test = 'plugins/settings-ui/src/open-settings.test.ts', title = "is named under its plugin and bound to Mod+, in every sidebar" }
+
+[[mutant]]
+id = "settings-ui: Mod+, is bound to a sidebar only"
+file = 'plugins/settings-ui/src/ui.ts'
+find = '{ key: "Mod+,", command: openSettings.id }'
+replace = '{ key: "Mod+,", command: openSettings.id, sidebar: "pico/conversation-ui/row-list" }'
+catcher = { test = 'plugins/settings-ui/src/open-settings.test.ts', title = "is named under its plugin and bound to Mod+, in every sidebar" }
+
+[[mutant]]
+id = "settings-ui: Mod+, opens a second Settings tab beside the one shown"
+file = 'plugins/settings-ui/src/ui/open-settings.ts'
+find = 'where: "reveal"'
+replace = 'where: "beside"'
+catcher = { test = 'plugins/settings-ui/src/open-settings.test.ts', title = "reveals the Settings tab, wherever it is open" }
+
+[[mutant]]
+id = "settings-ui: Mod+, opens the Plugins page"
+file = 'plugins/settings-ui/src/ui/open-settings.ts'
+find = 'Settings[Feature.TypeId].name'
+replace = '"pico/settings-ui/plugins"'
+catcher = { test = 'plugins/settings-ui/src/open-settings.test.ts', title = "reveals the Settings tab, wherever it is open" }

@@ -123,6 +123,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               "Previous recent tabCtrl+Shift+Tab",
               "Focus message fieldCtrl+L",
               "SearchCtrl+K",
+              "Open settingsCtrl+,",
             ],
             ["Automations sidebar showing now", "Start automationCtrl+N"],
             ["Sessions sidebar", "New sessionCtrl+N"],

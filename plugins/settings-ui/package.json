@@ -12,6 +12,7 @@
   "dependencies": {
     "@usepico/daemon": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/keys-ui": "workspace:*",
     "@usepico/settings": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"

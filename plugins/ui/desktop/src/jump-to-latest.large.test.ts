@@ -250,11 +250,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.mouse.down();
           await page.mouse.up();
           return page.evaluate(() => {
-            const at = document.querySelector("[data-latest]")?.getBoundingClientRect();
-            return at === undefined ? null : { x: at.left + 18, y: at.top + 18 };
+            const latest = document.querySelector("[data-latest]");
+            return latest === null ? null : getComputedStyle(latest).pointerEvents;
           });
         });
-        expect(onButton).not.toBeNull();
+        expect(onButton).toBe("none");
         yield* promise(() => page.mouse.wheel(0, -400));
         const kept = yield* view(page);
         yield* Effect.sleep("1500 millis");

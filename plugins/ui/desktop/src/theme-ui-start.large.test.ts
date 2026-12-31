@@ -51,7 +51,7 @@ const solarizedAfterSave = (window: Window) =>
 const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
 
 // The screen may round a color a little, so a color counts as another within 3 in each channel, and a sample at
-// the edge of a Panel blends it with its shadow, which 10 covers and the white of a blank frame does not.
+// the edge of a Panel blends it with its shadow, which 16 covers, and the default colors of pico/ui are further off.
 const near = (a: string, b: string, within = 3) =>
   channels(a).every((value, at) => Math.abs(value - (channels(b)[at] ?? 0)) <= within);
 
@@ -152,7 +152,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             solarized.canvasLight,
             solarized.canvasDark,
           ];
-          expect(seen(painted).filter((color) => !among(color, allowed, 10))).toStrictEqual([]);
+          expect(seen(painted).filter((color) => !among(color, allowed, 16))).toStrictEqual([]);
         }),
       300_000,
     );

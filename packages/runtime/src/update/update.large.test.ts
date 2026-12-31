@@ -27,7 +27,7 @@ const isAlive = (pid: number) => {
 
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 
-describe("pico update --checkout", () => {
+describe("usepico update --checkout", () => {
   it.live(
     "installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing",
     () =>
@@ -97,9 +97,9 @@ describe("pico update --checkout", () => {
         const refused = yield* update;
         expect(refused.code).toBe(78);
         expect(refused.stderr).toContain(
-          `pico: ${file}: [plugins."@usepico/daemon"]: enabled: invalid type: "yes", expected a boolean\n`,
+          `usepico: ${file}: [plugins."@usepico/daemon"]: enabled: invalid type: "yes", expected a boolean\n`,
         );
-        expect(refused.stderr).toContain("pico: pico was not updated and keeps running\n");
+        expect(refused.stderr).toContain("usepico: pico was not updated and keeps running\n");
         expect(refused.stdout).not.toContain("staged v1");
         expect(status()).toEqual(before);
         expect(yield* entries(`${home}/versions`)).toEqual(["dev"]);
@@ -126,7 +126,7 @@ describe("pico update --checkout", () => {
         const refused = yield* update;
         expect(refused.code).toBe(78);
         expect(refused.stderr).toContain(
-          `pico: ${file}: [plugins."@usepico/shell"]: enabled: invalid type: "true", expected a boolean\n`,
+          `usepico: ${file}: [plugins."@usepico/shell"]: enabled: invalid type: "true", expected a boolean\n`,
         );
         expect(status()).toEqual(before);
       }).pipe(Effect.scoped),
@@ -149,7 +149,7 @@ describe("pico update --checkout", () => {
         const refused = yield* run(["restart"]);
         expect(refused.code).toBe(78);
         expect(refused.stderr).toContain(
-          `pico: ${file}: [plugins."@acme/fresh"]: enabled: invalid type: "true", expected a boolean\n`,
+          `usepico: ${file}: [plugins."@acme/fresh"]: enabled: invalid type: "true", expected a boolean\n`,
         );
         expect(status()).toEqual(trial);
 
@@ -157,7 +157,7 @@ describe("pico update --checkout", () => {
         const refusedForCurrent = yield* run(["restart"]);
         expect(refusedForCurrent.code).toBe(78);
         expect(refusedForCurrent.stderr).toContain(
-          `pico: ${file}: [plugins."@usepico/shell"]: enabled: invalid type: "true", expected a boolean\n`,
+          `usepico: ${file}: [plugins."@usepico/shell"]: enabled: invalid type: "true", expected a boolean\n`,
         );
         expect(status()).toEqual(trial);
       }).pipe(Effect.scoped),
@@ -180,7 +180,7 @@ describe("pico update --checkout", () => {
         expect(trial).toMatchObject({ current: "dev", running: "v1" });
         const file = `${home}/user/pico.toml`;
         yield* writeFile(file, '[plugins."@acme/gone"]\nenabled = "true"\n');
-        const message = `pico: ${file}: [plugins."@acme/gone"]: enabled: invalid type: "true", expected a boolean\n`;
+        const message = `usepico: ${file}: [plugins."@acme/gone"]: enabled: invalid type: "true", expected a boolean\n`;
 
         const restart = yield* run(["restart"]);
         expect(restart.code).toBe(78);
@@ -213,7 +213,7 @@ describe("pico update --checkout", () => {
         expect(lines(updated.stdout)[0]).toBe(`building pico from ${checkout}`);
         expect(lines(updated.stdout).slice(-2)).toEqual([
           "staged v1",
-          `pico is not running for ${home}; the next \`pico start\` runs v1 (now dev)`,
+          `pico is not running for ${home}; the next \`usepico start\` runs v1 (now dev)`,
         ]);
         expect(processesOf(home)).toEqual([]);
         expect(status()).toMatchObject({ launcher: null, running: null });
@@ -278,17 +278,17 @@ describe("pico update --checkout", () => {
         expect(yield* update(`${root}/missing`)).toEqual({
           code: 1,
           stdout: "",
-          stderr: `pico: ${root}/missing is not a directory; --checkout takes the root of a usepico/pico checkout\n`,
+          stderr: `usepico: ${root}/missing is not a directory; --checkout takes the root of a usepico/pico checkout\n`,
         });
         expect(yield* update(plain)).toEqual({
           code: 1,
           stdout: "",
-          stderr: `pico: ${plain} does not contain scripts/release.ts; --checkout takes the root of a usepico/pico checkout\n`,
+          stderr: `usepico: ${plain} does not contain scripts/release.ts; --checkout takes the root of a usepico/pico checkout\n`,
         });
         expect(yield* update(probe)).toEqual({
           code: 1,
           stdout: "",
-          stderr: `pico: ${probe} is not a usepico/pico checkout: its package.json does not name the package "pico"\n`,
+          stderr: `usepico: ${probe} is not a usepico/pico checkout: its package.json does not name the package "pico"\n`,
         });
         yield* writeFile(`${probe}/package.json`, '{"name":"probe"}');
         expect((yield* update(probe)).stderr).toContain("does not name the package");
@@ -296,7 +296,7 @@ describe("pico update --checkout", () => {
         expect(notGit.code, notGit.stderr).toBe(1);
         expect(notGit.stderr).toMatch(
           new RegExp(
-            `^pico: ${RegExp.escape(copied)} is not a git checkout: fatal: not a git repository`,
+            `^usepico: ${RegExp.escape(copied)} is not a git checkout: fatal: not a git repository`,
             "u",
           ),
         );
@@ -316,11 +316,11 @@ describe("pico update --checkout", () => {
         const failures = [
           [
             willBuild(checkout, { fail: "error: Unexpected ;" }),
-            "error: Unexpected ;\npico: could not build pico (bun exited with code 1)\n",
+            "error: Unexpected ;\nusepico: could not build pico (bun exited with code 1)\n",
           ],
           [
             Effect.andThen(willBuild(checkout, { version: "v1" }), withoutDependencies(checkout)),
-            "pico: could not install the checkout's dependencies (bun exited with code 1)\n",
+            "usepico: could not install the checkout's dependencies (bun exited with code 1)\n",
           ],
         ] as const;
         for (const [failing, error] of failures) {
@@ -373,7 +373,7 @@ describe("pico update --checkout", () => {
         const updated = yield* update;
         expect(updated.code, updated.stderr).toBe(1);
         expect(updated.stderr).toBe(
-          `pico: v1 did not start, so pico-launcher runs dev instead; see ${home}/logs/launcher.log\n`,
+          `usepico: v1 did not start, so pico-launcher runs dev instead; see ${home}/logs/launcher.log\n`,
         );
         expect(status()).toMatchObject({ running: "dev", staged: null });
       }).pipe(Effect.scoped),
@@ -444,12 +444,12 @@ describe("pico update --checkout", () => {
         const noGit = yield* update(`${root}/nothing`);
         expect(noGit.code, noGit.stderr).toBe(1);
         expect(noGit.stderr).toMatch(
-          /^pico: could not run git: .+\npico: update needs git on PATH to read the checkout's commit\n$/u,
+          /^usepico: could not run git: .+\nusepico: update needs git on PATH to read the checkout's commit\n$/u,
         );
         const noBun = yield* update(gitOnly);
         expect(noBun.code, noBun.stderr).toBe(1);
         expect(noBun.stderr).toMatch(
-          /^pico: could not run bun, which update needs on PATH: .+\n$/u,
+          /^usepico: could not run bun, which update needs on PATH: .+\n$/u,
         );
         expect(status().staged).toBeNull();
       }),

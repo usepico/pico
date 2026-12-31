@@ -24,7 +24,7 @@ export const builtRelease = (root: string, out: string) =>
     ),
   );
 
-// The command pico and pico-launcher run a release with, up to main.ts's own arguments.
+// The command usepico and pico-launcher run a release with, up to main.ts's own arguments.
 export const runtimeOf = (release: string, ...flags: ReadonlyArray<string>) => [
   `${release}/pico-runtime`,
   "--no-env-file",

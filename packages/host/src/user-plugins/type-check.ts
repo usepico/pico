@@ -119,7 +119,9 @@ const listsPackage = (dir: string, name: string) =>
 
 const installHint = (check: Check, missing: string) =>
   Effect.map(listsPackage(check.plugin.dir, missing), (listed) =>
-    listed ? "; run `pico plugins install`" : `; run \`npm install ${missing}\` in ${check.folder}`,
+    listed
+      ? "; run `usepico plugins install`"
+      : `; run \`npm install ${missing}\` in ${check.folder}`,
   );
 
 const described = ({ file, at, code, message }: Diagnostic, check: Check) =>

@@ -38,7 +38,7 @@
 
   function Launcher-Alive { $null -ne (Launcher-Pid) }
 
-  # Recovery asks the launcher it is putting back and kills it by pid, because the release that just failed may hang on every command, `pico stop` included.
+  # Recovery asks the launcher it is putting back and kills it by pid, because the release that just failed may hang on every command, `usepico stop` included.
   function Stop-Launcher($exe) {
     $id = Launcher-Pid $exe
     if ($null -eq $id) { return }
@@ -49,7 +49,7 @@
 
   function Stop-Pico {
     Write-Host 'stopping pico'
-    & (Join-Path ([IO.Path]::Combine($home_, 'bin')) 'pico.exe') --home $home_ stop | Out-Host
+    & (Join-Path ([IO.Path]::Combine($home_, 'bin')) 'usepico.exe') --home $home_ stop | Out-Host
     $ok = $LASTEXITCODE -eq 0
     for ($try = 0; (Launcher-Alive) -and $try -lt 60; $try++) { Start-Sleep -Milliseconds 500 }
     $ok -and -not (Launcher-Alive)
@@ -184,7 +184,7 @@
     if ($open) { Fail "pico's window is open. Close it, then run this command again" }
 
     $bin = Join-Path $home_ 'bin'
-    $names = 'pico.exe', 'pico-launcher.exe'
+    $names = 'usepico.exe', 'pico-launcher.exe'
     $alive = Launcher-Alive
     $differs = (Running-Version) -ne $version
     foreach ($name in $names) {
@@ -213,7 +213,7 @@
     try { Move-Dir ([IO.Path]::Combine($tmp, 'app')) $app } catch { Fail "could not install $app" }
     & (Join-Path $bin 'pico-launcher.exe') stage --home $home_ ([IO.Path]::Combine($tmp, 'release'))
     if ($LASTEXITCODE -ne 0) { Fail "could not stage $version" }
-    & (Join-Path $bin 'pico.exe') --home $home_ start
+    & (Join-Path $bin 'usepico.exe') --home $home_ start
     if ($LASTEXITCODE -ne 0) { Fail 'pico did not start' }
     $running = Running-Version
     if ($running -ne $version) { Fail "pico runs $(if ($running) { $running } else { 'no version' }), not $version" }
@@ -224,7 +224,7 @@
     Write-Host 'Open pico''s window:'
     Write-Host ('  & ' + (Quote ([IO.Path]::Combine($home_, 'app', 'pico.exe'))) + ' --home ' + (Quote $home_))
     Write-Host ''
-    Write-Host 'Add pico to your PATH. For this window:'
+    Write-Host 'Add usepico to your PATH. For this window:'
     Write-Host ('  $env:Path = ' + (Quote "$bin;") + ' + $env:Path')
     if ($custom) { Write-Host ('  $env:PICO_HOME = ' + (Quote $home_)) }
     Write-Host 'For every new window:'
@@ -233,7 +233,7 @@
   } finally {
     if (-not $finished -and $tmp) {
       try {
-        $replaced = @('pico.exe', 'pico-launcher.exe' | Where-Object { Test-Path -LiteralPath ([IO.Path]::Combine($tmp, 'old', $_)) })
+        $replaced = @('usepico.exe', 'pico-launcher.exe' | Where-Object { Test-Path -LiteralPath ([IO.Path]::Combine($tmp, 'old', $_)) })
         if ($stopped -or $replaced.Count -gt 0) {
           $oldLauncher = [IO.Path]::Combine($tmp, 'old', 'pico-launcher.exe')
           Stop-Launcher $(if (Test-Path -LiteralPath $oldLauncher) { $oldLauncher } else { Launcher-Exe })
@@ -244,8 +244,8 @@
         }
         if ($stopped) {
           Write-Host 'starting pico again'
-          & ([IO.Path]::Combine($home_, 'bin', 'pico.exe')) --home $home_ start
-          if ($LASTEXITCODE -ne 0) { Write-Host "error: could not start it; run: pico --home $(Quote $home_) start" }
+          & ([IO.Path]::Combine($home_, 'bin', 'usepico.exe')) --home $home_ start
+          if ($LASTEXITCODE -ne 0) { Write-Host "error: could not start it; run: usepico --home $(Quote $home_) start" }
         }
         if ($unpacked) { Restore-App }
       } catch { Write-Host "error: $_" }

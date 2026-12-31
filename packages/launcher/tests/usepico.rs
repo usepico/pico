@@ -12,7 +12,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-const PICO: &str = env!("CARGO_BIN_EXE_pico");
+const PICO: &str = env!("CARGO_BIN_EXE_usepico");
 
 struct Sandbox {
     root: PathBuf,
@@ -116,7 +116,7 @@ fn launcher_handed(home: &Path, version: &str) -> String {
     fs::read_to_string(home.join("versions").join(version).join("launcher")).unwrap()
 }
 
-fn launcher_beside_pico() -> String {
+fn launcher_beside_usepico() -> String {
     let dir = fs::canonicalize(PICO).unwrap();
     dir.with_file_name("pico-launcher")
         .into_os_string()
@@ -259,7 +259,7 @@ fn an_empty_pico_home_counts_as_unset() {
 }
 
 #[test]
-fn without_any_home_pico_exits_78_and_says_how_to_name_one() {
+fn without_any_home_usepico_exits_78_and_says_how_to_name_one() {
     let sandbox = Sandbox::new("no-home");
     sandbox.installed(".pico-next", "v1");
     for env in [&[][..], &[("HOME", ""), ("PICO_HOME", "")]] {
@@ -272,7 +272,7 @@ fn without_any_home_pico_exits_78_and_says_how_to_name_one() {
         assert_eq!(output.status.code(), Some(78), "{env:?}");
         assert_eq!(
             stderr(&output),
-            "pico: could not find a home: pass --home <dir> or set PICO_HOME\n"
+            "usepico: could not find a home: pass --home <dir> or set PICO_HOME\n"
         );
         assert!(output.stdout.is_empty());
     }
@@ -449,7 +449,7 @@ fn a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing(
         assert_eq!(output.status.code(), Some(78), "{}", home.display());
         assert_eq!(
             stderr(&output),
-            format!("pico: no version is installed in {}\n", home.display())
+            format!("usepico: no version is installed in {}\n", home.display())
         );
         assert!(output.stdout.is_empty());
     }
@@ -478,7 +478,7 @@ fn a_version_whose_runtime_file_is_missing_exits_78_names_the_file_and_creates_n
     assert_eq!(
         stderr(&output),
         format!(
-            "pico: version 'v1' is not installed in {}: {} does not exist\n",
+            "usepico: version 'v1' is not installed in {}: {} does not exist\n",
             home.display(),
             home.join("versions/v1/pico-runtime").display()
         )
@@ -504,7 +504,7 @@ fn a_version_that_is_a_file_instead_of_a_folder_exits_78_and_names_the_runtime_f
     assert_eq!(
         stderr(&output),
         format!(
-            "pico: version 'v1' is not installed in {}: {} does not exist\n",
+            "usepico: version 'v1' is not installed in {}: {} does not exist\n",
             home.display(),
             home.join("versions/v1/pico-runtime").display()
         )
@@ -529,7 +529,7 @@ fn a_version_folder_that_cannot_be_searched_exits_1_with_the_os_error() {
     assert_eq!(
         stderr(&output),
         format!(
-            "pico: could not execute {}: Permission denied (os error 13)\n",
+            "usepico: could not execute {}: Permission denied (os error 13)\n",
             version.join("pico-runtime").display()
         )
     );
@@ -552,7 +552,7 @@ fn a_runtime_that_cannot_be_executed_exits_1_with_the_os_error() {
     assert_eq!(
         stderr(&output),
         format!(
-            "pico: could not execute {}: Permission denied (os error 13)\n",
+            "usepico: could not execute {}: Permission denied (os error 13)\n",
             runtime.display()
         )
     );
@@ -575,14 +575,14 @@ fn an_invalid_launch_json_exits_78_and_says_why() {
     assert_eq!(
         stderr(&output),
         format!(
-            "pico: {}: current \"../v1\" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'\n",
+            "usepico: {}: current \"../v1\" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'\n",
             home.join("state/launch.json").display()
         )
     );
 }
 
 #[test]
-fn the_runtime_replaces_the_pico_process() {
+fn the_runtime_replaces_the_usepico_process() {
     let sandbox = Sandbox::new("exec");
     let home = sandbox.installed("h", "v1");
     let child = sandbox
@@ -603,7 +603,7 @@ fn the_runtime_replaces_the_pico_process() {
 }
 
 #[test]
-fn pico_usage_errors_exit_64_and_name_the_problem() {
+fn usepico_usage_errors_exit_64_and_name_the_problem() {
     let sandbox = Sandbox::new("usage");
     let home = sandbox.installed("h", "v1");
     let h = home.to_str().unwrap();
@@ -643,19 +643,19 @@ fn pico_usage_errors_exit_64_and_name_the_problem() {
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(64), "{args:?}");
-        assert_eq!(stderr(&output), format!("pico: {error}\n"), "{args:?}");
+        assert_eq!(stderr(&output), format!("usepico: {error}\n"), "{args:?}");
         assert!(output.stdout.is_empty());
     }
     assert_eq!(argv(&home, "v1"), None);
 }
 
 #[test]
-fn the_runtime_gets_the_launcher_beside_pico_in_pico_launcher_whatever_the_caller_set() {
+fn the_runtime_gets_the_launcher_beside_usepico_in_pico_launcher_whatever_the_caller_set() {
     let sandbox = Sandbox::new("handoff");
     let home = sandbox.installed("h", "v1");
     fs::create_dir_all(sandbox.path("bin")).unwrap();
-    std::os::unix::fs::symlink(PICO, sandbox.path("bin/pico")).unwrap();
-    for pico in [PathBuf::from(PICO), sandbox.path("bin/pico")] {
+    std::os::unix::fs::symlink(PICO, sandbox.path("bin/usepico")).unwrap();
+    for pico in [PathBuf::from(PICO), sandbox.path("bin/usepico")] {
         let output = sandbox
             .pico_at(&pico)
             .env("PICO_LAUNCHER", "/inherited/pico-launcher")
@@ -667,7 +667,7 @@ fn the_runtime_gets_the_launcher_beside_pico_in_pico_launcher_whatever_the_calle
         assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
         assert_eq!(
             launcher_handed(&home, "v1"),
-            launcher_beside_pico(),
+            launcher_beside_usepico(),
             "{}",
             pico.display()
         );

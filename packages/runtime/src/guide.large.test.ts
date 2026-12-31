@@ -73,7 +73,7 @@ describe("the skill write-plugin in a release", () => {
         });
         expect((yield* run(["start"], env)).code).toBe(0);
         const commands = new Set(
-          [...skill.matchAll(/<home>\/bin\/pico --home <home> ([a-z]+(?: [a-z]+)?)/gu)].map(
+          [...skill.matchAll(/<home>\/bin\/usepico --home <home> ([a-z]+(?: [a-z]+)?)/gu)].map(
             ([, command = ""]) => command,
           ),
         );

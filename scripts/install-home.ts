@@ -18,7 +18,7 @@ import { countedAsChange } from "./release/version.ts";
 const repoRoot = dirname(import.meta.dirname);
 const usage = "usage: bun run install:home --home <dir>";
 const exe = process.platform === "win32" ? ".exe" : "";
-const binaries = ["pico", "pico-launcher"];
+const binaries = ["usepico", "pico-launcher"];
 
 class Failed extends Error {
   readonly code: number;
@@ -201,7 +201,7 @@ export const hints = (home: string, bin: string, platform: NodeJS.Platform) =>
           ? `  $env:Path = ${powershellWord(`${bin};`)} + $env:Path`
           : `  $env:Path = "${bin};$env:Path"`,
         "",
-        `Then start pico with: pico --home ${powershellWord(home)} start`,
+        `Then start pico with: usepico --home ${powershellWord(home)} start`,
       ]
     : [
         `Add ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:`,
@@ -209,7 +209,7 @@ export const hints = (home: string, bin: string, platform: NodeJS.Platform) =>
           ? `  export PATH=${posixWord(bin)}:"$PATH"`
           : `  export PATH="${bin}:$PATH"`,
         "",
-        `Then start pico with: pico --home ${posixWord(home)} start`,
+        `Then start pico with: usepico --home ${posixWord(home)} start`,
       ];
 
 const install = (args: ReadonlyArray<string>) => {

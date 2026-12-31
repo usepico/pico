@@ -7,7 +7,7 @@ await Effect.runPromise(
   Effect.scoped(
     Effect.gen(function* () {
       const { home, run, status } = yield* homeWith(built);
-      if ((yield* run(["start"])).code !== 0) throw new Error("pico start failed");
+      if ((yield* run(["start"])).code !== 0) throw new Error("usepico start failed");
       const launcher = status().launcher;
       process.stdout.write(`${launcher?.pid} ${launcher?.daemon?.pid} ${home}\n`);
       return yield* Effect.never;

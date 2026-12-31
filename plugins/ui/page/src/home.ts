@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { Launch } from "./launch.ts";
 
-// isDefault is whether it is the one `pico` finds without being told.
+// isDefault is whether it is the one `usepico` finds without being told.
 export type Home =
   | { readonly _tag: "Home"; readonly dir: string; readonly isDefault: boolean }
   | { readonly _tag: "NoHome"; readonly problem: string };

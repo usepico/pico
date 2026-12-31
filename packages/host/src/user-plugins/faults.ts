@@ -43,7 +43,7 @@ const earlierRecord = (home: string): Record | undefined => {
   }
 };
 
-const fix = "fix it, then run pico restart";
+const fix = "fix it, then run usepico restart";
 
 const phaseText = (phase: Phase) =>
   phase === "module" ? "its module was loading" : "its setup ran";

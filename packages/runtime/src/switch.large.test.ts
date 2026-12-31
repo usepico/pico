@@ -25,7 +25,7 @@ const started = (root: string, home: string, args: ReadonlyArray<string> = []) =
     return daemon;
   });
 
-// A daemon that a SIGTERM and a new start stand in for pico restart.
+// A daemon that a SIGTERM and a new start stand in for usepico restart.
 const restarted = (
   root: string,
   home: string,

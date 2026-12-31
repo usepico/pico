@@ -22,7 +22,7 @@ const said = (cause: Cause.Cause<unknown>) => {
   const failure = Cause.squash(cause);
   return failure instanceof ExitWith || Cause.hasInterruptsOnly(cause)
     ? Effect.void
-    : Console.error(`pico: ${reason(failure)}`);
+    : Console.error(`usepico: ${reason(failure)}`);
 };
 
 export const check = (home: string) =>
@@ -43,6 +43,6 @@ export const check = (home: string) =>
     yield* Console.log(
       typed === 0
         ? "nothing to check: no plugin in user/plugins/ is on"
-        : `${passed(typed, paged)}. pico did not run ${typed === 1 ? "it" : "them"}; run \`pico restart\` to load ${typed === 1 ? "it" : "them"}.`,
+        : `${passed(typed, paged)}. pico did not run ${typed === 1 ? "it" : "them"}; run \`usepico restart\` to load ${typed === 1 ? "it" : "them"}.`,
     );
   }).pipe(Effect.onError(said), exitsOnInterrupt);

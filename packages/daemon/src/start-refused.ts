@@ -55,7 +55,7 @@ export const refuseStart =
       Effect.asVoid,
     );
 
-const how = "Fix the problem, then run `pico restart` to try a normal start again.";
+const how = "Fix the problem, then run `usepico restart` to try a normal start again.";
 
 const bullet = (message: string) => `- ${message.replaceAll("\n", "\n  ")}`;
 

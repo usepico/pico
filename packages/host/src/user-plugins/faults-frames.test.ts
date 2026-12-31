@@ -148,7 +148,7 @@ describe("a stack frame of a plugin", () => {
           expect((yield* written(home)).off).toStrictEqual(
             names.map((folder, at) => ({
               package: `@me/p${at}`,
-              reason: `it threw "boom ${at}" and nothing caught it, at ${folder}/index.ts:3; fix it, then run pico restart`,
+              reason: `it threw "boom ${at}" and nothing caught it, at ${folder}/index.ts:3; fix it, then run usepico restart`,
             })),
           );
         }

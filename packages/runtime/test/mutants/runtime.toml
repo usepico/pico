@@ -625,7 +625,7 @@ replace = ''
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'does not run the install script of a package that Bun does not trust, runs that of one its plugin lists in trustedDependencies, and names a folder whose package.json cannot be read' }
 
 [[mutant]]
-id = 'runtime: pico plugins install runs the check'
+id = 'runtime: usepico plugins install runs the check'
 file = 'packages/runtime/src/main.ts'
 find = 'plugins: { check, install },'
 replace = 'plugins: { check, install: check },'
@@ -641,8 +641,8 @@ catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vite
 [[mutant]]
 id = 'runtime: install names no folder in its last line'
 file = 'packages/runtime/src/plugins/install.ts'
-find = 'pico: bun install failed in ${failed.join(", ")}'
-replace = 'pico: bun install failed'
+find = 'usepico: bun install failed in ${failed.join(", ")}'
+replace = 'usepico: bun install failed'
 catcher = { test = 'packages/runtime/src/plugins.large.test.ts', harness = 'vitest-large', title = 'installs the other plugins when one cannot be, names that one and exits 1, and says nothing is to install when none lists a package' }
 
 [[mutant]]
@@ -699,14 +699,14 @@ id = "runtime: the scope of an interrupted restart kills its helper"
 file = 'packages/runtime/src/lifecycle/restart.ts'
 find = 'yield* Effect.asVoid(handle.unref);'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "Ctrl-C ends only the wait of pico restart with exit 130 and nothing more on its output, and pico comes back" }
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "Ctrl-C ends only the wait of usepico restart with exit 130 and nothing more on its output, and pico comes back" }
 
 [[mutant]]
 id = "runtime: an interrupted restart does not exit 130"
 file = 'packages/runtime/src/lifecycle/restart.ts'
 find = '      exitsOnInterrupt,'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "Ctrl-C ends only the wait of pico restart with exit 130 and nothing more on its output, and pico comes back" }
+catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "Ctrl-C ends only the wait of usepico restart with exit 130 and nothing more on its output, and pico comes back" }
 
 [[mutant]]
 id = "runtime: restart exits 0 when its helper fails"
@@ -825,7 +825,7 @@ id = 'pair: a running pico that cannot be reached exits 3'
 file = 'packages/runtime/src/pair/pair.ts'
 find = 'NotRunning: (error) => failWith(ExitCode.failure, error.message),'
 replace = 'NotRunning: (error) => failWith(ExitCode.notRunning, error.message),'
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 1 with one line that gives the reason and does not name `pico start` when the launcher runs but pico cannot be reached" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 1 with one line that gives the reason and does not name `usepico start` when the launcher runs but pico cannot be reached" }
 
 [[mutant]]
 id = 'pair: a code line is not reset'
@@ -853,14 +853,14 @@ id = 'pair: no running pico exits 1'
 file = 'packages/runtime/src/pair/pair.ts'
 find = 'ExitCode.notRunning,'
 replace = 'ExitCode.failure,'
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 3 with one line that names `pico start` and prints nothing when pico does not run" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 3 with one line that names `usepico start` and prints nothing when pico does not run" }
 
 [[mutant]]
 id = 'pair: the running pico is not asked of the launcher'
 file = 'packages/runtime/src/pair/pair.ts'
 find = '(yield* launcherStatus(target)).launcher === null'
 replace = 'false'
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 3 with one line that names `pico start` and prints nothing when pico does not run" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 3 with one line that names `usepico start` and prints nothing when pico does not run" }
 
 [[mutant]]
 id = "pair: offer's failure is not printed as pico gave it"
@@ -895,28 +895,28 @@ id = "pair --relay: the relay is not switched on"
 file = "packages/runtime/src/pair/pair.ts"
 find = "if (!row.enabled) {"
 replace = "if (false) {"
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what usepico pair prints, and a second run restarts nothing" }
 
 [[mutant]]
 id = "pair --relay: a relay on in pico.toml but not at start is not restarted"
 file = "packages/runtime/src/pair/pair.ts"
 find = "return row.enabledAtStart;"
 replace = "return true;"
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what usepico pair prints, and a second run restarts nothing" }
 
 [[mutant]]
 id = "pair --relay: the restart's progress goes to stdout"
 file = "packages/runtime/src/pair/pair.ts"
 find = "progress: \"stderr\""
 replace = "progress: \"stdout\""
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what usepico pair prints, and a second run restarts nothing" }
 
 [[mutant]]
 id = "pair --relay: the same address saved again still says phones must pair again"
 file = "packages/runtime/src/pair/pair.ts"
 find = "if (typeof before === \"string\" && before !== address)"
 replace = "if (typeof before === \"string\")"
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what usepico pair prints, and a second run restarts nothing" }
 
 [[mutant]]
 id = "pair --relay: a changed address does not say phones must pair again"
@@ -958,7 +958,7 @@ id = "restart: the helper's output goes to the caller's stdout whatever the call
 file = "packages/runtime/src/lifecycle/restart.ts"
 find = 'stdout: progress === "stderr" ? 2 : "inherit",'
 replace = 'stdout: "inherit",'
-catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what usepico pair prints, and a second run restarts nothing" }
 
 [[mutant]]
 id = "test helpers: the process that waits for the test process kills nothing"
@@ -980,3 +980,10 @@ file = "packages/runtime/test/lifecycle-process.ts"
 find = "({ end }) => end,"
 replace = "() => Effect.void,"
 catcher = { test = 'packages/runtime/src/lifecycle/owner.large.test.ts', harness = 'vitest-large', title = "nothing of a home is left once the scope of a test that started pico ends, while the test process runs on" }
+
+[[mutant]]
+id = 'runtime: the help names the command by the runtime file'
+file = 'packages/runtime/src/main.ts'
+find = 'Command.make("usepico")'
+replace = 'Command.make("pico-runtime")'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home' }

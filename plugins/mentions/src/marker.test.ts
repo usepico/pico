@@ -127,6 +127,7 @@ describe("the mention marker", () => {
       ["a web link", "https://example.com/a?id=1"],
       ["no scheme", "pico/files-tools/file?id=%2Fa"],
       ["another scheme", "mentions:pico/files-tools/file?id=%2Fa"],
+      ["a scheme of the same length", "message:pico/files-tools/file?id=%2Fa"],
       ["a scheme in capitals", "MENTION:pico/files-tools/file?id=%2Fa"],
       ["a type of two parts", "mention:pico/file?id=%2Fa"],
       ["a type with capitals", "mention:Pico/files-tools/file?id=%2Fa"],

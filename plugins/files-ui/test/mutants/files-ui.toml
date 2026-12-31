@@ -1035,21 +1035,6 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
 
 [[mutant]]
-id = 'files-ui mentions: a claim overwrites a target that is set'
-file = 'plugins/files-ui/src/ui/links.ts'
-find = '''export const claimFileMentions = Links.on("final", (link) => {
-  if (link.target !== null) return link;'''
-replace = 'export const claimFileMentions = Links.on("final", (link) => {'
-catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "leaves a file mention to a plugin that claims it in the extend stage" }
-
-[[mutant]]
-id = 'files-ui mentions: the file claim comes in the filter stage'
-file = 'plugins/files-ui/src/ui/links.ts'
-find = 'export const claimFileMentions = Links.on("final"'
-replace = 'export const claimFileMentions = Links.on("filter"'
-catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "leaves a file mention to a plugin that claims it in the extend stage" }
-
-[[mutant]]
 id = 'files-ui mentions: any type opens a file'
 file = 'plugins/files-ui/src/ui/links.ts'
 find = 'mention?.type === fileMention && isFileMentionId(mention.id)'
@@ -1077,3 +1062,18 @@ find = '''    claimFileMentions,
 '''
 replace = ''
 catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "opens a file mention with spaces on the file page at the path as written" }
+
+[[mutant]]
+id = 'files-ui mentions: a file claim overwrites a target that is set'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = '''export const claimFileMentions = Links.on("final", (link) => {
+  if (link.target !== null) return link;'''
+replace = '''export const claimFileMentions = Links.on("final", (link) => {'''
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims file mentions in the final stage, and leaves a link that has a target as it is" }
+
+[[mutant]]
+id = 'files-ui mentions: the file claim comes in the filter stage'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'export const claimFileMentions = Links.on("final"'
+replace = 'export const claimFileMentions = Links.on("filter"'
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims file mentions in the final stage, and leaves a link that has a target as it is" }

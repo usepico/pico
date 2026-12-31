@@ -247,7 +247,7 @@ id = 'mentions: a href with another scheme is read'
 file = 'plugins/mentions/src/marker.ts'
 find = 'if (!href.startsWith(scheme)) return undefined;'
 replace = ''
-catcher = { test = 'plugins/mentions/src/marker.test.ts', title = "gives undefined for another scheme" }
+catcher = { test = 'plugins/mentions/src/marker.test.ts', title = "gives undefined for a scheme of the same length" }
 
 [[mutant]]
 id = 'mentions: a mention has no href'

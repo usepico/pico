@@ -63,3 +63,18 @@ it.effect("leaves a file mention to a plugin that claims it in the extend stage"
     });
   }),
 );
+
+const handlers = filesUi.hooks.filter(({ hook }) => hook === "pico/ui/links") as ReadonlyArray<{
+  readonly stage: string;
+  readonly run: (link: unknown) => unknown;
+}>;
+
+it("claims file mentions in the final stage, and leaves a link that has a target as it is", () => {
+  const taken = {
+    href: hrefOf("/x/a.ts"),
+    base: null,
+    target: { feature: "acme/x/page", props: {} },
+  };
+  expect(handlers.map(({ stage }) => stage)).toStrictEqual(["final", "final"]);
+  expect(handlers.map(({ run }) => run(taken))).toStrictEqual([taken, taken]);
+});

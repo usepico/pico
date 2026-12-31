@@ -84,6 +84,7 @@ it.effect("leaves a marker in a reply as text", () =>
 const other = sessionId(2);
 const sessionChip = writeMention({ label: "Fix login redirect", type: sessionMention, id: other });
 const stranger = writeMention({ label: "harbor", type: "acme/words/word", id: "harbor" });
+const typedSession = writeMention({ label: "word", type: "acme/words/word", id: other });
 const badSession = writeMention({ label: "gone", type: sessionMention, id: "not-a-session" });
 
 const shownChips = Effect.gen(function* () {
@@ -92,13 +93,16 @@ const shownChips = Effect.gen(function* () {
     entry(
       s1,
       "input",
-      { from: "pico/server", text: `as in ${sessionChip}, ${stranger} and ${badSession}` },
+      {
+        from: "pico/server",
+        text: `as in ${sessionChip}, ${stranger}, ${typedSession} and ${badSession}`,
+      },
       "01KDVDNAZ9GMVY4WD7SY5WV002",
     ),
   ]);
   const { element, opened } = yield* show(double, s1);
   const chips = () => [...element.querySelectorAll('[aria-label="User"] [data-mention]')];
-  yield* settled(() => chips().length === 3);
+  yield* settled(() => chips().length === 4);
   yield* settled(() => chips()[0]?.getAttribute("role") === "link");
   return { chips: chips(), opened };
 });
@@ -119,6 +123,7 @@ it.effect(
       ).toStrictEqual([
         ["link", "0", "Fix login redirect", true],
         ["img", null, "harbor", true],
+        ["img", null, "word", true],
         ["img", null, "gone", true],
       ]);
       for (const chip of chips)

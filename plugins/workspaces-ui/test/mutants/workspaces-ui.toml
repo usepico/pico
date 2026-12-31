@@ -2965,7 +2965,7 @@ id = 'workspaces-ui: a workspace does not place a session'
 file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
 find = 'workspace.success === null && parent.success === null'
 replace = 'parent.success === null'
-catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never show a session of an archived workspace, at any frame, while workspaces archive and return" }
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked again when the open workspaces change, so a membership the window never saw does not keep one" }
 
 [[mutant]]
 id = 'workspaces-ui: a failed question shows the session'
@@ -2986,7 +2986,7 @@ id = 'workspaces-ui: each answer is its own list'
 file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
 find = 'Stream.groupedWithin(64, groupedWithin),'
 replace = 'Stream.map((one) => [one]),'
-catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are listed together when many answers come at once, not one frame for each" }
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are listed together when many answers come at once, not one list for each" }
 
 [[mutant]]
 id = 'workspaces-ui: the saved sessions in no workspace are dropped until pico answers'

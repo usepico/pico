@@ -537,8 +537,11 @@ describe("sessions in no workspace", () => {
         const daemon = yield* harborWithA;
         yield* daemon.set.workspaces([harbor, attic]);
         yield* daemon.set.members(attic.id, [c]);
+        yield* daemon.set.closedWorkspaces("held");
         yield* daemon.set.titles([named(a, "Title A"), named(c, "Title C"), cache]);
         const element = yield* show(daemon.layer);
+        yield* settled(() => false, 20);
+        yield* daemon.set.closedWorkspaces("listed");
         yield* settled(() => treeOf(element).length === 2);
         yield* settled(() => false, 200);
         const asked = () =>

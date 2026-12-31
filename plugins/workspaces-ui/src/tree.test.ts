@@ -178,7 +178,6 @@ describe("the session tree", () => {
         expect(icons.map((icon) => icon.querySelector("use")?.getAttribute("href"))).toStrictEqual([
           "#pico-icon-square-pen",
           "#pico-icon-pico-workspaces-ui-grouping",
-          "#pico-icon-check",
           "#pico-icon-chevron-down",
           "#pico-icon-archive",
         ]);

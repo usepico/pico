@@ -1562,13 +1562,6 @@ replace = 'if (drawn.has(key)) previous = null;'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a session that was not drawn where the new order has it: after the nearest session before it that is drawn, or first" }
 
 [[mutant]]
-id = 'workspaces-ui: a session drawn after the pointer entered is not held'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'held && folded(held, groups, bringOf($.queries.current, $.model.returned))'
-replace = 'held'
-catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the place of a session drawn after the pointer entered, when a message moves it" }
-
-[[mutant]]
 id = 'workspaces-ui: an archived session does not keep its place while the pointer is on the list'
 file = 'plugins/workspaces-ui/src/hold.ts'
 find = '...held.flatMap((key) => [key, ...(after.get(key) ?? [])])'
@@ -2290,27 +2283,6 @@ replace = '''closedIds(id, listed?.sessions ?? [], new Set(listed?.must)).filter
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'draws a group that joins the hold by the sessions that are really in it' }
 
 [[mutant]]
-id = 'workspaces-ui: a session that an Undo brought back stays in the group the hold knew it in'
-file = 'plugins/workspaces-ui/src/hold.ts'
-find = '''sessions: group.sessions.filter((session) => !returned.has(session)),'''
-replace = '''sessions: group.sessions,'''
-catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
-
-[[mutant]]
-id = 'workspaces-ui: an Undo of an archived session does not tell the hold'
-file = 'plugins/workspaces-ui/src/ui/folds/seen.ts'
-find = '''undo._tag === "Session" ? [undo.session] : []'''
-replace = '''[]'''
-catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
-
-[[mutant]]
-id = 'workspaces-ui: the hold that begins after an Undo does not know the session brought back'
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '''returned: $.model.undone,'''
-replace = '''returned: [],'''
-catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
-
-[[mutant]]
 id = 'workspaces-ui: a failure of pico/loop/states ends the marks for good'
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = '''Stream.catch(() => known),'''
@@ -2318,8 +2290,22 @@ replace = '''Stream.catch((failed) => Stream.fail(failed)),'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'marks a session that asks once both come back at the next connection' }
 
 [[mutant]]
-id = 'workspaces-ui: the first hold does not know a session that no Undo brought back'
-file = 'plugins/workspaces-ui/src/ui/tree-model.ts'
-find = '''  undone: [],'''
-replace = '''  undone: ["01KDVDNA006WS0A7AS7VS1T4T4"],'''
+id = 'workspaces-ui: a session that comes back from the archive has no mark until the next list of marks'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''if (!carry.hidden.has(session) && had !== undefined) carry.kept.set(session, had.mark);'''
+replace = '''if (false) carry.kept.set(session, had!.mark);'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
+
+[[mutant]]
+id = 'workspaces-ui: the mark of a returned session stays after the next list of marks'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''if (list !== carry.list) carry.kept.delete(session);'''
+replace = '''if (false) carry.kept.delete(session);'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'stays in Needs you when it is seen with the pointer on the list again' }
+
+[[mutant]]
+id = 'workspaces-ui: a session drawn after the pointer entered is not held'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'held && folded(held, groups, bringOf($.queries.current))'
+replace = 'held'
+catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the place of a session drawn after the pointer entered, when a message moves it" }

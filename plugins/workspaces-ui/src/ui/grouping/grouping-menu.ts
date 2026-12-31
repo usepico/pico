@@ -65,25 +65,26 @@ export const GroupingMenu = Html.component({
             .children(icon(h, "pico-workspaces-ui-grouping", styles.icon)),
           parts.positioner(h.div.class(styles.positioner)).children(
             parts.popup(h.div.class(styles.menu)).children(
-              parts
-                .radioGroup(h.div)
-                .attr("aria-label", "Group sessions")
-                .children(
-                  ...choices.map(({ value, label }) =>
-                    parts
-                      .radioItem({
-                        element: h.div.class(styles.item),
-                        value,
-                        closeOnClick: true,
-                      })
-                      .children(
-                        h.span
-                          .class(styles.tick)
-                          .children(value === chosen && icon(h, "check", styles.icon)),
-                        h.span.class(styles.itemLabel).children(label),
-                      ),
+              open &&
+                parts
+                  .radioGroup(h.div)
+                  .attr("aria-label", "Group sessions")
+                  .children(
+                    ...choices.map(({ value, label }) =>
+                      parts
+                        .radioItem({
+                          element: h.div.class(styles.item),
+                          value,
+                          closeOnClick: true,
+                        })
+                        .children(
+                          h.span
+                            .class(styles.tick)
+                            .children(value === chosen && icon(h, "check", styles.icon)),
+                          h.span.class(styles.itemLabel).children(label),
+                        ),
+                    ),
                   ),
-                ),
             ),
           ),
         ),

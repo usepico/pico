@@ -96,13 +96,8 @@ const settle = <K>(held: ReadonlyArray<K>, now: ReadonlyArray<K>): Array<K> => {
 //   Otherwise it waits for the pointer to leave.
 // - A hold of another grouping holds nothing: every session is new to pico, so the hold starts anew from the
 //   closed rule of each group of `now`.
-export const folded = (held: Held, now: Order, brought: Brought): Held => {
-  const { bring, returned } = brought;
-  const heldGroups = (held.grouping === now.grouping ? held.groups : []).map((group) => ({
-    ...group,
-    sessions: group.sessions.filter((session) => !returned.has(session)),
-    drawn: group.drawn.filter((session) => !returned.has(session)),
-  }));
+export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): Held => {
+  const heldGroups = held.grouping === now.grouping ? held.groups : [];
   const before = new Map(heldGroups.map((group) => [group.id, group]));
   const known = new Set(heldGroups.flatMap(({ sessions }) => sessions));
   const admitted = now.groups.filter(
@@ -145,13 +140,6 @@ export const folded = (held: Held, now: Order, brought: Brought): Held => {
   };
 };
 
-// `bring` is the sessions drawn at once. `returned` is the sessions the user brought back by an Undo: the hold
-// does not know them, so each value places them as new.
-export interface Brought {
-  readonly bring: ReadonlySet<SessionId>;
-  readonly returned: ReadonlySet<SessionId>;
-}
-
 export interface Shown {
   readonly group: Group;
   readonly drawn: ReadonlySet<SessionId> | null;
@@ -161,7 +149,7 @@ export interface Shown {
 export const withHeld = (
   { grouping, groups }: Valued,
   held: Held | null,
-  bring: Brought,
+  bring: ReadonlySet<SessionId>,
 ): ReadonlyArray<Shown> => {
   if (held === null) return groups.map((group) => ({ group, drawn: null, retained: false }));
   const listed = new Map(groups.flatMap((group) => group.sessions).map((each) => [each.id, each]));
@@ -189,7 +177,7 @@ export const reworked = (
   value: Valued,
   held: Held,
   group: string,
-  bring: Brought,
+  bring: ReadonlySet<SessionId>,
   seen: Seen,
 ): Held => {
   const shown = withHeld(value, held, bring);

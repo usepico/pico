@@ -21,7 +21,6 @@ import {
   refolded,
   reheld,
   seenOf,
-  undoneBy,
 } from "./folds/seen.ts";
 import { Now } from "./times/clock.ts";
 import { DraftRows, Groups, Lists } from "./draft-rows.ts";
@@ -111,7 +110,7 @@ export const Tree = Html.component({
         ? $.evolve({ notice: null, restored: undo.session }).run(
             Restore.make({ session: undo.session }).pipe(Command.asNoop),
           )
-        : $.evolve({ notice: null, undone: undoneBy(undo) }).run(unarchive(undo)),
+        : $.evolve({ notice: null }).run(unarchive(undo)),
     TookFocus: ($) => $.evolve({ restored: null }),
     DiscardedChanged: ($, { sessions }) => {
       const { notice } = $.model;
@@ -156,7 +155,7 @@ export const Tree = Html.component({
         ...new Set(drafts.map(({ session }) => session).filter((id) => !draftsSeen?.includes(id))),
       ];
       const next = {
-        held: held && folded(held, groups, bringOf($.queries.current, $.model.returned)),
+        held: held && folded(held, groups, bringOf($.queries.current)),
         draftsSeen: draftsSeen === null ? null : [...draftsSeen, ...fresh],
       };
       if (open.length > 0)
@@ -168,7 +167,7 @@ export const Tree = Html.component({
     // The drafts of the start are those of the first read, which comes after the first groups.
     DraftsRead: ($, { drafts }) =>
       $.model.draftsSeen === null ? $.evolve({ draftsSeen: drafts }) : $.model,
-    CurrentChanged: ($) => $.evolve({ held: refolded($.model.held, $.queries, $.model.returned) }),
+    CurrentChanged: ($) => $.evolve({ held: refolded($.model.held, $.queries) }),
     Hovered: ($, { over }) => {
       if (!over) return $.evolve({ held: null });
       if ($.model.held !== null) return $.model;
@@ -176,18 +175,16 @@ export const Tree = Html.component({
       const { more } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
       return $.evolve({
         held: entered(value, new Set(more), seenOf($.queries.current, $.model.focus)),
-        returned: $.model.undone,
-        undone: [],
       });
     },
     ClickedHeading: ($, { group }) =>
-      $.evolve({
-        held: reheld($.model.held, $.queries, group, $.model.focus, $.model.returned),
-      }).run(toggled("collapsed", group)),
+      $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
+        toggled("collapsed", group),
+      ),
     ClickedMore: ($, { group }) =>
-      $.evolve({
-        held: reheld($.model.held, $.queries, group, $.model.focus, $.model.returned),
-      }).run(toggled("more", group)),
+      $.evolve({ held: reheld($.model.held, $.queries, group, $.model.focus) }).run(
+        toggled("more", group),
+      ),
     Focused: ($, { focus }) => $.evolve({ focus }),
     Asking: ($, { asking }) => $.evolve({ asking }),
     Checked: ($, { session, title, running }) =>
@@ -206,7 +203,7 @@ export const Tree = Html.component({
     CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },
-  view: (h, { notice, restored, menu, editing, confirming, held, focus, asking, returned }) => {
+  view: (h, { notice, restored, menu, editing, confirming, held, focus, asking }) => {
     const folds = AsyncResult.getOrElse(h.queries.folds, () => noFolds);
     const collapsed = new Set(folds.collapsed);
     const expanded = new Set(folds.more);
@@ -262,7 +259,7 @@ export const Tree = Html.component({
               },
               view: (parts) =>
                 groupList(h, parts, {
-                  shown: withHeld(value, held, bringOf(h.queries.current, returned)),
+                  shown: withHeld(value, held, bringOf(h.queries.current)),
                   grouping: value.grouping,
                   collapsed,
                   expanded,

@@ -137,46 +137,88 @@ describe("the marks decide the group in Needs you first", () => {
   );
 });
 
+// A failed session in Needs you is archived by its menu with the pointer on the list, and the Undo is pressed. The
+// list of pico/unread has no archived session, so it leaves the failed mark out until the Undo, and after it.
+const undoneFailed = Effect.gen(function* () {
+  const { daemon, element } = yield* grouped("needs-you");
+  const states = ranked(18).map((each) => ({ ...each }));
+  daemon.answer("pico/loop/archive", (input) =>
+    Effect.gen(function* () {
+      for (const row of states)
+        if (row.session === input["session"]) row.archived = input["archived"] === true;
+      yield* daemon.set.states(states);
+      return { _tag: "Archived", session: String(input["session"]), seq: 1 };
+    }),
+  );
+  yield* daemon.set.unread([marked(4, "failed")]);
+  yield* reached(() => needsYou(element));
+  pointer(element, "pointerenter");
+  rightClick(element, `[id$="-Session-${idOf(4)}"]`);
+  yield* settled(() => element.querySelector('[role="menuitem"]') !== null);
+  pick(element, "Archive");
+  yield* reached(() => element.querySelector("nav > div > button")?.textContent === "Undo");
+  yield* daemon.set.unread([]);
+  click(element, "nav > div > button");
+  yield* reached(() => rows(element).flat().includes("Title 4"));
+  return { daemon, element, states };
+});
+
 describe("a session that an Undo brings back", () => {
   it.effect("returns to Needs you before its mark does, with the pointer coming back", () =>
     Effect.gen(function* () {
-      const { daemon, element } = yield* grouped("needs-you");
-      const states = ranked(18).map((each) => ({ ...each }));
-      daemon.answer("pico/loop/archive", (input) =>
-        Effect.gen(function* () {
-          for (const row of states)
-            if (row.session === input["session"]) row.archived = input["archived"] === true;
-          yield* daemon.set.states(states);
-          return { _tag: "Archived", session: String(input["session"]), seq: 1 };
-        }),
+      const { daemon, element } = yield* undoneFailed;
+      expect(rows(element)[0]).toStrictEqual(names(4));
+      pointer(element, "pointerleave");
+      yield* settled(() => false, 5);
+      pointer(element, "pointerenter");
+      yield* settled(() => false, 5);
+      yield* daemon.set.unread([marked(4, "failed")]);
+      yield* settled(() => false, 20);
+      expect(rows(element)[0]).toStrictEqual(names(4));
+      pointer(element, "pointerleave");
+      yield* settled(() => false, 5);
+      pointer(element, "pointerenter");
+      yield* daemon.set.unread([]);
+      yield* settled(() => false, 20);
+      expect(rows(element)[0]).toStrictEqual(names(4));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("stays in Needs you when it is seen with the pointer on the list again", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* undoneFailed;
+      pointer(element, "pointerleave");
+      yield* settled(() => false, 5);
+      pointer(element, "pointerenter");
+      yield* daemon.set.unread([marked(4, "failed")]);
+      yield* settled(() => false, 20);
+      yield* daemon.set.unread([]);
+      yield* settled(() => false, 20);
+      expect(rows(element)[0]).toStrictEqual(names(4));
+      pointer(element, "pointerleave");
+      yield* reached(() => !needsYou(element));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is held like any other at a hover much later, also when a message arrives", () =>
+    Effect.gen(function* () {
+      const { daemon, element, states } = yield* undoneFailed;
+      yield* daemon.set.unread([marked(1, "needs you"), marked(4, "failed")]);
+      pointer(element, "pointerleave");
+      yield* reached(() => rows(element)[0]?.length === 2);
+      expect(rows(element)[0]).toStrictEqual(names(1, 4));
+      pointer(element, "pointerenter");
+      yield* settled(() => false, 5);
+      expect(rows(element)[0]).toStrictEqual(names(1, 4));
+      yield* daemon.set.states(
+        states.map((each) =>
+          each.session === idOf(4) ? { ...each, lastMessage: each.lastMessage + 600_000 } : each,
+        ),
       );
-      yield* daemon.set.unread([marked(4, "failed")]);
-      yield* reached(() => needsYou(element));
-      pointer(element, "pointerenter");
-      yield* daemon.set.unread([]);
       yield* settled(() => false, 20);
-      expect(rows(element)[0]).toStrictEqual(names(4));
-      yield* daemon.set.unread([marked(4, "failed")]);
-      rightClick(element, `[id$="-Session-${idOf(4)}"]`);
-      yield* settled(() => element.querySelector('[role="menuitem"]') !== null);
-      pick(element, "Archive");
-      yield* reached(() => element.querySelector("nav > div > button")?.textContent === "Undo");
-      yield* daemon.set.unread([]);
-      click(element, "nav > div > button");
-      yield* reached(() => rows(element).flat().includes("Title 4"));
+      expect(rows(element)[0]).toStrictEqual(names(1, 4));
       pointer(element, "pointerleave");
-      yield* settled(() => false, 5);
-      pointer(element, "pointerenter");
-      yield* settled(() => false, 5);
-      yield* daemon.set.unread([marked(4, "failed")]);
-      yield* settled(() => false, 20);
-      expect(rows(element)[0]).toStrictEqual(names(4));
-      pointer(element, "pointerleave");
-      yield* settled(() => false, 5);
-      pointer(element, "pointerenter");
-      yield* daemon.set.unread([]);
-      yield* settled(() => false, 20);
-      expect(rows(element)[0]).toStrictEqual(names(4));
+      yield* reached(() => rows(element)[0]?.[0] === "Title 4");
     }).pipe(Effect.scoped),
   );
 });

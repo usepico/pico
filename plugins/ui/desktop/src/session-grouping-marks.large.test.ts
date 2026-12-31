@@ -279,10 +279,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   const overList = (window: Window) => promise(() => treeOf(window).locator("li").first().hover());
   const archiveAndUndo = (window: Window, session: string) =>
     Effect.gen(function* () {
-      yield* promise(() => rowButton(window, session).click({ button: "right" }));
-      yield* promise(() => window.page.getByRole("menuitem", { name: "Archive" }).click());
-      yield* promise(() => treeOf(window).getByRole("button", { name: "Undo" }).click());
-      yield* overList(window);
+      const row = treeOf(window).locator(`li:has(button[data-session="${session}"])`);
+      yield* promise(async () => {
+        await row.hover();
+        await row.locator('button[title="Archive"]').click();
+        await treeOf(window).getByRole("button", { name: "Undo" }).click();
+      });
     });
 
   it.effect(
@@ -319,6 +321,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Needs you, 2 sessions",
           "Recent, 9 sessions",
         ]);
+        yield* overList(window);
+        yield* promise(() => rowButton(window, failed).click());
+        yield* idle(window, 1500);
+        expect((yield* headings(window))[0]).toBe("Needs you, 2 sessions");
+        expect(new Set((yield* drawn(window)).slice(0, 2))).toStrictEqual(
+          new Set([ids[0], ids[1]]),
+        );
+        yield* pointerAway(window, treeOf(window));
+        yield* settled(
+          headings(window),
+          (texts) => texts[0] !== "Needs you, 2 sessions",
+          "30 seconds",
+        );
         yield* quit(window);
       }).pipe(Effect.scoped),
     600_000,

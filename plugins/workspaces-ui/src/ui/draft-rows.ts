@@ -12,7 +12,7 @@ import { byStatus, Group, Grouping, valueOf, withDraftsBack } from "../groups.ts
 import { WorkspacesUi } from "../api.ts";
 import { States, withoutArchived } from "./times/states.ts";
 import { GroupingQuery } from "./grouping/grouping-state.ts";
-import { Marks } from "./marks.ts";
+import { type Marked, Marks } from "./marks.ts";
 import {
   DraftNode,
   draftNodes,
@@ -43,6 +43,32 @@ interface Shown {
 // them leave as they are.
 const isOneAnswer = (a: SessionLists["workspaces"] = [], b: SessionLists["workspaces"] = []) =>
   a.length === b.length && a.every(({ workspace }, nth) => workspace === b[nth]?.workspace);
+
+// pico/unread lists no archived session, so a session that comes back has no mark until its next list. The mark it
+// had when it was archived stands in until then, so that it returns to its group in one value.
+interface Carry {
+  readonly kept: Map<SessionId, Marked[number]["mark"]>;
+  list: Marked;
+  hidden: ReadonlySet<SessionId>;
+}
+
+const noMarks: Marked = [];
+
+const marksWithCarry = (carry: Carry, list: Marked, hidden: ReadonlySet<SessionId>) => {
+  for (const session of hidden) {
+    const had = carry.list.find((each) => each.session === session);
+    if (!carry.hidden.has(session) && had !== undefined) carry.kept.set(session, had.mark);
+  }
+  const marks = new Map(list.map(({ session, mark }) => [session, mark] as const));
+  for (const [session, mark] of carry.kept) {
+    if (hidden.has(session)) continue;
+    if (list !== carry.list) carry.kept.delete(session);
+    else if (!marks.has(session)) marks.set(session, mark);
+  }
+  carry.list = list;
+  carry.hidden = hidden;
+  return marks;
+};
 
 const none: Shown = { rows: [], titles: new Map(), lists: null };
 
@@ -142,6 +168,10 @@ export const groups = Groups.toLayer(
         // they decide the group of a session, so a value without them is not a value. A query keeps its last
         // result for a while, so a grouping that starts after a switch is given the marks at once.
         const given = (grouping: Grouping) =>
+          Stream.suspend(() =>
+            givenFrom(grouping, { kept: new Map(), list: noMarks, hidden: new Set() }),
+          );
+        const givenFrom = (grouping: Grouping, carry: Carry) =>
           Stream.zipLatestAll(
             Lists.changes({}),
             DraftRows.changes({}),
@@ -164,10 +194,10 @@ export const groups = Groups.toLayer(
                   ({ session, at }) => [session, at] as const,
                 ),
               );
-              const marks = new Map(
-                AsyncResult.getOrElse(marked, () => []).map(
-                  ({ session, mark }) => [session, mark] as const,
-                ),
+              const marks = marksWithCarry(
+                carry,
+                AsyncResult.getOrElse(marked, () => noMarks),
+                hidden,
               );
               const ofWorkspaces = valueOf(
                 withoutArchived(treeOf(held.value, rows), hidden),

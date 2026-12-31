@@ -185,7 +185,7 @@ file = 'plugins/message-rail-ui/src/ui/rail.module.css'
 find = '''  right: auto;
   left: 0;'''
 replace = '  right: 0;'
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "puts the rail on the left when a plugin moves it there" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "puts the rail on the left when a plugin moves it there" }
 
 [[mutant]]
 id = 'message-rail-ui: the ticks of a rail on the left are at the inner edge'
@@ -194,7 +194,7 @@ find = '''.rail[data-side="left"] .target {
   justify-content: flex-start;'''
 replace = '''.rail[data-side="left"] .target {
   justify-content: flex-end;'''
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "puts the rail on the left when a plugin moves it there" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "puts the rail on the left when a plugin moves it there" }
 
 [[mutant]]
 id = 'message-rail-ui: a tick keeps 2 px of height each'

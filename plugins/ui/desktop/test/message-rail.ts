@@ -1,12 +1,14 @@
 // A home whose first session holds 35 user messages and over 1000 entries, as the large tests of the
 // message rail read them, a second session of one message and a third of two.
+import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import type { Page } from "playwright";
 import type { TranscriptApi } from "@usepico/transcript/api";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
-import { BuiltApp, envWith, openApp } from "./electron.ts";
-import { panels, settled } from "./layout-window.ts";
+import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
+import { openFromTree, panels, promise, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { type Files, written } from "./user-plugins.ts";
 
@@ -260,3 +262,46 @@ export default UiPlugin.define(UiPlugin.api("acme/mover-ui", {}), {
 });
 `,
 );
+
+export const nav = 'nav[aria-label="Your messages"]';
+
+// The rail and the conversation as the window shows them: the ticks with their width, which tick is
+// current, where each message's row stands below the top of the view, and whether the list is open.
+export const look = (page: Page) =>
+  promise(() =>
+    page.evaluate((selector) => {
+      const ticks = [...document.querySelectorAll(`${selector} > div:first-child > button`)];
+      const rows = [...document.querySelectorAll(`${selector} [data-row]`)];
+      const list = document.querySelector(`${selector} > div:last-child`);
+      const scroller = document.querySelector('[aria-label="Conversation"]');
+      const users = [...document.querySelectorAll('li[data-type="pico/conversation-ui/user"]')];
+      const style = list === null ? null : getComputedStyle(list);
+      return {
+        ticks: ticks.length,
+        current: ticks.findIndex((tick) => tick.getAttribute("aria-current") === "true") + 1,
+        wide:
+          ticks.findIndex((tick) => tick.firstElementChild?.getBoundingClientRect().width === 18) +
+          1,
+        rows: rows.map((row) => row.textContent ?? ""),
+        listShown: style !== null && style.visibility === "visible" && Number(style.opacity) > 0.99,
+        offsets: users.map(
+          (user) => user.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0),
+        ),
+        scrollTop: scroller?.scrollTop ?? 0,
+      };
+    }, nav),
+  );
+
+export const open = (window: Window, session: string) =>
+  Effect.gen(function* () {
+    yield* openFromTree(window, session);
+    yield* promise(() => window.page.getByRole("textbox", { name: "Message" }).waitFor());
+  });
+
+export const tick = (page: Page, n: number) =>
+  page.locator(`${nav} > div:first-child > button`).nth(n - 1);
+
+export const listRow = (page: Page, n: number) => page.locator(`${nav} [data-row]`).nth(n - 1);
+
+export const closeTo = (actual: number, expected: number, within = 1) =>
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(within);

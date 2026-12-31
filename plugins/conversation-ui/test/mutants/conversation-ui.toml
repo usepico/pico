@@ -2862,7 +2862,7 @@ id = 'conversation-ui: the places reach down to the foot of the area'
 file = 'plugins/conversation-ui/src/ui/sides.module.css'
 find = '  bottom: max(10%, 64px);'
 replace = '  bottom: 10%;'
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
 
 [[mutant]]
 id = 'conversation-ui: a strip on the left reaches down to the foot of the area'
@@ -2874,7 +2874,7 @@ replace = '''
 .place[data-side="left"] {
   left: 8px;
   bottom: 10%;'''
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
 
 [[mutant]]
 id = 'conversation-ui: a strip on the right reaches down to the foot of the area'
@@ -2886,14 +2886,14 @@ replace = '''
 .place[data-side="right"] {
   right: 8px;
   bottom: 10%;'''
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
 
 [[mutant]]
 id = 'conversation-ui: the places start at the top of the area'
 file = 'plugins/conversation-ui/src/ui/sides.module.css'
 find = '  top: 10%;'
 replace = '  top: 0;'
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows a plugin's strip at the left edge with the session and a reading position that changes with scrolling, ends every place 64 px above the foot of the area in a low window, skips the handlers that add another plugin's item or an item twice with a warning that names the plugin, and keeps the rail" }
 
 [[mutant]]
 id = 'conversation-ui: the places catch the pointer over the whole area'
@@ -2903,14 +2903,14 @@ find = '''
   pointer-events: none;'''
 replace = '''
   z-index: 2;'''
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "leaves the text beside and under the strip and the scrollbar to the conversation, the pointer reaching them through the places" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "catches the pointer over the whole rail and leaves the area above, below and beside it and the scrollbar to the conversation" }
 
 [[mutant]]
 id = 'conversation-ui: a narrow Panel shows the strips'
 file = 'plugins/conversation-ui/src/ui/sides.module.css'
 find = '@container (max-width: 479px) {'
 replace = '@container (max-width: 0px) {'
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
 
 [[mutant]]
 id = 'conversation-ui: the text gives up no room for a strip on the right'
@@ -2919,21 +2919,21 @@ find = '''
       padding-right: calc(24px + max(0px, 28px - max(0px, (100cqw - 768px) / 2)));'''
 replace = '''
       padding-right: 24px;'''
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
 
 [[mutant]]
 id = 'conversation-ui: a strip that shows nothing takes room from the text'
 file = 'plugins/conversation-ui/src/ui/conversation.module.css'
 find = '[data-side="right"] > :not(span:empty)) .column {'
 replace = '[data-side="right"] > *) .column {'
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
 
 [[mutant]]
 id = 'conversation-ui: the places are not anchored to the scroller'
 file = 'plugins/conversation-ui/src/ui/conversation.module.css'
 find = 'anchor-name: --conversation-scroller;'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "keeps each of two conversations side by side with a rail of its own at the edge of its own Panel, and a click on a tick moves the conversation of the Panel it was made in" }
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "keeps each of two conversations side by side with a rail of its own at the edge of its own Panel, and a click on a tick moves the conversation of the Panel it was made in" }
 
 [[mutant]]
 id = 'conversation-ui: the held row is named in another attribute than the scroller says'

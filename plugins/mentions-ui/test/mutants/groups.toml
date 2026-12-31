@@ -1,0 +1,64 @@
+select = ['plugins/mentions-ui/**', '!plugins/mentions-ui/test/mutants/**']
+
+[[mutant]]
+id = 'mentions-ui: groups ignore their order'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'sources.toSorted((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0)'
+replace = 'sources'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = "follows each group's order, then the hook's order, whichever plugin is listed first" }
+
+[[mutant]]
+id = 'mentions-ui: a group with no order comes first'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '(a.order ?? Infinity) - (b.order ?? Infinity)'
+replace = '(a.order ?? -Infinity) - (b.order ?? -Infinity)'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = "follows each group's order, then the hook's order, whichever plugin is listed first" }
+
+[[mutant]]
+id = 'mentions-ui: a group is never capped'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'alone ? Infinity : groupCap'
+replace = 'Infinity'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows while another group has rows, and all it sent when it is alone' }
+
+[[mutant]]
+id = 'mentions-ui: a group alone is capped'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'alone ? Infinity : groupCap'
+replace = 'groupCap'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows while another group has rows, and all it sent when it is alone' }
+
+[[mutant]]
+id = 'mentions-ui: a group is capped at 50'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'const groupCap = 5;'
+replace = 'const groupCap = 50;'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows while another group has rows, and all it sent when it is alone' }
+
+[[mutant]]
+id = 'mentions-ui: a group that has not answered is not another group'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'group._tag === "Pending" || (group._tag === "Rows"'
+replace = '(group._tag === "Rows"'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows while another group has rows, and all it sent when it is alone' }
+
+[[mutant]]
+id = 'mentions-ui: an empty group counts as another group'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = '|| (group._tag === "Rows" && group.items.length > 0)'
+replace = '|| group._tag === "Rows"'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows while another group has rows, and all it sent when it is alone' }
+
+[[mutant]]
+id = 'mentions-ui: a row shown is taken back'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'Math.max(before[at] ?? 0, alone ? Infinity : groupCap)'
+replace = 'alone ? Infinity : groupCap'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'never takes back a row it showed, when a group that comes late makes it share the list' }
+
+[[mutant]]
+id = 'mentions-ui: a group has no order'
+file = 'plugins/mentions-ui/src/api.ts'
+find = 'order: Schema.optionalKey(Schema.Int),'
+replace = ''
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = "follows each group's order, then the hook's order, whichever plugin is listed first" }

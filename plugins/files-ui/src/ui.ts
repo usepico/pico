@@ -24,10 +24,9 @@ export default UiPlugin.define(FilesUi, {
   ),
   hooks: [
     claimPaths,
-    // pico/skills-ui adds Skills in the init stage, so Files follows it here and a filter handler can still drop it.
     MentionsUi.hooks.sources.on("extend", (all) => [
       ...all,
-      { type: ActionName.make(filesSourceType), title: "Files" },
+      { type: ActionName.make(filesSourceType), title: "Files", order: 2 },
     ]),
     FilesUi.offer(viewerTypes.directory, (file) => file.kind === "directory", order),
     FilesUi.offer(viewerTypes.text, (file) => file.kind === "file" && file.content === "text", {

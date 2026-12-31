@@ -34,6 +34,23 @@ type Group =
   | { readonly _tag: "Rows"; readonly items: ReadonlyArray<Item> }
   | { readonly _tag: "Failed"; readonly text: string };
 
+const groupCap = 5;
+
+// Smaller order first, a group with none after every group with one, and the hook's order among equals.
+export const inOrder = (sources: ReadonlyArray<Source>) =>
+  sources.toSorted((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0);
+
+const hasRows = (group: Group) =>
+  group._tag === "Pending" || (group._tag === "Rows" && group.items.length > 0);
+
+// A group shows its first rows while another group has rows or has not answered, and all it sent when it is
+// alone. Rows once shown stay, so that the row the user has highlighted does not vanish when a group joins.
+const shownCounts = (groups: ReadonlyArray<Group>, before: ReadonlyArray<number>) =>
+  groups.map((_, at) => {
+    const alone = groups.every((other, index) => index === at || !hasRows(other));
+    return Math.max(before[at] ?? 0, alone ? Infinity : groupCap);
+  });
+
 const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));
 
 const warn = (plugin: string, message: string) =>
@@ -209,9 +226,10 @@ const rowOf = (opened: Opened, source: Source, item: Item): Row => ({
 // The rows of the groups in the order of `sources`. The first list comes when every group has answered or failed, or
 // 100 ms after the first group with a row, whichever is first, so that groups that answer close together reach the
 // field as one list, and a key that waits for the answer does not decide on a list a slow group is still adding to.
-export const rowsOf = (sources: ReadonlyArray<Source>, opened: Opened, session: SessionId) =>
+export const rowsOf = (listed: ReadonlyArray<Source>, opened: Opened, session: SessionId) =>
   Stream.unwrap(
     Effect.gen(function* () {
+      const sources = inOrder(listed);
       const context = yield* Effect.context<never>();
       const where = whereOf(session);
       const provided = sources.map((source) =>
@@ -255,27 +273,24 @@ export const rowsOf = (sources: ReadonlyArray<Source>, opened: Opened, session: 
       );
       return Stream.merge(events, release, { haltStrategy: "left" }).pipe(
         Stream.scan(
-          () => ({ groups: pending, released: false }),
-          (state, event) =>
-            event === "released"
-              ? { ...state, released: true }
-              : {
-                  ...state,
-                  groups: state.groups.map((was, index) =>
-                    index === event.at ? event.group : was,
-                  ),
-                },
+          () => ({ groups: pending, released: false, shown: shownCounts(pending, []) }),
+          (state, event) => {
+            if (event === "released") return { ...state, released: true };
+            const groups = state.groups.map((was, index) =>
+              index === event.at ? event.group : was,
+            );
+            return { ...state, groups, shown: shownCounts(groups, state.shown) };
+          },
         ),
         Stream.filter(
           ({ groups, released }) => released || groups.every(({ _tag }) => _tag !== "Pending"),
         ),
-        Stream.map(({ groups }) => groups),
-        Stream.map((state) =>
-          state.flatMap((group, at): ReadonlyArray<Row> => {
+        Stream.map(({ groups, shown }) =>
+          groups.flatMap((group, at): ReadonlyArray<Row> => {
             const source = sources[at];
             if (source === undefined) return [];
             if (group._tag === "Rows")
-              return group.items.map((item) => rowOf(opened, source, item));
+              return group.items.slice(0, shown[at]).map((item) => rowOf(opened, source, item));
             if (group._tag === "Failed")
               return [{ id: `${source.type}!`, label: group.text, group: source.title }];
             return [];

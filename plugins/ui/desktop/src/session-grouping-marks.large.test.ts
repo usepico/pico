@@ -391,4 +391,71 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     600_000,
   );
+
+  it.effect(
+    "brings a failed session back with its mark after a switch of the grouping and back",
+    () =>
+      Effect.gen(function* () {
+        const { home, ids } = yield* world([]);
+        const window = yield* openWindow(home.home, yield* tempDir);
+        yield* settledMarks(window, ids);
+        yield* choose(window, "Needs you first");
+        yield* pointerAway(window, treeOf(window));
+        yield* settled(
+          headings(window),
+          (texts) => texts[0] === "Needs you, 2 sessions",
+          "30 seconds",
+        );
+        const failed = ids[1] as string;
+        const row = treeOf(window).locator(`li:has(button[data-session="${failed}"])`);
+        yield* promise(async () => {
+          await row.hover();
+          await row.locator('button[title="Archive"]').click();
+        });
+        yield* choose(window, "Group by workspace");
+        yield* choose(window, "Needs you first");
+        yield* promise(() => treeOf(window).getByRole("button", { name: "Undo" }).click());
+        yield* idle(window, 1500);
+        expect((yield* headings(window))[0]).toBe("Needs you, 2 sessions");
+        expect(yield* markOf(window, failed)).toBe("failed");
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  it.effect(
+    "keeps the choices of the grouping menu in every frame in which its popup is still drawn",
+    () =>
+      Effect.gen(function* () {
+        const { home, ids } = yield* world([]);
+        const window = yield* openWindow(home.home, yield* tempDir);
+        yield* settledMarks(window, ids);
+        const frames = yield* promise(async () => {
+          await treeOf(window).getByRole("button", { name: "Group sessions" }).click();
+          await window.page.getByRole("menuitemradio").first().waitFor();
+          return window.page.evaluate(
+            () =>
+              new Promise<ReadonlyArray<readonly [number, number]>>((done) => {
+                const seen: Array<readonly [number, number]> = [];
+                const popup = document.querySelector<HTMLElement>("header [role=menu]");
+                const sample = (left: number) => {
+                  const box = popup?.getBoundingClientRect();
+                  seen.push([
+                    box?.height ?? 0,
+                    document.querySelectorAll("header [role=menuitemradio]").length,
+                  ]);
+                  if (left === 0) done(seen);
+                  else requestAnimationFrame(() => sample(left - 1));
+                };
+                document.querySelector<HTMLElement>("header [aria-haspopup=menu]")?.click();
+                sample(40);
+              }),
+          );
+        });
+        expect(frames.some(([height]) => height > 0)).toBe(true);
+        expect(frames.filter(([height, choices]) => height > 0 && choices === 0)).toStrictEqual([]);
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
 });

@@ -112,6 +112,30 @@ describe("Needs you first", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("keeps the choices drawn until the menu has settled, and none while it is closed", () =>
+    Effect.gen(function* () {
+      const { element } = yield* grouped(null);
+      const drawn = () => element.querySelectorAll("header [role=menuitemradio]").length;
+      expect([drawn(), element.querySelectorAll('[role="group"]').length]).toStrictEqual([0, 0]);
+      click(element, groupingButton);
+      yield* settled(() => drawn() === 2);
+      let finish = () => {};
+      const leaving = new Promise<void>((done) => (finish = done));
+      const popup = element.querySelector("header [role=menu]") as unknown as {
+        getAnimations: () => ReadonlyArray<unknown>;
+      };
+      popup.getAnimations = () => [
+        { finished: leaving, effect: { getComputedTiming: () => ({ endTime: 150 }) } },
+      ];
+      click(element, groupingButton);
+      yield* settled(() => element.querySelector("header [role=menu][data-open]") === null);
+      yield* settled(() => false, 10);
+      expect(drawn()).toBe(2);
+      finish();
+      yield* settled(() => drawn() === 0);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("puts the drafts first in Recent, newest first, each with its workspace's name", () =>
     Effect.gen(function* () {
       const { daemon, element } = yield* grouped("needs-you");

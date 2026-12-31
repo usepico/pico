@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
@@ -45,29 +46,43 @@ const isOneAnswer = (a: SessionLists["workspaces"] = [], b: SessionLists["worksp
   a.length === b.length && a.every(({ workspace }, nth) => workspace === b[nth]?.workspace);
 
 // pico/unread lists no archived session, so a session that comes back has no mark until its next list. The mark it
-// had when it was archived stands in until then, so that it returns to its group in one value.
+// had when it was archived stands in until then, or for two seconds once it is back, as that list may never come.
+const carriedFor = 2000;
+
 interface Carry {
-  readonly kept: Map<SessionId, Marked[number]["mark"]>;
+  readonly kept: Map<SessionId, { readonly mark: Marked[number]["mark"]; back: number | null }>;
   list: Marked;
   hidden: ReadonlySet<SessionId>;
 }
 
 const noMarks: Marked = [];
 
-const marksWithCarry = (carry: Carry, list: Marked, hidden: ReadonlySet<SessionId>) => {
+const marksWithCarry = (
+  carry: Carry,
+  list: Marked,
+  hidden: ReadonlySet<SessionId>,
+  now: number,
+) => {
   for (const session of hidden) {
     const had = carry.list.find((each) => each.session === session);
-    if (!carry.hidden.has(session) && had !== undefined) carry.kept.set(session, had.mark);
+    if (!carry.hidden.has(session) && had !== undefined)
+      carry.kept.set(session, { mark: had.mark, back: null });
   }
   const marks = new Map(list.map(({ session, mark }) => [session, mark] as const));
-  for (const [session, mark] of carry.kept) {
+  for (const [session, kept] of carry.kept) {
     if (hidden.has(session)) continue;
-    if (list !== carry.list) carry.kept.delete(session);
-    else if (!marks.has(session)) marks.set(session, mark);
+    kept.back ??= now;
+    if (list !== carry.list || now - kept.back >= carriedFor) carry.kept.delete(session);
+    else if (!marks.has(session)) marks.set(session, kept.mark);
   }
   carry.list = list;
   carry.hidden = hidden;
   return marks;
+};
+
+const expiresIn = (carry: Carry, now: number) => {
+  const backs = [...carry.kept.values()].flatMap(({ back }) => (back === null ? [] : [back]));
+  return backs.length === 0 ? undefined : Math.min(...backs) + carriedFor - now;
 };
 
 const none: Shown = { rows: [], titles: new Map(), lists: null };
@@ -167,11 +182,8 @@ export const groups = Groups.toLayer(
         // By workspace the marks only add to the list, so it does not wait for them. In the grouping by status
         // they decide the group of a session, so a value without them is not a value. A query keeps its last
         // result for a while, so a grouping that starts after a switch is given the marks at once.
+        const carry: Carry = { kept: new Map(), list: noMarks, hidden: new Set() };
         const given = (grouping: Grouping) =>
-          Stream.suspend(() =>
-            givenFrom(grouping, { kept: new Map(), list: noMarks, hidden: new Set() }),
-          );
-        const givenFrom = (grouping: Grouping, carry: Carry) =>
           Stream.zipLatestAll(
             Lists.changes({}),
             DraftRows.changes({}),
@@ -180,7 +192,7 @@ export const groups = Groups.toLayer(
               ? Stream.prepend(Marks.changes({}), [AsyncResult.initial()])
               : Marks.changes({}),
           ).pipe(
-            Stream.flatMap(([lists, rowsResult, archived, marked]) => {
+            Stream.switchMap(([lists, rowsResult, archived, marked]) => {
               const held = AsyncResult.value(lists);
               if (Option.isNone(held)) return Stream.empty;
               const rows = AsyncResult.getOrElse(rowsResult, () => ({ rows: [], titles: [] }));
@@ -194,21 +206,38 @@ export const groups = Groups.toLayer(
                   ({ session, at }) => [session, at] as const,
                 ),
               );
-              const marks = marksWithCarry(
-                carry,
-                AsyncResult.getOrElse(marked, () => noMarks),
-                hidden,
+              const made = (now: number): Given => {
+                const marks = marksWithCarry(
+                  carry,
+                  AsyncResult.getOrElse(marked, () => noMarks),
+                  hidden,
+                  now,
+                );
+                const ofWorkspaces = valueOf(
+                  withoutArchived(treeOf(held.value, rows), hidden),
+                  held.value.workspaces,
+                  marks,
+                  messages,
+                );
+                return {
+                  drafts: rows.rows,
+                  groups: grouping === "workspace" ? ofWorkspaces : byStatus(ofWorkspaces),
+                };
+              };
+              const expiring: Stream.Stream<Given> = Stream.unwrap(
+                Effect.gen(function* () {
+                  const wait = expiresIn(carry, yield* Clock.currentTimeMillis);
+                  if (wait === undefined) return Stream.empty;
+                  yield* Effect.sleep(wait);
+                  const value = made(yield* Clock.currentTimeMillis);
+                  return Stream.concat(Stream.succeed(value), expiring);
+                }),
               );
-              const ofWorkspaces = valueOf(
-                withoutArchived(treeOf(held.value, rows), hidden),
-                held.value.workspaces,
-                marks,
-                messages,
+              return Stream.unwrap(
+                Effect.map(Clock.currentTimeMillis, (now) =>
+                  Stream.concat(Stream.succeed(made(now)), expiring),
+                ),
               );
-              return Stream.succeed({
-                drafts: rows.rows,
-                groups: grouping === "workspace" ? ofWorkspaces : byStatus(ofWorkspaces),
-              });
             }),
           );
         // The handlers run once over the whole stream of groups of a grouping, and again when the grouping

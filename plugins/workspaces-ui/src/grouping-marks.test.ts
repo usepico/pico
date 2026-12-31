@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
 import { SessionId } from "@usepico/transcript/api";
 import { moreOf, names, pointer, reached, sectionsOf, spoken } from "../test/folding.ts";
 import { click, Device, newDevice, pick, rightClick, settled, titled } from "../test/tree.ts";
@@ -139,7 +140,7 @@ describe("the marks decide the group in Needs you first", () => {
 
 // A failed session in Needs you is archived by its menu with the pointer on the list, and the Undo is pressed. The
 // list of pico/unread has no archived session, so it leaves the failed mark out until the Undo, and after it.
-const undoneFailed = Effect.gen(function* () {
+const archivedFailed = Effect.gen(function* () {
   const { daemon, element } = yield* grouped("needs-you");
   const states = ranked(18).map((each) => ({ ...each }));
   daemon.answer("pico/loop/archive", (input) =>
@@ -158,9 +159,14 @@ const undoneFailed = Effect.gen(function* () {
   pick(element, "Archive");
   yield* reached(() => element.querySelector("nav > div > button")?.textContent === "Undo");
   yield* daemon.set.unread([]);
-  click(element, "nav > div > button");
-  yield* reached(() => rows(element).flat().includes("Title 4"));
   return { daemon, element, states };
+});
+
+const undoneFailed = Effect.gen(function* () {
+  const archived = yield* archivedFailed;
+  click(archived.element, "nav > div > button");
+  yield* reached(() => rows(archived.element).flat().includes("Title 4"));
+  return archived;
 });
 
 describe("a session that an Undo brings back", () => {
@@ -219,6 +225,46 @@ describe("a session that an Undo brings back", () => {
       expect(rows(element)[0]).toStrictEqual(names(1, 4));
       pointer(element, "pointerleave");
       yield* reached(() => rows(element)[0]?.[0] === "Title 4");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps its mark through a switch of the grouping and back before the Undo", () =>
+    Effect.gen(function* () {
+      const { element } = yield* archivedFailed;
+      pointer(element, "pointerleave");
+      yield* choose(element, "Group by workspace");
+      yield* reached(() => element.querySelectorAll("h2").length === 2);
+      yield* choose(element, "Needs you first");
+      yield* reached(() => element.querySelectorAll("h2").length === 1);
+      click(element, "nav > div > button");
+      yield* reached(() => needsYou(element));
+      expect(rows(element)[0]).toStrictEqual(names(4));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("loses the carried mark two seconds after it is back when no list follows", () =>
+    Effect.gen(function* () {
+      const { element } = yield* undoneFailed;
+      pointer(element, "pointerleave");
+      yield* settled(() => false, 5);
+      expect(rows(element)[0]).toStrictEqual(names(4));
+      yield* TestClock.adjust("1800 millis");
+      yield* settled(() => false, 5);
+      expect(rows(element)[0]).toStrictEqual(names(4));
+      yield* TestClock.adjust("400 millis");
+      yield* reached(() => !needsYou(element));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("loses the carried mark at the next list of marks, before the two seconds", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* undoneFailed;
+      pointer(element, "pointerleave");
+      yield* settled(() => false, 5);
+      expect(rows(element)[0]).toStrictEqual(names(4));
+      yield* daemon.set.unread([marked(1, "needs you")]);
+      yield* reached(() => rows(element)[0]?.[0] === "Title 1");
+      expect(rows(element)[0]).toStrictEqual(names(1));
     }).pipe(Effect.scoped),
   );
 });

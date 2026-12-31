@@ -19,6 +19,7 @@ const GroupingMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   Picked: { value: Schema.String },
+  Settled: { open: Schema.Boolean },
 });
 
 const isGrouping = Schema.decodeUnknownOption(Grouping);
@@ -26,13 +27,14 @@ const isGrouping = Schema.decodeUnknownOption(Grouping);
 export const GroupingMenu = Html.component({
   name: "GroupingMenu",
   props: Schema.Struct({}),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({ open: Schema.Boolean, drawn: Schema.Boolean }),
   message: GroupingMessage,
   queries: { grouping: { query: GroupingQuery, args: () => ({}) } },
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ open: false, drawn: false }),
   update: {
-    RequestedOpen: ($) => $.evolve({ open: true }),
+    RequestedOpen: ($) => $.evolve({ open: true, drawn: true }),
+    Settled: ($, { open }) => $.evolve({ drawn: open }),
     RequestedClose: ($) => $.evolve({ open: false }),
     Picked: ($, { value }) =>
       Option.match(isGrouping(value), {
@@ -41,7 +43,7 @@ export const GroupingMenu = Html.component({
           $.evolve({ open: false }).run(SetGrouping.make({ grouping }).pipe(Command.asNoop)),
       }),
   },
-  view: (h, { open }) => {
+  view: (h, { open, drawn }) => {
     const chosen = AsyncResult.getOrElse(h.queries.grouping, (): Grouping => "workspace");
     return Menu.Menu(h, {
       props: {
@@ -55,7 +57,7 @@ export const GroupingMenu = Html.component({
         Picked: ({ value }) => GroupingMessage.Picked({ value }),
         Highlighted: () => undefined,
         RequestedQuery: () => undefined,
-        Settled: () => undefined,
+        Settled: ({ open: now }) => GroupingMessage.Settled({ open: now }),
       },
       view: (parts) =>
         h.div.class(styles.by).children(
@@ -65,7 +67,7 @@ export const GroupingMenu = Html.component({
             .children(icon(h, "pico-workspaces-ui-grouping", styles.icon)),
           parts.positioner(h.div.class(styles.positioner)).children(
             parts.popup(h.div.class(styles.menu)).children(
-              open &&
+              (open || drawn) &&
                 parts
                   .radioGroup(h.div)
                   .attr("aria-label", "Group sessions")

@@ -2292,16 +2292,16 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '
 [[mutant]]
 id = 'workspaces-ui: a session that comes back from the archive has no mark until the next list of marks'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = '''if (!carry.hidden.has(session) && had !== undefined) carry.kept.set(session, had.mark);'''
-replace = '''if (false) carry.kept.set(session, had!.mark);'''
+find = '''if (!carry.hidden.has(session) && had !== undefined)'''
+replace = '''if (!carry.hidden.has(session) && had !== undefined && !had)'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
 
 [[mutant]]
 id = 'workspaces-ui: the mark of a returned session stays after the next list of marks'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = '''if (list !== carry.list) carry.kept.delete(session);'''
-replace = '''if (false) carry.kept.delete(session);'''
-catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'stays in Needs you when it is seen with the pointer on the list again' }
+find = '''if (list !== carry.list || now - kept.back >= carriedFor)'''
+replace = '''if (now - kept.back >= carriedFor)'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'loses the carried mark at the next list of marks, before the two seconds' }
 
 [[mutant]]
 id = 'workspaces-ui: a session drawn after the pointer entered is not held'
@@ -2309,3 +2309,34 @@ file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = 'held && folded(held, groups, bringOf($.queries.current))'
 replace = 'held'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the place of a session drawn after the pointer entered, when a message moves it" }
+
+[[mutant]]
+id = 'workspaces-ui: the grouping menu drops its choices as soon as it is asked to close'
+file = 'plugins/workspaces-ui/src/ui/grouping/grouping-menu.ts'
+find = '''(open || drawn) &&'''
+replace = '''open &&'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'keeps the choices drawn until the menu has settled, and none while it is closed' }
+
+[[mutant]]
+id = 'workspaces-ui: a grouping that starts has forgotten the marks of the sessions archived before'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''Stream.switchMap((grouping) =>
+            Stream.suspend(() => {'''
+replace = '''Stream.switchMap((grouping) =>
+            Stream.suspend(() => {
+              carry.kept.clear();'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'keeps its mark through a switch of the grouping and back before the Undo' }
+
+[[mutant]]
+id = 'workspaces-ui: the mark of a returned session stays for good when no list follows'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''now - kept.back >= carriedFor'''
+replace = '''false'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'loses the carried mark two seconds after it is back when no list follows' }
+
+[[mutant]]
+id = 'workspaces-ui: the mark of a returned session is carried for half a second'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''const carriedFor = 2000;'''
+replace = '''const carriedFor = 500;'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'loses the carried mark two seconds after it is back when no list follows' }

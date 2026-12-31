@@ -20,7 +20,7 @@ const QuayList = Html.component({
         const { session } = h.props;
         return h.div
           .key(key)
-          .attr("data-quay-row", "")
+          .attr("data-quay-row", row.seqs.join(" "))
           .children(
             h.p(row.type),
             RowFooter.render(h, {

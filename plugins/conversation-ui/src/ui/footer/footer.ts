@@ -49,6 +49,7 @@ export const RowFooterView = Html.component({
     return h.div
       .class(styles.footer)
       .attrs({
+        "data-testid": "conversation-ui/row-footer",
         "data-footer": last ? "last" : "earlier",
         "data-pending": AsyncResult.isInitial(h.queries.items) ? "" : undefined,
       })

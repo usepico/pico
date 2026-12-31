@@ -1,10 +1,10 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
-import { launch, pickSidebar, promise, sessionRow, settled } from "../test/layout-window.ts";
+import { launch, pickSidebar, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { draftsAside, pins, rows } from "../test/row-plugins.ts";
 import { newPage, pressNew } from "../test/new-session.ts";
@@ -44,11 +44,24 @@ const start = (
     const window = yield* launch(home.home, yield* tempDir);
     yield* standInForClipboard(window);
     yield* pickSidebar(window, "Sessions");
-    yield* promise(() => treeOf(window).locator("section").first().waitFor());
+    yield* promise(() => rowOf(treeOf(window), made[0] ?? ids[0]).waitFor());
     return { window, script, workspace, dir: home.dir };
   });
 
-const opened = (page: Page) => page.locator('section[aria-label^="Session "]');
+// By its label, not its role: a role query skips what an open menu hides.
+const opened = (page: Page) => page.locator('[aria-label^="Session "]');
+const rowTestId = "workspaces-ui/session-row";
+// The row of one session: every row has the same test id, and the id of its session is on the button inside.
+const rowOf = (tree: Locator, session: string) =>
+  tree.getByTestId(rowTestId).filter({ has: tree.page().locator(`[data-session="${session}"]`) });
+const openerOf = (tree: Locator, session: string) =>
+  rowOf(tree, session).getByRole("button", { name: "New session", exact: true });
+const idsShown = (tree: Locator) =>
+  tree
+    .getByTestId(rowTestId)
+    .evaluateAll((rows) =>
+      rows.map((row) => row.querySelector("[data-session]")?.getAttribute("data-session")),
+    );
 const menuOpen = (page: Page) => page.getByRole("menu");
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -63,13 +76,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         const tree = treeOf(window);
 
-        const headings = yield* promise(() => tree.locator("section > div > h2").allInnerTexts());
+        const headings = yield* promise(() => tree.getByRole("heading").allInnerTexts());
         expect(headings).toStrictEqual(["Pinned", "harbor"]);
-        const pinned = tree.locator("section").first().locator("li");
+        const pinned = tree.getByRole("region", { name: "Pinned" }).getByTestId(rowTestId);
         expect(yield* promise(() => pinned.count())).toBe(2);
-        expect(yield* promise(() => tree.locator("section").nth(1).locator("li").count())).toBe(1);
+        expect(
+          yield* promise(() =>
+            tree.getByRole("region", { name: "harbor" }).getByTestId(rowTestId).count(),
+          ),
+        ).toBe(1);
 
-        const row = tree.locator("li").first();
+        // The plugin pins the first two sessions, and the third stays in its workspace.
+        const [top, middle, bottom] = ids;
+        expect(yield* promise(() => idsShown(tree))).toStrictEqual([top, middle, bottom]);
+        const row = rowOf(tree, top);
         const [first, second, whole] = yield* promise(async () => [
           await row.locator("[data-line=title]").boundingBox(),
           await row.locator("[data-line=made]").boundingBox(),
@@ -79,76 +99,56 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(first?.height).not.toBe(second?.height);
         expect(whole?.height).toBeGreaterThan(32);
 
-        const sessionOf = (n: number) =>
-          tree.locator("li").nth(n).locator("> div > button").first();
-        const id = (n: number) =>
-          promise(
-            async () =>
-              (await tree.locator("li").nth(n).locator("> div").first().getAttribute("title"))
-                ?.split("\n")
-                .at(-1) ?? "",
-          );
-        const firstId = yield* id(0);
-
         // One control opens the session, named by its title, and the plugin's button is beside it.
         const openers = yield* promise(() =>
-          tree.locator("li").getByRole("button", { name: "New session", exact: true }).count(),
+          tree
+            .getByTestId(rowTestId)
+            .getByRole("button", { name: "New session", exact: true })
+            .count(),
         );
         expect(openers).toBe(3);
-        expect(yield* promise(() => sessionOf(0).locator("button").count())).toBe(0);
-        const copy = tree
-          .locator("li")
-          .first()
-          .getByRole("button", { name: /^Copy ID of/u });
+        expect(yield* promise(() => openerOf(tree, top).locator("button").count())).toBe(0);
+        const copy = row.getByRole("button", { name: /^Copy ID of/u });
         expect(yield* promise(() => copy.count())).toBe(1);
 
         // The tooltip of the row is on its one element, over the row's own button and over the plugin's text, and a
         // title of the plugin's own, on its button, wins there.
-        const tipAt = (selector: string) =>
+        const tipAt = (target: Locator) =>
           promise(() =>
-            tree
-              .locator("li")
-              .first()
-              .locator(selector)
-              .first()
-              .evaluate((element) => {
-                const box = element.getBoundingClientRect();
-                const hit = document.elementFromPoint(
-                  box.x + box.width / 2,
-                  box.y + box.height / 2,
-                );
-                const titles: Array<string> = [];
-                for (let at = hit; at !== null; at = at.parentElement)
-                  if (at.hasAttribute("title")) titles.push(at.getAttribute("title") ?? "");
-                return titles;
-              }),
+            target.evaluate((element) => {
+              const box = element.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              const titles: Array<string> = [];
+              for (let at = hit; at !== null; at = at.parentElement)
+                if (at.hasAttribute("title")) titles.push(at.getAttribute("title") ?? "");
+              return titles;
+            }),
           );
-        expect((yield* tipAt("> div > button")).map((tip) => tip.split("\n").at(-1))).toStrictEqual(
-          [firstId],
-        );
-        expect(yield* tipAt("[data-line=made]")).toHaveLength(1);
-        expect(yield* tipAt("button[aria-label^='Copy ID of']")).toStrictEqual([
-          "Copy the id",
-          expect.stringContaining(firstId),
-        ]);
+        expect(
+          (yield* tipAt(openerOf(tree, top))).map((tip) => tip.split("\n").at(-1)),
+        ).toStrictEqual([top]);
+        expect(yield* tipAt(row.locator("[data-line=made]"))).toHaveLength(1);
+        expect(yield* tipAt(copy)).toStrictEqual(["Copy the id", expect.stringContaining(top)]);
 
         // A click on the text of the row, on a part that is not a control, opens the session in place.
-        yield* promise(() =>
-          tree.locator("li").first().locator("[data-line=made]").click({ force: true }),
-        );
-        yield* promise(() => opened(page).first().waitFor());
+        yield* promise(() => row.locator("[data-line=made]").click({ force: true }));
+        yield* promise(() => opened(page).waitFor());
         expect(yield* promise(() => opened(page).count())).toBe(1);
         // Enter on the row's button, and Command+Enter beside.
         yield* promise(async () => {
-          await sessionOf(1).focus();
+          await openerOf(tree, middle).focus();
           await page.keyboard.press("Enter");
         });
         yield* promise(async () => {
-          await sessionOf(2).focus();
+          await openerOf(tree, bottom).focus();
           await page.keyboard.press("ControlOrMeta+Enter");
         });
-        yield* promise(() => opened(page).nth(1).waitFor());
-        expect(yield* promise(() => opened(page).count())).toBe(2);
+        yield* settled(
+          promise(() => opened(page).filter({ visible: true }).count()),
+          (count) => count === 2,
+          "30 seconds",
+        );
+        expect(yield* promise(() => opened(page).filter({ visible: true }).count())).toBe(2);
 
         // The plugin's button copies the id and neither a click nor Enter on it opens the session.
         const before = yield* promise(() => opened(page).count());
@@ -156,7 +156,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.waitForFunction(() => Reflect.get(globalThis, "copied") !== undefined),
         );
-        expect(yield* copiedIn(window)).toBe(firstId);
+        expect(yield* copiedIn(window)).toBe(top);
         yield* promise(async () => {
           await copy.focus();
           await page.keyboard.press("Enter");
@@ -167,7 +167,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // Tab from the row's button reaches the plugin's button.
         yield* promise(async () => {
-          await sessionOf(0).focus();
+          await openerOf(tree, top).focus();
           await page.keyboard.press("Tab");
         });
         expect(yield* promise(() => page.evaluate(() => document.activeElement?.textContent))).toBe(
@@ -175,7 +175,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
 
         // A right click on the text and on the button, and the Menu key on the row's button, open the menu.
-        for (const target of [tree.locator("li").first().locator("[data-line=made]"), copy]) {
+        for (const target of [row.locator("[data-line=made]"), copy]) {
           yield* promise(async () => {
             await target.click({ button: "right", force: true });
             await menuOpen(page).waitFor();
@@ -192,7 +192,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
         }
         yield* promise(async () => {
-          await sessionOf(1).focus();
+          await openerOf(tree, middle).focus();
           await page.keyboard.press("ContextMenu");
           await menuOpen(page).waitFor();
         });
@@ -244,7 +244,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               );
             }),
         );
-        expect(yield* copiedIn(window)).toBe(firstId);
+        expect(yield* copiedIn(window)).toBe(top);
         expect(yield* promise(() => opened(page).count())).toBe(count);
 
         // A long press on it opens the row's menu and does not run it.
@@ -255,9 +255,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // The click that some browsers send when the finger lifts is swallowed too.
         // The menu hides the button from a role query, so it is found by its label.
         yield* promise(() =>
-          page.evaluate(() =>
-            document.querySelector<HTMLElement>("nav li button[aria-label^='Copy ID of']")?.click(),
-          ),
+          row.getByLabel(/^Copy ID of/u).evaluate((button) => (button as HTMLElement).click()),
         );
         yield* promise(() => page.waitForTimeout(400));
         expect(yield* copiedIn(window)).toBeUndefined();
@@ -281,16 +279,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // Each group by its heading, each row by its title and the id after it.
         const groups = () =>
           promise(() =>
-            tree.locator("section").evaluateAll((sections) =>
-              sections.map((section) => [
-                section.getAttribute("aria-label"),
-                ...[...section.querySelectorAll("li > div > button:first-child")].map((row) =>
-                  (row.parentElement?.getAttribute("title") ?? row.textContent ?? "")
-                    .split("\n")
-                    .filter((_, nth, lines) => nth === 0 || nth === lines.length - 1)
-                    .join(" "),
-                ),
-              ]),
+            tree.getByRole("region").evaluateAll(
+              (sections, rowId) =>
+                sections.map((section) => [
+                  section.getAttribute("aria-label"),
+                  ...[...section.querySelectorAll(`[data-testid="${rowId}"]`)].map((row) =>
+                    (row.getAttribute("title") ?? row.textContent ?? "")
+                      .split("\n")
+                      .filter((_, nth, lines) => nth === 0 || nth === lines.length - 1)
+                      .join(" "),
+                  ),
+                ]),
+              rowTestId,
             ),
           );
         const until = (check: (shown: ReadonlyArray<ReadonlyArray<string | null>>) => boolean) =>
@@ -317,7 +317,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // An archived session leaves every group, and Undo puts it back in its own.
         yield* promise(async () => {
-          await sessionRow(window, at(4)).click({ button: "right" });
+          await rowOf(tree, at(4)).click({ button: "right" });
           await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
         });
         yield* until((shown) => !JSON.stringify(shown).includes(at(4)));
@@ -369,12 +369,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window, script } = yield* start([rows("rows", "crash-later")]);
         const tree = treeOf(window);
+        const own = tree.getByTestId("workspaces-ui/own-row-title");
         expect(yield* promise(() => tree.locator("[data-line=title]").count())).toBe(3);
         yield* script("pico/titles/set", { session: ids[1], title: "Boom" });
-        yield* promise(() => tree.locator("[data-own]").waitFor());
-        expect(
-          yield* promise(() => tree.locator("[data-own] > span").first().allInnerTexts()),
-        ).toStrictEqual(["Boom"]);
+        yield* promise(() => own.waitFor());
+        expect(yield* promise(() => own.allInnerTexts())).toStrictEqual(["Boom"]);
         expect(yield* promise(() => tree.locator("[data-line=title]").count())).toBe(2);
       }).pipe(Effect.scoped),
     240_000,
@@ -387,14 +386,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const files of [[rows("rows", "crash")], [rows("rows"), rows("other")]]) {
           const { window } = yield* start(files);
           const tree = treeOf(window);
-          expect(yield* promise(() => tree.locator("section li").count())).toBe(3);
+          const own = tree.getByTestId("workspaces-ui/own-row-title");
+          expect(yield* promise(() => tree.getByTestId(rowTestId).count())).toBe(3);
           expect(yield* promise(() => tree.locator("[data-line]").count())).toBe(0);
-          expect(yield* promise(() => tree.locator("[data-own]").count())).toBe(3);
+          expect(yield* promise(() => own.count())).toBe(3);
           expect(
             yield* promise(() =>
-              tree
-                .locator("li")
-                .first()
+              rowOf(tree, ids[0])
                 .boundingBox()
                 .then((b) => b?.height),
             ),
@@ -408,27 +406,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window } = yield* start([], draftsAside("aside"));
-        const { page } = window;
         const tree = treeOf(window);
-        const aside = tree.locator('section[aria-label="Aside"]');
+        const aside = tree.getByRole("region", { name: "Aside" });
+        const draftRow = aside.getByTestId(rowTestId);
         yield* pressNew(window);
         yield* promise(() => newPage(window).field.fill("a draft"));
-        yield* promise(() => aside.locator("li").waitFor());
+        yield* promise(() => draftRow.waitFor());
         yield* promise(() => aside.getByRole("button", { name: /^Discard draft/u }).click());
-        yield* promise(() => aside.locator("li").waitFor({ state: "detached" }));
+        yield* promise(() => draftRow.waitFor({ state: "detached" }));
         yield* promise(() => tree.getByRole("button", { name: "Undo" }).click());
-        yield* promise(() => aside.locator("li").waitFor());
+        yield* promise(() => draftRow.waitFor());
+        const focused = aside.locator(":focus");
         yield* settled(
-          promise(() =>
-            page.evaluate(
-              () => document.activeElement?.closest("section")?.getAttribute("aria-label") ?? null,
-            ),
-          ),
-          (label) => label === "Aside",
+          promise(() => focused.count()),
+          (count) => count === 1,
         );
-        expect(
-          yield* promise(() => page.evaluate(() => document.activeElement?.textContent)),
-        ).toContain("a draft");
+        expect(yield* promise(() => focused.textContent())).toContain("a draft");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -446,14 +439,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           yield* promise(() => page.waitForFunction(() => matchMedia("(pointer: coarse)").matches));
           const tree = treeOf(window);
-          const heights = (selector: string) =>
+          const heights = (target: Locator) =>
             promise(() =>
-              tree
-                .locator(selector)
-                .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)),
+              target.evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)),
             );
-          expect(yield* heights("li > div > button")).toStrictEqual([44, 44, 44]);
-          expect(yield* heights("section > div > h2")).toStrictEqual([44]);
+          expect(
+            yield* heights(
+              tree.getByTestId(rowTestId).getByRole("button", { name: "New session", exact: true }),
+            ),
+          ).toStrictEqual([44, 44, 44]);
+          expect(yield* heights(tree.getByRole("heading"))).toStrictEqual([44]);
         }
       }).pipe(Effect.scoped),
     240_000,

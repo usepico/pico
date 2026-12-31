@@ -169,6 +169,12 @@ A test file that takes more than 15 seconds on the PR runner, or starts a browse
 slow test: name it `*.large.test.ts`. Before you push a change to what a slow test covers, run that
 file with `bun run test:large <file>`.
 
+Find an element in a slow test by its test id, `page.getByTestId("workspaces-ui/session-row")`. The
+plugin that draws the element sets `data-testid="<plugin dir>/<what it is>"`, and releases keep it.
+Pick one of several by its content or its own id, never by position (`nth`, `first`, `last`,
+`:nth-child`) or page structure. To check an order, read the whole list and compare it. Find by role
+and name when the name is what the test checks.
+
 A PR that moves tests between files shows `bun run split-proof <base> <head>` with nothing changed
 or removed.
 

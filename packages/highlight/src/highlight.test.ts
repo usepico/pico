@@ -45,6 +45,7 @@ describe("highlight", () => {
 
   it("answers undefined for a language it does not know", () => {
     expect(highlight("nonsense-lang", "a")).toBeUndefined();
+    expect(highlight("ansi", "a")).toBeUndefined();
   });
 
   it("gives the text of a removed line of a diff the deleted syntax and the text of an added line the inserted one, and the sign neither", () => {
@@ -147,6 +148,7 @@ describe("slices", () => {
 
   it("answers undefined for a language it does not know", () => {
     expect(slices("nonsense-lang", "a")).toBeUndefined();
+    expect(slices("ansi", "a")).toBeUndefined();
   });
 });
 

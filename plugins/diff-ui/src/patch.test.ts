@@ -266,14 +266,16 @@ describe("fileText", () => {
 
 describe("parsePatch of other diffs", () => {
   it("keeps a real one-character folder that both names share, and drops it only when it is the only difference", () => {
-    const folder = parsePatch(
-      "diff --git a/x.ts a/x.ts\n--- a/x.ts\n+++ a/x.ts\n@@ -1 +1 @@\n-a\n+b\n",
-    );
+    const folder = parsePatch("--- a/x.ts\n+++ a/x.ts\n@@ -1 +1 @@\n-a\n+b\n");
     expect(files(folder).map(({ path, from }) => [path, from])).toStrictEqual([
       ["a/x.ts", undefined],
     ]);
     const other = parsePatch("--- p/x.ts\n+++ q/x.ts\n@@ -1 +1 @@\n-a\n+b\n");
     expect(files(other).map(({ path, from }) => [path, from])).toStrictEqual([["x.ts", undefined]]);
+    const renamed = parsePatch("--- p/x.ts\n+++ q/y.ts\n@@ -1 +1 @@\n-a\n+b\n");
+    expect(files(renamed).map(({ path, from }) => [path, from])).toStrictEqual([
+      ["q/y.ts", "p/x.ts"],
+    ]);
     const longer = parsePatch("--- old/x.ts\n+++ new/x.ts\n@@ -1 +1 @@\n-a\n+b\n");
     expect(files(longer).map(({ path, from }) => [path, from])).toStrictEqual([
       ["new/x.ts", "old/x.ts"],

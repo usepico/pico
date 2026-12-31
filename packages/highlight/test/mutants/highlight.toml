@@ -261,7 +261,7 @@ id = 'highlight: ansi is a language it knows'
 file = 'packages/highlight/src/highlight.ts'
 find = 'name === "ansi" || '
 replace = ''
-catcher = { test = 'packages/highlight/src/paint.test.ts', title = "leaves a text as it is for a language it does not know" }
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "answers undefined for a language it does not know" }
 
 [[mutant]]
 id = 'highlight: a stopped paint is still run'

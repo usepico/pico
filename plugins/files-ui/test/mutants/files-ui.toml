@@ -1776,3 +1776,10 @@ file = 'plugins/files-ui/src/ui/picture-queries.ts'
 find = '[...retiring, ...(held === undefined ? [] : [held])]'
 replace = '[...retiring]'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives the bytes up and revokes their URL when the picture is far again, keeping its box" }
+
+[[mutant]]
+id = 'files-ui: no Feature draws a picture'
+file = 'plugins/files-ui/src/ui.ts'
+find = 'FilePicture.toLayer(InlinePicture),'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }

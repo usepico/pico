@@ -7,7 +7,7 @@ const sequence = new RegExp(
   "y",
 );
 const eraseLine = new RegExp(`^${esc}\\[([012]?)K$`, "u");
-const cutShort = new RegExp(`^${esc}(?:\\[[0-?]*[ -/]*|[ -/]+)?$`, "u");
+const started = new RegExp(`^${esc}(?:\\[[0-?]*[ -/]*|[ -/]+)?`, "u");
 const controlCodes = new Set([
   ...Array.from({ length: 9 }, (_, code) => code),
   0x0b,
@@ -17,7 +17,10 @@ const controlCodes = new Set([
 ]);
 const graphemes = new Intl.Segmenter();
 
-type Piece = { readonly text: string } | { readonly erase: 0 | 1 | 2 };
+type Piece =
+  | { readonly text: string }
+  | { readonly erase: 0 | 1 | 2 }
+  | { readonly cursor: "save" | "restore" };
 
 const pieces = function* (text: string): Generator<Piece> {
   let at = 0;
@@ -25,13 +28,14 @@ const pieces = function* (text: string): Generator<Piece> {
     const found = text.indexOf(esc, at);
     if (found < 0) return yield { text: text.slice(at) };
     yield { text: text.slice(at, found) };
-    if (cutShort.test(text.slice(found))) return;
     sequence.lastIndex = found;
     const matched = sequence.exec(text)?.[0];
-    if (matched === undefined) at = found + 1;
+    if (matched === undefined) at = found + (started.exec(text.slice(found))?.[0].length ?? 1);
     else {
       const mode = eraseLine.exec(matched)?.[1];
       if (mode !== undefined) yield { erase: Number(mode || "0") as 0 | 1 | 2 };
+      else if (matched === `${esc}7` || matched === `${esc}[s`) yield { cursor: "save" };
+      else if (matched === `${esc}8` || matched === `${esc}[u`) yield { cursor: "restore" };
       at = found + matched.length;
     }
   }
@@ -43,11 +47,17 @@ const rowsOf = (text: string) => {
   let row = rows[0] ?? [];
   let column = 0;
   let last = 0;
+  let saved = 0;
   const blank = (cell: number) => {
     if (row[cell] === "") row[cell - 1] = " ";
     else if (row[cell + 1] === "") row[cell + 1] = " ";
   };
   for (const piece of pieces(text)) {
+    if ("cursor" in piece) {
+      if (piece.cursor === "save") saved = column;
+      else column = saved;
+      continue;
+    }
     if ("erase" in piece) {
       if (piece.erase === 0) {
         blank(column);
@@ -64,7 +74,9 @@ const rowsOf = (text: string) => {
         rows.push(row);
         column = 0;
         last = 0;
+        saved = 0;
       } else if (segment === "\r") column = 0;
+      else if (segment === "\t") column = (Math.floor(column / 8) + 1) * 8;
       else if (!controlCodes.has(segment.codePointAt(0) ?? 0)) {
         const width = Bun.stringWidth(segment);
         if (width === 0) {

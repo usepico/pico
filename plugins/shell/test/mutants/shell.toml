@@ -726,7 +726,7 @@ catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'cuts a line to 20
 [[mutant]]
 id = 'shell: escape sequences show in the tail'
 file = 'plugins/shell/src/lines.ts'
-find = 'if (matched === undefined) at = found + 1;'
+find = 'if (matched === undefined) at = found + (started.exec(text.slice(found))?.[0].length ?? 1);'
 replace = 'if (true) at = found + 1;'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'removes colour codes and other escape sequences' }
 
@@ -741,7 +741,7 @@ catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'drops control cha
 id = 'shell: a carriage return starts a new column after the line'
 file = 'plugins/shell/src/lines.ts'
 find = 'else if (segment === "\r") column = 0;'
-replace = 'else if (segment === "\r") column = row().length;'
+replace = 'else if (segment === "\r") column = row.length;'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'shows a line as a terminal does after carriage returns' }
 
 [[mutant]]
@@ -829,7 +829,7 @@ catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-lar
 id = 'shell: a tail streams nothing'
 file = 'plugins/shell/src/index.ts'
 find = 'tail: { run: ({ job }) => tailOf(commands, job) },'
-replace = 'tail: { run: () => Effect.succeed(Stream.empty) },'
+replace = 'tail: { run: () => tailOf(commands, undefined as never) },'
 catcher = { test = 'plugins/shell/src/tail.large.test.ts', harness = 'vitest-large', title = "streams the last 6 lines of a job's output as a terminal shows them, with the command in the first item, a line written later within 2 seconds, and ends after a last item when the command ends" }
 
 [[mutant]]
@@ -882,11 +882,11 @@ replace = 'return false ?'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'shows the end of a line longer than the window that ends in a line break' }
 
 [[mutant]]
-id = 'shell: an escape sequence cut off at the end of the output shows'
+id = 'shell: an escape sequence broken in the middle of the output shows'
 file = 'plugins/shell/src/lines.ts'
-find = 'if (cutShort.test(text.slice(found))) return;'
-replace = 'if (false) return;'
-catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'leaves out an escape sequence that the output ends in the middle of' }
+find = 'at = found + (started.exec(text.slice(found))?.[0].length ?? 1);'
+replace = 'at = found + 1;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'drops an escape sequence that is broken in the middle of the output and keeps the line break' }
 
 [[mutant]]
 id = 'shell: a carriage return overwrites a code point of a grapheme'
@@ -910,13 +910,6 @@ replace = '|[@-Z\\\\-_])`'
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'accepts escape sequences of two bytes and with intermediate bytes' }
 
 [[mutant]]
-id = 'shell: an escape sequence cut off after its intermediate bytes shows'
-file = 'plugins/shell/src/lines.ts'
-find = '|[ -/]+)?$`'
-replace = '|)?$`'
-catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'accepts escape sequences of two bytes and with intermediate bytes' }
-
-[[mutant]]
 id = 'shell: a wide character takes one column'
 file = 'plugins/shell/src/lines.ts'
 find = 'const width = Bun.stringWidth(segment);'
@@ -936,3 +929,48 @@ file = 'plugins/shell/src/lines.ts'
 find = 'else if (row[cell + 1] === "") row[cell + 1] = " ";'
 replace = ''
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'gives wide characters two columns and blanks the other half of one that is overwritten' }
+
+[[mutant]]
+id = 'shell: a tab moves one column'
+file = 'plugins/shell/src/lines.ts'
+find = 'column = (Math.floor(column / 8) + 1) * 8;'
+replace = 'column = column + 1;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'moves a tab to the next multiple of 8 columns' }
+
+[[mutant]]
+id = 'shell: a saved column is lost'
+file = 'plugins/shell/src/lines.ts'
+find = 'if (piece.cursor === "save") saved = column;'
+replace = 'if (piece.cursor === "save") saved = 0;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'saves and restores the column within the line' }
+
+[[mutant]]
+id = 'shell: a restore leaves the column'
+file = 'plugins/shell/src/lines.ts'
+find = 'else column = saved;'
+replace = 'else column = column;'
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'saves and restores the column within the line' }
+
+[[mutant]]
+id = 'shell: ESC [ s does not save the column'
+file = 'plugins/shell/src/lines.ts'
+find = ' || matched === `${esc}[s`'
+replace = ''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'saves and restores the column within the line' }
+
+[[mutant]]
+id = 'shell: ESC [ u does not restore the column'
+file = 'plugins/shell/src/lines.ts'
+find = ' || matched === `${esc}[u`'
+replace = ''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'saves and restores the column within the line' }
+
+[[mutant]]
+id = 'shell: a saved column survives the line break'
+file = 'plugins/shell/src/lines.ts'
+find = '''
+        last = 0;
+        saved = 0;'''
+replace = '''
+        last = 0;'''
+catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'saves and restores the column within the line' }

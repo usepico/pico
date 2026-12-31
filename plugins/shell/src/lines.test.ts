@@ -25,7 +25,7 @@ describe("lastLines", () => {
   });
 
   it("drops control characters that a terminal does not show", () => {
-    expect(shown("a\u0000b\u0008c\td\n")).toStrictEqual(["abc\td"]);
+    expect(shown("a\u0000b\u0008c\td\n")).toStrictEqual(["abc     d"]);
   });
 
   it("applies the erase-line codes at the column of the cursor", () => {
@@ -92,7 +92,7 @@ describe("lastLines", () => {
 
   it("accepts escape sequences of two bytes and with intermediate bytes", () => {
     expect(shown("\u001b[32mok\u001b(B\u001b[m\n")).toStrictEqual(["ok"]);
-    expect(shown("a\u001b7b\u001b8c\u001b=d\n")).toStrictEqual(["abcd"]);
+    expect(shown("a\u001b7b\u001b8c\u001b=d\n")).toStrictEqual(["acd"]);
     expect(shown("work\u001b(")).toStrictEqual(["work"]);
     expect(shown("work\u001b#")).toStrictEqual(["work"]);
   });
@@ -107,5 +107,22 @@ describe("lastLines", () => {
   it("joins a character without width to the cell before it, also across an escape sequence", () => {
     expect(shown("e\u001b[31m\u0301\rX")).toStrictEqual(["X"]);
     expect(shown("e\u001b[31m\u0301f")).toStrictEqual(["e\u0301f"]);
+  });
+
+  it("moves a tab to the next multiple of 8 columns", () => {
+    expect(shown("A\tB\rX")).toStrictEqual(["X       B"]);
+    expect(shown("12345678\tC")).toStrictEqual(["12345678        C"]);
+  });
+
+  it("saves and restores the column within the line", () => {
+    expect(shown("ABC\u001b7XYZ\u001b8!")).toStrictEqual(["ABC!YZ"]);
+    expect(shown("ABC\u001b[sXYZ\u001b[u!")).toStrictEqual(["ABC!YZ"]);
+    expect(shown("ABC\u001b7\nXYZ\u001b8!")).toStrictEqual(["ABC", "!YZ"]);
+  });
+
+  it("drops an escape sequence that is broken in the middle of the output and keeps the line break", () => {
+    expect(shown("work\u001b[31\nnext")).toStrictEqual(["work", "next"]);
+    expect(shown("work\u001b(\nnext")).toStrictEqual(["work", "next"]);
+    expect(shown("work\u001b\nnext")).toStrictEqual(["work", "next"]);
   });
 });

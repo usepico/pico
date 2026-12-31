@@ -397,9 +397,11 @@ id = 'files-ui: a cut file is not said to be cut'
 file = 'plugins/files-ui/src/viewer.ts'
 find = '''
 model.truncated &&
+            options?.foot !== false &&
             h.p'''
 replace = '''
 false &&
+            options?.foot !== false &&
             h.p'''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first 1 MiB of a larger file and says so" }
 
@@ -1023,3 +1025,10 @@ file = 'plugins/files-ui/src/ui.ts'
 find = 'MentionsUi.hooks.sources.on("extend"'
 replace = 'MentionsUi.hooks.sources.on("final"'
 catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "leaves the Files group to a filter handler of another plugin, which may drop or reorder it" }
+
+[[mutant]]
+id = "files-ui: a view that says a file is cut is told it again"
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'options?.foot !== false &&'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }

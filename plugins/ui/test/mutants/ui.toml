@@ -542,3 +542,94 @@ file = 'plugins/ui/src/loaded.ts'
 find = '{ defaultValue: () => Stream.succeed([]) },'
 replace = '{ defaultValue: () => Stream.never },'
 catcher = { test = 'plugins/ui/src/load-failures.test.ts', title = "tells an empty list to a plugin in a window that gives none, and its key is pico/ui/LoadFailures" }
+
+[[mutant]]
+id = "ui frame: a page may ask for a height that is not finite"
+file = 'plugins/ui/src/frame/frame.ts'
+find = 'Schema.tag("height"), height: Schema.Finite'
+replace = 'Schema.tag("height"), height: Schema.Number'
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
+
+[[mutant]]
+id = "ui frame: a page may scroll to a place that is not finite"
+file = 'plugins/ui/src/frame/frame.ts'
+find = '''
+  Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
+  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite }),'''
+replace = '''
+  Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
+  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Number }),'''
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
+
+[[mutant]]
+id = "ui frame: the base style is not in a cascade layer"
+file = 'plugins/ui/src/frame/frame.html'
+find = '<style id="pico-theme">@layer pico{:root{}}</style>'
+replace = '<style id="pico-theme">:root{}</style>'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "give a page the window's colors in light and dark, follow the system appearance and a changed or added token without a reload, and let the page's own rules win" }
+
+[[mutant]]
+id = "ui frame: a new version of a page does not restore the scroll place"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'wanted = scroll;'
+replace = 'wanted = 0;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
+
+[[mutant]]
+id = "ui frame: a page of content height has the margins of its first child"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'body>:first-child{margin-top:0}'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+
+[[mutant]]
+id = "ui frame: a page of vh units grows with each resize"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (excess > 0 && excess === overflow) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+
+[[mutant]]
+id = "ui frame: a page is not given the window's font"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'new FontFace("Onest", font,'
+replace = 'new FontFace("Other", font,'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "load a script, a stylesheet, a font and pictures over https and http, read the answer of an http API and echo a websocket, show a site on this machine in a frame of its own, and keep a page out of pico's data and its frame on the page, with nothing sent to the pages' links, forms, redirects or windows and no referrer sent" }
+
+[[mutant]]
+id = "ui frame: a page that has loaded is not told"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'post({ kind: "loaded" });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
+
+[[mutant]]
+id = "ui frame: a click on a link takes a page away"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")'
+replace = 'false)'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep a page and what was done in it when a link is clicked twice or a form is posted, send nothing to either address, and still run the handlers of the page" }
+
+[[mutant]]
+id = "ui frame: a form takes a page away"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'addEventListener("submit", (event) => event.preventDefault());'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep a page and what was done in it when a link is clicked twice or a form is posted, send nothing to either address, and still run the handlers of the page" }
+
+[[mutant]]
+id = "ui frame: a page does not take the scroll place the old version has by the time it replaces it"
+file = 'plugins/ui/src/frame/frame.html'
+find = '''
+        wanted = data.top;
+        scrollTo(0, wanted);'''
+replace = '''
+        wanted = wanted;'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
+
+[[mutant]]
+id = "ui frame: a page is measured before its frame has a size"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (innerHeight === 0) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }

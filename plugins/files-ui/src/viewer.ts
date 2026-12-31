@@ -100,7 +100,7 @@ const note = <Msg>(h: Html.H<Msg>, role: "status" | "alert", text: string) =>
 
 type ViewOf<Shown, R> = <Msg>(h: Html.H<Msg>, shown: Shown) => View.Content<Msg, R>;
 
-const text = <R = never>(view: ViewOf<TextShown, R>) =>
+const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?: boolean }) =>
   Html.component({
     name: "FileText",
     props: FileViewProps,
@@ -173,6 +173,7 @@ const text = <R = never>(view: ViewOf<TextShown, R>) =>
               ),
           model.text !== null &&
             model.truncated &&
+            options?.foot !== false &&
             h.p
               .class(styles.foot)
               .attr("role", "status")

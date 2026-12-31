@@ -17,8 +17,10 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { Daemon, Drafts, Entries, FolderDialog, Layout, Tabs, UiPlugin } from "@usepico/ui/client";
+import { Copies } from "@usepico/ui/client";
 import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
+import { CopyStore } from "./copies/copy-store.ts";
 import { leaseOn } from "./lease.ts";
 import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
 import { readyCommands } from "./contributions/commands.ts";
@@ -88,7 +90,7 @@ export class Plugins extends Context.Service<
         );
         // All a plugin's layer is built with. The rest of this layer's context holds the device
         // store, which would let a plugin change or delete what any plugin or session keeps there.
-        const services: Context.Context<UiPlugin.Services> = Context.merge(
+        const shared: Context.Context<Exclude<UiPlugin.Services, Copies>> = Context.merge(
           Context.pick(
             Clock.Clock,
             Daemon,
@@ -102,6 +104,10 @@ export class Plugins extends Context.Service<
           Context.add(FolderDialog, yield* FolderDialog),
           Context.add(UiPlugin.LoadFailures, published.pipe(Stream.map(loadFailuresOf))),
         );
+        // Each plugin gets the Copies of its own name, which no plugin can change.
+        const copies = yield* CopyStore;
+        const servicesOf = (plugin: string): Context.Context<UiPlugin.Services> =>
+          Context.add(shared, Copies, copies.of(plugin));
         const source = yield* PluginSource;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;
@@ -130,6 +136,7 @@ export class Plugins extends Context.Service<
         }) =>
           Effect.gen(function* () {
             const { plugin, id } = code;
+            const services = servicesOf(plugin);
             const last = closing.get(plugin);
             if (last !== undefined) yield* Fiber.await(last);
             const [context, replaces, openers, titles, marks, own] = yield* Effect.flatMap(

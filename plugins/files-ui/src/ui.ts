@@ -3,8 +3,17 @@ import * as Stream from "effect/Stream";
 import { ActionName } from "@usepico/kernel-api";
 import { MentionsUi } from "@usepico/mentions-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import { builtInOrder, FilePage, FileView, FilesUi, filesSourceType, viewerTypes } from "./api.ts";
+import {
+  builtInOrder,
+  Content,
+  FilePage,
+  FileView,
+  FilesUi,
+  filesSourceType,
+  viewerTypes,
+} from "./api.ts";
 import { filesSource } from "./mentions.ts";
+import { ContentView } from "./ui/content.ts";
 import { claimFileMentions, claimPaths } from "./ui/links.ts";
 import { DirectoryView } from "./ui/directory.ts";
 import { ImageView } from "./ui/image.ts";
@@ -22,7 +31,7 @@ export default UiPlugin.define(FilesUi, {
     FileView(viewerTypes.text).toLayer(TextView),
     FileView(viewerTypes.image).toLayer(ImageView),
     filesSource,
-  ),
+  ).pipe(Layer.provideMerge(Content.toLayer(ContentView))),
   hooks: [
     claimPaths,
     claimFileMentions,

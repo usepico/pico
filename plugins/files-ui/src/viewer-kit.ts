@@ -1,50 +1,36 @@
-import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
-import * as Schedule from "effect/Schedule";
-import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
+import * as Feature from "effect/ui/Feature";
+import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import type * as Html from "effect/ui/html/Html";
-import { Daemon } from "@usepico/ui/client";
-import { FilesUiApi } from "./actions.ts";
-import { FileViewProps } from "./schemas.ts";
+import { ContentHash, FileOnDisk, type FileViewProps } from "./schemas.ts";
 import styles from "./ui/files.module.css";
 
-export const FileOnDisk = FileViewProps.fields.file.members[1];
+export { FileOnDisk };
+
+// What the Content of a file reports to the view that renders it.
+export const ContentEvent = UiSchema.TaggedEnum({
+  Reading: {},
+  Got: { file: FileOnDisk, data: Schema.Uint8Array, hash: ContentHash },
+  Offline: {},
+  Failed: { message: Schema.String },
+});
+
+// The bytes of one file for a view of pico/files-ui: it shows at once what this device kept the last time,
+// asks pico to confirm them by content hash, reports the bytes to its parent with Got when they are new,
+// and draws the one line that says the content on screen is not confirmed, or note when it is.
+export class Content extends Feature.Service<Content>()("pico/files-ui/content", {
+  props: Schema.Struct({
+    file: FileOnDisk,
+    reading: Schema.Literals(["text", "bytes"]),
+    note: Schema.optionalKey(Schema.String),
+    over: Schema.optionalKey(Schema.Boolean),
+  }),
+  events: ContentEvent,
+}) {}
 
 export type FileOf = Extract<(typeof FileViewProps.Type)["file"], { readonly kind: "file" }>;
 export type FolderOf = Extract<(typeof FileViewProps.Type)["file"], { readonly kind: "directory" }>;
-
-export type Read =
-  | { readonly _tag: "Reading" }
-  | { readonly _tag: "Offline" }
-  | { readonly _tag: "Failed"; readonly message: string }
-  | { readonly _tag: "Got"; readonly data: Uint8Array };
-
-export const reads = (file: FileOf, length: number) =>
-  Stream.callback<Read, never, Daemon>((queue) =>
-    Effect.gen(function* () {
-      const daemon = yield* Daemon;
-      yield* Queue.offer(queue, { _tag: "Reading" });
-      if (length === 0) return yield* Queue.offer(queue, { _tag: "Got", data: new Uint8Array() });
-      const { data } = yield* daemon
-        .call(FilesUiApi.actions.read, { path: file.path, length })
-        .pipe(
-          Effect.tapError((failed) =>
-            Queue.offer(
-              queue,
-              failed._tag === "Offline"
-                ? { _tag: "Offline" }
-                : { _tag: "Failed", message: failed.message },
-            ),
-          ),
-          Effect.retry({
-            while: ({ _tag }) => _tag === "Offline",
-            schedule: Schedule.spaced("1 second"),
-          }),
-        );
-      yield* Queue.offer(queue, { _tag: "Got", data });
-    }).pipe(Effect.ignore),
-  );
 
 export const note = <Msg>(h: Html.H<Msg>, role: "status" | "alert", text: string) =>
   h.p.class(styles.notice).attr("role", role).children(text);

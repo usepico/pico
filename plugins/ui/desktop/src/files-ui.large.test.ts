@@ -396,11 +396,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => {
             const frames: Array<string> = [];
             Object.assign(window, { frames, sampling: true });
+            let shown = "";
             const sample = () => {
               const img = document.querySelector<HTMLImageElement>('img[alt="slow.png"]');
               const alert = [...document.querySelectorAll('[role="alert"]')].find((each) =>
                 each.textContent?.includes("contains errors"),
               );
+              // Setting a new src on the img leaves it incomplete for the frames that decode the new bytes, also on main.
+              const swapping = img !== null && !img.complete && img.src !== shown;
+              if (img !== null && img.complete) shown = img.src;
               frames.push(
                 alert !== undefined
                   ? "alert"
@@ -408,8 +412,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                     ? "none"
                     : img.complete && img.naturalWidth > 0
                       ? "picture"
-                      : img.complete
-                        ? "broken"
+                      : swapping
+                        ? "swapping"
                         : "none",
               );
               if ((window as unknown as { sampling: boolean }).sampling)
@@ -433,7 +437,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             return (window as unknown as { frames: Array<string> }).frames;
           }),
         );
-        expect(new Set(frames)).toStrictEqual(new Set(["picture"]));
+        expect(frames.filter((frame) => frame !== "picture" && frame !== "swapping")).toStrictEqual(
+          [],
+        );
+        expect(frames.join(" ").match(/swapping(?: swapping)*/gu)?.length ?? 0).toBeLessThanOrEqual(
+          1,
+        );
         yield* closeTab(window, picture("slow.png"));
 
         yield* open("a.bin");
@@ -448,16 +457,32 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const away = page.getByText("Available when connected to pico");
         let running = daemon;
+        // The bytes of a file viewed before show with a line that says pico is not connected, and the line
+        // goes when pico is back.
+        const notConnected = page.locator("[role=status]:visible", {
+          hasText: /^pico is not connected\. This is the copy/u,
+        });
         for (const [label, shown] of [
           ["harbor.png", () => picture("harbor.png")],
           ["a.bin", () => size.getByText("2 bytes, first 3")],
         ] as const) {
           yield* running.stop;
           yield* open(label);
-          yield* promise(() => away.first().waitFor({ timeout: 30_000 }));
-          running = yield* startDaemon(home);
           yield* promise(() => shown().waitFor({ timeout: 30_000 }));
+          yield* promise(() => notConnected.first().waitFor({ timeout: 30_000 }));
           expect(yield* promise(() => away.count())).toBe(0);
+          running = yield* startDaemon(home);
+          yield* promise(() =>
+            page.waitForFunction(
+              () =>
+                ![...document.querySelectorAll("[role=status]")].some((each) =>
+                  (each.textContent ?? "").startsWith("pico is not connected. This is the copy"),
+                ),
+              undefined,
+              { timeout: 30_000 },
+            ),
+          );
+          expect(yield* promise(() => shown().count())).toBe(1);
         }
         yield* running.stop;
       }).pipe(Effect.scoped),

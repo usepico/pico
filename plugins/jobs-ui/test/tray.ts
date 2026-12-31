@@ -16,7 +16,7 @@ import { composerUi, sendDouble } from "@usepico/composer-ui/testing";
 import { type Job, JobId } from "@usepico/jobs/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import jobsUi from "@usepico/jobs-ui/ui";
 import type { Element as DomElement, Window } from "happy-dom";
 
@@ -211,6 +211,7 @@ export const open = (double: Effect.Success<typeof daemonDouble>) =>
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       memoryDrafts(),
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer((args) =>
         Effect.sync(() => {

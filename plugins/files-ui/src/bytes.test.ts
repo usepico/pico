@@ -5,7 +5,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { type BytesShown, FileView, FileViewer, FilesUi, readLimit } from "@usepico/files-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import type { Element } from "happy-dom";
-import { disk, found, nth, quiet, settled, show } from "../test/page.ts";
+import { disk, found, keepsNothingOf, nth, quiet, settled, sha256Of, show } from "../test/page.ts";
 
 const type = "acme/size-ui/size";
 
@@ -37,13 +37,17 @@ describe("FileViewer.bytes", () => {
         yield* world.state("/w/a.bin", found("/w/a.bin", 3, 1, "v1"));
         const { element } = yield* show({ path: "/w/a.bin" }, world, [plugin]);
         yield* settled(() => text(element).includes("v1: 3 bytes from 7"));
-        expect(world.reads).toStrictEqual([{ path: "/w/a.bin", length: 3 }]);
+        expect(world.reads).toStrictEqual([{ path: "/w/a.bin", length: readLimit }]);
 
         world.hold(true);
         yield* world.state("/w/a.bin", found("/w/a.bin", 4, 2, "v2"));
         yield* settled(() => world.held.length === 1);
-        expect(world.held[0]?.input).toStrictEqual({ path: "/w/a.bin", length: 4 });
-        expect(text(element)).toContain("v1: 3 bytes from 7");
+        expect(world.held[0]?.input).toStrictEqual({
+          path: "/w/a.bin",
+          length: readLimit,
+          known: sha256Of(Uint8Array.of(7, 8, 9)),
+        });
+        expect(text(element)).toContain("v2: 3 bytes from 7");
         yield* nth(world.held, 0).answer(Uint8Array.of(5, 6, 7, 8));
         yield* settled(() => text(element).includes("v2: 4 bytes from 5"));
 
@@ -56,19 +60,21 @@ describe("FileViewer.bytes", () => {
           "v2",
           "v3",
         ]);
-        expect(calls.every(({ file, data }) => data.length === file.size)).toBe(true);
+        expect(calls.find(({ file }) => file.version === "v2")?.data.length).toBe(3);
       }),
   );
 
-  it.effect("calls the view with no bytes for an empty file, and reads nothing", () =>
-    Effect.gen(function* () {
-      const { plugin } = sizeUi();
-      const world = yield* disk;
-      yield* world.state("/w/e.bin", found("/w/e.bin", 0, 1, "v1"));
-      const { element } = yield* show({ path: "/w/e.bin" }, world, [plugin]);
-      yield* settled(() => text(element).includes("v1: 0 bytes"));
-      expect(world.reads).toStrictEqual([]);
-    }),
+  it.effect(
+    "calls the view with no bytes for an empty file, which pico is asked about as for any file",
+    () =>
+      Effect.gen(function* () {
+        const { plugin } = sizeUi();
+        const world = yield* disk;
+        yield* world.state("/w/e.bin", found("/w/e.bin", 0, 1, "v1"));
+        const { element } = yield* show({ path: "/w/e.bin" }, world, [plugin]);
+        yield* settled(() => text(element).includes("v1: 0 bytes"));
+        expect(world.reads).toStrictEqual([{ path: "/w/e.bin", length: readLimit }]);
+      }),
   );
 
   it.effect(
@@ -108,13 +114,17 @@ describe("FileViewer.bytes", () => {
         world.away(true);
         yield* world.file("/w/a.bin", Uint8Array.of(1, 2));
         yield* world.state("/w/a.bin", found("/w/a.bin", 2, 2, "v2"));
-        yield* settled(() => text(element).includes("Available when connected to pico"));
-        expect(text(element)).toContain("v1: 3 bytes from 7");
+        yield* settled(() =>
+          text(element).includes(
+            "pico is not connected. This is the copy kept on this device and may not be the latest.",
+          ),
+        );
+        expect(text(element)).toContain("v2: 3 bytes from 7");
 
         world.away(false);
         yield* TestClock.adjust("1 second");
         yield* settled(() => text(element).includes("v2: 2 bytes from 1"));
-        expect(text(element)).not.toContain("Available when connected to pico");
+        expect(text(element)).not.toContain("pico is not connected");
       }),
   );
 
@@ -135,14 +145,16 @@ describe("FileViewer.bytes", () => {
         yield* settled(() => world.held.length === 1);
         yield* nth(world.held, 0).answer({ _tag: "Failed", message: "permission denied" });
         yield* settled(() =>
-          text(element).includes("The picture could not be read: permission denied"),
+          text(element).includes(
+            "This copy could not be checked: permission denied. It may not be the latest.",
+          ),
         );
-        expect(text(element)).toContain("v1: 3 bytes from 7");
+        expect(text(element)).toContain("v2: 3 bytes from 7");
 
         change({ path: "/w/b.bin" });
         yield* settled(() => world.held.length === 2);
         expect(text(element)).not.toContain("v1:");
-        expect(text(element)).not.toContain("could not be read");
+        expect(text(element)).not.toContain("could not be");
         yield* nth(world.held, 1).answer(Uint8Array.of(4, 4));
         yield* settled(() => text(element).includes("w1: 2 bytes from 4"));
       }),
@@ -159,15 +171,18 @@ describe("FileViewer.bytes", () => {
         yield* world.state("/w/a.bin", found("/w/a.bin", 3, 1, "v1"));
         yield* world.state("/w/b.bin", found("/w/b.bin", 2, 1, "w1"));
         // A second page on b.bin keeps its state known, so the first page meets it with no Loading step.
-        const { element, change } = yield* show({ path: "/w/a.bin", also: "/w/b.bin" }, world, [
-          plugin,
-        ]);
+        const { element, change } = yield* show(
+          { path: "/w/a.bin", also: "/w/b.bin" },
+          world,
+          [plugin],
+          keepsNothingOf("/w/b.bin", world.kept),
+        );
         yield* settled(() => text(element).includes("v1: 3 bytes from 7"));
 
         world.hold(true);
         change({ path: "/w/b.bin" });
         yield* settled(() => world.held.length === 1);
-        expect(text(element)).not.toContain("v1:");
+        expect(text(element)).not.toContain("bytes from 7");
         yield* nth(world.held, 0).answer(Uint8Array.of(4, 4));
         yield* settled(() => text(element).includes("w1: 2 bytes from 4"));
       }),
@@ -192,5 +207,29 @@ describe("FileViewer.bytes", () => {
       yield* quiet;
       expect(world.attempts()).toBe(asked);
     }),
+  );
+  it.effect(
+    "says why a first read failed with the noun, and that pico is away, while no bytes are on screen",
+    () =>
+      Effect.gen(function* () {
+        const { plugin } = sizeUi({ noun: "picture" });
+        const world = yield* disk;
+        yield* world.state("/w/a.bin", found("/w/a.bin", 3, 1, "v1"));
+        world.hold(true);
+        const failing = yield* show({ path: "/w/a.bin" }, world, [plugin]);
+        yield* settled(() => world.held.length === 1);
+        yield* nth(world.held, 0).answer({ _tag: "Failed", message: "permission denied" });
+        yield* settled(() =>
+          text(failing.element).includes("The picture could not be read: permission denied"),
+        );
+
+        const away = yield* disk;
+        away.away(true);
+        yield* away.state("/w/b.bin", found("/w/b.bin", 3, 1, "v1"));
+        const never = yield* show({ path: "/w/b.bin" }, away, [plugin]);
+        yield* TestClock.adjust("1 second");
+        yield* settled(() => text(never.element).includes("Available when connected to pico"));
+        expect(text(never.element)).not.toContain("v1:");
+      }),
   );
 });

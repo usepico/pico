@@ -7,7 +7,10 @@ export interface Opening {
   readonly line?: { readonly from: number; readonly to: number };
 }
 
-export const filesDemo = (openings: ReadonlyArray<Opening>): Files => ({
+export const filesDemo = (
+  openings: ReadonlyArray<Opening>,
+  where: "tab" | "reuse" = "tab",
+): Files => ({
   "package.json": JSON.stringify({
     name: "@me/files-demo",
     type: "module",
@@ -43,7 +46,7 @@ const DemoView = Html.component({
   update: {
     Opened: ($, { index }) => {
       const { path, line } = openings[index];
-      return $.run(Layout.open(FilePage, line === undefined ? { path } : { path, line }, { where: "tab" }));
+      return $.run(Layout.open(FilePage, line === undefined ? { path } : { path, line }, { where: ${JSON.stringify(where)} }));
     },
   },
   view: (h) =>

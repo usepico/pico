@@ -10,7 +10,7 @@ import * as Html from "effect/ui/html/Html";
 import { settled } from "@usepico/composer-ui/testing";
 import { SessionId, Seq } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import usageUi from "@usepico/usage-ui/ui";
 import { UsageFooter } from "@usepico/usage-ui/api";
@@ -71,6 +71,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, last = true) =
         load: () => Stream.die("the item loads no entry"),
       }),
       memoryDrafts(),
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.effect(

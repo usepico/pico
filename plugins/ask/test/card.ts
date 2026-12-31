@@ -14,7 +14,7 @@ import { composerUi, fieldText, sendDouble, typeInto } from "@usepico/composer-u
 import { warningsInto } from "@usepico/kernel/testing";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import askUi from "@usepico/ask/ui";
 import type { Element as DomElement, HTMLInputElement, Window } from "happy-dom";
 
@@ -140,6 +140,7 @@ export const open = (
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       drafts,
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, {

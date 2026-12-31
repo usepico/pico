@@ -16,7 +16,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import {
   Connection,
   FrontEnd,
@@ -53,6 +53,7 @@ const todoFrom = (
                 Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
                 noEntries,
                 memoryDrafts(),
+                memoryCopies(),
                 memoryTabs(),
                 LayoutLive(sent),
                 Layer.succeed(Daemon, {

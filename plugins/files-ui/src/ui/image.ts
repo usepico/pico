@@ -6,6 +6,7 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { isSvgName, pictureType, svgType } from "../picture.ts";
+import { ContentHash } from "../schemas.ts";
 import { FileViewer } from "../viewer.ts";
 import { FileOnDisk } from "../viewer-kit.ts";
 import { basename } from "./names.ts";
@@ -51,7 +52,7 @@ const drawing = (file: typeof FileOnDisk.Type, data: Uint8Array, patient: boolea
 
 const Picture = Html.component({
   name: "FilePicture",
-  props: Schema.Struct({ file: FileOnDisk, data: Schema.Uint8Array }),
+  props: Schema.Struct({ file: FileOnDisk, data: Schema.Uint8Array, hash: ContentHash }),
   model: Schema.Struct({ url: Schema.NullOr(Schema.String), broken: Schema.Boolean }),
   message: Message,
 }).make({
@@ -60,10 +61,8 @@ const Picture = Html.component({
     Drawn: ($, { url }) => $.evolve({ url: () => url, broken: () => false }),
     Broken: ($) => $.evolve({ broken: () => true }),
   },
-  subscriptions: ({ props: { file, data }, model }) => [
-    Subscription.make("picture", [file.path, file.version], () =>
-      drawing(file, data, model.url !== null),
-    ),
+  subscriptions: ({ props: { file, data, hash }, model }) => [
+    Subscription.make("picture", [file.path, hash], () => drawing(file, data, model.url !== null)),
   ],
   view: (h, { url, broken }) => {
     if (broken)
@@ -78,6 +77,6 @@ const Picture = Html.component({
 });
 
 export const ImageView = FileViewer.bytes(
-  (h, { file, data }) => Picture(h, { key: file.path, props: { file, data } }),
+  (h, { file, data, hash }) => Picture(h, { key: file.path, props: { file, data, hash } }),
   { noun: "image" },
 );

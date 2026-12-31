@@ -1,24 +1,45 @@
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { readLimit, FileViewProps } from "./schemas.ts";
+import { ContentHash, FileViewProps, readLimit } from "./schemas.ts";
 import { sizeText } from "./ui/size.ts";
-import { type FileOf, FileOnDisk, note, reads, type ViewOf } from "./viewer-kit.ts";
+import {
+  Content,
+  type ContentEvent,
+  type FileOf,
+  FileOnDisk,
+  note,
+  type ViewOf,
+} from "./viewer-kit.ts";
 import styles from "./ui/files.module.css";
 
 export interface BytesShown {
   readonly file: FileOf;
   readonly data: Uint8Array;
+  // The content hash of data, which differs between two readings with different bytes. A view keys what it
+  // draws from data on it, as the file's version may be the one of other bytes.
+  readonly hash: ContentHash;
 }
 
 const BytesMessage = UiSchema.TaggedEnum({
   Reading: {},
-  Loaded: { file: FileOnDisk, data: Schema.Uint8Array },
+  Loaded: { file: FileOnDisk, data: Schema.Uint8Array, hash: ContentHash },
   Offline: {},
   Failed: { message: Schema.String },
 });
+
+const heard = (event: typeof ContentEvent.Type) => {
+  switch (event._tag) {
+    case "Reading":
+      return BytesMessage.Reading();
+    case "Got":
+      return BytesMessage.Loaded({ file: event.file, data: event.data, hash: event.hash });
+    case "Offline":
+      return BytesMessage.Offline();
+    case "Failed":
+      return BytesMessage.Failed({ message: event.message });
+  }
+};
 
 export const bytes = <R = never>(
   view: ViewOf<BytesShown, R>,
@@ -28,7 +49,9 @@ export const bytes = <R = never>(
     name: "FileBytes",
     props: FileViewProps,
     model: Schema.Struct({
-      last: Schema.NullOr(Schema.Struct({ file: FileOnDisk, data: Schema.Uint8Array })),
+      last: Schema.NullOr(
+        Schema.Struct({ file: FileOnDisk, data: Schema.Uint8Array, hash: ContentHash }),
+      ),
       problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
     }),
     message: BytesMessage,
@@ -36,29 +59,11 @@ export const bytes = <R = never>(
     init: () => ({ last: null, problem: null }),
     update: {
       Reading: ($) => $.evolve({ problem: () => null }),
-      Loaded: ($, { file, data }) =>
-        $.evolve({ last: () => ({ file, data }), problem: () => null }),
+      Loaded: ($, { file, data, hash }) =>
+        $.evolve({ last: () => ({ file, data, hash }), problem: () => null }),
       Offline: ($) => $.evolve({ problem: () => ({ offline: true, message: "" }) }),
       Failed: ($, { message }) => $.evolve({ problem: () => ({ offline: false, message }) }),
     },
-    subscriptions: ({ props: { file } }) =>
-      file.kind === "file" && file.size <= readLimit
-        ? [
-            Subscription.make("bytes", [file.path, file.version], () =>
-              reads(file, file.size).pipe(
-                Stream.map((read) =>
-                  read._tag === "Got"
-                    ? BytesMessage.Loaded({ file, data: read.data })
-                    : read._tag === "Failed"
-                      ? BytesMessage.Failed({ message: read.message })
-                      : read._tag === "Offline"
-                        ? BytesMessage.Offline()
-                        : BytesMessage.Reading(),
-                ),
-              ),
-            ),
-          ]
-        : [],
     view: (h, { last, problem }) => {
       const { file } = h.props;
       if (file.kind !== "file") return h.div;
@@ -74,11 +79,18 @@ export const bytes = <R = never>(
         .class(styles.viewer)
         .attr("aria-busy", kept === null && problem === null ? "true" : "false")
         .children(
-          problem !== null &&
+          kept === null &&
+            problem !== null &&
             (problem.offline
               ? note(h, "status", "Available when connected to pico")
               : note(h, "alert", `The ${noun} could not be read: ${problem.message}`)),
-          kept !== null && view(h, kept),
+          kept !== null && view(h, { file, data: kept.data, hash: kept.hash }),
+          Content.render(h, {
+            key: file.path,
+            props: { file, reading: "bytes", over: true },
+            onEmit: heard,
+            fallback: () => h.span,
+          }),
         );
     },
   });

@@ -3073,6 +3073,137 @@ replace = ''
 catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "starts it once when the runs yield to each other every twenty steps" }
 
 [[mutant]]
+id = "ui-page copies: the copy used last goes first when the device is over its limit"
+file = "plugins/ui/page/src/service/copies/device-copies.ts"
+find = "OVER (ORDER BY MAX(used) DESC, MAX(id) DESC)"
+replace = "OVER (ORDER BY MAX(used) ASC, MAX(id) DESC)"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "removes the keys used longest ago, with every part, when the total passes the limit" }
+[[mutant]]
+id = "ui-page copies: getting a copy does not count as using it"
+file = "plugins/ui/page/src/service/copies/device-copies.ts"
+find = "sql`UPDATE device_copies SET used = ${next} WHERE ${of(key)} AND part = ${part} RETURNING id, meta, size`"
+replace = "sql`UPDATE device_copies SET used = used WHERE ${of(key)} AND part = ${part} RETURNING id, meta, size`"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "removes the keys used longest ago, with every part, when the total passes the limit" }
+[[mutant]]
+id = "ui-page copies: an older read replaces a copy read later"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "if (began < (deletedAt.get(key) ?? 0) || began < (parts.get(part) ?? 0)) return false;"
+replace = "if (began < (deletedAt.get(key) ?? 0)) return false;"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps the copy of the later read when an older read arrives after it, and the older one pushes nothing out and deletes nothing" }
+[[mutant]]
+id = "ui-page copies: a plugin reaches the copies of another plugin"
+file = "plugins/ui/page/src/service/copies/device-copies.ts"
+find = "sql`pico = ${pico} AND plugin = ${plugin} AND key = ${key}`"
+replace = "sql`pico = ${pico} AND key = ${key}`"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps the copies of two plugins and of two picos apart, and counts them against one limit" }
+[[mutant]]
+id = "ui-page copies: a pico reaches the copies of another pico"
+file = "plugins/ui/page/src/service/copies/device-copies.ts"
+find = "sql`pico = ${pico} AND plugin = ${plugin} AND key = ${key}`"
+replace = "sql`plugin = ${plugin} AND key = ${key}`"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps the copies of two plugins and of two picos apart, and counts them against one limit" }
+[[mutant]]
+id = "ui-page copies: a copy larger than the limit is stored"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "if (data.length > limit) return;"
+replace = "if (false) return;"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "does not keep a copy larger than the limit, pushes nothing out and drops the old one" }
+[[mutant]]
+id = "ui-page copies: the old copy of a part stays when a larger one is not kept"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "yield* table.dropPart(key, part);"
+replace = ""
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "does not keep a copy larger than the limit, pushes nothing out and drops the old one" }
+[[mutant]]
+id = "ui-page copies: removing a key removes the other keys of the plugin"
+file = "plugins/ui/page/src/service/copies/device-copies.ts"
+find = "sql`SELECT id, part FROM device_copies WHERE ${of(key)}`"
+replace = "sql`SELECT id, part FROM device_copies WHERE pico = ${pico} AND plugin = ${plugin}`"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "removes every part of a key and their bytes, and no other key" }
+[[mutant]]
+id = 'ui-page copies: a copy that cannot be stored fails the caller'
+file = 'plugins/ui/page/src/service/copies/copies.ts'
+find = '.pipe(quietly("read", null)),'
+replace = ','
+catcher = { test = 'plugins/ui/page/src/service/copies/copies.test.ts', title = "answers, with nothing kept, when the device cannot store copies" }
+
+[[mutant]]
+id = 'ui-page plugins: every plugin gets the copies of one name'
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Context.add(shared, Copies, copies.of(plugin));'
+replace = 'Context.add(shared, Copies, copies.of("shared"));'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives each plugin's layer Copies that reach only the copies under the plugin's own name" }
+[[mutant]]
+id = "ui-page copies: a put that began before a delete of its key keeps its copy"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "if (began < (deletedAt.get(key) ?? 0) || began < (parts.get(part) ?? 0)) return false;"
+replace = "if (began < (parts.get(part) ?? 0)) return false;"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps nothing of a put that began before a delete of its key" }
+
+[[mutant]]
+id = "ui-page copies: each Copies of a plugin orders its reads alone"
+file = "plugins/ui/page/src/service/copies/copy-store.ts"
+find = "const known = orders.get(plugin) ?? ordering();"
+replace = "const known = ordering();"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "orders the reads of a plugin's key whichever Copies of the plugin put and delete" }
+
+[[mutant]]
+id = "ui-page copies: a refused put still pushes other keys out"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "if (!order.accept(key, part, began)) return;"
+replace = "order.accept(key, part, began);"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps the copy of the later read when an older read arrives after it, and the older one pushes nothing out and deletes nothing" }
+
+[[mutant]]
+id = "ui-page copies: the other parts of a key are not counted against the limit"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "limit - data.length - kept"
+replace = "limit - data.length"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "counts the other parts of a key against the limit, and keeps the key that is written" }
+
+[[mutant]]
+id = "ui-page copies: a key whose parts pass the limit keeps its old parts"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "const kept = others + data.length > limit ? 0 : others;"
+replace = "const kept = others;"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "counts the other parts of a key against the limit, and keeps the key that is written" }
+
+[[mutant]]
+id = "ui-page copies: a put records fewer bytes than it holds"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "yield* table.store(key, part, meta, data.length)"
+replace = "yield* table.store(key, part, meta, data.length - 1)"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "never records fewer bytes than it holds, and never serves a mix, wherever a put stops" }
+
+[[mutant]]
+id = "ui-page copies: a copy is read whole from rows of another size"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "data.slice(n * rowSize, (n + 1) * rowSize)"
+replace = "data.slice(n * rowSize, (n + 1) * rowSize - 1)"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "keeps bytes with their meta under a key and a part, and answers null for another" }
+
+[[mutant]]
+id = 'ui-page front end: the copies of every key prefix share one place'
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'Layer.provideMerge(CopyStore.layer(keyPrefix)),'
+replace = 'Layer.provideMerge(CopyStore.layer("")),'
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "keeps the copies of each key prefix apart on one device database" }
+
+[[mutant]]
+id = "ui-page copies: a copy id is used again after its copy is deleted"
+file = "plugins/ui/page/src/service/copies/migrations/0001-copies.ts"
+find = "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+replace = "id INTEGER PRIMARY KEY,"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "never gives the id of a deleted copy to another" }
+
+[[mutant]]
+id = "ui-page copies: a delete removes a copy put after its number"
+file = "plugins/ui/page/src/service/copies/copies.ts"
+find = "table.drop(key, order.newer(key, began))"
+replace = "table.drop(key, [])"
+catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "leaves a copy put after the delete's number, whichever runs first" }
+
+[[mutant]]
 id = 'page entries: a deleted session opened while pico/server is away is not known to be deleted'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'if (marked || unremoved.has(session)) yield* copy.deleted;'

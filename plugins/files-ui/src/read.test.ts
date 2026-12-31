@@ -51,3 +51,75 @@ it.live(
       }),
     ),
 );
+
+const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+
+it.live(
+  "answers the SHA-256 of the bytes it reads, and no data when known is the hash of those bytes",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        const bytes = Uint8Array.from({ length: 100 }, (_, at) => at);
+        const path = `${dir}/h.bin`;
+        yield* Effect.promise(() => writeFile(path, bytes));
+        const whole = yield* Actions.call(read, { path, length: 100 });
+        expect(whole.hash).toBe(sha256(bytes));
+        expect(whole.data).toStrictEqual(bytes);
+
+        const same = yield* Actions.call(read, { path, length: 100, known: whole.hash });
+        expect(same).toStrictEqual({ hash: sha256(bytes) });
+
+        const part = yield* Actions.call(read, { path, length: 10, known: whole.hash });
+        expect(part).toStrictEqual({ hash: sha256(bytes.slice(0, 10)), data: bytes.slice(0, 10) });
+        const later = yield* Actions.call(read, { path, offset: 95, length: 10 });
+        expect(later.hash).toBe(sha256(bytes.slice(95)));
+
+        yield* Effect.promise(() =>
+          writeFile(
+            path,
+            Uint8Array.from(bytes, (byte) => 255 - byte),
+          ),
+        );
+        const changed = yield* Actions.call(read, { path, length: 100, known: whole.hash });
+        expect(changed.hash).not.toBe(whole.hash);
+        expect(changed.data?.[0]).toBe(255);
+
+        expect(sha256(new Uint8Array())).toBe(
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        );
+        const empty = yield* Actions.call(read, { path, offset: 200, length: 10 });
+        expect(empty.hash).toBe(sha256(new Uint8Array()));
+      }),
+    ),
+);
+
+it.live("rejects a known that is not a lowercase hex SHA-256 as invalid input", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() => writeFile(`${dir}/h.bin`, "x"));
+      const invalid = yield* failure(
+        Actions.call(read, { path: `${dir}/h.bin`, length: 1, known: "ABC" as never }),
+      );
+      expect(invalid.reason._tag).toBe("Invalid");
+    }),
+  ),
+);
+
+it.live("rejects a known that is not a SHA-256 in lowercase hex as invalid input", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      const path = `${dir}/h.bin`;
+      yield* Effect.promise(() => writeFile(path, Uint8Array.of(1)));
+      const real = sha256(Uint8Array.of(1));
+      for (const known of ["", "abc123", real.toUpperCase(), real.slice(1), `${real}0`]) {
+        const failed = yield* failure(
+          Actions.call(read, { path, length: 1, known: known as never }),
+        );
+        expect(failed.reason._tag).toBe("Invalid");
+      }
+      expect(yield* Actions.call(read, { path, length: 1, known: real as never })).toStrictEqual({
+        hash: real,
+      });
+    }),
+  ),
+);

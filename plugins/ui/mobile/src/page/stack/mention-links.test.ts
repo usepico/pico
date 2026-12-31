@@ -22,7 +22,7 @@ import { SessionId } from "@usepico/transcript/api";
 import modelsUi from "@usepico/models-ui/ui";
 import { Entry } from "@usepico/transcript/api";
 import { Daemon, Entries, EntriesLoading, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts } from "@usepico/ui/testing";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
@@ -136,6 +136,7 @@ const phone = Effect.gen(function* () {
     daemon,
     entries,
     Layer.succeedContext(drafts),
+    memoryCopies(),
     LayoutLive(requests),
     TabsLive(tabs),
     Layer.succeed(UiPlugin.Loaded, {

@@ -17,7 +17,7 @@ import { s1 } from "@usepico/conversation-ui/testing";
 import modelsUi from "@usepico/models-ui/ui";
 import { Entry } from "@usepico/transcript/api";
 import { Daemon, Entries, EntriesLoading, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts } from "@usepico/ui/testing";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
   LayoutLive,
@@ -127,6 +127,7 @@ const phone = Effect.gen(function* () {
     daemon,
     entries,
     Layer.succeedContext(drafts),
+    memoryCopies(),
     LayoutLive(requests),
     TabsLive(tabs),
     Layer.succeed(UiPlugin.Loaded, {

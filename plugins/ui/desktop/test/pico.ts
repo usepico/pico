@@ -60,6 +60,16 @@ export class FirstParty extends Context.Service<FirstParty, string>()("test/Firs
     }),
   );
 
+  // Ones whose window runs on a device that cannot store copies.
+  static readonly brokenCopies = Layer.effect(
+    FirstParty,
+    Effect.gen(function* () {
+      const release = yield* releaseOf;
+      yield* pageIn(release, "broken-copies.ts", yield* testPage("test/broken-copies-page.ts"));
+      return release;
+    }),
+  );
+
   // Ones whose window runs test/layout-page.ts.
   static readonly firstOpenHooked = Layer.effect(
     FirstParty,

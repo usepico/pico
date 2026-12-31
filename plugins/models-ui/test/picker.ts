@@ -22,7 +22,7 @@ import { ModelPicker } from "@usepico/models-ui/api";
 import { modelsUi } from "@usepico/models-ui/testing";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Drafts, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type {
   Element as DomElement,
   HTMLElement as DomHtmlElement,
@@ -201,6 +201,7 @@ export const frame = <Features, Props>(
       Layer.succeed(Daemon, pico.daemon),
       Layer.succeed(Entries, pico.entries),
       Layer.succeed(Drafts, pico.drafts),
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),

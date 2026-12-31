@@ -14,7 +14,7 @@ import * as EffectSchema from "effect/Schema";
 import { HistoryPage } from "@usepico/history-ui/api";
 import historyUi from "@usepico/history-ui/ui";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 
 const offline: DaemonFailed = { _tag: "Offline", reason: "pico/server is not running" };
@@ -183,6 +183,7 @@ export const picoDouble = () => {
     ),
     Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
     noEntries,
+    memoryCopies(),
     memoryDrafts(),
     memoryTabs(Stream.never),
   );

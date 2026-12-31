@@ -10,6 +10,7 @@ import { UiPlugin } from "@usepico/ui/client";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
 import {
   type ConnectionSource,
+  CopyStore,
   FrontEnd,
   loopback,
   notLoaded,
@@ -74,6 +75,7 @@ const frontEnd = (
       Effect.forkScoped,
     );
     return {
+      copies: Context.get(context, CopyStore),
       next: Queue.take(states),
       plugins: Context.get(context, Plugins).plugins.pipe(
         Stream.runHead,
@@ -179,5 +181,30 @@ describe("the front end a shell gives a source of connections", () => {
         yield* silent.closed;
       }).pipe(Effect.scoped),
     5_000,
+  );
+  it.effect(
+    "keeps the copies of each key prefix apart on one device database",
+    () =>
+      Effect.gen(function* () {
+        const { port, token } = yield* servingNotes;
+        const store = yield* deviceStore;
+        const connect = (prefix: string) =>
+          frontEnd(Effect.succeed(loopback({ port, token })), prefix, store);
+        const here = yield* connect("/a/");
+        const again = yield* connect("/a/");
+        const there = yield* connect("/b/");
+        const put = (side: Effect.Success<ReturnType<typeof connect>>) =>
+          Effect.flatMap(side.copies.of("acme/notes").begin, (began) =>
+            side.copies
+              .of("acme/notes")
+              .put("/w/a.txt", "text", { meta: "m", data: Uint8Array.of(1), began }),
+          );
+        yield* put(here);
+        expect((yield* again.copies.of("acme/notes").get("/w/a.txt", "text"))?.data).toStrictEqual(
+          Uint8Array.of(1),
+        );
+        expect(yield* there.copies.of("acme/notes").get("/w/a.txt", "text")).toBeNull();
+      }).pipe(Effect.scoped),
+    30_000,
   );
 });

@@ -9,6 +9,7 @@ import * as Query from "effect/ui/Query";
 import type { ShownTabs } from "@usepico/ui/client";
 import { type ConnectionState, ConnectionStatus } from "../api.ts";
 import { Connection, type ConnectionSource, type Link } from "./connection.ts";
+import { CopyStore } from "./copies/copy-store.ts";
 import { DaemonLive } from "./daemon.ts";
 import { DraftStore } from "./drafts/draft-store.ts";
 import { DraftsLive } from "./drafts/drafts.ts";
@@ -26,6 +27,7 @@ import { TabsLive } from "./tabs.ts";
 export { HostId } from "@usepico/device-channel";
 export { chooseFeatures } from "./chosen.ts";
 export { Connection, type ConnectionSource } from "./connection.ts";
+export { CopyStore } from "./copies/copy-store.ts";
 export { DaemonLive } from "./daemon.ts";
 export { DraftStore } from "./drafts/draft-store.ts";
 export { DraftsLive } from "./drafts/drafts.ts";
@@ -118,5 +120,6 @@ export const FrontEnd = <R>({
     Layer.provideMerge(ShellOpenersLive),
     Layer.provideMerge(NewTabListenersLive),
     Layer.provideMerge(DraftStore.layer(keyPrefix)),
+    Layer.provideMerge(CopyStore.layer(keyPrefix)),
     Layer.provideMerge(ConnectedPico(source)),
   );

@@ -29,7 +29,7 @@ import {
   type UiHook,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import { SessionTree, sessionMentionsType } from "@usepico/workspaces-ui/api";
 import type { Mark } from "@usepico/unread/api";
 import workspacesUi from "@usepico/workspaces-ui/ui";
@@ -351,6 +351,7 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       Layer.succeed(Entries, entries),
       Layer.succeed(FolderDialog, dialog),
       Layer.succeedContext(drafts),
+      memoryCopies(),
       memoryTabs(SubscriptionRef.changes(shown)),
     );
     const context = yield* Layer.build(services);

@@ -11,10 +11,12 @@ import * as Html from "effect/ui/html/Html";
 import type { Plugin } from "@usepico/ui-page/front-end";
 import { tabRows } from "@usepico/ui-page/menu";
 import { planRoot } from "@usepico/ui-page/roots";
+import { Copies } from "@usepico/ui/client";
 import { picoHome, startServer } from "@usepico/ui-page/testing";
 import {
   Review,
   bundles,
+  copiesByPlugin,
   deviceStore,
   failureReader,
   failuresWhere,
@@ -79,6 +81,60 @@ describe("the plugins the window runs", () => {
         source.set([todo(textA)]);
         const { first } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
         expect(problems(yield* first)).toStrictEqual(["Loaded"]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "gives each plugin's layer Copies that reach only the copies under the plugin's own name",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        yield* startServer(home, serverDir, []);
+        const keeping = (plugin: string, byte: number) =>
+          uiModule(
+            plugin,
+            Layer.effectDiscard(
+              Effect.flatMap(Effect.service(Copies), (copies) =>
+                Effect.flatMap(copies.begin, (began) =>
+                  copies.put("same-key", "part", {
+                    meta: plugin,
+                    data: Uint8Array.of(byte),
+                    began,
+                  }),
+                ),
+              ),
+            ),
+          );
+        const served = bundles([], {
+          "// one": keeping("acme/one", 1),
+          "// two": keeping("acme/two", 2),
+        });
+        const source = listing(served.importBundle);
+        source.set([
+          { plugin: "acme/one", text: "// one" },
+          { plugin: "acme/two", text: "// two" },
+        ]);
+        const copies = copiesByPlugin();
+        const { until } = yield* pluginsWith(
+          serverDir,
+          yield* deviceStore,
+          source.layer,
+          copies.layer,
+        );
+        yield* until((list) => list.length === 2 && list.every((p) => p._tag === "Loaded"));
+        const ownOf = (plugin: string) => copies.held.get(plugin)?.get("same-key")?.get("part");
+        expect(ownOf("acme/one")).toStrictEqual({
+          meta: "acme/one",
+          data: Uint8Array.of(1),
+          began: 1,
+        });
+        expect(ownOf("acme/two")).toStrictEqual({
+          meta: "acme/two",
+          data: Uint8Array.of(2),
+          began: 1,
+        });
+        expect([...copies.held.keys()].toSorted()).toStrictEqual(["acme/one", "acme/two"]);
       }).pipe(Effect.scoped),
     30_000,
   );

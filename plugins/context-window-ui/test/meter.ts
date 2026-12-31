@@ -12,7 +12,7 @@ import type { ContextUsage } from "@usepico/compaction/api";
 import { settled } from "@usepico/composer-ui/testing";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import contextWindowUi from "@usepico/context-window-ui/ui";
 import { Meter } from "@usepico/context-window-ui/api";
@@ -121,6 +121,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, session: Sessi
         load: () => Stream.die("the meter loads no entry"),
       }),
       memoryDrafts(),
+      memoryCopies(),
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.effect(

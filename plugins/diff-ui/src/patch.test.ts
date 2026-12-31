@@ -155,6 +155,10 @@ describe("parsePatch of git output", () => {
       ["-1|a", "+1|b"],
       ["-20|c", "+20|d"],
     ]);
+    const halfOne = parsePatch(git("a.ts", "@@ -1,5 +1,5 @@\n-a\n+++ y\n@@ -20 +20 @@\n-c\n+d\n"));
+    expect(rows(files(halfOne)[0])?.[0]).toStrictEqual(["-1|a", "+1|++ y"]);
+    const halfTwo = parsePatch(git("a.ts", "@@ -1,5 +1,5 @@\n--- x\n+b\n@@ -20 +20 @@\n-c\n+d\n"));
+    expect(rows(files(halfTwo)[0])?.[0]).toStrictEqual(["-1|-- x", "+1|b"]);
     const met = parsePatch(git("a.ts", "@@ -1 +1 @@\n--- x\n+++ y\n@@ -5 +5 @@\n-c\n+d\n"));
     expect(rows(files(met)[0])).toStrictEqual([
       ["-1|-- x", "+1|++ y"],

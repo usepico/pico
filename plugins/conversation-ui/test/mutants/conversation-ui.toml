@@ -3416,4 +3416,4 @@ id = 'conversation-ui: a message sent from the field does not take the view to t
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = "if (here && !toEnd.gliding()) toEnd.start();"
 replace = "void here;"
-catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "takes the view to the end when the person sends from the message field, by Enter or by the Send button, and moves nothing when it was at the end" }
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes the view to the end when the person sends from the message field, by Enter or by the Send button, and moves nothing when it was at the end" }

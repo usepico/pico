@@ -3,9 +3,9 @@ select = ['plugins/titles/**', '!plugins/titles/test/mutants/**']
 [[mutant]]
 id = 'titles: a title is the first line, also when that is blank'
 file = 'plugins/titles/src/title.ts'
-find = '.exec(text.trim())'
+find = '.exec(trimmed)'
 replace = '.exec(text)'
-catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is the first line that has text, without the spaces around it' }
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps the raw first line of a message that is only marks' }
 
 [[mutant]]
 id = 'titles: a title of one image counts several'
@@ -633,3 +633,564 @@ file = 'plugins/titles/src/api.ts'
 find = 'title.trim() !== ""'
 replace = 'true'
 catcher = { test = 'plugins/titles/src/set.test.ts', title = "answers NoSession for a session that does not exist and refuses a blank title" }
+
+[[mutant]]
+id = 'titles: a title keeps the Markdown marks'
+file = 'plugins/titles/src/title.ts'
+find = 'const line = plainLine(trimmed) || first;'
+replace = 'const line = first;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a message of only marks has no title'
+file = 'plugins/titles/src/title.ts'
+find = 'const line = plainLine(trimmed) || first;'
+replace = 'const line = plainLine(trimmed);'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps the raw first line of a message that is only marks' }
+
+[[mutant]]
+id = 'titles: a rule is the title'
+file = 'plugins/titles/src/plain.ts'
+find = 'if (isRule(line)) continue;'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: two marks are a rule'
+file = 'plugins/titles/src/plain.ts'
+find = 'return count >= 3;'
+replace = 'return count >= 2;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a quote mark stays'
+file = 'plugins/titles/src/plain.ts'
+find = 'if (char === ">") {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: seven hashes are a heading'
+file = 'plugins/titles/src/plain.ts'
+find = '<= 6 &&'
+replace = '<= 7 &&'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a hash without a space is a heading'
+file = 'plugins/titles/src/plain.ts'
+find = 'ends(runEnd(line, at, "#", at + 7))'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a closing run of hashes stays'
+file = 'plugins/titles/src/plain.ts'
+find = 'heading = true;'
+replace = 'heading = false;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a hash after a word is a closing run'
+file = 'plugins/titles/src/plain.ts'
+find = 'else if (end < rest.length && isSpace(rest[end - 1]))'
+replace = 'else if (end < rest.length)'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a mark with no space after it is a list mark'
+file = 'plugins/titles/src/plain.ts'
+find = '&& ends(at + 1)'
+replace = '&& true'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a number of four digits is a list mark'
+file = 'plugins/titles/src/plain.ts'
+find = 'digits < at + 3'
+replace = 'digits < at + 5'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a number with a parenthesis is not a list mark'
+file = 'plugins/titles/src/plain.ts'
+find = '|| line[digits] === ")"'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a checkbox needs no list mark'
+file = 'plugins/titles/src/plain.ts'
+find = 'if (listed &&'
+replace = 'if (true &&'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a checked box stays'
+file = 'plugins/titles/src/plain.ts'
+find = '[ xX]'
+replace = '[ ]'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a tilde is a fence'
+file = 'plugins/titles/src/plain.ts'
+find = 'size < 3'
+replace = 'size < 1'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a line of code in backticks opens a fence'
+file = 'plugins/titles/src/plain.ts'
+find = '(mark === "`" && rest.includes("`", size))'
+replace = 'false'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a fence closes on any line that starts with marks'
+file = 'plugins/titles/src/plain.ts'
+find = 'trimmed.replaceAll(fence.mark, "") === ""'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a shorter run closes a fence'
+file = 'plugins/titles/src/plain.ts'
+find = '>= fence.size'
+replace = '>= 1'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a blank line of code is the title'
+file = 'plugins/titles/src/plain.ts'
+find = 'else if (body !== "") return body;'
+replace = 'else return body;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a line of code is cleaned'
+file = 'plugins/titles/src/plain.ts'
+find = 'else if (body !== "") return body;'
+replace = 'else if (body !== "") return inlineText(body);'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a language word is the title'
+file = 'plugins/titles/src/plain.ts'
+find = 'if (fence !== undefined) continue;'
+replace = 'if (false) continue;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a line that shows nothing is the title'
+file = 'plugins/titles/src/plain.ts'
+find = 'if (shown !== "") return shown;'
+replace = 'return shown;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a line separator does not end a line'
+file = 'plugins/titles/src/inline.ts'
+find = '|| char === "\u2028"'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'is the first line that has text, without the spaces around it' }
+
+[[mutant]]
+id = 'titles: a backslash escapes any character'
+file = 'plugins/titles/src/inline.ts'
+find = '/[!-/:-@[-`{-~]/u.test(next as string)'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a backslash ends the line'
+file = 'plugins/titles/src/inline.ts'
+find = 'char === "\\" && at + 1 < to'
+replace = 'char === "\\"'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a code span keeps its padding'
+file = 'plugins/titles/src/inline.ts'
+find = 'body.slice(1, -1)'
+replace = 'body'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a longer run of backticks closes a code span'
+file = 'plugins/titles/src/inline.ts'
+find = 'close - k === size'
+replace = 'close - k >= size'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: parentheses in a destination do not nest'
+file = 'plugins/titles/src/inline.ts'
+find = 'nesting += 1'
+replace = 'nesting += 0'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a destination in angle brackets ends with the bracket'
+file = 'plugins/titles/src/inline.ts'
+find = 'p = text[p] === "<" ? stop + 1 : stop;'
+replace = 'p = stop;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a link title is typed'
+file = 'plugins/titles/src/inline.ts'
+find = 'p > gap &&'
+replace = 'false &&'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: an image is typed'
+file = 'plugins/titles/src/inline.ts'
+find = '(char === "!" && next === "[")'
+replace = 'false'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a tag is a link'
+file = 'plugins/titles/src/inline.ts'
+find = '/^(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/|mailto:)/u.test(body)'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark after a letter opens'
+file = 'plugins/titles/src/inline.ts'
+find = '!isWordChar(before) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark before a space opens'
+file = 'plugins/titles/src/inline.ts'
+find = '!isSpace(after) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark after a slash opens'
+file = 'plugins/titles/src/inline.ts'
+find = '!isSlash(before) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark before a slash opens'
+file = 'plugins/titles/src/inline.ts'
+find = '!isSlash(after) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark after a space closes'
+file = 'plugins/titles/src/inline.ts'
+find = '!isSpace(text[k - 1]) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark after a slash closes'
+file = 'plugins/titles/src/inline.ts'
+find = '!isSlash(text[k - 1]) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark before a slash closes'
+file = 'plugins/titles/src/inline.ts'
+find = '!isSlash(text[end]) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a mark between two letters closes'
+file = 'plugins/titles/src/inline.ts'
+find = '!(size === 1 && isWordChar(text[k - 1]) && isWordChar(text[end]))'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a longer run closes'
+file = 'plugins/titles/src/inline.ts'
+find = 'end - k === size'
+replace = 'end - k >= size'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a run of four stars opens'
+file = 'plugins/titles/src/inline.ts'
+find = 'size <= (char === "*" ? 3 : 2) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: one tilde opens'
+file = 'plugins/titles/src/inline.ts'
+find = '(char === "*" || size === 2) &&'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: marks inside marks are typed'
+file = 'plugins/titles/src/inline.ts'
+find = 'out += inline(text, end, partner, reading, depth + 1, label);'
+replace = 'out += text.slice(end, partner);'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: links nest 13 levels'
+file = 'plugins/titles/src/inline.ts'
+find = 'const deepest = 12;'
+replace = 'const deepest = 13;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'cleans 12 levels of nested links and leaves the deeper ones as typed' }
+
+[[mutant]]
+id = 'titles: the lookahead has no budget'
+file = 'plugins/titles/src/inline.ts'
+find = 'steps: 32 * line.length + 10_000'
+replace = 'steps: Number.POSITIVE_INFINITY'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'names a message whose first line is hostile or a megabyte long, without a long wait' }
+
+[[mutant]]
+id = 'titles: a line is read to 2,000,000 characters'
+file = 'plugins/titles/src/inline.ts'
+find = 'const longestLine = 20_000;'
+replace = 'const longestLine = 2_000_000;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps a mention whose end lies past the first 20,000 characters of its line as typed' }
+
+[[mutant]]
+id = 'titles: a line ends in half a character'
+file = 'plugins/titles/src/inline.ts'
+find = '.replace(/\p{Surrogate}$/u, "")'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'drops half a character where the first 20,000 characters end' }
+[[mutant]]
+id = 'titles: a backslash outside a label is dropped'
+file = 'plugins/titles/src/inline.ts'
+find = 'out += label && /[!-/:-@[-`{-~]/u.test(next as string)'
+replace = 'out += /[!-/:-@[-`{-~]/u.test(next as string)'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a line break in a mention label is typed'
+file = 'plugins/titles/src/inline.ts'
+find = '.replace(/[\n\r]/gu, " ")'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = "shows a mention's label as written, not as Markdown" }
+
+[[mutant]]
+id = 'titles: a carriage return in a mention label is typed'
+file = 'plugins/titles/src/inline.ts'
+find = '.replace(/[\n\r]/gu, " ")'
+replace = '.replace(/[\n]/gu, " ")'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = "shows a mention's label as written, not as Markdown" }
+
+[[mutant]]
+id = 'titles: a mention label is read as Markdown'
+file = 'plugins/titles/src/inline.ts'
+find = 'if (mention !== undefined) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = "shows a mention's label as written, not as Markdown" }
+
+[[mutant]]
+id = 'titles: a mark inside a mention label closes a mark before it'
+file = 'plugins/titles/src/inline.ts'
+find = 'if (mention !== undefined) k = mention.end;'
+replace = 'if (false) k = 0;'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = "shows a mention's label as written, not as Markdown" }
+
+[[mutant]]
+id = 'titles: a link after a letter is a link'
+file = 'plugins/titles/src/inline.ts'
+find = 'isCodeChar(before) || '
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a link after a bracket is a link'
+file = 'plugins/titles/src/inline.ts'
+find = 'before === "]" || '
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a link after a parenthesis is a link'
+file = 'plugins/titles/src/inline.ts'
+find = '|| before === ")"'
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a link with no label is a link'
+file = 'plugins/titles/src/inline.ts'
+find = 'link.label[0] === link.label[1] || '
+replace = ''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a quoted fence is not read as a fence'
+file = 'plugins/titles/src/plain.ts'
+find = 'unquoted(line, fence.quotes)'
+replace = 'line'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a quote mark in a fence closes nothing'
+file = 'plugins/titles/src/plain.ts'
+find = 'mark, size, quotes };'
+replace = 'mark, size, quotes: 0 };'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a ** closes before a letter only after a letter'
+file = 'plugins/titles/src/inline.ts'
+find = 'size === 1 && isWordChar(text[k - 1])'
+replace = 'isWordChar(text[k - 1])'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a star after a dot opens'
+file = 'plugins/titles/src/inline.ts'
+find = '".)]\\".includes(before)'
+replace = '")]\\".includes(before)'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a star after a bracket opens'
+file = 'plugins/titles/src/inline.ts'
+find = '".)]\\".includes(before)'
+replace = '".)\\".includes(before)'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a star after a parenthesis opens'
+file = 'plugins/titles/src/inline.ts'
+find = '".)]\\".includes(before)'
+replace = '".]\\".includes(before)'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a star after a backslash opens'
+file = 'plugins/titles/src/inline.ts'
+find = '".)]\\".includes(before)'
+replace = '".)]".includes(before)'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a checkbox alone on its line stays'
+file = 'plugins/titles/src/plain.ts'
+find = '(?:\s|$)/u'
+replace = '\s/u'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a star before a dot opens'
+file = 'plugins/titles/src/inline.ts'
+find = '''!(char === "*" && after === ".") &&'''
+replace = ''''''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a star pair around a word with a dot is a pair'
+file = 'plugins/titles/src/inline.ts'
+find = '''between.includes(".")'''
+replace = '''false'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a star pair around a word with a dash is a pair'
+file = 'plugins/titles/src/inline.ts'
+find = '''/^[-_]/u.test(between)'''
+replace = '''false'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a star pair that holds a space is typed'
+file = 'plugins/titles/src/inline.ts'
+find = '''!/\s/u.test(between) &&'''
+replace = ''''''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a link address needs no slashes'
+file = 'plugins/titles/src/inline.ts'
+find = ''':\/\/|mailto:)'''
+replace = '''|mailto:)'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a link address after a word is read'
+file = 'plugins/titles/src/inline.ts'
+find = '''!isWordChar(text[at - 1])
+'''
+replace = '''true
+'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a link after an underscore is a link'
+file = 'plugins/titles/src/inline.ts'
+find = '''isCodeChar(before)'''
+replace = '''isWordChar(before)'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a link kept as typed is written by its first bracket'
+file = 'plugins/titles/src/inline.ts'
+find = '''out += text.slice(at, link.end);'''
+replace = '''out += char;'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a quote in a fence is dropped from the first quote only'
+file = 'plugins/titles/src/plain.ts'
+find = '''for (let n = 0; n < quotes; n += 1) {'''
+replace = '''for (let n = 0; n < 1; n += 1) {'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a quote mark is counted'
+file = 'plugins/titles/src/plain.ts'
+find = '''quotes += 1;'''
+replace = '''quotes += 0;'''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a python prompt is a quote'
+file = 'plugins/titles/src/plain.ts'
+find = '''if (char === ">" && line.startsWith(">>> ", at)) break;'''
+replace = ''''''
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a star pair that fills a quoted string opens'
+file = 'plugins/titles/src/inline.ts'
+find = "text[partner + 1] === quote"
+replace = "false"
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps what a person typed as plain text as typed' }
+
+[[mutant]]
+id = 'titles: a backslash hides a mention in the text'
+file = 'plugins/titles/src/inline.ts'
+find = 'at + 1 < to && !reading.mentions.has(at + 1)'
+replace = 'at + 1 < to'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a backslash hides a mention from a mark pairing'
+file = 'plugins/titles/src/inline.ts'
+find = 'k += reading.mentions.has(k + 1) ? 1 : 2'
+replace = 'k += 2'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
+
+[[mutant]]
+id = 'titles: a backslash hides a mention in a link'
+file = 'plugins/titles/src/inline.ts'
+find = 'text[at] === "\\" && !reading.mentions.has(at + 1) ? at + 2 : at + 1'
+replace = 'text[at] === "\\" ? at + 2 : at + 1'
+catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }

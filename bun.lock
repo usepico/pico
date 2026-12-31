@@ -1102,6 +1102,7 @@
         "@usepico/completion": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/mentions": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/settings": "workspace:*",

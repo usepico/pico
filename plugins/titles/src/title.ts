@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { Input } from "@usepico/loop/api";
 import type { Entry } from "@usepico/transcript/api";
 import { storedIn, titleKind } from "./entry.ts";
+import { plainLine } from "./plain.ts";
 
 const longest = 1_000;
 const characters = new Intl.Segmenter();
@@ -21,7 +22,9 @@ export const titleOf = ({
   readonly text: string;
   readonly images?: ReadonlyArray<unknown>;
 }): string | null => {
-  const [line = ""] = /^.*/u.exec(text.trim()) ?? [];
+  const trimmed = text.trim();
+  const [first = ""] = /^.*/u.exec(trimmed) ?? [];
+  const line = plainLine(trimmed) || first;
   if (line !== "") return bounded(line.trimEnd(), longest);
   if (images.length === 0) return null;
   return images.length === 1 ? "1 image" : `${images.length} images`;

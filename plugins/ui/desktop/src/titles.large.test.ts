@@ -10,6 +10,7 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import { launch, promise, settled } from "../test/layout-window.ts";
 import { rowsOf, showSidebarTree, treeShown } from "../test/new-session.ts";
+import { boxOf, rowsOf as boxRowsOf } from "../test/palette-home.ts";
 import { FirstParty, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -116,6 +117,33 @@ layer(FirstParty.layer, { excludeTestServices: true, timeout: "5 minutes" })(
   },
 );
 
+const picked =
+  "Why does [@login](mention:pico/skills/skill?id=%2Fsrv%2Flogin%2FSKILL.md) time out?";
+
+// The window's plugins load a moment after the bar, and a key pressed before is left to the page.
+const boxHas = (window: Window, title: string) =>
+  Effect.gen(function* () {
+    for (let tries = 0; tries < 60; tries++) {
+      yield* promise(() => window.page.keyboard.press("ControlOrMeta+k"));
+      const opened = yield* promise(() =>
+        boxOf(window)
+          .waitFor({ timeout: 500 })
+          .then(
+            () => true,
+            () => false,
+          ),
+      );
+      if (opened) {
+        yield* promise(() => window.page.keyboard.type("login"));
+        yield* settled(boxRowsOf(window), (groups) =>
+          groups.some(({ rows }) => rows.some(({ text }) => text.includes(title))),
+        );
+        return yield* promise(() => window.page.keyboard.press("Escape"));
+      }
+    }
+    return yield* Effect.die("the search box did not open");
+  });
+
 // The row's text ends with its mark while the run goes on.
 const titleOf = (row: string | null | undefined) => row?.replace(/ Running$/u, "");
 
@@ -137,7 +165,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* script("pico/loop/send", {
           session: id(1),
           id: input(1),
-          text: "Why does login time out?",
+          text: picked,
         } as never);
         const userData = yield* tempDir;
         const window = yield* launch(home, userData);
@@ -145,7 +173,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* treeShown(window);
         yield* settled(
           rowsOf(window),
-          ([demo]) => titleOf(demo?.[1]) === "Why does login time out?",
+          ([demo]) => titleOf(demo?.[1]) === "Why does @login time out?",
         );
         yield* promise(() =>
           window.page
@@ -155,11 +183,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             .click(),
         );
         yield* settled(tabTexts(window), (tabs) =>
-          tabs.some((tab) => tab.includes("Why does login time out?")),
+          tabs.some((tab) => tab.includes("Why does @login time out?")),
         );
+        yield* boxHas(window, "Why does @login time out?");
         const shots = process.env["TITLES_SHOTS"];
         if (shots !== undefined)
           yield* promise(() => window.page.screenshot({ path: `${shots}/before.png` }));
+        const inputs = (yield* script("pico/transcript/read", {
+          session: id(1),
+          where: { _tag: "In", field: "kind", values: ["input"] },
+        } as never)) as { readonly entries: ReadonlyArray<{ data: { text: string } }> };
+        expect(inputs.entries.map(({ data }) => data.text)).toStrictEqual([picked]);
         open();
         yield* settled(rowsOf(window), ([demo]) => titleOf(demo?.[1]) === "Login timeouts");
         yield* settled(tabTexts(window), (tabs) =>

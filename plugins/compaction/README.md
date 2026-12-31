@@ -13,7 +13,7 @@ Before
   user       Now restore one to check it
 
 After
-  user       The conversation before this point is summarized below, and its messages are no longer shown. …
+  user       The conversation before this point is summarized below, …
              <summary>
              Billing runs on Postgres. backup.sh makes the nightly backup.
              </summary>

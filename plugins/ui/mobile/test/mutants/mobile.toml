@@ -1020,7 +1020,7 @@ id = "hosts: a name another host has is numbered"
 file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
 find = 'guard taken.contains(Self.key(base)) else { return base }'
 replace = 'guard false else { return base }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "adds each pairing after the others and makes the new host current, and keeps the list across starts" }
+catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "numbers the later of two hosts with one name, and keeps each name when the other goes" }
 
 [[mutant]]
 id = "hosts: each further host with the name is numbered once more"

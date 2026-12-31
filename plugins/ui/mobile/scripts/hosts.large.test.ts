@@ -134,10 +134,9 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
         "Harbor",
         "Trainer",
       ]);
-      expect(names(await hosts([{ op: "rename", id: "b", name: "Trainer" }]))).toStrictEqual([
-        "Harbor",
-        "Trainer",
-      ]);
+      const again = await hosts([{ op: "rename", id: "b", name: "Trainer" }]);
+      expect(again.results).toStrictEqual([null]);
+      expect(names(again)).toStrictEqual(["Harbor", "Trainer"]);
       expect(names(await hosts([{ op: "rename", id: "b", name: " " }]))).toStrictEqual([
         "Harbor",
         "gpu-box",

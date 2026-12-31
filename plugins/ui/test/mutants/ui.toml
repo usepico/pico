@@ -613,7 +613,7 @@ catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report
 [[mutant]]
 id = "ui frame: a click on a link takes a page away"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'event.preventDefault();'
+find = 'link.setAttribute("target", "_blank");'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep a page and what was done in it when a link is clicked twice or a form is posted, send nothing to either address, and still run the handlers of the page" }
 

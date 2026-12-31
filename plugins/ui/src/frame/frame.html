@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8" />
 <script>
   (() => {
+    const xlink = "http://www.w3.org/1999/xlink";
     let written = false;
     let wanted = 0;
     const post = (report) =>
@@ -66,16 +67,25 @@
         if (wanted > 0) scrollTo(0, wanted);
         post({ kind: "loaded" });
       });
-      addEventListener("click", (event) => {
-        const link = event
-          .composedPath()
-          .find((node) => node instanceof Element && node.matches("a[href], area[href]"));
-        if (!link || event.defaultPrevented) return;
-        const url = link.getAttribute("href");
-        if (url[0] === "#") return;
-        event.preventDefault();
-        post({ kind: "open", url });
-      });
+      addEventListener(
+        "click",
+        (event) => {
+          const link = event
+            .composedPath()
+            .find((node) => node instanceof Element && node.matches("a[*|href], area[*|href]"));
+          if (!link) return;
+          const url = link.getAttribute("href") ?? link.getAttributeNS(xlink, "href");
+          if (url === null || url.trim()[0] === "#") return;
+          const target = link.getAttribute("target");
+          link.setAttribute("target", "_blank");
+          setTimeout(() => {
+            if (target === null) link.removeAttribute("target");
+            else link.setAttribute("target", target);
+            if (!event.defaultPrevented) post({ kind: "open", url });
+          }, 0);
+        },
+        true,
+      );
       addEventListener("submit", (event) => event.preventDefault());
       document.write(
         '<!doctype html><style id="pico-theme">@layer pico{:root{}}</style><style>' +

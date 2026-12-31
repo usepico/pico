@@ -387,7 +387,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
     300_000,
   );
   it.effect(
-    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or an anchor, and open one address for a double click, with the page keeping its state",
+    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state",
     () =>
       Effect.gen(function* () {
         const source = "https://example.com/a?b=1#c";
@@ -404,6 +404,9 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
 <map name="m"><area id="area" shape="rect" coords="0,0,60,20" href="https://example.com/area" alt="area"></map><img usemap="#m" width="60" height="20" alt="map" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
 <svg width="120" height="30"><a id="svg" href="https://example.com/svg"><text y="20">svg</text></a></svg>
 <div id="host"></div><script>host.attachShadow({ mode: "open" }).innerHTML = '<a id="shadow" href="https://example.com/shadow">shadow</a>';</script>
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="30"><a id="xlink" xlink:href="https://example.com/xlink"><text y="20">xlink</text></a></svg>
+<div onclick="total.title = 'card'"><a id="stop" href="https://example.com/stop" onclick="event.stopPropagation()">stop</a></div>
+<a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
 <a id="hash" href="#part">hash</a>
 <a id="file" href="file:///etc/hosts">file</a>
 <a id="js" href="javascript:total.textContent = 'ran'">js</a>
@@ -448,6 +451,8 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           ["img[usemap]", "https://example.com/area"],
           ["#svg", "https://example.com/svg"],
           ["#shadow", "https://example.com/shadow"],
+          ["#xlink", "https://example.com/xlink"],
+          ["#stop", "https://example.com/stop"],
         ] as const;
         for (const [id, address] of opens) {
           yield* afterGap;
@@ -474,9 +479,10 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
             "1500 millis",
           ),
         ).toStrictEqual(["https://example.com/a?b=1#c"]);
-        for (const id of ["#file", "#js", "#acme", "#rel", "#own"]) {
+        for (const id of ["#file", "#js", "#acme", "#rel", "#own", "#windowCancel"]) {
           yield* afterGap;
           expect(yield* taken(click(id), "1500 millis")).toStrictEqual([]);
+          expect(yield* promise(() => page.locator("#total").innerText())).toBe("1");
         }
         const scrollTop = () => promise(() => page.locator("body").evaluate(() => scrollY));
         for (let each = 0; each < 2; each++) {

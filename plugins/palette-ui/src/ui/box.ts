@@ -173,7 +173,7 @@ export const BoxView = Html.component({
                 mode: "none",
                 inline: true,
                 autoHighlight: "always",
-                highlightItemOnHover: model.hovering,
+                highlightItemOnHover: model.hover !== "resting",
                 keepHighlight: true,
               },
               onEmit: {

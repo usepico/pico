@@ -180,6 +180,41 @@ describe("the conversation", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("moves the focus to the message field after Retry and after Discard", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.answerNext({ _tag: "Offline", reason: "pico/server stopped" });
+      yield* daemon.answerNext({ _tag: "Offline", reason: "pico/server stopped" });
+      const { element } = yield* show(daemon, s1);
+      yield* settled(() => messageField(element) !== null);
+      const field = messageField(element);
+      if (field === null) throw new Error("no message field");
+      const unsent = () => element.querySelectorAll('[aria-label="Unsent message"]').length;
+      for (const text of ["one", "two"]) {
+        typeInto(field, text);
+        pressEnter(field, {});
+        yield* settled(() => fieldText(field) === "");
+      }
+      yield* settled(() => unsent() === 2);
+      expect(element.ownerDocument.activeElement).not.toBe(field);
+
+      const retry = element.querySelector('[aria-label="Unsent message"] button');
+      (retry as HTMLElement | null)?.focus();
+      click(element, '[aria-label="Unsent message"] button');
+      yield* settled(() => element.ownerDocument.activeElement === field);
+      expect(element.ownerDocument.activeElement).toBe(field);
+      expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["one", "two", "one"]);
+
+      const discard = element.querySelector('[aria-label="Unsent message"] button:last-of-type');
+      (discard as HTMLElement | null)?.focus();
+      click(element, '[aria-label="Unsent message"] button:last-of-type');
+      yield* settled(() => unsent() === 0);
+      yield* settled(() => element.ownerDocument.activeElement === field);
+      expect(element.ownerDocument.activeElement).toBe(field);
+      expect(daemon.sent).toHaveLength(3);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "draws the mentions of an unsent message as chips that open what a plugin claims, and leaves the others inert",
     () =>

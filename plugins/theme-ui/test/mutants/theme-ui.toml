@@ -230,3 +230,17 @@ file = 'plugins/theme-ui/src/themes/solarized.ts'
 find = 'background: { light: "#fdf6e3", dark: "#002b36" },'
 replace = 'background: { light: "#eee8d5", dark: "#002b36" },'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }
+
+[[mutant]]
+id = 'theme-ui: the primary color of GitHub dark is under 4.5 to 1 on the background'
+file = 'plugins/theme-ui/src/themes/github.ts'
+find = 'dark: "#4493f8" }'
+replace = 'dark: "#1f6feb" }'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }
+
+[[mutant]]
+id = 'theme-ui: the text on the primary color of GitHub dark is under 4.5 to 1'
+file = 'plugins/theme-ui/src/themes/github.ts'
+find = '"primary-foreground": { light: "#ffffff", dark: "#0d1117" },'
+replace = '"primary-foreground": { light: "#ffffff", dark: "#ffffff" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface" }

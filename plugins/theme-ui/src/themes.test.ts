@@ -80,12 +80,11 @@ describe("the themes", () => {
   it("read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, primary on background, destructive and success on every surface", () => {
     const all = rows();
     expect(all).toHaveLength(1008);
-    // TODO(#624) remove this exception when the primary color of GitHub dark reads at 4.5 to 1.
     expect(
       all
         .filter(({ ratio }) => ratio < 4.5)
         .map(({ theme, appearance, pair }) => `${theme} ${appearance} ${pair}`),
-    ).toStrictEqual(["GitHub dark primary on background"]);
+    ).toStrictEqual([]);
   });
 
   it("keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground", () => {

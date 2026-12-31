@@ -11,11 +11,11 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by 
 id = "palette-ui: a new query empties the list until the groups answer"
 file = 'plugins/palette-ui/src/ui/state.ts'
 find = '''  chosen: null,
-  hovering: false,
+  hover: "untouched",
   waited: false,
 });'''
 replace = '''  chosen: null,
-  hovering: false,
+  hover: "untouched",
   answers: {},
   waited: false,
 });'''
@@ -357,7 +357,7 @@ catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keep
 [[mutant]]
 id = "palette-ui: a pointer that moved does not count as the person moving to a row"
 file = 'plugins/palette-ui/src/ui/box.ts'
-find = 'highlightItemOnHover: model.hovering,'
+find = 'highlightItemOnHover: model.hover !== "resting",'
 replace = 'highlightItemOnHover: false,'
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection under a pointer that moved" }
 
@@ -628,3 +628,61 @@ file = 'plugins/palette-ui/src/ui/palette.module.css'
 find = 'background: var(--overlay)'
 replace = 'background: color-mix(in oklab, var(--foreground) 22%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }
+
+[[mutant]]
+id = "palette-ui: a pointer at rest still selects the row an answer slides under it"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = 'highlightItemOnHover: model.hover !== "resting",'
+replace = 'highlightItemOnHover: true,'
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when an answer slides another row under a resting pointer" }
+
+[[mutant]]
+id = "palette-ui: the list does not hear the pointer move"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '.on("pointermove", Message.PointerMoved())'
+replace = ''
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the first row selected when rows arrive above a pointer that moved only in it" }
+
+[[mutant]]
+id = "palette-ui: an answer under a moving pointer leaves the pointer moving"
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = 'hover: core.hover === "moving" ? "resting" : core.hover,'
+replace = 'hover: core.hover,'
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the first row selected when rows arrive above a pointer that moved only in it" }
+
+[[mutant]]
+id = "palette-ui: an arrow key leaves a resting pointer resting"
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = 'const hover = reason === "keyboard" ? "untouched" : core.hover;'
+replace = 'const hover = core.hover;'
+catcher = { test = 'plugins/palette-ui/src/ui/state.test.ts', title = "starts untouched again on a keyboard highlight, a new query and a new opening" }
+
+[[mutant]]
+id = "palette-ui: a new query leaves the pointer moving"
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = '''  chosen: null,
+  hover: "untouched",
+  waited: false,
+});'''
+replace = '''  chosen: null,
+  waited: false,
+});'''
+catcher = { test = 'plugins/palette-ui/src/ui/state.test.ts', title = "starts untouched again on a keyboard highlight, a new query and a new opening" }
+
+[[mutant]]
+id = "palette-ui: a new opening leaves the pointer moving"
+file = 'plugins/palette-ui/src/ui/state.ts'
+find = '''  chosen: null,
+  hover: "untouched",
+  answers: {},'''
+replace = '''  chosen: null,
+  answers: {},'''
+catcher = { test = 'plugins/palette-ui/src/ui/state.test.ts', title = "starts untouched again on a keyboard highlight, a new query and a new opening" }
+
+[[mutant]]
+id = "palette-ui: the box forgets that the pointer rests"
+file = 'plugins/palette-ui/src/ui/model.ts'
+find = '''  chosen: next.chosen,
+  hover: next.hover,'''
+replace = '''  chosen: next.chosen,'''
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when an answer slides another row under a resting pointer" }

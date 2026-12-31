@@ -25,11 +25,13 @@ export const unsentMessages = <M>(
     draft,
     retried,
     cleared,
+    discarded,
   }: {
     readonly session: SessionId;
     readonly draft: Draft;
     readonly retried: (id: InputId) => M;
     readonly cleared: (id: InputId) => M;
+    readonly discarded: (id: InputId) => M;
   },
 ) =>
   unsentIn(draft).map(({ id, text, images, reason }) =>
@@ -57,7 +59,7 @@ export const unsentMessages = <M>(
         h.button
           .class(styles.secondary)
           .attr("type", "button")
-          .on("click", cleared(id))
+          .on("click", discarded(id))
           .children("Discard"),
       ),
   );

@@ -290,6 +290,48 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   );
 
   it.effect(
+    "puts the focus in the message field after Discard and after Retry of an unsent message, and the next typing lands there",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon } = yield* project();
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showTree(window);
+        yield* open(window, a);
+        const inField = () =>
+          promise(() =>
+            window.page.evaluate(
+              () => document.activeElement?.matches("[data-message-field]") === true,
+            ),
+          );
+        const typed = (text: string) =>
+          Effect.gen(function* () {
+            yield* settled(inField(), (focused) => focused);
+            yield* promise(() => window.page.keyboard.type(text));
+            yield* settled(valueOf(window, a), (value) => value === text);
+          });
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        yield* promise(() => conversation(window, a).field.fill("dropped"));
+        yield* promise(() => conversation(window, a).field.press("Enter"));
+        yield* promise(() => conversation(window, a).unsent.waitFor());
+        yield* click(conversation(window, a).unsent, "Discard");
+        yield* promise(() => conversation(window, a).unsent.waitFor({ state: "detached" }));
+        yield* typed("after discard");
+
+        yield* promise(() => conversation(window, a).field.fill("kept"));
+        yield* promise(() => conversation(window, a).field.press("Enter"));
+        yield* promise(() => conversation(window, a).unsent.waitFor());
+        yield* startDaemon(home);
+        yield* settled(statusOf(window), (status) => status === "Connected");
+        yield* click(conversation(window, a).unsent, "Retry");
+        yield* promise(() => conversation(window, a).unsent.waitFor({ state: "detached" }));
+        yield* typed("after retry");
+        expect(yield* inputsOf(home.home, a)).toStrictEqual(["kept +0"]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
     "leaves nothing on the device once it is emptied, its image removed, its message discarded or its session deleted, while the draft of a session that was never sent stays",
     () =>
       Effect.gen(function* () {

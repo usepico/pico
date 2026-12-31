@@ -1838,3 +1838,31 @@ replace = """        return h.span
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.frame(opener.link(label)).children(`@${shownName(piece.label)}`));"""
 catcher = { test = 'plugins/ui/desktop/src/mention-links.large.test.ts', harness = 'vitest-large', title = "opens from a click 2 px inside either edge of a chip, and shows the pointer over all of it" }
+
+[[mutant]]
+id = 'composer-ui: Retry leaves the focus on the page'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'message._tag === "Removed" || message._tag === "Retried" || message._tag === "Discarded"'
+replace = 'message._tag === "Removed" || message._tag === "Discarded"'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "moves the focus to the message field after Retry and after Discard" }
+
+[[mutant]]
+id = 'composer-ui: Discard leaves the focus on the page'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'message._tag === "Removed" || message._tag === "Retried" || message._tag === "Discarded"'
+replace = 'message._tag === "Removed" || message._tag === "Retried"'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "moves the focus to the message field after Retry and after Discard" }
+
+[[mutant]]
+id = 'composer-ui: a message the session holds moves the focus when it clears itself'
+file = 'plugins/composer-ui/src/ui/unsent.ts'
+find = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => cleared(id))))'
+replace = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => discarded(id))))'
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "leaves the focus where the user has it when the session holds the message" }
+
+[[mutant]]
+id = 'composer-ui: the composer has no Discard message'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = '  Discarded: { id: InputId },'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "moves the focus to the message field after Retry and after Discard" }

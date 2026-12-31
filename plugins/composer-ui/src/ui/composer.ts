@@ -122,8 +122,13 @@ export const ComposerView = Html.component({
         open: message.run === null ? null : { watched: message.watched, ...message.run },
       });
     if (message._tag === "LinkChanged") return $.evolve({ away: message.away });
-    const changed = $.run(ChangeDraft.make({ session: $.props.session, change: message }));
-    return message._tag === "Removed"
+    const changed = $.run(
+      ChangeDraft.make({
+        session: $.props.session,
+        change: message._tag === "Discarded" ? Change.Cleared({ id: message.id }) : message,
+      }),
+    );
+    return message._tag === "Removed" || message._tag === "Retried" || message._tag === "Discarded"
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
       : changed;
   },
@@ -167,6 +172,7 @@ export const ComposerView = Html.component({
             draft,
             retried: (id) => ComposerMessage.Retried({ id }),
             cleared: (id) => ComposerMessage.Cleared({ id }),
+            discarded: (id) => ComposerMessage.Discarded({ id }),
           }),
           refusals.length > 0 &&
             h.div

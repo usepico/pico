@@ -22,15 +22,12 @@ describe("a group that answers again", () => {
       .flatMap(({ rows }) => rows.filter((r) => r.selected))
       .map((r) => r.text);
 
-  // A moving mouse sends two moves: the first starts the box's hover gate, the second is the kit's.
   const movePointerOver = (target: DomElement | undefined) =>
     Effect.gen(function* () {
-      for (const movementX of [4, 4]) {
-        target?.dispatchEvent(
-          new dom.PointerEvent("pointermove", { pointerType: "mouse", movementX, bubbles: true }),
-        );
-        yield* settle;
-      }
+      target?.dispatchEvent(
+        new dom.PointerEvent("pointermove", { pointerType: "mouse", movementX: 4, bubbles: true }),
+      );
+      yield* settle;
     });
 
   it.effect("keeps the selection on the row the user moved to", () =>
@@ -107,6 +104,64 @@ describe("a group that answers again", () => {
       expect(selectedIn(element)).toStrictEqual(["Row b"]);
       rows[1]?.dispatchEvent(new dom.PointerEvent("pointerleave", { pointerType: "mouse" }));
       yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+    }),
+  );
+
+  it.effect("keeps the selection when an answer slides another row under a resting pointer", () =>
+    Effect.gen(function* () {
+      const { element, run } = yield* show({ plugins: [again(["b", "c", "a"])] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      const before = Array.from(element.querySelectorAll("[role=option]"));
+      yield* movePointerOver(before[1]);
+      before[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+      yield* TestClock.adjust("600 millis");
+      yield* settle;
+      const after = Array.from(element.querySelectorAll("[role=option]"));
+      expect(shownIn(element)[0]?.rows.map((r) => r.text)).toStrictEqual([
+        "Row b",
+        "Row c",
+        "Row a",
+      ]);
+      after[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+    }),
+  );
+
+  it.effect(
+    "keeps the first row selected when rows arrive above a pointer that moved only in it",
+    () =>
+      Effect.gen(function* () {
+        const { element, run } = yield* show({ plugins: [again(["x", "y", "a", "b", "c"])] });
+        yield* run("pico/palette-ui/open");
+        yield* settle;
+        yield* movePointerOver(element.querySelector("[role=option]") ?? undefined);
+        yield* TestClock.adjust("600 millis");
+        yield* settle;
+        const after = Array.from(element.querySelectorAll("[role=option]"));
+        after[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+        yield* settle;
+        expect(selectedIn(element)).toStrictEqual(["Row x"]);
+      }),
+  );
+
+  it.effect("selects the row of the first pointer event after the arrow keys or a new search", () =>
+    Effect.gen(function* () {
+      const { element, run } = yield* show({ plugins: [again(["b", "c", "a"])] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      yield* movePointerOver(element.querySelector("[role=option]") ?? undefined);
+      yield* TestClock.adjust("600 millis");
+      yield* settle;
+      key(element, "ArrowDown");
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row c"]);
+      const rows = Array.from(element.querySelectorAll("[role=option]"));
+      yield* movePointerOver(rows[0]);
       expect(selectedIn(element)).toStrictEqual(["Row b"]);
     }),
   );

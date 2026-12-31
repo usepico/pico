@@ -1,4 +1,4 @@
-import { same, type Tokens } from "./tokens.ts";
+import type { Tokens } from "./tokens.ts";
 
 export const github: Tokens = {
   sidebar: { light: "#f6f8fa", dark: "#010409" },
@@ -12,8 +12,8 @@ export const github: Tokens = {
   "muted-foreground": { light: "#59636e", dark: "#9198a1" },
   border: { light: "#d1d9e0", dark: "#3d444d" },
   input: { light: "#818b98", dark: "#656c76" },
-  primary: { light: "#0969da", dark: "#1f6feb" },
-  "primary-foreground": same("#ffffff"),
+  primary: { light: "#0969da", dark: "#4493f8" },
+  "primary-foreground": { light: "#ffffff", dark: "#0d1117" },
   secondary: { light: "rgb(31 35 40 / 0.09)", dark: "rgb(240 246 252 / 0.09)" },
   "secondary-foreground": { light: "#1f2328", dark: "#f0f6fc" },
   accent: { light: "rgb(31 35 40 / 0.09)", dark: "rgb(240 246 252 / 0.09)" },

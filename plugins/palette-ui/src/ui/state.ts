@@ -1,11 +1,13 @@
 import type { Answered } from "./message.ts";
 import { type Drawn, pickedOf } from "./groups.ts";
 
+export type Hover = "untouched" | "moving" | "resting";
+
 type Chosen = { readonly type: string; readonly id: string } | null;
 
 export interface Core extends Drawn {
   readonly chosen: Chosen;
-  readonly hovering: boolean;
+  readonly hover: Hover;
   readonly picked: { readonly type: string; readonly id: string; readonly seq: number } | null;
 }
 
@@ -16,7 +18,7 @@ export const opened = (core: Core): Core => ({
   query: "",
   search: core.search + 1,
   chosen: null,
-  hovering: false,
+  hover: "untouched",
   answers: {},
   waited: false,
   picked: null,
@@ -27,7 +29,7 @@ export const typed = (core: Core, query: string): Core => ({
   query,
   search: core.search + 1,
   chosen: null,
-  hovering: false,
+  hover: "untouched",
   waited: false,
 });
 
@@ -59,7 +61,7 @@ export const answered = (
     answers: next,
     pin: kept ? core.pin : core.pin + 1,
     chosen: kept ? chosen : null,
-    hovering: false,
+    hover: core.hover === "moving" ? "resting" : core.hover,
   };
 };
 
@@ -67,14 +69,17 @@ export const answered = (
 // person chose.
 export const highlighted = (core: Core, value: string | null, reason: Reason): Core => {
   if (reason === "none") return core;
+  const hover = reason === "keyboard" ? "untouched" : core.hover;
   const chosen = value === null ? null : pickedOf(value);
   return chosen?.id === core.chosen?.id && chosen?.type === core.chosen?.type
-    ? core
-    : { ...core, chosen };
+    ? hover === core.hover
+      ? core
+      : { ...core, hover }
+    : { ...core, chosen, hover };
 };
 
 export const pointerMoved = (core: Core): Core =>
-  core.hovering ? core : { ...core, hovering: true };
+  core.hover === "moving" ? core : { ...core, hover: "moving" };
 
 export const picked = (core: Core, type: string, id: string): Core => {
   const held = core.answers[type];

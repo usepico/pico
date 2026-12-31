@@ -1716,3 +1716,17 @@ file = 'plugins/ui/mobile/src/bar-geometry.ts'
 find = 'BAR_HEIGHT + 8'
 replace = 'BAR_HEIGHT'
 catcher = { test = 'plugins/ui/mobile/src/bar-geometry.test.ts', title = "keeps the page clear of the whole bar, with a gap above it" }
+
+[[mutant]]
+id = "pair form: Close does not tell the app, which stays on the Hosts screen the form was opened over"
+file = 'plugins/ui/mobile/src/app/view/pair.ts'
+find = 'CloseForm.make().pipe('
+replace = 'CloseHosts.make().pipe('
+catcher = { test = 'plugins/ui/mobile/src/app/pair-page.test.ts', title = "closes on Close and opens again, empty of problems, when the app asks again" }
+
+[[mutant]]
+id = "sheet: Add a host opens the whole Hosts screen and not the form"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'OpenHostsScreen.make({ form: true })'
+replace = 'OpenHostsScreen.make({ form: false })'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "goes to the Hosts screen on Manage, and to its form on Add a host" }

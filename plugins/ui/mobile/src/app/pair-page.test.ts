@@ -8,7 +8,7 @@ import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import * as Locator from "effect/ui/testing/Locator";
 import { OfferLink } from "@usepico/devices/api";
 import { ServerId } from "@usepico/relay-channel";
-import { Pair, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
+import { CloseForm, Pair, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
 import { PairPage } from "@usepico/ui-mobile/pair-page";
 
 const linkTo = (relay: string) =>
@@ -224,6 +224,7 @@ describe("the form that adds a host", () => {
           .toBeDisabled()
           .fail(Pair, { _tag: "NotSaved", problem: "the keychain is locked" })
           .click(button("Close"))
+          .resolve(CloseForm, Component.noop)
           .loaded("asked", { nth: 3, link: other, scan: false })
           .expect(button("Save again"))
           .toExist()
@@ -239,6 +240,7 @@ describe("the form that adds a host", () => {
       scene
         .type(linkField, "nonsense")
         .click(button("Close"))
+        .resolve(CloseForm, Component.noop)
         .expect(HtmlLocator.role("dialog"))
         .toBeAbsent()
         .loaded("asked", { nth: 2, link: null, scan: false })

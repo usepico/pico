@@ -231,7 +231,7 @@ export const BarPage = Html.component({
       ),
     PressedManage: ($) =>
       $.evolve({ from: null, pulled: 0 }).run(
-        OpenHostsScreen.make().pipe(
+        OpenHostsScreen.make({ form: false }).pipe(
           Command.match({
             onSuccess: () => Message.OpenedScreen({ add: false }),
             onFailure: () => Message.Succeeded(),
@@ -240,7 +240,7 @@ export const BarPage = Html.component({
       ),
     PressedAdd: ($) =>
       $.evolve({ from: null, pulled: 0 }).run(
-        OpenHostsScreen.make().pipe(
+        OpenHostsScreen.make({ form: true }).pipe(
           Command.match({
             onSuccess: () => Message.OpenedScreen({ add: true }),
             onFailure: () => Message.Succeeded(),

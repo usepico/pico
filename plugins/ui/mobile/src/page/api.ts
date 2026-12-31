@@ -31,11 +31,16 @@ export class SetSheet extends Command.Service<SetSheet>()("pico/ui-mobile/SetShe
   error: Schema.String,
 }) {}
 
-// Opens the Hosts screen over the bar and the sheet.
+// Opens the Hosts screen over the bar and the sheet, or with form only the form that adds a host, which closes to the bar.
 export class OpenHostsScreen extends Command.Service<OpenHostsScreen>()(
   "pico/ui-mobile/OpenHostsScreen",
-  { error: Schema.String },
+  { args: { form: Schema.Boolean }, error: Schema.String },
 ) {}
+
+// The form that adds a host has closed: the app goes back to the bar when the form was opened over it.
+export class CloseForm extends Command.Service<CloseForm>()("pico/ui-mobile/CloseForm", {
+  error: Schema.String,
+}) {}
 
 // A host as the Hosts screen lists it. The phone's token and keys for it stay in the app.
 export const HostRow = Schema.Struct({

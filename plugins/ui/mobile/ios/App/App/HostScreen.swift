@@ -31,11 +31,12 @@ public final class HostScreen: UIViewController {
     // The hosts that are alive, the one shown last at the end.
     private var recent: [String] = []
     private var appPage: AppPageViewController?
-    // What the app's own page is: the bar over a host's page, the bar with the sheet of hosts risen over it, or a screen. One
-    // value, so that it is never a screen and a sheet at once. A swipe ends whenever it stops being the bar.
-    enum Cover { case bar, sheet, screen }
+    // What the app's own page is: the bar over a host's page, the bar with the sheet of hosts risen over it, a screen, or the
+    // form that adds a host, which opened over the bar or the sheet and closes back to the bar. One value, so that it is never
+    // a screen and a sheet at once. A swipe ends whenever it stops being the bar.
+    enum Cover { case bar, sheet, screen, form }
     private(set) var cover = Cover.bar
-    var appPageOpen: Bool { cover == .screen }
+    var appPageOpen: Bool { cover == .screen || cover == .form }
     var sheetOpen: Bool { cover == .sheet }
     private var keyboard = false
     // Whether the app's own page was a screen at the last refresh, which it is told when it becomes one.
@@ -76,7 +77,7 @@ public final class HostScreen: UIViewController {
         view.addGestureRecognizer(pan)
         swipe = pan
         sweep()
-        if Self.heldLink != nil { cover = .screen }
+        if Self.heldLink != nil { cover = .form }
         refresh()
     }
 
@@ -135,7 +136,9 @@ public final class HostScreen: UIViewController {
     // one is made, since two pages on one data store lock each other out of its database. Answers nil, and waits, when
     // there is no room yet.
     private func hostView(_ id: String) -> HostViewController? {
-        if let alive = views[id] { return alive }
+        if let alive = liveView(id) { return alive }
+        // A view that is on its way out is not the host's: its page waits for the new one.
+        if views[id] != nil { return nil }
         let token: String?
         if id == homeId {
             token = nil
@@ -154,21 +157,27 @@ public final class HostScreen: UIViewController {
         return made
     }
 
+    // The web view that a host has, unless it is on its way out.
+    private func liveView(_ id: String) -> HostViewController? {
+        retiring.contains(id) ? nil : views[id]
+    }
+
     // Shows what the list and the app's own page say, and tells every host whether it is in front.
     func refresh() {
         dispatchPrecondition(condition: .onQueue(.main))
         if target == nil, cover == .sheet { cover = .bar }
         if let drag, cover != .bar || drag.ids.map(Optional.some) != hostIds || drag.ids[drag.landing ?? drag.index] != target {
-            cancelDrag()
+            clearDrag()
         }
         // A swipe has the pages: they are put where the host that shows belongs when it has settled.
         if drag != nil {
+            for host in views.values { host.setFront(isFront(host)) }
             appPage?.listChanged()
             return
         }
         let shown = target.flatMap(hostView)
         let before = recent.last
-        if let shown, !retiring.contains(shown.hostId) {
+        if let shown {
             recent.removeAll { $0 == shown.hostId }
             recent.append(shown.hostId)
         }
@@ -244,7 +253,7 @@ public final class HostScreen: UIViewController {
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         // A rotation, or any other change of the screen's size, ends a swipe: the pages it moves have another size now.
-        if view.bounds.size != laidOut { cancelDrag() }
+        if view.bounds.size != laidOut { endSwipe() }
         laidOut = view.bounds.size
         applyLayout()
     }
@@ -286,7 +295,7 @@ public final class HostScreen: UIViewController {
     }
 
     private func page(_ id: String, at x: CGFloat) {
-        if let host = views[id], !retiring.contains(id) {
+        if let host = liveView(id) {
             host.view.transform = CGAffineTransform(translationX: x, y: 0)
         } else if let side = ([waitingPlaceholder] + sidePlaceholders).first(where: { $0.host == id && !$0.isHidden }) {
             side.transform = CGAffineTransform(translationX: x, y: 0)
@@ -303,7 +312,7 @@ public final class HostScreen: UIViewController {
             side.isHidden = true
             guard ids.indices.contains(index + step) else { continue }
             let id = ids[index + step]
-            if let host = views[id], !retiring.contains(id) {
+            if let host = liveView(id) {
                 host.view.isHidden = false
             } else {
                 side.host = id
@@ -338,14 +347,16 @@ public final class HostScreen: UIViewController {
             side.host = nil
         }
         drag = nil
-    }
-
-    // Puts the pages back where they were, at once. The swipe is over, whatever the finger does next.
-    private func cancelDrag() {
-        guard drag != nil else { return }
-        clearDrag()
         swipe?.isEnabled = false
         swipe?.isEnabled = true
+    }
+
+    // Every end of a swipe but the refresh's own: the pages go back where they were at once, and what shows is what the list
+    // says, which the swipe may have kept from showing. The swipe is over, whatever the finger does next.
+    private func endSwipe() {
+        guard drag != nil else { return }
+        clearDrag()
+        refresh()
     }
 
     // The list is written when the finger lets go, and the bar says so at once while the pages settle. A change that the
@@ -368,8 +379,7 @@ public final class HostScreen: UIViewController {
         }
         let finish = { [self] in
             guard drag?.serial == started.serial else { return }
-            clearDrag()
-            refresh()
+            endSwipe()
         }
         if land != started.index { refresh() }
         if UIAccessibility.isReduceMotionEnabled {
@@ -386,9 +396,7 @@ public final class HostScreen: UIViewController {
         case .began: beginDrag()
         case .changed: move(to: dx)
         case .ended: endDrag(dx: dx, velocity: gesture.velocity(in: view).x)
-        case .cancelled, .failed:
-            cancelDrag()
-            refresh()
+        case .cancelled, .failed: endSwipe()
         default: break
         }
     }
@@ -439,6 +447,18 @@ public final class HostScreen: UIViewController {
 
     func openAppPage() {
         cover = .screen
+        refresh()
+    }
+
+    // Opens the form that adds a host over the bar or the sheet, which it closes back to. Over the Hosts screen it is part of it.
+    func openForm() {
+        if cover != .screen { cover = .form }
+        refresh()
+    }
+
+    func closeForm() {
+        guard cover == .form else { return }
+        cover = .bar
         refresh()
     }
 
@@ -600,16 +620,13 @@ public final class HostScreen: UIViewController {
         heldLink = link
         guard let screen = current else { return }
         DispatchQueue.main.async {
-            screen.openAppPage()
+            screen.openForm()
             screen.appPage?.linkArrived()
         }
     }
 
     @objc private func resigned() {
-        if drag != nil {
-            cancelDrag()
-            refresh()
-        }
+        endSwipe()
         for host in views.values { host.pages.front(false) }
         views[target ?? ""]?.ask()
         // The page may still be handing over, and the app is suspended soon after it leaves the front.

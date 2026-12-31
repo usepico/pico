@@ -19,7 +19,7 @@ const Native = registerPlugin<{
   readonly remove: (value: { readonly hostId: string }) => Promise<void>;
   readonly restore: () => Promise<void>;
   readonly show: (value: { readonly hostId: string; readonly tell?: boolean }) => Promise<void>;
-  readonly open: () => Promise<void>;
+  readonly open: (value: { readonly form: boolean }) => Promise<void>;
   readonly sheet: (value: { readonly open: boolean }) => Promise<void>;
   readonly marks: (value: {
     readonly marks: ReadonlyArray<{
@@ -29,6 +29,7 @@ const Native = registerPlugin<{
     }>;
   }) => Promise<void>;
   readonly close: () => Promise<void>;
+  readonly closeForm: () => Promise<void>;
   readonly readAgain: () => Promise<void>;
   readonly startOver: () => Promise<void>;
   readonly scan: () => Promise<Text>;
@@ -78,10 +79,11 @@ export const nativeApp: AppShell = {
   restore: call(() => Native.restore()),
   show: (hostId) => call(() => Native.show({ hostId })),
   switchTo: (hostId) => call(() => Native.show({ hostId, tell: true })),
-  openScreen: call(() => Native.open()),
+  openScreen: (form) => call(() => Native.open({ form })),
   sheet: (open) => call(() => Native.sheet({ open })),
   marks: (hostIds) => call(async () => Native.marks({ marks: await picturesOf(hostIds) })),
   close: call(() => Native.close()),
+  closeForm: call(() => Native.closeForm()),
   readAgain: call(() => Native.readAgain()),
   startOver: call(() => Native.startOver()),
   deviceName: Effect.tryPromise(() => Native.deviceName()).pipe(

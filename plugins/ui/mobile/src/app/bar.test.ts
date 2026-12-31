@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
@@ -12,6 +13,11 @@ import {
   SwitchHost,
 } from "@usepico/ui-mobile/api";
 import { BarPage, placing } from "@usepico/ui-mobile/bar-page";
+
+const attempted = (command: Parameters<typeof Command.match>[0]) =>
+  command.pipe(
+    Command.match({ onSuccess: () => Component.noop, onFailure: () => Component.noop }),
+  ) as never;
 
 const button = (name: string) => HtmlLocator.role("button", { name });
 
@@ -179,10 +185,14 @@ describe("the sheet", () => {
   it.effect("goes to the Hosts screen on Manage, and to its form on Add a host", () =>
     Effect.gen(function* () {
       const manage = yield* shows(ready(hosts(2), id(0), true));
-      manage.click(button("Manage")).resolve(OpenHostsScreen, Component.noop);
+      manage
+        .click(button("Manage"))
+        .expectExact(attempted(OpenHostsScreen.make({ form: false })))
+        .resolve(OpenHostsScreen, Component.noop);
       const add = yield* shows(ready(hosts(2), id(0), true));
       add
         .click(button("Add a host"))
+        .expectExact(attempted(OpenHostsScreen.make({ form: true })))
         .resolve(OpenHostsScreen, Component.noop)
         .resolve(AskPairing, Component.noop);
       expect(manage).toBeDefined();

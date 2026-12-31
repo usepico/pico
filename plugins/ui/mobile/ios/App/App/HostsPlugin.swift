@@ -17,6 +17,7 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(show)),
         CAPPluginMethod(#selector(close)),
         CAPPluginMethod(#selector(open)),
+        CAPPluginMethod(#selector(closeForm)),
         CAPPluginMethod(#selector(sheet)),
         CAPPluginMethod(#selector(marks)),
         CAPPluginMethod(#selector(readAgain)),
@@ -116,10 +117,19 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // Opens the Hosts screen, over the sheet when it is open.
+    // Opens the Hosts screen, over the sheet when it is open, or with form only the form that adds a host.
     @objc func open(_ call: CAPPluginCall) {
+        let form = call.getBool("form") ?? false
         onMain(call) { screen in
-            screen.openAppPage()
+            if form { screen.openForm() } else { screen.openAppPage() }
+            return nil
+        }
+    }
+
+    // The form that adds a host has closed: back to the bar when it was opened over it.
+    @objc func closeForm(_ call: CAPPluginCall) {
+        onMain(call) { screen in
+            screen.closeForm()
             return nil
         }
     }

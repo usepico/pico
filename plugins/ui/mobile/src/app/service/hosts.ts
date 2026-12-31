@@ -6,6 +6,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { pairThrough } from "@usepico/ui-page/front-end";
 import {
   AskPairing,
+  CloseForm,
   CloseHosts,
   HostsState,
   type HostsView,
@@ -42,12 +43,13 @@ export interface AppShell {
   readonly show: (hostId: string) => Effect.Effect<void, string>;
   // Switches from the bar or the sheet. The app tells the user when it cannot, so this fails with nothing to show.
   readonly switchTo: (hostId: string) => Effect.Effect<void, string>;
-  readonly openScreen: Effect.Effect<void, string>;
+  readonly openScreen: (form: boolean) => Effect.Effect<void, string>;
   // Opens or closes the sheet of hosts, which takes every touch of the screen.
   readonly sheet: (open: boolean) => Effect.Effect<void, string>;
   // Gives the app each host's icon as a picture, for the page it puts up for a host that has no web view yet.
   readonly marks: (hostIds: ReadonlyArray<string>) => Effect.Effect<void, string>;
   readonly close: Effect.Effect<void, string>;
+  readonly closeForm: Effect.Effect<void, string>;
   readonly readAgain: Effect.Effect<void, string>;
   readonly startOver: Effect.Effect<void, string>;
   // The text of a QR code before the camera, or undefined when the user cancels.
@@ -115,11 +117,12 @@ export const Hosts = (shell: AppShell, asked: Asked) => {
     ShowHost.toLayer(({ hostId }) => shell.show(hostId)),
     SwitchHost.toLayer(({ hostId }) => Effect.ignore(shell.switchTo(hostId))),
     SetSheet.toLayer(({ open }) => shell.sheet(open)),
-    OpenHostsScreen.toLayer(() => shell.openScreen),
+    OpenHostsScreen.toLayer(({ form }) => shell.openScreen(form)),
     RenameHost.toLayer(({ hostId, name }) => shell.rename(hostId, name)),
     RemoveHost.toLayer(({ hostId }) => shell.remove(hostId)),
     RestoreHost.toLayer(() => shell.restore),
     CloseHosts.toLayer(() => shell.close),
+    CloseForm.toLayer(() => shell.closeForm),
     ReadAgain.toLayer(() => shell.readAgain),
     StartOver.toLayer(() => shell.startOver),
     Layer.effectDiscard(

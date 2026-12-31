@@ -387,12 +387,12 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
     300_000,
   );
   it.effect(
-    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or an anchor, nor a second address until the click's activation is gone, with the page keeping its state",
+    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or an anchor, nor a second address within a second of the first, with the page keeping its state",
     () =>
       Effect.gen(function* () {
         const source = "https://example.com/a?b=1#c";
         const links = `<button id="count" onclick="total.textContent = String(Number(total.textContent) + 1)">Count</button><output id="total">0</output>
-<a id="source" href="${source}">source</a>
+<base href="https://example.com/docs/"><a id="source" href="${source}">source</a>
 <a id="blank" href="https://example.com/blank" target="_blank">blank</a>
 <a id="http" href="http://example.com/plain">http</a>
 <a id="mail" href="mailto:harbor@example.com">mail</a>
@@ -420,18 +420,19 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
         const scrolled = yield* promise(() => page.locator("body").evaluate(() => scrollY));
         const windows = () => window.app.windows().length;
         const before = windows();
-        const taken = (click: Effect.Effect<void>, wait: "5 seconds" | "1500 millis") =>
+        const taken = (click: Effect.Effect<void>, wait: "first" | "1500 millis") =>
           Effect.gen(function* () {
             yield* click;
             const calls: Array<string> = [];
             for (let each = 0; each < 100; each++) {
               calls.push(...(yield* window.opened));
-              if (calls.length > 0 && wait === "5 seconds") break;
+              if (calls.length > 0 && wait === "first") break;
               yield* Effect.sleep("50 millis");
               if (each >= 30 && wait === "1500 millis") break;
             }
             return calls;
           });
+        const afterGap = Effect.sleep("1100 millis");
         const click = (
           id: string,
           options?: Parameters<ReturnType<typeof page.locator>["click"]>[0],
@@ -449,42 +450,51 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           ["#shadow", "https://example.com/shadow"],
         ] as const;
         for (const [id, address] of opens) {
-          yield* Effect.sleep("5100 millis");
-          expect(yield* taken(click(id), "5 seconds")).toStrictEqual([address]);
+          yield* afterGap;
+          expect(yield* taken(click(id), "first")).toStrictEqual([address]);
         }
-        yield* Effect.sleep("5100 millis");
+        yield* afterGap;
         expect(
           yield* taken(
             promise(async () => {
               await page.locator("#enter").focus();
               await window.page.keyboard.press("Enter");
             }),
-            "5 seconds",
+            "first",
           ),
         ).toStrictEqual(["https://example.com/enter"]);
-        yield* Effect.sleep("5100 millis");
+        yield* afterGap;
         expect(
-          yield* taken(click("#mod", { modifiers: ["ControlOrMeta"] }), "5 seconds"),
+          yield* taken(click("#mod", { modifiers: ["ControlOrMeta"] }), "first"),
         ).toStrictEqual(["https://example.com/mod"]);
-        yield* Effect.sleep("5100 millis");
+        yield* afterGap;
         yield* click("#source");
         expect(yield* taken(click("#http"), "1500 millis")).toStrictEqual([
           "https://example.com/a?b=1#c",
         ]);
-        for (const id of ["#file", "#js", "#acme", "#rel", "#own"])
+        yield* afterGap;
+        expect([
+          ...(yield* taken(click("#source"), "first")),
+          ...(yield* afterGap.pipe(Effect.andThen(taken(click("#http"), "first")))),
+        ]).toStrictEqual(["https://example.com/a?b=1#c", "http://example.com/plain"]);
+        for (const id of ["#file", "#js", "#acme", "#rel", "#own"]) {
+          yield* afterGap;
           expect(yield* taken(click(id), "1500 millis")).toStrictEqual([]);
-        yield* click("#hash");
-        expect(yield* window.opened).toStrictEqual([]);
-        expect(yield* promise(() => page.locator("body").evaluate(() => scrollY))).toBeGreaterThan(
-          scrolled,
-        );
+        }
+        const scrollTop = () => promise(() => page.locator("body").evaluate(() => scrollY));
+        for (let each = 0; each < 2; each++) {
+          yield* promise(() => page.locator("body").evaluate(() => scrollTo(0, 0)));
+          yield* click("#hash");
+          expect(yield* window.opened).toStrictEqual([]);
+          expect(yield* scrollTop()).toBeGreaterThan(scrolled);
+        }
         expect(yield* promise(() => page.locator("#total").innerText())).toBe("1");
         expect(windows()).toBe(before);
       }).pipe(Effect.scoped),
     400_000,
   );
   it.effect(
-    "open nothing for a page that clicks its own link or posts every message of the frame on its own, and none for a click in pico's own window while it posts, and one address for one click in the page while it posts fifty times",
+    "open nothing for a page that clicks its own link or posts every message of the frame on its own, and none for a click in pico's own window while it posts, and at most one address a second for one click in the page while it posts every 50 ms, ending with the click's activation",
     () =>
       Effect.gen(function* () {
         const forger = `<button id="count">Count</button><a id="real" href="https://example.com/real">real</a>
@@ -516,9 +526,17 @@ setInterval(spam, 50);
         }
         expect(yield* window.opened).toStrictEqual([]);
         yield* clickReceived(page.locator("#count"));
-        // Playwright's reads of the frame give it a fresh activation, so the count stops before the first expires.
-        yield* Effect.sleep("4 seconds");
-        expect(yield* window.opened).toStrictEqual(["https://spam.example/"]);
+        // Playwright's reads of the frame give it a fresh activation, so the page is not read until the count is done.
+        yield* Effect.sleep("2500 millis");
+        const early = yield* window.opened;
+        expect(early.length).toBeGreaterThanOrEqual(2);
+        expect(early.length).toBeLessThanOrEqual(3);
+        yield* Effect.sleep("5500 millis");
+        const rest = yield* window.opened;
+        expect(early.length + rest.length).toBeLessThanOrEqual(6);
+        yield* Effect.sleep("2 seconds");
+        expect(yield* window.opened).toStrictEqual([]);
+        expect(new Set([...early, ...rest])).toStrictEqual(new Set(["https://spam.example/"]));
       }).pipe(Effect.scoped),
     300_000,
   );

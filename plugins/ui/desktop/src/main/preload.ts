@@ -4,11 +4,13 @@ import {
   chooseFolderChannel,
   closeWindowChannel,
   hasOverlayTitleBar,
+  openFileChannel,
   titleBarAttribute,
 } from "../bridge.ts";
 
 contextBridge.exposeInMainWorld(bridge, {
   chooseFolder: () => ipcRenderer.invoke(chooseFolderChannel),
+  openFile: (path: string) => ipcRenderer.invoke(openFileChannel, path),
   closeWindow: () => ipcRenderer.invoke(closeWindowChannel),
 });
 

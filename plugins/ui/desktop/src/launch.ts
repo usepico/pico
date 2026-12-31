@@ -32,6 +32,14 @@ export const FolderAnswer = Schema.Union([
 ]);
 export type FolderAnswer = typeof FolderAnswer.Type;
 
+// What the main process answers the page that asked to open a file.
+export const OpenAnswer = Schema.Union([
+  Schema.TaggedStruct("Opened", {}),
+  Schema.TaggedStruct("ShownInFolder", {}),
+  Schema.TaggedStruct("Failed", { reason: Schema.String }),
+]);
+export type OpenAnswer = typeof OpenAnswer.Type;
+
 export const pageUrl = (launch: Launch) =>
   `${scheme}://pico/index.html?${launchParam}=${encodeURIComponent(Schema.encodeSync(LaunchJson)(launch))}`;
 

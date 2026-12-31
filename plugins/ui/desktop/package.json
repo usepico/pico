@@ -11,6 +11,7 @@
     "./main": "./src/main/start.ts",
     "./package-app": "./scripts/package-app.ts",
     "./open": "./src/page/layout/open.ts",
+    "./open-file": "./src/main/open-file.ts",
     "./recent-order": "./src/page/layout/recent/order.ts",
     "./recent-walk": "./src/page/layout/recent/walk.ts",
     "./routes": "./src/main/routes.ts",

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type * as Electron from "electron";
 import { start } from "@usepico/ui-desktop/main";
 
@@ -50,6 +53,11 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
     [];
   const asks: Array<(event: { readonly senderFrame: unknown }) => Promise<unknown>> = [];
   const closeAsks: Array<(event: { readonly senderFrame: unknown }) => Promise<unknown>> = [];
+  const openAsks: Array<
+    (event: { readonly senderFrame: unknown }, path: unknown) => Promise<unknown>
+  > = [];
+  const openedPaths: Array<string> = [];
+  const shownPaths: Array<string> = [];
   const closes: Array<string> = [];
   const installed: Array<ReadonlyArray<Electron.MenuItemConstructorOptions>> = [];
   const dialogs: Array<{ window: unknown; options: Electron.OpenDialogOptions }> = [];
@@ -79,6 +87,8 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
       install: (template) => void installed.push(template),
     },
     openExternal: (url) => Promise.resolve(void opened.push(url)),
+    openPath: (path) => Promise.resolve(void openedPaths.push(path)).then(() => ""),
+    showItemInFolder: (path) => void shownPaths.push(path),
     openWindow: (options) => {
       windows.push(options);
       const window = {
@@ -94,6 +104,7 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
             handle: (channel, ask) => {
               if (channel === "pico:choose-folder") asks.push(ask);
               if (channel === "pico:close-window") closeAsks.push(ask);
+              if (channel === "pico:open-file") openAsks.push(ask);
             },
           },
         },
@@ -137,6 +148,11 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
     closes,
     installed,
     // Asks to close the window as the page itself does, or as another frame.
+    // Asks to open a file as the page itself does, or as another frame.
+    askOpen: (path: unknown, senderFrame: unknown = mainFrame) =>
+      openAsks[0]?.({ senderFrame }, path),
+    openedPaths,
+    shownPaths,
     askClose: (senderFrame: unknown = mainFrame) => closeAsks[0]?.({ senderFrame }),
   };
 };
@@ -403,5 +419,32 @@ describe("the desktop app's main process", () => {
     expect(electron.closes).toStrictEqual(["close"]);
     await expect(electron.askClose({})).rejects.toThrow();
     expect(electron.closes).toStrictEqual(["close"]);
+  });
+
+  it("opens a file in the system's default app when the page asks, and for no other frame", async () => {
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), "start-open-"));
+    try {
+      const pdf = join(dir, "report.pdf");
+      writeFileSync(pdf, "%PDF-");
+      const electron = fakeElectron([]);
+      await start(electron.parts, {
+        argv: [],
+        env: { PICO_HOME: "/homes/a" },
+        dir: "/app",
+        platform: "linux",
+      });
+      await expect(electron.askOpen(pdf, {})).rejects.toThrow();
+      expect(electron.openedPaths).toStrictEqual([]);
+      expect(await electron.askOpen(pdf)).toStrictEqual({ _tag: "Opened" });
+      expect(electron.openedPaths).toStrictEqual([pdf]);
+      expect(await electron.askOpen("report.pdf")).toStrictEqual({
+        _tag: "Failed",
+        reason: "the path is not absolute",
+      });
+      expect(electron.openedPaths).toHaveLength(1);
+      expect(electron.shownPaths).toStrictEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

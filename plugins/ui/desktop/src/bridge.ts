@@ -1,6 +1,7 @@
 // Imports nothing, as main/preload.ts is loaded into every page whole.
 export const bridge = "picoDesktop";
 export const chooseFolderChannel = "pico:choose-folder";
+export const openFileChannel = "pico:open-file";
 export const closeWindowChannel = "pico:close-window";
 
 // Whether the window of a platform has no title bar of its own and draws the system's window buttons

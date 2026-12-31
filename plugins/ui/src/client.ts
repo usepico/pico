@@ -19,7 +19,8 @@ export {
   noWorkspace,
 } from "./drafts.ts";
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
-export { FolderDialog } from "./folder-dialog.ts";
+export { FolderDialog } from "./system/folder-dialog.ts";
+export { OpenFile } from "./system/open-file.ts";
 export { type FrameCommand, FrameReport, frameFile } from "./frame/frame.ts";
 export { FirstOpen } from "./presets/first-open.ts";
 export { Arrivals, arrivingAttribute } from "./tabs/arrivals.ts";

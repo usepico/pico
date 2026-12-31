@@ -973,8 +973,12 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "answers
 [[mutant]]
 id = 'desktop launch: why the folder dialog could not open is lost'
 file = 'plugins/ui/desktop/src/launch.ts'
-find = 'Schema.TaggedStruct("Failed", { reason: Schema.String }),'
-replace = 'Schema.TaggedStruct("Failed", { reason: Schema.Undefined }),'
+find = '''
+  Schema.TaggedStruct("Cancelled", {}),
+  Schema.TaggedStruct("Failed", { reason: Schema.String }),'''
+replace = '''
+  Schema.TaggedStruct("Cancelled", {}),
+  Schema.TaggedStruct("Failed", { reason: Schema.Undefined }),'''
 catcher = { test = 'plugins/ui/desktop/src/page/service/folder-dialog.test.ts', title = 'the folder dialog of the page ends as the main process answers, and there is none without the preload script' }
 
 [[mutant]]
@@ -987,7 +991,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/folder-dialog.test.ts', 
 [[mutant]]
 id = "desktop front end: the plugins do not get the page's folder dialog"
 file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'folderDialogOver(Reflect.get(globalThis, bridge))'
+find = 'folderDialogOver(exposed)'
 replace = 'folderDialogOver(bridge)'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without a workspace from its first send to its first message, asks for the workspace then, keeps what was typed when the user gives up, and names the workspace after the folder of the system's dialog until the user names it" }
 
@@ -3142,3 +3146,271 @@ file = 'plugins/ui/desktop/src/page/page.ts'
 find = '''void document.fonts.load('1em "Geist Mono"');'''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/code-font.large.test.ts', harness = 'vitest-large', title = 'is loaded within 5 s of launch, before any code is shown' }
+
+[[mutant]]
+id = 'desktop open: a relative path is opened'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = '!kind.isAbsolute(asked)'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "fails with one reason for a path that is not absolute, a folder, a missing file and a program's folder" }
+
+[[mutant]]
+id = 'desktop open: what the page asked is opened, not the path that was judged'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = 'system.openPath(real)'
+replace = 'system.openPath(asked)'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "opens a file that a link leads to by the path of its target, and shows a link named like a document that leads to a script" }
+
+[[mutant]]
+id = 'desktop open: a folder is opened'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = 'if (!stat.isFile()) return failed("it is not a file");'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "fails with one reason for a path that is not absolute, a folder, a missing file and a program's folder" }
+
+[[mutant]]
+id = 'desktop open: an executable file is opened'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = '(platform !== "win32" &&'
+replace = '(false &&'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "shows in its folder, and opens nothing, a file the system could run: a script, a program, a .command and, on Linux, a .desktop file" }
+
+[[mutant]]
+id = 'desktop open: a data stream name is opened on Windows'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = '''
+    if (
+      platform === "win32" &&'''
+replace = '''
+    if (
+      false &&'''
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "judges Windows names without a Windows machine: a program, a batch file, a shortcut, a script and a name with no extension are shown, a document opens" }
+
+[[mutant]]
+id = 'desktop open: a missing file is not told so'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = '? "it no longer exists"'
+replace = '? "it cannot be read"'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "fails with one reason for a path that is not absolute, a folder, a missing file and a program's folder" }
+
+[[mutant]]
+id = 'desktop open: an answer of the system that failed is taken as opened'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = 'refused === ""'
+replace = 'refused !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "fails when the system has no app for the file or cannot start it, and asks the system again at the next ask" }
+
+[[mutant]]
+id = 'desktop open: a file the system could run is not shown in its folder'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = 'system.showItemInFolder(real);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "shows in its folder, and opens nothing, a file the system could run: a script, a program, a .command and, on Linux, a .desktop file" }
+
+[[mutant]]
+id = 'desktop open: content is not judged'
+file = 'plugins/ui/desktop/src/main/open-file.ts'
+find = 'runsByContent(platform, await head(real))'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "shows a file whose first bytes make a system run it: a Windows program on Linux and a Finder alias on macOS, whatever its name" }
+
+[[mutant]]
+id = 'desktop runs: a name is judged with the dots and spaces that Windows drops'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'name.replace(/[. ]+$/, "")'
+replace = 'name'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "judges Windows names without a Windows machine: a program, a batch file, a shortcut, a script and a name with no extension are shown, a document opens" }
+
+[[mutant]]
+id = 'desktop runs: an extension is case sensitive'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = '.slice(dot + 1).toLowerCase()'
+replace = '.slice(dot + 1)'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "judges Windows names without a Windows machine: a program, a batch file, a shortcut, a script and a name with no extension are shown, a document opens" }
+
+[[mutant]]
+id = 'desktop runs: a name without an extension opens on Windows'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'extension === null ? platform === "win32"'
+replace = 'extension === null ? false'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "judges Windows names without a Windows machine: a program, a batch file, a shortcut, a script and a name with no extension are shown, a document opens" }
+
+[[mutant]]
+id = 'desktop runs: one table serves every platform'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'tables[kindOf(platform)].has(extension)'
+replace = 'tables.win32.has(extension)'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop runs: a Windows program on Linux is judged by its name only'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'return startsWith(head, "MZ");'
+replace = 'return false;'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "shows a file whose first bytes make a system run it: a Windows program on Linux and a Finder alias on macOS, whatever its name" }
+
+[[mutant]]
+id = 'desktop runs: a Finder alias is judged by its name only'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'return startsWith(head, "book\0\0\0\0mark");'
+replace = 'return false;'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "shows a file whose first bytes make a system run it: a Windows program on Linux and a Finder alias on macOS, whatever its name" }
+
+[[mutant]]
+id = 'desktop runs: a .command file opens on macOS'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'command tool'
+replace = 'tool'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "shows in its folder, and opens nothing, a file the system could run: a script, a program, a .command and, on Linux, a .desktop file" }
+
+[[mutant]]
+id = 'desktop runs: a .desktop file opens on Linux'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'desktop kdelnk'
+replace = 'kdelnk'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "shows in its folder, and opens nothing, a file the system could run: a script, a program, a .command and, on Linux, a .desktop file" }
+
+[[mutant]]
+id = 'desktop runs: a .js file opens on Windows'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'vbscript js jse'
+replace = 'vbscript jse'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "judges Windows names without a Windows machine: a program, a batch file, a shortcut, a script and a name with no extension are shown, a document opens" }
+
+[[mutant]]
+id = 'desktop runs: a .pkg file opens on macOS'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'pkg mpkg'
+replace = 'mpkg'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop main: a frame of the page opens a file'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''
+      if (senderFrame !== window.webContents.mainFrame)
+        throw new Error("only the page itself may open a file");
+'''
+replace = '''
+      if (senderFrame === undefined)
+        throw new Error("only the page itself may open a file");
+'''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "opens a file in the system's default app when the page asks, and for no other frame" }
+
+[[mutant]]
+id = 'desktop main: the page cannot ask to open a file'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'openFileChannel, async'
+replace = '"pico:other", async'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "opens a file in the system's default app when the page asks, and for no other frame" }
+
+[[mutant]]
+id = 'desktop page: a page without the preload script opens files'
+file = 'plugins/ui/desktop/src/page/service/open-file.ts'
+find = 'Predicate.hasProperty(exposed, "openFile") && Predicate.isFunction(exposed.openFile);'
+replace = 'exposed !== null;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/open-file.test.ts', title = "the page's way to open a file ends as the main process answers, and there is none without the preload script" }
+
+[[mutant]]
+id = 'desktop page: a shown file is told as opened'
+file = 'plugins/ui/desktop/src/page/service/open-file.ts'
+find = 'return Effect.succeed("shown-in-folder" as const);'
+replace = 'return Effect.succeed("opened" as const);'
+catcher = { test = 'plugins/ui/desktop/src/page/service/open-file.test.ts', title = "the page's way to open a file ends as the main process answers, and there is none without the preload script" }
+
+[[mutant]]
+id = 'desktop page: why a file could not be opened is lost'
+file = 'plugins/ui/desktop/src/page/service/open-file.ts'
+find = 'return Effect.fail(answer.reason);'
+replace = 'return Effect.fail("failed");'
+catcher = { test = 'plugins/ui/desktop/src/page/service/open-file.test.ts', title = "the page's way to open a file ends as the main process answers, and there is none without the preload script" }
+
+[[mutant]]
+id = 'desktop launch: why a file could not be opened is lost'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = '''
+Schema.TaggedStruct("ShownInFolder", {}),
+  Schema.TaggedStruct("Failed", { reason: Schema.String }),
+'''
+replace = '''
+Schema.TaggedStruct("ShownInFolder", {}),
+  Schema.TaggedStruct("Failed", { reason: Schema.Undefined }),
+'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/open-file.test.ts', title = "the page's way to open a file ends as the main process answers, and there is none without the preload script" }
+
+[[mutant]]
+id = 'desktop preload: the page cannot ask to open a file'
+file = 'plugins/ui/desktop/src/main/preload.ts'
+find = 'openFile: (path: string) => ipcRenderer.invoke(openFileChannel, path),'
+replace = 'openFile: (path: string) => Promise.resolve({ _tag: "Opened" }),'
+catcher = { test = 'plugins/ui/desktop/src/files-open.large.test.ts', harness = 'vitest-large', title = "asks the system for the shown file, shows a file that could run in its folder instead, and says why when the system cannot open it" }
+
+[[mutant]]
+id = 'desktop bridge: the channel to open a file is the one to close the window'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = 'export const openFileChannel = "pico:open-file";'
+replace = 'export const openFileChannel = "pico:close-window";'
+catcher = { test = 'plugins/ui/desktop/src/files-open.large.test.ts', harness = 'vitest-large', title = "asks the system for the shown file, shows a file that could run in its folder instead, and says why when the system cannot open it" }
+
+[[mutant]]
+id = 'desktop main: a file is opened with the URL opener'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'openPath: (path) => shell.openPath(path),'
+replace = 'openPath: (path) => shell.openExternal(path).then(() => ""),'
+catcher = { test = 'plugins/ui/desktop/src/files-open.large.test.ts', harness = 'vitest-large', title = "asks the system for the shown file, shows a file that could run in its folder instead, and says why when the system cannot open it" }
+
+[[mutant]]
+id = 'desktop main: a file that could run is not shown in its folder'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'showItemInFolder: (path) => shell.showItemInFolder(path),'
+replace = 'showItemInFolder: () => {},'
+catcher = { test = 'plugins/ui/desktop/src/files-open.large.test.ts', harness = 'vitest-large', title = "asks the system for the shown file, shows a file that could run in its folder instead, and says why when the system cannot open it" }
+
+[[mutant]]
+id = "desktop front end: the plugins do not get the page's way to open a file"
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'Layer.succeed(OpenFile, openFileOver(exposed)),'
+replace = 'Layer.succeed(OpenFile, openFileOver(bridge)),'
+catcher = { test = 'plugins/ui/desktop/src/files-open.large.test.ts', harness = 'vitest-large', title = "asks the system for the shown file, shows a file that could run in its folder instead, and says why when the system cannot open it" }
+
+[[mutant]]
+id = 'desktop runs: a .ws file opens on Windows'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'jse ws wsf'
+replace = 'jse wsf'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop runs: a .website file opens on Windows'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'url website'
+replace = 'url'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop runs: a .kdelnk file opens on Linux'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'kdelnk deb'
+replace = 'deb'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop runs: a .flatpak file opens on Linux'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'flatpak xdgapp'
+replace = 'xdgapp'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop runs: a disk image opens on macOS'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'dvdr toast iso asif'
+replace = 'dvdr toast asif'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop runs: a disk image opens on Windows'
+file = 'plugins/ui/desktop/src/main/runs.ts'
+find = 'iso img vhd vhdx'
+replace = 'vhd vhdx'
+catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }

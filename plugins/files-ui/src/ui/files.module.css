@@ -109,7 +109,6 @@
   color: var(--foreground);
   font-weight: 600;
   letter-spacing: -0.005em;
-  flex-shrink: 0.15;
 }
 
 .trail {
@@ -123,11 +122,17 @@
 
 .step {
   display: flex;
+  flex-shrink: 4;
   align-items: center;
   min-width: 0;
 }
 
-.step[data-root] {
+.current {
+  flex-shrink: 1;
+}
+
+.step[data-root],
+.fixed {
   flex: none;
 }
 
@@ -321,6 +326,34 @@
   font-weight: 500;
   color: inherit;
   cursor: pointer;
+}
+
+.open {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+
+.open:hover {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+
+.open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .icon {

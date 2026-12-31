@@ -1,4 +1,4 @@
-// A plugin of the user's that opens pages of pico/files-ui and offers a viewer for .csv files and one for .bin files that draws the size and the first byte of the file, written against the public API only.
+// A plugin of the user's that opens pages of pico/files-ui and offers a viewer for .csv files and one for .bin files that draws the size and the first byte of the file, and both for .both files, written against the public API only.
 import type { Files } from "./user-plugins.ts";
 
 export interface Opening {
@@ -82,8 +82,8 @@ export default UiPlugin.define(UiPlugin.api("me/files-demo", { features: [Demo, 
   ),
   tabs: [Demo],
   hooks: [
-    FilesUi.offer(columns, (file) => file.kind === "file" && file.path.endsWith(".csv")),
-    FilesUi.offer(size, (file) => file.kind === "file" && file.path.endsWith(".bin")),
+    FilesUi.offer(columns, (file) => file.kind === "file" && file.path.endsWith(".csv") || file.path.endsWith(".both")),
+    FilesUi.offer(size, (file) => file.kind === "file" && file.path.endsWith(".bin") || file.path.endsWith(".both")),
   ],
 });
 `,

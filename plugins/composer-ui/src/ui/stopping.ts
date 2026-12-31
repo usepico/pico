@@ -1,8 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Command from "effect/ui/Command";
@@ -30,44 +28,6 @@ export const WatchRun = Mount.makeStream(
           Stream.map((run) => ({ session, run })),
         ),
       ),
-    ),
-);
-
-interface Clickable {
-  readonly addEventListener: (type: "click", listener: (event: { detail: number }) => void) => void;
-  readonly removeEventListener: (
-    type: "click",
-    listener: (event: { detail: number }) => void,
-  ) => void;
-}
-
-// The effect's click event has no detail, which is above 1 for the second click of a double click and 0
-// for a key. A double click on Send must not go on to stop the run its first click started.
-const OpenRunSchema = Schema.Struct({ session: SessionId, run: Seq });
-
-export const StopClicks = Mount.makeStream(
-  "pico/composer-ui/StopClicks",
-  { args: { open: Schema.NullOr(OpenRunSchema) } },
-  (node: Clickable, args, changes) =>
-    Stream.callback<typeof OpenRunSchema.Type>((clicks) =>
-      Effect.gen(function* () {
-        let open = args.open;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            open = next.open;
-          }),
-        ).pipe(Effect.forkScoped);
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const listener = ({ detail }: { detail: number }) => {
-              if (detail <= 1 && open !== null) Queue.offerUnsafe(clicks, open);
-            };
-            node.addEventListener("click", listener);
-            return listener;
-          }),
-          (listener) => Effect.sync(() => node.removeEventListener("click", listener)),
-        );
-      }),
     ),
 );
 

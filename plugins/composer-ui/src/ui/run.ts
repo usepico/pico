@@ -1,3 +1,4 @@
+import type { SendState } from "../api.ts";
 import type { Draft } from "@usepico/ui/client";
 import type { Entry, Seq, SessionId } from "@usepico/transcript/api";
 
@@ -16,10 +17,8 @@ export const openRun = (entries: ReadonlyArray<Entry>): OpenRun | null => {
     : null;
 };
 
-export type SendButton = "Send" | "Stop" | "Stopping";
-
 // stopping is the run whose stop the user asked for, which is Stopping until its run-end is held.
-export const buttonOf = (draft: Draft, run: Seq | null, stopping: Seq | null): SendButton =>
+export const buttonOf = (draft: Draft, run: Seq | null, stopping: Seq | null): SendState =>
   run === null || draft.start !== null || draft.text.trim() !== "" || draft.images.length > 0
     ? "Send"
     : stopping === run

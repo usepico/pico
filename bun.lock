@@ -1498,6 +1498,24 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/row-traps-ui": {
+      "name": "@acme/row-traps-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/row-ui": {
+      "name": "@acme/row-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/settings-notes": {
       "name": "@acme/settings-notes",
       "dependencies": {
@@ -1841,6 +1859,10 @@
     "@acme/read-only-ui": ["@acme/read-only-ui@workspace:plugins/ui/test/fixtures/read-only-ui"],
 
     "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
+
+    "@acme/row-traps-ui": ["@acme/row-traps-ui@workspace:plugins/ui/test/fixtures/row-traps-ui"],
+
+    "@acme/row-ui": ["@acme/row-ui@workspace:plugins/ui/test/fixtures/row-ui"],
 
     "@acme/settings-notes": ["@acme/settings-notes@workspace:plugins/ui/test/fixtures/settings-notes"],
 

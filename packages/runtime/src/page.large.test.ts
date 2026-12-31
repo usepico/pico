@@ -10,6 +10,8 @@ import { bare, manifest, withPageHalf, written } from "../test/user-plugins.ts";
 
 const shared = sharedRelease();
 
+const perStart = 6;
+
 const started = (root: string) =>
   spawned({ runtime: runtimeOf(shared()), args: ["--home", `${root}/home`, "daemon"], root });
 
@@ -47,14 +49,20 @@ describe("the page a start builds", () => {
         const names = (yield* entries(`${shared()}/plugins`)).filter((name) =>
           name.endsWith("-ui"),
         );
-        for (const name of names) yield* copied(`${root}/home`, name);
-        const daemon = yield* started(root);
-        yield* daemon.ready;
-        const mine = daemon
-          .stdout()
-          .split("\n")
-          .filter((line) => line.startsWith("@me/"));
-        expect(mine).toEqual(names.map((name) => row(`@me/${name}`, `me/${name}`, "on")));
+        // A start type checks every user plugin within 20 s together, which 22 copies do not meet on a
+        // runner with 4 cores, so each start gets a few.
+        for (let at = 0; at < names.length; at += perStart) {
+          const batch = names.slice(at, at + perStart);
+          const dir = `${root}/start-${at}`;
+          for (const name of batch) yield* copied(`${dir}/home`, name);
+          const daemon = yield* started(dir);
+          yield* daemon.ready;
+          const mine = daemon
+            .stdout()
+            .split("\n")
+            .filter((line) => line.startsWith("@me/"));
+          expect(mine).toEqual(batch.map((name) => row(`@me/${name}`, `me/${name}`, "on")));
+        }
       }).pipe(Effect.scoped),
     120_000,
   );

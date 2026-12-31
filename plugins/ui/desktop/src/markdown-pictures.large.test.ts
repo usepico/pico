@@ -131,18 +131,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("2 seconds");
         const frames = yield* stopSampling(window);
         const dockFrames = frames.map((frame) => frame.pictures.find(({ alt }) => alt === "Dock"));
-        console.log(
-          "FRAMES",
-          frames.length,
-          JSON.stringify(
-            dockFrames
-              .map((each, at) =>
-                each === undefined || !each.drawn ? [at, each, frames[at]?.pictures.length] : null,
-              )
-              .filter(Boolean)
-              .slice(0, 8),
-          ),
-        );
         expect(dockFrames.some((each) => each === undefined || !each.drawn)).toBe(false);
         expect(new Set(frames.map(({ scrollTop }) => scrollTop)).size).toBe(1);
 

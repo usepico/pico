@@ -305,10 +305,7 @@ const Pictures = Html.component({
         FilePicture.render(h, {
           key: String(at),
           props: { path, alt, inLink },
-          fallback: (result) =>
-            h.span(
-              `${alt} (no Feature) ${result._tag === "Failure" ? Cause.pretty(result.cause) : ""}`,
-            ),
+          fallback: () => h.span(`${alt} (no Feature)`),
         }),
       ),
     ),
@@ -331,7 +328,7 @@ export const showPictures = (
     const root = yield* BrowserHost.mountEffect(Pictures, props(shown), element as never, {
       head: false,
       key: `root${(roots += 1)}`,
-    }).pipe(Effect.provideContext(context));
+    }).pipe(Effect.provideContext(context as unknown as Context.Context<FilePicture>));
     return { element, opened, change: (next: ReadonlyArray<Shown>) => root.setProps(props(next)) };
   });
 

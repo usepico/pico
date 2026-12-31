@@ -133,13 +133,13 @@ export const viewport = Effect.acquireRelease(
     const own = globalThis.IntersectionObserver;
     const observers = new Set<Observer>();
     class Observer {
-      readonly seen = new Set<Element>();
-      constructor(
-        readonly listener: (entries: Array<{ target: Element; isIntersecting: boolean }>) => void,
-      ) {
+      readonly seen = new Set<object>();
+      readonly listener: (entries: Array<{ target: object; isIntersecting: boolean }>) => void;
+      constructor(listener: (entries: Array<{ target: object; isIntersecting: boolean }>) => void) {
+        this.listener = listener;
         observers.add(this);
       }
-      observe(element: Element) {
+      observe(element: object) {
         this.seen.add(element);
       }
       disconnect() {
@@ -151,7 +151,7 @@ export const viewport = Effect.acquireRelease(
     return {
       own,
       observed: () => [...observers].reduce((total, each) => total + each.seen.size, 0),
-      near: (element: Element, isIntersecting: boolean) => {
+      near: (element: object, isIntersecting: boolean) => {
         for (const each of observers)
           if (each.seen.has(element)) each.listener([{ target: element, isIntersecting }]);
       },

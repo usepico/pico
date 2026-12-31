@@ -599,7 +599,7 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 [[mutant]]
 id = "ui frame: a page that has loaded is not told"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (document.readyState === "complete") settle();'
+find = 'post({ kind: "loaded" });'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
 

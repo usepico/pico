@@ -166,3 +166,33 @@ file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'if (slot.loads <= slot.reports ||'
 replace = 'if (slot.reports >= 2 ||'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "run a page that is busy at its start once: its frame is not shown again for the time it took" }
+
+[[mutant]]
+id = "html-ui: a page is said to have loaded before its images have"
+file = 'plugins/ui/src/frame/frame.html'
+find = '''
+      addEventListener("load", () => {
+'''
+replace = '''
+      setTimeout(() => {
+'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view until a new one has loaded with its images, and show a page that leaves its frame while an image loads again" }
+
+[[mutant]]
+id = "html-ui: a link a page clicks while it is parsed leaves the frame"
+file = 'plugins/ui/src/frame/frame.html'
+find = '''
+      addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
+          event.preventDefault();
+      });
+'''
+replace = '''
+      setTimeout(() => addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
+          event.preventDefault();
+      }));
+'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep a page and what was done in it when a link is clicked twice or a form is posted, send nothing to either address, and still run the handlers of the page" }

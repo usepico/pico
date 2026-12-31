@@ -220,7 +220,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const links = `<button id="count" onclick="total.textContent = String(Number(total.textContent) + 1)">Count</button><output id="total">0</output>
 <a id="plain" href="${evil.http}/nav/link">plain</a>
 <a id="own" href="${evil.http}/nav/own" onclick="event.preventDefault(); mine.textContent = 'handled'">own</a><output id="mine">-</output>
-<form action="${evil.http}/nav/form" method="post"><button id="post">Post</button></form>`;
+<form action="${evil.http}/nav/form" method="post"><button id="post">Post</button></form>
+<a id="parsed" href="${evil.http}/nav/parsed">parsed</a><script>document.getElementById("parsed").click()</script>`;
         const { window, open, frame } = yield* setup("", { "links.html": links });
         yield* open("links-html", "links.html");
         const page = frame("links.html");
@@ -313,6 +314,51 @@ while (Date.now() < end) {}
         yield* promise(() => frame("busy.html").locator("#busy").waitFor({ timeout: 60_000 }));
         yield* Effect.sleep("12 seconds");
         expect(seen.filter(({ path }) => path === "/busy-run")).toHaveLength(1);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "keep the old version of a page in view until a new one has loaded with its images, and show a page that leaves its frame while an image loads again",
+    () =>
+      Effect.gen(function* () {
+        const { seen, evil } = yield* recording;
+        const { project, window, open, frame } = yield* setup("", {});
+        const long = (id: string, extra = "") => `<h1 id="${id}">Version ${id}</h1>${extra}`;
+        yield* Effect.promise(() => writeFile(`${project}/hang.html`, long("one")));
+        yield* open("hang-html", "hang.html");
+        const page = frame("hang.html");
+        yield* promise(() => page.locator("#one").waitFor({ timeout: 20_000 }));
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/hang.html`,
+            long("two", `<img src="${evil.http}/slow.png" alt="slow">`),
+          ),
+        );
+        const frames = window.page.locator('iframe[title="hang.html"]');
+        yield* settled(
+          promise(() => frames.count()),
+          (count) => count === 2,
+          "40 seconds",
+        );
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(() => page.locator("#one").count())).toBe(1);
+        yield* settled(
+          promise(() => page.locator("#two").count()),
+          (count) => count === 1,
+          "30 seconds",
+        );
+
+        const leaving = `<h1 id="leave">A page that leaves</h1><img src="${evil.http}/slow.png" alt="slow">
+<script>
+fetch("${evil.http}/leave-run").catch(() => {});
+setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
+</script>`;
+        yield* Effect.promise(() => writeFile(`${project}/hang.html`, leaving));
+        const runs = () => seen.filter(({ path }) => path === "/leave-run").length;
+        yield* settled(Effect.sync(runs), (count) => count >= 2, "90 seconds");
+        yield* Effect.sleep("8 seconds");
+        expect(runs()).toBe(2);
       }).pipe(Effect.scoped),
     300_000,
   );

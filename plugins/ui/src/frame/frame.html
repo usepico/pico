@@ -54,7 +54,23 @@
     const write = ({ html, tokens, scheme, scroll, mode, font }) => {
       wanted = scroll;
       if (font) document.fonts.add(new FontFace("Onest", font, { weight: "100 900" }));
+      last = -1;
+      overflow = -1;
       document.open();
+      // These listeners go in before the page is written, since a page that is parsed may click a link at once,
+      // and WebKit fires load while the document is closed. readyState is no sign that the page has loaded: it
+      // says complete while images are still on their way.
+      addEventListener("load", () => {
+        measure();
+        if (wanted > 0) scrollTo(0, wanted);
+        post({ kind: "loaded" });
+      });
+      addEventListener("click", (event) => {
+        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
+          event.preventDefault();
+      });
+      addEventListener("submit", (event) => event.preventDefault());
       document.write(
         '<!doctype html><style id="pico-theme">@layer pico{:root{}}</style><style>' +
           base(mode) +
@@ -64,26 +80,6 @@
       document.write(html);
       document.close();
       listen();
-      addEventListener("click", (event) => {
-        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
-          event.preventDefault();
-      });
-      addEventListener("submit", (event) => event.preventDefault());
-      last = -1;
-      overflow = -1;
-      let loaded = false;
-      const settle = () => {
-        if (loaded) return;
-        loaded = true;
-        clearInterval(watch);
-        measure();
-        if (wanted > 0) scrollTo(0, wanted);
-        post({ kind: "loaded" });
-      };
-      const watch = setInterval(() => {
-        if (document.readyState === "complete") settle();
-      }, 100);
       const observer = new ResizeObserver(measure);
       observer.observe(document.documentElement);
       if (document.body) observer.observe(document.body);

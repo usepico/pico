@@ -78,7 +78,7 @@ parent.postMessage({ site: "dev", origin: String(self.origin), localStorage: tri
   const http = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (request, server) => {
+    fetch: async (request, server) => {
       const { pathname } = new URL(request.url);
       seen.push({
         path: pathname,
@@ -94,6 +94,9 @@ parent.postMessage({ site: "dev", origin: String(self.origin), localStorage: tri
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: open });
       switch (pathname) {
         case "/image.png":
+          return new Response(pixel, { headers: { "content-type": "image/png" } });
+        case "/slow.png":
+          await Bun.sleep(6000);
           return new Response(pixel, { headers: { "content-type": "image/png" } });
         case "/api":
           return Response.json({ tide: "high" }, { headers: open });

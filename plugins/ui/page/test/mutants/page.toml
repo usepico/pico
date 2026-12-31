@@ -725,7 +725,7 @@ find = '''
             if (state._tag === "Deleted") return;
 '''
 replace = ''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays deleted when an array or a details answer on its way arrives afterwards' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'stays deleted when an array or a details answer on its way arrives afterwards' }
 
 [[mutant]]
 id = 'page entries: a reader that comes after the outline failed waits forever'
@@ -771,7 +771,7 @@ id = 'page entries: only the sessions opened in this window are asked about'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'for (const session of stored) known.add(session);'
 replace = 'void stored;'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
 
 [[mutant]]
 id = 'page entries: the stored sessions are read once, as the window starts'
@@ -795,14 +795,14 @@ find = '''
             yield* learn([session]);
 '''
 replace = ''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
 
 [[mutant]]
 id = 'page entries: a deleted session stays on show'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'if (ids.includes(copy.session)) yield* copy.deleted;'
 replace = 'void copy;'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
 
 [[mutant]]
 id = 'page entries: a deleted session the database kept shows when it is opened again'
@@ -843,7 +843,7 @@ find = '''
                   Stream.takeUntil((change) => change._tag === "Deleted"),
 '''
 replace = ''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
 
 [[mutant]]
 id = 'page entries: the outline goes on after the last reader left'
@@ -3077,28 +3077,28 @@ id = 'page entries: a deleted session opened while pico/server is away is not kn
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'if (marked || unremoved.has(session)) yield* copy.deleted;'
 replace = 'if (unremoved.has(session)) yield* copy.deleted;'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
 
 [[mutant]]
 id = 'page entries: pico is asked about a session the device knows is deleted'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'if (marked) return copy;'
 replace = ''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
 
 [[mutant]]
 id = 'page device entries: a deleted session is not kept as deleted'
 file = 'plugins/ui/page/src/service/entries/device-entries.ts'
 find = 'SELECT ${pico}, value FROM json_each(${deletedJson})'
 replace = 'SELECT ${pico}, value FROM json_each(${deletedJson}) WHERE false'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
 
 [[mutant]]
 id = 'page device entries: a session deleted on one pico is deleted on every pico'
 file = 'plugins/ui/page/src/service/entries/device-entries.ts'
 find = 'FROM device_deleted WHERE pico = ${pico} AND session = ${session}'
 replace = 'FROM device_deleted WHERE session = ${session}'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays on the device for another pico that has it, also when the pico of another key deleted its own' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'stays on the device for another pico that has it, also when the pico of another key deleted its own' }
 
 [[mutant]]
 id = 'page entries: a session pico does not have yet is asked about, and kept as deleted'
@@ -3119,14 +3119,14 @@ id = 'page entries: a session pico never had is kept as deleted'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'table.forget(ids, marked)'
 replace = 'table.forget(ids, ids)'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'is not kept as deleted when pico never had the session, so a window shows it once pico has it' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'is not kept as deleted when pico never had the session, so a window shows it once pico has it' }
 
 [[mutant]]
 id = 'page entries: a session is kept as deleted when the question whether it was deleted failed'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = '? Effect.succeed(null)'
 replace = '? Effect.succeed({ session, deleted: true })'
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays on the device, unmarked, when the connection ends before pico says whether it was deleted, and is removed and marked on the next connection' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'stays on the device, unmarked, when the connection ends before pico says whether it was deleted, and is removed and marked on the next connection' }
 
 [[mutant]]
 id = 'page device entries: a session removed without a mark is marked'
@@ -3141,7 +3141,7 @@ file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'yield* Effect.matchEffect('
 replace = '''for (const copy of open) if (ids.includes(copy.session)) yield* copy.deleted;
               yield* Effect.matchEffect('''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'is not told to a reader before pico says it was deleted, and once it is the device already holds the mark and none of its rows' }
+catcher = { test = 'plugins/ui/page/src/service/entries/deleted.test.ts', title = 'is not told to a reader before pico says it was deleted, and once it is the device already holds the mark and none of its rows' }
 
 [[mutant]]
 id = 'page entries: a window waits for the answers one at a time when a connection reports many deleted sessions'

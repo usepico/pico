@@ -12,12 +12,13 @@ import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import { tempDir } from "@usepico/kernel/testing";
 import conversationUi from "@usepico/conversation-ui";
-import { s1Entries } from "@usepico/conversation-ui/testing";
+import { s1, s1Entries } from "@usepico/conversation-ui/testing";
 import transcript from "@usepico/transcript";
-import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import ui from "@usepico/ui";
-import { Daemon, Drafts, Entries } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, EntriesFailed } from "@usepico/ui/client";
 import {
   Connection,
   DaemonLive,
@@ -260,3 +261,24 @@ export const openWindow = (
         }),
     };
   });
+
+export const isDeleted = [Exit.fail(EntriesFailed.Deleted())];
+
+export const firstBatch = [Seq.make(4), Seq.make(5), Seq.make(6), Seq.make(7)] as const;
+
+// A device that has S1, with its first batch in full, and S2, both opened once in a window since
+// closed, and the pico they come from, still running.
+export const seenBefore = Effect.gen(function* () {
+  const pico = yield* makePico;
+  const server = yield* pico.start;
+  yield* withSessions(pico, s1);
+  const file = `${yield* tempDir}/device.db`;
+  const window = yield* openWindow(pico, file);
+  const one = yield* window.read(window.entries.of(s1));
+  const two = yield* window.read(window.entries.of(s2));
+  yield* until("both sessions", () => one.seen.length > 0 && two.seen.length > 0);
+  const loading = yield* window.read(window.entries.load(s1, firstBatch));
+  yield* until("the first batch", () => loading.ended.length > 0);
+  yield* window.close;
+  return { pico, server, file };
+});

@@ -90,10 +90,11 @@ table row. In this order:
 
     # @usepico/<dir>
 
-    <line 3: one or two plain sentences on what it does for the person using pico>
+    <line 3: one or two plain sentences on what it does for the person using pico, or for the caller of a library>
 
     <something concrete at once: a picture for a plugin with UI, a tool call and its result, before
-    and after for a plugin that works behind the scenes, or code that runs and its result>
+    and after for a plugin that works behind the scenes, or code that runs and its result. A plugin
+    whose effect shows in another plugin's UI links to that plugin instead of holding a picture>
 
     ## How it behaves
     <a few short bullets>

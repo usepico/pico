@@ -1,9 +1,6 @@
 import { expect, layer } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
-import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, type Window } from "../test/electron.ts";
 import {
   groupsOf,
@@ -14,125 +11,23 @@ import {
   type Seed,
   titlesOf,
 } from "../test/history-page-home.ts";
-import { standing, watchMarks } from "../test/history-home.ts";
-import { mod, press } from "../test/keys-home.ts";
-import { panels, promise, settled, spaces } from "../test/layout-window.ts";
-import { boxOf, launchWithBox, rowsOf } from "../test/palette-home.ts";
+import { standing } from "../test/history-home.ts";
+import { press } from "../test/keys-home.ts";
+import { promise, settled, spaces } from "../test/layout-window.ts";
 import { FirstParty, startDaemon } from "../test/pico.ts";
-
-// A time in the zone of the machine; the page's clock is set to noon on Thursday 31 December 2026.
-const local = (year: number, month: number, day: number, hour = 12, minute = 0) =>
-  DateTime.toEpochMillis(
-    DateTime.makeZonedUnsafe(
-      { year, month, day, hour, minute },
-      { timeZone: DateTime.zoneMakeLocal(), adjustForTimeZone: true },
-    ),
-  );
-const now = local(2026, 12, 31, 12);
-
-const examples: ReadonlyArray<Seed> = [
-  {
-    n: 1,
-    title: "Warm the cache at start",
-    workspace: "harbor",
-    at: now - 12 * 60_000,
-    messages: ["start the daemon before the first request"],
-  },
-  {
-    n: 2,
-    title: "Review the cache change",
-    workspace: "harbor",
-    archived: true,
-    at: local(2026, 12, 30, 10),
-    messages: [
-      "Does the new cache drop entries too early?",
-      "The cache timer starts at the write.",
-      "Is the cache shared by every request?",
-    ],
-  },
-  {
-    n: 3,
-    title: "Draft release notes",
-    workspace: null,
-    at: local(2026, 12, 22, 15),
-    messages: ["mention that the cache is now shared"],
-  },
-  {
-    n: 4,
-    title: "Plan the move",
-    workspace: "lantern",
-    at: local(2026, 11, 3, 9),
-    messages: ["boxes"],
-  },
-  {
-    n: 5,
-    title: "Compare map libraries",
-    workspace: "harbor",
-    archived: true,
-    at: local(2025, 8, 5, 9),
-    messages: ["tiles"],
-  },
-];
-
-const launched = (home: string) =>
-  Effect.gen(function* () {
-    const window = yield* Effect.tap(launchWithBox(home, yield* tempDir), watchMarks);
-    const { page } = window;
-    yield* promise(async () => {
-      await page.clock.install({ time: now });
-      await page.clock.resume();
-    });
-    yield* settled(panels(window), (shown) => shown.length === 1);
-    return window;
-  });
-
-const openHistory = (window: Window) =>
-  Effect.gen(function* () {
-    const { page } = window;
-    yield* press(window, mod("k"));
-    yield* promise(() => boxOf(window).waitFor());
-    yield* promise(() => page.keyboard.type("history"));
-    yield* settled(rowsOf(window), (shown) =>
-      shown.some(({ group, rows }) => group === "Pages" && rows[0]?.selected === true),
-    );
-    yield* press(window, "Enter");
-    yield* promise(() => historyOf(window).waitFor());
-    yield* settled(titlesOf(window), (titles) => titles.length > 0);
-  });
-
-const searchField = ({ page }: Window) => page.getByRole("searchbox", { name: "Search sessions" });
-
-const search = (window: Window, text: string) =>
-  Effect.gen(function* () {
-    yield* promise(() => searchField(window).fill(text));
-    // The rows change once the message search has answered; the page dims them until then.
-    yield* settled(
-      promise(() => historyOf(window).locator("[aria-busy=true]").count()),
-      (busy) => busy === 0,
-      "20 seconds",
-    );
-  });
-
-// The titles of the rows once they are these: the page learns of a change from a stream a moment after it.
-const titlesAre = (
-  window: Window,
-  expected: ReadonlyArray<string>,
-  within: Duration.Input = "10 seconds",
-) =>
-  settled(
-    titlesOf(window),
-    (titles) =>
-      titles.length === expected.length && titles.every((title, at) => title === expected[at]),
-    within,
-  );
-
-const press1 = (window: Window, name: string) =>
-  promise(() => window.page.getByRole("button", { name, exact: true }).first().click());
-
-const pressed = ({ page }: Window, name: string) =>
-  page.getByRole("button", { name, exact: true }).getAttribute("aria-pressed");
-
-const tabTitles = ({ page }: Window) => promise(() => page.locator(".dv-tab").allInnerTexts());
+import {
+  examples,
+  launched,
+  local,
+  now,
+  openHistory,
+  press1,
+  pressed,
+  search,
+  searchField,
+  tabTitles,
+  titlesAre,
+} from "../test/history-page-window.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -508,143 +403,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         expect(bars).toStrictEqual({ scrolled: true, gap: 0 });
-      }).pipe(Effect.scoped),
-    300_000,
-  );
-
-  it.effect(
-    "opens a row beside with Mod+Enter on its focused button, and in the place of the open conversation with Enter",
-    () =>
-      Effect.gen(function* () {
-        const { home } = yield* homeWithHistory(examples, { archivedWorkspaces: ["lantern"] });
-        const window = yield* launched(home.home);
-        yield* openHistory(window);
-        const open = (title: string) =>
-          historyOf(window).getByRole("button", { name: title, exact: false }).first();
-        yield* promise(() => open("Plan the move").focus());
-        yield* press(window, mod("Enter"));
-        yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* settled(tabTitles(window), (titles) => titles.includes("Plan the move"));
-        yield* promise(() => open("Draft release notes").focus());
-        yield* press(window, "Enter");
-        yield* settled(tabTitles(window), (titles) => titles.includes("Draft release notes"));
-        expect(yield* tabTitles(window)).toStrictEqual(["History", "Draft release notes"]);
-        expect(yield* panels(window)).toHaveLength(2);
-        expect(yield* promise(() => historyOf(window).count())).toBe(1);
-      }).pipe(Effect.scoped),
-    300_000,
-  );
-
-  it.effect(
-    "opens a row found by an old message of a long conversation at that message, which a plain open leaves out of view",
-    () =>
-      Effect.gen(function* () {
-        const thread = (n: number, title: string): Seed => ({
-          n,
-          title,
-          workspace: null,
-          at: now - n * 3_600_000,
-          messages: Array.from({ length: 60 }, (_, m) =>
-            m === 2
-              ? "the needle sits in this old message"
-              : `filler message number ${m} of the thread`,
-          ),
-        });
-        const { home, ids } = yield* homeWithHistory([
-          thread(8, "Long thread A"),
-          thread(9, "Long thread B"),
-        ]);
-        const window = yield* launched(home.home);
-        const { page } = window;
-        yield* openHistory(window);
-        const a = ids.get(8) ?? "";
-        const b = ids.get(9) ?? "";
-        yield* promise(() =>
-          historyOf(window).getByRole("button", { name: "Long thread A" }).click(),
-        );
-        yield* promise(() => page.locator(`section[aria-label="Session ${a}"]`).waitFor());
-        yield* settled(
-          standing(window, a, "filler message number 59"),
-          (now) => now !== null && now.visible,
-        );
-        const plain = yield* standing(window, a, "the needle sits");
-        expect(plain === null || !plain.visible).toBe(true);
-
-        yield* settled(
-          Effect.gen(function* () {
-            yield* search(window, "needle");
-            return yield* titlesOf(window);
-          }),
-          (titles) => titles.length === 2,
-          "30 seconds",
-        );
-        yield* promise(() =>
-          historyOf(window).getByRole("button", { name: "Long thread B" }).click(),
-        );
-        yield* promise(() => page.locator(`section[aria-label="Session ${b}"]`).waitFor());
-        const found = yield* settled(
-          standing(window, b, "the needle sits"),
-          (now) => now !== null && now.visible,
-        );
-        expect(found?.visible).toBe(true);
-      }).pipe(Effect.scoped),
-    300_000,
-  );
-
-  it.effect(
-    "shows the time of every row at 390 px on a touch screen with no hover, the archived rows beside their button, without overflow",
-    () =>
-      Effect.gen(function* () {
-        const { home } = yield* homeWithHistory(examples, { archivedWorkspaces: ["lantern"] });
-        const window = yield* launched(home.home);
-        const { page } = window;
-        yield* openHistory(window);
-        yield* promise(() =>
-          window.app.evaluate(({ BrowserWindow }) =>
-            BrowserWindow.getAllWindows()[0]?.setContentSize(390, 800),
-          ),
-        );
-        yield* promise(() => page.waitForFunction(() => innerWidth === 390));
-        const cdp = yield* promise(() => page.context().newCDPSession(page));
-        yield* promise(() =>
-          cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
-        );
-        expect(yield* promise(() => page.evaluate(() => matchMedia("(hover: none)").matches))).toBe(
-          true,
-        );
-        const rows = yield* settled(
-          promise(() =>
-            historyOf(window)
-              .locator("li[data-session]")
-              .evaluateAll((all) =>
-                all.map((row) => {
-                  const time = row.querySelector("time")?.getBoundingClientRect();
-                  const button = row
-                    .querySelector("button[aria-label^=Unarchive]")
-                    ?.getBoundingClientRect();
-                  const box = row.getBoundingClientRect();
-                  return {
-                    narrow: box.width <= 390,
-                    shown: time !== undefined && time.width > 0,
-                    inside:
-                      time !== undefined &&
-                      time.right <= box.right &&
-                      (button?.right ?? 0) <= box.right,
-                    beside:
-                      button === undefined || (time !== undefined && time.right <= button.left),
-                  };
-                }),
-              ),
-          ),
-          (found) => found.length === 5 && found.every(({ narrow }) => narrow),
-        );
-        expect(
-          rows.map(({ narrow, shown, inside, beside }) => ({ narrow, shown, inside, beside })),
-        ).toStrictEqual(Array(5).fill({ narrow: true, shown: true, inside: true, beside: true }));
-        const overflow = yield* promise(() =>
-          page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
-        );
-        expect(overflow).toBe(0);
       }).pipe(Effect.scoped),
     300_000,
   );

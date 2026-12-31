@@ -81,26 +81,18 @@ export const homeWithSessions = (plugins: Readonly<Record<string, Files>> = {}) 
 
 export const boxOf = ({ page }: Window) => page.getByRole("dialog", { name: "Search" });
 
-// Launches the window and waits until Mod+K opens the box: the plugins load a moment after the bar, and a key
-// pressed before is left to the page. Mod+K toggles the box, so each probe is a key that opens it when a handler
-// takes it. The handler takes the key as soon as the binding is known, but the box opens only once it listens,
-// so a probe taken before that opens nothing. The helper presses again only after a taken probe left the box
-// closed for 5 s, which no late open does, and otherwise waits for the box that probe opens.
+// Mod+K toggles, so the helper presses it once: after the closed box is mounted, whose `opens` subscription starts
+// within a few ms, and once a handler takes the key. Then it waits as long as the box needs to open.
 export const launchWithBox = (home: string, userData: string) =>
   Effect.tap(launchWithKeys(home, userData), (window) =>
     Effect.gen(function* () {
-      for (;;) {
-        while (yield* leftToBrowser(window, "k")) yield* Effect.sleep("100 millis");
-        const opened = yield* promise(() =>
-          boxOf(window)
-            .waitFor({ timeout: 5_000 })
-            .then(
-              () => true,
-              () => false,
-            ),
-        );
-        if (opened) break;
-      }
+      yield* promise(() =>
+        window.page
+          .locator('dialog[data-command="pico/palette-ui/open"]')
+          .waitFor({ state: "attached" }),
+      );
+      while (yield* leftToBrowser(window, "k")) yield* Effect.sleep("100 millis");
+      yield* promise(() => boxOf(window).waitFor());
       yield* promise(() => window.page.keyboard.press("Escape"));
       return yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
     }),

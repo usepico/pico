@@ -9,6 +9,7 @@ import * as Html from "effect/ui/html/Html";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { ToolContent, ToolView, type ToolViewOf } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { DiffView } from "@usepico/diff-ui/api";
 import editUi from "@usepico/edit-ui/ui";
 import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
@@ -45,6 +46,20 @@ const content = ToolContent.toLayer(
   }),
 );
 
+// Stands in for pico/diff-ui, which draws the diff: shows the props the view hands it.
+const diff = DiffView.toLayer(
+  Html.component({
+    name: "Diff",
+    props: DiffView.props,
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) => h.pre.attr("data-diff", "").children(JSON.stringify(h.props)),
+  }),
+);
+
 type Props = typeof View.props.Type;
 
 const edit = (output: Schema.Json, text = "done"): Props => ({
@@ -68,7 +83,7 @@ const show = (props: Props) =>
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
     );
     const context = yield* Layer.build(
-      Layer.merge(editUi.features, content).pipe(Layer.provide(services)),
+      Layer.mergeAll(editUi.features, diff, content).pipe(Layer.provide(services)),
     );
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
@@ -81,13 +96,15 @@ const show = (props: Props) =>
     return { element, change: (next: Props) => root.setProps(next) };
   });
 
-const rowsOf = (element: DomElement) =>
-  [...element.querySelectorAll("[data-sign]")].map((row) => ({
-    tag: row.tagName.toLowerCase(),
-    sign: row.getAttribute("data-sign"),
-    number: row.children[0]?.textContent,
-    text: row.children[2]?.textContent,
-  }));
+const drawn = (element: DomElement) => {
+  const found = element.querySelector("[data-diff]");
+  if (found === null) return undefined;
+  const props = JSON.parse(found.textContent ?? "") as typeof DiffView.props.Type;
+  return {
+    ...props,
+    hunks: props.hunks.map((hunk) => hunk.map(({ sign, line, text }) => `${sign}${line}|${text}`)),
+  };
+};
 
 const twoHunks = [
   " 3|line 3\ttab | pipe",
@@ -107,83 +124,54 @@ const later = (check: () => boolean) =>
 
 describe("the diff of an edit", () => {
   it.effect(
-    "shows the path, then each stored row with its number, sign and text, whole, and marks the jump between hunks",
+    "hands the diff the path, each stored row with its sign, number and text, and a hunk for each jump between hunks, in a capped box",
     () =>
       Effect.gen(function* () {
         const { element } = yield* show(edit({ path: "/work/a.txt", tag: "ABCD", diff: twoHunks }));
-        yield* later(() => element.querySelector("[data-sign]") !== null);
-        expect(element.querySelector("p")?.textContent).toBe("/work/a.txt");
-        expect(rowsOf(element)).toStrictEqual([
-          { tag: "div", sign: " ", number: "3", text: "line 3\ttab | pipe" },
-          { tag: "div", sign: " ", number: "4", text: "line 4" },
-          { tag: "del", sign: "-", number: "5", text: "line 5" },
-          { tag: "ins", sign: "+", number: "5", text: "changed" },
-          { tag: "div", sign: " ", number: "6", text: "line 6" },
-          { tag: "div", sign: " ", number: "38", text: "line 38" },
-          { tag: "del", sign: "-", number: "39", text: "line 39" },
-          { tag: "ins", sign: "+", number: "39", text: "x" },
-          { tag: "ins", sign: "+", number: "40", text: "y" },
-          { tag: "div", sign: " ", number: "40", text: "line 40" },
-        ]);
-        const region = element.querySelector('[role="region"]');
-        expect(region?.getAttribute("aria-label")).toBe("Diff");
-        expect(region?.getAttribute("tabindex")).toBe("0");
-        const separators = [...element.querySelectorAll('[role="separator"]')];
-        expect(separators).toHaveLength(1);
-        expect(separators[0]?.nextElementSibling?.children[0]?.textContent).toBe("38");
+        yield* later(() => drawn(element) !== undefined);
+        expect(drawn(element)).toStrictEqual({
+          path: "/work/a.txt",
+          hunks: [
+            [" 3|line 3\ttab | pipe", " 4|line 4", "-5|line 5", "+5|changed", " 6|line 6"],
+            [" 38|line 38", "-39|line 39", "+39|x", "+40|y", " 40|line 40"],
+          ],
+          notes: [],
+          height: "capped",
+        });
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "shows the signs as text beside each row, so that a copy reads as a diff, and no sign on a context row",
-    () =>
-      Effect.gen(function* () {
-        const { element } = yield* show(edit({ path: "/a.txt", tag: "ABCD", diff: twoHunks }));
-        yield* later(() => element.querySelector("[data-sign]") !== null);
-        const signs = [...element.querySelectorAll("[data-sign]")].map(
-          (row) => row.children[1]?.textContent,
-        );
-        expect(signs).toStrictEqual([" ", " ", "-", "+", " ", " ", "-", "+", "+", " "]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "names a deleted file's path with Deleted and shows its removed rows, and a moved file by its new path",
+    "marks a deleted file as deleted and shows its removed rows, and shows a moved file by its new path",
     () =>
       Effect.gen(function* () {
         const { element, change } = yield* show(
           edit({ path: "/work/gone.txt", diff: "-1|gone1\n-2|gone2" }, "Deleted gone.txt."),
         );
-        yield* later(() => element.querySelector("[data-sign]") !== null);
-        expect(element.querySelector("p")?.textContent).toBe("Deleted/work/gone.txt");
-        expect(rowsOf(element).map(({ sign, number, text }) => [sign, number, text])).toStrictEqual(
-          [
-            ["-", "1", "gone1"],
-            ["-", "2", "gone2"],
-          ],
-        );
+        yield* later(() => drawn(element) !== undefined);
+        expect(drawn(element)).toMatchObject({
+          path: "/work/gone.txt",
+          change: "deleted",
+          hunks: [["-1|gone1", "-2|gone2"]],
+        });
         change(edit({ path: "/work/new.txt", tag: "ABCD", diff: " 1|a\n-2|b\n+2|B" }));
-        yield* later(() => element.querySelector("p")?.textContent === "/work/new.txt");
-        expect(element.querySelector("p")?.textContent).toBe("/work/new.txt");
+        yield* later(() => drawn(element)?.path === "/work/new.txt");
+        expect(drawn(element)?.change).toBeUndefined();
       }).pipe(Effect.scoped),
   );
 
-  it.effect("says what the tool said when the diff is empty, in place of an empty block", () =>
+  it.effect("says what the tool said when the diff is empty", () =>
     Effect.gen(function* () {
       const { element } = yield* show(
         edit({ path: "/work/m.txt", tag: "ABCD", diff: "" }, "Moved to m.txt"),
       );
-      yield* later(() => element.querySelectorAll("p").length === 2);
-      expect([...element.querySelectorAll("p")].map((p) => p.textContent)).toStrictEqual([
-        "/work/m.txt",
-        "Moved to m.txt",
-      ]);
-      expect(element.querySelector('[role="region"]')).toBeNull();
+      yield* later(() => drawn(element) !== undefined);
+      expect(drawn(element)).toMatchObject({ hunks: [], notes: ["Moved to m.txt"] });
     }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "shows every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut",
+    "hands over every row of a cut diff that reads as a row, leaves out a last piece that does not, and says the diff is cut",
     () =>
       Effect.gen(function* () {
         for (const [last, shown] of [
@@ -196,32 +184,30 @@ describe("the diff of an edit", () => {
           yield* Effect.gen(function* () {
             const cut = `-1|one\n-2|two\n${last}\n[diff cut: 30000 of 41234 characters shown]`;
             const { element } = yield* show(edit({ path: "/work/big.txt", diff: cut }));
-            yield* later(() => element.querySelector("[data-sign]") !== null);
-            expect(rowsOf(element).map(({ number }) => number)).toStrictEqual(
-              ["1", "2", "3"].slice(0, shown),
-            );
-            expect([...element.querySelectorAll("p")].at(-1)?.textContent).toBe(
+            yield* later(() => drawn(element) !== undefined);
+            expect(
+              drawn(element)
+                ?.hunks.flat()
+                .map((row) => row.split("|")[0]),
+            ).toStrictEqual(["-1", "-2", "-3"].slice(0, shown));
+            expect(drawn(element)?.notes).toStrictEqual([
               "Diff cut: 30000 of 41234 characters shown",
-            );
+            ]);
           }).pipe(Effect.scoped);
         }
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "keeps a line's tabs and bars and drops the carriage return of a CRLF file, and shows a line of any length as one row",
+    "keeps a line's tabs and bars and drops the carriage return of a CRLF file, and hands over a line of any length whole",
     () =>
       Effect.gen(function* () {
         const long = "x".repeat(5_000);
         const { element } = yield* show(
-          edit({
-            path: "/a.txt",
-            tag: "ABCD",
-            diff: `-1|a|b\t|c\r\n+1|${long}\n 2|`,
-          }),
+          edit({ path: "/a.txt", tag: "ABCD", diff: `-1|a|b\t|c\r\n+1|${long}\n 2|` }),
         );
-        yield* later(() => element.querySelector("[data-sign]") !== null);
-        expect(rowsOf(element).map(({ text }) => text)).toStrictEqual(["a|b\t|c", long, ""]);
+        yield* later(() => drawn(element) !== undefined);
+        expect(drawn(element)?.hunks.flat()).toStrictEqual(["-1|a|b\t|c", `+1|${long}`, " 2|"]);
       }).pipe(Effect.scoped),
   );
 
@@ -232,7 +218,7 @@ describe("the diff of an edit", () => {
         const good = edit({ path: "/a.txt", tag: "ABCD", diff: " 1|a" });
         const { element, change } = yield* show(good);
         const content = () => element.querySelector("[data-content]")?.textContent;
-        yield* later(() => element.querySelector("[data-sign]") !== null);
+        yield* later(() => element.querySelector("[data-diff]") !== null);
         expect(content()).toBeUndefined();
         const cases: ReadonlyArray<readonly [string, Props]> = [
           [
@@ -271,11 +257,11 @@ describe("the diff of an edit", () => {
         for (const [, props] of cases) {
           change(props);
           yield* later(() => content() !== undefined);
-          expect(element.querySelector("[data-sign]")).toBeNull();
+          expect(element.querySelector("[data-diff]")).toBeNull();
           expect(content()).toBe(`edit ${props.result?.text}`);
           change(good);
           yield* later(() => content() === undefined);
-          expect(element.querySelector("[data-sign]")).not.toBeNull();
+          expect(element.querySelector("[data-diff]")).not.toBeNull();
         }
       }).pipe(Effect.scoped),
   );

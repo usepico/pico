@@ -4,10 +4,10 @@ import { themes } from "@usepico/theme-ui/themes";
 type Rgb = readonly [number, number, number];
 
 const plugins = `${import.meta.dirname}/../../..`;
-const editCss = await Bun.file(`${plugins}/edit-ui/src/ui/edit.module.css`).text();
-const conversationCss = await Bun.file(
-  `${plugins}/conversation-ui/src/ui/conversation.module.css`,
-).text();
+const diffCss = await Bun.file(`${plugins}/diff-ui/src/ui/diff.module.css`).text();
+const syntaxCss = await Bun.file(`${plugins}/../packages/highlight/src/syntax.module.css`).text();
+const filesCss = await Bun.file(`${plugins}/files-ui/src/ui/files.module.css`).text();
+const markdownCss = await Bun.file(`${plugins}/markdown-ui/src/ui/markdown.module.css`).text();
 
 const parse = (hex: string): Rgb => {
   const found = /^#([0-9a-f]{6})$/iu.exec(hex)?.[1];
@@ -75,33 +75,33 @@ const only = (css: string, pattern: RegExp, what: string) => {
 const style = () => {
   const text2 = Number(
     only(
-      conversationCss,
-      /--text2: color-mix\(in oklab, var\(--foreground\) (\d+)%, var\(--muted-foreground\)\);/gu,
-      "--text2",
+      diffCss,
+      /--text: color-mix\(in oklab, var\(--foreground\) (\d+)%, var\(--muted-foreground\)\);/gu,
+      "--text",
     )[1],
   );
   only(
-    editCss,
-    /\.diff \{[^}]*\n  background: var\(--muted\);[^}]*\n  color: var\(--text2\);/gu,
-    ".diff on --muted with --text2",
+    diffCss,
+    /\.region \{[^}]*\n  background: var\(--muted\);\n  color: var\(--text\);/gu,
+    ".region on --muted with --text",
   );
   only(
-    editCss,
-    /\.row\[data-sign="\+"\] \.number,\n\.row\[data-sign="-"\] \.number \{\n  color: inherit;\n\}/gu,
+    diffCss,
+    /\.row\[data-sign="\+"\]::before,\n\.row\[data-sign="-"\]::before \{\n  color: inherit;\n\}/gu,
     "number color of the changed rows",
   );
   return (["+", "-"] as const).map((sign) => {
     const row = `\\.row\\[data-sign="${sign === "+" ? "\\+" : sign}"\\]`;
-    const [, tintToken, tint] = only(
-      editCss,
+    const [, share, tintToken, tint] = only(
+      diffCss,
       new RegExp(
-        `${row} \\{\\n  background: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, transparent\\);\\n\\}`,
+        `${row} \\{\\n  --share: (\\d+)%;\\n  background: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, transparent\\);\\n\\}`,
         "gu",
       ),
       `row tint of ${sign}`,
     );
     const [, signToken, signShare] = only(
-      editCss,
+      diffCss,
       new RegExp(
         `${row} \\.sign \\{\\n  color: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, var\\(--foreground\\)\\);\\n\\}`,
         "gu",
@@ -113,6 +113,7 @@ const style = () => {
       tintToken: tintToken ?? "",
       signToken: signToken ?? "",
       tint: Number(tint),
+      share: Number(share),
       signShare: Number(signShare),
       text2,
     };
@@ -127,7 +128,7 @@ export interface Row {
 }
 
 // The sign, line number and text of each changed row of an edit's diff on that row, as the CSS of
-// pico/edit-ui draws them: the row is its token at a share of alpha over muted.
+// pico/diff-ui draws them: the row is its token at a share of alpha over muted.
 export const rows = (): ReadonlyArray<Row> => {
   const styles = style();
   return ThemeName.literals.flatMap((theme) =>
@@ -209,6 +210,130 @@ export const addedHues = (): ReadonlyArray<Hue> => {
   );
 };
 
+// The syntaxes of @usepico/highlight, from its stylesheet, so that one added there is checked here.
+const syntaxes = [...syntaxCss.matchAll(/^\.([a-z]+) \{/gmu)].map(([, name]) => name ?? "");
+
+export interface SyntaxRow {
+  readonly theme: ThemeName;
+  readonly appearance: "light" | "dark";
+  readonly syntax: string;
+  readonly sign: "+" | "-";
+  // The syntax color of a changed row, mixed toward --foreground, on the row.
+  readonly ratio: number;
+  // The theme's own color of the syntax on the row with no mix, and on --muted with no tint.
+  readonly untouched: number;
+  readonly onMuted: number;
+}
+
+const changedToken = (syntax: string) =>
+  only(
+    diffCss,
+    new RegExp(
+      `\\.${syntax} \\{\\n  color: color-mix\\(in oklab, var\\(--([a-z-]+)\\) var\\(--share\\), var\\(--foreground\\)\\);\\n\\}`,
+      "gu",
+    ),
+    `color of ${syntax} on a changed row`,
+  )[1] ?? "";
+
+// Each syntax color of a changed row of a diff, on the row's tint over --muted, as pico/diff-ui draws
+// it: the theme's color mixed toward --foreground, in the share that the row's sign sets. A context row has no tint and no mix, and its
+// colors are the theme's.
+export const syntaxRows = (): ReadonlyArray<SyntaxRow> => {
+  const styles = style();
+  return ThemeName.literals.flatMap((theme) =>
+    (["light", "dark"] as const).flatMap((appearance) => {
+      const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
+      return styles.flatMap(({ sign, tintToken, tint, share }) => {
+        const row = over(color(tintToken), tint / 100, color("muted"));
+        return syntaxes.map((syntax) => {
+          const token = changedToken(syntax);
+          return {
+            theme,
+            appearance,
+            syntax,
+            sign,
+            ratio: ratio(mixOklab(color(token), share, color("foreground")), row),
+            untouched: ratio(color(token), row),
+            onMuted: ratio(color(token), color("muted")),
+          };
+        });
+      });
+    }),
+  );
+};
+
+export interface DiffSyntaxRow {
+  readonly theme: ThemeName;
+  readonly appearance: "light" | "dark";
+  readonly syntax: "inserted" | "deleted";
+  readonly where: "text view" | "fence";
+  readonly ratio: number;
+}
+
+const block = (css: string, selector: string, background: string) => {
+  const found = only(
+    css,
+    new RegExp(`${selector} \\{[^}]*\\n  background: var\\(--(${background})\\);`, "gu"),
+    `${selector} on --${background}`,
+  );
+  return found[1] ?? "";
+};
+
+// The two syntaxes of a diff's source, as the text view of pico/files-ui and a fence of
+// pico/markdown-ui draw them, each on the background of the place.
+// The token and share that the source's added and removed text are mixed from, and those of the + and
+// - signs of a drawn diff, which the text is to match.
+export const sourceMixes = () => {
+  const signs = style();
+  return (["inserted", "deleted"] as const).map((syntax, at) => {
+    const [, token, share] = only(
+      syntaxCss,
+      new RegExp(
+        `\\.${syntax} \\{\\n  color: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, var\\(--foreground\\)\\);\\n\\}`,
+        "gu",
+      ),
+      `color of ${syntax}`,
+    );
+    return {
+      syntax,
+      text: [token, Number(share)],
+      sign: [signs[at]?.signToken, signs[at]?.signShare],
+    };
+  });
+};
+
+export const diffSyntaxRows = (): ReadonlyArray<DiffSyntaxRow> => {
+  const places = [
+    ["text view", block(filesCss, "\\.page", "background")],
+    ["fence", block(markdownCss, "\\.code", "muted")],
+  ] as const;
+  const mixes = (["inserted", "deleted"] as const).map((syntax) => {
+    const [, token, share] = only(
+      syntaxCss,
+      new RegExp(
+        `\\.${syntax} \\{\\n  color: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, var\\(--foreground\\)\\);\\n\\}`,
+        "gu",
+      ),
+      `color of ${syntax}`,
+    );
+    return { syntax, token: token ?? "", share: Number(share) };
+  });
+  return ThemeName.literals.flatMap((theme) =>
+    (["light", "dark"] as const).flatMap((appearance) => {
+      const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
+      return places.flatMap(([where, background]) =>
+        mixes.map(({ syntax, token, share }) => ({
+          theme,
+          appearance,
+          syntax,
+          where,
+          ratio: ratio(mixOklab(color(token), share, color("foreground")), color(background)),
+        })),
+      );
+    }),
+  );
+};
+
 if (import.meta.main) {
   const all = rows();
   const lines = all.map(
@@ -226,6 +351,24 @@ if (import.meta.main) {
     lines.push(
       `${theme.padEnd(20)} ${appearance.padEnd(5)} ${hue.toFixed(0).padStart(5)}  hue of the ${part} of a + row, --${token}`,
     );
+  const syntaxAll = syntaxRows();
+  for (const row of syntaxAll)
+    lines.push(
+      `${row.theme.padEnd(20)} ${row.appearance.padEnd(5)} ${row.ratio.toFixed(2).padStart(6)}  ${row.syntax} on a ${row.sign} row (theme's color ${row.untouched.toFixed(2)}, on --muted ${row.onMuted.toFixed(2)})`,
+    );
+  const diffSyntax = diffSyntaxRows();
+  for (const row of diffSyntax)
+    lines.push(
+      `${row.theme.padEnd(20)} ${row.appearance.padEnd(5)} ${row.ratio.toFixed(2).padStart(6)}  ${row.syntax} in the ${row.where}`,
+    );
+  const failingSyntax = syntaxAll.filter(({ ratio: found }) => found < 4.5);
+  const failingDiffSyntax = diffSyntax.filter(({ ratio: found }) => found < 4.5);
+  const tintOnly = syntaxAll.filter(({ untouched, onMuted }) => untouched < 4.5 && onMuted >= 4.5);
+  const themeOwn = syntaxAll.filter(({ onMuted }) => onMuted < 4.5);
+  lines.push(
+    `${syntaxAll.length} syntax pairs on changed rows: ${failingSyntax.length} under 4.5:1 after the mix; ${tintOnly.length} were under only because of the tint; ${themeOwn.length} are under on --muted whatever the tint`,
+  );
+  lines.push(`${diffSyntax.length} diff syntax pairs: ${failingDiffSyntax.length} under 4.5:1`);
   lines.push(`${all.length} pairs, ${failing.length} under 4.5:1`);
   process.stdout.write(`${lines.join("\n")}\n`);
   if (failing.length > 0) process.exit(1);

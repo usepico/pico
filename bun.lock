@@ -393,16 +393,32 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/diff-ui": {
+      "name": "@usepico/diff-ui",
+      "dependencies": {
+        "@usepico/files-ui": "workspace:*",
+        "@usepico/highlight": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/edit-ui": {
       "name": "@usepico/edit-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/diff-ui": "workspace:*",
         "@usepico/files-tools": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/files-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "happy-dom": "catalog:",
       },
@@ -1271,10 +1287,13 @@
         "@effect/platform-bun": "catalog:",
         "@usepico/context-window-ui": "workspace:*",
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/diff-ui": "workspace:*",
         "@usepico/edit-ui": "workspace:*",
+        "@usepico/files-ui": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/keys-ui": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
         "@usepico/mentions": "workspace:*",
         "@usepico/message-rail-ui": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
@@ -2607,6 +2626,8 @@
     "@usepico/device-channel": ["@usepico/device-channel@workspace:packages/device-channel"],
 
     "@usepico/devices": ["@usepico/devices@workspace:plugins/devices"],
+
+    "@usepico/diff-ui": ["@usepico/diff-ui@workspace:plugins/diff-ui"],
 
     "@usepico/edit-ui": ["@usepico/edit-ui@workspace:plugins/edit-ui"],
 

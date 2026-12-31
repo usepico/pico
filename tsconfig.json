@@ -4,6 +4,7 @@
   "exclude": [
     "node_modules",
     "repos",
+    "packages/highlight",
     "plugins/*-ui",
     "plugins/html",
     "plugins/markdown-preview",

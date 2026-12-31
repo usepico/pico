@@ -45,6 +45,15 @@ describe("highlight", () => {
 
   it("answers undefined for a language it does not know", () => {
     expect(highlight("nonsense-lang", "a")).toBeUndefined();
+    expect(highlight("ansi", "a")).toBeUndefined();
+  });
+
+  it("gives the text of a removed line of a diff the deleted syntax and the text of an added line the inserted one, and the sign neither", () => {
+    const runs = highlight("diff", " keep\n-old\n+new\n");
+    expect(runs?.find(([part]) => part === "old")?.[1]).toBe("deleted");
+    expect(runs?.find(([part]) => part === "new")?.[1]).toBe("inserted");
+    expect(runs?.find(([part]) => part === "-")?.[1]).toBe("punctuation");
+    expect(runs?.find(([part]) => part.includes("keep"))?.[1]).toBeUndefined();
   });
 });
 
@@ -139,6 +148,7 @@ describe("slices", () => {
 
   it("answers undefined for a language it does not know", () => {
     expect(slices("nonsense-lang", "a")).toBeUndefined();
+    expect(slices("ansi", "a")).toBeUndefined();
   });
 });
 

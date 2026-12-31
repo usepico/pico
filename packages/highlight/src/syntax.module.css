@@ -29,3 +29,11 @@
 .punctuation {
   color: var(--syntax-punctuation);
 }
+
+.inserted {
+  color: color-mix(in oklab, var(--success) 60%, var(--foreground));
+}
+
+.deleted {
+  color: color-mix(in oklab, var(--destructive) 60%, var(--foreground));
+}

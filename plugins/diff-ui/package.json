@@ -1,0 +1,23 @@
+{
+  "name": "@usepico/diff-ui",
+  "private": true,
+  "description": "Draws diffs, and shows .patch and .diff files as diffs.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./patch": "./src/patch.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/files-ui": "workspace:*",
+    "@usepico/highlight": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

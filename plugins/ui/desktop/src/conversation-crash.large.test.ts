@@ -8,6 +8,7 @@ import { s1, s1Entries } from "@usepico/conversation-ui/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import {
   click,
+  moveToNewSpace,
   openFromMenu,
   openFromTree,
   panels,
@@ -15,7 +16,6 @@ import {
   sessionRow,
   settled,
   statusOf,
-  tabIn,
   texts,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
@@ -101,10 +101,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // Moving the tree to a new Space opens the session there: its tab in the first Space stays.
         // The second tab has the rows when it mounts. In the first they came later.
-        yield* promise(() => tabIn(window, 0, "Sessions").click({ button: "right" }));
-        yield* promise(() =>
-          window.page.locator(".pico-menu").getByText("New Space", { exact: true }).click(),
-        );
+        yield* moveToNewSpace(window, 0, "Sessions");
         yield* promise(() => sessionRow(window, session).click());
         yield* settled(
           promise(() => conversations.count()),

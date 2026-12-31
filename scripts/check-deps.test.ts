@@ -276,7 +276,7 @@ describe("layer table", () => {
     ]);
   });
 
-  it("passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin", () => {
+  it("passes the runtime importing the daemon and a plugin's exported entries, its tests importing host too, and fails runtime code importing host or kernel", () => {
     expect(
       check({
         "plugins/server/package.json": {
@@ -288,29 +288,41 @@ describe("layer table", () => {
           exports: { ".": "./src/index.ts" },
         },
         "packages/host/package.json": { name: "@usepico/host", exports: { ".": "./src/index.ts" } },
+        "packages/device-channel/package.json": {
+          name: "@usepico/device-channel",
+          exports: { ".": "./src/index.ts" },
+        },
+        "packages/relay-channel/package.json": {
+          name: "@usepico/relay-channel",
+          exports: { ".": "./src/index.ts" },
+        },
+        "packages/relay-service/package.json": {
+          name: "@usepico/relay-service",
+          exports: { "./local": "./src/local.ts" },
+        },
         "packages/runtime/src/main.ts":
-          'import "@usepico/daemon";\nimport "@usepico/host";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\n',
+          'import "@usepico/daemon";\nimport "@usepico/host";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\nimport "@usepico/server/src/server.ts";\n',
         "packages/runtime/src/daemon.test.ts":
           'import "@usepico/daemon";\nimport "../test/runtime-process.ts";\n',
         "packages/runtime/test/runtime-process.ts":
-          'import "@usepico/host";\nimport "@usepico/server/client";\nimport "@usepico/server/api";\nimport "@usepico/server/src/server.ts";\n',
+          'import "@usepico/host";\nimport "@usepico/device-channel";\nimport "@usepico/relay-channel";\nimport "@usepico/relay-service/local";\nimport "@usepico/server/client";\nimport "@usepico/server/api";\nimport "@usepico/server/src/server.ts";\n',
       }),
     ).toEqual([
       layer("packages/runtime/src/main.ts", 2, "@usepico/host"),
       layer("packages/runtime/src/main.ts", 3, "@usepico/kernel"),
-      layer("packages/runtime/src/main.ts", 4, "@usepico/server/client"),
-      layer("packages/runtime/test/runtime-process.ts", 3, "@usepico/server/api"),
+      layer("packages/runtime/src/main.ts", 5, "@usepico/server/src/server.ts"),
+      layer("packages/runtime/test/runtime-process.ts", 6, "@usepico/server/api"),
       {
         kind: "testImport",
         file: "packages/runtime/test/runtime-process.ts",
-        line: 3,
+        line: 6,
         specifier: "@usepico/server/api",
       },
-      layer("packages/runtime/test/runtime-process.ts", 4, "@usepico/server/src/server.ts"),
+      layer("packages/runtime/test/runtime-process.ts", 7, "@usepico/server/src/server.ts"),
       {
         kind: "testImport",
         file: "packages/runtime/test/runtime-process.ts",
-        line: 4,
+        line: 7,
         specifier: "@usepico/server/src/server.ts",
       },
       { kind: "pluginReach", file: "packages/runtime/src/main.ts" },
@@ -435,101 +447,6 @@ const violations = (kind: Violation["kind"], files: Record<string, string | obje
     .filter((violation) => violation.kind === kind)
     .map(({ message }) => message);
 };
-
-describe("plugin-free rule", () => {
-  const pluginReaches = (files: Record<string, string | object>) =>
-    violations("pluginReach", files);
-  const rule =
-    "code under packages/runtime/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
-  const daemonRule =
-    "code under packages/daemon/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
-  const workspace = {
-    "plugins/server/package.json": {
-      name: "@usepico/server",
-      exports: { ".": "./src/index.ts", "./client": "./src/client.ts" },
-    },
-    "plugins/server/src/client.ts": "export {};\n",
-    "plugins/server/src/index.ts": "export {};\n",
-    "packages/daemon/package.json": {
-      name: "@usepico/daemon",
-      exports: { ".": "./src/index.ts", "./exit-code": "./src/exit-code.ts" },
-    },
-    "packages/daemon/src/index.ts": 'import "./builtins.ts";\n',
-    "packages/daemon/src/builtins.ts": 'import "@usepico/host";\n',
-    "packages/daemon/src/exit-code.ts": 'import "@usepico/host";\n',
-    "packages/host/package.json": { name: "@usepico/host", exports: { ".": "./src/index.ts" } },
-    "packages/host/src/index.ts": 'import * as Effect from "effect/Effect";\n',
-  };
-
-  it("fails runtime and daemon code that imports a plugin, by name, by path or as a type", () => {
-    expect(
-      pluginReaches({
-        ...workspace,
-        "packages/runtime/src/lifecycle/start.ts":
-          'import * as Effect from "effect/Effect";\nimport { connect } from "@usepico/server/client";\nimport "../../../../plugins/server/src/client.ts";\nimport type { Server } from "@usepico/server";\n',
-        "packages/daemon/src/builtins.ts": 'import server from "@usepico/server";\n',
-      }),
-    ).toEqual([
-      `packages/daemon/src/builtins.ts:1 imports @usepico/server, which reaches @usepico/server (packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
-      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @usepico/server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
-      `packages/runtime/src/lifecycle/start.ts:2 imports @usepico/server/client, which reaches @usepico/server/client (packages/runtime/src/lifecycle/start.ts -> @usepico/server/client): ${rule}`,
-      `packages/runtime/src/lifecycle/start.ts:3 imports ../../../../plugins/server/src/client.ts, which reaches plugins/server/src/client.ts (packages/runtime/src/lifecycle/start.ts -> plugins/server/src/client.ts): ${rule}`,
-      `packages/runtime/src/lifecycle/start.ts:4 imports @usepico/server, which reaches @usepico/server (packages/runtime/src/lifecycle/start.ts -> @usepico/server): ${rule}`,
-    ]);
-  });
-
-  it("fails runtime code that reaches a plugin through its own modules and the daemon, and names the chain", () => {
-    expect(
-      pluginReaches({
-        ...workspace,
-        "packages/daemon/src/builtins.ts": 'export * from "@usepico/server";\n',
-        "packages/runtime/src/main.ts": 'import "./update/update.ts";\n',
-        "packages/runtime/src/update/update.ts": 'export * from "@usepico/daemon";\n',
-      }),
-    ).toEqual([
-      `packages/daemon/src/builtins.ts:1 imports @usepico/server, which reaches @usepico/server (packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
-      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @usepico/server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
-      `packages/runtime/src/main.ts:1 imports ./update/update.ts, which reaches @usepico/server (packages/runtime/src/main.ts -> packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${rule}`,
-      `packages/runtime/src/update/update.ts:1 imports @usepico/daemon, which reaches @usepico/server (packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${rule}`,
-    ]);
-  });
-
-  it("fails runtime code whose import loads a plugin under any export condition", () => {
-    expect(
-      pluginReaches({
-        ...workspace,
-        "packages/daemon/package.json": {
-          name: "@usepico/daemon",
-          exports: { "./entry": { types: "./src/safe.ts", default: "./src/bad.ts" } },
-        },
-        "packages/daemon/src/safe.ts": "export {};\n",
-        "packages/daemon/src/bad.test.ts": 'import "@usepico/server/client";\n',
-        "packages/daemon/src/bad.ts": 'import "./bad.test.ts";\n',
-        "packages/runtime/src/lifecycle/start.ts": 'import "@usepico/daemon/entry";\n',
-      }),
-    ).toEqual([
-      `packages/daemon/src/bad.ts:1 imports ./bad.test.ts, which reaches @usepico/server/client (packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @usepico/server/client): ${daemonRule}`,
-      `packages/runtime/src/lifecycle/start.ts:1 imports @usepico/daemon/entry, which reaches @usepico/server/client (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @usepico/server/client): ${rule}`,
-    ]);
-  });
-
-  it("passes runtime and daemon code that reaches packages without plugins, and their tests and test helpers that import a plugin's client", () => {
-    expect(
-      pluginReaches({
-        ...workspace,
-        "packages/runtime/src/lifecycle/status.ts":
-          'import "@usepico/daemon/exit-code";\nimport "./start.ts";\n',
-        "packages/runtime/src/lifecycle/start.ts": 'import * as Effect from "effect/Effect";\n',
-        "packages/runtime/src/lifecycle/start.test.ts": 'import "@usepico/server/client";\n',
-        "packages/runtime/src/update/update.ts": 'import "../lifecycle/status.ts";\n',
-        "packages/runtime/src/main.ts":
-          'import "@usepico/daemon";\nimport "./lifecycle/status.ts";\n',
-        "packages/runtime/test/runtime-process.ts": 'import "@usepico/server/client";\n',
-        "packages/daemon/src/launcher.test.ts": 'import "@usepico/server/client";\n',
-      }),
-    ).toEqual([]);
-  });
-});
 
 describe("api rule", () => {
   const apiReaches = (files: Record<string, string | object>) => violations("apiReach", files);

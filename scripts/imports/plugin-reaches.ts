@@ -6,10 +6,17 @@ import { importTargets, picoName } from "./package-exports.ts";
 import { sourceFile, testFile } from "./test-import-rules.ts";
 
 // pico-runtime and its daemon import every plugin at run time, so their modules reach no plugin,
-// not even through another module; their tests may use a plugin's client.
-const pluginFreeDirs = ["packages/runtime/", "packages/daemon/"];
-const pluginFreeRule = (dir: string) =>
-  `code under ${dir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;
+// not even through another module, except the entries listed here: pico pair uses the client of the
+// pico that runs and the shape of pico/devices/offer. What those entries import is
+// not followed. Their tests may use a plugin's client.
+const pluginFreeDirs: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "packages/runtime/": ["@usepico/server/client", "@usepico/devices/api"],
+  "packages/daemon/": [],
+};
+const pluginFreeRule = (dir: string) => {
+  const entries = pluginFreeDirs[dir] ?? [];
+  return `code under ${dir} reaches no plugin${entries.length === 0 ? "" : ` but ${entries.join(" and ")}`} (the plugin-free rule in scripts/check-deps.ts)`;
+};
 
 // What the layer table in scripts/check-deps.ts knows about a package name and a file.
 interface Rules {
@@ -32,9 +39,10 @@ export const pluginReaches = (
       : [];
   const violations: Violation[] = [];
   for (const file of files.toSorted()) {
-    const dir = pluginFreeDirs.find((free) => file.startsWith(free));
+    const dir = Object.keys(pluginFreeDirs).find((free) => file.startsWith(free));
     if (dir === undefined || !sourceFile.test(file) || testFile.test(file)) continue;
     if (isHelperFile(file)) continue;
+    const allowed = pluginFreeDirs[dir] ?? [];
     for (const reach of reachesOf(file)) {
       const chain = [file];
       const seen = new Set(chain);
@@ -44,6 +52,7 @@ export const pluginReaches = (
         readonly via: ReadonlyArray<string>;
       }> = [{ from: file, specifier: reach.specifier, via: chain }];
       for (const { from, specifier, via } of queue) {
+        if (allowed.includes(specifier)) continue;
         const targets = resolveImports(from, specifier);
         const named = picoName(specifier);
         const plugin =

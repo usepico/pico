@@ -1,3 +1,4 @@
+import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { Route } from "./offer-link.ts";
@@ -28,8 +29,13 @@ export const DevicesApi = Plugin.api("pico/devices", {
   actions: {
     offer: Action.define({
       description:
-        "Make a link that pairs one device with this pico: the first device to use it before expiresAt can call every action until it is revoked, so show it only to the user. A new link replaces the one before it, and a restart of pico voids it. Fails when no transport offers a route, as when pico/relay is off or has no address.",
-      output: Schema.Struct({ link: Schema.String, expiresAt: Millis }),
+        "Make a link that pairs one device with this pico: the first device to use it before expiresAt can call every action until it is revoked, so show it only to the user. A new link replaces the one before it, and a restart of pico voids it. Fails when no transport offers a route, as when pico/relay is off or has no address. Waits up to 10 seconds. A call that fails or runs out of time leaves the last link valid.",
+      timeout: Duration.seconds(10),
+      output: Schema.Struct({
+        link: Schema.String,
+        expiresAt: Millis,
+        hostName: Schema.String,
+      }),
     }),
     devices: Action.define({
       description: "List the paired devices, in the order they paired.",

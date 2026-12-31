@@ -61,6 +61,7 @@ const commands = <A, C, E, R>(
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
     readonly handedOver: (home: A) => Effect.Effect<void, E, R>;
     readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
+    readonly pair: (home: A) => Effect.Effect<void, E, R>;
     readonly plugins: {
       readonly check: (home: A) => Effect.Effect<void, E, R>;
       readonly install: (home: A) => Effect.Effect<void, E, R>;
@@ -89,6 +90,11 @@ const commands = <A, C, E, R>(
       ).pipe(
         Command.withDescription(
           "Build pico from a checkout, stage it, and restart pico for the home if it runs",
+        ),
+      ),
+      Command.make("pair", {}, () => Home.use(run.pair)).pipe(
+        Command.withDescription(
+          "Print the QR code and link that pair a phone with the pico that runs for the home",
         ),
       ),
       Command.make("plugins").pipe(
@@ -121,6 +127,12 @@ const daemon = (home: string, restricted: boolean) =>
     ),
   );
 
+const pair = (home: string) =>
+  Effect.flatMap(
+    Effect.promise(() => import("./pair/pair.ts")),
+    (Pair) => Pair.pair(home),
+  );
+
 const runtime = commands(Home, checkoutFlag, {
   daemon,
   version: Effect.flatMap(versionOf(release), Console.log),
@@ -128,6 +140,7 @@ const runtime = commands(Home, checkoutFlag, {
   handedOver: (home) => Effect.flatMap(targetOf(home, "restart"), stopThenStart),
   update: (home, checkout) =>
     Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),
+  pair,
   plugins: { check, install },
 }).pipe(Command.withGlobalFlags([Home]));
 
@@ -142,6 +155,7 @@ const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {
   lifecycle: () => Effect.void,
   handedOver: () => Effect.void,
   update: () => Effect.void,
+  pair: () => Effect.void,
   plugins: { check: () => Effect.void, install: () => Effect.void },
 }).pipe(
   Command.withGlobalFlags([GlobalFlag.Setting("help")({ flag: GlobalFlag.Help.flag }), MaybeHome]),

@@ -1,4 +1,4 @@
-// A plugin of the user's that opens pages of pico/files-ui and offers a viewer for .csv files, written against the public API only.
+// A plugin of the user's that opens pages of pico/files-ui and offers a viewer for .csv files and one for .bin files that draws the size and the first byte of the file, written against the public API only.
 import type { Files } from "./user-plugins.ts";
 
 export interface Opening {
@@ -27,6 +27,7 @@ import { FilePage, FileView, FileViewer, FilesUi } from "@usepico/files-ui/api";
 
 const openings: ReadonlyArray<{ label: string; path: string; line?: { from: number; to: number } }> = ${JSON.stringify(openings)};
 const columns = "me/files-demo/columns";
+const size = "me/files-demo/size";
 
 class Demo extends Feature.Service<Demo>()("me/files-demo/demo", { props: Schema.Struct({}) }) {}
 
@@ -53,7 +54,7 @@ const DemoView = Html.component({
     ),
 });
 
-export default UiPlugin.define(UiPlugin.api("me/files-demo", { features: [Demo, FileView(columns)] }), {
+export default UiPlugin.define(UiPlugin.api("me/files-demo", { features: [Demo, FileView(columns), FileView(size)] }), {
   features: Layer.mergeAll(
     Demo.toLayer(DemoView),
     FileView(columns).toLayer(
@@ -70,9 +71,17 @@ export default UiPlugin.define(UiPlugin.api("me/files-demo", { features: [Demo, 
           ),
       ),
     ),
+    FileView(size).toLayer(
+      FileViewer.bytes((h, { data }) =>
+        h.p.attr("aria-label", "size").children([data.length, "bytes, first", data[0] ?? "none"].join(" ")),
+      ),
+    ),
   ),
   tabs: [Demo],
-  hooks: [FilesUi.offer(columns, (file) => file.kind === "file" && file.path.endsWith(".csv"))],
+  hooks: [
+    FilesUi.offer(columns, (file) => file.kind === "file" && file.path.endsWith(".csv")),
+    FilesUi.offer(size, (file) => file.kind === "file" && file.path.endsWith(".bin")),
+  ],
 });
 `,
 });

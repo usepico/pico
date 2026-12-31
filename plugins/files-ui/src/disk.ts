@@ -2,7 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { constants, type Stats } from "node:fs";
 import { open, stat } from "node:fs/promises";
-import { imageFormat, signatureLength } from "@usepico/images/api";
+import { isPdf, pictureType } from "./picture.ts";
 import type { FileState } from "./schemas.ts";
 
 export const reasonOf = (error: unknown) => {
@@ -21,11 +21,7 @@ const headLength = 8192;
 const notAFile = "it is a pipe, a socket or a device";
 
 const contentOf = (head: Uint8Array) =>
-  imageFormat(head.subarray(0, signatureLength)) !== undefined
-    ? "image"
-    : head.includes(0)
-      ? "binary"
-      : "text";
+  pictureType(head) !== undefined ? "image" : isPdf(head) || head.includes(0) ? "binary" : "text";
 
 // A pipe has no end to open it for, so a file is opened without waiting and checked on the descriptor.
 export const openFile = async (path: string) => {

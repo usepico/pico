@@ -86,7 +86,7 @@ const base = UiPlugin.api("pico/files-ui", {
   hooks: {
     viewers: UiHook.define({
       description:
-        "The views a FilePage can show a file or a folder with. The value is the file as watch describes it and viewers, a list of { type, order, lines? }; lines: true says the view marks the line that FileView receives as line, and absent means false. The page shows the first viewer in order of order, smaller first, and then of type name; when it is opened with a line, the viewers with lines: true come before all the others. The value starts with no viewer, and pico/files-ui itself adds its three at order 100: pico/files-ui/directory for a folder, pico/files-ui/text, with lines: true, for text and pico/files-ui/image for an image, with none for a binary file. A handler adds a viewer, as FilesUi.offer does, and only of a type under its own plugin name, such as acme/csv-ui/columns for acme/csv-ui, whose FileView it provides; it may change the order of a viewer or drop one, and leaves the file as it is. A handler that adds another plugin's type, changes the file, lists a type twice, throws or returns a value the schema rejects is skipped with a warning. A viewer whose FileView no plugin provides shows a notice in the page, with the switcher still offering it. The person can pick another viewer by its plugin name.",
+        "The views a FilePage can show a file or a folder with. The value is the file as watch describes it and viewers, a list of { type, order, lines? }; lines: true says the view marks the line that FileView receives as line, and absent means false. The page shows the first viewer in order of order, smaller first, and then of type name; when it is opened with a line, the viewers with lines: true come before all the others. The value starts with no viewer, and pico/files-ui itself adds its three at order 100: pico/files-ui/directory for a folder, pico/files-ui/text, with lines: true, for text and pico/files-ui/image for an image and for a file whose name ends in .svg, whatever its content, and none for another binary file. A handler adds a viewer, as FilesUi.offer does, and only of a type under its own plugin name, such as acme/csv-ui/columns for acme/csv-ui, whose FileView it provides; it may change the order of a viewer or drop one, and leaves the file as it is. A handler that adds another plugin's type, changes the file, lists a type twice, throws or returns a value the schema rejects is skipped with a warning. A viewer whose FileView no plugin provides shows a notice in the page, with the switcher still offering it. The person can pick another viewer by its plugin name.",
       value: FileViewers,
       onFailure: "skip",
       check: unlawful,
@@ -120,4 +120,10 @@ const offer = (
 export const FilesUi = { ...base, offer };
 
 export { mebibytes } from "./ui/size.ts";
-export { FileViewer, type DirectoryShown, type TextShown, textLimit } from "./viewer.ts";
+export {
+  FileViewer,
+  type BytesShown,
+  type DirectoryShown,
+  type TextShown,
+  textLimit,
+} from "./viewer.ts";

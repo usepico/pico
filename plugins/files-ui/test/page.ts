@@ -31,18 +31,28 @@ let roots = 0;
 
 const Root = Html.component({
   name: "Root",
-  props: FilePage.props,
+  props: Schema.Struct({ ...FilePage.props.fields, also: Schema.optionalKey(Schema.String) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
   init: () => ({}),
   update: ($) => $.model,
-  view: (h) =>
-    FilePage.render(h, {
-      key: "page",
-      props: h.props,
-      fallback: () => h.p("Loading the Feature"),
-    }),
+  view: (h) => {
+    const { also, ...page } = h.props;
+    return h.div.children(
+      FilePage.render(h, {
+        key: "page",
+        props: page,
+        fallback: () => h.p("Loading the Feature"),
+      }),
+      also !== undefined &&
+        FilePage.render(h, {
+          key: "also",
+          props: { path: also },
+          fallback: () => h.p("Loading the Feature"),
+        }),
+    );
+  },
 });
 
 export interface Held {
@@ -81,6 +91,7 @@ export const disk = Effect.sync(() => {
   const open = { watching: 0, listing: 0 };
   let holding = false;
   let away = false;
+  let attempts = 0;
   const refOf = <A>(all: Map<string, SubscriptionRef.SubscriptionRef<A | null>>, path: string) =>
     Effect.gen(function* () {
       const known = all.get(path);
@@ -107,6 +118,7 @@ export const disk = Effect.sync(() => {
   const daemon = Daemon.of({
     call: ((_action: unknown, input: Held["input"]) =>
       Effect.gen(function* () {
+        attempts += 1;
         if (away) return yield* Effect.fail({ _tag: "Offline", reason: "not connected" } as const);
         reads.push(input);
         if (!holding) {
@@ -129,6 +141,7 @@ export const disk = Effect.sync(() => {
   return {
     daemon,
     reads,
+    attempts: () => attempts,
     held,
     open,
     hold: (on: boolean) => {
@@ -156,7 +169,7 @@ export type Disk = Effect.Success<typeof disk>;
 // Shows FilePage with pico/files-ui and the given other UI plugins loaded. Answers the element, the tabs the
 // page asked Layout to open, and a function that gives the page other props.
 export const show = (
-  props: { readonly path: string; readonly line?: Line },
+  props: { readonly path: string; readonly line?: Line; readonly also?: string },
   world: Disk,
   others: ReadonlyArray<UiPlugin.Defined> = [],
 ) =>
@@ -199,7 +212,8 @@ export const show = (
     return {
       element,
       opened,
-      change: (next: { readonly path: string; readonly line?: Line }) => root.setProps(next),
+      change: (next: { readonly path: string; readonly line?: Line }) =>
+        root.setProps(props.also === undefined ? next : { ...next, also: props.also }),
     };
   });
 

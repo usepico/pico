@@ -63,8 +63,12 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vi
 [[mutant]]
 id = "html-ui: a new version of a page starts at the top"
 file = 'plugins/html-ui/src/ui/frame.ts'
-find = 'scroll = report.top;'
-replace = 'scroll = 0;'
+find = '''
+scroll = report.top;
+              swap(handing);'''
+replace = '''
+scroll = 0;
+              swap(handing);'''
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "open an html file rendered with its script run and its own html attributes, offer its source in the switcher, follow the file on disk keeping the scroll place, and open it as source once pico/html-ui is off" }
 
 [[mutant]]
@@ -145,13 +149,6 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'if (!written) {'
 replace = 'if (true) {'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "write a page once and keep it: a page that says ready to its parent is not written again, and what was typed in it is still there some seconds later" }
-
-[[mutant]]
-id = "html-ui: the old version's scroll place is not handed to the waiting one"
-file = 'plugins/html-ui/src/ui/frame.ts'
-find = 'waiting?.frame.contentWindow?.postMessage(command, "*");'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "keep the old version of a page in view while a new one waits on a script that no server answers, until it has loaded or ten seconds have passed, hand it the place the old one was scrolled to meanwhile, show a loaded version at once, and keep one frame waiting when the page in view leaves, and show a first version at once" }
 
 [[mutant]]
 id = "html-ui: a frame waiting is dropped when the one in view leaves"
@@ -334,3 +331,38 @@ file = 'plugins/ui/src/frame/frame.html'
 find = '?? link.getAttributeNS(xlink, "href")'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: an old page that is asked for its scroll place answers the top"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'post({ kind: "pong", top: scrollY })'
+replace = 'post({ kind: "pong", top: 0 })'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, also when the old page has not reported that place yet" }
+
+[[mutant]]
+id = "html-ui: a new version is not given the place the old page answered with"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'slot.frame.contentWindow?.postMessage(command, "*");'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, also when the old page has not reported that place yet" }
+
+[[mutant]]
+id = "html-ui: a new version waits for ever for an old page that does not answer"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'setTimeout(() => swap(slot), answerWithin);'
+replace = 'undefined;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version at the place last reported when the old page is too busy to answer at all" }
+
+[[mutant]]
+id = "html-ui: a new version replaces a page that does not answer at the top"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = '} else if (report.kind === "scroll" && slot === shown) scroll = report.top;'
+replace = '} else if (report.kind === "scroll" && slot === shown) scroll = 0;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version at the place last reported when the old page is too busy to answer at all" }
+
+[[mutant]]
+id = "html-ui: a frame that has no size when it is given a place never takes it"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (unplaced && innerHeight > 0) place();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, also when its frame has no size when it takes over" }

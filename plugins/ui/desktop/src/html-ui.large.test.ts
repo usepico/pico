@@ -99,6 +99,116 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "show a new version of a page at the place its reader had scrolled to, also when the old page has not reported that place yet",
+    () =>
+      Effect.gen(function* () {
+        const { project, window, open, frame } = yield* setup();
+        const slowReports =
+          "<script>window.requestAnimationFrame = (run) => setTimeout(run, 20_000);</script>";
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, `<p id=end>The end</p>${slowReports}`)),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end, changed</p>")),
+        );
+        yield* promise(() => long.getByText("The end, changed").waitFor({ timeout: 40_000 }));
+        yield* settled(
+          promise(() => long.locator("html").evaluate(() => scrollY)),
+          (top) => top === 900,
+        );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "show a new version of a page at the place its reader had scrolled to, also when its frame has no size when it takes over",
+    () =>
+      Effect.gen(function* () {
+        const { project, window, open, frame } = yield* setup();
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end</p>")),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* settled(
+          promise(() => long.locator("html").evaluate(() => scrollY)),
+          (top) => top === 900,
+        );
+        const frames = window.page.locator('iframe[title="long.html"]');
+        yield* promise(() => frames.evaluate((old) => old.setAttribute("data-old", "")));
+        const hidden = yield* promise(() =>
+          window.page.addStyleTag({
+            content: "iframe:not([data-old]) { display: none !important }",
+          }),
+        );
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end, changed</p>")),
+        );
+        yield* settled(
+          promise(() => frames.and(window.page.locator(":not([data-old]):not([inert])")).count()),
+          (count) => count === 1,
+          "40 seconds",
+        );
+        yield* promise(() => hidden.evaluate((style) => (style as Element).remove()));
+        yield* promise(() => long.getByText("The end, changed").waitFor({ timeout: 40_000 }));
+        yield* settled(
+          promise(() => long.locator("html").evaluate(() => scrollY)),
+          (top) => top === 900,
+        );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "show a new version at the place last reported when the old page is too busy to answer at all",
+    () =>
+      Effect.gen(function* () {
+        const { project, window, open, frame } = yield* setup();
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end</p>")),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* Effect.sleep("1 second");
+        yield* promise(() =>
+          window.page
+            .locator('iframe[title="long.html"]')
+            .evaluate((old) => old.setAttribute("data-old", "")),
+        );
+        yield* promise(() =>
+          long.locator("#tall").evaluate(() => {
+            // @effect-diagnostics-next-line globalTimers:off -- runs in the page
+            setTimeout(() => {
+              for (;;);
+            }, 0);
+          }),
+        );
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end, changed</p>")),
+        );
+        yield* settled(
+          promise(() => window.page.locator('iframe[title="long.html"][data-old]').count()),
+          (count) => count === 0,
+          "20 seconds",
+        );
+        yield* settled(
+          promise(() => long.locator("html").evaluate(() => scrollY)),
+          (top) => top === 900,
+          "30 seconds",
+        );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
     "give a page the window's colors in light and dark, follow the system appearance and a changed or added token without a reload, and let the page's own rules win",
     () =>
       Effect.gen(function* () {

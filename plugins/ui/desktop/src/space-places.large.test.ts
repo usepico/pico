@@ -1,7 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { BuiltApp, pixelOf } from "../test/electron.ts";
+import { BuiltApp, pixelOf, shownOnLinux } from "../test/electron.ts";
 import { boxOf, newSpace, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, saying, scriptOn } from "../test/pico.ts";
 import { setup } from "../test/html-ui-window.ts";
@@ -94,7 +94,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window } = yield* setup();
         const { page } = window;
-        const names = ["inline", "sheet", "pseudo", "shadow", "slow", "popover", "slowpop"];
+        yield* shownOnLinux(window);
+        yield* newSpace(window);
+        yield* promise(() => page.locator(".pico-space-title").first().click());
+        yield* Effect.sleep("500 millis");
+        const names = [
+          "inline",
+          "sheet",
+          "pseudo",
+          "shadow",
+          "slow",
+          "popover",
+          "slowpop",
+          "forced",
+          "modal",
+        ];
+        const late = ["late"];
         yield* promise(() =>
           page.evaluate((names) => {
             const dock = document.querySelector(".pico-space-dock:not([hidden])");
@@ -103,17 +118,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             style.textContent = `
               [data-stray] { position: fixed; left: 300px; width: 90px; height: 30px; border: 0; background: rgb(255, 0, 0); z-index: 99999; margin: 0; padding: 0; }
               button:not(:disabled)[data-stray=sheet] { visibility: visible !important; }
-              [data-stray=pseudo]::before { content: ""; position: fixed; left: 300px; top: 300px; width: 90px; height: 30px; background: rgb(255, 0, 0); visibility: visible; }
+              [data-stray=pseudo]::before { content: ""; position: fixed; left: 450px; top: 100px; width: 90px; height: 30px; background: rgb(255, 0, 0); visibility: visible; }
               [data-stray=pseudo] { background: none; }
               [data-stray=slow] { visibility: visible; transition: visibility 5s; }
               [data-stray=popover], [data-stray=slowpop] { inset: auto; visibility: visible; }
-              [data-stray=slowpop] { transition: visibility 5s; }`;
+              [data-stray=slowpop] { transition: visibility 5s; }
+              [data-stray=forced] { inset: auto; visibility: visible !important; }
+              dialog[data-stray] { inset: auto; left: 300px; }
+              dialog[data-stray]::backdrop { background: transparent; }`;
             document.head.append(style);
             const make = (name: string, tag = "button") => {
               const element = document.createElement(tag);
               element.dataset["stray"] = name;
               element.textContent = `Stray ${name}`;
-              element.style.top = `${100 + names.indexOf(name) * 50}px`;
+              element.style.top = `${100 + [...names, "late"].indexOf(name) * 50}px`;
               return element;
             };
             const inline = make("inline");
@@ -128,26 +146,41 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             popover.popover = "manual";
             const slowpop = make("slowpop", "div");
             slowpop.popover = "manual";
-            dock.append(inline, make("sheet"), pseudo, host, make("slow"), popover, slowpop);
+            const forced = make("forced", "div");
+            forced.popover = "manual";
+            const modal = make("modal", "dialog");
+            dock.append(
+              inline,
+              make("sheet"),
+              pseudo,
+              host,
+              make("slow"),
+              popover,
+              slowpop,
+              forced,
+              modal,
+            );
             const plain = document.createElement("div");
             plain.id = "plain";
             dock.append(plain);
             popover.showPopover();
             slowpop.showPopover();
+            forced.showPopover();
+            modal.showModal();
           }, names),
         );
-        const paints = () =>
+        const paints = (which: ReadonlyArray<string>) =>
           promise(async () => {
             const found: Record<string, boolean> = {};
-            for (const name of names) {
+            for (const name of which) {
               const at = await page.evaluate((name) => {
                 const element = document.querySelector<HTMLElement>(`[data-stray=${name}]`);
                 if (element === null) throw new Error(`no ${name}`);
                 const box =
                   name === "pseudo"
-                    ? { x: 300, y: 300, width: 90, height: 30 }
+                    ? { x: 450, y: 100, width: 90, height: 30 }
                     : element.getBoundingClientRect();
-                return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+                return { x: box.x + 3, y: box.y + 3 };
               }, name);
               const [red, green, blue] = pixelOf(
                 await page.screenshot({
@@ -158,10 +191,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }
             return found;
           });
-        expect(yield* paints()).toEqual(Object.fromEntries(names.map((name) => [name, true])));
-        yield* newSpace(window);
+        expect(yield* paints(names)).toEqual(Object.fromEntries(names.map((name) => [name, true])));
+        yield* promise(() =>
+          page.evaluate(() =>
+            document.querySelectorAll<HTMLElement>(".pico-space-title")[1]?.click(),
+          ),
+        );
         yield* Effect.sleep("500 millis");
-        expect(yield* paints()).toEqual(Object.fromEntries(names.map((name) => [name, false])));
+        yield* promise(() =>
+          page.evaluate(() => {
+            const dock = document.querySelector(".pico-space-dock[hidden]");
+            const dialog = document.createElement("dialog");
+            dialog.dataset["stray"] = "late";
+            dialog.style.top = "550px";
+            dialog.innerHTML = "<button>Stray late button</button>";
+            dock?.append(dialog);
+            dialog.showModal();
+          }),
+        );
+        yield* Effect.sleep("500 millis");
+        const all = [...names, ...late];
+        expect(yield* paints(all)).toEqual(Object.fromEntries(all.map((name) => [name, false])));
 
         const reached = yield* promise(() =>
           page.evaluate((names) => {
@@ -170,7 +220,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               const element = document.querySelector<HTMLElement>(`[data-stray=${name}]`);
               const box =
                 name === "pseudo"
-                  ? { left: 300, top: 300, width: 90, height: 30 }
+                  ? { left: 450, top: 100, width: 90, height: 30 }
                   : element?.getBoundingClientRect();
               if (box === undefined) continue;
               const hit = document.elementFromPoint(
@@ -180,7 +230,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               if (hit?.closest("[data-stray]") !== null) found.push(name);
             }
             return found;
-          }, names),
+          }, all),
         );
         expect(reached).toEqual([]);
         expect(

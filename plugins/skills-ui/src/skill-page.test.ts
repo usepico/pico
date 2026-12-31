@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import type * as Query from "effect/ui/Query";
 import * as TestClock from "effect/testing/TestClock";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
@@ -12,6 +13,7 @@ import { FilePage } from "@usepico/files-ui/api";
 import { writeMention } from "@usepico/mentions/api";
 import skillsUi from "@usepico/skills-ui/ui";
 import { skillMention } from "@usepico/skills/api";
+import type { UiPlugin } from "@usepico/ui/client";
 import { claimedTarget } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import { SkillPage } from "./api.ts";
@@ -50,11 +52,16 @@ describe("a skill mention", () => {
   it.effect("names its tab by the skill's folder, not by SKILL.md", () =>
     Effect.gen(function* () {
       const [title] = skillsUi.titles;
-      if (typeof title?.of !== "function") return yield* Effect.die("no title");
+      const of = title?.of;
+      if (typeof of !== "function") return yield* Effect.die("no title");
       const names = yield* Effect.forEach(["/s/code-review/SKILL.md", "/s/deploy/"], (path) =>
-        title
-          .of({ path })
-          .pipe(Stream.take(1), Stream.runCollect, Effect.provideContext(Context.empty() as never)),
+        of({ path }).pipe(
+          Stream.take(1),
+          Stream.runCollect,
+          Effect.provideContext(
+            Context.empty() as Context.Context<UiPlugin.Services | Query.Cache>,
+          ),
+        ),
       );
       expect(names).toStrictEqual([["code-review"], ["deploy"]]);
     }),

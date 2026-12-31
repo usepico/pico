@@ -1101,6 +1101,7 @@
         "@usepico/composer-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/stats": {

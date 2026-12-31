@@ -138,12 +138,12 @@ describe("plugin-free rule", () => {
         "packages/runtime/src/lifecycle/status.ts":
           'import "@usepico/daemon/exit-code";\nimport "./start.ts";\n',
         "packages/runtime/src/lifecycle/start.ts": 'import * as Effect from "effect/Effect";\n',
-        "packages/runtime/src/lifecycle/start.test.ts": 'import "@usepico/server/client";\n',
+        "packages/runtime/src/lifecycle/start.test.ts": 'import "@usepico/server";\n',
         "packages/runtime/src/update/update.ts": 'import "../lifecycle/status.ts";\n',
         "packages/runtime/src/main.ts":
           'import "@usepico/daemon";\nimport "./lifecycle/status.ts";\n',
-        "packages/runtime/test/runtime-process.ts": 'import "@usepico/server/client";\n',
-        "packages/daemon/src/launcher.test.ts": 'import "@usepico/server/client";\n',
+        "packages/runtime/test/runtime-process.ts": 'import "@usepico/server";\n',
+        "packages/daemon/src/launcher.test.ts": 'import "@usepico/server";\n',
       }),
     ).toEqual([]);
   });

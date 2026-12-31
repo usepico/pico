@@ -8,7 +8,14 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import type { TranscriptApi } from "@usepico/transcript/api";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, resize, settled } from "../test/layout-window.ts";
+import {
+  openFromTree,
+  panels,
+  promise,
+  resize,
+  scrolledTo,
+  settled,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { copiedIn, standInForClipboard } from "../test/session-menus.ts";
 
@@ -160,6 +167,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(0);
 
         const [first, second, third] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
+        yield* scrolledTo(third);
         const lefts = yield* promise(() =>
           third.evaluate((footer) => {
             const at = (selector: string) =>
@@ -169,6 +177,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(lefts.every(Number.isFinite)).toBe(true);
         expect(lefts).toStrictEqual([...lefts].sort((a, b) => a - b));
+        yield* scrolledTo(first);
         const gapBeforeTime = yield* promise(() =>
           first.evaluate((footer) => {
             const [copy, , time] = [...footer.children].map((item) => item.getBoundingClientRect());
@@ -212,6 +221,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* touch(window);
         yield* settled(opacityOf(first), (opacity) => opacity === 1);
         expect(yield* opacityOf(second)).toBe(1);
+        yield* scrolledTo(first);
         const size = yield* promise(() =>
           first.getByRole("button", { name: "Copy" }).evaluate((each) => each.clientHeight),
         );
@@ -254,6 +264,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const off = yield* opened('[plugins."@usepico/usage-ui"]\nenabled = false\n');
         expect(yield* itemsOf(off.footers)).toStrictEqual(Array(3).fill(["copy", "time"]));
+        yield* scrolledTo(off.footers.nth(0));
         const gapOff = yield* promise(() =>
           off.footers.nth(0).evaluate((footer) => {
             const [copy, time] = [...footer.children].map((item) => item.getBoundingClientRect());
@@ -466,6 +477,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { footers } = yield* opened();
+        yield* scrolledTo(footers.first());
         const measured = yield* promise(() =>
           footers.first().evaluate((footer) => {
             const row = footer.parentElement;
@@ -535,6 +547,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { footers } = yield* opened(enabled("@acme/mark-ui"));
+        yield* scrolledTo(footers.first());
         expect(
           yield* promise(() =>
             footers.first().evaluate((f) => ({

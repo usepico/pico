@@ -672,14 +672,14 @@ catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a 
 [[mutant]]
 id = 'ui links: a right or middle click opens'
 file = 'plugins/ui/src/links/open-link.ts'
-find = 'click.button === 0 && !endsSelection() ? placeOf(plain, click) : undefined'
-replace = '!endsSelection() ? placeOf(plain, click) : undefined'
+find = 'click.button === 0 && !endsDrag(pressed) ? placeOf(plain, click) : undefined'
+replace = '!endsDrag(pressed) ? placeOf(plain, click) : undefined'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
 
 [[mutant]]
 id = 'ui links: a click that ends a selection opens'
 file = 'plugins/ui/src/links/open-link.ts'
-find = 'click.button === 0 && !endsSelection() ?'
+find = 'click.button === 0 && !endsDrag(pressed) ?'
 replace = 'click.button === 0 ?'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens nothing, while Enter still opens" }
 
@@ -698,3 +698,10 @@ find = '''target === null
 replace = '''false
           ? builder'''
 catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'ui links: a selection that was there before the press stops a click'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'selectedText() !== pressed'
+replace = 'true'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click on a link while a selection made before the press stays" }

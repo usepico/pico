@@ -2,6 +2,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tempDir } from "@usepico/kernel/testing";
 import { writeMention } from "@usepico/mentions/api";
@@ -99,6 +100,47 @@ const sending = (
     yield* promise(() => chips.nth(count - 1).waitFor({ timeout: 20_000 }));
     return chips;
   });
+
+// The contrast of the chip's text against what is drawn behind it: the backgrounds of the chip and all its
+// ancestors, laid over each other the way the page paints them, as the computed colors give them.
+const contrastOf = (chip: Locator) =>
+  promise(() =>
+    chip.evaluate((element) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (context === null) throw new Error("no canvas");
+      const pixel = () => [...context.getImageData(0, 0, 1, 1).data];
+      const layers: Array<string> = [];
+      for (let node: Element | null = element; node !== null; node = node.parentElement)
+        layers.unshift(getComputedStyle(node).backgroundColor);
+      context.clearRect(0, 0, 1, 1);
+      for (const layer of layers) {
+        context.fillStyle = layer;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const back = pixel();
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = getComputedStyle(element).color;
+      context.fillRect(0, 0, 1, 1);
+      const text = pixel();
+      const light = ([r = 0, g = 0, b = 0]: Array<number>) => {
+        const lin = (value: number) => {
+          const unit = value / 255;
+          return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const [a, b] = [light(back), light(text)];
+      return {
+        ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+        back,
+        text,
+        opaque: back[3] === 255,
+      };
+    }),
+  );
 
 const rolesOf = (chips: ReturnType<typeof chipsIn>) =>
   promise(() => chips.evaluateAll((all) => all.map((one) => one.getAttribute("role"))));
@@ -353,6 +395,105 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => window.page.getByLabel("Override", { exact: true }).innerText()),
         ).toBe(`Override ${project}/plan.md`);
         expect((yield* panels(window)).flat().some((tab) => tab.startsWith("plan.md"))).toBe(false);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "draws the chip of a sent message with at least 4.5:1 contrast, light and dark, at rest and on hover, keeps its box, and opens nothing from a drag",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world();
+        const { window, project, skill } = w;
+        const { page } = window;
+        const message = `Review ${chip("harbor-review", "pico/skills/skill", skill)} and ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)} and ${chip("harbor", "acme/words/word", "harbor")} today please`;
+        const chips = yield* sending(w, message, 3);
+        yield* settled(rolesOf(chips), (roles) => roles[0] === "link");
+        const measures: Array<string> = [];
+        const low: Array<string> = [];
+        for (const scheme of ["light", "dark"] as const) {
+          yield* promise(() => page.emulateMedia({ colorScheme: scheme }));
+          yield* Effect.sleep("500 millis");
+          for (const state of ["rest", "hover", "focus"] as const) {
+            yield* promise(() => page.mouse.move(2, 2));
+            if (state === "hover") yield* promise(() => chips.nth(0).hover());
+            if (state === "focus") yield* promise(() => chips.nth(0).focus());
+            yield* Effect.sleep("500 millis");
+            for (const at of [0, 2]) {
+              const { ratio, opaque } = yield* contrastOf(chips.nth(at));
+              measures.push(`${scheme} ${state} chip ${at}: ${ratio.toFixed(2)} ${opaque}`);
+              expect(opaque).toBe(true);
+              if (ratio < 4.5) low.push(`${scheme} ${state} chip ${at}`);
+            }
+          }
+        }
+        console.log("MEASURES", measures.join("\n"));
+        expect(low).toStrictEqual([]);
+        yield* promise(() => page.emulateMedia({ colorScheme: "light" }));
+        const layout = (at: number) =>
+          chips.nth(at).evaluate((one) => {
+            const style = getComputedStyle(one);
+            const box = one.getBoundingClientRect();
+            return [
+              style.display,
+              style.padding,
+              style.margin,
+              style.borderWidth,
+              style.fontSize,
+              style.lineHeight,
+              box.height,
+              style.outlineStyle,
+            ].join("|");
+          });
+        const [claimed, plain] = [yield* promise(() => layout(0)), yield* promise(() => layout(2))];
+        expect(claimed.split("|").slice(0, 7)).toStrictEqual(plain.split("|").slice(0, 7));
+        const rect = yield* promise(() => chips.nth(0).boundingBox());
+        yield* promise(async () => {
+          await page.keyboard.press("Tab");
+          for (let tries = 0; tries < 60; tries++) {
+            const there = await chips.nth(0).evaluate((one) => document.activeElement === one);
+            if (there) return;
+            await page.keyboard.press("Tab");
+          }
+          throw new Error("Tab never reached the chip");
+        });
+        expect(yield* promise(() => chips.nth(0).boundingBox())).toStrictEqual(rect);
+        expect(
+          yield* promise(() => chips.nth(0).evaluate((one) => one.matches(":focus-visible"))),
+        ).toBe(true);
+        expect((yield* promise(() => layout(0))).split("|")[7]).not.toBe("none");
+        yield* promise(() => page.mouse.move(2, 2));
+
+        const tabs = () => Effect.map(panels(window), (shown) => shown.flat().length);
+        const before = yield* tabs();
+        const box = yield* promise(() => chips.nth(0).boundingBox());
+        if (box === null) throw new Error("no chip box");
+        const y = box.y + box.height / 2;
+        const paragraph = chips.nth(0).locator("xpath=ancestor::p[1]");
+        const pbox = yield* promise(() => paragraph.boundingBox());
+        const last = yield* promise(() => chips.nth(2).boundingBox());
+        if (pbox === null || last === null) throw new Error("no boxes");
+        yield* promise(async () => {
+          await page.mouse.move(pbox.x + 2, y);
+          await page.mouse.down();
+          await page.mouse.move(last.x + last.width + 20, last.y + last.height / 2, { steps: 12 });
+          await page.mouse.up();
+        });
+        yield* Effect.sleep("1 second");
+        expect(yield* tabs()).toBe(before);
+
+        yield* promise(() => page.mouse.move(2, 2));
+        yield* promise(() => chips.nth(0).dblclick());
+        yield* settled(panels(window), (shown) => shown.flat().includes("harbor-review *"));
+        yield* Effect.sleep("1 second");
+        expect(yield* tabs()).toBe(before + 1);
+
+        yield* promise(() =>
+          page.getByRole("tab", { name: "first", exact: true }).click({ position: { x: 4, y: 4 } }),
+        );
+        yield* promise(() => page.getByText("today please").first().dblclick());
+        yield* promise(() => chips.nth(1).click());
+        yield* settled(panels(window), (shown) => shown.flat().includes("plan.md *"));
       }).pipe(Effect.scoped),
     300_000,
   );

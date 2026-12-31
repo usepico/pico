@@ -23,7 +23,7 @@
 }
 
 .opens:hover {
-  background: color-mix(in oklab, var(--primary) 18%, transparent);
+  background: color-mix(in oklab, var(--primary) 11%, transparent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

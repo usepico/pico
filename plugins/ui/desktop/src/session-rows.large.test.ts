@@ -181,6 +181,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             await menuOpen(page).waitFor();
           });
           expect(yield* promise(() => page.getByRole("menuitem").allInnerTexts())).toStrictEqual([
+            "Pin",
             "Open to the side",
             "Copy ID",
             "Archive",

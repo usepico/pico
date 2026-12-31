@@ -2,18 +2,22 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
-import type { SessionId } from "@usepico/transcript/api";
+import { SessionId } from "@usepico/transcript/api";
 import { Drafts, Entries } from "@usepico/ui/client";
-import { byStatus, Group, Grouping, valueOf, withDraftsBack } from "../groups.ts";
+import { byStatus, Group, Grouping, pinnedFirst, valueOf, withDraftsBack } from "../groups.ts";
 import { WorkspacesUi } from "../api.ts";
+import { arrived, type Change, Changes, settle } from "./pins/changes.ts";
+import { noPins, Pins, type PinsStart, pinsSoon } from "./pins/pins.ts";
 import { States, withoutArchived } from "./times/states.ts";
 import { GroupingQuery } from "./grouping/grouping-state.ts";
-import { type Marked, Marks } from "./marks.ts";
+import { type Carry, expiresIn, marksWithCarry, noMarks } from "./marks/marks-carry.ts";
+import { Marks } from "./marks/marks.ts";
 import {
   DraftNode,
   draftNodes,
@@ -44,46 +48,6 @@ interface Shown {
 // them leave as they are.
 const isOneAnswer = (a: SessionLists["workspaces"] = [], b: SessionLists["workspaces"] = []) =>
   a.length === b.length && a.every(({ workspace }, nth) => workspace === b[nth]?.workspace);
-
-// pico/unread lists no archived session, so a session that comes back has no mark until its next list. The mark it
-// had when it was archived stands in until then, or for two seconds once it is back, as that list may never come.
-const carriedFor = 2000;
-
-interface Carry {
-  readonly kept: Map<SessionId, { readonly mark: Marked[number]["mark"]; back: number | null }>;
-  list: Marked;
-  hidden: ReadonlySet<SessionId>;
-}
-
-const noMarks: Marked = [];
-
-const marksWithCarry = (
-  carry: Carry,
-  list: Marked,
-  hidden: ReadonlySet<SessionId>,
-  now: number,
-) => {
-  for (const session of hidden) {
-    const had = carry.list.find((each) => each.session === session);
-    if (!carry.hidden.has(session) && had !== undefined)
-      carry.kept.set(session, { mark: had.mark, back: null });
-  }
-  const marks = new Map(list.map(({ session, mark }) => [session, mark] as const));
-  for (const [session, kept] of carry.kept) {
-    if (hidden.has(session)) continue;
-    kept.back ??= now;
-    if (list !== carry.list || now - kept.back >= carriedFor) carry.kept.delete(session);
-    else if (!marks.has(session)) marks.set(session, kept.mark);
-  }
-  carry.list = list;
-  carry.hidden = hidden;
-  return marks;
-};
-
-const expiresIn = (carry: Carry, now: number) => {
-  const backs = [...carry.kept.values()].flatMap(({ back }) => (back === null ? [] : [back]));
-  return backs.length === 0 ? undefined : Math.min(...backs) + carriedFor - now;
-};
 
 const none: Shown = { rows: [], titles: new Map(), lists: null };
 
@@ -162,6 +126,8 @@ export class Groups extends Query.StreamService<Groups>()("pico/workspaces-ui/Gr
     grouping: Grouping,
     groups: Schema.Array(Group),
     drafts: Schema.Array(DraftNode),
+    pins: Schema.Array(SessionId),
+    moved: Schema.Array(SessionId),
   }),
   error: Schema.String,
 }) {}
@@ -169,19 +135,25 @@ export class Groups extends Query.StreamService<Groups>()("pico/workspaces-ui/Gr
 interface Given {
   readonly groups: ReadonlyArray<Group>;
   readonly drafts: ReadonlyArray<DraftNode>;
+  readonly pins: ReadonlyArray<SessionId>;
+  readonly moved: ReadonlyArray<SessionId>;
+  readonly done: ReadonlySet<number>;
 }
 
 export const groups = Groups.toLayer(
   Effect.gen(function* () {
     const run = yield* WorkspacesUi.hooks.groups.runner;
     const sources = yield* Effect.context<
-      States | DraftRows | Lists | Marks | GroupingQuery | Query.Cache
+      States | DraftRows | Lists | Marks | Pins | GroupingQuery | Query.Cache
     >();
+    const changes = yield* Changes;
+    const start: PinsStart = { settled: false };
     return () =>
       Stream.suspend(() => {
         // By workspace the marks only add to the list, so it does not wait for them. In the grouping by status
         // they decide the group of a session, so a value without them is not a value. A query keeps its last
-        // result for a while, so a grouping that starts after a switch is given the marks at once.
+        // result for a while, so a grouping that starts after a switch is given the marks at once. The pins
+        // decide the group in both, so both wait for them.
         const carry: Carry = { kept: new Map(), list: noMarks, hidden: new Set() };
         const given = (grouping: Grouping) =>
           Stream.zipLatestAll(
@@ -191,8 +163,9 @@ export const groups = Groups.toLayer(
             grouping === "workspace"
               ? Stream.prepend(Marks.changes({}), [AsyncResult.initial()])
               : Marks.changes({}),
+            pinsSoon(start),
           ).pipe(
-            Stream.switchMap(([lists, rowsResult, archived, marked]) => {
+            Stream.switchMap(([lists, rowsResult, archived, marked, pinned]) => {
               const held = AsyncResult.value(lists);
               if (Option.isNone(held)) return Stream.empty;
               const rows = AsyncResult.getOrElse(rowsResult, () => ({ rows: [], titles: [] }));
@@ -206,7 +179,8 @@ export const groups = Groups.toLayer(
                   ({ session, at }) => [session, at] as const,
                 ),
               );
-              const made = (now: number): Given => {
+              const pins = AsyncResult.getOrElse(pinned, () => noPins);
+              const made = (now: number, asked: ReadonlyArray<Change>): Given => {
                 const marks = marksWithCarry(
                   carry,
                   AsyncResult.getOrElse(marked, () => noMarks),
@@ -219,23 +193,34 @@ export const groups = Groups.toLayer(
                   marks,
                   messages,
                 );
+                const { moved, done } = arrived(asked, pins, now);
                 return {
                   drafts: rows.rows,
-                  groups: grouping === "workspace" ? ofWorkspaces : byStatus(ofWorkspaces),
+                  groups:
+                    grouping === "workspace"
+                      ? pinnedFirst(ofWorkspaces, pins)
+                      : byStatus(ofWorkspaces, pins),
+                  pins,
+                  moved,
+                  done,
                 };
               };
+              const nowAndAsked = Effect.all([
+                Clock.currentTimeMillis,
+                Effect.map(Ref.get(changes), ({ all }) => all),
+              ]);
               const expiring: Stream.Stream<Given> = Stream.unwrap(
                 Effect.gen(function* () {
                   const wait = expiresIn(carry, yield* Clock.currentTimeMillis);
                   if (wait === undefined) return Stream.empty;
                   yield* Effect.sleep(wait);
-                  const value = made(yield* Clock.currentTimeMillis);
+                  const value = made(...(yield* nowAndAsked));
                   return Stream.concat(Stream.succeed(value), expiring);
                 }),
               );
               return Stream.unwrap(
-                Effect.map(Clock.currentTimeMillis, (now) =>
-                  Stream.concat(Stream.succeed(made(now)), expiring),
+                Effect.map(nowAndAsked, ([now, asked]) =>
+                  Stream.concat(Stream.succeed(made(now, asked)), expiring),
                 ),
               );
             }),
@@ -266,11 +251,16 @@ export const groups = Groups.toLayer(
                 const { value } = newest;
                 return value === undefined
                   ? Stream.empty
-                  : Stream.succeed({
-                      grouping,
-                      groups: withDraftsBack(value.groups, out),
-                      drafts: value.drafts,
-                    });
+                  : Stream.concat(
+                      Stream.succeed({
+                        grouping,
+                        groups: withDraftsBack(value.groups, out),
+                        drafts: value.drafts,
+                        pins: value.pins,
+                        moved: value.moved,
+                      }),
+                      Stream.drain(Stream.fromEffect(settle(changes, value.done))),
+                    );
               });
             }),
           ),

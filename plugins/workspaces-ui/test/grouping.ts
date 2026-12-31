@@ -20,9 +20,11 @@ export const grouped = (
     plugins = [],
     row,
     unreadHeld = false,
+    pinsHeld = false,
     away = false,
   }: {
     unreadHeld?: boolean;
+    pinsHeld?: boolean;
     away?: boolean;
     count?: number;
     plugins?: ReadonlyArray<ReturnType<typeof plugin>>;
@@ -41,11 +43,13 @@ export const grouped = (
       yield* daemon.set.titles(sessions(count).map(titled));
       yield* daemon.set.states(ranked(count));
       if (unreadHeld) yield* daemon.set.holdUnread(true);
+      if (pinsHeld) yield* daemon.set.holdPins(true);
       if (away) yield* daemon.set.quiet(true);
       const element = yield* show(
         row === undefined ? daemon.layer : Layer.merge(daemon.layer, row),
       );
-      if (!unreadHeld) yield* settled(() => element.querySelectorAll("section li").length > 0);
+      if (!unreadHeld && !pinsHeld)
+        yield* settled(() => element.querySelectorAll("section li").length > 0);
       return { daemon, element };
     }),
     Plugins,

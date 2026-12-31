@@ -93,7 +93,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const row = sessionRow(window, s1);
 
         yield* rightClick(window, row);
-        expect(yield* menuItems(window)).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
+        expect(yield* menuItems(window)).toStrictEqual([
+          "Pin",
+          "Open to the side",
+          "Copy ID",
+          "Archive",
+        ]);
         yield* pick(window, "Copy ID");
         yield* settled(noticeOf(window), (text) => text === "Copied the session ID");
         expect(yield* copiedIn(window)).toBe(s1);
@@ -268,7 +273,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.getByRole("menu").waitFor();
           await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         });
-        expect(yield* menuItems(window)).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
+        expect(yield* menuItems(window)).toStrictEqual([
+          "Pin",
+          "Open to the side",
+          "Copy ID",
+          "Archive",
+        ]);
         yield* promise(() => page.waitForTimeout(500));
         expect(yield* promise(() => page.locator('section[aria-label^="Session "]').count())).toBe(
           0,

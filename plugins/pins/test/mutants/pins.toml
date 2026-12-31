@@ -1,0 +1,86 @@
+select = ['plugins/pins/**', '!plugins/pins/test/mutants/**']
+
+[[mutant]]
+id = 'pins: the pins are listed in no set order'
+file = 'plugins/pins/src/store.ts'
+find = 'ORDER BY n'
+replace = 'ORDER BY session'
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "lists the pins oldest first, keeps the place of a pin pinned again, and puts a session unpinned and pinned again last" }
+
+[[mutant]]
+id = 'pins: a pin pinned again loses its place'
+file = 'plugins/pins/src/store.ts'
+find = 'INSERT OR IGNORE'
+replace = 'INSERT OR REPLACE'
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "lists the pins oldest first, keeps the place of a pin pinned again, and puts a session unpinned and pinned again last" }
+
+[[mutant]]
+id = 'pins: a pin that changes nothing says Changed'
+file = 'plugins/pins/src/index.ts'
+find = 'if (!did) return { _tag: "Unchanged" } as const;'
+replace = ''
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "lists the pins oldest first, keeps the place of a pin pinned again, and puts a session unpinned and pinned again last" }
+
+[[mutant]]
+id = 'pins: a session pico does not have can be pinned'
+file = 'plugins/pins/src/index.ts'
+find = 'if (!(yield* exists(session)))'
+replace = 'if (false)'
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "answers NoSession, pinning nothing, for a session pico does not have" }
+
+[[mutant]]
+id = 'pins: a session whose delete has begun can be pinned'
+file = 'plugins/pins/src/index.ts'
+find = 'mark !== undefined && (yield* Effect.orDie(decodeArchive(mark.data))).deleting === true'
+replace = 'false'
+catcher = { test = 'plugins/pins/src/delete.test.ts', title = "drops its pin, and answers NoSession for a pin that comes while its delete runs and after it" }
+
+[[mutant]]
+id = 'pins: a deleted session keeps its pin'
+file = 'plugins/pins/src/index.ts'
+find = 'yield* Effect.orDie(store.remove(deleted.session));'
+replace = ''
+catcher = { test = 'plugins/pins/src/delete.test.ts', title = "drops its pin, and answers NoSession for a pin that comes while its delete runs and after it" }
+
+[[mutant]]
+id = 'pins: a start keeps the pins of sessions deleted while it was off'
+file = 'plugins/pins/src/index.ts'
+find = 'yield* Effect.orDie(store.keepOnly(present.map(({ id }) => id)));'
+replace = ''
+catcher = { test = 'plugins/pins/src/delete.test.ts', title = "keeps its pins across a restart, and drops those of sessions deleted while it was off when it starts" }
+
+[[mutant]]
+id = 'pins: a list is sent again when nothing changed'
+file = 'plugins/pins/src/index.ts'
+find = 'Stream.changesWith(sameList)'
+replace = 'Stream.map((list) => list)'
+catcher = { test = 'plugins/pins/src/delete.test.ts', title = "sends no list for the delete of a session that was not pinned" }
+
+[[mutant]]
+id = 'pins: a pin does not tell the readers of the list'
+file = 'plugins/pins/src/index.ts'
+find = '''                yield* PubSub.publish(changed, undefined);
+                return { _tag: "Changed" } as const;'''
+replace = '                return { _tag: "Changed" } as const;'
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "sends the whole new list after each change and nothing for a call that changed nothing" }
+
+[[mutant]]
+id = 'pins: an unpin keeps the pin'
+file = 'plugins/pins/src/index.ts'
+find = 'pinned ? store.add(session) : store.remove(session)'
+replace = 'store.add(session)'
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "lists the pins oldest first, keeps the place of a pin pinned again, and puts a session unpinned and pinned again last" }
+
+[[mutant]]
+id = 'pins: pin never answers Unchanged'
+file = 'plugins/pins/src/api.ts'
+find = 'Schema.Union([Changed, Unchanged, NoSession])'
+replace = 'Schema.Union([Changed, NoSession])'
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "lists the pins oldest first, keeps the place of a pin pinned again, and puts a session unpinned and pinned again last" }
+
+[[mutant]]
+id = 'pins: a session can be pinned twice'
+file = 'plugins/pins/src/migrations/0001-pins.ts'
+find = 'session TEXT NOT NULL UNIQUE'
+replace = 'session TEXT NOT NULL'
+catcher = { test = 'plugins/pins/src/pins.test.ts', title = "lists the pins oldest first, keeps the place of a pin pinned again, and puts a session unpinned and pinned again last" }

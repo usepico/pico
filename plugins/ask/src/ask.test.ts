@@ -59,6 +59,9 @@ describe("the ask tool", () => {
           "run-end",
         ]);
         expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "WaitingForUser" });
+        expect(seen.entries.find(({ kind }) => kind === "wait-for-user")?.data).toStrictEqual({
+          about: "Which model reviews commands?",
+        });
         expect(toolResults(seen.entries)).toMatchObject([
           {
             call: "call_1",

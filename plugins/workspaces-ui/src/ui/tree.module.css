@@ -139,6 +139,14 @@
   font-weight: 500;
 }
 
+.pinned {
+  display: block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-inline-end: 3px;
+}
+
 .headingName {
   min-width: 0;
   overflow: hidden;
@@ -369,6 +377,10 @@
   transition:
     background-color 0.14s,
     color 0.14s;
+}
+
+.unpin {
+  color: var(--foreground);
 }
 
 .archive:hover {

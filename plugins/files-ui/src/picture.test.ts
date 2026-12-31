@@ -226,6 +226,7 @@ describe("a picture in a text", () => {
         yield* world.held[0]?.answer(other) ?? Effect.void;
         yield* settled(() => imgs(element)[0]?.getAttribute("src") !== before);
         expect(frames(element)[0]?.querySelector("span")?.getAttribute("style")).toContain("10px");
+        expect(revoked).toStrictEqual([]);
         yield* TestClock.adjust("2 seconds");
         expect(revoked).toStrictEqual([before]);
         expect([...live.keys()]).toStrictEqual([imgs(element)[0]?.getAttribute("src")]);

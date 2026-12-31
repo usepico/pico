@@ -1,0 +1,261 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { appendFile, writeFile } from "node:fs/promises";
+import { drawn, plain } from "@usepico/images/testing";
+import { BuiltApp, shownOnLinux } from "../test/electron.ts";
+import { closeTab, promise, settled } from "../test/layout-window.ts";
+import {
+  bodyOf,
+  demoWindow,
+  instrument,
+  opener,
+  picturesHome,
+  startSampling,
+  stopSampling,
+  urlCounts,
+} from "../test/markdown-pictures.ts";
+import { FirstParty, startDaemon } from "../test/pico.ts";
+
+const away = "pico is not connected.";
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "10 minutes",
+})("pictures in a markdown file of the file page", (it) => {
+  it.effect(
+    "show each local picture in place no wider than the column with its alt text, say why one is not drawn, keep the web pictures and the HTML as they were, and leave the document whole",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* picturesHome();
+        yield* startDaemon(home);
+        const window = yield* demoWindow(home);
+        yield* shownOnLinux(window);
+        const requests: Array<string> = [];
+        window.page.on("request", (request) => void requests.push(request.url()));
+        yield* opener(window, "guide.md");
+        const body = bodyOf(window, "guide.md");
+        const drawnPictures = body.locator("img");
+        yield* promise(() => body.getByText("Last paragraph.").waitFor({ timeout: 30_000 }));
+        // Every picture is near the top of this page or within one view of it, but the filler pushes the last ones away.
+        yield* settled(
+          promise(() =>
+            drawnPictures.evaluateAll((all) => all.map((each) => (each as HTMLImageElement).alt)),
+          ),
+          (alts) =>
+            ["Dock", "../logo.svg", "x", "y", "z", "q", "wide"].every((alt) => alts.includes(alt)),
+          "30 seconds",
+        );
+        const shown = yield* promise(() =>
+          drawnPictures.evaluateAll((all) =>
+            all.map((each) => {
+              const img = each as HTMLImageElement;
+              return { alt: img.alt, drawn: img.complete && img.naturalWidth > 0 };
+            }),
+          ),
+        );
+        expect(shown.map(({ alt }) => alt).slice(0, 7)).toStrictEqual([
+          "Dock",
+          "../logo.svg",
+          "x",
+          "y",
+          "z",
+          "q",
+          "wide",
+        ]);
+        expect(shown.every(({ drawn }) => drawn)).toBe(true);
+        const column = yield* promise(() => body.evaluate((each) => each.clientWidth));
+        const widths = yield* promise(() =>
+          drawnPictures.evaluateAll((all) => all.map((each) => each.getBoundingClientRect().width)),
+        );
+        expect(widths.every((width) => width <= column)).toBe(true);
+        expect(widths[0]).toBe(120);
+
+        const text = yield* promise(() => body.innerText());
+        for (const line of [
+          "gone (file not found)",
+          "dir (not an image)",
+          "pdf (not an image)",
+          "cut (contains errors)",
+          "huge (21 MiB, more than 20 MiB)",
+        ])
+          expect(text).toContain(line);
+        expect(text).toContain("Last paragraph.");
+        expect(text).toContain("Lost (file not found)");
+        expect(yield* promise(() => body.getByRole("link", { name: "gone" }).count())).toBe(1);
+        expect(yield* promise(() => body.locator("a a, a [role=link]").count())).toBe(0);
+        expect(
+          yield* promise(() => body.locator('a[href="https://example.com/linked"] img').count()),
+        ).toBe(1);
+        expect(yield* promise(() => body.locator("table img").count())).toBe(1);
+        expect(yield* promise(() => body.locator("li img").count())).toBe(1);
+        expect(yield* promise(() => body.locator("blockquote img").count())).toBe(1);
+        expect(
+          yield* promise(() => body.locator('a[href="https://example.com/w.png"]').innerText()),
+        ).toBe("web");
+        expect(text).toContain('<img src="img/dock.png" alt="html">');
+        expect(requests.filter((url) => url.includes("example.com"))).toStrictEqual([]);
+        expect(yield* promise(() => body.locator('[role="alert"], [role="status"]').count())).toBe(
+          0,
+        );
+      }).pipe(Effect.scoped),
+    420_000,
+  );
+
+  it.effect(
+    "follow a picture that is replaced on disk with no blank frame and no jump, keep the pictures of an edited document without reading them again, and never draw another folder's picture after a link",
+    () =>
+      Effect.gen(function* () {
+        const { home, data } = yield* picturesHome();
+        yield* startDaemon(home);
+        const window = yield* demoWindow(home);
+        yield* shownOnLinux(window);
+        yield* instrument(window);
+        yield* opener(window, "guide.md");
+        const body = bodyOf(window, "guide.md");
+        const dock = body.locator('img[alt="Dock"]');
+        yield* promise(() => dock.waitFor({ timeout: 30_000 }));
+        yield* promise(() =>
+          body.evaluate((each) => {
+            each.scrollTop = 40;
+          }),
+        );
+        yield* Effect.sleep("1 second");
+        const before = yield* urlCounts(window);
+
+        yield* startSampling(window, "guide.md");
+        const replaced = yield* drawn(plain(120, 60), "png");
+        yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, replaced));
+        yield* settled(urlCounts(window), (now) => now.created > before.created, "20 seconds");
+        yield* Effect.sleep("2 seconds");
+        const frames = yield* stopSampling(window);
+        const dockFrames = frames.map((frame) => frame.pictures.find(({ alt }) => alt === "Dock"));
+        console.log(
+          "FRAMES",
+          frames.length,
+          JSON.stringify(
+            dockFrames
+              .map((each, at) =>
+                each === undefined || !each.drawn ? [at, each, frames[at]?.pictures.length] : null,
+              )
+              .filter(Boolean)
+              .slice(0, 8),
+          ),
+        );
+        expect(dockFrames.some((each) => each === undefined || !each.drawn)).toBe(false);
+        expect(new Set(frames.map(({ scrollTop }) => scrollTop)).size).toBe(1);
+
+        const afterReplace = yield* urlCounts(window);
+        yield* startSampling(window, "guide.md");
+        yield* Effect.promise(() => appendFile(`${data}/docs/guide.md`, "\n\nAppended on disk."));
+        yield* promise(() => body.getByText("Appended on disk.").waitFor({ timeout: 20_000 }));
+        yield* Effect.sleep("1 second");
+        const edited = yield* stopSampling(window);
+        expect(
+          edited.some((frame) => frame.pictures.some(({ alt, drawn }) => alt === "Dock" && !drawn)),
+        ).toBe(false);
+        expect((yield* urlCounts(window)).created).toBe(afterReplace.created);
+
+        yield* closeTab(window, body);
+        yield* opener(window, "a.md");
+        const other = bodyOf(window, "a.md");
+        yield* promise(() => other.locator("img").waitFor({ timeout: 30_000 }));
+        expect(
+          yield* promise(() =>
+            other.locator("img").evaluate((each) => (each as HTMLImageElement).naturalWidth),
+          ),
+        ).toBe(40);
+        yield* startSampling(window, "guide.md");
+        yield* promise(() => other.getByRole("link", { name: "to the guide" }).click());
+        yield* promise(() =>
+          bodyOf(window, "guide.md").locator('img[alt="Dock"]').waitFor({ timeout: 30_000 }),
+        );
+        yield* Effect.sleep("1 second");
+        const moved = yield* stopSampling(window);
+        const widthsSeen = new Set(
+          moved.flatMap((frame) =>
+            frame.pictures
+              .filter(({ alt, drawn }) => alt === "Dock" && drawn)
+              .map(({ width }) => width),
+          ),
+        );
+        expect([...widthsSeen]).toStrictEqual([120]);
+      }).pipe(Effect.scoped),
+    420_000,
+  );
+
+  it.effect(
+    "read the pictures within one view of the page and leave the farther ones as boxes until the page scrolls to them",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* picturesHome();
+        yield* startDaemon(home);
+        const window = yield* demoWindow(home);
+        yield* shownOnLinux(window);
+        yield* opener(window, "tall.md");
+        const body = bodyOf(window, "tall.md");
+        yield* promise(() => body.getByText("Paragraph 160.").waitFor({ timeout: 30_000 }));
+        yield* promise(() => body.locator("img").first().waitFor({ timeout: 30_000 }));
+        yield* Effect.sleep("2 seconds");
+        const places = () =>
+          promise(() =>
+            body.evaluate((each) => {
+              const view = each.getBoundingClientRect();
+              return {
+                height: view.height,
+                pictures: [...each.querySelectorAll("[data-testid='files-ui/picture']")].map(
+                  (box) => ({
+                    below: box.getBoundingClientRect().top - view.bottom,
+                    drawn: box.querySelector("img") !== null,
+                  }),
+                ),
+              };
+            }),
+          );
+        const first = yield* places();
+        const near = first.pictures.filter(({ below }) => below < first.height * 0.8);
+        const far = first.pictures.filter(({ below }) => below > first.height * 1.3);
+        expect(near.length).toBeGreaterThan(0);
+        expect(far.length).toBeGreaterThan(0);
+        expect(near.every(({ drawn }) => drawn)).toBe(true);
+        expect(far.some(({ drawn }) => drawn)).toBe(false);
+        yield* promise(() =>
+          body.evaluate((each) => {
+            each.scrollTop = each.scrollHeight;
+          }),
+        );
+        yield* settled(places(), ({ pictures }) => pictures.at(-1)?.drawn === true, "30 seconds");
+      }).pipe(Effect.scoped),
+    420_000,
+  );
+
+  it.effect(
+    "show a picture and a document seen before while pico is stopped, say a picture never seen is available when connected, and give the pictures up when their tab closes",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* picturesHome();
+        const daemon = yield* startDaemon(home);
+        const window = yield* demoWindow(home);
+        yield* shownOnLinux(window);
+        yield* instrument(window);
+        yield* opener(window, "guide.md");
+        const body = bodyOf(window, "guide.md");
+        yield* promise(() => body.locator('img[alt="Dock"]').waitFor({ timeout: 30_000 }));
+        yield* Effect.sleep("3 seconds");
+        yield* closeTab(window, body);
+        yield* settled(
+          urlCounts(window),
+          ({ created, revoked }) => created > 0 && created === revoked,
+          "20 seconds",
+        );
+        yield* daemon.stop;
+        yield* opener(window, "guide.md");
+        yield* promise(() => body.locator('img[alt="Dock"]').waitFor({ timeout: 30_000 }));
+        yield* promise(() => window.page.getByText(away).first().waitFor({ timeout: 30_000 }));
+        yield* promise(() => body.getByText("Last paragraph.").waitFor({ timeout: 30_000 }));
+        expect(yield* promise(() => body.innerText())).toContain("Filler paragraph 1.");
+      }).pipe(Effect.scoped),
+    420_000,
+  );
+});

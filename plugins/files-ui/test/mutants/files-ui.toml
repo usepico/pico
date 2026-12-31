@@ -380,7 +380,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first
 
 [[mutant]]
 id = 'files-ui: a read that waits for pico is not asked again'
-file = "plugins/files-ui/src/ui/content.ts"
+file = "plugins/files-ui/src/ui/reading.ts"
 find = 'while: ({ _tag }) => _tag === "Offline",'
 replace = 'while: () => false,'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is away and asks again each second, and says why a read failed" }
@@ -770,28 +770,28 @@ catcher = { test = 'plugins/files-ui/src/following/fuzz.large.test.ts', harness 
 
 [[mutant]]
 id = 'files-ui links: a link with another scheme is a path'
-file = 'plugins/files-ui/src/ui/links.ts'
+file = 'plugins/files-ui/src/ui/href.ts'
 find = 'text === "" || scheme.test(text)'
 replace = 'text === ""'
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "names no path for a relative path without a base, a bare fragment, another scheme or a leading //" }
 
 [[mutant]]
 id = 'files-ui links: a relative path without a base is a path'
-file = 'plugins/files-ui/src/ui/links.ts'
+file = 'plugins/files-ui/src/ui/href.ts'
 find = 'if (!absolute && base === null) return undefined;'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "names no path for a relative path without a base, a bare fragment, another scheme or a leading //" }
 
 [[mutant]]
 id = 'files-ui links: a line suffix is read after the escapes are decoded'
-file = 'plugins/files-ui/src/ui/links.ts'
+file = 'plugins/files-ui/src/ui/href.ts'
 find = 'const suffix = lineSuffix.exec(target);'
 replace = 'const suffix = lineSuffix.exec(decoded(target));'
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
 
 [[mutant]]
 id = 'files-ui links: a path with a malformed escape throws'
-file = 'plugins/files-ui/src/ui/links.ts'
+file = 'plugins/files-ui/src/ui/href.ts'
 find = '''    return decodeURIComponent(text);
   } catch {'''
 replace = '''    return decodeURIComponent(text);
@@ -823,21 +823,21 @@ catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, 
 
 [[mutant]]
 id = 'files-ui links: a tel or sms link is a path'
-file = 'plugins/files-ui/src/ui/links.ts'
+file = 'plugins/files-ui/src/ui/href.ts'
 find = ' || phoneScheme.test(target)'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "names no path for a relative path without a base, a bare fragment, another scheme or a leading //" }
 
 [[mutant]]
 id = 'files-ui links: a column after the line is part of the name'
-file = 'plugins/files-ui/src/ui/links.ts'
+file = 'plugins/files-ui/src/ui/href.ts'
 find = '(?:-(\d+))?(?::\d+)?$/u'
 replace = '(?:-(\d+))?$/u'
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
 
 [[mutant]]
 id = 'files-ui links: a .. above ~ is dropped'
-file = 'plugins/files-ui/src/ui/links.ts'
+file = 'plugins/files-ui/src/ui/href.ts'
 find = 'else if (first === "~") parts.push(part);'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, its line suffix, ~/, escapes and a base, and leaves a malformed escape as it is" }
@@ -1197,14 +1197,14 @@ catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the old 
 
 [[mutant]]
 id = 'files-ui: an SVG is judged like a raster picture'
-file = 'plugins/files-ui/src/ui/image.ts'
+file = 'plugins/files-ui/src/ui/object-url.ts'
 find = 'blob.type === svgType'
 replace = 'false'
 catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "judges an SVG by whether the browser loads it" }
 
 [[mutant]]
 id = 'files-ui: a picture the browser cannot decode is drawn'
-file = 'plugins/files-ui/src/ui/image.ts'
+file = 'plugins/files-ui/src/ui/object-url.ts'
 find = '''
 } catch {
     return false;'''
@@ -1312,23 +1312,23 @@ catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA
 
 [[mutant]]
 id = 'files-ui: a view does not ask with the hash of its copy'
-file = "plugins/files-ui/src/ui/content.ts"
+file = "plugins/files-ui/src/ui/reading.ts"
 find = '...(known === undefined ? {} : { known }),'
 replace = '...{},'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file opened before at once, while pico has not answered, and asks with the hash of the copy" }
 
 [[mutant]]
 id = 'files-ui: a copy whose bytes do not match its hash is shown'
-file = "plugins/files-ui/src/ui/content.ts"
+file = "plugins/files-ui/src/ui/reading.ts"
 find = "(yield* sha256(kept.data)) === hash"
 replace = "true"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "treats a copy whose bytes do not match its hash as absent" }
 
 [[mutant]]
 id = 'files-ui: the bytes a view got are not kept'
-file = "plugins/files-ui/src/ui/content.ts"
-find = "copies.put(file.path, part, { meta: answer.hash, data: answer.data, began }),"
-replace = "Effect.void,"
+file = "plugins/files-ui/src/ui/reading.ts"
+find = "copies.put(path, part, { meta: answer.hash, data: answer.data, began })"
+replace = "Effect.void"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy of a read whose view closes the moment the bytes arrive" }
 
 [[mutant]]
@@ -1368,34 +1368,34 @@ catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says why a ch
 
 [[mutant]]
 id = 'files-ui: a page that is offline hides the kept description'
-file = 'plugins/files-ui/src/ui/page-queries.ts'
+file = 'plugins/files-ui/src/ui/described.ts'
 find = 'if (item._tag === "Offline" && shownCopy) return;'
 replace = 'if (false) return;'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says pico is not connected over the copy of a file that was viewed, and not over one that never was, and drops the line when pico is back" }
 
 [[mutant]]
 id = 'files-ui: the kept description shows after pico described the file'
-file = 'plugins/files-ui/src/ui/page-queries.ts'
-find = '                    if (heard) return;'
-replace = '                    if (false) return;'
+file = 'plugins/files-ui/src/ui/described.ts'
+find = '              if (heard) return;'
+replace = '              if (false) return;'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows the kept description only until pico describes the file" }
 
 [[mutant]]
 id = 'files-ui: a file that is gone keeps its copies'
-file = 'plugins/files-ui/src/ui/page-queries.ts'
-find = "Effect.forkDetach(forget(path, began))"
+file = 'plugins/files-ui/src/ui/described.ts'
+find = "Effect.forkDetach(forget(copies, path, began))"
 replace = "Effect.void"
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "drops every copy of a file that is gone or that cannot be read" }
 
 [[mutant]]
 id = 'files-ui: the description of a file is not kept'
-file = 'plugins/files-ui/src/ui/page-queries.ts'
+file = 'plugins/files-ui/src/ui/described.ts'
 find = 'copies.put(key, described, {'
 replace = 'copies.put(key, "other", {'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file from its kept description when pico has not described it, and keeps the content when the same bytes are confirmed" }
 [[mutant]]
 id = "files-ui: a copy kept on this device confirms old content on screen"
-file = "plugins/files-ui/src/ui/content.ts"
+file = "plugins/files-ui/src/ui/reading.ts"
 find = "if (screen === null) {"
 replace = "if (true) {"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks about what is on screen and not about what the device holds, so a copy another page stored never confirms old content" }
@@ -1409,21 +1409,21 @@ catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks about wh
 
 [[mutant]]
 id = "files-ui: a view asks for the size a kept description names"
-file = "plugins/files-ui/src/ui/content.ts"
+file = "plugins/files-ui/src/ui/reading.ts"
 find = "length: limits[part],"
 replace = "length: file.size,"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "asks for the most the view shows, not the size a kept description names" }
 
 [[mutant]]
 id = "files-ui: a put is waited for before the page shows the file"
-file = "plugins/files-ui/src/ui/page-queries.ts"
+file = "plugins/files-ui/src/ui/described.ts"
 find = "yield* Effect.forkDetach("
 replace = "yield* Effect.asVoid("
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "shows content and pages while the copies are being written and deleted" }
 
 [[mutant]]
 id = "files-ui: the copies under the absolute path stay when the path as given is gone"
-file = "plugins/files-ui/src/ui/page-queries.ts"
+file = "plugins/files-ui/src/ui/described.ts"
 find = "yield* copies.delete(file.value.path, began);"
 replace = "yield* Effect.void;"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy under the absolute path the description names, and removes it with the one under the path as given" }
@@ -1444,7 +1444,7 @@ catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is 
 
 [[mutant]]
 id = "files-ui: the copy is stored under the hash the view computed"
-file = "plugins/files-ui/src/ui/content.ts"
+file = "plugins/files-ui/src/ui/reading.ts"
 find = "meta: answer.hash,"
 replace = "meta: \"\","
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "keeps the copy of a read whose view closes the moment the bytes arrive" }
@@ -1493,14 +1493,14 @@ catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is 
 
 [[mutant]]
 id = "files-ui: a copy is written before the view could draw the bytes"
-file = "plugins/files-ui/src/ui/content.ts"
+file = "plugins/files-ui/src/ui/reading.ts"
 find = 'const shownFirst = "250 millis";'
 replace = 'const shownFirst = "0 millis";'
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "writes the copy of new bytes after the view showed them, not before" }
 
 [[mutant]]
 id = "files-ui: a file written again at once loses what is put for it"
-file = "plugins/files-ui/src/ui/page-queries.ts"
+file = "plugins/files-ui/src/ui/described.ts"
 find = "yield* copies.delete(path, began);"
 replace = "yield* copies.delete(path, yield* copies.begin);"
 catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "keeps what is put for a file that is deleted and written again at once" }
@@ -1535,7 +1535,7 @@ catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "says 
 
 [[mutant]]
 id = "files-ui: the description is not kept under the absolute path"
-file = "plugins/files-ui/src/ui/page-queries.ts"
+file = "plugins/files-ui/src/ui/described.ts"
 find = "new Set([file.path, path])"
 replace = "[path]"
 catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "keeps the description under the absolute path too, for a path opened as ~/x" }
@@ -1546,3 +1546,233 @@ file = "plugins/files-ui/src/bytes.ts"
 find = "view(h, { file, data: kept.data, hash: kept.hash })"
 replace = "view(h, kept)"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "gives the view the current file with the same bytes and hash when pico confirms them after the file was touched" }
+
+[[mutant]]
+id = 'files-ui: a JPEG whose head tells no size is not looked at again with more of the file'
+file = 'plugins/files-ui/src/dimensions.ts'
+find = 'type === "image/jpeg"'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size a raster picture shows at, as EXIF turns it, also when the EXIF block is longer than the 8 KiB the content is told from, and none for a picture it cannot measure" }
+
+[[mutant]]
+id = 'files-ui: a point is a pixel in an SVG'
+file = 'plugins/files-ui/src/dimensions.ts'
+find = 'pt: 4 / 3,'
+replace = 'pt: 1,'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
+
+[[mutant]]
+id = 'files-ui: an SVG with a width and no height has the height of its viewBox'
+file = 'plugins/files-ui/src/dimensions.ts'
+find = 'height: (width * box.height) / box.width'
+replace = 'height: box.height'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
+
+[[mutant]]
+id = 'files-ui: an SVG with a height and no width has the width of its viewBox'
+file = 'plugins/files-ui/src/dimensions.ts'
+find = 'width: (height * box.width) / box.height'
+replace = 'width: box.width'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
+
+[[mutant]]
+id = 'files-ui: an SVG with only a viewBox has no size'
+file = 'plugins/files-ui/src/dimensions.ts'
+find = '  return box;'
+replace = '  return undefined;'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
+
+[[mutant]]
+id = 'files-ui: a file that is not named .svg may be an SVG'
+file = 'plugins/files-ui/src/dimensions.ts'
+find = 'isSvgName(path) ? svgDimensions(head) : undefined'
+replace = 'svgDimensions(head)'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
+
+[[mutant]]
+id = 'files-ui: the description leaves out the size of a picture'
+file = 'plugins/files-ui/src/disk.ts'
+find = '...(dimensions === undefined ? {} : { dimensions }),'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size a raster picture shows at, as EXIF turns it, also when the EXIF block is longer than the 8 KiB the content is told from, and none for a picture it cannot measure" }
+
+[[mutant]]
+id = 'files-ui: the description has no field for the size of a picture'
+file = 'plugins/files-ui/src/schemas.ts'
+find = 'dimensions: Schema.optionalKey(Dimensions),'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size a raster picture shows at, as EXIF turns it, also when the EXIF block is longer than the 8 KiB the content is told from, and none for a picture it cannot measure" }
+
+[[mutant]]
+id = 'files-ui: a picture is told whether it is in a link by nothing'
+file = 'plugins/files-ui/src/api.ts'
+find = 'alt: Schema.String, inLink: Schema.Boolean })'
+replace = 'alt: Schema.String })'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "shows the alt text as a link to the file's page, and as plain text inside a link" }
+
+[[mutant]]
+id = 'files-ui: a picture inside a link is a link too'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = '''inLink
+            ? alt
+            : OpenLink('''
+replace = '''false
+            ? alt
+            : OpenLink('''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "shows the alt text as a link to the file's page, and as plain text inside a link" }
+
+[[mutant]]
+id = 'files-ui: a picture that is far from view is read'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = '''          model.near &&
+'''
+replace = ''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
+
+[[mutant]]
+id = 'files-ui: a picture in a tab that is hidden is described'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'args: ({ props, model }) => (model.shown ? { path: props.path } : undefined),'
+replace = 'args: ({ props }) => ({ path: props.path }),'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "stops following the file while its tab is hidden, and follows it when shown" }
+
+[[mutant]]
+id = 'files-ui: a picture in a tab that is hidden is read'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = '''return model.shown &&
+          model.near &&'''
+replace = '''return model.near &&'''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "stops following the file while its tab is hidden, and follows it when shown" }
+
+[[mutant]]
+id = 'files-ui: a picture shows what pico said of another path'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'value?.path === path ? value : undefined'
+replace = 'value'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "never draws one path's picture for another, whichever way the view's path changes" }
+
+[[mutant]]
+id = 'files-ui: a picture that is not found has no reason'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'words("file not found")'
+replace = 'words("")'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a picture that cannot be read has no reason'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'words(`cannot be read: ${state.reason}`)'
+replace = 'words("")'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a folder or a file that is no picture is drawn as a picture'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'file === undefined || file.kind !== "file" || !isPicture(file)'
+replace = 'file === undefined'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a picture over 20 MiB is read'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'if (file.size > readLimit)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a picture the browser cannot draw has no reason'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'return words("contains errors")'
+replace = 'return words("")'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a picture that pico has never described says nothing while pico is away'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'if (state._tag === "Offline") return words("available when connected to pico");'
+replace = 'if (state._tag === "Offline") return words("");'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture seen before from the copy this device kept while pico is away, and says a picture never seen is available when connected" }
+
+[[mutant]]
+id = 'files-ui: a picture waiting for its bytes is not busy'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = '.attr("aria-busy", url === undefined ? "true" : "false")'
+replace = '.attr("aria-busy", "false")'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
+
+[[mutant]]
+id = 'files-ui: a picture has no box before its bytes'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'aspectRatio: `${dimensions.width} / ${dimensions.height}`,'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
+
+[[mutant]]
+id = 'files-ui: a drawn picture has no alt text'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'h.img.class(styles.image).attr("alt", alt)'
+replace = 'h.img.class(styles.image).attr("alt", "")'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
+
+[[mutant]]
+id = 'files-ui: a picture is read when its scroller is not its root'
+file = 'plugins/files-ui/src/ui/shown.ts'
+find = '{ root: scrollerOf(element), rootMargin: "100% 0px" }'
+replace = '{ root: null, rootMargin: "100% 0px" }'
+catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "read the pictures within one view of the page and leave the farther ones as boxes until the page scrolls to them" }
+
+[[mutant]]
+id = 'files-ui: a picture is read only when it is in view'
+file = 'plugins/files-ui/src/ui/shown.ts'
+find = 'rootMargin: "100% 0px" }'
+replace = 'rootMargin: "0px" }'
+catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "read the pictures within one view of the page and leave the farther ones as boxes until the page scrolls to them" }
+
+[[mutant]]
+id = 'files-ui: an entry of a picture ends with its view'
+file = 'plugins/files-ui/src/ui/picture-queries.ts'
+find = 'const carried = "3 seconds";'
+replace = 'const carried = "0 seconds";'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps a picture, and reads nothing again, when its view is replaced by another one at another key" }
+
+[[mutant]]
+id = 'files-ui: a cut picture is shown as broken at once'
+file = 'plugins/files-ui/src/ui/picture-queries.ts'
+find = 'const patience = "3 seconds";'
+replace = 'const patience = "0 seconds";'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the picture a cut file shows 3 seconds, as the file view does" }
+
+[[mutant]]
+id = 'files-ui: the object URL of a replaced picture is revoked at once'
+file = 'plugins/files-ui/src/ui/picture-queries.ts'
+find = 'const handover = "1 second";'
+replace = 'const handover = "0 seconds";'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the old picture while the new version loads and is checked, then swaps and revokes the old URL" }
+
+[[mutant]]
+id = 'files-ui: a picture over 20 MiB is read for its bytes'
+file = 'plugins/files-ui/src/ui/picture-queries.ts'
+find = 'state.file.size <= readLimit'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a file that is no picture is read for its bytes'
+file = 'plugins/files-ui/src/ui/picture-queries.ts'
+find = 'isPicture(state.file) &&'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a picture that is read while pico is away loses what the copy showed'
+file = 'plugins/files-ui/src/ui/picture-queries.ts'
+find = 'screen === null && Queue.offerUnsafe('
+replace = 'true && Queue.offerUnsafe('
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture seen before from the copy this device kept while pico is away, and says a picture never seen is available when connected" }
+
+[[mutant]]
+id = 'files-ui: the object URLs of a picture are not revoked when its entry ends'
+file = 'plugins/files-ui/src/ui/picture-queries.ts'
+find = '[...retiring, ...(held === undefined ? [] : [held])]'
+replace = '[...retiring]'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives the bytes up and revokes their URL when the picture is far again, keeping its box" }

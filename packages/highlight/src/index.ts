@@ -1,6 +1,6 @@
 import styles from "./syntax.module.css";
 
-export { highlight, type Run, type Syntax } from "./highlight.ts";
+export { highlight, slices, type Run, type Slices, type Syntax } from "./highlight.ts";
 export { languageOf } from "./language.ts";
 
 export const syntaxClass = {

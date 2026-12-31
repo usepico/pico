@@ -3,12 +3,13 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
-import { highlight, syntaxClass, type Syntax } from "@usepico/highlight";
+import { slices, syntaxClass, type Run, type Syntax } from "@usepico/highlight";
 import styles from "./files.module.css";
 
 const chunkSize = 2048;
-const longest = 65536;
-const syncLimit = 262144;
+const slice = 16384;
+const firstBudget = 8;
+const laterBudget = 10;
 
 interface Chunk {
   readonly element: HTMLSpanElement;
@@ -26,9 +27,9 @@ const scrollerOf = (node: HTMLElement) => {
 };
 
 interface Placed {
-  readonly text: string;
   readonly syntax: Syntax | undefined;
   readonly start: number;
+  readonly end: number;
 }
 
 const runAt = (placed: ReadonlyArray<Placed>, offset: number) => {
@@ -95,26 +96,32 @@ const rewrite = (element: HTMLElement, children: Array<Node | string>) => {
 };
 
 const show = (pre: HTMLPreElement, lang: string, text: string) => {
-  const runs = highlight(lang, text);
-  if (runs === undefined) return () => {};
+  const source = slices(lang, text);
+  if (source === undefined) return () => {};
   const placed: Array<Placed> = [];
   let at = 0;
-  for (const [part, syntax] of runs) {
-    placed.push({ text: part, syntax, start: at });
-    at += part.length;
-  }
+  const absorb = (runs: ReadonlyArray<Run>) => {
+    for (const [part, syntax] of runs) {
+      placed.push({ syntax, start: at, end: at + part.length });
+      at += part.length;
+    }
+  };
+  const advance = (budget: number) => {
+    const deadline = performance.now() + budget;
+    do absorb(source.step(slice));
+    while (!source.done && performance.now() < deadline);
+  };
+  advance(firstBudget);
   const chunks = chunked(text);
   const byElement = new Map(chunks.map((chunk) => [chunk.element, chunk]));
+  const wanted = new Set<Chunk>();
   const color = (chunk: Chunk) => {
     chunk.colored = true;
     const parts: Array<Node | string> = [];
     for (let run = runAt(placed, chunk.start); ; run++) {
       const each = placed[run];
       if (each === undefined || each.start >= chunk.end) break;
-      const piece = each.text.slice(
-        Math.max(chunk.start, each.start) - each.start,
-        chunk.end - each.start,
-      );
+      const piece = text.slice(Math.max(chunk.start, each.start), Math.min(chunk.end, each.end));
       if (each.syntax === undefined) parts.push(piece);
       else {
         const span = document.createElement("span");
@@ -129,48 +136,46 @@ const show = (pre: HTMLPreElement, lang: string, text: string) => {
     chunk.colored = false;
     rewrite(chunk.element, [text.slice(chunk.start, chunk.end)]);
   };
-  const colorable = (chunk: Chunk) => chunk.end - chunk.start <= longest;
-  rewrite(
-    pre,
-    chunks.map(({ element }) => element),
-  );
+  const flush = () => {
+    for (const chunk of wanted) if (!chunk.colored && chunk.end <= source.covered) color(chunk);
+  };
+  pre.replaceChildren(...chunks.map(({ element }) => element));
   const scroller = scrollerOf(pre);
   const view = scroller?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
   const margin = view.bottom - view.top;
   for (const chunk of chunks) {
     const box = chunk.element.getBoundingClientRect();
-    if (box.bottom > view.top - margin && box.top < view.bottom + margin && colorable(chunk))
-      color(chunk);
+    if (box.bottom > view.top - margin && box.top < view.bottom + margin) wanted.add(chunk);
   }
+  flush();
   const observer = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
         const chunk = byElement.get(target as HTMLSpanElement);
         if (chunk === undefined) continue;
-        if (isIntersecting && !chunk.colored && colorable(chunk)) color(chunk);
-        else if (!isIntersecting && chunk.colored) release(chunk);
+        if (isIntersecting) wanted.add(chunk);
+        else {
+          wanted.delete(chunk);
+          if (chunk.colored) release(chunk);
+        }
       }
+      flush();
     },
     { root: scroller, rootMargin: "100% 0px" },
   );
   for (const { element } of chunks) observer.observe(element);
-  return () => observer.disconnect();
-};
-
-// The highlighter takes about 0.2 s for 1 MiB, so a larger text paints plain before it is tokenized.
-const paint = (pre: HTMLPreElement, lang: string, text: string) => {
-  if (text.length <= syncLimit) return show(pre, lang, text);
-  let stop = () => {};
   let timer = 0;
-  const frame = requestAnimationFrame(() => {
-    timer = window.setTimeout(() => {
-      stop = show(pre, lang, text);
-    }, 0);
-  });
+  const go = () => {
+    if (source.done) return;
+    advance(laterBudget);
+    flush();
+    timer = window.setTimeout(go, 0);
+  };
+  timer = window.setTimeout(go, 0);
   return () => {
-    cancelAnimationFrame(frame);
     clearTimeout(timer);
-    stop();
+    source.dispose();
+    observer.disconnect();
   };
 };
 
@@ -185,7 +190,7 @@ export const Paint = Mount.make(
         Stream.runForEach(({ lang, text }) =>
           Effect.sync(() => {
             stop();
-            stop = paint(pre, lang, text);
+            stop = show(pre, lang, text);
           }),
         ),
       );

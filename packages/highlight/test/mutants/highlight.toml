@@ -17,14 +17,14 @@ catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives ea
 [[mutant]]
 id = 'highlight: the text between two tokens is dropped'
 file = 'packages/highlight/src/highlight.ts'
-find = 'if (token.offset > at) runs.push([text.slice(at, token.offset), undefined]);'
+find = 'if (token.offset > covered) runs.push([text.slice(covered, token.offset), undefined]);'
 replace = ''
 catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "keeps the text whole of an emoji, a lone surrogate, CRLF line ends, a NUL past 8 KB, tabs with no final newline, and nothing" }
 
 [[mutant]]
 id = 'highlight: the text after the last token is dropped'
 file = 'packages/highlight/src/highlight.ts'
-find = 'if (at < text.length) runs.push([text.slice(at), undefined]);'
+find = 'if (covered < text.length) runs.push([text.slice(covered), undefined]);'
 replace = ''
 catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "keeps the text whole of an emoji, a lone surrogate, CRLF line ends, a NUL past 8 KB, tabs with no final newline, and nothing" }
 
@@ -114,3 +114,24 @@ file = 'packages/highlight/src/highlight.ts'
 find = '["link", "string"],'
 replace = '["link", "variable"],'
 catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: each slice starts with a new lexer'
+file = 'packages/highlight/src/highlight.ts'
+find = 'take(tokenizer.pushCode(text.slice(pushed, end)), runs);'
+replace = 'take(open().pushCode(text.slice(pushed, end)), runs);'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors a block comment and a template string that cross a slice edge as highlight does for the whole text' }
+
+[[mutant]]
+id = 'highlight: a line over the limit is tokenized'
+file = 'packages/highlight/src/highlight.ts'
+find = '    tokenizeMaxLineLength: longestLine,'
+replace = ''
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the lines around a line over the limit, and a comment holding it goes on after it' }
+
+[[mutant]]
+id = 'highlight: line ends are taken past what was pushed'
+file = 'packages/highlight/src/highlight.ts'
+find = 'while (next < pushed && (text[next]'
+replace = 'while ((text[next]'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives a CR at a slice edge once' }

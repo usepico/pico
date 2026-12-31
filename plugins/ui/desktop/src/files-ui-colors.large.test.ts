@@ -396,6 +396,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.mouse.down();
           await page.mouse.move(at(12).x, at(12).y, { steps: 5 });
           const first = await page.evaluate(() => getSelection()?.toString());
+          const edge = await body.boundingBox();
+          await page.mouse.move(at(12).x, (edge?.y ?? 0) + (edge?.height ?? 0) + 60, { steps: 4 });
+          await page.waitForTimeout(400);
+          const past = await page.evaluate(() => getSelection()?.toString());
+          await page.mouse.move(at(12).x, at(12).y, { steps: 4 });
           await body.evaluate((each) => {
             each.scrollTop = 20 * 2000;
           });
@@ -406,10 +411,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.waitForTimeout(300);
           await page.mouse.move(at(12).x, at(12).y, { steps: 2 });
           await page.mouse.up();
-          return { first, last: await page.evaluate(() => getSelection()?.toString()) };
+          return { first, past, last: await page.evaluate(() => getSelection()?.toString()) };
         });
         expect(dragged?.first).toContain(lineText(4));
-        expect(dragged?.last).toBe(dragged?.first);
+        expect(dragged?.past?.length).toBeGreaterThan(0);
+        expect(dragged?.last).toContain(lineText(4));
 
         // Reading speed, 20 lines a second, with no pause: every chunk in view and half a screen below has its spans at each frame.
         yield* scrollTo(body, 0);
@@ -513,9 +519,47 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => body.evaluate((each) => each.scrollTop))).toBe(1500 * 20);
 
         // The marked lines are where their text is, with colored chunks above, and again after a scroll away and back.
+        yield* promise(() =>
+          page.evaluate(() => {
+            const frames = { seen: 0, plain: 0, stop: false };
+            (window as unknown as { linked: typeof frames }).linked = frames;
+            const tick = () => {
+              const region = document.querySelector("[data-lines]")?.closest("[role=region]");
+              const chunk = [
+                ...(region?.querySelectorAll("pre:not([aria-hidden]) > span") ?? []),
+              ].find((each) => each.textContent?.includes("line3400 ="));
+              const box = region?.getBoundingClientRect();
+              const rect = chunk?.getBoundingClientRect();
+              if (
+                box !== undefined &&
+                rect !== undefined &&
+                rect.bottom > box.top &&
+                rect.top < box.bottom
+              ) {
+                frames.seen++;
+                if (chunk?.childElementCount === 0) frames.plain++;
+              }
+              if (!frames.stop) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }),
+        );
         const marked = yield* open("Marked", "big.ts");
         const mark = page.locator("[data-lines='3400-3404']");
         yield* promise(() => mark.waitFor());
+        yield* Effect.sleep("300 millis");
+        const linked = yield* promise(() =>
+          page.evaluate(() => {
+            const seen = (
+              window as unknown as { linked: { seen: number; plain: number; stop: boolean } }
+            ).linked;
+            seen.stop = true;
+            return seen;
+          }),
+        );
+        // The frames that show the marked lines are never plain.
+        expect(linked.seen).toBeGreaterThan(0);
+        expect(linked.plain).toBe(0);
         const aligned = () =>
           promise(() =>
             marked.evaluate((each) => {

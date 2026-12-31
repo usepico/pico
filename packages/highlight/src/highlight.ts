@@ -1,4 +1,4 @@
-import { codeToTokens, isSupportedLanguage } from "@pierre/highlights";
+import { StreamTokenizer, isSupportedLanguage, type ThemedToken } from "@pierre/highlights";
 import { cssVariables } from "@pierre/highlights/themes";
 
 export type Syntax =
@@ -45,22 +45,76 @@ const aliases: Readonly<Record<string, string>> = {
   python3: "python",
 };
 
-export const highlight = (lang: string, text: string): ReadonlyArray<Run> | undefined => {
+const longestLine = 65536;
+
+export interface Slices {
+  readonly covered: number;
+  readonly done: boolean;
+  step: (size: number) => ReadonlyArray<Run>;
+  dispose: () => void;
+}
+
+export const slices = (lang: string, text: string): Slices | undefined => {
   const name = aliases[lang.toLowerCase()] ?? lang.toLowerCase();
   if (name === "ansi" || !isSupportedLanguage(name)) return undefined;
-  const runs: Array<Run> = [];
-  let at = 0;
-  for (const token of codeToTokens(text, { lang: name, theme: cssVariables }).tokens.flat()) {
-    if (token.offset > at) runs.push([text.slice(at, token.offset), undefined]);
-    const kind = token.color === undefined ? undefined : variable.exec(token.color)?.[1];
-    runs.push([
-      token.content,
-      kind === undefined
-        ? undefined
-        : (syntaxOf.get(kind) ?? syntaxOf.get(kind.split("-", 1)[0] ?? kind)),
-    ]);
-    at = token.offset + token.content.length;
-  }
-  if (at < text.length) runs.push([text.slice(at), undefined]);
-  return runs;
+  const tokenizer = new StreamTokenizer({
+    lang: name,
+    theme: cssVariables,
+    tokenizeMaxLineLength: longestLine,
+  });
+  let pushed = 0;
+  let covered = 0;
+  let done = false;
+  const take = (lines: ReadonlyArray<ReadonlyArray<ThemedToken>>, runs: Array<Run>) => {
+    for (const token of lines.flat()) {
+      if (token.offset > covered) runs.push([text.slice(covered, token.offset), undefined]);
+      const kind = token.color === undefined ? undefined : variable.exec(token.color)?.[1];
+      runs.push([
+        token.content,
+        kind === undefined
+          ? undefined
+          : (syntaxOf.get(kind) ?? syntaxOf.get(kind.split("-", 1)[0] ?? kind)),
+      ]);
+      covered = token.offset + token.content.length;
+    }
+  };
+  const settle = (runs: Array<Run>) => {
+    let next = covered;
+    while (next < pushed && (text[next] === "\n" || text[next] === "\r")) next++;
+    if (next > covered) runs.push([text.slice(covered, next), undefined]);
+    covered = next;
+  };
+  return {
+    get covered() {
+      return covered;
+    },
+    get done() {
+      return done;
+    },
+    step: (size) => {
+      const runs: Array<Run> = [];
+      if (done) return runs;
+      const newline = text.indexOf("\n", Math.min(pushed + size, text.length) - 1);
+      const end = newline === -1 ? text.length : newline + 1;
+      take(tokenizer.pushCode(text.slice(pushed, end)), runs);
+      pushed = end;
+      if (pushed >= text.length) {
+        take(tokenizer.end(), runs);
+        tokenizer.dispose();
+        if (covered < text.length) runs.push([text.slice(covered), undefined]);
+        covered = text.length;
+        done = true;
+      } else settle(runs);
+      return runs;
+    },
+    dispose: () => {
+      if (!done) tokenizer.dispose();
+      done = true;
+    },
+  };
+};
+
+export const highlight = (lang: string, text: string): ReadonlyArray<Run> | undefined => {
+  const source = slices(lang, text);
+  return source?.step(Number.POSITIVE_INFINITY);
 };

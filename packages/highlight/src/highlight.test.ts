@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlight, languageOf } from "./index.ts";
+import { highlight, languageOf, slices, type Run } from "./index.ts";
 
 const joined = (text: string, lang = "ts") =>
   highlight(lang, text)
@@ -45,6 +45,93 @@ describe("highlight", () => {
 
   it("answers undefined for a language it does not know", () => {
     expect(highlight("nonsense-lang", "a")).toBeUndefined();
+  });
+});
+
+const merged = (runs: ReadonlyArray<Run>) => {
+  const out: Array<Run> = [];
+  for (const [part, syntax] of runs) {
+    const last = out.at(-1);
+    if (last !== undefined && last[1] === syntax) out[out.length - 1] = [last[0] + part, syntax];
+    else out.push([part, syntax]);
+  }
+  return out;
+};
+
+const sliced = (lang: string, text: string, size: number) => {
+  const source = slices(lang, text);
+  const runs: Array<Run> = [];
+  let steps = 0;
+  while (source !== undefined && !source.done) {
+    runs.push(...source.step(size));
+    steps++;
+  }
+  return { runs, steps, covered: source?.covered };
+};
+
+describe("slices", () => {
+  it("colors a block comment and a template string that cross a slice edge as highlight does for the whole text", () => {
+    for (let pad = 16370; pad < 16395; pad++) {
+      const text = `/* ${"a".repeat(pad)}\r\n b */ const s = \`${"b".repeat(pad)}\r\n\` + 1;\r\n"😀" \ud800 end`;
+      const { runs, steps } = sliced("ts", text, 1);
+      expect(steps).toBeGreaterThan(1);
+      expect(merged(runs)).toEqual(merged(highlight("ts", text) ?? []));
+      expect(runs.map(([part]) => part).join("")).toBe(text);
+      expect(runs.find(([part]) => part.includes("b */"))?.[1]).toBe("comment");
+    }
+  });
+
+  it("gives back the text of an empty text, no final newline and CRLF", () => {
+    for (const text of [
+      "",
+      "a",
+      "const a = 1;\r\n",
+      "\n\n",
+      `${"const a = 1;\r\n".repeat(3000)}x`,
+    ]) {
+      const { runs, covered } = sliced("ts", text, 1);
+      expect(runs.map(([part]) => part).join("")).toBe(text);
+      expect(covered).toBe(text.length);
+    }
+  });
+
+  it("gives back the text for every slice edge with a line end, an empty line, an emoji or a lone surrogate on either side", () => {
+    const pieces = ["\r", "\n", "\r\n", "\n\n", "😀", "\ud800", "x"];
+    for (const before of pieces)
+      for (const after of pieces) {
+        for (const pad of [0, 16382, 16383, 16384, 16385]) {
+          const head = `${"a\n".repeat(pad >> 1)}${pad % 2 === 1 ? "b" : ""}`;
+          const text = `${head}${before}${after}const x = 1;\n`;
+          const { runs, covered } = sliced("ts", text, pad === 0 ? 1 : 16384);
+          expect(runs.map(([part]) => part).join("")).toBe(text);
+          expect(covered).toBe(text.length);
+        }
+      }
+  });
+
+  it("gives a CR at a slice edge once", () => {
+    const text = `${"a\n".repeat(8192)}\rconst x = 1;\n`;
+    expect(
+      sliced("ts", text, 16384)
+        .runs.map(([part]) => part)
+        .join(""),
+    ).toBe(text);
+  });
+
+  it("colors the lines around a line over the limit, and a comment holding it goes on after it", () => {
+    const dock = 'const dock = "north"; // berth';
+    const long = "x".repeat(65537);
+    const around = sliced("ts", `${dock}\n${long}\nconst b = 2;\n`, 16384).runs;
+    expect(around.find(([part]) => part.startsWith("const"))?.[1]).toBe("keyword");
+    expect(around.find(([part]) => part.includes("xxx"))?.[1]).toBeUndefined();
+    expect(around.findLast(([part]) => part.startsWith("const"))?.[1]).toBe("keyword");
+    const comment = sliced("ts", `/*\n${long}\nstill */ const c = 3;\n`, 16384).runs;
+    expect(comment.find(([part]) => part.includes("still"))?.[1]).toBe("comment");
+    expect(comment.map(([part]) => part).join("")).toBe(`/*\n${long}\nstill */ const c = 3;\n`);
+  });
+
+  it("answers undefined for a language it does not know", () => {
+    expect(slices("nonsense-lang", "a")).toBeUndefined();
   });
 });
 

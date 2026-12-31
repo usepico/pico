@@ -81,11 +81,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* clear;
 
         yield* type("@");
-        expect((yield* shown(window, 4)).options).toStrictEqual([
+        expect((yield* shown(window, 7)).options).toStrictEqual([
           "harbor-deploy",
           "harbor-review",
           "kelp-notes",
           "write-plugin",
+          "New session",
+          "executions",
+          "scratch",
         ]);
         yield* type("harbor");
         expect((yield* shown(window, 2)).selected).toStrictEqual(["harbor-deploy"]);
@@ -121,7 +124,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* type("\u4f60");
         yield* type("@");
-        expect((yield* shown(window, 4)).options).toHaveLength(4);
+        expect((yield* shown(window, 7)).options).toHaveLength(7);
         yield* press("Escape");
         yield* clear;
         yield* quit(window);
@@ -389,7 +392,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("500 millis");
         yield* promise(() => field.click());
         yield* promise(() => page.keyboard.type("@"));
-        yield* settled(listOf(window), (list) => list.options.length > 8);
+        yield* settled(listOf(window), (list) => list.options.length > 7);
         const box = yield* promise(() =>
           page.evaluate(() => {
             const list = [

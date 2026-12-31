@@ -1,4 +1,4 @@
-// A package registry on localhost, for a test of `pico plugins install` that must not use the network.
+// A package registry on localhost, for a test of `usepico plugins install` that must not use the network.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

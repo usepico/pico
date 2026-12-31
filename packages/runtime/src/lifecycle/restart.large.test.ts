@@ -42,9 +42,9 @@ const within = <A, E = never, R = never>(
     return undefined;
   });
 
-describe("pico restart in a release, called from a tool of a session", () => {
+describe("usepico restart in a release, called from a tool of a session", () => {
   it.live(
-    "a repl cell and a bash command that run pico restart leave pico running with a new daemon, though the daemon's exit ends the process group of the cell, and no helper of the restart is left",
+    "a repl cell and a bash command that run usepico restart leave pico running with a new daemon, though the daemon's exit ends the process group of the cell, and no helper of the restart is left",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -133,7 +133,7 @@ describe("pico restart in a release, called from a tool of a session", () => {
   });
 
   it.live(
-    "Ctrl-C ends only the wait of pico restart with exit 130 and nothing more on its output, and pico comes back",
+    "Ctrl-C ends only the wait of usepico restart with exit 130 and nothing more on its output, and pico comes back",
     () =>
       Effect.gen(function* () {
         const { root, home, binaries, run, replaced, stopping } = yield* slowHome;
@@ -188,9 +188,9 @@ describe("pico restart in a release, called from a tool of a session", () => {
         const refusals = [
           [
             '[plugins."@usepico/profiles"]\nenabled = "true"\n',
-            `pico: ${file}: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean\n`,
+            `usepico: ${file}: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean\n`,
           ],
-          ["[plugins\n", `pico: ${file}: `],
+          ["[plugins\n", `usepico: ${file}: `],
         ] as const;
         for (const [toml, message] of refusals) {
           yield* writeFile(file, toml);
@@ -198,7 +198,7 @@ describe("pico restart in a release, called from a tool of a session", () => {
           expect(restarted.code).toBe(78);
           expect(restarted.stdout).toBe("");
           expect(restarted.stderr).toContain(message);
-          expect(restarted.stderr).toContain("pico: pico was not restarted and keeps running\n");
+          expect(restarted.stderr).toContain("usepico: pico was not restarted and keeps running\n");
           expect(status().launcher?.daemon).toEqual({ pid: before, ready: true });
           expect(helpersOf(home)).toEqual([]);
         }
@@ -246,8 +246,8 @@ describe("pico restart in a release, called from a tool of a session", () => {
         const restarted = yield* run(["restart"]);
         expect(restarted.code).toBe(78);
         expect(restarted.stdout).toBe("");
-        expect(restarted.stderr).toContain(`pico: ${home}/user/pico.toml: `);
-        expect(restarted.stderr).toContain("pico: pico was not started\n");
+        expect(restarted.stderr).toContain(`usepico: ${home}/user/pico.toml: `);
+        expect(restarted.stderr).toContain("usepico: pico was not started\n");
         expect(status().launcher).toBeNull();
         expect(helpersOf(home)).toEqual([]);
       }).pipe(Effect.scoped),

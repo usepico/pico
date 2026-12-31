@@ -47,6 +47,8 @@ export const picoDouble = (
   };
   const state = {
     connected: true,
+    // Whether the request for the automations fails with an error other than pico being away.
+    listFails: false,
     registered,
     starts: new Array<Record<string, Schema.Json>>(),
     interrupts: new Array<string>(),
@@ -77,7 +79,9 @@ export const picoDouble = (
             case "pico/automation/get":
               return Effect.succeed(state.executions[input["execution"] as string] ?? null);
             case "pico/automation/automations":
-              return Effect.succeed(state.registered);
+              return state.listFails
+                ? Effect.fail({ _tag: "Failed", message: "could not list" } as DaemonFailed)
+                : Effect.succeed(state.registered);
             case "pico/automation/start":
               state.starts.push(input);
               return state.startAnswer();

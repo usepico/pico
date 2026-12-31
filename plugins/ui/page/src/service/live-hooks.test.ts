@@ -77,6 +77,7 @@ const windowWith = (modules: Readonly<Record<string, UiPlugin.AnyDefined>>) =>
         settled(() => now() === value),
         Effect.sync(() => expect(now()).toBe(value)),
       );
+    yield* window.connected;
     return { ...window, lists, now, shows };
   });
 
@@ -333,6 +334,7 @@ it.effect(
       source.set([{ plugin: "acme/silent", text: "silent" }]);
       const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
       const waiting = yield* Effect.forkScoped(window.handlersSettled);
+      yield* window.connected;
       yield* quiet;
       yield* TestClock.adjust("9 seconds");
       yield* Deferred.succeed(gate, undefined);

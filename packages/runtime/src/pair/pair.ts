@@ -77,7 +77,7 @@ const saved = (home: string, address: string) =>
       );
     if (typeof before === "string" && before !== address)
       yield* Console.error(
-        `pico: the relay address changed from ${before}; phones paired through it have to pair again`,
+        `usepico: the relay address changed from ${before}; phones paired through it have to pair again`,
       );
   });
 
@@ -91,12 +91,12 @@ export const pair = (home: string, relay: Option.Option<string>) =>
     if ((yield* launcherStatus(target)).launcher === null)
       return yield* failWith(
         ExitCode.notRunning,
-        `pico is not running for ${home}; start it with \`pico start\``,
+        `pico is not running for ${home}; start it with \`usepico start\``,
       );
     if (Option.isSome(address)) {
       if (!(yield* turnedOn(home))) {
         yield* Console.error(
-          "pico: restarting pico to turn on pico/relay; work running in pico ends",
+          "usepico: restarting pico to turn on pico/relay; work running in pico ends",
         );
         yield* restart(target, { progress: "stderr" });
       }

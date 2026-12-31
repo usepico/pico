@@ -43,8 +43,9 @@ export interface Row {
 }
 
 // The text pairs a theme keeps readable, so a plugin can draw any of them: foreground, muted-foreground,
-// destructive and success on every surface, each *-foreground on its own color, and each syntax color on
-// muted. secondary and accent are translucent, so they are taken over background and over sidebar.
+// destructive and success on every surface, each *-foreground on its own color, each syntax color on
+// muted, and primary on background, the color of a link. secondary and accent are translucent, so they are
+// taken over background and over sidebar.
 export const rows = (): ReadonlyArray<Row> =>
   ThemeName.literals.flatMap((theme) =>
     (["light", "dark"] as const).flatMap((appearance) => {
@@ -55,6 +56,7 @@ export const rows = (): ReadonlyArray<Row> =>
       for (const text of ["foreground", "muted-foreground"])
         for (const surface of surfaces)
           pairs.push([`${text} on ${surface}`, parse(color(text)), parse(color(surface))]);
+      pairs.push(["primary on background", parse(color("primary")), parse(color("background"))]);
       for (const own of ["card", "popover", "primary"])
         pairs.push([
           `${own}-foreground on ${own}`,

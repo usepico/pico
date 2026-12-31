@@ -23,6 +23,9 @@ const idleTimeToLive = "0 seconds";
 const Link = Schema.Struct({
   automations: actions.automations.output,
   connected: Schema.Boolean,
+  // Whether automations is what pico answered on this connection, and not a list that is empty or old because
+  // the request for it failed.
+  listed: Schema.Boolean,
 });
 
 // A subscription sends nothing while pico is not connected, but a call says so at once. So a cheap call,
@@ -70,35 +73,22 @@ export class Lines extends Query.StreamService<Lines>()("pico/automation-ui/Line
 
 export type LinkState = typeof Link.Type;
 
-interface Polled {
-  readonly link: typeof Link.Type;
-  // Whether the automations of this connection are in the link.
-  readonly listed: boolean;
-}
+const first: LinkState = { automations: [], connected: false, listed: false };
 
-const first: Polled = {
-  link: { automations: [], connected: false },
-  listed: false,
-};
-
-const away = (state: Polled): Polled => ({
-  link: { ...state.link, connected: false },
-  listed: false,
-});
+const away = (state: LinkState): LinkState => ({ ...state, connected: false, listed: false });
 
 // An execution no one has, so that the answer is a null that costs pico a lookup.
 const probe = { execution: "" };
 
-const polled = (daemon: Context.Service.Shape<typeof Daemon>) => (state: Polled) =>
+const polled = (daemon: Context.Service.Shape<typeof Daemon>) => (state: LinkState) =>
   Effect.gen(function* () {
     const alive = yield* Effect.result(daemon.call(actions.get, probe));
     if (Result.isFailure(alive) && alive.failure._tag === "Offline") return away(state);
-    const link = { ...state.link, connected: true };
-    if (state.listed) return { ...state, link };
+    const link = { ...state, connected: true };
+    if (state.listed) return link;
     const listed = yield* Effect.result(daemon.call(actions.automations, {}));
-    if (Result.isSuccess(listed))
-      return { link: { ...link, automations: listed.success }, listed: true };
-    return listed.failure._tag === "Offline" ? away(state) : { ...state, link };
+    if (Result.isSuccess(listed)) return { ...link, automations: listed.success, listed: true };
+    return listed.failure._tag === "Offline" ? away(state) : link;
   });
 
 const noticeLayer = Notice.toLayer(
@@ -127,7 +117,6 @@ const sources = Layer.mergeAll(
             (state) => polled(daemon)(state),
           ),
           Stream.drop(1),
-          Stream.map(({ link }) => link),
           Stream.changes,
         ),
     ),

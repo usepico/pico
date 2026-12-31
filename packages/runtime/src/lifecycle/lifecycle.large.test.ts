@@ -119,7 +119,7 @@ const lifecycle = (pluginServer: "on" | "off") =>
     return transcript;
   });
 
-describe("pico start, stop, restart and status", () => {
+describe("usepico start, stop, restart and status", () => {
   it.live(
     "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server",
     () =>
@@ -188,7 +188,7 @@ describe("pico start, stop, restart and status", () => {
         );
         expect(started.stderr).toMatch(
           new RegExp(
-            `^pico: could not start the daemon: pico-launcher exited with code 78\\npico: the output of pico-launcher since this start, from ${RegExp.escape(`${home}/logs/launcher.log`)}:\\n(?:.*\\n)*pico-daemon: ${RegExp.escape(`${home}/user/pico.toml`)}: .+\\n$`,
+            `^usepico: could not start the daemon: pico-launcher exited with code 78\\nusepico: the output of pico-launcher since this start, from ${RegExp.escape(`${home}/logs/launcher.log`)}:\\n(?:.*\\n)*pico-daemon: ${RegExp.escape(`${home}/user/pico.toml`)}: .+\\n$`,
             "u",
           ),
         );
@@ -369,7 +369,7 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
           expect(run).toEqual({
             code: 64,
             stdout: "",
-            stderr: `pico: ${command} needs the path to pico-launcher in PICO_LAUNCHER; run it as \`pico ${command}\`, which sets PICO_LAUNCHER to the pico-launcher beside it\n`,
+            stderr: `usepico: ${command} needs the path to pico-launcher in PICO_LAUNCHER; run it as \`usepico ${command}\`, which sets PICO_LAUNCHER to the pico-launcher beside it\n`,
           });
         }
         expect(yield* exists(home)).toBe(false);
@@ -408,7 +408,7 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
           `pico is already running for ${home} (launcher pid ${launcher.pid})\nwaiting for the daemon to be ready\nstopped waiting\n`,
         );
         expect(started.stderr()).toMatch(
-          /^pico: could not start the daemon: pico-launcher exited with code 78\n/u,
+          /^usepico: could not start the daemon: pico-launcher exited with code 78\n/u,
         );
         expect(yield* Effect.promise(() => launcher.exited)).toBe(78);
       }).pipe(Effect.scoped),
@@ -441,7 +441,7 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
         );
         expect(starting.stderr()).toMatch(
           new RegExp(
-            `^pico: pico-launcher \\(pid ${launcher.pid}\\) is gone and recorded no exit code\\n`,
+            `^usepico: pico-launcher \\(pid ${launcher.pid}\\) is gone and recorded no exit code\\n`,
             "u",
           ),
         );
@@ -479,7 +479,7 @@ esac
         });
         expect(started.code).toBe(78);
         expect(started.stderr).toMatch(
-          /^pico: could not start the daemon: pico-launcher exited with code 78\n/u,
+          /^usepico: could not start the daemon: pico-launcher exited with code 78\n/u,
         );
       }).pipe(Effect.scoped),
     60_000,
@@ -497,7 +497,7 @@ esac
         const started = yield* run(["start"]);
         expect(started.code).toBe(1);
         expect(started.stderr).toContain(
-          `pico: could not start the daemon: pico-launcher exited with code 1\n`,
+          `usepico: could not start the daemon: pico-launcher exited with code 1\n`,
         );
         expect(started.stderr).toContain(`pico-launcher: ${home}/state/launcher.lock: `);
         expect(processesOf(home)).toEqual([]);

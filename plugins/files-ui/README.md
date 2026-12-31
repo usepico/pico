@@ -2,7 +2,7 @@
 
 Shows a person a file or a folder in a page, and follows the path as it changes on disk, in views that other plugins offer.
 
-Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout.open(FilePage, { path, line? })`; the Feature `FileView(type)`, one view of a file, with props `{ file, line? }`; the hook `pico/files-ui/viewers`; the helpers `FilesUi.offer` and `FileViewer`; the claim of path links through `pico/ui/links`, which opens a path in a FilePage at its line; the actions `watch`, `list` and `read`; the source `pico/files-ui/files`, the group Files of the list that `@` opens in the message field; the views `pico/files-ui/directory`, `pico/files-ui/text` and `pico/files-ui/image`.
+Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout.open(FilePage, { path, line? })`; the Feature `FileView(type)`, one view of a file, with props `{ file, line? }`; the hook `pico/files-ui/viewers`; the helpers `FilesUi.offer` and `FileViewer`; the claim of path links and of file mentions (`pico/files-tools/file` with an absolute id) through `pico/ui/links`, which opens a path in a FilePage at its line, and a mention at the path as written, with no line; the actions `watch`, `list` and `read`; the source `pico/files-ui/files`, the group Files of the list that `@` opens in the message field; the views `pico/files-ui/directory`, `pico/files-ui/text` and `pico/files-ui/image`.
 
 Rules for other plugins:
 

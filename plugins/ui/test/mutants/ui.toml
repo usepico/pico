@@ -5,7 +5,7 @@ id = 'ui client: Daemon has another service key than the window provides'
 file = 'plugins/ui/src/daemon.ts'
 find = '>()("pico/ui/Daemon") {}'
 replace = '>()("pico/ui/Client") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: the client entry exports a second value'
@@ -13,14 +13,14 @@ file = 'plugins/ui/src/client.ts'
 find = 'export * as UiPlugin from "./ui-plugin.ts";'
 replace = '''export * as UiPlugin from "./ui-plugin.ts";
 export const version = 1;'''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout has another service key than the window provides'
 file = 'plugins/ui/src/tabs/layout.ts'
 find = '>()("pico/ui/Layout", {'
 replace = '>()("pico/ui/Opener", {'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout.open sends props as their type, not encoded'
@@ -98,7 +98,7 @@ id = 'ui client: Loaded has another service key than the window provides'
 file = 'plugins/ui/src/loaded.ts'
 find = '>()("pico/ui/Loaded") {}'
 replace = '>()("pico/ui/Plugins") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops a plugin's replaces"
@@ -161,7 +161,7 @@ id = 'ui client: Entries has another service key than the window provides'
 file = 'plugins/ui/src/entries.ts'
 find = '>()("pico/ui/Entries") {}'
 replace = '>()("pico/ui/Sessions") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops the sidebars"
@@ -175,7 +175,7 @@ id = 'ui client: Drafts has another service key than the window provides'
 file = 'plugins/ui/src/drafts.ts'
 find = '>()("pico/ui/Drafts") {}'
 replace = '>()("pico/ui/Unsent") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: Command+Control is Mod on a Mac"
@@ -210,7 +210,7 @@ id = "ui client: Tabs has another key than the window provides it under"
 file = 'plugins/ui/src/tabs/tabs.ts'
 find = '"pico/ui/Tabs"'
 replace = '"pico/ui/Tab"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui plugin: the openers a plugin defines are dropped"
@@ -233,14 +233,14 @@ find = '''
 export { FolderDialog } from "./folder-dialog.ts";
 '''
 replace = ''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: FolderDialog has another key than the window provides it under'
 file = 'plugins/ui/src/folder-dialog.ts'
 find = '"pico/ui/FolderDialog"'
 replace = '"pico/ui/Folder"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui drafts: the field names a draft before its messages do'
@@ -334,24 +334,24 @@ catcher = { test = 'plugins/ui/page/src/service/presets.test.ts', title = "a pre
 
 [[mutant]]
 id = 'ui links: a handler may overwrite a target another handler set'
-file = 'plugins/ui/src/links.ts'
+file = 'plugins/ui/src/links/links.ts'
 find = 'if (input.target !== null)'
 replace = 'if (false)'
-catcher = { test = 'plugins/ui/src/links.test.ts', title = 'gives the link to the first claim and skips a handler that overwrites it, with a warning' }
+catcher = { test = 'plugins/ui/src/links/links.test.ts', title = 'gives the link to the first claim and skips a handler that overwrites it, with a warning' }
 
 [[mutant]]
 id = 'ui links: a handler may target a Feature outside its own plugin'
-file = 'plugins/ui/src/links.ts'
+file = 'plugins/ui/src/links/links.ts'
 find = 'output.target?.feature.startsWith(`${plugin}/`) === true'
 replace = 'true'
-catcher = { test = 'plugins/ui/src/links.test.ts', title = "skips a handler that targets another plugin's Feature, and leaves the link unclaimed" }
+catcher = { test = 'plugins/ui/src/links/links.test.ts', title = "skips a handler that targets another plugin's Feature, and leaves the link unclaimed" }
 
 [[mutant]]
 id = 'ui links: a handler may change the href or the base'
-file = 'plugins/ui/src/links.ts'
+file = 'plugins/ui/src/links/links.ts'
 find = 'output.href !== input.href || output.base !== input.base'
 replace = 'false'
-catcher = { test = 'plugins/ui/src/links.test.ts', title = 'skips a handler that changes the href or the base' }
+catcher = { test = 'plugins/ui/src/links/links.test.ts', title = 'skips a handler that changes the href or the base' }
 
 [[mutant]]
 id = 'ui icons: path data may hold characters that are not a command'
@@ -478,7 +478,7 @@ id = 'ui client: Arrivals has another service key than the window provides'
 file = 'plugins/ui/src/tabs/arrivals.ts'
 find = '"pico/ui/Arrivals"'
 replace = '"pico/ui/Places"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: a tab is given a place where the window gives none'
@@ -527,7 +527,7 @@ id = 'ui new-tab: the requests are read under another key'
 file = 'plugins/ui/src/tabs/new-tab.ts'
 find = '"pico/ui/NewTabRequests",'
 replace = '"pico/ui/NewTabRequest",'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Daemon, Drafts with what they hold, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenLink, PanelId, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui theme: the shadow of a floating layer is white in dark'
@@ -647,3 +647,61 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'if (innerHeight === 0) return;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
+
+[[mutant]]
+id = 'ui links: a click with Mod opens in the place of a tab'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : plain'
+replace = 'plain'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click in place, a click or Enter with Control beside, on a platform where Control is Mod" }
+
+[[mutant]]
+id = 'ui links: a Control+click on a Mac opens'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : plain'
+replace = 'isMod({ ctrl, meta }) ? ("beside" as const) : plain'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'ui links: any key opens a claimed link'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'press.key === "Enter" && !press.composing'
+replace = '!press.composing'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'ui links: a right or middle click opens'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'click.button === 0 && !endsDrag(click.clickCount)'
+replace = '!endsDrag(click.clickCount)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
+
+[[mutant]]
+id = 'ui links: a click that ends a selection opens'
+file = 'plugins/ui/src/links/open-link.ts'
+find = '!endsDrag(click.clickCount)'
+replace = 'true'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens nothing, while Enter still opens" }
+
+[[mutant]]
+id = 'ui links: a plain click always reuses'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'ctrl ? undefined : plain)'
+replace = 'ctrl ? undefined : "reuse")'
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'ui links: an unclaimed link is operable'
+file = 'plugins/ui/src/links/open-link.ts'
+find = '''link: p.part(["a", "span"], (builder) =>
+        target === null'''
+replace = '''link: p.part(["a", "span"], (builder) =>
+        false'''
+catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order" }
+
+[[mutant]]
+id = 'ui links: a click without a press waits for a selection to go'
+file = 'plugins/ui/src/links/open-link.ts'
+find = 'clickCount > 0 && selectionOf()'
+replace = 'selectionOf()'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens for a click without a press, as a screen reader sends it" }

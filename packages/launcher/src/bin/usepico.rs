@@ -42,7 +42,7 @@ fn main() -> ExitCode {
         Ok((runtime, command)) => run(&runtime, command),
         Err(failure) => failure,
     };
-    eprintln!("pico: {}", failure.message);
+    eprintln!("usepico: {}", failure.message);
     ExitCode::from(failure.code)
 }
 
@@ -159,7 +159,7 @@ fn run(runtime: &Path, mut command: Command) -> Failure {
     failed(runtime, command.exec())
 }
 
-// The console sends Ctrl-C to every process attached to it, so the runtime gets it too; pico
+// The console sends Ctrl-C to every process attached to it, so the runtime gets it too; usepico
 // ignores it and exits only with the runtime, as rustup's proxies do.
 #[cfg(windows)]
 fn run(runtime: &Path, mut command: Command) -> Failure {

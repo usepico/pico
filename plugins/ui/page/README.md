@@ -6,7 +6,7 @@ Owns: the term shell, the part of an app that lays out tabs and says where pico 
 
 Rules for shells:
 
-- A shell says where to connect and under which key prefix its data lives. What a shell's page runs of this package knows no server.json, home directory or app URL. `@usepico/ui-page/home` finds the pico home for a process that starts a shell, the way the `pico` command does.
+- A shell says where to connect and under which key prefix its data lives. What a shell's page runs of this package knows no server.json, home directory or app URL. `@usepico/ui-page/home` finds the pico home for a process that starts a shell, the way the `usepico` command does.
 - A shell publishes the tabs it has to `shownTabs`, first once the saved ones are back and then after each change, with a tab that moves in every one, and with the Feature the current Space's sidebar is set to show, also while it is hidden, or null. `pico/workspaces-ui` discards a blank draft that is in none of them.
 - The front end asks the source again each second while it is not connected or is still connecting, so a source answers at once with where pico is now, or with a reason a person can read.
 - A shell that reaches pico through a relay pairs with `pairThrough` and gives its source the target `relayed` makes. It keeps the credential itself, out of the device database. Once pico refuses the credential, its source answers with a reason and no target, so nothing dials the relay again.

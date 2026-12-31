@@ -5,6 +5,8 @@ import { absolute } from "./absolute.ts";
 
 export const skillMention = "pico/skills/skill";
 
+export const isSkillMentionId = (id: string) => absolute.test(id);
+
 const Folder = Schema.String.check(
   Schema.isPattern(absolute, {
     expected: "an absolute path, such as /Users/me/acme/skills",

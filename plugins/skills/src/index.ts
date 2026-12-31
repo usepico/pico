@@ -13,8 +13,7 @@ import {
 import { LoopApi } from "@usepico/loop/api";
 import { MentionsApi } from "@usepico/mentions/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { absolute } from "./absolute.ts";
-import { SkillsApi, skillMention } from "./api.ts";
+import { SkillsApi, isSkillMentionId, skillMention } from "./api.ts";
 import { skillsPart } from "./model-text.ts";
 import { scan, skillRoots, warnOnce, type Warned } from "./scan.ts";
 
@@ -70,7 +69,7 @@ export const skills = Plugin.define(SkillsApi, {
         (items) =>
           Effect.succeed(
             items.map((item) =>
-              item.type === skillMention && absolute.test(item.id)
+              item.type === skillMention && isSkillMentionId(item.id)
                 ? { ...item, text: item.id }
                 : item,
             ),

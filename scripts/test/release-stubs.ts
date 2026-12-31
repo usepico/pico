@@ -76,7 +76,7 @@ esac
 `;
 
 export const picoStub = `#!/bin/sh
-[ -c /dev/stdin ] || echo pico >> "$HOME/stdin-was-the-script"
+[ -c /dev/stdin ] || echo usepico >> "$HOME/stdin-was-the-script"
 home=$2
 state="$home/state"
 ${aliveFunction}launch() { alive || { sleep 100 </dev/null >/dev/null 2>&1 & echo $! > "$state/launcher"; }; }

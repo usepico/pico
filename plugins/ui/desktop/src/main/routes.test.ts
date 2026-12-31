@@ -117,10 +117,10 @@ describe("respond", () => {
       const { status, body } = await answer(of, "/current.json");
       return [status, JSON.parse(body) as unknown];
     };
-    const restart = `pico --home '${dir}' restart`;
+    const restart = `usepico --home '${dir}' restart`;
     const never = [
       404,
-      { why: `pico has not started for ${dir}.`, command: `pico --home '${dir}' start` },
+      { why: `pico has not started for ${dir}.`, command: `usepico --home '${dir}' start` },
     ];
     expect(await current(home)).toStrictEqual(never);
     mkdirSync(join(dir, "page"), { recursive: true });
@@ -173,11 +173,11 @@ describe("respond", () => {
     const users = join(homedir(), "no-such-pico-home");
     expect(await current({ _tag: "Home", dir: users, isDefault: true })).toStrictEqual([
       404,
-      { why: "pico has not started for ~/no-such-pico-home.", command: "pico start" },
+      { why: "pico has not started for ~/no-such-pico-home.", command: "usepico start" },
     ]);
     expect(await current(at(users))).toMatchObject([
       404,
-      { command: "pico --home ~/no-such-pico-home start" },
+      { command: "usepico --home ~/no-such-pico-home start" },
     ]);
     expect(await current({ _tag: "NoHome", problem: "no home" })).toStrictEqual([
       404,

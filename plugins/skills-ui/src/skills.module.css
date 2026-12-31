@@ -1,0 +1,5 @@
+.notice {
+  margin: 0;
+  padding: 16px;
+  color: var(--muted-foreground);
+}

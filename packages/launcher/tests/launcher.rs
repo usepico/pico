@@ -32,7 +32,7 @@ fn fake_daemon() -> PathBuf {
     fake
 }
 
-// The arguments a release's Bun gets from pico and pico-launcher, up to the runtime's own.
+// The arguments a release's Bun gets from usepico and pico-launcher, up to the runtime's own.
 fn release_argv(release: &Path, home: &Path) -> String {
     let release = release.display();
     format!(

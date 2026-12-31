@@ -13,7 +13,6 @@ interface Filter {
   readonly from?: number | undefined;
   readonly to?: number | undefined;
   readonly groups: ReadonlySet<Group>;
-  readonly session?: SessionId | undefined;
 }
 
 export interface Sum {
@@ -148,12 +147,11 @@ const store = (sql: SqlClient.SqlClient) => {
               FROM json_each(${toJson(rows)}) AS r`;
         }),
       ),
-    sums: ({ from, to, groups, session }: Filter) => {
+    sums: ({ from, to, groups }: Filter) => {
       const columns = [...groups].flatMap((group) => columnsOf[group]);
       const keys = sql.literal(columns.map(aliasOf).join(", "));
       const within = sql.and([
         sql`input IS NOT NULL`,
-        ...(session === undefined ? [] : [sql`requests.session = ${session}`]),
         ...(from === undefined ? [] : [sql`at >= ${from}`]),
         ...(to === undefined ? [] : [sql`at < ${to}`]),
       ]);

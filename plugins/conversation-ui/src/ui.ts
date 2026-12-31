@@ -2,8 +2,17 @@ import * as Layer from "effect/Layer";
 import { ActionName } from "@usepico/kernel-api";
 import { KeysUi } from "@usepico/keys-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import { Conversation, ConversationUi, footerTypes, RowFooter, RowList } from "./api.ts";
+import { ComposerUi } from "@usepico/composer-ui/api";
+import {
+  archivedNoticeType,
+  Conversation,
+  ConversationUi,
+  footerTypes,
+  RowFooter,
+  RowList,
+} from "./api.ts";
 import { foldRows } from "./rows.ts";
+import { archivedNotice } from "./ui/archived/notice.ts";
 import { ConversationView, restore } from "./ui/conversation.ts";
 import { rows } from "./ui/rows/rows-query.ts";
 import { focusMessage } from "./ui/focus-message.ts";
@@ -12,6 +21,7 @@ import { copyView } from "./ui/footer/copy.ts";
 import { footerList, RowFooterView } from "./ui/footer/footer.ts";
 import { timeView } from "./ui/footer/time.ts";
 import { choose } from "./ui/new-page/new-page.ts";
+import { claimSessionMentions } from "./ui/mention-link.ts";
 import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
 import { RowListView } from "./ui/row-list.ts";
@@ -30,6 +40,7 @@ export default UiPlugin.define(ConversationUi, {
         Layer.provide(seen),
       ),
       ...rowViews,
+      archivedNotice,
       copyView,
       timeView,
     ),
@@ -42,6 +53,11 @@ export default UiPlugin.define(ConversationUi, {
   commands: [focusMessage],
   titles: [UiPlugin.title(Conversation, conversationTitle)],
   hooks: [
+    claimSessionMentions,
+    ComposerUi.hooks.panels.on("extend", (panels) => [
+      ...panels,
+      { type: ActionName.make(archivedNoticeType) },
+    ]),
     ConversationUi.hooks.rows.on("init", foldRows),
     ConversationUi.hooks.footer.on("init", (items) => [
       ...items,

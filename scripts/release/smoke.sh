@@ -46,7 +46,7 @@ close_window() {
 
 cleanup() {
   close_window
-  run "$home/bin/pico" stop >/dev/null 2>&1 || true
+  run "$home/bin/usepico" stop >/dev/null 2>&1 || true
   kill "$model_pid" 2>/dev/null || true
   rm -rf "$work"
 }
@@ -59,7 +59,7 @@ fail() {
 
 running() {
   local status
-  status=$(run "$home/bin/pico" status) || fail "pico is not running"
+  status=$(run "$home/bin/usepico" status) || fail "pico is not running"
   echo "$status"
   echo "$status" | grep -qx "running: $1" || fail "pico does not run $1"
 }
@@ -93,9 +93,9 @@ grep -q "^  open '$app' --args --home '$home'$" "$work/install.out" || fail "ins
 xattr -l "$app" | grep -q quarantine && fail "the installed app is quarantined"
 
 echo "== pico calls the fake model, and the window shows its reply"
-run "$home/bin/pico" stop
+run "$home/bin/usepico" stop
 bun "$desktop/../test/smoke-model.ts" seed "$home" "$work/agent.db"
-run "$home/bin/pico" start
+run "$home/bin/usepico" start
 running "$version"
 opens "$version" --message "hello from $version" ${SMOKE_SCREENSHOT:+--screenshot "$SMOKE_SCREENSHOT"}
 
@@ -164,5 +164,5 @@ installed "$work/$last" "$last"
 opens "$last"
 
 echo "== stop"
-run "$home/bin/pico" stop
-if run "$home/bin/pico" status; then fail "pico still runs after stop"; fi
+run "$home/bin/usepico" stop
+if run "$home/bin/usepico" status; then fail "pico still runs after stop"; fi

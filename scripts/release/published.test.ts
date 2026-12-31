@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vitest";
-import { publishedVersion, publishedVersionPattern } from "./published.ts";
+import { newestVersion, publishedVersion, publishedVersionPattern } from "./published.ts";
 
 describe("publishedVersion", () => {
   it("is YYYY.MMDD.N with the UTC date and no leading zeros, and N counts from 0 on each UTC day", () => {
@@ -55,14 +54,12 @@ describe("publishedVersionPattern", () => {
   });
 });
 
-describe("release-version.ts", () => {
-  it("prints the version after the highest N among the tags on standard input, for today's UTC date", () => {
-    const today = DateTime.toPartsUtc(DateTime.nowUnsafe());
-    const day = `${today.year}.${today.month * 100 + today.day}`;
-    const run = Bun.spawnSync(["bun", join(import.meta.dirname, "..", "release-version.ts")], {
-      stdin: Buffer.from(`${day}.0\n${day}.3\n2020.101.9\nnightly\n`),
-    });
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout.toString()).toBe(`${day}.4\n`);
+describe("newestVersion", () => {
+  it("orders by number, not by text, and ignores tags that are not versions", () => {
+    expect(newestVersion(["2026.1230.9", "2026.1230.10", "2026.1230.2"])).toBe("2026.1230.10");
+    expect(newestVersion(["2026.1230.1", "2027.112.0", "2026.1231.3"])).toBe("2027.112.0");
+    expect(newestVersion(["nightly", "v2027.1.1", "2026.1230.1"])).toBe("2026.1230.1");
+    expect(newestVersion(["nightly"])).toBeUndefined();
+    expect(newestVersion([])).toBeUndefined();
   });
 });

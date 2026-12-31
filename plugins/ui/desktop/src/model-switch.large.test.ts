@@ -31,14 +31,19 @@ const rowsOf = ({ page }: Window) => page.locator('[aria-label="Conversation"] >
 const rowTexts = (window: Window) =>
   promise(() =>
     rowsOf(window).evaluateAll((rows) =>
-      rows.map((row) =>
-        [...row.children]
+      rows.map((row) => {
+        // A row far from the view skips its contents, and innerText of those is "".
+        const skipped = row.style.contentVisibility;
+        row.style.contentVisibility = "visible";
+        const text = [...row.children]
           .filter((part) => !part.hasAttribute("data-footer"))
           .map((part) => (part as HTMLElement).innerText)
           .join(" ")
           .replaceAll(/\s+/gu, " ")
-          .trim(),
-      ),
+          .trim();
+        row.style.contentVisibility = skipped;
+        return text;
+      }),
     ),
   );
 

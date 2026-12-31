@@ -10,6 +10,8 @@ import {
   settled,
   typeInto,
 } from "@usepico/composer-ui/testing";
+import { writeMention } from "@usepico/mentions/api";
+import { Links, UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, show } from "../test/composer.ts";
 
 const s1 = sessionId(1);
@@ -175,6 +177,83 @@ describe("the conversation", () => {
         yield* settled(() => unsent().length === 0);
         expect(unsent()).toStrictEqual([]);
         expect(daemon.sent).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "draws the mentions of an unsent message as chips that open what a plugin claims, and leaves the others inert",
+    () =>
+      Effect.gen(function* () {
+        const harbor = writeMention({ label: "harbor", type: "acme/words/word", id: "harbor" });
+        const other = writeMention({ label: "other", type: "acme/words/other", id: "x" });
+        const wordsUi = UiPlugin.define(UiPlugin.api("acme/words-ui", {}), {
+          hooks: [
+            Links.on("final", (link) =>
+              link.target === null && link.href.startsWith("mention:acme/words/word?")
+                ? { ...link, target: { feature: "acme/words-ui/page", props: {} } }
+                : link,
+            ),
+          ],
+        });
+        const daemon = yield* daemonDouble;
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        const { element, opened } = yield* show(daemon, s1, undefined, [wordsUi]);
+        const field = messageField(element);
+        if (field === null) throw new Error("no message field");
+        typeInto(field, `see ${harbor} and ${other}`);
+        pressEnter(field, {});
+        const chips = () => [
+          ...element.querySelectorAll('[aria-label="Unsent message"] [data-mention]'),
+        ];
+        yield* settled(() => chips().length === 2);
+        yield* settled(() => chips()[0]?.getAttribute("role") === "link");
+        expect(
+          chips().map((chip) => [chip.getAttribute("role"), chip.getAttribute("tabindex")]),
+        ).toStrictEqual([
+          ["link", "0"],
+          ["img", null],
+        ]);
+        click(element, '[aria-label="Unsent message"] [data-mention]');
+        yield* settled(() => opened.length > 0);
+        expect(opened).toStrictEqual([
+          { feature: "acme/words-ui/page", props: {}, where: "reveal" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "draws every unsent message that starts with a mention, with its chip, and keeps the field",
+    () =>
+      Effect.gen(function* () {
+        const first = writeMention({ label: "harbor", type: "acme/words/word", id: "harbor" });
+        const second = writeMention({ label: "tide", type: "acme/words/word", id: "tide" });
+        const daemon = yield* daemonDouble;
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => messageField(element) !== null);
+        const field = messageField(element);
+        if (field === null) throw new Error("no message field");
+        typeInto(field, `${first} one`);
+        pressEnter(field, {});
+        yield* settled(
+          () => element.querySelectorAll('[aria-label="Unsent message"]').length === 1,
+        );
+        typeInto(field, `${second} two`);
+        pressEnter(field, {});
+        yield* settled(
+          () => element.querySelectorAll('[aria-label="Unsent message"]').length === 2,
+        );
+        expect(
+          [...element.querySelectorAll('[aria-label="Unsent message"]')].map((each) => [
+            each.querySelector("[data-mention]")?.getAttribute("aria-label") ?? null,
+            each.querySelector("p:nth-of-type(2)")?.textContent ?? null,
+          ]),
+        ).toStrictEqual([
+          ["harbor", "@harbor one"],
+          ["tide", "@tide two"],
+        ]);
+        expect(messageField(element)).not.toBeNull();
       }).pipe(Effect.scoped),
   );
 });

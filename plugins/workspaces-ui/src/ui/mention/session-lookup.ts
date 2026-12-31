@@ -9,7 +9,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import { sessionRows } from "../../palette.ts";
+import { archivedGroups, type ClosedWorkspace, sessionRows } from "../../palette.ts";
 import { treeOf } from "../../tree.ts";
 import { DraftRows, Lists } from "../draft-rows.ts";
 import { States, withoutArchived } from "../times/states.ts";
@@ -103,5 +103,79 @@ export const listedSessions = Stream.merge(
 ).pipe(
   Stream.map(([lists, drafts, archived, uses]) =>
     sessionRows(withoutArchived(treeOf(lists, drafts), new Set(archived)), uses),
+  ),
+);
+
+const ArchivedList = Schema.Array(
+  Schema.Struct({
+    id: SessionId,
+    label: Schema.String,
+    detail: Schema.String,
+    draft: Schema.Boolean,
+  }),
+);
+
+// Kept for two seconds after the search box stops reading it, so that typing the next letter reuses the
+// subscriptions to the archived workspaces and keeps the rows.
+class Archived extends Query.StreamService<Archived>()("pico/workspaces-ui/Archived", {
+  success: ArchivedList,
+  idleTimeToLive: "2 seconds",
+}) {}
+
+// Null while pico fails the list, which is asked again after a second, as the search box does for a source that
+// fails.
+const closedWorkspaces = (
+  daemon: typeof Daemon.Service,
+): Stream.Stream<ReadonlyArray<ClosedWorkspace> | null> =>
+  daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }).pipe(
+    Stream.switchMap((each) =>
+      each.length === 0
+        ? Stream.succeed<ReadonlyArray<ClosedWorkspace>>([])
+        : Stream.zipLatestAll(
+            ...each.map(({ id, name }) =>
+              daemon
+                .subscribe(WorkspacesApi.actions.sessions, { workspace: id })
+                .pipe(Stream.map((sessions) => ({ name, sessions }))),
+            ),
+          ),
+    ),
+    Stream.map((each): ReadonlyArray<ClosedWorkspace> | null => each),
+    Stream.catch(() =>
+      Stream.concat(
+        Stream.succeed(null),
+        Stream.unwrap(Effect.as(Effect.sleep("1 second"), closedWorkspaces(daemon))),
+      ),
+    ),
+  );
+
+// The archived root sessions, newest used first, with the name of their workspace, as Mod+K lists them after
+// the others. They come once pico has listed the archived workspaces. A failure of that list leaves out the
+// sessions it would place, and a list that has not come holds back only these sessions.
+export const archived = Archived.toLayer(
+  Daemon.useSync((daemon) => () => {
+    return Stream.zipLatestAll(
+      Lists.changes({}).pipe(Stream.flatMap(valueOf)),
+      States.changes({}).pipe(
+        Stream.flatMap(valueOf),
+        Stream.map(({ archived }) => new Set(archived)),
+      ),
+      Used.changes({}).pipe(Stream.flatMap(valueOf)),
+      closedWorkspaces(daemon),
+    ).pipe(
+      Stream.map(([lists, ids, uses, workspaces]) =>
+        sessionRows(archivedGroups(ids, lists, workspaces), uses),
+      ),
+      Stream.catch(() => Stream.concat(Stream.succeed([]), Stream.never)),
+    );
+  }),
+);
+
+// The rows the entry held when a search began, so that rows already loaded stay while the next letter reads it,
+// and then each list it sends.
+export const archivedSessions = Stream.unwrap(
+  Effect.map(Archived.peek({}), (known) =>
+    Stream.prepend(Archived.changes({}).pipe(Stream.flatMap(valueOf)), [
+      AsyncResult.getOrElse(known, (): typeof ArchivedList.Type => []),
+    ]),
   ),
 );

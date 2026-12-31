@@ -1,13 +1,10 @@
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
-import * as Subscription from "effect/ui/Subscription";
-import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import type { ActionName } from "@usepico/kernel-api";
-import { isMod, Layout, Links, UiPlugin } from "@usepico/ui/client";
+import { readMention } from "@usepico/mentions/api";
+import { type Layout, OpenLink, type UiPlugin } from "@usepico/ui/client";
 import {
   type Block,
   BlockData,
@@ -41,72 +38,34 @@ interface Place {
   readonly base: string | null;
 }
 
-const Target = Schema.Struct({ feature: Schema.String, props: Schema.Json });
-
-const Opening = UiSchema.TaggedEnum({
-  Claimed: {
-    href: Schema.String,
-    base: Schema.NullOr(Schema.String),
-    target: Schema.NullOr(Target),
-  },
-  Opened: { target: Target, where: Schema.Literals(["reuse", "beside"]) },
-});
-
-// A click opens beside with Mod, else in the place of a tab of its kind. Control+click is a right
-// click on a Mac, the one platform where Control is not Mod, and opens nothing.
-const placeOf = ({ ctrl, meta }: { readonly ctrl: boolean; readonly meta: boolean }) =>
-  isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : ("reuse" as const);
-
 // A link that is not a web or mail link: clickable once a handler of the links hook claims it for a Feature.
-// The claim is kept while the href and the base stay as they are, so a streamed text that holds the link
-// does not run the hook again.
-const PathLink = Html.component({
-  name: "MarkdownPathLink",
-  props: Schema.Struct({
-    href: Schema.String,
-    base: Schema.NullOr(Schema.String),
-    children: Schema.Array(Inline),
-  }),
-  model: Schema.Struct({ claim: Schema.NullOr(Opening.cases.Claimed) }),
-  message: Opening,
-}).make({
-  init: () => ({ claim: null }),
-  update: {
-    Claimed: ($, claim) => $.evolve({ claim: () => claim }),
-    Opened: ($, { target, where }) =>
-      $.run(Layout.make({ feature: target.feature, props: target.props, where })),
+// A mention the model wrote in its reply opens with "reveal", so that a session mention never takes the
+// place of the conversation being read.
+const pathLink = <M>(
+  h: H<M>,
+  {
+    key,
+    href,
+    base,
+    children,
+  }: {
+    readonly key: string;
+    readonly href: string;
+    readonly base: string | null;
+    readonly children: ReadonlyArray<Inline>;
   },
-  subscriptions: ({ props: { href, base } }) => [
-    Subscription.make("claim", [href, base], () =>
-      Stream.unwrap(
-        Effect.map(Links.runner, (run) => run(Stream.succeed({ href, base, target: null }))),
-      ).pipe(Stream.map((link) => Opening.Claimed(link))),
-    ),
-  ],
-  view: (h, { claim }) => {
-    const { href, base, children } = h.props;
-    const target = claim?.href === href && claim.base === base ? claim.target : null;
-    const content = inlines(h, children, { key: "image", inLink: true, base });
-    const link = linkTo(h, href);
-    if (target === null) return link.children(...content);
-    return link
-      .class(styles.opens)
-      .attrs({ role: "link", tabindex: "0" })
-      .on("click", (click) => {
-        const where = click.button === 0 ? placeOf(click) : undefined;
-        return where === undefined ? undefined : Opening.Opened({ target, where });
-      })
-      .on(
-        "keydown",
-        (press) => {
-          const where = press.key === "Enter" && !press.composing ? placeOf(press) : undefined;
-          return where === undefined ? undefined : Opening.Opened({ target, where });
-        },
-        { preventDefault: false },
-      )
-      .children(...content);
-  },
-});
+) =>
+  OpenLink(h, {
+    key,
+    props: { href, base, plain: readMention(href) === undefined ? "reuse" : "reveal" },
+    view: (opener) => {
+      const link = opener.frame(opener.link(linkTo(h, href)));
+      const content = inlines(h, children, { key: "image", inLink: true, base });
+      return opener.claimed
+        ? link.class(styles.opens).children(...content)
+        : link.children(...content);
+    },
+  });
 
 const inlines = <M>(
   h: H<M>,
@@ -128,10 +87,7 @@ const inlines = <M>(
         return h.code.class(styles.inlineCode).children(each.text);
       case "link":
         return webHref(each.href) === undefined
-          ? PathLink(h, {
-              key: `link ${at.key}`,
-              props: { href: each.href, base, children: each.children },
-            })
+          ? pathLink(h, { key: `link ${at.key}`, href: each.href, base, children: each.children })
           : linkTo(h, each.href).children(...inlines(h, each.children, { ...at, inLink: true }));
       case "embed":
         return h.span.class(styles.image).children(
@@ -141,9 +97,11 @@ const inlines = <M>(
             fallback: () => {
               if (inLink) return h.span.children(each.alt);
               return webHref(each.href) === undefined
-                ? PathLink(h, {
+                ? pathLink(h, {
                     key: `link ${at.key}`,
-                    props: { href: each.href, base, children: [{ kind: "text", text: each.alt }] },
+                    href: each.href,
+                    base,
+                    children: [{ kind: "text", text: each.alt }],
                   })
                 : linkTo(h, each.href).children(each.alt);
             },

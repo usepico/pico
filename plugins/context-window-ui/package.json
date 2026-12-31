@@ -11,18 +11,18 @@
   },
   "dependencies": {
     "@usepico/compaction": "workspace:*",
+    "@usepico/completion": "workspace:*",
     "@usepico/composer-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
-    "@usepico/stats": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@usepico/completion": "workspace:*",
     "@usepico/kernel": "workspace:*",
-    "@usepico/loop": "workspace:*",
-    "@usepico/models": "workspace:*",
+    "@usepico/rewind": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

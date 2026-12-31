@@ -4,7 +4,7 @@ import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-a
 import { LoopApi } from "@usepico/loop/api";
 import { MentionsApi } from "@usepico/mentions/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { FilesToolsApi, fileMention, findLimit } from "./api.ts";
+import { FilesToolsApi, fileMention, findLimit, isFileMentionId } from "./api.ts";
 import { edit } from "./edit.ts";
 import { find } from "./find/rank.ts";
 import { makeWalks } from "./find/walks.ts";
@@ -53,7 +53,7 @@ export const filesTools = Plugin.define(FilesToolsApi, {
         (items) =>
           Effect.succeed(
             items.map((item) =>
-              item.type === fileMention && item.id.startsWith("/")
+              item.type === fileMention && isFileMentionId(item.id)
                 ? { ...item, text: item.id }
                 : item,
             ),

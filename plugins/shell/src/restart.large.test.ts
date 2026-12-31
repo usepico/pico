@@ -80,6 +80,33 @@ const second = (
 const report = (id: string, state: string, command: string, body: string, path: string) =>
   `"${command}" ${state} (pico/shell, job ${id})\n${body}\n[output: ${path}/out]`;
 
+// Runs a command that outlives its turn, deletes its whole directory, and ends the daemon.
+const deletedCommand = (dir: string, models: ScriptedModels) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* tempDir;
+    return yield* asUi(
+      dir,
+      models,
+      Effect.gen(function* () {
+        yield* started(cwd);
+        yield* answer(
+          models,
+          calls("bash", { command: "sleep 600 & wait", title: "Wait for the server" }),
+        );
+        yield* reply(yield* nextRequest(models), text("ok"));
+        yield* until(S1, runEnds(1));
+        const [command] = yield* commandDirs(dir);
+        if (command === undefined) throw new Error("no command directory was found");
+        yield* polled(
+          Effect.map(groupPids(command.pgid), (pids) => (pids.length >= 3 ? true : undefined)),
+        );
+        yield* Effect.orDie(fs.remove(command.path, { recursive: true }));
+        return { job: JobId.make(command.path.split("/").at(-1) ?? ""), pgid: command.pgid };
+      }),
+    );
+  });
+
 describe("a daemon restart", () => {
   it.live(
     "keeps a command in the foreground and one in the background running, and each ends with one report after the next start, also when pico/jobs fails a finish",
@@ -383,31 +410,10 @@ describe("a daemon restart", () => {
     "stops a running command whose directory was deleted before the restart, and ends its job",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
         const dir = yield* tempDir;
-        const cwd = yield* tempDir;
         yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
-        const first = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* started(cwd);
-            yield* answer(
-              models,
-              calls("bash", { command: "sleep 600 & wait", title: "Wait for the server" }),
-            );
-            yield* reply(yield* nextRequest(models), text("ok"));
-            yield* until(S1, runEnds(1));
-            const [command] = yield* commandDirs(dir);
-            if (command === undefined) throw new Error("no command directory was found");
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (pids) => (pids.length >= 3 ? true : undefined)),
-            );
-            yield* Effect.orDie(fs.remove(command.path, { recursive: true }));
-            return { job: JobId.make(command.path.split("/").at(-1) ?? ""), pgid: command.pgid };
-          }),
-        );
+        const first = yield* deletedCommand(dir, models);
         const seen = yield* asUi(
           dir,
           models,
@@ -420,6 +426,33 @@ describe("a daemon restart", () => {
           }),
         );
         expect(seen).toStrictEqual({ stop: { _tag: "Stopped" }, jobs: ["failed"] });
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    90_000,
+  );
+
+  it.live(
+    "ends the job of a command whose directory was deleted and whose process ended before the restart",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const models = yield* scriptedModels;
+        const first = yield* deletedCommand(dir, models);
+        process.kill(-first.pgid, "SIGKILL");
+        yield* groupEnded(first.pgid);
+        const states = Effect.map(Actions.call(JobsApi.actions.list, { session: S1 }), (listed) =>
+          listed.jobs.map(({ state }) => state),
+        );
+        const seen = yield* asUi(
+          dir,
+          models,
+          polled(
+            Effect.map(states, (jobs) =>
+              jobs.some((state) => state === "running") ? undefined : jobs,
+            ),
+          ),
+        );
+        expect(seen).toStrictEqual(["failed"]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     90_000,
   );

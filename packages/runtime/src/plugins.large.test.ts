@@ -47,7 +47,7 @@ const withUi = (folder: string, ui: string) => ({
 
 const registryFile = (url: string) => `[install]\nregistry = "${url}"\n`;
 
-describe("pico plugins check", () => {
+describe("usepico plugins check", () => {
   it.live(
     "lists the plugins that a start would turn off, with exit 1, runs no plugin, and leaves nothing in the home but an empty cache/check",
     () =>
@@ -94,7 +94,7 @@ describe("pico plugins check", () => {
         expect(yield* pico(root, ["plugins", "check"])).toEqual({
           code: 0,
           stdout:
-            "3 plugins pass the type check, and 1 of them the page build. pico did not run them; run `pico restart` to load them.\n",
+            "3 plugins pass the type check, and 1 of them the page build. pico did not run them; run `usepico restart` to load them.\n",
           stderr: "",
         });
         expect(yield* exists(`${root}/ran`)).toBe(false);
@@ -130,7 +130,7 @@ describe("pico plugins check", () => {
         expect(yield* pico(root, ["plugins", "check"])).toEqual({
           code: 0,
           stdout:
-            "1 plugin passes the type check and the page build. pico did not run it; run `pico restart` to load it.\n",
+            "1 plugin passes the type check and the page build. pico did not run it; run `usepico restart` to load it.\n",
           stderr: "",
         });
       }),
@@ -161,7 +161,7 @@ describe("pico plugins check", () => {
         expect(yield* pico(root, ["plugins", "check"])).toEqual({
           code: 0,
           stdout:
-            "1 plugin passes the type check. pico did not run it; run `pico restart` to load it.\n",
+            "1 plugin passes the type check. pico did not run it; run `usepico restart` to load it.\n",
           stderr: "",
         });
       }),
@@ -178,7 +178,7 @@ describe("pico plugins check", () => {
         expect(yield* pico(root, ["plugins", "check"])).toEqual({
           code: 78,
           stdout: "",
-          stderr: `pico: ${file}: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean\n`,
+          stderr: `usepico: ${file}: [plugins."@usepico/profiles"]: enabled: invalid type: "true", expected a boolean\n`,
         });
         yield* writeFile(file, '[plugins."@usepico/gone"]\nenabled = "true"\n');
         expect((yield* pico(root, ["plugins", "check"])).code).toBe(0);
@@ -194,14 +194,14 @@ describe("pico plugins check", () => {
         code: 78,
         stdout: "",
         stderr: expect.stringMatching(
-          new RegExp(`^pico: ${RegExp.escape(root)}/home/user/pico\\.toml: .+\\n$`, "u"),
+          new RegExp(`^usepico: ${RegExp.escape(root)}/home/user/pico\\.toml: .+\\n$`, "u"),
         ),
       });
     }),
   );
 });
 
-describe("pico plugins install", () => {
+describe("usepico plugins install", () => {
   it.live(
     "installs what a plugin lists with the release's Bun and no other on the PATH, which turns the plugin on at the next start, and a second run changes nothing",
     () =>
@@ -224,12 +224,12 @@ describe("pico plugins install", () => {
         const bare_path = { PATH: `${root}/empty` };
         const missing = yield* pico(root, ["plugins", "check"], bare_path);
         expect(missing.code).toBe(1);
-        expect(missing.stdout).toContain("run `pico plugins install`");
+        expect(missing.stdout).toContain("run `usepico plugins install`");
 
         const installed = yield* pico(root, ["plugins", "install"], bare_path);
         expect(installed.code).toBe(0);
         expect(installed.stdout).toMatch(
-          /^user\/plugins\/ago:\n[^]*1 package installed[^]*\npico keeps running as it is; run `pico restart` to load the installed packages\.\n$/u,
+          /^user\/plugins\/ago:\n[^]*1 package installed[^]*\npico keeps running as it is; run `usepico restart` to load the installed packages\.\n$/u,
         );
         expect(yield* fileText(`${home}/user/plugins/ago/node_modules/ago/index.js`)).toContain(
           "ago@1.0.0",
@@ -282,10 +282,10 @@ describe("pico plugins install", () => {
         expect(yield* exists(`${root}/users-cache`)).toBe(true);
         expect(yield* exists(`${home}/cache/bun-install`)).toBe(false);
         expect(run.stdout).toMatch(
-          /^user\/plugins\/first:\n[^]*\nuser\/plugins\/second:\n[^]*1 package installed[^]*\npico keeps running as it is; run `pico restart` to load the installed packages\.\n$/u,
+          /^user\/plugins\/first:\n[^]*\nuser\/plugins\/second:\n[^]*1 package installed[^]*\npico keeps running as it is; run `usepico restart` to load the installed packages\.\n$/u,
         );
         expect(run.stderr).toMatch(
-          /nowhere[^]*\npico: bun install failed in user\/plugins\/first\n$/u,
+          /nowhere[^]*\nusepico: bun install failed in user\/plugins\/first\n$/u,
         );
         expect(yield* exists(`${home}/user/plugins/second/node_modules/ago`)).toBe(true);
         expect(yield* exists(`${home}/user/plugins/plain/node_modules`)).toBe(false);
@@ -336,7 +336,7 @@ describe("pico plugins install", () => {
         expect(run.code).toBe(1);
         expect(run.stdout).toContain("Blocked 1 postinstall");
         expect(run.stderr).toMatch(/user\/plugins\/torn: package\.json: .+\n/u);
-        expect(run.stderr).toMatch(/pico: bun install failed in user\/plugins\/torn\n$/u);
+        expect(run.stderr).toMatch(/usepico: bun install failed in user\/plugins\/torn\n$/u);
         expect(yield* exists(`${home}/user/plugins/scripted/node_modules/scripted`)).toBe(true);
         expect(yield* exists(`${root}/script-ran`)).toBe(false);
         expect(yield* exists(`${root}/trusted-ran`)).toBe(true);

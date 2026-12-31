@@ -23,6 +23,7 @@ import { reportText } from "./model-text.ts";
 import { carriers, carrying, isWrapper, killGroup, reap, signalStop, windows } from "./platform.ts";
 
 type Handle = Pick<Command, "id" | "dir" | "pid">;
+type Ended = Omit<Handle, "pid"> & { readonly pid?: number };
 
 export const keeper = (commands: Store) => {
   const owned = new Set<JobId>();
@@ -121,9 +122,10 @@ export const keeper = (commands: Store) => {
       Effect.retry({ schedule: jobRetry }),
     );
 
-  const endingOf = (command: Handle) =>
+  const endingOf = (command: Ended) =>
     Effect.gen(function* () {
-      if (!(yield* commands.ended(command.dir))) yield* reap(command.pid, command.id);
+      if (command.pid !== undefined && !(yield* commands.ended(command.dir)))
+        yield* reap(command.pid, command.id);
       const ending = yield* commands.ending(command.dir);
       if (ending._tag === "Lost")
         yield* Effect.logWarning("pico/shell found no record of how a command ended").pipe(
@@ -132,7 +134,7 @@ export const keeper = (commands: Store) => {
       return ending;
     });
 
-  const finished = (command: Handle) =>
+  const finished = (command: Ended) =>
     Effect.gen(function* () {
       const ending = yield* endingOf(command);
       const tail = yield* commands.tail(command.dir);
@@ -193,7 +195,7 @@ export const keeper = (commands: Store) => {
     }).pipe(Effect.ignore);
 
   const listedRunning = <E, R>(
-    command: Handle,
+    command: Ended,
     listed: Effect.Effect<{ readonly jobs: ReadonlyArray<{ id: JobId; state: string }> }, E, R>,
   ) =>
     Effect.gen(function* () {
@@ -208,7 +210,7 @@ export const keeper = (commands: Store) => {
   const isRunningJob = (command: Handle, session: SessionId) =>
     listedRunning(command, listJobs(session));
 
-  const abandoned = (command: Handle, session: SessionId) =>
+  const abandoned = (command: Ended, session: SessionId) =>
     Effect.gen(function* () {
       const job = yield* listedRunning(
         command,
@@ -225,9 +227,9 @@ export const keeper = (commands: Store) => {
         const meta = yield* commands.meta(session, id);
         if (meta === undefined) {
           const left = yield* Effect.option(handleOf(session, id));
-          if (Option.isNone(left) || left.value === undefined) return yield* forget(id);
-          yield* untilEnded(left.value);
-          return yield* abandoned(left.value, session);
+          if (Option.isNone(left)) return yield* forget(id);
+          if (left.value !== undefined) yield* untilEnded(left.value);
+          return yield* abandoned(left.value ?? { id, dir }, session);
         }
         const carried = yield* carrying(id);
         const pid = yield* commands.pid(dir);

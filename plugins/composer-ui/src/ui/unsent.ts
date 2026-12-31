@@ -48,7 +48,7 @@ export const unsentMessages = <M>(
           h.p
             .class(styles.unsentText)
             .onMount(CopiedChips())
-            .children(...withChips(h, text)),
+            .children(...withChips(h, text, id)),
         h.button
           .class(styles.secondary)
           .attr("type", "button")

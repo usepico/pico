@@ -379,34 +379,6 @@ replace = '''  position: relative;'''
 catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "gives a bullet item that has no text yet the height of one line" }
 
 [[mutant]]
-id = 'markdown-ui links: a click with Mod opens in the place of a tab'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : ("reuse" as const)'
-replace = '"reuse" as const'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click in place, a click or Enter with Control beside, on a platform where Control is Mod" }
-
-[[mutant]]
-id = 'markdown-ui links: a Control+click on a Mac opens'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'isMod({ ctrl, meta }) ? ("beside" as const) : ctrl ? undefined : ("reuse" as const)'
-replace = 'isMod({ ctrl, meta }) ? ("beside" as const) : ("reuse" as const)'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
-
-[[mutant]]
-id = 'markdown-ui links: any key opens a claimed link'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'press.key === "Enter" && !press.composing'
-replace = '!press.composing'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
-
-[[mutant]]
-id = 'markdown-ui links: a right or middle click opens'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'click.button === 0 ? placeOf(click) : undefined'
-replace = 'placeOf(click)'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click with Command beside on a Mac, and opens nothing for Control+click or a key other than Enter" }
-
-[[mutant]]
 id = 'markdown-ui links: the blocks do not know the base'
 file = 'plugins/markdown-ui/src/ui/link-base.ts'
 find = 'value: ({ props }) => ({ base: props.base }),'
@@ -424,9 +396,9 @@ catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives th
 id = 'markdown-ui links: a web link runs the hook'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
 find = '''return webHref(each.href) === undefined
-          ? PathLink('''
+          ? pathLink('''
 replace = '''return true
-          ? PathLink('''
+          ? pathLink('''
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "makes a link a handler claims clickable and keyboard operable, and leaves an unclaimed one inert" }
 
 [[mutant]]
@@ -620,3 +592,17 @@ file = 'plugins/markdown-ui/src/reply-embeds.ts'
 find = 'const paths = new Set(listed.filter((path) => !taken.has(path)));'
 replace = 'const paths = new Set(listed);'
 catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = "does not ask web for an address that already has an embed, also another plugin's" }
+
+[[mutant]]
+id = 'markdown-ui links: a mention in a reply opens in the place of the conversation'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'readMention(href) === undefined ? "reuse" : "reveal"'
+replace = '"reuse"'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click on it with reveal, so that a session it names never takes the place of the conversation, and a click on another link with reuse" }
+
+[[mutant]]
+id = 'markdown-ui links: every link opens with reveal'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'readMention(href) === undefined ? "reuse" : "reveal"'
+replace = '"reveal"'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click on it with reveal, so that a session it names never takes the place of the conversation, and a click on another link with reuse" }

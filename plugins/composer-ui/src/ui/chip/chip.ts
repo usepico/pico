@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Mount from "effect/ui/Mount";
 import type * as Html from "effect/ui/html/Html";
 import { parseMentions } from "@usepico/mentions/api";
+import { OpenLink } from "@usepico/ui/client";
 import styles from "./chip.module.css";
 
 const chipClass = styles.chip ?? "";
@@ -32,25 +33,37 @@ export const chipSpec = (label: string) =>
   ] as const;
 
 // The text of a message with a chip in place of each mention it holds, drawn the same as in the field. A chip
-// keeps its marker, which the copy of a selection across it gives.
-export const withChips = <Msg>(h: Html.H<Msg>, text: string) => {
-  const pieces: Array<string | { readonly label: string; readonly marker: string }> = [];
+// keeps its marker, which the copy of a selection across it gives. It opens what a plugin claims for the
+// mention through the links hook, and stays gray and inert otherwise.
+export const withChips = <Msg>(h: Html.H<Msg>, text: string, key: string) => {
+  const pieces: Array<
+    string | { readonly label: string; readonly marker: string; readonly href: string }
+  > = [];
   let at = 0;
-  for (const { start, end, label } of parseMentions(text)) {
+  for (const { start, end, label, href } of parseMentions(text)) {
     if (start > at) pieces.push(text.slice(at, start));
-    pieces.push({ label, marker: text.slice(start, end) });
+    pieces.push({ label, marker: text.slice(start, end), href });
     at = end;
   }
   if (at < text.length) pieces.push(text.slice(at));
-  return pieces.map((piece) => {
+  return pieces.map((piece, index) => {
     if (typeof piece === "string") return piece;
-    let chip = h.span.class(chipClass);
-    for (const [name, value] of Object.entries({
-      ...chipAttributes(piece.label),
-      "data-marker": piece.marker,
-    }))
-      chip = chip.attr(name, value);
-    return chip.children(`@${shownName(piece.label)}`);
+    return OpenLink(h, {
+      key: `${key} chip ${index}`,
+      props: { href: piece.href, base: null, plain: "reveal" },
+      view: (opener) => {
+        let label = h.span.class(styles.label);
+        for (const [name, value] of Object.entries({
+          ...chipAttributes(piece.label),
+          "data-marker": piece.marker,
+        }))
+          label = label.attr(name, value);
+        return opener
+          .frame(h.span)
+          .class(chipClass, opener.claimed && styles.opens)
+          .children(opener.link(label).children(`@${shownName(piece.label)}`));
+      },
+    });
   });
 };
 

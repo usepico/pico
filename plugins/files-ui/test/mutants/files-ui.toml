@@ -848,15 +848,16 @@ catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "reads a path, 
 [[mutant]]
 id = 'files-ui links: a claim overwrites a target that is set'
 file = 'plugins/files-ui/src/ui/links.ts'
-find = 'if (link.target !== null) return link;'
-replace = ''
+find = '''export const claimPaths = Links.on("final", (link) => {
+  if (link.target !== null) return link;'''
+replace = '''export const claimPaths = Links.on("final", (link) => {'''
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "claims a path for the file page in the final stage, and leaves a link another plugin claimed with that plugin" }
 
 [[mutant]]
 id = 'files-ui links: the claim comes in the filter stage'
 file = 'plugins/files-ui/src/ui/links.ts'
-find = 'Links.on("final"'
-replace = 'Links.on("filter"'
+find = 'export const claimPaths = Links.on("final"'
+replace = 'export const claimPaths = Links.on("filter"'
 catcher = { test = 'plugins/files-ui/src/links.test.ts', title = "claims a path for the file page in the final stage, and leaves a link another plugin claimed with that plugin" }
 
 [[mutant]]
@@ -1032,3 +1033,47 @@ file = 'plugins/files-ui/src/viewer.ts'
 find = 'options?.foot !== false &&'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a fragment and an empty file, and say that a file over a mebibyte is not shown while its source stays one click away" }
+
+[[mutant]]
+id = 'files-ui mentions: any type opens a file'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'mention?.type === fileMention && isFileMentionId(mention.id)'
+replace = 'isFileMentionId(mention?.id ?? "")'
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims nothing for another type" }
+
+[[mutant]]
+id = 'files-ui mentions: a relative id opens a file'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'mention?.type === fileMention && isFileMentionId(mention.id)'
+replace = 'mention?.type === fileMention'
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims nothing for a relative path" }
+
+[[mutant]]
+id = 'files-ui mentions: the id is not the path as written'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'props: { path: mention.id }'
+replace = 'props: { path: mention.id.replace(/:\d+$/u, "") }'
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "opens a file mention with a line suffix on the file page at the path as written" }
+
+[[mutant]]
+id = 'files-ui mentions: the file claim is not registered'
+file = 'plugins/files-ui/src/ui.ts'
+find = '''    claimFileMentions,
+'''
+replace = ''
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "opens a file mention with spaces on the file page at the path as written" }
+
+[[mutant]]
+id = 'files-ui mentions: a file claim overwrites a target that is set'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = '''export const claimFileMentions = Links.on("final", (link) => {
+  if (link.target !== null) return link;'''
+replace = '''export const claimFileMentions = Links.on("final", (link) => {'''
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims file mentions in the final stage, and leaves a link that has a target as it is" }
+
+[[mutant]]
+id = 'files-ui mentions: the file claim comes in the filter stage'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = 'export const claimFileMentions = Links.on("final"'
+replace = 'export const claimFileMentions = Links.on("filter"'
+catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims file mentions in the final stage, and leaves a link that has a target as it is" }

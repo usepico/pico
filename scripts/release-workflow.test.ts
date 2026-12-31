@@ -29,6 +29,7 @@ interface Job {
 
 interface Workflow {
   readonly on: {
+    readonly schedule: ReadonlyArray<{ readonly cron: string; readonly timezone: string }>;
     readonly workflow_dispatch: unknown;
     readonly pull_request: { readonly paths: ReadonlyArray<string> };
   };
@@ -47,13 +48,15 @@ const pullRequest = load("pull-request.yml") as {
 const steps = Object.values(release.jobs).flatMap((job) => job.steps);
 
 describe("release workflow", () => {
-  it("publishes only from a dispatch on main, after every build and its smoke test succeeded", () => {
+  it("publishes only from main, after every build and its smoke test succeeded, and only when something is new", () => {
     const { build, publish } = release.jobs;
     expect(publish?.needs).toEqual(["version", "build"]);
     expect(publish?.if).toBe(
-      "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+      "github.ref == 'refs/heads/main' && needs.version.outputs.skip != 'true'",
     );
-    expect(build?.if).toBeUndefined();
+    expect(build?.if).toBe(
+      "github.ref != 'refs/heads/main' || needs.version.outputs.skip != 'true'",
+    );
     expect(build?.strategy?.matrix.include.map((entry) => entry.target)).toEqual([
       "darwin-arm64",
       "windows-x64",
@@ -107,16 +110,34 @@ describe("release workflow", () => {
     expect(publish).toContain("install.ps1 | iex");
   });
 
-  it("gives write access to the publishing job alone", () => {
+  it("runs daily at 01:17 and 03:17 Vancouver time, the second as the retry", () => {
+    expect(release.on.schedule).toEqual([
+      { cron: "17 1 * * *", timezone: "America/Vancouver" },
+      { cron: "17 3 * * *", timezone: "America/Vancouver" },
+    ]);
+  });
+
+  it("updates nightly after publish on main whether or not publish ran, but not when the run was cancelled or its version job failed", () => {
+    const { nightly } = release.jobs;
+    expect(nightly?.needs).toEqual(["version", "publish"]);
+    expect(nightly?.if).toBe(
+      "${{ !cancelled() && github.ref == 'refs/heads/main' && needs.version.result == 'success' }}",
+    );
+    expect(nightly?.steps.map((step) => step.run ?? "").join("\n")).toContain(
+      "scripts/release/nightly.ts",
+    );
+  });
+
+  it("gives write access to the publishing and nightly jobs alone", () => {
     expect(release.permissions).toEqual({ contents: "read" });
     const writers = Object.entries(release.jobs)
       .filter(([, job]) => job.permissions?.contents === "write")
       .map(([id]) => id);
-    expect(writers).toEqual(["publish"]);
+    expect(writers).toEqual(["publish", "nightly"]);
   });
 
   it("builds on a pull request that changes the release files, and takes the next version once per run for every platform", () => {
-    expect(Object.keys(release.on)).toEqual(["workflow_dispatch", "pull_request"]);
+    expect(Object.keys(release.on)).toEqual(["schedule", "workflow_dispatch", "pull_request"]);
     expect(release.on.pull_request.paths).toContain(".github/workflows/release.yml");
     expect(release.on.pull_request.paths).toContain("scripts/release/**");
     const { build } = release.jobs;
@@ -126,10 +147,10 @@ describe("release workflow", () => {
     expect(JSON.stringify(build)).not.toContain("release-version.ts");
   });
 
-  it("queues publishing runs in one group without cancelling a running one", () => {
+  it("queues every run on main in one group without cancelling a running one", () => {
     expect(release.concurrency["cancel-in-progress"]).toBe(false);
     expect(release.concurrency.group).toBe(
-      "release-${{ github.event_name == 'workflow_dispatch' && 'publish' || github.ref }}",
+      "release-${{ github.ref == 'refs/heads/main' && 'publish' || github.ref }}",
     );
   });
 

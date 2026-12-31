@@ -47,7 +47,7 @@ const installed = (target: Target, built: Built) =>
     yield* staged(target, release);
     if (status.launcher === null)
       return yield* Console.log(
-        `pico is not running for ${target.home}; the next \`pico start\` runs ${version} (now ${old})`,
+        `pico is not running for ${target.home}; the next \`usepico start\` runs ${version} (now ${old})`,
       );
     yield* lifecycle.restart.run(target);
     const after = yield* launcherStatus(target);

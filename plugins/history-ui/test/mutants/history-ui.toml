@@ -45,8 +45,8 @@ catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each
 [[mutant]]
 id = 'history-ui: the row detail is not the title'
 file = 'plugins/history-ui/src/ui/palette.ts'
-find = '''detail: titles.get(session)'''
-replace = '''detail: session'''
+find = '''${titles.get(session) ?? untitled}'''
+replace = '''${session}'''
 catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "shows each message the words are in, as its snippet with the words marked beside the title of its session, and opens the session at that message where it is shown already" }
 
 [[mutant]]
@@ -456,3 +456,10 @@ file = 'plugins/history-ui/src/ui/bar.ts'
 find = '''(choice._tag === "InWorkspace" && choice.id === id)'''
 replace = '''false'''
 catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps offering the workspace that is chosen after it is archived with no session left" }
+
+[[mutant]]
+id = 'history-ui: a message of an archived session is not marked'
+file = 'plugins/history-ui/src/ui/palette.ts'
+find = '''archived.has(session) ? " · Archived" : ""'''
+replace = '''""'''
+catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "adds Archived to the title of a message whose session is archived" }

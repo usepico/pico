@@ -50,7 +50,7 @@ const offList = (stdout: string) =>
 
 describe("a user plugin that ends the daemon", () => {
   it.live(
-    "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself",
+    "as its module loads is off alone and named by usepico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself",
     () =>
       Effect.gen(function* () {
         const { home: dir, run, status, folder } = yield* home;
@@ -61,7 +61,7 @@ describe("a user plugin that ends the daemon", () => {
         expect(offList(started.stdout)).toEqual([
           "1 plugin is off:",
           expect.stringMatching(
-            /^ {2}@me\/exits {2}its code called process\.exit\(0\) while its module was loading, at exits\/src\/index\.ts:1; fix it, then run pico restart$/u,
+            /^ {2}@me\/exits {2}its code called process\.exit\(0\) while its module was loading, at exits\/src\/index\.ts:1; fix it, then run usepico restart$/u,
           ),
           "",
         ]);
@@ -98,7 +98,7 @@ const timer = setInterval(() => {
         expect(offList((yield* run("start")).stdout)).toEqual([
           "1 plugin is off:",
           expect.stringMatching(
-            /^ {2}@me\/timer {2}it threw "boom" and nothing caught it, at timer\/src\/index\.ts:\d+; fix it, then run pico restart$/u,
+            /^ {2}@me\/timer {2}it threw "boom" and nothing caught it, at timer\/src\/index\.ts:\d+; fix it, then run usepico restart$/u,
           ),
           "",
         ]);
@@ -112,7 +112,7 @@ const timer = setInterval(() => {
         expect(offList((yield* run("start")).stdout)).toEqual([
           "1 plugin is off:",
           expect.stringMatching(
-            /^ {2}@me\/rejects {2}it rejected a promise with "nope" that nothing handled, at rejects\/src\/index\.ts:\d+; fix it, then run pico restart$/u,
+            /^ {2}@me\/rejects {2}it rejected a promise with "nope" that nothing handled, at rejects\/src\/index\.ts:\d+; fix it, then run usepico restart$/u,
           ),
           "",
         ]);

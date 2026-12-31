@@ -880,14 +880,14 @@ id = 'workspaces-ui: an archive that answers late takes the focus from a field o
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '.run(focusUndoIfFree)'
 replace = '.run(focusUndo)'
-catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "leaves the focus in a field the user moved to while the archive was on its way" }
+catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "leaves the focus in a field the user moved to while the archive was on its way" }
 
 [[mutant]]
 id = 'workspaces-ui: a notice does not take the focus from inside the tree'
 file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
 find = 'root.value.contains(active)'
 replace = 'false'
-catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "takes the focus for Undo when it is on a row of the tree as the archive answers" }
+catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "takes the focus for Undo when it is on a row of the tree as the archive answers" }
 
 [[mutant]]
 id = 'workspaces-ui: an ordinary failure of pico/loop ends the query when the next one comes'
@@ -2227,7 +2227,7 @@ id = 'workspaces-ui: the marks are not saved for a start while pico is away'
 file = 'plugins/workspaces-ui/src/ui/marks/marks.ts'
 find = '''  persist: true,
 '''
-replace = ''''''
+replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '''draws the saved lists and marks while pico is away''' }
 
 [[mutant]]
@@ -3120,3 +3120,10 @@ file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'node.workspace === null && !titleOf.has(node.id)'
 replace = 'node.workspace === null'
 catcher = { test = 'plugins/workspaces-ui/src/drafts-none.test.ts', title = "is one row all the way of its first message, in every order of what pico and the device tell of it, until the tree has confirmed the session in No workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: Undo takes the focus out of an open menu'
+file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
+find = ''' && active.closest('[role="menu"]') === null'''
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "leaves the grouping menu open when the archive answers while the user has it open" }

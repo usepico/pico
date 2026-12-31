@@ -2,7 +2,7 @@
 
 Lets the windows and phones you use reach this pico's actions over a WebSocket on this machine. A client opens it with the token in `server.json`, or with a one-use ticket.
 
-A client reads `server.json`, connects and calls an action. A request without the token is refused:
+A client reads `server.json`, connects and calls an action (an excerpt of a client's code). A request without the token is refused:
 
 ```ts
 Effect.gen(function* () {

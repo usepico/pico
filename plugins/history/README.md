@@ -2,7 +2,7 @@
 
 Searches what was said in every session: the messages users sent and the text the assistant wrote. The model uses the tools `history_search` and `history_read`. Other plugins call the same actions.
 
-The model searches. Each match shows its session, the message's number in it (`#4`), the time, the sender and the text. `…` shortens the session ids:
+The model searches. Each match shows its session, the message's seq (`#4`, a number that counts across all sessions), the time, the sender and the text. `…` shortens the session ids:
 
 ```
 history_search {"query": "backup"}
@@ -19,7 +19,7 @@ The nightly backup fails with a timeout
 
 ## How it behaves
 
-- Tool calls, tool results and thinking are not indexed. Only inputs that are not notices, and the text of replies.
+- Tool calls, tool results and thinking are not indexed. Only the text of replies and of inputs that are not notices is indexed.
 - A notice is a message a plugin adds to a session for the model to read, such as a job's report.
 - A session that is deleted leaves the index.
 - Right after a start, results may miss messages that are still being indexed. The result says so.

@@ -12,6 +12,7 @@ chat            2    300      30
 
 ## How it behaves
 
+- pico/stats reads its sources when a report is asked and just before a session is deleted, not as events happen.
 - `report` counts requests that got a reply, grouped by day, session, working directory, source, purpose or model. Failed requests are not counted.
 - A record holds no message text, tool input or output, error message or title, and no path except a session's working directory.
 - Records stay in `stats.db` after their session is deleted.

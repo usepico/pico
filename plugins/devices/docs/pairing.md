@@ -11,7 +11,7 @@
 
 A transport plugin, such as [pico/relay](../../relay/README.md), carries a device's bytes and does nothing else with them.
 
-- It adds its route in an `extend` handler of the hook `pico/devices/routes`, only while it can carry a connection. The link lists the routes in that order, and the device uses the first.
+- It adds its route in an `extend` handler of the hook `pico/devices/routes` when it can carry a connection now. pico/relay adds none while it has no address. The link lists the routes in that order, and the device uses the first.
 - For each connection a device makes, it calls `pico/devices/ticket` and passes the device's bytes to the websocket of the URL it gets, and the websocket's bytes back, unread. The description of `ticket` says how the websocket ends.
 - It holds no host key and no device. Encryption, pairing and admission happen behind the ticket.
 

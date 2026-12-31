@@ -12,8 +12,8 @@ You read the reply  →  no mark
 
 ## How it behaves
 
-- A session has no row when it needs no look, or is archived.
-- Reading clears the unread and failed marks on all your devices. The position only moves forward. Needs you clears when you answer, not when you look.
+- `pico/unread/list` leaves out a session that needs no look, and an archived one.
+- Reading clears the unread and failed marks on all your devices. Your position in a session, the last entry you have seen, only moves forward. Needs you clears when you answer, not when you look.
 - [workspaces-ui](../workspaces-ui/README.md) shows the marks as Needs you, Running, Failed and Unread.
 - Positions are saved in `unread.db` in the plugin's data directory.
 - Other plugins do not depend on it. A client that needs only whether a session runs or waits reads `pico/loop/states`, which works while this plugin is off.

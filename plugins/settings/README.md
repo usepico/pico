@@ -43,4 +43,4 @@ get { key: "acme/notes/days" }
 
 ## Watch out
 
-- Losing `keychain-id` in the data directory makes every secret of the home read as not set from the next start, because a new id names new keychain entries. A running pico keeps the name it read.
+- Losing `keychain-id` in the data directory makes every secret of the home read as not set, at the latest after the next start, because a new id names new keychain entries.

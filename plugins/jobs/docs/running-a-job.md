@@ -12,12 +12,14 @@ Effect.gen(function* () {
   });
   if (started._tag === "NoSession") return; // the session is gone: do not run the work
 
+  if (started._tag === "Duplicate" && started.job.state !== "running") return; // it ended already: do not run the work again
+
   // ... the work, then end it. The report reaches the model once, as a notice.
   yield* Actions.call(JobsApi.actions.finish, { id, state: "done", report: "412 tests passed" });
 });
 ```
 
 - The cancel action gets `{ job }`, stops the work, and calls `finish` with the state `cancelled`. It runs when the model cancels the job and when the session is archived.
-- Start the same `id` again after a restart. It answers `Duplicate` with the job and records nothing.
+- Start the same `id` again after a restart. It answers `Duplicate` with the job and records nothing. Run the work again only when the job is still `running`, as the example does.
 - Only the plugin that started a job ends it with `finish`, also after pico restarted. `pico/jobs` ends a job itself only as cancelled, when the cancel action fails.
 - `start` answers `NoSession` and `finish` answers `NotFound` when the session or the job is gone, as after a delete. Stop the work and forget the job. Do not try again.

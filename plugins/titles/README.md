@@ -1,6 +1,6 @@
 # @usepico/titles
 
-Gives each session a title. A model writes it after the first reply, for a session a client of pico/server started. Until then, and if that fails, it is the first line of the first message, without Markdown marks.
+Gives each session a title: the first line of its first message, until a model writes a better one after the first reply. The model does so only when a client of pico/server, such as the app, sent that message.
 
 The title of two sessions. A caller can set one with `set`, once:
 
@@ -19,4 +19,5 @@ Session 2, a caller sets "Another title"             →  AlreadyTitled, title s
 
 ## Watch out
 
-- Only a session that a client of pico/server started gets a model title. Any other session has its first line, or a title a caller set, such as the one `pico/sessions` gives a child.
+- A model writes a title only when a client of pico/server sent the first message that is not a notice, and no title is stored. A session `pico/sessions` starts keeps the title its caller set.
+- A rewind of the first message makes the next message the first.

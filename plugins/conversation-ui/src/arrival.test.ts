@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import type { Element as DomElement } from "happy-dom";
@@ -13,8 +15,10 @@ import {
   RowView,
 } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { InputId } from "@usepico/loop/api";
 import { Seq } from "@usepico/transcript/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { Drafts, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
 import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
 
 const stood = new Map<HTMLElement, number>();
@@ -359,6 +363,81 @@ describe("a conversation that is given a place", () => {
   );
 
   it.effect(
+    "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const target = said("one");
+        yield* daemon.commit([target]);
+        const store = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(store, Drafts);
+        const { element, arrive } = yield* show(daemon, s1, [], [], Layer.succeedContext(store));
+        yield* settled(() => rowOf(element, target.seq) !== null);
+        const { scrolled, scroller } = scrollerOf(element);
+        standAt(rowOf(element, target.seq) as HTMLElement, 300);
+        let count = 0;
+        const appear = () =>
+          drafts.update(s1, (draft) => ({
+            ...draft,
+            messages: [
+              ...draft.messages,
+              {
+                id: InputId.make(`01MB6R0000000000000000000${count++}`),
+                text: "hello",
+                images: [],
+                state: { _tag: "Sending" },
+              },
+            ],
+          }));
+        const press = () =>
+          Effect.sync(() =>
+            rowOf(element, target.seq)?.dispatchEvent(new Event("pointerdown", { bubbles: true })),
+          );
+        const wheel = () => Effect.sync(() => scroller.dispatchEvent(new Event("wheel") as never));
+        const key = () =>
+          Effect.sync(() =>
+            (rowOf(element, target.seq) as HTMLElement).dispatchEvent(
+              new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }),
+            ),
+          );
+        const placed = (n: number) =>
+          Effect.gen(function* () {
+            yield* arrive({ seq: target.seq });
+            yield* settled(() => scrolled.length >= n);
+          });
+        const glides = () => scroller.hasAttribute("data-gliding");
+
+        yield* placed(1);
+        yield* press();
+        yield* wheel();
+        yield* appear();
+        yield* idle;
+        expect(glides()).toBe(false);
+
+        yield* placed(2);
+        yield* press();
+        yield* arrive({ seq: target.seq });
+        yield* idle;
+        yield* appear();
+        yield* idle;
+        expect(glides()).toBe(false);
+
+        yield* placed(3);
+        yield* press();
+        yield* key();
+        yield* appear();
+        yield* idle;
+        expect(glides()).toBe(false);
+
+        yield* placed(4);
+        yield* press();
+        yield* appear();
+        yield* settled(glides);
+        expect(glides()).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "counts the end as seen only once the place has landed: not while it waits, and when the end is in view after it lands",
     () =>
       Effect.gen(function* () {
@@ -420,14 +499,14 @@ describe("a conversation that is given a place", () => {
         const later = said("later");
         yield* arrive({ seq: later.seq });
         yield* idle;
-        row.dispatchEvent(new Event("pointerdown", { bubbles: true }) as never);
+        row.dispatchEvent(new Event("pointerdown", { bubbles: true }));
         yield* daemon.commit([later]);
         yield* settled(() => rowOf(element, later.seq) !== null);
         const target = rowOf(element, later.seq) as HTMLElement;
         standAt(target, 900);
         yield* settled(() => scrolled.length === 1);
 
-        row.dispatchEvent(new Event("pointerdown", { bubbles: true }) as never);
+        row.dispatchEvent(new Event("pointerdown", { bubbles: true }));
         standAt(target, 1_000);
         yield* daemon.commit([said("below")]);
         yield* settled(() => false);

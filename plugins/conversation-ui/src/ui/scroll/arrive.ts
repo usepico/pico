@@ -115,6 +115,10 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     const person = () => {
       if (held !== null || wanted !== null || toEnd.gliding()) release();
     };
+    const scrolledByPerson = () => {
+      lastPressHere = false;
+      person();
+    };
     const sends = () => {
       if (held !== null || wanted !== null) letGo();
       if (lastPressHere && !toEnd.gliding()) toEnd.start();
@@ -138,7 +142,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         event.target instanceof Element &&
         event.target.closest(`[${latestAttribute}]`) !== null
       ) {
-        person();
+        scrolledByPerson();
         scroller.scrollBy({ top: event.deltaY });
       }
     };
@@ -149,15 +153,15 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     };
     const keys = (event: KeyboardEvent) => {
       const { target } = event;
+      touched(event);
       const here = target === document.body || inSection(target);
-      if (here && scrollsWith(event.key, target)) person();
+      if (here && scrollsWith(event.key, target)) scrolledByPerson();
     };
-    scroller.addEventListener("wheel", person, { passive: true });
-    scroller.addEventListener("touchmove", person, { passive: true });
+    scroller.addEventListener("wheel", scrolledByPerson, { passive: true });
+    scroller.addEventListener("touchmove", scrolledByPerson, { passive: true });
     scroller.addEventListener("pointerdown", pressed);
     document.addEventListener("keydown", keys, { capture: true });
     document.addEventListener("pointerdown", touched, { capture: true });
-    document.addEventListener("keydown", touched, { capture: true });
     scroller.parentElement?.addEventListener("click", latest);
     scroller.parentElement?.addEventListener("wheel", overButton, { passive: true });
     let sent: Set<string> | null = null;
@@ -176,12 +180,11 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         rows.disconnect();
-        scroller.removeEventListener("wheel", person);
-        scroller.removeEventListener("touchmove", person);
+        scroller.removeEventListener("wheel", scrolledByPerson);
+        scroller.removeEventListener("touchmove", scrolledByPerson);
         scroller.removeEventListener("pointerdown", pressed);
         document.removeEventListener("keydown", keys, { capture: true });
         document.removeEventListener("pointerdown", touched, { capture: true });
-        document.removeEventListener("keydown", touched, { capture: true });
         scroller.parentElement?.removeEventListener("click", latest);
         scroller.parentElement?.removeEventListener("wheel", overButton);
         release();
@@ -193,6 +196,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       Effect.sync(() => {
         const place = Schema.decodeUnknownOption(Place)(at);
         if (place._tag === "None") return;
+        lastPressHere = false;
         release();
         const { seq, align } = place.value;
         const mine = after(waitsFor, () => {

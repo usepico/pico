@@ -1836,7 +1836,7 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps
 [[mutant]]
 id = 'conversation-ui: a wheel turn does not end the hold'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'scroller.addEventListener("wheel", person, { passive: true });'
+find = 'scroller.addEventListener("wheel", scrolledByPerson, { passive: true });'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "keeps the row in the middle while rows above or below it are drawn, until the person scrolls" }
 
@@ -3405,6 +3405,14 @@ replace = '''  z-index: 0;
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "works without the message rail and in a Panel 500 px wide, by a jump from the search box, and shows nowhere on the page of a new session" }
 
 [[mutant]]
+id = 'conversation-ui: a wheel turn over the jump button does not end the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """        scrolledByPerson();
+        scroller.scrollBy"""
+replace = """        scroller.scrollBy"""
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "passes a wheel turn over the button on to the conversation, also from a tick jump where a row is held" }
+
+[[mutant]]
 id = 'conversation-ui: a wheel turn over the jump button does not move the view'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = "scroller.scrollBy({ top: event.deltaY });"
@@ -3431,3 +3439,32 @@ file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = "lastPressHere = inSection(event.target);"
 replace = "lastPressHere = true;"
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes only the conversation that the person pressed in to the end when a second Space holds the same session" }
+
+[[mutant]]
+id = 'conversation-ui: a scroll by the person does not forget the press, so a later message takes the view to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """    const scrolledByPerson = () => {
+      lastPressHere = false;
+"""
+replace = """    const scrolledByPerson = () => {
+"""
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }
+
+[[mutant]]
+id = 'conversation-ui: a new place does not forget the press, so a later message takes the view to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """        lastPressHere = false;
+        release();"""
+replace = """        release();"""
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }
+
+[[mutant]]
+id = 'conversation-ui: a scrolling key is noted as a press after it scrolled'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = """      touched(event);
+      const here = target === document.body || inSection(target);
+      if (here && scrollsWith(event.key, target)) scrolledByPerson();"""
+replace = """      const here = target === document.body || inSection(target);
+      if (here && scrollsWith(event.key, target)) scrolledByPerson();
+      touched(event);"""
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }

@@ -32,6 +32,7 @@ export const view = (page: Page) =>
       const streamed = (inView.at(-1)?.textContent ?? "").match(/Streamed part (\d+)\./g) ?? [];
       return {
         scrollTop: scroller?.scrollTop ?? Number.NaN,
+        holding: scroller?.hasAttribute("data-holding") ?? false,
         opacity: style === null ? null : Number(style.opacity),
         visibility: style?.visibility ?? null,
         box:
@@ -159,19 +160,40 @@ export const sampling = (page: Page) =>
       }),
   );
 
+export const replyShown = (page: Page, text: string) =>
+  promise(() =>
+    page.evaluate((words) => {
+      const area = document.querySelector('[aria-label="Conversation"]')?.getBoundingClientRect();
+      const row = [
+        ...document.querySelectorAll('li[data-type="pico/conversation-ui/assistant"]'),
+      ].find((each) => (each.textContent ?? "").includes(words));
+      const box = row?.getBoundingClientRect();
+      return (
+        area !== undefined &&
+        box !== undefined &&
+        box.top >= area.top - 1 &&
+        box.bottom <= area.bottom + 1
+      );
+    }, `Reply to: ${text}`),
+  );
+
 export const atTheEnd = (page: Page, text: string) =>
   Effect.gen(function* () {
-    yield* settled(
-      Effect.all([view(page), rowShown(page, text)]),
-      ([now, row]) => now.scrollTop === 0 && hidden(now) && row,
-      "20 seconds",
-    );
+    yield* promise(() => page.getByText(`Reply to: ${text}`).waitFor({ timeout: 20_000 }));
+    const state = Effect.all([
+      view(page),
+      rowShown(page, text),
+      replyShown(page, text),
+      current(page),
+    ]);
+    const ok = ([now, row, reply, [at, ticks]]: Effect.Success<typeof state>) =>
+      now.scrollTop === 0 && hidden(now) && row && reply && at === ticks;
+    yield* settled(state, ok, "20 seconds");
     yield* Effect.sleep("3 seconds");
-    const [now, row] = yield* Effect.all([view(page), rowShown(page, text)]);
+    const [now, row, reply, [at, ticks]] = yield* state;
     expect(now.scrollTop).toBe(0);
     expect(hidden(now)).toBe(true);
     expect(row).toBe(true);
-    const [at, ticks] = yield* current(page);
+    expect(reply).toBe(true);
     expect(at).toBe(ticks);
-    yield* promise(() => page.getByText(`Reply to: ${text}`).waitFor({ timeout: 20_000 }));
   });

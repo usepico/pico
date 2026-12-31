@@ -9,7 +9,17 @@ import { BuiltApp, type Window } from "../test/electron.ts";
 import { keysButton, mod, press } from "../test/keys-home.ts";
 import { panels, promise, resizedTo, settled } from "../test/layout-window.ts";
 import { long, look, messages, open, panelOf, railHome } from "../test/message-rail.ts";
-import { atEnd, button, hidden, jumpTick, shown, view, wheel } from "../test/jump-to-latest.ts";
+import {
+  anchor,
+  anchorTop,
+  atEnd,
+  button,
+  hidden,
+  jumpTick,
+  shown,
+  view,
+  wheel,
+} from "../test/jump-to-latest.ts";
 import { boxOf, rowsOf } from "../test/palette-home.ts";
 import { FirstParty } from "../test/pico.ts";
 
@@ -280,11 +290,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const writtenAtPress = written;
         yield* promise(() => button(page).click());
         yield* atEnd(page);
-        yield* Effect.sleep("1 second");
-        const streaming = yield* view(page);
-        expect(streaming.scrollTop).toBe(0);
-        expect(streaming.lastReplyShown).toBe(true);
-        expect(streaming.newestStreamed).toBeGreaterThan(writtenAtPress);
+        yield* settled(
+          view(page),
+          (now) => now.scrollTop === 0 && now.lastReplyShown && now.newestStreamed > writtenAtPress,
+          "30 seconds",
+        );
         yield* Fiber.interrupt(writer);
         expect(written).toBeGreaterThan(3);
         expect((yield* view(page)).scrollTop).toBe(0);
@@ -330,7 +340,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "passes a wheel turn over the button on to the conversation, also from a tick jump where a row is held",
     () =>
       Effect.gen(function* () {
-        const { window, page } = yield* railHome();
+        const { window, page, script } = yield* railHome();
         yield* open(window, long);
         yield* resizedTo(window, 1400, 900);
         yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
@@ -355,12 +365,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* jumpTick(page, 1);
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
         yield* Effect.sleep("500 millis");
-        const held = (yield* view(page)).scrollTop;
+        const jumped = yield* view(page);
+        const held = jumped.scrollTop;
+        expect(jumped.holding).toBe(true);
         yield* turnOver(page, rest, 400);
         yield* Effect.sleep("1500 millis");
-        const moved = (yield* view(page)).scrollTop;
+        const after = yield* view(page);
+        const moved = after.scrollTop;
         expect(moved).toBeGreaterThan(held + 300);
         expect(moved).toBeLessThan(-2000);
+        expect(after.holding).toBe(false);
+
+        const row = yield* anchor(page);
+        expect(row).not.toBeNull();
+        yield* script("pico/transcript/write", {
+          session: long,
+          entries: [
+            { kind: "input", data: { from: "acme/other-device", text: "Added above the end" } },
+          ] as unknown as Schema.Json,
+        });
+        yield* Effect.sleep("2 seconds");
+        const kept = yield* anchorTop(page, row?.seqs ?? "");
+        expect(Math.abs((kept ?? Number.NaN) - (row?.top ?? 0))).toBeLessThan(2);
       }),
   );
 

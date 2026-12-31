@@ -49,7 +49,7 @@ const ran = (...plugins: ReadonlyArray<ReturnType<typeof plugin>>) =>
       Stream.runCollect,
       Effect.provide(warningsInto(warnings)),
     );
-    return { features: out.map(({ feature }) => feature), warnings };
+    return { features: out.map(({ feature }) => feature), pages: out, warnings };
   });
 
 describe("the pages hook", () => {
@@ -57,7 +57,7 @@ describe("the pages hook", () => {
     "starts empty and lets a handler add pages of its own plugin, in the order it lists them",
     () =>
       Effect.gen(function* () {
-        expect(yield* ran()).toStrictEqual({ features: [], warnings: [] });
+        expect(yield* ran()).toStrictEqual({ features: [], pages: [], warnings: [] });
         const { features, warnings } = yield* ran(
           plugin(
             "acme/notes-ui",
@@ -120,7 +120,7 @@ describe("the pages hook", () => {
     "skips a handler that changes the icon of a page it got, and keeps the page as it was",
     () =>
       Effect.gen(function* () {
-        const { features, warnings } = yield* ran(
+        const { pages, warnings } = yield* ran(
           plugin("acme/history-ui", extend({ feature: history, icon: "clock" })),
           plugin(
             "acme/zed-ui",
@@ -129,7 +129,7 @@ describe("the pages hook", () => {
             ),
           ),
         );
-        expect(features).toStrictEqual([history]);
+        expect(pages).toStrictEqual([{ feature: history, icon: "clock" }]);
         expect(warnings).toHaveLength(1);
         expect(warnings[0]).toContain("acme/zed-ui");
         expect(warnings[0]).toContain(`the icon of the page ${history}`);
@@ -175,6 +175,10 @@ const withEntry = Effect.provideService(
   Plugins,
   loadedWith(plugin("acme/history-ui", extend({ feature: history, icon: "clock" }))),
 );
+const iconsIn = (element: Parameters<typeof status>[0]) =>
+  [...element.querySelectorAll("nav > ul > li > button use")].map((use) =>
+    use.getAttribute("href"),
+  );
 const pagesIn = (element: Parameters<typeof status>[0]) =>
   [...element.querySelectorAll("nav > ul > li > button")].map((button) => button.textContent);
 
@@ -205,7 +209,7 @@ describe("the session tree with pages", () => {
         expect(pagesIn(element)).toStrictEqual(["History", "Notes"]);
         const nav = element.querySelector("nav");
         expect(nav?.lastElementChild?.tagName).toBe("UL");
-        expect(element.querySelector("nav > ul svg")).not.toBeNull();
+        expect(iconsIn(element)).toStrictEqual(["#pico-icon-clock", "#pico-icon-x"]);
       }).pipe(Effect.scoped),
   );
 

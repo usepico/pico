@@ -189,6 +189,10 @@
     color 0.14s;
 }
 
+.page {
+  gap: 8px;
+}
+
 .row {
   position: relative;
 }

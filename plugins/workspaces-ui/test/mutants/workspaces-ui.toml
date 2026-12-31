@@ -2889,3 +2889,10 @@ file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
 find = 'h.span.class(styles.name).children(title)'
 replace = 'h.span.children(title)'
 catcher = { test = 'plugins/ui/desktop/src/history-sidebar-entry.large.test.ts', harness = 'vitest-large', title = 'cuts the title of a page that is longer than the sidebar to one line that ends in an ellipsis, with the whole title in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: every page draws the icon of the first'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'icon(h, name, styles.icon)'
+replace = 'icon(h, listed[0]?.icon ?? name, styles.icon)'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }

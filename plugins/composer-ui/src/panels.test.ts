@@ -118,6 +118,32 @@ describe("panels", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "sends a retried message and drops a discarded one while a panel holds the field's place",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        const { element, field } = yield* show(daemon, s1, undefined, [panel("acme/one")]);
+        yield* settled(() => element.querySelector('[aria-label="acme/one"]') !== null);
+        for (const text of ["one", "two"]) {
+          typeInto(field, text);
+          pressEnter(field, {});
+          yield* settled(() => fieldText(field) === "");
+        }
+        yield* settled(() => unsent(element).length === 2);
+        press(element, "acme/one", "takes");
+        yield* settled(() => taken(element));
+        click(element, '[aria-label="Unsent message"] button');
+        yield* settled(() => daemon.sent.length === 3);
+        click(element, '[aria-label="Unsent message"] button:last-of-type');
+        yield* settled(() => unsent(element).length === 0);
+        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["one", "two", "one"]);
+        expect(element.querySelector('[aria-label="acme/one"]')).not.toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the field away until every panel that took its place has given it back", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;

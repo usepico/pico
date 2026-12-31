@@ -42,6 +42,8 @@ export const ComposerMessage = UiSchema.TaggedEnum({
   // A change of the text that an editor made while it showed `session`, with its number.
   Typed: { session: SessionId, text: Schema.String, n: Schema.Finite },
   Written: { n: Schema.Finite },
+  // The click on Discard. Cleared is also sent when the session turns out to hold the message, and that one must not move the focus.
+  Discarded: { id: InputId },
   Ignored: {},
   Answered: { outcome: Schema.Literals(["chosen", "withdrawn"]) },
   ModelReported: { problem: Schema.NullOr(Schema.String) },

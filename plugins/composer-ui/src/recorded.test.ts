@@ -82,6 +82,24 @@ describe("a message whose sending failed", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("leaves the focus where the user has it when the session holds the message", () =>
+    Effect.gen(function* () {
+      const { daemon, element, field, send } = yield* composer;
+      yield* daemon.answerNext(offline);
+      const id = yield* send("first");
+      yield* settled(() => unsent(element).length === 1);
+      const elsewhere = element.ownerDocument.createElement("button");
+      element.ownerDocument.body.append(elsewhere);
+      elsewhere.focus();
+      yield* daemon.record({ session: s1, id, text: "first" });
+      yield* settled(() => unsent(element).length === 0);
+      yield* idle;
+      expect(element.ownerDocument.activeElement).toBe(elsewhere);
+      expect(element.ownerDocument.activeElement).not.toBe(field);
+      elsewhere.remove();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "is not shown as unsent when the session holds it before the failure arrives, on the first send or on a retry",
     () =>

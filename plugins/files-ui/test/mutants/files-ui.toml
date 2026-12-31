@@ -1556,3 +1556,10 @@ file = "plugins/files-ui/src/ui/queries.ts"
 find = 'Stream.repeat(Schedule.spaced("500 millis")),'
 replace = "Stream.take(1),"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "says pico is not connected when it stops while the page is open, and is confirmed again when it is back" }
+
+[[mutant]]
+id = "files-ui: a copy is written before the view could draw the bytes"
+file = "plugins/files-ui/src/ui/content.ts"
+find = 'const shownFirst = "250 millis";'
+replace = 'const shownFirst = "0 millis";'
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "writes the copy of new bytes after the view showed them, not before" }

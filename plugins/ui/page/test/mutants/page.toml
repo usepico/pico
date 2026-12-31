@@ -3124,8 +3124,8 @@ catcher = { test = 'plugins/ui/page/src/service/copies/copies.test.ts', title = 
 [[mutant]]
 id = "ui-page copies: removing a key removes the other keys of the plugin"
 file = "plugins/ui/page/src/service/copies/device-copies.ts"
-find = "drop: (key: string) => sql`DELETE FROM device_copies WHERE ${of(key)}`"
-replace = "drop: (key: string) => sql`DELETE FROM device_copies WHERE pico = ${pico} AND plugin = ${plugin}`"
+find = "drop: (key: string) =>\n      sql`SELECT id FROM device_copies WHERE ${of(key)}`"
+replace = "drop: (key: string) =>\n      sql`SELECT id FROM device_copies WHERE pico = ${pico} AND plugin = ${plugin}`"
 catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "removes every part of a key and their bytes, and no other key" }
 [[mutant]]
 id = 'ui-page copies: a copy that cannot be stored fails the caller'

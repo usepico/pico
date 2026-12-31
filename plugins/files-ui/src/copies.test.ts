@@ -569,4 +569,20 @@ describe("the copies a file page keeps on the device", () => {
       yield* settled(() => kept.get("/w/a.txt")?.get("text")?.meta === hashOfText("hello"));
     }),
   );
+  it.effect("writes the copy of new bytes after the view showed them, not before", () =>
+    Effect.gen(function* () {
+      const kept = device();
+      const world = yield* diskOver(kept);
+      yield* world.file("/w/a.txt", "hello");
+      yield* world.state("/w/a.txt", found("/w/a.txt", 5));
+      world.hold(true);
+      const { element } = yield* show({ path: "/w/a.txt" }, world);
+      yield* settled(() => world.held.length === 1);
+      yield* nth(world.held, 0).answer(new TextEncoder().encode("hello"));
+      yield* settled(() => body(element) === "hello");
+      expect(kept.get("/w/a.txt")?.get("text")).toBeUndefined();
+      yield* TestClock.adjust("300 millis");
+      yield* settled(() => kept.get("/w/a.txt")?.get("text")?.meta === hashOfText("hello"));
+    }),
+  );
 });

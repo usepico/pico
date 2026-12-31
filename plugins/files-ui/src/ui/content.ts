@@ -39,6 +39,9 @@ const Model = Schema.Struct({
 
 const limits = { text: textLimit, bytes: readLimit } as const;
 
+// A copy is written after the view has had time to draw the bytes, which a 20 MiB write would compete with.
+const shownFirst = "250 millis";
+
 // Pico's answer is the one that counts: a copy kept on this device is shown first, but only while nothing
 // of this file is on screen, as what is on screen is what pico is asked about.
 const reading = ({ file, reading: part }: typeof Content.props.Type, screen: ContentHash | null) =>
@@ -79,7 +82,11 @@ const reading = ({ file, reading: part }: typeof Content.props.Type, screen: Con
         );
       if (answer.data === undefined) return yield* Queue.offer(queue, Message.Checked());
       yield* Effect.forkDetach(
-        copies.put(file.path, part, { meta: answer.hash, data: answer.data, began }),
+        Effect.sleep(shownFirst).pipe(
+          Effect.andThen(
+            copies.put(file.path, part, { meta: answer.hash, data: answer.data, began }),
+          ),
+        ),
       );
       yield* Queue.offer(queue, Message.Got({ data: answer.data, hash: answer.hash, kept: false }));
     }).pipe(Effect.ignore),

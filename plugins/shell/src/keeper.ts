@@ -3,6 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { type JobId, JobsApi } from "@usepico/jobs/api";
 import type { SessionId } from "@usepico/transcript/api";
@@ -40,17 +41,26 @@ export const keeper = (commands: Store) => {
       Effect.sync(() => owned.delete(id)),
     );
 
+  const recorded = <R>(write: Effect.Effect<void, PlatformError.PlatformError, R>, job: JobId) =>
+    write.pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("pico/shell could not record why a command was stopped", error).pipe(
+          Effect.annotateLogs({ job }),
+        ),
+      ),
+    );
+
   const stopped = (command: Handle, reason: string, exited?: Effect.Effect<void>) =>
     Effect.gen(function* () {
       if (yield* commands.ended(command.dir)) return;
       if (exited === undefined && !(yield* alive(command))) return;
-      yield* commands.stopLine(command.dir, killedLine(reason));
+      yield* recorded(commands.stopLine(command.dir, killedLine(reason)), command.id);
       yield* signalStop(command.pid);
       // taskkill ends the wrapper before it can write the exit file.
-      if (windows) yield* commands.exitLine(command.dir, killedLine(reason));
+      if (windows) yield* recorded(commands.exitLine(command.dir, killedLine(reason)), command.id);
       const ended = yield* Effect.timeoutOption(exited ?? untilEnded(command), stopWait);
       if (Option.isSome(ended)) return;
-      yield* commands.exitLine(command.dir, killedLine(reason));
+      yield* recorded(commands.exitLine(command.dir, killedLine(reason)), command.id);
       yield* killGroup(command.pid);
     });
 
@@ -92,6 +102,15 @@ export const keeper = (commands: Store) => {
         return yield* ActionFailed.failed("pico/shell could not stop the commands of the session");
     });
 
+  // The wrapper's pid file is not needed: the wrapper's arguments name the job on Unix.
+  const handleOf = (session: SessionId, id: JobId) =>
+    Effect.gen(function* () {
+      const dir = commands.dir(session, id);
+      const pid =
+        (yield* commands.pid(dir)) ?? (windows ? undefined : (yield* carriers([id])).get(id));
+      return pid === undefined ? undefined : ({ id, dir, pid } satisfies Handle);
+    });
+
   const retried = <A, R>(effect: Effect.Effect<A, ActionFailed, R>, what: string, job: JobId) =>
     effect.pipe(
       Effect.tapError((error) =>
@@ -102,13 +121,18 @@ export const keeper = (commands: Store) => {
       Effect.retry({ schedule: jobRetry }),
     );
 
-  const endingOf = (command: Command) =>
+  const endingOf = (command: Handle) =>
     Effect.gen(function* () {
       if (!(yield* commands.ended(command.dir))) yield* reap(command.pid, command.id);
-      return yield* commands.ending(command.dir);
+      const ending = yield* commands.ending(command.dir);
+      if (ending._tag === "Lost")
+        yield* Effect.logWarning("pico/shell found no record of how a command ended").pipe(
+          Effect.annotateLogs({ job: command.id }),
+        );
+      return ending;
     });
 
-  const finished = (command: Command) =>
+  const finished = (command: Handle) =>
     Effect.gen(function* () {
       const ending = yield* endingOf(command);
       const tail = yield* commands.tail(command.dir);
@@ -169,7 +193,7 @@ export const keeper = (commands: Store) => {
     }).pipe(Effect.ignore);
 
   const listedRunning = <E, R>(
-    command: Command,
+    command: Handle,
     listed: Effect.Effect<{ readonly jobs: ReadonlyArray<{ id: JobId; state: string }> }, E, R>,
   ) =>
     Effect.gen(function* () {
@@ -181,10 +205,10 @@ export const keeper = (commands: Store) => {
     Actions.call(JobsApi.actions.list, { session }, { timeout: jobCallTimeout });
 
   // pico/jobs lists a job whose start it recorded even when the answer to that start was lost.
-  const isRunningJob = (command: Command, session: SessionId) =>
+  const isRunningJob = (command: Handle, session: SessionId) =>
     listedRunning(command, listJobs(session));
 
-  const abandoned = (command: Command, session: SessionId) =>
+  const abandoned = (command: Handle, session: SessionId) =>
     Effect.gen(function* () {
       const job = yield* listedRunning(
         command,
@@ -199,7 +223,12 @@ export const keeper = (commands: Store) => {
       let command: Command | undefined;
       while (command === undefined) {
         const meta = yield* commands.meta(session, id);
-        if (meta === undefined) return yield* forget(id);
+        if (meta === undefined) {
+          const left = yield* Effect.option(handleOf(session, id));
+          if (Option.isNone(left) || left.value === undefined) return yield* forget(id);
+          yield* untilEnded(left.value);
+          return yield* abandoned(left.value, session);
+        }
         const carried = yield* carrying(id);
         const pid = yield* commands.pid(dir);
         if (pid !== undefined) command = { id, dir, meta, pid };
@@ -232,5 +261,6 @@ export const keeper = (commands: Store) => {
     isRunningJob,
     endingOf,
     halted,
+    handleOf,
   };
 };

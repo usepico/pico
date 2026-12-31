@@ -10,8 +10,8 @@ catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command that leav
 [[mutant]]
 id = 'shell: the wrapper ignores the timeout'
 file = 'plugins/shell/src/unix.ts'
-find = 'sleep "$2" && printf'
-replace = 'sleep 1000 && printf'
+find = 'sleep "$2" && {'
+replace = 'sleep 1000 && {'
 catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command past its timeout ends as TimedOut, and its whole process group is gone' }
 
 [[mutant]]
@@ -187,7 +187,7 @@ catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-
 id = 'shell: a forced stop leaves no exit record'
 file = 'plugins/shell/src/keeper.ts'
 find = """
-      yield* commands.exitLine(command.dir, killedLine(reason));
+      yield* recorded(commands.exitLine(command.dir, killedLine(reason)), command.id);
       yield* killGroup(command.pid);"""
 replace = """
       yield* killGroup(command.pid);"""
@@ -974,3 +974,52 @@ find = '''
 replace = '''
         last = 0;'''
 catcher = { test = 'plugins/shell/src/lines.test.ts', title = 'saves and restores the column within the line' }
+
+[[mutant]]
+id = 'shell: the wrapper skips the timeout kill when the reason cannot be written'
+file = 'plugins/shell/src/unix.ts'
+find = '>"$d/stop"; kill -TERM'
+replace = '>"$d/stop" && kill -TERM'
+catcher = { test = 'plugins/shell/src/wrapper.test.ts', title = "ends its command's process group at the timeout when its directory was deleted and nothing can be written" }
+
+[[mutant]]
+id = 'shell: a stop fails before it signals when the reason cannot be written'
+file = 'plugins/shell/src/keeper.ts'
+find = 'yield* recorded(commands.stopLine(command.dir, killedLine(reason)), command.id);'
+replace = 'yield* Effect.orDie(commands.stopLine(command.dir, killedLine(reason)));'
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command even when the reason for stopping it cannot be written' }
+
+[[mutant]]
+id = 'shell: a stop needs the command directory to find the wrapper'
+file = 'plugins/shell/src/keeper.ts'
+find = ' ?? (windows ? undefined : (yield* carriers([id])).get(id))'
+replace = ''
+catcher = { test = 'plugins/shell/src/stop.large.test.ts', harness = 'vitest-large', title = "ends a command and its job when the command's whole directory was deleted, and refuses a job it does not know" }
+
+[[mutant]]
+id = 'shell: a delete ignores a command whose directory is gone'
+file = 'plugins/shell/src/commands.ts'
+find = 'for (const entry of yield* unsettled) if (entry.session === session) ids.add(entry.id);'
+replace = ''
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command whose whole directory is gone' }
+
+[[mutant]]
+id = 'shell: a command with no exit record ends without a warning'
+file = 'plugins/shell/src/keeper.ts'
+find = 'if (ending._tag === "Lost")'
+replace = 'if (ending._tag === "Lost" && false)'
+catcher = { test = 'plugins/shell/src/stop.large.test.ts', harness = 'vitest-large', title = "ends a command and its job when the command's whole directory was deleted, and refuses a job it does not know" }
+
+[[mutant]]
+id = 'shell: a restart forgets a running command whose directory is gone'
+file = 'plugins/shell/src/keeper.ts'
+find = 'if (Option.isNone(left) || left.value === undefined) return yield* forget(id);'
+replace = 'return yield* forget(id);'
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'stops a running command whose directory was deleted before the restart, and ends its job' }
+
+[[mutant]]
+id = 'shell: a stop that cannot record its reason logs no warning'
+file = 'plugins/shell/src/keeper.ts'
+find = 'Effect.logWarning("pico/shell could not record why a command was stopped", error).pipe('
+replace = 'Effect.void.pipe('
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command even when the reason for stopping it cannot be written' }

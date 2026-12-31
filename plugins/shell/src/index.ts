@@ -90,6 +90,7 @@ export const shell = Plugin.define(ShellApi, {
         isRunningJob,
         endingOf,
         halted,
+        handleOf,
       } = keeper(commands);
 
       const { joined, inSession, launching } = sessionStates();
@@ -282,8 +283,7 @@ export const shell = Plugin.define(ShellApi, {
           run: ({ job }) =>
             Effect.gen(function* () {
               const entry = (yield* commands.unsettled).find(({ id }) => id === job);
-              const command =
-                entry === undefined ? undefined : yield* commands.load(entry.session, job);
+              const command = entry === undefined ? undefined : yield* handleOf(entry.session, job);
               if (
                 entry === undefined ||
                 command === undefined ||

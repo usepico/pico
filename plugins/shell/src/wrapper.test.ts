@@ -78,4 +78,25 @@ describe("the wrapper", () => {
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     15_000,
   );
+
+  it.live(
+    "ends its command's process group at the timeout when its directory was deleted and nothing can be written",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const from = Date.now();
+        const { pid } = Bun.spawn(unixLaunch(dir, 2, "sleep 25 & sleep 25"), {
+          detached: true,
+          stdio: ["ignore", "ignore", "ignore"],
+        });
+        while ((yield* groupOf(dir)).length < 4) yield* Effect.sleep("20 millis");
+        yield* fs.remove(dir, { recursive: true });
+        yield* groupEnded(pid);
+        expect(Date.now() - from).toBeGreaterThanOrEqual(2000);
+        expect(Date.now() - from).toBeLessThan(4500);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    15_000,
+  );
 });

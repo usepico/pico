@@ -3503,3 +3503,24 @@ file = 'plugins/conversation-ui/src/ui/new-page/ask.ts'
 find = 'if (ask?.state !== "open" || Option.isSome(AsyncResult.value(list))) return {};'
 replace = 'if (ask?.state !== "open") return {}; const known = AsyncResult.value(list); if (Option.isSome(known)) return known.value.length === 0 ? { creating: ask.session } : {};'
 catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = 'opens the menu with No workspace and New workspace… when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed' }
+
+[[mutant]]
+id = 'conversation-ui: a row does not say its type'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '"data-type": type,'
+replace = '"data-type": "",'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "goes to the row of a reply's own text and not to the steps row that lists its seq too" }
+
+[[mutant]]
+id = 'conversation-ui: a footer is never marked pending'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = '"data-pending": AsyncResult.isInitial(h.queries.items) ? "" : undefined,'
+replace = '"data-pending": undefined,'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "marks a footer as pending until the hook's list has arrived, so that it is never there without items and without the mark" }
+
+[[mutant]]
+id = 'conversation-ui: the time has no full date and time for its tooltip'
+file = 'plugins/conversation-ui/src/ui/footer/time.ts'
+find = '"data-full": full,'
+replace = '"data-full": "",'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "writes the time in the user's zone, with the full date and time in its label and data-full, and no tab stop of its own" }

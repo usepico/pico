@@ -380,8 +380,8 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a se
 [[mutant]]
 id = "workspaces-ui: the tooltip of a draft does not have its name"
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
-find = '.attr("title", [name, where, id].filter((line) => line !== null).join("\n"))'
-replace = '.attr("title", "")'
+find = 'title: [name, where, id].filter((line) => line !== null).join("\n"),'
+replace = 'title: "",'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'has its whole name and the id of its session in the tooltip' }
 
 [[mutant]]

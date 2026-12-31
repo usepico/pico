@@ -56,6 +56,7 @@ const TimeView = Html.component({
     return h.time
       .class(styles.time)
       .attrs({
+        "data-testid": "conversation-ui/footer-time",
         datetime: DateTime.formatIso(DateTime.makeUnsafe(at)),
         "aria-label": full,
         "data-full": full,

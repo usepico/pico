@@ -99,7 +99,10 @@ const ownContent = <Msg>(
     .class(styles.own)
     .attr("data-own", "true")
     .children(
-      h.span.class(styles.name).attr("aria-hidden", "true").children(title),
+      h.span
+        .class(styles.name)
+        .attrs({ "aria-hidden": "true", "data-testid": "workspaces-ui/own-row-title" })
+        .children(title),
       h.span.class(styles.slot).children(
         h.span
           .class(styles.shown, showsWorkspace && styles.named)
@@ -145,10 +148,12 @@ const sessionItem = (
       // Chromium 156 leaves a row without a layout box when its button gets a new multi-line `title` in the patch
       // that moves it, so the tooltip sits on the element around the button.
       trigger({ _tag: "Session", id })
-        .attr(
-          "title",
-          [title, where, stateLine(session, now), id].filter((line) => line !== null).join("\n"),
-        )
+        .attrs({
+          "data-testid": "workspaces-ui/session-row",
+          title: [title, where, stateLine(session, now), id]
+            .filter((line) => line !== null)
+            .join("\n"),
+        })
         .children(
           openerOf(h, id, current)
             .attr(
@@ -208,7 +213,10 @@ const draftItem = (
     .class(styles.listed, styles.draftItem)
     .children(
       trigger({ _tag: "Draft", id }, rowOpens(id))
-        .attr("title", [name, where, id].filter((line) => line !== null).join("\n"))
+        .attrs({
+          "data-testid": "workspaces-ui/session-row",
+          title: [name, where, id].filter((line) => line !== null).join("\n"),
+        })
         .children(
           restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
         ),

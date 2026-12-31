@@ -391,9 +391,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           pairs.filter((pair) => pair.startsWith("b.txt|") && pair.includes("text of a")),
         ).toStrictEqual([]);
         expect(
-          pairs.some((pair) => pair.startsWith("b.txt|") && pair.includes("text of b")),
-          JSON.stringify(pairs.slice(-12)),
-        ).toBe(true);
+          pairs.filter((pair) => pair.startsWith("b.txt|") && pair.includes("text of b")).length,
+        ).toBeGreaterThan(0);
       }).pipe(Effect.scoped),
     300_000,
   );

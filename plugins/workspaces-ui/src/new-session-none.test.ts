@@ -15,7 +15,7 @@ import {
   treeOf,
   workspace,
 } from "../test/tree.ts";
-import { idle, s1, s2, s3, tab, typed, demo, site } from "../test/drafts.ts";
+import { idle, s1, s2, s3, tab, typed, demo, site, withMessage } from "../test/drafts.ts";
 import { askedOf } from "../test/unplaced.ts";
 
 const attic = workspace(4, "attic", true);
@@ -140,7 +140,7 @@ describe("New session from a conversation in no workspace", () => {
       Effect.gen(function* () {
         const daemon = yield* home;
         yield* daemon.drafts.begin(sessionId(8), noWorkspace);
-        yield* daemon.drafts.update(sessionId(8), typed("hello"));
+        yield* daemon.drafts.update(sessionId(8), withMessage("Sending"));
         expect(yield* daemon.startedFrom(tab(sessionId(8)))).toMatchObject({
           workspace: noWorkspace,
         });

@@ -8,7 +8,7 @@ import { vi } from "vitest";
 import { BuiltApp, type Window } from "../test/electron.ts";
 import { keysButton, mod, press } from "../test/keys-home.ts";
 import { panels, promise, resizedTo, settled } from "../test/layout-window.ts";
-import { long, look, messages, open, panelOf, railHome, tick, turn } from "../test/message-rail.ts";
+import { long, look, messages, open, panelOf, railHome, tick } from "../test/message-rail.ts";
 import { boxOf, rowsOf } from "../test/palette-home.ts";
 import { FirstParty } from "../test/pico.ts";
 

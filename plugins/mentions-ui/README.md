@@ -10,4 +10,5 @@ Rules for other plugins:
 - The list shows each group by its `order`, then the hook's order, and caps a group at 5 rows while another group has rows or has not answered; a group alone shows all it sent, and Up from the first row goes to the last.
 - `@` opens the list at a line start, after white space, after opening punctuation, a Han, Hiragana, Katakana or Hangul character, full-width or CJK punctuation such as `，`, `：`, `．` and `・`, and after a chip. It stays closed after a letter, a digit or closing ASCII punctuation such as `)`.
 - A source that fails, throws, sends a bad item or answers late costs its own group a line or its rows and leaves the others working. The first list comes when every group has answered or 100 ms after the first group with a row, whichever is first; later lists keep the row the user has highlighted.
+- A source gets `where.workspace` null for a session in no workspace, and for a draft that has not chosen one or chose No workspace.
 - With this plugin off, `@` is a plain character, and the chips that drafts and rows hold still draw.

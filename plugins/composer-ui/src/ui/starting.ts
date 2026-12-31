@@ -4,7 +4,14 @@ import * as Stream from "effect/Stream";
 import { LoopApi } from "@usepico/loop/api";
 import type { ModelRef } from "@usepico/models/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { Daemon, type Draft, DraftMessageState, Drafts, isSending } from "@usepico/ui/client";
+import {
+  Daemon,
+  type Draft,
+  DraftMessageState,
+  Drafts,
+  isSending,
+  noWorkspace,
+} from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 import { type FailedSend, failedSend } from "./draft.ts";
@@ -25,7 +32,7 @@ const refused = (reason: string) => Effect.fail<FailedSend>({ reason, refused: [
 const withModel = (model: ModelRef | null) => (draft: Draft) =>
   model !== null && Equal.equals(draft.start?.model, model) ? { ...draft, start: null } : draft;
 
-// Makes pico have the session of a draft, with the draft's workspace and model, and then takes the
+// Makes pico have the session of a draft, with the draft's workspace, or none, and model, and then takes the
 // start off the draft. Answers the id the draft has by then: when pico refuses the id as a deleted
 // session's and mayMove holds, the draft moves to a new id and goes on from there. Each call can be
 // repeated, so this goes on from wherever an earlier one was cut.
@@ -46,7 +53,10 @@ export const makeStart = Effect.gen(function* () {
       if (model === null) return yield* refused("no model is selected.");
       if (workspace === null) return yield* refused("no workspace is selected.");
       const opened = yield* daemon
-        .call(WorkspacesApi.actions.open, { workspace, session })
+        .call(WorkspacesApi.actions.open, {
+          workspace: workspace === noWorkspace ? null : workspace,
+          session,
+        })
         .pipe(Effect.mapError(failedSend));
       if (opened._tag === "SessionDeleted") return yield* again;
       if (opened._tag === "SessionInOtherWorkspace")

@@ -4,7 +4,7 @@ import * as Scheduler from "effect/Scheduler";
 import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
-import { DraftMessageState } from "@usepico/ui/client";
+import { DraftMessageState, noWorkspace } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import {
   allOf,
@@ -50,6 +50,30 @@ describe("the draft of a session pico does not have", () => {
         expect((yield* next.drafts.begin(s3, workspace)).start?.model).toStrictEqual(fable);
         const other = yield* openDrafts(file, "b/");
         expect((yield* other.drafts.begin(s3, workspace)).start?.model).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a choice of no workspace apart from none chosen yet and from a workspace, in the next window",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const first = yield* openDrafts(file);
+        const s3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T3");
+        yield* first.drafts.begin(s1, null);
+        yield* first.drafts.begin(s2, noWorkspace);
+        yield* first.drafts.begin(s3, workspace);
+        for (const session of [s1, s2, s3]) yield* first.drafts.update(session, typed("hello"));
+        yield* first.stored;
+        yield* first.close;
+
+        const next = yield* openDrafts(file);
+        const kept = (yield* allOf(next))?.map(({ session, start }) => [session, start?.workspace]);
+        expect(kept).toStrictEqual([
+          [s1, null],
+          [s2, noWorkspace],
+          [s3, workspace],
+        ]);
       }).pipe(Effect.scoped),
   );
 

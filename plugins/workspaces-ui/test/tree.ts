@@ -174,6 +174,16 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
     answers.set("pico/workspaces/of", ({ session }) =>
       Effect.sync(() => known.get(openedIn.get(String(session)) ?? "") ?? null),
     );
+    // pico has a session when the list of its sessions, its titles or a workspace it opened in has it.
+    answers.set("pico/transcript/session", ({ session }) =>
+      Effect.gen(function* () {
+        const has =
+          (yield* SubscriptionRef.get(sessions)).some((id) => id === session) ||
+          (yield* SubscriptionRef.get(titles)).some((each) => each.session === session) ||
+          openedIn.has(String(session));
+        return has ? { id: session, cwd: "/work" } : null;
+      }),
+    );
     answers.set("pico/sessions/parent", ({ session }) =>
       Effect.map(
         SubscriptionRef.get(children),

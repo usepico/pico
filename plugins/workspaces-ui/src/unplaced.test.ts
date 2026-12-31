@@ -352,7 +352,7 @@ describe("sessions in no workspace", () => {
   );
 
   it.effect(
-    "keep the row of a new session without a workspace until pico has answered for it, and show it once",
+    "keep the row of a new session without a workspace until pico has answered for it, as a draft that says Sending until pico lists it and as a session from then, and show it once",
     () =>
       Effect.gen(function* () {
         const daemon = yield* harborWithA;
@@ -374,7 +374,7 @@ describe("sessions in no workspace", () => {
         yield* daemon.drafts.discard(d);
         yield* daemon.set.titles([named(a, "Title A"), named(d, "Cache hello")]);
         yield* settled(() => false, 40);
-        expect(treeOf(element)[0]).toStrictEqual([noWorkspace, "hello Sending"]);
+        expect(treeOf(element)[0]).toStrictEqual([noWorkspace, "Cache hello"]);
         yield* Deferred.succeed(release, undefined);
         yield* settled(() => treeOf(element)[0]?.[1] === "Cache hello");
         observer.disconnect();

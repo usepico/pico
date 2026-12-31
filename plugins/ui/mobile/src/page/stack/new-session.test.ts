@@ -137,7 +137,7 @@ it.effect(
 );
 
 it.effect(
-  "a new session on the phone with no workspace opens its page without one, and the first send asks for a workspace and goes once it is made",
+  "a new session on the phone with no workspace opens its page without one, and the first send opens a menu of No workspace and New workspace…, whose New workspace… asks for a folder and goes once it is made",
   () =>
     Effect.gen(function* () {
       const { press, button, calls, kept, pages } = yield* phoneWith([]);
@@ -154,9 +154,16 @@ it.effect(
       document.querySelector<HTMLElement>('[role="option"]')?.click();
       yield* settled(() => button("Send")?.hasAttribute("disabled") === false);
       yield* press("Send");
-      yield* settled(() => button("Create") !== undefined);
+      const entries = () =>
+        [...document.querySelectorAll<HTMLElement>('[data-open] [role^="menuitem"]')].map(
+          ({ textContent }) => textContent,
+        );
+      yield* settled(() => entries().length > 0);
+      expect(entries()).toStrictEqual(["No workspace", "New workspace…"]);
       expect(calls).toStrictEqual([]);
       expect(fieldText(area)).toBe("Read the README");
+      document.querySelector<HTMLElement>('[data-open] [role="menuitem"]')?.click();
+      yield* settled(() => button("Create") !== undefined);
       const label = [...document.querySelectorAll("label")].find(
         ({ textContent }) => textContent === "Folder (optional)",
       );
@@ -173,6 +180,63 @@ it.effect(
         "pico/loop/send",
       ]);
       expect(calls[3]?.input).toMatchObject({ text: "Read the README" });
+    }).pipe(Effect.provide(store), Effect.scoped),
+);
+
+it.effect(
+  "a new session on the phone chooses No workspace from the menu of the chip, and keeps it in its draft",
+  () =>
+    Effect.gen(function* () {
+      const chosen = yield* phone;
+      yield* chosen.press("New session");
+      yield* chosen.press("Workspace: demo");
+      const radios = () => [
+        ...document.querySelectorAll<HTMLElement>('[data-open] [role="menuitemradio"]'),
+      ];
+      yield* settled(() => radios().length === 2);
+      expect(radios().map(({ textContent }) => textContent)).toStrictEqual([
+        "demo",
+        "No workspace",
+      ]);
+      radios()[1]?.click();
+      yield* chosen.press("Workspace: No workspace");
+      yield* settled(() => radios().length === 2);
+      expect(radios().map((each) => each.getAttribute("aria-checked"))).toStrictEqual([
+        "false",
+        "true",
+      ]);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(chosen.pages.querySelector('section[aria-label="New session"] h2')?.textContent).toBe(
+        "What should we do?",
+      );
+      expect((yield* chosen.kept).map(({ start }) => start?.workspace)).toStrictEqual(["none"]);
+    }).pipe(Effect.provide(store), Effect.scoped),
+);
+
+it.effect(
+  "the first send of a new session on the phone in a home with no workspace goes to no workspace when No workspace is picked",
+  () =>
+    Effect.gen(function* () {
+      const empty = yield* phoneWith([]);
+      yield* empty.press("New session");
+      yield* settled(() => empty.pages.querySelector("[data-message-field]") !== null);
+      const area = empty.pages.querySelector("[data-message-field]");
+      if (area === null) return yield* Effect.die("no message field");
+      typeInto(area, "Read the README");
+      yield* empty.press("Select model");
+      yield* settled(() => document.querySelector('[role="option"]') !== null);
+      document.querySelector<HTMLElement>('[role="option"]')?.click();
+      yield* settled(() => empty.button("Send")?.hasAttribute("disabled") === false);
+      yield* empty.press("Send");
+      yield* settled(() => document.querySelector('[data-open] [role="menuitemradio"]') !== null);
+      document.querySelector<HTMLElement>('[data-open] [role="menuitemradio"]')?.click();
+      yield* settled(() => empty.calls.length === 3);
+      expect(empty.calls.map(({ name }) => name)).toStrictEqual([
+        "pico/workspaces/open",
+        "pico/loop/create",
+        "pico/loop/send",
+      ]);
+      expect(empty.calls[0]?.input).toMatchObject({ workspace: null });
     }).pipe(Effect.provide(store), Effect.scoped),
 );
 

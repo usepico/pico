@@ -7,7 +7,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { warningsInto } from "@usepico/kernel/testing";
 import { ActionName } from "@usepico/kernel-api";
 import { MentionsUi } from "@usepico/mentions-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { noWorkspace, UiPlugin } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import type { Where } from "@usepico/mentions-ui/api";
 import { openMentions, session, sourceOf } from "../test/mentions.ts";
@@ -212,8 +212,18 @@ describe("what a source is told", () => {
       }),
   );
 
+  it.effect("tells a draft that chose No workspace null, and asks pico for nothing", () =>
+    Effect.gen(function* () {
+      const { seen } = yield* told(
+        ({ drafts }) => Effect.asVoid(drafts.begin(session, noWorkspace)),
+        () => Effect.fail("unexpected"),
+      );
+      expect(seen).toStrictEqual([{ session, started: false, workspace: null }]);
+    }),
+  );
+
   it.effect(
-    "tells a draft that chose no workspace null, and a session pico has its workspace and that it started",
+    "tells a draft that has not chosen a workspace null, and a session pico has its workspace and that it started",
     () =>
       Effect.gen(function* () {
         const none = yield* told(

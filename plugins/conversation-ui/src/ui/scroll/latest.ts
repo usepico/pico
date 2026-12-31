@@ -4,7 +4,7 @@ import { isAtEnd } from "./reading.ts";
 
 export const latestAttribute = "data-latest";
 const awayAttribute = "data-away";
-export const glidingAttribute = "data-gliding";
+const glidingAttribute = "data-gliding";
 const glideLength = 450;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -373,10 +373,10 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a 
 id = 'page live hooks: a new list of a Stream republishes nothing but is not read by the hooks'
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
 find = '''      Stream.switchMap(plugins, (list) =>
-        Stream.map(handlersIn(list), (handlers) => ({ list, handlers })),
+        Stream.map(handlersOf(list), (handlers) => ({ list, handlers })),
       ),'''
 replace = '''      Stream.switchMap(plugins, (list) =>
-        Stream.map(Stream.take(handlersIn(list), 1), (handlers) => ({ list, handlers })),
+        Stream.map(Stream.take(handlersOf(list), 1), (handlers) => ({ list, handlers })),
       ),'''
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream of handlers replaces its handlers with each list it gives, without a new list of plugins, and runs once" }
 
@@ -3059,13 +3059,22 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "ne
 [[mutant]]
 id = 'page window: each reader of the hooks merges the plugins streams again'
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
-find = 'changes: SubscriptionRef.changes(latest).pipe(Stream.filter(Predicate.isNotUndefined)),'
-replace = 'changes,'
-catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "starts the hooks Stream of a plugin once for twenty readers of the window's changes" }
+find = 'if (known !== undefined) return Effect.succeed(known);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "starts the hooks Stream of a plugin once for twenty link runs" }
 
 [[mutant]]
-id = 'page window: the shared handlers stop after the first list'
+id = 'page window: a new list of plugins reads the handlers shared for the first list'
 file = 'plugins/ui/page/src/service/contributions/loaded.ts'
-find = 'Stream.runForEach(changes, (next) =>'
-replace = 'Stream.runForEach(Stream.take(changes, 1), (next) =>'
-catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "gives readers that are already running each new list a plugin's Stream gives, in order" }
+find = 'const sharedByList = new WeakMap<'
+replace = '''
+    const sharedByList = new (class extends WeakMap<object, unknown> {
+      override get(_list: object) {
+        return super.get(Array.prototype);
+      }
+      override set(_list: object, made: unknown) {
+        return super.set(Array.prototype, made);
+      }
+    })<
+'''
+catcher = { test = 'plugins/ui/page/src/service/loaded.test.ts', title = "gives a reader that starts after a new list of plugins the new handlers first" }

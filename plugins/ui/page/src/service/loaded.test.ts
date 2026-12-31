@@ -2,22 +2,28 @@ import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
+import * as Feature from "effect/ui/Feature";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { Theme, UiPlugin, type UiHook } from "@usepico/ui/client";
+import { Links, Theme, UiPlugin, type UiHook } from "@usepico/ui/client";
 import { type Plugin, ShellCommandsLive, ShellOpenersLive } from "@usepico/ui-page/front-end";
 import { loadedFromShell } from "@usepico/ui-page/testing";
 
-const loadedPlugin = (plugin: string, hooks: UiPlugin.Handlers): Plugin => ({
+const loadedPlugin = (
+  plugin: string,
+  hooks: UiPlugin.Handlers,
+  tabs: Plugin["tabs"] = [],
+): Plugin => ({
   _tag: "Loaded",
   plugin,
   id: plugin,
   context: Context.empty(),
   replaces: Context.empty(),
-  tabs: [],
+  tabs,
   openers: Stream.empty,
   sidebars: [],
   titles: [],
@@ -33,92 +39,131 @@ const loadedPlugin = (plugin: string, hooks: UiPlugin.Handlers): Plugin => ({
 const marking = (name: string): UiHook.Handler =>
   Theme.on("filter", (tokens) => ({ ...tokens, background: { light: name, dark: name } }));
 
-const namesOf = (changes: Stream.Stream<UiPlugin.Contributions>) =>
-  Stream.runHead(changes).pipe(
-    Effect.map((first) =>
-      first._tag === "Some" ? first.value.handlers.map(({ plugin }) => plugin) : [],
-    ),
-  );
+const namesIn = (contributions: UiPlugin.Contributions) =>
+  contributions.handlers.map(({ plugin }) => plugin);
 
-// The window's Loaded service over a list of plugins held in a ref, in its own scope.
+const firstNames = (changes: Stream.Stream<UiPlugin.Contributions>) =>
+  Stream.runHead(changes).pipe(Effect.map(Option.map(namesIn)));
+
+// The window's Loaded service over a list of plugins held in a ref, in the test's scope.
 const windowOver = (initial: ReadonlyArray<Plugin>) =>
   Effect.gen(function* () {
     const list = yield* SubscriptionRef.make(initial);
-    const scope = yield* Scope.make();
     const context = yield* Layer.build(
       Layer.effectContext(loadedFromShell(SubscriptionRef.changes(list))).pipe(
         Layer.provide(Layer.mergeAll(ShellCommandsLive, ShellOpenersLive)),
       ),
-    ).pipe(Scope.provide(scope));
-    return { list, scope, loaded: Context.get(context, UiPlugin.Loaded) };
+    );
+    return { list, loaded: Context.get(context, UiPlugin.Loaded) };
   });
 
-it.effect(
-  "starts the hooks Stream of a plugin once for twenty readers of the window's changes",
-  () =>
-    Effect.gen(function* () {
-      let starts = 0;
-      const counting = Stream.unwrap(
-        Effect.sync(() => {
-          starts += 1;
-          return Stream.make([marking("A")]);
+const link = { href: "acme:1", base: null, target: null };
+
+// The plugin a Links hook run gives to a link nobody has claimed, and how often its handler ran.
+const claiming = (name: string) => {
+  const ran = { count: 0 };
+  const hooks = [
+    Links.on("init", (given) => {
+      ran.count += 1;
+      return { ...given, target: { feature: `${name}/page`, props: {} } };
+    }),
+  ];
+  return { ran, hooks };
+};
+
+class Bad extends Feature.Service<Bad>()("acme/bad/view", {
+  props: Schema.declare((_input: unknown): _input is {} => {
+    throw new Error("bad props");
+  }),
+}) {}
+
+it.effect("starts the hooks Stream of a plugin once for twenty link runs", () =>
+  Effect.gen(function* () {
+    let starts = 0;
+    const counting = Stream.unwrap(
+      Effect.sync(() => {
+        starts += 1;
+        return Stream.make(claiming("acme/counting").hooks);
+      }),
+    );
+    const { loaded } = yield* windowOver([loadedPlugin("acme/counting", counting)]);
+    const run = yield* Links.runner.pipe(Effect.provideService(UiPlugin.Loaded, loaded));
+    const targets = yield* Effect.forEach(
+      Array.from({ length: 20 }),
+      () => run(Stream.succeed(link)).pipe(Stream.runHead),
+      { concurrency: "unbounded" },
+    );
+    expect(targets.map(Option.map((given) => given.target?.feature))).toStrictEqual(
+      Array.from({ length: 20 }, () => Option.some("acme/counting/page")),
+    );
+    expect(starts).toBe(1);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("gives a reader that starts after a new list of plugins the new handlers first", () =>
+  Effect.gen(function* () {
+    const { loaded, list } = yield* windowOver([loadedPlugin("acme/a", [marking("A")])]);
+    expect(yield* firstNames(loaded.changes)).toStrictEqual(Option.some(["acme/a"]));
+    yield* SubscriptionRef.set(list, [loadedPlugin("acme/b", [marking("B")])]);
+    expect(yield* firstNames(loaded.changes)).toStrictEqual(Option.some(["acme/b"]));
+    yield* SubscriptionRef.set(list, [loadedPlugin("acme/a", [marking("A")])]);
+    expect(yield* firstNames(loaded.changes)).toStrictEqual(Option.some(["acme/a"]));
+  }).pipe(Effect.scoped),
+);
+
+it.effect("does not run a handler of a plugin that has left for a link run that starts after", () =>
+  Effect.gen(function* () {
+    const old = claiming("acme/old");
+    const { loaded, list } = yield* windowOver([loadedPlugin("acme/old", old.hooks)]);
+    const run = yield* Links.runner.pipe(Effect.provideService(UiPlugin.Loaded, loaded));
+    yield* run(Stream.succeed(link)).pipe(Stream.runHead);
+    const before = old.ran.count;
+    yield* SubscriptionRef.set(list, [loadedPlugin("acme/new", claiming("acme/new").hooks)]);
+    const given = yield* run(Stream.succeed(link)).pipe(Stream.runHead);
+    expect(Option.map(given, (each) => each.target?.feature)).toStrictEqual(
+      Option.some("acme/new/page"),
+    );
+    expect(old.ran.count).toBe(before);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("gives a reader the new list after a list whose contributions could not be built", () =>
+  Effect.gen(function* () {
+    const { loaded, list } = yield* windowOver([loadedPlugin("acme/ok", [marking("O")])]);
+    expect(yield* firstNames(loaded.changes)).toStrictEqual(Option.some(["acme/ok"]));
+    yield* SubscriptionRef.set(list, [loadedPlugin("acme/bad", [marking("X")], [Bad])]);
+    const failed = yield* Stream.runHead(loaded.changes).pipe(Effect.exit);
+    expect(Exit.isFailure(failed)).toBe(true);
+    yield* SubscriptionRef.set(list, [loadedPlugin("acme/next", [marking("N")])]);
+    expect(yield* firstNames(loaded.changes)).toStrictEqual(Option.some(["acme/next"]));
+  }).pipe(Effect.scoped),
+);
+
+it.effect("gives a reader each list a plugin's Stream gives, once and in order", () =>
+  Effect.gen(function* () {
+    const given = yield* SubscriptionRef.make<ReadonlyArray<UiHook.Handler>>([]);
+    const { loaded } = yield* windowOver([
+      loadedPlugin("acme/live", SubscriptionRef.changes(given)),
+      loadedPlugin("acme/fixed", [marking("F")]),
+    ]);
+    const seen: Array<ReadonlyArray<string>> = [];
+    yield* loaded.changes.pipe(
+      Stream.take(3),
+      Stream.runForEach((next) =>
+        Effect.suspend(() => {
+          seen.push(namesIn(next));
+          if (seen.length === 1) return SubscriptionRef.set(given, [marking("L")]);
+          if (seen.length === 2) return SubscriptionRef.set(given, [marking("L"), marking("M")]);
+          return Effect.void;
         }),
-      );
-      const { loaded } = yield* windowOver([loadedPlugin("acme/counting", counting)]);
-      const heard = yield* Effect.forEach(
-        Array.from({ length: 20 }),
-        () => namesOf(loaded.changes),
-        { concurrency: "unbounded" },
-      );
-      expect(heard).toStrictEqual(Array.from({ length: 20 }, () => ["acme/counting"]));
-      expect(starts).toBe(1);
-    }).pipe(Effect.scoped),
-);
-
-it.effect(
-  "gives a reader that starts after every earlier reader has gone the current handlers at once",
-  () =>
-    Effect.gen(function* () {
-      const given = yield* SubscriptionRef.make<ReadonlyArray<UiHook.Handler>>([]);
-      const { loaded } = yield* windowOver([
-        loadedPlugin("acme/live", SubscriptionRef.changes(given)),
-        loadedPlugin("acme/fixed", [marking("F")]),
-      ]);
-      expect(yield* namesOf(loaded.changes)).toStrictEqual(["acme/fixed"]);
-      yield* SubscriptionRef.set(given, [marking("L")]);
-      const seen = yield* Stream.runCollect(
-        loaded.changes.pipe(Stream.takeUntil(({ handlers }) => handlers.length === 2)),
-      );
-      expect(seen.at(-1)?.handlers.map(({ plugin }) => plugin)).toStrictEqual([
-        "acme/live",
-        "acme/fixed",
-      ]);
-      expect(yield* namesOf(loaded.changes)).toStrictEqual(["acme/live", "acme/fixed"]);
-    }).pipe(Effect.scoped),
-);
-
-it.live(
-  "gives readers that are already running each new list a plugin's Stream gives, in order",
-  () =>
-    Effect.gen(function* () {
-      const given = yield* SubscriptionRef.make<ReadonlyArray<UiHook.Handler>>([]);
-      const { loaded } = yield* windowOver([
-        loadedPlugin("acme/live", SubscriptionRef.changes(given)),
-      ]);
-      const lengths: Array<number> = [];
-      const reading = yield* Effect.forkScoped(
-        Stream.runForEach(loaded.changes, ({ handlers }) =>
-          Effect.sync(() => void lengths.push(handlers.length)),
-        ),
-      );
-      yield* Effect.sleep("20 millis");
-      yield* SubscriptionRef.set(given, [marking("A")]);
-      yield* Effect.sleep("20 millis");
-      yield* SubscriptionRef.set(given, [marking("A"), marking("B")]);
-      yield* Effect.sleep("20 millis");
-      yield* Fiber.interrupt(reading);
-      expect(lengths.filter((length, at) => lengths[at - 1] !== length)).toStrictEqual([0, 1, 2]);
-    }).pipe(Effect.scoped),
+      ),
+    );
+    expect(seen).toStrictEqual([
+      ["acme/fixed"],
+      ["acme/live", "acme/fixed"],
+      ["acme/live", "acme/live", "acme/fixed"],
+    ]);
+  }).pipe(Effect.scoped),
 );
 
 it.effect("keeps what a plugin's Stream gave before it ended, and the handlers of the others", () =>
@@ -127,31 +172,19 @@ it.effect("keeps what a plugin's Stream gave before it ended, and the handlers o
       loadedPlugin("acme/ends", Stream.make([marking("E")])),
       loadedPlugin("acme/fixed", [marking("F")]),
     ]);
-    expect(yield* namesOf(loaded.changes)).toStrictEqual(["acme/ends", "acme/fixed"]);
+    expect(yield* firstNames(loaded.changes)).toStrictEqual(
+      Option.some(["acme/ends", "acme/fixed"]),
+    );
   }).pipe(Effect.scoped),
 );
 
-it.live("gives a reader of a closed window no change and does not fail it", () =>
+it.effect("gives a reader of a closed window what a reader of an open one gets", () =>
   Effect.gen(function* () {
-    const { loaded, scope } = yield* windowOver([loadedPlugin("acme/fixed", [marking("F")])]);
-    expect(yield* namesOf(loaded.changes)).toStrictEqual(["acme/fixed"]);
+    const scope = yield* Scope.make();
+    const { loaded } = yield* windowOver([loadedPlugin("acme/fixed", [marking("F")])]).pipe(
+      Scope.provide(scope),
+    );
     yield* Scope.close(scope, Exit.void);
-    const late = yield* Effect.forkChild(namesOf(loaded.changes));
-    yield* Effect.sleep("20 millis");
-    yield* Fiber.interrupt(late);
+    expect(yield* firstNames(loaded.changes)).toStrictEqual(Option.some(["acme/fixed"]));
   }).pipe(Effect.scoped),
-);
-
-it.effect(
-  "gives a reader that starts in the tick a new list of plugins is published the new handlers",
-  () =>
-    Effect.gen(function* () {
-      const { loaded, list } = yield* windowOver([loadedPlugin("acme/a", [marking("A")])]);
-      yield* namesOf(loaded.changes);
-      yield* SubscriptionRef.set(list, [loadedPlugin("acme/b", [marking("B")])]);
-      const last = yield* Stream.runCollect(
-        loaded.changes.pipe(Stream.takeUntil(({ handlers }) => handlers[0]?.plugin === "acme/b")),
-      );
-      expect(last.at(-1)?.handlers.map(({ plugin }) => plugin)).toStrictEqual(["acme/b"]);
-    }).pipe(Effect.scoped),
 );

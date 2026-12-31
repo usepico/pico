@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
+import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Stream from "effect/Stream";
 import { UiPlugin, type UiHook } from "@usepico/ui/client";
@@ -49,12 +49,15 @@ export const loadedFrom = (
   plugins: Stream.Stream<ReadonlyArray<Plugin>>,
   shell: Stream.Stream<ReadonlyArray<UiPlugin.Ready>>,
   openers: Stream.Stream<ReadonlyArray<UiPlugin.ReadyOpener>> = Stream.empty,
+  handlersOf: (
+    list: ReadonlyArray<Plugin>,
+  ) => Stream.Stream<UiPlugin.Contributions["handlers"]> = handlersIn,
 ) =>
   Context.make(UiPlugin.Loaded, {
     openers,
     changes: Stream.zipLatest(
       Stream.switchMap(plugins, (list) =>
-        Stream.map(handlersIn(list), (handlers) => ({ list, handlers })),
+        Stream.map(handlersOf(list), (handlers) => ({ list, handlers })),
       ),
       shell,
     ).pipe(
@@ -69,26 +72,28 @@ export const idsIn = (hook: UiHook.Hook<string | null>, plugins: ReadonlyArray<P
     Stream.provideContext(loadedFrom(Stream.succeed(plugins), Stream.succeed([]))),
   );
 
-// loadedFrom over the commands and openers the shell hands to the plugins. A markdown level and a link
-// each run a hook, so a conversation reads its changes thousands of times: one fiber in the layer's
-// scope merges the plugins' streams, and every reader gets what that fiber last held and then each
-// change.
+// loadedFrom over the commands and openers the shell hands to the plugins.
 export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =>
   Effect.gen(function* () {
-    const { openers, changes } = Context.get(
-      loadedFrom(
-        plugins,
-        SubscriptionRef.changes(yield* ShellCommands),
-        SubscriptionRef.changes(yield* ShellOpeners),
-      ),
-      UiPlugin.Loaded,
+    const sharedByList = new WeakMap<
+      ReadonlyArray<Plugin>,
+      Stream.Stream<UiPlugin.Contributions["handlers"]>
+    >();
+    const sharedHandlers = (list: ReadonlyArray<Plugin>) =>
+      Stream.unwrap(
+        Effect.suspend(() => {
+          const known = sharedByList.get(list);
+          if (known !== undefined) return Effect.succeed(known);
+          return Stream.share(handlersIn(list), { capacity: "unbounded", replay: 1 }).pipe(
+            Scope.provide(Scope.makeUnsafe()),
+            Effect.tap((made) => Effect.sync(() => void sharedByList.set(list, made))),
+          );
+        }),
+      );
+    return loadedFrom(
+      plugins,
+      SubscriptionRef.changes(yield* ShellCommands),
+      SubscriptionRef.changes(yield* ShellOpeners),
+      sharedHandlers,
     );
-    const latest = yield* SubscriptionRef.make<UiPlugin.Contributions | undefined>(undefined);
-    yield* Stream.runForEach(changes, (next) => SubscriptionRef.set(latest, next)).pipe(
-      Effect.forkScoped({ startImmediately: true }),
-    );
-    return Context.make(UiPlugin.Loaded, {
-      openers,
-      changes: SubscriptionRef.changes(latest).pipe(Stream.filter(Predicate.isNotUndefined)),
-    });
   });

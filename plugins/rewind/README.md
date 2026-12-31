@@ -2,26 +2,31 @@
 
 Takes a session back to before one of its messages. Later requests to the model leave out that message and everything after it, and the transcript keeps every entry.
 
-A session with three messages, rewound to the second (entries by seq, then what the model is sent after a fourth message):
+What the model is sent before and after you rewind to the second message and send a new one:
 
 ```
-2   input   Move billing to Postgres
-6   input   Add a nightly backup
-10  input   Now restore one
-14  rewind  {"input":6}
+Before
+  user       Move billing to Postgres
+  assistant  Done. All 14 tests pass.
+  user       Add a nightly backup
+  assistant  Added backup.sh.
+  user       Now restore one to check it
 
-user: Move billing to Postgres
-assistant: move billing to postgres
-user: Use pg_dump instead
+You rewind to "Add a nightly backup", then send "Use pg_dump instead".
+
+After
+  user       Move billing to Postgres
+  assistant  Done. All 14 tests pass.
+  user       Use pg_dump instead
 ```
 
 ## How it behaves
 
-- Rewinding to message 6 writes the `rewind` entry at seq 14. Entries 6 to 13 stay in the transcript and are left out of requests.
-- You can rewind again, to an earlier message. Rewinding to one that is already left out changes nothing.
-- While the session has a run open, rewinding answers `Busy` and writes nothing.
+- Rewinding writes a `rewind` entry. The messages and replies it hides stay in the transcript, and requests leave them out.
+- You can rewind again, to an earlier message. Rewinding to a message that is already left out changes nothing.
+- While the session is working on a reply, rewinding answers `Busy` and writes nothing.
 - Other plugins that read the transcript read [the rewind entry](docs/entry.md).
 
 ## Watch out
 
-- Rewinding undoes nothing outside the transcript. Files the model changed after message 6 stay changed.
+- Rewinding undoes nothing outside the transcript. Files the model changed after that message stay changed.

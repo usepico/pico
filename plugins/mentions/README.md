@@ -34,7 +34,8 @@ https://tickets.example/t/42
 ## How it behaves
 
 - A mention type is `<plugin name>/<name>`, and its plugin owns it. Only that plugin's handlers of `pico/mentions/expand` run for it.
-- Every request expands every marker again and nothing is stored. A type must answer from its marker alone.
+- Each model request expands the markers of your messages again and stores nothing. A type must answer from its marker alone.
+- A marker stays as written when its plugin is off for the session or gives no answer. A notice is not expanded at all.
 - Answer with a short reference, such as an absolute path, never the content.
 - Without pico/mentions, markers reach the model as written. A plugin that handles `expand` needs no `requires` entry for it.
 - [The marker](docs/marker.md) has its format and the functions that read and write it.

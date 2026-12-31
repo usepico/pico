@@ -16,4 +16,5 @@ pin { session: B, pinned: true } → Changed; list: [A, B]
 
 - Pinned sessions come oldest pin first. Pinning a pinned session keeps its place. A session unpinned and pinned again goes to the end.
 - An archived session keeps its pin. A deleted session loses it.
+- Pins are saved in `pins.db` in the plugin's data directory.
 - [workspaces-ui](../workspaces-ui/README.md) shows the pinned sessions in a group called Pinned.

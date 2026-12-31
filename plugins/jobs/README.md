@@ -18,7 +18,8 @@ jobs
 
 ## How it behaves
 
-- The tools are `jobs`, `wait` and `cancel`, defined in `src/index.ts`. `jobs` shows every running job and the 20 that ended last.
+- The tools are `jobs`, `wait` and `cancel`. `jobs` shows every running job and the 20 that ended last.
+- A report reaches the session as a notice, a message a plugin adds for the model to read, not one you typed.
 - A job has an owner, the plugin that started it. Only the owner ends it. [Running a job from a plugin](docs/running-a-job.md) has the calls.
 - Archiving a session cancels its running jobs and keeps the records. Deleting it deletes its jobs and their reports.
 - [shell](../shell/README.md) and [sessions](../sessions/README.md) report their background work as jobs.

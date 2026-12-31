@@ -2,21 +2,21 @@
 
 Pairs your phone or another computer with this pico, so it can call this pico's actions over an encrypted channel. The transport that carries the channel cannot read it.
 
-Pairing a phone, then revoking it (`…` is a value left out):
+Pairing a phone, then revoking it:
 
 ```
-offer → {"link":"usepico://pair?offer=…","expiresAt":"now + 600000 ms","hostName":"…"}
-devices → [{"id":"…","name":"phone","pairedAt":"…","lastSeenAt":"…"}]
-devices after revoke → []
-the revoked device connects again → revoked
+pico offers a link        →  usepico://pair?offer=… (valid for 10 minutes)
+the phone pairs with it   →  paired: phone
+you revoke the phone      →  paired: none
+the phone connects again  →  refused: revoked
 ```
 
 ## How it behaves
 
 - `pico/devices/offer` makes a link for one device. A new link replaces the last, and a restart of pico voids it.
-- Revoking ends the device's connections and keeps it out. It needs a new link to pair again.
+- Revoking ends the device's connections and keeps it out. The phone needs a new link to pair again.
 - A transport plugin such as [relay](../relay/README.md) carries the connection. Without one, `offer` fails. [Pairing and transports](docs/pairing.md) has the terms and the rules for such a plugin.
-- A device sees this pico by the computer's name, and by the home's folder name when the home is not `~/.pico-next`.
+- A device shows this pico as the computer's name. A pico home other than `~/.pico-next` adds `/` and its folder name, such as `name/pico-dev`.
 
 ## Watch out
 

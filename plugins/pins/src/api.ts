@@ -16,7 +16,7 @@ export const PinsApi = Plugin.api("pico/pins", {
     }),
     list: Action.define({
       description:
-        "Stream the pinned sessions, oldest pin first, archived ones included. The first item is the current list; after a pin or an unpin, the next item is the whole new list, and a change that leaves the list as it was sends none. A reader that falls behind gets the newest list, not each list in between. A session is in the list until it is unpinned or deleted, whether or not it is archived. A client that keeps a saved copy of the list draws from the copy only after this first item has arrived or it has waited a while, because another device may have changed the pins meanwhile. While pico/pins is off a call to list fails, and a client draws no pins.",
+        "Stream the pinned sessions, oldest pin first, archived ones included. The first item is the current list; after a pin or an unpin, the next item is the whole new list, and a change that leaves the list as it was sends none. A reader that falls behind gets the newest list, not each list in between. A session is in the list until it is unpinned or deleted, whether or not it is archived. A client that keeps a saved copy of the list waits for this first item before it draws from the copy, because another device may have changed the pins meanwhile; it draws from the copy at the start only when this first item does not come soon. While pico/pins is off a call to list fails, and a client draws no pins.",
       stream: true,
       output: Schema.Array(SessionId),
     }),

@@ -3,17 +3,18 @@
 A plugin that runs work in the background for a session records it as a job, so that the model can list, wait for and cancel it, and the session gets the report. The plugin owns the job and ends it.
 
 ```ts
-// Start. The cancel action must be an action of your own plugin.
-yield *
-  Actions.call(JobsApi.actions.start, {
+Effect.gen(function* () {
+  const started = yield* Actions.call(JobsApi.actions.start, {
     id, // a ULID you choose
     session,
     title: "bun test",
-    cancel: "acme/worker/stop",
+    cancel: "acme/worker/stop", // an action of your own plugin
   });
+  if (started._tag === "NoSession") return; // the session is gone: do not run the work
 
-// ... the work, then end it. The report reaches the model once, as a notice.
-yield * Actions.call(JobsApi.actions.finish, { id, state: "done", report: "412 tests passed" });
+  // ... the work, then end it. The report reaches the model once, as a notice.
+  yield* Actions.call(JobsApi.actions.finish, { id, state: "done", report: "412 tests passed" });
+});
 ```
 
 - The cancel action gets `{ job }`, stops the work, and calls `finish` with the state `cancelled`. It runs when the model cancels the job and when the session is archived.

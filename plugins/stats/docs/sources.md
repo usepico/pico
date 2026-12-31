@@ -14,7 +14,7 @@ Nothing tells pico/stats about a record. It reads every source when a report is 
 
 ## The database
 
-`stats.db` in the plugin's data directory has one table for each kind. The view `complete_since` has a row for each kind with `since`, the time of the latest deletion for which that kind may be incomplete, and `null` when no deletion was missed.
+`stats.db` in the plugin's data directory has one table for each kind, and a table `sessions` with each session's id, working directory and parent. The view `complete_since` has a row for each kind with `since`, the time of the latest deletion for which that kind may be incomplete, and `null` when no deletion was missed.
 
 - Once pico/stats has seen a source, every deletion it did not read that source for counts as missed, those from before it saw the source included.
 - A plugin that was always off is not counted.

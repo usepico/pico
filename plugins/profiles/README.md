@@ -34,4 +34,4 @@ assign unknown → {"_tag":"ProfileNotFound","profile":"acme/nope","known":["acm
 ## Watch out
 
 - A session whose profile is not defined sees no tools.
-- A child keeps the profile names it inherited, but their rules are looked up in the profiles pico has now. An edited profile limits existing children after a restart. Its own profile can still be assigned later.
+- A child keeps the profile names it inherited, but their rules are looked up in the profiles pico has. An edited profile limits existing children after a restart. The child's own profile can still be assigned later.

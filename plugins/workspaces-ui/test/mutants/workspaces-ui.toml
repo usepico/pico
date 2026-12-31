@@ -2771,12 +2771,13 @@ catcher = { test = 'plugins/workspaces-ui/src/pins-offered.test.ts', title = "go
 [[mutant]]
 id = 'workspaces-ui: a missing pico/pins on the first answer still waits for the list of sessions'
 file = 'plugins/workspaces-ui/src/ui/pins/pins.ts'
-find = '''      Stream.catch((failed) =>
-        isMissing(failed)
-          ? missing
-'''
-replace = '''      Stream.catch((failed) =>
-        false
-          ? missing
-'''
+find = '''        isMissing(failed) ? Stream.concat(Stream.succeed(noPins), again) : again,'''
+replace = '''        false ? Stream.concat(Stream.succeed(noPins), again) : again,'''
 catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "draws no saved pin when the first answer says pico/pins is off, with no list of sessions yet" }
+
+[[mutant]]
+id = 'workspaces-ui: pins never come back after the plugin was missing at a connection'
+file = 'plugins/workspaces-ui/src/ui/pins/pins.ts'
+find = '''Stream.concat(Stream.succeed(noPins), again)'''
+replace = '''Stream.concat(Stream.succeed(noPins), Stream.never)'''
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = "shows the pins once the plugin is back and the list of sessions comes anew" }

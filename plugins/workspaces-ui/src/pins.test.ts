@@ -344,6 +344,21 @@ describe("when pico/pins cannot be read", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("shows the pins once the plugin is back and the list of sessions comes anew", () =>
+    Effect.gen(function* () {
+      const { daemon, element } = yield* grouped("workspace", { pinsHeld: true });
+      yield* daemon.set.pinsFailure({ _tag: "Failed", message: "no such action", invalid: true });
+      yield* daemon.set.holdPins(false);
+      yield* settled(() => element.querySelectorAll("section li").length > 0, 40);
+      expect(groupsOf(element).map(({ heading }) => heading)).toStrictEqual(["demo", "site"]);
+      yield* daemon.set.pins([3, 4].map(idOf));
+      yield* daemon.set.pinsFailure(null);
+      yield* daemon.set.reconnect(sessionsOf(17));
+      yield* reached(() => groupsOf(element)[0]?.heading === "Pinned");
+      expect(groupsOf(element)[0]?.rows).toStrictEqual(names(3, 4));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("draws a switch of the grouping at once while pico is silent", () =>
     Effect.gen(function* () {
       const { element } = yield* grouped("workspace", { pinsHeld: true });

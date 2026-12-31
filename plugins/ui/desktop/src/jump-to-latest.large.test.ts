@@ -159,6 +159,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* tabStops(page)).not.toContain("latest");
 
         yield* wheel(page, -60);
+        yield* settled(view(page), (now) => now.scrollTop < 0);
         yield* Effect.sleep("500 millis");
         const near = yield* view(page);
         expect(near.scrollTop).toBeLessThan(0);

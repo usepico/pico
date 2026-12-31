@@ -238,4 +238,11 @@ describe("the icons hook", () => {
       paths: ["M5 21v-6", "M12 21V3", "M19 21V9"],
     });
   });
+
+  it("draws arrow-down as Lucide's shaft and head, for the Jump to latest button", () => {
+    expect(Icons.defaults["arrow-down"]).toStrictEqual({
+      paint: "stroke",
+      paths: ["M12 5v14", "m19 12-7 7-7-7"],
+    });
+  });
 });

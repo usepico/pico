@@ -227,10 +227,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const trail = yield* promise(() =>
           page.evaluate(() => (window as unknown as { trail: Array<string> }).trail),
         );
-        expect(
-          trail.some((state) => state.includes("aaaa")),
-          JSON.stringify(trail),
-        ).toBe(true);
+        expect(trail.filter((state) => state.includes("aaaa")).length).toBeGreaterThan(0);
         expect(
           trail.filter((state) => !state.includes("aaaa") && !state.includes("bbbb")),
         ).toStrictEqual([]);

@@ -26,9 +26,10 @@ export const droppingProxy = (home: string) =>
     let refusing = false;
     let delay = 0;
     const traffic = { fromPico: 0, toPico: 0 };
+    const run = Effect.runForkWith(yield* Effect.context<never>());
     const later = (send: () => void) => {
       if (delay === 0) send();
-      else Effect.runFork(Effect.andThen(Effect.sleep(delay), Effect.sync(send)));
+      else run(Effect.andThen(Effect.sleep(delay), Effect.sync(send)));
     };
     const destroyAll = () => {
       for (const socket of sockets) socket.destroy();

@@ -12,38 +12,42 @@ const nextFrame = Effect.callback<void>((resume) => {
 
 const interactions = ["keydown", "pointerdown", "input"];
 
-const somethingHappens = Effect.callback<void>((resume) => {
-  const listeners = new AbortController();
-  const wake = () => {
-    listeners.abort();
-    resume(Effect.void);
-  };
-  for (const type of [...interactions, "focusin"])
-    document.addEventListener(type, wake, { capture: true, signal: listeners.signal });
-  return Effect.sync(() => listeners.abort());
-});
-
-type Landing = { ours: Element | null; landed: boolean; acted: boolean };
+type Landing = {
+  ours: Element | null;
+  landed: boolean;
+  acted: boolean;
+  wake: (() => void) | null;
+};
 
 // Runs `pre` until the focus has landed in a field, and then, with no time limit, keeps that landing provisional
 // until the person acts: a key, a press or text input from the moment of the landing, or the focus moving to
-// something else while the field stays. When the content's field is another one by then, as when the card of an
-// ask takes the place of the message field and takes the focus, the focus goes to that field. An element takes no
-// focus until dockview's frame shows its Panel, and that same frame may still hide what was shown before, so a
-// step is tried again at each frame as well as every 20 ms, and a landing counts once a frame has passed over it.
+// something else while the content's field is still the one landed in. When the content's field is another one
+// by then, as when the card of an ask takes the place of the message field and takes the focus, the focus goes
+// to that field. An element takes no focus until dockview's frame shows its Panel, and that same frame may
+// still hide what was shown before, so a step is tried again at each frame as well as every 20 ms, and a
+// landing counts once a frame has passed over it.
 const settle = (content: HTMLElement, pre: (at: Landing) => Step) =>
   Effect.acquireUseRelease(
     Effect.sync(() => {
       const listeners = new AbortController();
-      const at: Landing = { ours: null, landed: false, acted: false };
-      for (const type of interactions)
+      const at: Landing = { ours: null, landed: false, acted: false, wake: null };
+      const seen = (type: string, acted: (event: Event) => boolean) =>
         document.addEventListener(
           type,
-          () => {
-            at.acted = at.landed;
+          (event) => {
+            if (at.landed && acted(event)) at.acted = true;
+            const wake = at.wake;
+            at.wake = null;
+            wake?.();
           },
           { capture: true, signal: listeners.signal },
         );
+      for (const type of interactions) seen(type, () => true);
+      seen(
+        "focusin",
+        (event) =>
+          event.target !== at.ours && content.querySelector("[data-autofocus]") === at.ours,
+      );
       return { at, listeners };
     }),
     ({ at }) => {
@@ -59,7 +63,10 @@ const settle = (content: HTMLElement, pre: (at: Landing) => Step) =>
           }
         }
         const now = pre(at);
-        if (now === "landed") at.landed = true;
+        if (now === "landed") {
+          at.landed = true;
+          at.ours = document.activeElement;
+        }
         return now;
       };
       const attempt = Effect.gen(function* () {
@@ -68,16 +75,22 @@ const settle = (content: HTMLElement, pre: (at: Landing) => Step) =>
           if (now === "stop") return false;
           if (now === "landed") {
             yield* nextFrame;
-            const after = step();
-            if (after !== "retry") return after === "landed";
-          } else
-            yield* nextFrame.pipe(
-              Effect.timeoutOrElse({ duration: "20 millis", orElse: () => Effect.void }),
-            );
+            return true;
+          }
+          yield* nextFrame.pipe(
+            Effect.timeoutOrElse({ duration: "20 millis", orElse: () => Effect.void }),
+          );
         }
       }).pipe(
         Effect.timeoutOrElse({ duration: contentLoads, orElse: () => Effect.succeed(false) }),
       );
+      const somethingHappens = Effect.callback<void>((resume) => {
+        if (at.acted || document.activeElement !== at.ours) return resume(Effect.void);
+        at.wake = () => resume(Effect.void);
+        return Effect.sync(() => {
+          at.wake = null;
+        });
+      });
       return Effect.gen(function* () {
         while (yield* attempt) yield* somethingHappens;
       });

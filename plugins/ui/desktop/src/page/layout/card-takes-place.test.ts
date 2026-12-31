@@ -25,7 +25,7 @@ describe("when a card takes the place of the field the window put the focus in",
     answer.setAttribute("data-autofocus", "");
     tab()?.prepend(answer);
   };
-  const takePlace = (order: "removed first" | "focused first", withAnswer = true) => {
+  const takePlace = (order: "removed first" | "focused first" | "unfocused", withAnswer = true) => {
     if (withAnswer) addAnswer();
     const question = document.createElement("h2");
     question.tabIndex = -1;
@@ -150,21 +150,24 @@ describe("when a card takes the place of the field the window put the focus in",
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect(
-    "keeps a focus that something else moved to another control of the tab when the card takes the place of the field before the next frame",
-    () =>
-      Effect.gen(function* () {
-        const frame = yield* landedWithFrameHeld;
-        yield* frame();
-        const other = document.createElement("button");
-        other.setAttribute("aria-label", "Other");
-        tab()?.append(other);
-        other.focus();
-        takePlace("removed first");
-        yield* frame();
-        expect(focused()).toBe("Question");
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
+  for (const card of [false, true]) {
+    it.effect(
+      `keeps a focus that something else moved to another control of the tab in the frame after the landing${card ? ", when the card takes the place of the field before the next frame" : ""}`,
+      () =>
+        Effect.gen(function* () {
+          const frame = yield* landedWithFrameHeld;
+          const other = document.createElement("button");
+          other.setAttribute("aria-label", "Other");
+          tab()?.append(other);
+          other.focus();
+          if (card) takePlace("unfocused");
+          yield* frame();
+          expect(focused()).toBe("Other");
+          yield* frame();
+          expect(focused()).toBe("Other");
+        }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+  }
 
   it.effect("releases what it listens to when the window closes while it waits", () =>
     Effect.gen(function* () {

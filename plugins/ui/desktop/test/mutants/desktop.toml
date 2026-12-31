@@ -797,29 +797,43 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts'
 [[mutant]]
 id = "desktop focus: the landing is not provisional"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (now === "landed") at.landed = true;'
+find = 'at.landed = true;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "ends in the answer field in the frame after the landing when the field is removed first" }
 
 [[mutant]]
 id = "desktop focus: a move of the focus does not wake the wait"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '[...interactions, "focusin"]'
-replace = 'interactions'
+find = 'wake?.();'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "lands in the answer field when the card comes after the frame that followed the landing" }
+
+[[mutant]]
+id = "desktop focus: the focus moved to another control of the tab is not taken as the person's"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'event.target !== at.ours && content.querySelector("[data-autofocus]") === at.ours'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "keeps a focus that something else moved to another control of the tab in the frame after the landing, when the card takes the place of the field before the next frame" }
+
+[[mutant]]
+id = "desktop focus: the field a tab landed in is not the one the focus is judged by"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'at.ours = document.activeElement;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "keeps a focus that something else moved to another control of the tab in the frame after the landing" }
+
+[[mutant]]
+id = "desktop focus: a shown tab takes the focus moved to another control when a card takes the place"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'event.target !== at.ours && content.querySelector("[data-autofocus]") === at.ours'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keeps a focus that something else moved to another control of the tab, when the card takes the place of the field before the next frame" }
 
 [[mutant]]
 id = "desktop focus: the recording of the person stays after the wait is interrupted"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = '({ listeners }) => Effect.sync(() => listeners.abort())'
 replace = '() => Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the window closes while it waits" }
-
-[[mutant]]
-id = "desktop focus: the wait for the person stays after it is interrupted"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'return Effect.sync(() => listeners.abort());'
-replace = 'return Effect.void;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the window closes while it waits" }
 
 [[mutant]]
@@ -2553,13 +2567,6 @@ file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = 'if (inside && (!pull || start === null || document.activeElement === start)) return Effect.void;'
 replace = 'if (inside && (!pull || document.activeElement === start)) return Effect.void;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves a focus inside a tab that has no field asking for it where it is, also when the focus is asked for, and falls back to the page only from the page" }
-
-[[mutant]]
-id = "desktop focus: the focus counts as landed before a frame has passed over it"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'const after = step();'
-replace = 'const after: Step = "landed";'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "keep the focus in the field of the tab they show when a frame queued before it takes the focus away once it has landed" }
 
 [[mutant]]
 id = "desktop focus: the page counts as nobody's focus also after the title of a tab has had it"

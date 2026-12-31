@@ -261,7 +261,7 @@ describe("the commands of tabs, Panels and the window", () => {
       );
       run("pico/ui/go-to-tab-1");
       expect(document.activeElement).toBe(field);
-      const takePlace = () => {
+      const takePlace = (focusQuestion = true) => {
         const answer = document.createElement("textarea");
         answer.setAttribute("aria-label", "Answer");
         answer.setAttribute("data-autofocus", "");
@@ -271,7 +271,7 @@ describe("the commands of tabs, Panels and the window", () => {
         tab?.prepend(answer);
         tab?.append(question);
         field?.remove();
-        question.focus();
+        if (focusQuestion) question.focus();
       };
       const cardFirst = () => {
         const answer = document.createElement("textarea");
@@ -329,16 +329,20 @@ describe("the commands of tabs, Panels and the window", () => {
         }).pipe(Effect.provide(deviceStore), Effect.scoped),
     );
 
-    it.effect("keeps a focus that something else moved to another control of the tab", () =>
-      Effect.gen(function* () {
-        const { takePlace, moveAway, frame } = yield* shownWithFrameHeld;
-        yield* frame;
-        moveAway();
-        takePlace();
-        yield* frame;
-        expect(document.activeElement?.getAttribute("aria-label")).toBe("Question");
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-    );
+    for (const card of [false, true])
+      it.effect(
+        `keeps a focus that something else moved to another control of the tab${card ? ", when the card takes the place of the field before the next frame" : ""}`,
+        () =>
+          Effect.gen(function* () {
+            const { takePlace, moveAway, frame } = yield* shownWithFrameHeld;
+            moveAway();
+            if (card) takePlace(false);
+            yield* frame;
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("Other");
+            yield* frame;
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("Other");
+          }).pipe(Effect.provide(deviceStore), Effect.scoped),
+      );
 
     it.effect(
       "ends on the question when the person typed in that frame and the card comes later",

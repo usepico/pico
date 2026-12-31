@@ -28,6 +28,7 @@ import {
   question,
 } from "../test/session-folding.ts";
 import { newPage, pressNew } from "../test/new-session.ts";
+import { boxOf, rowsOf } from "../test/palette-home.ts";
 import { type Files, written } from "../test/user-plugins.ts";
 
 const headings = (window: Window) =>
@@ -82,7 +83,7 @@ const world = (plugins: ReadonlyArray<readonly [string, Files]>) =>
       [5, saying("done")],
     ];
     for (const [n, text] of said) yield* send(ids[n] as string, text);
-    return { home, ids, send };
+    return { home, ids, send, script };
   });
 
 const settledMarks = (window: Window, ids: ReadonlyArray<string>) =>
@@ -268,6 +269,109 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(first.list).toContain(id);
           expect(second.list).toContain(id);
         }
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  const rowButton = (window: Window, session: string) =>
+    treeOf(window).locator(`li:has(button[data-session="${session}"]) button`).first();
+  const overList = (window: Window) => promise(() => treeOf(window).locator("li").first().hover());
+  const archiveAndUndo = (window: Window, session: string) =>
+    Effect.gen(function* () {
+      yield* promise(() => rowButton(window, session).click({ button: "right" }));
+      yield* promise(() => window.page.getByRole("menuitem", { name: "Archive" }).click());
+      yield* promise(() => treeOf(window).getByRole("button", { name: "Undo" }).click());
+      yield* overList(window);
+    });
+
+  it.effect(
+    "brings a failed session, and one of Recent, back by Undo into its group at once, with the pointer on the list",
+    () =>
+      Effect.gen(function* () {
+        const { home, ids } = yield* world([]);
+        const window = yield* openWindow(home.home, yield* tempDir);
+        yield* settledMarks(window, ids);
+        yield* choose(window, "Needs you first");
+        yield* pointerAway(window, treeOf(window));
+        yield* settled(
+          headings(window),
+          (texts) => texts[0] === "Needs you, 2 sessions",
+          "30 seconds",
+        );
+        const failed = ids[1] as string;
+        yield* overList(window);
+        yield* archiveAndUndo(window, failed);
+        yield* idle(window, 1500);
+        expect((yield* headings(window))[0]).toBe("Needs you, 2 sessions");
+        expect(new Set((yield* drawn(window)).slice(0, 2))).toStrictEqual(
+          new Set([ids[0], ids[1]]),
+        );
+        expect(yield* markOf(window, failed)).toBe("failed");
+        yield* pointerAway(window, treeOf(window));
+        yield* idle(window, 800);
+        const before = yield* drawn(window);
+        yield* overList(window);
+        yield* archiveAndUndo(window, ids[8] as string);
+        yield* idle(window, 1500);
+        expect(yield* drawn(window)).toStrictEqual(before);
+        expect((yield* headings(window)).slice(0, 2)).toStrictEqual([
+          "Needs you, 2 sessions",
+          "Recent, 9 sessions",
+        ]);
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  it.effect(
+    "opens a failed session through Mod+K while the pointer rests on the list: its mark clears, and it leaves Needs you when the pointer leaves",
+    () =>
+      Effect.gen(function* () {
+        const { home, ids, script } = yield* world([]);
+        const failed = ids[1] as string;
+        yield* script("pico/titles/set", { session: failed, title: "needle" });
+        const window = yield* openWindow(home.home, yield* tempDir);
+        yield* settledMarks(window, ids);
+        yield* choose(window, "Needs you first");
+        yield* pointerAway(window, treeOf(window));
+        yield* settled(
+          headings(window),
+          (texts) => texts[0] === "Needs you, 2 sessions",
+          "30 seconds",
+        );
+        yield* overList(window);
+        for (let tries = 0; tries < 60; tries++) {
+          yield* promise(() => window.page.keyboard.press("ControlOrMeta+k"));
+          const opened = yield* promise(() =>
+            boxOf(window)
+              .waitFor({ timeout: 500 })
+              .then(
+                () => true,
+                () => false,
+              ),
+          );
+          if (opened) break;
+        }
+        yield* promise(() => window.page.getByRole("combobox", { name: "Search" }).fill("needle"));
+        yield* settled(
+          rowsOf(window),
+          (shown) => shown[0]?.group === "Sessions" && (shown[0]?.rows.length ?? 0) > 0,
+        );
+        yield* promise(() => window.page.keyboard.press("Enter"));
+        yield* settled(markOf(window, failed), (m) => m !== "failed", "60 seconds");
+        yield* overList(window);
+        yield* idle(window, 1500);
+        expect((yield* headings(window))[0]).toBe("Needs you, 2 sessions");
+        expect(new Set((yield* drawn(window)).slice(0, 2))).toStrictEqual(
+          new Set([ids[0], ids[1]]),
+        );
+        yield* pointerAway(window, treeOf(window));
+        yield* settled(
+          headings(window),
+          (texts) => texts[0] === "Needs you, 1 session",
+          "30 seconds",
+        );
         yield* quit(window);
       }).pipe(Effect.scoped),
     600_000,

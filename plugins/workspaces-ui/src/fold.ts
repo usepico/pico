@@ -21,6 +21,14 @@ export interface Seen {
 const mustDraw = (session: Listed, { current, focus }: Seen) =>
   session.draft || session.mark !== null || session.id === current || session.id === focus?.session;
 
+export const required = (session: Listed) => mustDraw(session, { current: null, focus: null });
+
+export const closedIds = (
+  group: string,
+  sessions: ReadonlyArray<SessionId>,
+  must: ReadonlySet<SessionId>,
+) => sessions.filter((session, at) => at < limitOf(group) || must.has(session));
+
 // The rows a closed group draws when nothing is held: the first rows its limit allows, in the order given, and
 // every row that has to be drawn, in its place.
 export const closedRows = (group: string, sessions: ReadonlyArray<Listed>, seen: Seen) =>

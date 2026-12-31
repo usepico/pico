@@ -153,18 +153,20 @@ const marks = Marks.toLayer(
     const marked = daemon
       .subscribe(UnreadApi.actions.list, {})
       .pipe(Stream.map((rows) => rows.map(({ session, mark }) => ({ session, mark }))));
+    const known = Stream.concat(
+      Stream.fromEffect(
+        Effect.map(Marks.peek({}), (marks) => AsyncResult.getOrElse(marks, (): Marked => [])),
+      ),
+      Stream.never,
+    );
     const ask = marked.pipe(
       Stream.catch((failed) =>
         isMissing(failed)
-          ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
-          : Stream.concat(
-              Stream.fromEffect(
-                Effect.map(Marks.peek({}), (known) =>
-                  AsyncResult.getOrElse(known, (): Marked => []),
-                ),
-              ),
-              Stream.never,
-            ),
+          ? daemon.subscribe(LoopApi.actions.states, {}).pipe(
+              Stream.map(statesAsMarks),
+              Stream.catch(() => known),
+            )
+          : known,
       ),
     );
     const asked = marked.pipe(

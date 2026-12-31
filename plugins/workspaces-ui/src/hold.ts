@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { SessionId } from "@usepico/transcript/api";
-import { closedRows, rowsOf, type Seen } from "./fold.ts";
+import { closedIds, closedRows, required, rowsOf, type Seen } from "./fold.ts";
 import { type Group, Grouping } from "./groups.ts";
 
 export interface Valued {
@@ -8,7 +8,8 @@ export interface Valued {
   readonly groups: ReadonlyArray<Group>;
 }
 
-// `closed` is what the group draws when nothing is held, before the current session and the focus are added.
+// `must` is the sessions of the group that it draws however many it has, before the current session and the focus
+// are added.
 export const Order = Schema.Struct({
   grouping: Grouping,
   groups: Schema.Array(
@@ -16,7 +17,7 @@ export const Order = Schema.Struct({
       id: Schema.String,
       title: Schema.String,
       sessions: Schema.Array(SessionId),
-      closed: Schema.Array(SessionId),
+      must: Schema.Array(SessionId),
     }),
   ),
 });
@@ -45,7 +46,7 @@ export const orderOf = ({ grouping, groups }: Valued): Order => ({
     id,
     title,
     sessions: sessions.map((session) => session.id),
-    closed: closedRows(id, sessions, { current: null, focus: null }).map((session) => session.id),
+    must: sessions.filter(required).map((session) => session.id),
   })),
 });
 
@@ -95,8 +96,13 @@ const settle = <K>(held: ReadonlyArray<K>, now: ReadonlyArray<K>): Array<K> => {
 //   Otherwise it waits for the pointer to leave.
 // - A hold of another grouping holds nothing: every session is new to pico, so the hold starts anew from the
 //   closed rule of each group of `now`.
-export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): Held => {
-  const heldGroups = held.grouping === now.grouping ? held.groups : [];
+export const folded = (held: Held, now: Order, brought: Brought): Held => {
+  const { bring, returned } = brought;
+  const heldGroups = (held.grouping === now.grouping ? held.groups : []).map((group) => ({
+    ...group,
+    sessions: group.sessions.filter((session) => !returned.has(session)),
+    drawn: group.drawn.filter((session) => !returned.has(session)),
+  }));
   const before = new Map(heldGroups.map((group) => [group.id, group]));
   const known = new Set(heldGroups.flatMap(({ sessions }) => sessions));
   const admitted = now.groups.filter(
@@ -123,7 +129,7 @@ export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): H
       const drawn = [
         ...new Set([
           ...(group === undefined
-            ? (listed?.closed ?? []).filter((session) => mine.includes(session))
+            ? closedIds(id, mine, new Set(listed?.must))
             : [...group.drawn, ...mine.filter((session) => !known.has(session))]),
           ...sessions.filter((session) => bring.has(session)),
         ]),
@@ -139,6 +145,13 @@ export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): H
   };
 };
 
+// `bring` is the sessions drawn at once. `returned` is the sessions the user brought back by an Undo: the hold
+// does not know them, so each value places them as new.
+export interface Brought {
+  readonly bring: ReadonlySet<SessionId>;
+  readonly returned: ReadonlySet<SessionId>;
+}
+
 export interface Shown {
   readonly group: Group;
   readonly drawn: ReadonlySet<SessionId> | null;
@@ -148,7 +161,7 @@ export interface Shown {
 export const withHeld = (
   { grouping, groups }: Valued,
   held: Held | null,
-  bring: ReadonlySet<SessionId>,
+  bring: Brought,
 ): ReadonlyArray<Shown> => {
   if (held === null) return groups.map((group) => ({ group, drawn: null, retained: false }));
   const listed = new Map(groups.flatMap((group) => group.sessions).map((each) => [each.id, each]));
@@ -176,7 +189,7 @@ export const reworked = (
   value: Valued,
   held: Held,
   group: string,
-  bring: ReadonlySet<SessionId>,
+  bring: Brought,
   seen: Seen,
 ): Held => {
   const shown = withHeld(value, held, bring);

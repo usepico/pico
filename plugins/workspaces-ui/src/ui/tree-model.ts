@@ -50,6 +50,8 @@ export const TreeMessage = UiSchema.TaggedEnum({
   ClosedEdit: {},
 });
 
+// undone is the sessions an Undo brought back, which the next hold does not know. returned is those that the hold now
+// on does not know either, until the pointer leaves. The pointer of a click on Undo leaves the list after the click.
 // restored is the draft an Undo here brought back, until its row took the focus. The menu keeps its target while
 // it closes, as its entries stay drawn until then. confirming is the running session whose archiving waits
 // for the user.
@@ -62,6 +64,8 @@ export const TreeModel = Schema.Struct({
   ),
   confirming: Schema.NullOr(Schema.Struct({ session: SessionId, title: Schema.String })),
   held: Schema.NullOr(Held),
+  returned: Schema.Array(SessionId),
+  undone: Schema.Array(SessionId),
   focus: Schema.NullOr(Focus),
   asking: Schema.NullOr(Schema.Struct({ count: Schema.Finite, up: Schema.Boolean })),
   draftsSeen: Schema.NullOr(Schema.Array(SessionId)),
@@ -74,6 +78,8 @@ export const initial: typeof TreeModel.Type = {
   editing: null,
   confirming: null,
   held: null,
+  returned: [],
+  undone: [],
   focus: null,
   asking: null,
   draftsSeen: null,

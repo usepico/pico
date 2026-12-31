@@ -2,7 +2,8 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { SessionId } from "@usepico/transcript/api";
 import type { Focus, Seen } from "../../fold.ts";
-import { folded, type Held, orderOf, reworked, type Valued } from "../../hold.ts";
+import { type Brought, folded, type Held, orderOf, reworked, type Valued } from "../../hold.ts";
+import type { Undo } from "../notice.ts";
 import { TreeMessage } from "../tree-model.ts";
 
 export const noGroups: Valued & { readonly drafts: ReadonlyArray<never> } = {
@@ -18,9 +19,13 @@ export const noFolds = {
 export type Queried<A> = AsyncResult.AsyncResult<A, unknown>;
 const currentOf = (current: Queried<SessionId | null>) =>
   AsyncResult.getOrElse(current, () => null);
-export const bringOf = (current: Queried<SessionId | null>) => {
+export const undoneBy = (undo: Undo) => (undo._tag === "Session" ? [undo.session] : []);
+export const bringOf = (
+  current: Queried<SessionId | null>,
+  returned: ReadonlyArray<SessionId>,
+): Brought => {
   const session = currentOf(current);
-  return new Set(session === null ? [] : [session]);
+  return { bring: new Set(session === null ? [] : [session]), returned: new Set(returned) };
 };
 export const seenOf = (current: Queried<SessionId | null>, focus: Focus | null): Seen => ({
   current: currentOf(current),
@@ -35,6 +40,7 @@ export const reheld = (
   },
   group: string,
   focus: Focus | null,
+  returned: ReadonlyArray<SessionId>,
 ) =>
   held === null
     ? null
@@ -42,7 +48,7 @@ export const reheld = (
         AsyncResult.getOrElse(queries.groups, () => noGroups),
         held,
         group,
-        bringOf(queries.current),
+        bringOf(queries.current, returned),
         seenOf(queries.current, focus),
       );
 
@@ -84,10 +90,11 @@ export const refolded = (
     readonly groups: Queried<Valued>;
     readonly current: Queried<SessionId | null>;
   },
+  returned: ReadonlyArray<SessionId>,
 ) =>
   held &&
   folded(
     held,
     orderOf(AsyncResult.getOrElse(queries.groups, () => noGroups)),
-    bringOf(queries.current),
+    bringOf(queries.current, returned),
   );

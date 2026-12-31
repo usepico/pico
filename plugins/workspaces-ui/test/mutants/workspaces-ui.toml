@@ -499,8 +499,8 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens besi
 [[mutant]]
 id = 'workspaces-ui: without pico/unread the tree has no marks'
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = '.pipe(Stream.map(statesAsMarks))'
-replace = '.pipe(Stream.map(() => []))'
+find = 'Stream.map(statesAsMarks),'
+replace = 'Stream.map(() => []),'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'marks the sessions that need the user or run from pico/loop/states, and no session failed or unread' }
 
 [[mutant]]
@@ -1564,7 +1564,7 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "puts a ses
 [[mutant]]
 id = 'workspaces-ui: a session drawn after the pointer entered is not held'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'held && folded(held, groups, bringOf($.queries.current))'
+find = 'held && folded(held, groups, bringOf($.queries.current, $.model.returned))'
 replace = 'held'
 catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "keeps the place of a session drawn after the pointer entered, when a message moves it" }
 
@@ -2049,7 +2049,7 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 [[mutant]]
 id = 'workspaces-ui: a group that comes back draws all its sessions as new'
 file = 'plugins/workspaces-ui/src/hold.ts'
-find = '''? (listed?.closed ?? []).filter((session) => mine.includes(session))'''
+find = '''? closedIds(id, mine, new Set(listed?.must))'''
 replace = '''? mine'''
 catcher = { test = 'plugins/workspaces-ui/src/folding-return.test.ts', title = 'draws what the five-row rule gives it, though the pointer is on the list again' }
 
@@ -2236,7 +2236,7 @@ catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '
 [[mutant]]
 id = 'workspaces-ui: a failure of pico/unread/list empties the marks'
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = '''AsyncResult.getOrElse(known, (): Marked => [])'''
+find = '''AsyncResult.getOrElse(marks, (): Marked => [])'''
 replace = '''([] as Marked)'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '''keeps the marks it had when pico/unread/list fails for another reason''' }
 
@@ -2281,3 +2281,45 @@ file = 'plugins/workspaces-ui/src/ui/grouping/grouping-menu.ts'
 find = '''checked: value === chosen'''
 replace = '''checked: false'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''checks the choice in the menu and shows no workspace name in the other one''' }
+
+[[mutant]]
+id = 'workspaces-ui: a group that joins a hold counts its limit over the whole value'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '''closedIds(id, mine, new Set(listed?.must))'''
+replace = '''closedIds(id, listed?.sessions ?? [], new Set(listed?.must)).filter((session) => mine.includes(session))'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'draws a group that joins the hold by the sessions that are really in it' }
+
+[[mutant]]
+id = 'workspaces-ui: a session that an Undo brought back stays in the group the hold knew it in'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '''sessions: group.sessions.filter((session) => !returned.has(session)),'''
+replace = '''sessions: group.sessions,'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
+
+[[mutant]]
+id = 'workspaces-ui: an Undo of an archived session does not tell the hold'
+file = 'plugins/workspaces-ui/src/ui/folds/seen.ts'
+find = '''undo._tag === "Session" ? [undo.session] : []'''
+replace = '''[]'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
+
+[[mutant]]
+id = 'workspaces-ui: the hold that begins after an Undo does not know the session brought back'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''returned: $.model.undone,'''
+replace = '''returned: [],'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }
+
+[[mutant]]
+id = 'workspaces-ui: a failure of pico/loop/states ends the marks for good'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''Stream.catch(() => known),'''
+replace = '''Stream.catch((failed) => Stream.fail(failed)),'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'marks a session that asks once both come back at the next connection' }
+
+[[mutant]]
+id = 'workspaces-ui: the first hold does not know a session that no Undo brought back'
+file = 'plugins/workspaces-ui/src/ui/tree-model.ts'
+find = '''  undone: [],'''
+replace = '''  undone: ["01KDVDNA006WS0A7AS7VS1T4T4"],'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'returns to Needs you before its mark does, with the pointer coming back' }

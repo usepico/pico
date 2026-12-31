@@ -194,12 +194,19 @@ const traceIn = (dir: string, tick: Effect.Effect<void>) => {
     Effect.flatMap(did, (all) =>
       all.includes(line) ? Effect.void : Effect.andThen(tick, until(line)),
     );
+  // Answers once the cleanup of the step waits for its release.
+  const cleaning = (step: string): Effect.Effect<void> =>
+    Effect.flatMap(
+      files((fs) => fs.exists(`${dir}/cleaning-${step}`)),
+      (is) => (is ? Effect.void : Effect.andThen(tick, cleaning(step))),
+    );
   return {
     lines,
     did,
     until,
     hold: (step: string) => files((fs) => fs.writeFileString(`${dir}/hold-${step}`, "")),
     release: (step: string) => files((fs) => fs.remove(`${dir}/hold-${step}`)),
+    cleaning,
   };
 };
 

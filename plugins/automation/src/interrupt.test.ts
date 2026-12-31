@@ -249,11 +249,13 @@ describe("interrupt", () => {
     () =>
       Effect.gen(function* () {
         const { quiet, pico } = yield* world();
-        const { start, hold, release, until, interrupt, execution, ended, did } = yield* pico();
+        const { start, hold, release, until, interrupt, cleaning, execution, ended, did } =
+          yield* pico();
         yield* hold("cleanup-lock-mount");
         yield* start(nth(1), "acme/ci/halt", { name: "a" });
         yield* until("mount ends");
         yield* interrupt(nth(1));
+        yield* cleaning("lock-mount");
         yield* quiet;
         const found = yield* execution(nth(1));
         yield* release("cleanup-lock-mount");

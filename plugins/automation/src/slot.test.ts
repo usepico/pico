@@ -177,11 +177,12 @@ describe("a slot whose work does not succeed", () => {
     "stays held until a step that the interrupt cut has cleaned up: %s",
     (what) =>
       Effect.gen(function* () {
-        const { line, hold, release, interrupt, quiet, ended, did } = yield* picoWith();
+        const { line, hold, release, interrupt, cleaning, quiet, ended, did } = yield* picoWith();
         yield* line("G", [["a"], ["b"]]);
         yield* release("work-b");
         yield* hold(`cleanup-${what}`);
         yield* interrupt(nth(1));
+        yield* cleaning(what);
         yield* quiet;
         yield* release(`cleanup-${what}`);
         yield* ended(nth(2));
@@ -192,8 +193,19 @@ describe("a slot whose work does not succeed", () => {
 
   it.effect("stays held until a child that the interrupt stops has stopped", () =>
     Effect.gen(function* () {
-      const { start, hold, release, until, interrupt, slotted, quiet, ended, childOf, did } =
-        yield* picoWith();
+      const {
+        start,
+        hold,
+        release,
+        until,
+        interrupt,
+        slotted,
+        cleaning,
+        quiet,
+        ended,
+        childOf,
+        did,
+      } = yield* picoWith();
       yield* hold("run-tests");
       yield* hold("cleanup-run-tests");
       yield* start(nth(1), merge, { name: "a", group: "G" });
@@ -201,6 +213,7 @@ describe("a slot whose work does not succeed", () => {
       yield* start(nth(2), queued, { name: "b", group: "G" });
       yield* slotted(nth(2), "waiting");
       yield* interrupt(nth(1));
+      yield* cleaning("run-tests");
       yield* quiet;
       yield* release("cleanup-run-tests");
       yield* ended(nth(2));

@@ -120,11 +120,20 @@ export const processesOf = (home: string) =>
     .split("\n")
     .filter((line) => line.includes(home));
 
-// `pico start` detaches the launcher, so no parent pid ties it to the test. This process waits on a
-// pipe that only the test process holds. It reads "end" when the test ends the home itself, and EOF
-// when the test process is gone however it went. Either way it kills every process whose command
-// line names the home, the launcher first so it does not start its daemon again, and goes once a
-// look finds none: right away after "end", after 1 s of looking after EOF, for a start still on its way.
+export const killProcessesOf = (home: string) => {
+  for (const line of processesOf(home)) {
+    try {
+      process.kill(Number(line.trim().split(/\s+/u)[0]), "SIGKILL");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
+};
+
+// `pico start` detaches the launcher, so no parent pid ties it to the test. A detached sh holds the read end of a
+// pipe only the test process holds, so EOF means the test process is gone however it went. It kills the launcher
+// first so it cannot restart its daemon, and keeps looking for 1 s after EOF for a start still on its way. The
+// home goes in by environment so processesOf(home) does not list the sh.
 const ownerScript = `IFS= read -r mode
 need=5
 [ "$mode" = end ] && need=1
@@ -138,9 +147,6 @@ while [ $quiet -lt $need ] && [ $tries -lt 100 ]; do
 done
 `;
 
-// Ends what is left for the home, now when `end` runs and at the end of the scope, and after the test
-// process dies. `end` is safe to call twice. The home goes in by environment so the process is not
-// listed by processesOf(home).
 export const ownsHome = (home: string) =>
   Effect.acquireRelease(
     Effect.sync(() => {
@@ -154,7 +160,7 @@ export const ownsHome = (home: string) =>
       let ended: Promise<unknown> | undefined;
       const end = Effect.promise(() => {
         ended ??= (async () => {
-          child.stdin.write("end\n");
+          await child.stdin.write("end\n");
           await child.stdin.end();
           await child.exited;
         })();

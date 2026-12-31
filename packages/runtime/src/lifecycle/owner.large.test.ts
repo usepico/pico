@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { built, homeWith, processesOf } from "../../test/lifecycle-process.ts";
+import { built, homeWith, killProcessesOf, processesOf } from "../../test/lifecycle-process.ts";
 
 const commandOf = (pid: number) =>
   Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)]).stdout.toString();
@@ -18,24 +18,26 @@ it.live(
   "the launcher and the daemon that a test process started are gone within 10 s of that process being killed",
   () =>
     Effect.gen(function* () {
-      const owner = Bun.spawn(
-        [process.execPath, `${import.meta.dirname}/../../test/leak-owner.ts`],
-        {
-          stdout: "pipe",
-          stderr: "inherit",
-        },
+      let home = "";
+      const owner = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.spawn([process.execPath, `${import.meta.dirname}/../../test/leak-owner.ts`], {
+            stdout: "pipe",
+            stderr: "inherit",
+          }),
+        ),
+        (owner) =>
+          Effect.sync(() => {
+            owner.kill("SIGKILL");
+            if (home !== "") killProcessesOf(home);
+          }),
       );
       const line = yield* Effect.promise(() => firstLine(owner.stdout)).pipe(
         Effect.timeout("60 seconds"),
-        Effect.onError(() => Effect.sync(() => owner.kill("SIGKILL"))),
       );
-      const [launcher, daemon, home] = line.split(" ") as [string, string, string];
+      const [launcher, daemon, homePath] = line.split(" ") as [string, string, string];
+      home = homePath;
       const left = () => [launcher, daemon].filter((pid) => commandOf(Number(pid)).includes(home));
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          for (const pid of left()) process.kill(Number(pid), "SIGKILL");
-        }),
-      );
       expect(left()).toEqual([launcher, daemon]);
       owner.kill("SIGKILL");
       yield* Effect.promise(() => owner.exited);
@@ -48,15 +50,18 @@ it.live(
 
 it.live(
   "nothing of a home is left once the scope of a test that started pico ends, while the test process runs on",
-  () =>
-    Effect.gen(function* () {
+  () => {
+    let started = "";
+    return Effect.gen(function* () {
       const home = yield* Effect.gen(function* () {
         const { home, run } = yield* homeWith(built);
+        started = home;
         expect((yield* run(["start"])).code).toBe(0);
         expect(processesOf(home)).not.toEqual([]);
         return home;
       }).pipe(Effect.scoped);
       expect(processesOf(home)).toEqual([]);
-    }),
+    }).pipe(Effect.onError(() => Effect.sync(() => started !== "" && killProcessesOf(started))));
+  },
   90_000,
 );

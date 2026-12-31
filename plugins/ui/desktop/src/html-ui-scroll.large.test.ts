@@ -143,10 +143,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() =>
           long.locator("#tall").evaluate(() => {
-            const own = Object.getOwnPropertyDescriptor(window, "scrollY");
+            window.requestAnimationFrame = () => 0;
             Object.defineProperty(window, "scrollY", {
-              get: () =>
-                document.documentElement.getClientRects().length === 0 ? 0 : own?.get?.call(window),
+              get: () => (document.documentElement.getClientRects().length === 0 ? 0 : 900),
             });
             parent.postMessage({ kind: "scroll", top: 0 }, "*");
           }),

@@ -50,32 +50,31 @@ export const tabIn = (window: Window, n: number, title: string) =>
 
 export const texts = (locator: Locator) => promise(() => locator.allInnerTexts());
 
-// innerText of each match, read while it and the rows around it are not skipped for being far from the view.
-// A step of a fold is a row inside a row, and each skips its contents on its own.
-export const textsInRows = (locator: Locator) =>
-  promise(() =>
-    locator.evaluateAll((elements) =>
-      elements.map((element) => {
-        const skipping: Array<HTMLElement> = [];
-        for (
-          let each: HTMLElement | null = element as HTMLElement;
-          each;
-          each = each.parentElement
-        ) {
-          if (getComputedStyle(each).contentVisibility === "auto") skipping.push(each);
-        }
-        const before = skipping.map((each) => each.style.contentVisibility);
-        for (const each of skipping) each.style.contentVisibility = "visible";
-        const text = (element as HTMLElement).innerText;
-        skipping.forEach((each, at) => (each.style.contentVisibility = before[at] ?? ""));
-        return text;
-      }),
-    ),
-  );
+// Runs in the page, so it uses nothing outside itself. A step of a fold is a row inside a row, and each skips its contents on its own.
+const innerTextsLifted = (elements: Array<Element>) =>
+  elements.map((element) => {
+    const skipping: Array<HTMLElement> = [];
+    for (let each: HTMLElement | null = element as HTMLElement; each; each = each.parentElement) {
+      if (getComputedStyle(each).contentVisibility === "auto") skipping.push(each);
+    }
+    const before = skipping.map((each) => each.style.contentVisibility);
+    for (const each of skipping) each.style.contentVisibility = "visible";
+    const text = (element as HTMLElement).innerText;
+    skipping.forEach((each, at) => (each.style.contentVisibility = before[at] ?? ""));
+    return text;
+  });
 
-// The one match's innerText, read the same way.
+// innerText of each match, read while it and the rows around it are not skipped for being far from the view.
+export const textsInRows = (locator: Locator) =>
+  promise(() => locator.evaluateAll(innerTextsLifted));
+
+// The one match's innerText, read the same way. Like innerText(), it waits for the match and fails on none or several.
 export const textInRows = (locator: Locator) =>
-  Effect.map(textsInRows(locator), (all) => (all.length === 1 ? all[0] : `${all.length} matches`));
+  promise(async () => {
+    await locator.waitFor({ state: "attached" });
+    const [text] = await locator.evaluateAll(innerTextsLifted);
+    return text as string;
+  });
 
 // Scrolls the element into view, as a person would to read it, and waits until the browser draws it:
 // a row far from the view skips its contents, so they have no box.

@@ -15,7 +15,7 @@ import {
   sidebar,
   sidebarToggle,
 } from "../test/layout-window.ts";
-import { FirstParty, filling, holding } from "../test/pico.ts";
+import { FirstParty, filling, holding, type scriptOn } from "../test/pico.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
@@ -52,12 +52,28 @@ const userMessages = (page: Page, text: string) =>
     return conversation.split(text).length - 1;
   });
 
+type Script = Effect.Success<ReturnType<typeof scriptOn>>;
+
+const inputsOf = (script: Script, text: string) =>
+  Effect.map(
+    script("pico/transcript/read", { session: s1, limit: 1000 }),
+    (read) =>
+      (
+        read as {
+          readonly entries: ReadonlyArray<{ readonly kind: string; readonly data: unknown }>;
+        }
+      ).entries.filter(({ kind, data }) => kind === "input" && JSON.stringify(data).includes(text))
+        .length,
+  );
+
 const emitted = (page: Page) =>
   promise(() => page.evaluate(() => Number(localStorage.getItem("row-traps-emitted") ?? 0)));
 
 const trapped = (variant: "plain" | "untyped" | "twice") =>
   Effect.gen(function* () {
-    const { home, page } = yield* opened(enabled("row-traps-ui"), { "row-traps-send": variant });
+    const { home, page, script } = yield* opened(enabled("row-traps-ui"), {
+      "row-traps-send": variant,
+    });
     const button = sendName(page);
     yield* promise(() => button.waitFor());
     expect(yield* promise(() => button.getAttribute("type"))).toBe(
@@ -82,6 +98,7 @@ const trapped = (variant: "plain" | "untyped" | "twice") =>
         requests,
       });
       expect(yield* userMessages(page, `${variant} ${how}`)).toBe(1);
+      expect(yield* inputsOf(script, `${variant} ${how}`)).toBe(1);
       expect(yield* promise(() => button.innerText())).toBe("Stop");
       expect((yield* emitted(page)) - sentBefore).toBeGreaterThanOrEqual(
         variant === "twice" ? 2 : 1,
@@ -313,7 +330,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "sends once and stops nothing for a click, a double click and a held Enter on pico's own Send",
     () =>
       Effect.gen(function* () {
-        const { home, page } = yield* opened("");
+        const { home, page, script } = yield* opened("");
         const button = sendName(page);
         for (const how of ["click", "dblclick", "enter"] as const) {
           yield* typeMessage(page, holding(`own ${how}`));
@@ -328,6 +345,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             );
           yield* pause(page, 2_000);
           expect(yield* userMessages(page, `own ${how}`)).toBe(1);
+          expect(yield* inputsOf(script, `own ${how}`)).toBe(1);
           expect(yield* promise(() => button.innerText())).toBe("Stop");
           yield* promise(() => button.click());
           yield* settled(

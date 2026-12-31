@@ -56,9 +56,9 @@ describe("the themes", () => {
         }
   });
 
-  it("read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, and each syntax color on muted", () => {
+  it("read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface, and the sign, number and text of a changed row of an edit's diff on that row", () => {
     const all = rows();
-    expect(all).toHaveLength(250);
+    expect(all).toHaveLength(360);
     expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
   });
 

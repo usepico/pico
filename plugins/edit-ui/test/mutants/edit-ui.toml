@@ -127,3 +127,30 @@ file = 'plugins/edit-ui/src/api.ts'
 find = 'UiPlugin.api("pico/edit-ui"'
 replace = 'UiPlugin.api("pico/edit-ui-x"'
 catcher = { test = 'plugins/ui/desktop/src/edit-ui.large.test.ts', harness = 'vitest-large', title = "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again" }
+
+[[mutant]]
+id = "edit-ui: a removed row has a 14% tint"
+file = 'plugins/edit-ui/src/ui/edit.module.css'
+find = 'color-mix(in oklab, var(--destructive) 10%, transparent)'
+replace = 'color-mix(in oklab, var(--destructive) 14%, transparent)'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface, and the sign, number and text of a changed row of an edit's diff on that row" }
+
+[[mutant]]
+id = "edit-ui: the sign of a removed row is the plain destructive color"
+file = 'plugins/edit-ui/src/ui/edit.module.css'
+find = 'color-mix(in oklab, var(--destructive) 60%, var(--foreground))'
+replace = 'var(--destructive)'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface, and the sign, number and text of a changed row of an edit's diff on that row" }
+
+[[mutant]]
+id = "edit-ui: the line number of a changed row is muted"
+file = 'plugins/edit-ui/src/ui/edit.module.css'
+find = '''
+.row[data-sign="-"] .number {
+  color: inherit;
+}'''
+replace = '''
+.row[data-sign="-"] .number {
+  color: var(--muted-foreground);
+}'''
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface, and the sign, number and text of a changed row of an edit's diff on that row" }

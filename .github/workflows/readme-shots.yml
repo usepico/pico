@@ -70,5 +70,5 @@ jobs:
       - uses: ./.github/actions/report-failure
         with:
           label: stale-readme-pictures
-          title: README pictures need retaking
+          title: README pictures check failed
           text: ${{ steps.text.outputs.text }}

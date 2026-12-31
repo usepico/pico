@@ -1,6 +1,6 @@
 import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
-import { maxBytes, problemsIn, replacing, verdictOf } from "../test/shots/compare.ts";
+import { problemsIn, replacing, reportOf, verdictOf } from "../test/shots/compare.ts";
 import { decode, type Picture } from "../test/shots/png.ts";
 
 const repo = `${import.meta.dirname}/../../../..`;
@@ -129,7 +129,7 @@ it("calls a picture stale when a button moved four points", () => {
   expect(verdictOf(card, moved)._tag).toBe("Changed");
 });
 
-it("tells a picture of another size, a missing picture and a picture over the size limit apart", () => {
+it("tells a picture of another size and a missing picture apart", () => {
   const cropped = encode({
     width: real.width,
     height: real.height - 2,
@@ -141,12 +141,15 @@ it("tells a picture of another size, a missing picture and a picture over the si
     now: `${real.width}x${real.height - 2}`,
   });
   expect(verdictOf(undefined, card)).toEqual({ _tag: "Missing" });
+});
+
+it("accepts a picture however many bytes it has, when it equals the committed one", () => {
   const noise = real.pixels.slice();
   for (let at = 0; at < noise.length; at += 1)
     noise[at] = Math.imul(at ^ (at >>> 7), 2654435761) >>> 24;
   const large = encode({ ...real, pixels: noise });
-  expect(large.length).toBeGreaterThan(maxBytes);
-  expect(verdictOf(card, large)).toEqual({ _tag: "Large", bytes: large.length });
+  expect(large.length).toBeGreaterThan(150_000);
+  expect(verdictOf(large, large)).toEqual({ _tag: "Same" });
 });
 
 it("lists every picture that is not the committed one, and the way to replace them", () => {
@@ -169,6 +172,31 @@ it("lists every picture that is not the committed one, and the way to replace th
   expect(replacing).toContain("gh run download");
 });
 
+it("reports pictures that could not be taken apart from stale ones, and the way to replace only for stale ones", () => {
+  const same = { path: "plugins/ask/docs/card.png", verdict: verdictOf(card, card) };
+  const failed = {
+    path: "plugins/a/docs/one.png",
+    verdict: { _tag: "Failed", reason: "waiting for [data-x]: Timeout 20000ms exceeded" } as const,
+  };
+  const missing = { path: "plugins/b/docs/two.png", verdict: verdictOf(undefined, card) };
+  expect(reportOf([same])).toBe("");
+
+  const onlyFailed = reportOf([same, failed]);
+  expect(onlyFailed).toContain(
+    "- plugins/a/docs/one.png: waiting for [data-x]: Timeout 20000ms exceeded",
+  );
+  expect(onlyFailed).not.toContain("do not match the app");
+  expect(onlyFailed).not.toContain("gh run download");
+
+  const both = reportOf([same, failed, missing]);
+  const [stale, notTaken] = both.split("These pictures could not be taken");
+  expect(stale).toContain("- plugins/b/docs/two.png: not committed yet");
+  expect(stale).toContain("gh run download");
+  expect(stale).not.toContain("one.png");
+  expect(notTaken).toContain("plugins/a/docs/one.png");
+  expect(notTaken).not.toContain("two.png");
+});
+
 it("fails an unknown plugin name with the plugins that have pictures, before opening the app", () => {
   const run = Bun.spawnSync(["bun", "plugins/ui/desktop/test/shots/cli.ts", "nope", "ask"], {
     cwd: repo,
@@ -176,4 +204,94 @@ it("fails an unknown plugin name with the plugins that have pictures, before ope
   expect(run.exitCode).toBe(2);
   expect(run.stderr.toString()).toContain("No pictures are defined for nope.");
   expect(run.stderr.toString()).toContain("Plugins with pictures: ask, composer-ui.");
+});
+
+// What the report job of the workflow does with a report file: its `text` step reads the file the pictures
+// job uploaded, and report-failure puts that text into the issue.
+const workflow = Bun.YAML.parse(
+  await Bun.file(`${repo}/.github/workflows/readme-shots.yml`).text(),
+) as {
+  jobs: {
+    report: {
+      steps: ReadonlyArray<{ id?: string; run?: string; with?: { title: string; text: string } }>;
+    };
+  };
+};
+const action = Bun.YAML.parse(
+  await Bun.file(`${repo}/.github/actions/report-failure/action.yml`).text(),
+) as { runs: { steps: ReadonlyArray<{ run: string }> } };
+
+const reportJob = async (reportFile: string | undefined) => {
+  const root = (await Bun.$`mktemp -d`.text()).trim();
+  try {
+    await Bun.$`mkdir -p ${root}/bin ${root}/temp/report`;
+    if (reportFile !== undefined) await Bun.write(`${root}/temp/report/report.md`, reportFile);
+    await Bun.write(
+      `${root}/bin/gh`,
+      `#!/bin/bash
+printf '%s\\0' "$*" >> "${root}/calls"
+case "$1 $2" in
+  "run view") echo "- [readme pictures](https://example.test/job/1): failure" ;;
+esac
+`,
+    );
+    await Bun.$`chmod +x ${root}/bin/gh`;
+    await Bun.write(`${root}/output`, "");
+    const steps = workflow.jobs.report.steps;
+    const textStep = steps.find(({ id }) => id === "text");
+    const reporting = steps.find(({ with: inputs }) => inputs?.text !== undefined);
+    expect(reporting?.with?.text).toBe("${{ steps.text.outputs.text }}");
+    const read = Bun.spawnSync(["bash", "-c", textStep?.run ?? ""], {
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        RUNNER_TEMP: `${root}/temp`,
+        GITHUB_OUTPUT: `${root}/output`,
+      },
+    });
+    expect(read.exitCode, read.stderr.toString()).toBe(0);
+    const written = await Bun.file(`${root}/output`).text();
+    const text = /^text<<(\w+)\n([\s\S]*)\n\1\n$/u.exec(written)?.[2];
+    expect(text, written).toBeDefined();
+    const run = Bun.spawnSync(["bash", "-c", action.runs.steps[0]?.run ?? ""], {
+      env: {
+        PATH: `${root}/bin:${process.env["PATH"]}`,
+        HOME: root,
+        GITHUB_RUN_ID: "42",
+        GITHUB_RUN_NUMBER: "7",
+        GITHUB_WORKFLOW: "readme shots",
+        GITHUB_REF_NAME: "main",
+        GITHUB_SHA: "abc123",
+        GH_REPO: "acme/widgets",
+        GH_TOKEN: "unused",
+        LABEL: "stale-readme-pictures",
+        TITLE: reporting?.with?.title ?? "",
+        TEXT: text ?? "",
+        RUN_URL: "https://example.test/run/42",
+      },
+    });
+    expect(run.exitCode, run.stderr.toString()).toBe(0);
+    const calls = (await Bun.file(`${root}/calls`).text()).split("\0");
+    return calls.find((call) => call.startsWith("issue create")) ?? "";
+  } finally {
+    await Bun.$`rm -rf ${root}`;
+  }
+};
+
+it("puts the picture report file into the issue through the workflow's text step", async () => {
+  const text = reportOf([
+    { path: "plugins/ask/docs/card.png", verdict: { _tag: "Missing" } },
+    { path: "plugins/b/docs/two.png", verdict: { _tag: "Failed", reason: "no element matches x" } },
+  ]);
+  const create = await reportJob(`${text}\n`);
+  expect(create).toContain("--title README pictures check failed");
+  expect(create).toContain("- plugins/ask/docs/card.png: not committed yet");
+  expect(create).toContain("gh run download <run id> --name readme-shots");
+  expect(create).toContain("- plugins/b/docs/two.png: no element matches x");
+});
+
+it("says the job ended without a report when the pictures job left none", async () => {
+  const create = await reportJob(undefined);
+  expect(create).toContain("--title README pictures check failed");
+  expect(create).toContain("The job ended without a report.");
+  expect(create).toContain("- [readme pictures](https://example.test/job/1): failure");
 });

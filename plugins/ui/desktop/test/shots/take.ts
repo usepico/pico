@@ -1,5 +1,6 @@
 // Takes the pictures of plugins' READMEs from the real desktop app, all in one window on one home.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import type { Page } from "playwright";
@@ -10,10 +11,9 @@ import { picoHomeWith, scriptOn, startDaemon } from "../pico.ts";
 import { openFromMenu, promise, panels, sessionRow, settled, tabIn } from "../window-tabs.ts";
 import { pictureOf, type Mark, type PluginShots, type Scene, type Shot } from "./define.ts";
 
-interface Taken {
-  readonly path: string;
-  readonly png: Uint8Array;
-}
+type Outcome =
+  | { readonly path: string; readonly png: Uint8Array }
+  | { readonly path: string; readonly failed: string };
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const windowSize = { width: 1200, height: 800 };
@@ -74,41 +74,57 @@ const regionOf = (page: Page, selectors: ReadonlyArray<string>) =>
     { each: selectors, space: margin },
   );
 
-const step = <A>(path: string, what: string, run: () => Promise<A>) =>
+const step = <A>(what: string, run: () => Promise<A>) =>
   Effect.tryPromise({
     try: run,
     catch: (cause) =>
       new ShotFailed({
-        message: `${path}: ${what}: ${cause instanceof Error ? cause.message : String(cause)}`,
+        message: `${what}: ${cause instanceof Error ? cause.message : String(cause)}`,
       }),
-  }).pipe(Effect.orDie);
+  });
+
+const cleanUp = (page: Page) =>
+  Effect.tryPromise(async () => {
+    await unmarked(page);
+    await page.keyboard.press("Escape");
+  }).pipe(Effect.ignore);
 
 const shoot = (window: Window, plugin: string, shot: Shot) =>
   Effect.gen(function* () {
     const path = pictureOf(plugin, shot.name);
     const { page } = window;
     const tab = tabIn(window, 0, "Sessions");
-    const opened = yield* step(path, "looking for the Sessions tab", () => tab.count());
+    const opened = yield* step("looking for the Sessions tab", () => tab.count());
     if (opened === 0) yield* openFromMenu(window, 0, "Sessions");
-    else yield* step(path, "opening the Sessions tab", () => tab.click());
-    yield* step(path, `opening session ${shot.session}`, () =>
+    else yield* step("opening the Sessions tab", () => tab.click());
+    yield* step(`opening session ${shot.session}`, () =>
       sessionRow(window, shot.session).click({ timeout: patience }),
     );
     const { act } = shot;
-    if (act !== undefined) yield* step(path, "its steps", () => act(page));
-    yield* step(path, `waiting for ${shot.wait}`, () =>
-      page.locator(shot.wait).first().waitFor({ state: "visible", timeout: patience }),
+    if (act !== undefined) yield* step("its steps", () => act(page));
+    yield* step(`waiting for ${shot.wait}`, () =>
+      page.waitForSelector(shot.wait, { state: "visible", timeout: patience }),
     );
-    const png = yield* step(path, "taking the picture", async () => {
+    const png = yield* step("taking the picture", async () => {
       await page.mouse.move(0, 0);
       if (shot.marks !== undefined) await markOver(page, shot.marks);
       const clip = await regionOf(page, shot.shoot);
-      const taken = await page.screenshot({ clip, animations: "disabled", caret: "hide" });
-      await unmarked(page);
-      return new Uint8Array(taken);
+      return new Uint8Array(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
     });
-    return { path, png } satisfies Taken;
+    return { path, png } satisfies Outcome;
   });
+
+// A shot that fails is one row of the result, and the next shot starts from a window with no marks and no popup.
+const attempt = (window: Window, plugin: string, shot: Shot) =>
+  shoot(window, plugin, shot).pipe(
+    Effect.catchCause((cause) => {
+      const error = Cause.squash(cause);
+      const path = pictureOf(plugin, shot.name);
+      const failed = error instanceof ShotFailed ? error.message : Cause.pretty(cause);
+      return Effect.succeed({ path, failed } satisfies Outcome);
+    }),
+    Effect.ensuring(cleanUp(window.page)),
+  );
 
 const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
   Effect.gen(function* () {
@@ -121,17 +137,38 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
       name: "demo",
       projects: [project],
     })) as { readonly id: string };
+    const sent = new Map<string, number>();
     const scene: Scene = {
-      file: (relative, text) => writeFile(`${project}/${relative}`, text),
+      file: (relative, text) => {
+        const folder = relative.slice(0, Math.max(0, relative.lastIndexOf("/")));
+        return Effect.andThen(
+          makeDirectory(folder === "" ? project : `${project}/${folder}`),
+          writeFile(`${project}/${relative}`, text),
+        );
+      },
       chat: (session, message) =>
         Effect.gen(function* () {
-          yield* script("pico/loop/create", { id: session, cwd: project, model });
-          yield* script("pico/workspaces/open", { workspace: id, session });
+          const before = sent.get(session) ?? 0;
+          if (before === 0) {
+            yield* script("pico/loop/create", { id: session, cwd: project, model });
+            yield* script("pico/workspaces/open", { workspace: id, session });
+          }
+          sent.set(session, before + 1);
           yield* script("pico/loop/send", {
             session,
-            id: `${session.slice(0, 20)}SEND00`,
+            id: `${session.slice(0, 10)}${session.slice(-8)}${String(before).padStart(8, "0")}`,
             text: message,
           });
+          yield* settled(
+            script("pico/transcript/read", {
+              session,
+              where: { _tag: "In", field: "kind", values: ["run-end"] },
+            }).pipe(
+              Effect.map((read) => (read as { entries: ReadonlyArray<unknown> }).entries.length),
+            ),
+            (runs) => runs === before + 1,
+            "30 seconds",
+          );
         }),
     };
     for (const each of plugins) yield* each.prepare(scene);
@@ -154,9 +191,9 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
       (width) => width === windowSize.width,
       "15 seconds",
     );
-    const taken: Array<Taken> = [];
+    const taken: Array<Outcome> = [];
     for (const each of plugins)
-      for (const shot of each.shots) taken.push(yield* shoot(window, each.plugin, shot));
+      for (const shot of each.shots) taken.push(yield* attempt(window, each.plugin, shot));
     return taken;
   });
 

@@ -22,4 +22,4 @@ Which database should the billing service use?
 ## Watch out
 
 - A run that asks ends as `WaitingForUser`. Code that reacts to a run's end must not read that as "the work is done".
-- ask is off while `conversation-ui` or `composer-ui` is off, since nobody could see the card.
+- ask is off while [`conversation-ui`](../conversation-ui/README.md) or [`composer-ui`](../composer-ui/README.md) is off, since nobody could see the card.

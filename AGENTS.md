@@ -139,7 +139,8 @@ the files. The run ends red while a picture differs, and uploads its pictures ei
 
 ```sh
 gh workflow run readme-shots.yml --ref <branch>
-gh run list --workflow readme-shots.yml --branch <branch> --limit 1    # the run id
+gh run list --workflow readme-shots.yml --branch <branch> --limit 1    # the run id; list again while it shows an older run
+gh run watch <run id>    # waits until the run has finished
 gh run download <run id> --name readme-shots
 ```
 

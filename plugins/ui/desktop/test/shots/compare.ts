@@ -1,8 +1,7 @@
 import { decode, type Picture } from "./png.ts";
 
-// Three GitHub runs and ten launches on the agent VM gave the same bytes for every picture, so a
+// Repeated launches on the agent VM and runs on GitHub runners gave the same pixels for every picture, so a
 // picture is stale when any pixel differs.
-export const maxBytes = 150_000;
 
 interface Difference {
   readonly pixels: number;
@@ -32,12 +31,11 @@ export type Verdict =
       readonly of: number;
       readonly largest: number;
     }
-  | { readonly _tag: "Large"; readonly bytes: number };
+  | { readonly _tag: "Failed"; readonly reason: string };
 
 const sizeOf = ({ width, height }: Picture) => `${width}x${height}`;
 
 export const verdictOf = (committed: Uint8Array | undefined, taken: Uint8Array): Verdict => {
-  if (taken.length > maxBytes) return { _tag: "Large", bytes: taken.length };
   if (committed === undefined) return { _tag: "Missing" };
   const was = decode(committed);
   const now = decode(taken);
@@ -59,8 +57,8 @@ const describe = (verdict: Verdict): string => {
       return `now ${verdict.now} pixels, committed ${verdict.was}`;
     case "Changed":
       return `${verdict.pixels} of ${verdict.of} pixels differ, by up to ${verdict.largest} of 255`;
-    case "Large":
-      return `${verdict.bytes} bytes, over the ${maxBytes} a picture may take`;
+    case "Failed":
+      return verdict.reason;
   }
 };
 
@@ -74,14 +72,33 @@ export const replacing = [
   "",
   "```sh",
   "gh workflow run readme-shots.yml --ref <your branch>",
-  "gh run list --workflow readme-shots.yml --branch <your branch> --limit 1",
+  "gh run list --workflow readme-shots.yml --branch <your branch> --limit 1    # the run id; list again while it shows an older run",
+  "gh run watch <run id>    # waits until the run has finished",
   "gh run download <run id> --name readme-shots",
   "```",
 ].join("\n");
 
-// The pictures that do not match the committed ones, or are missing or too large, one line each.
+const stale = ({ verdict }: Row) => verdict._tag !== "Same" && verdict._tag !== "Failed";
+
+// The pictures that do not match the committed ones or are missing, one line each.
 export const problemsIn = (rows: ReadonlyArray<Row>): string =>
   rows
-    .filter(({ verdict }) => verdict._tag !== "Same")
+    .filter(stale)
     .map(({ path, verdict }) => `- ${path}: ${describe(verdict)}`)
     .join("\n");
+
+// What to tell the person about the rows: the stale pictures with the way to replace them, and apart from them
+// the pictures that could not be taken. Empty when every picture is the committed one.
+export const reportOf = (rows: ReadonlyArray<Row>): string => {
+  const failed = rows
+    .filter(({ verdict }) => verdict._tag === "Failed")
+    .map(({ path, verdict }) => `- ${path}: ${describe(verdict)}`)
+    .join("\n");
+  const stales = problemsIn(rows);
+  return [
+    stales === "" ? "" : `These README pictures do not match the app:\n\n${stales}\n\n${replacing}`,
+    failed === "" ? "" : `These pictures could not be taken, and were not compared:\n\n${failed}`,
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
+};

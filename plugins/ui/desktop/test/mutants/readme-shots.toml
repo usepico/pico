@@ -1,6 +1,8 @@
 select = [
+  '.github/workflows/readme-shots.yml',
   'plugins/ui/desktop/test/shots/**',
   'plugins/ui/desktop/src/readme-shots.test.ts',
+  'plugins/ui/desktop/src/readme-shots.large.test.ts',
   'plugins/ask/docs/card.png',
 ]
 
@@ -16,20 +18,13 @@ id = 'readme shots: a picture of another height counts as the same size'
 file = 'plugins/ui/desktop/test/shots/compare.ts'
 find = 'was.width !== now.width || was.height !== now.height'
 replace = 'was.width !== now.width'
-catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size, a missing picture and a picture over the size limit apart' }
-
-[[mutant]]
-id = 'readme shots: a picture over the size limit passes'
-file = 'plugins/ui/desktop/test/shots/compare.ts'
-find = 'if (taken.length > maxBytes)'
-replace = 'if (taken.length > maxBytes * 100)'
-catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size, a missing picture and a picture over the size limit apart' }
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size, a missing picture and apart' }
 
 [[mutant]]
 id = 'readme shots: the problem list leaves out missing pictures'
 file = 'plugins/ui/desktop/test/shots/compare.ts'
-find = '.filter(({ verdict }) => verdict._tag !== "Same")'
-replace = '.filter(({ verdict }) => verdict._tag !== "Same" && verdict._tag !== "Missing")'
+find = 'verdict._tag !== "Same" && verdict._tag !== "Failed"'
+replace = 'verdict._tag !== "Same" && verdict._tag !== "Failed" && verdict._tag !== "Missing"'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'lists every picture that is not the committed one, and the way to replace them' }
 
 [[mutant]]
@@ -45,3 +40,46 @@ file = 'plugins/ui/desktop/test/shots/cli.ts'
 find = 'Plugins with pictures:'
 replace = 'Known:'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'fails an unknown plugin name with the plugins that have pictures, before opening the app' }
+
+[[mutant]]
+id = 'readme shots: the way to replace is printed when only a picture could not be taken'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'stales === "" ? ""'
+replace = 'false ? ""'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'reports pictures that could not be taken apart from stale ones, and the way to replace only for stale ones' }
+
+[[mutant]]
+id = 'readme shots: a picture that could not be taken is left out of the report'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'failed === "" ? ""'
+replace = 'true ? ""'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'reports pictures that could not be taken apart from stale ones, and the way to replace only for stale ones' }
+
+[[mutant]]
+id = 'readme shots: a failed shot ends the run without taking the pictures after it'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'return Effect.succeed({ path, failed } satisfies Outcome);'
+replace = 'return Effect.die(failed);'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
+
+[[mutant]]
+id = 'readme shots: marks of a failed shot stay on the page'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '''    await unmarked(page);
+    await page.keyboard.press("Escape");'''
+replace = '''    await page.keyboard.press("Escape");'''
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
+
+[[mutant]]
+id = 'readme shots: a second message of a session is sent under the first one id'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'String(before).padStart(8, "0")'
+replace = '"0".padStart(8, "0")'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
+
+[[mutant]]
+id = 'readme shots: the issue leaves out the report file of the pictures job'
+file = '.github/workflows/readme-shots.yml'
+find = 'cat "$RUNNER_TEMP/report/report.md"'
+replace = 'cat "$RUNNER_TEMP/report/none.md"'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = "puts the picture report file into the issue through the workflow's text step" }

@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BuiltApp } from "../electron.ts";
 import { FirstParty } from "../pico.ts";
-import { problemsIn, replacing, type Row, verdictOf } from "./compare.ts";
+import { problemsIn, replacing, reportOf, type Row, verdictOf } from "./compare.ts";
 import { known } from "./index.ts";
 import { decode } from "./png.ts";
 import { takeShots } from "./take.ts";
@@ -50,7 +50,14 @@ const taken = await Effect.runPromise(
 
 const rows: Array<Row> = [];
 const written: Array<string> = [];
-for (const { path, png } of taken) {
+for (const outcome of taken) {
+  const { path } = outcome;
+  if ("failed" in outcome) {
+    rows.push({ path, verdict: { _tag: "Failed", reason: outcome.failed } });
+    process.stdout.write(`${path}  Failed\n`);
+    continue;
+  }
+  const { png } = outcome;
   const file = Bun.file(`${root}/${path}`);
   const committed = (await file.exists()) ? new Uint8Array(await file.arrayBuffer()) : undefined;
   const verdict = verdictOf(committed, png);
@@ -64,14 +71,14 @@ for (const { path, png } of taken) {
   }
 }
 
-const problems = problemsIn(rows);
-if (check && problems !== "") {
-  const text = `These README pictures do not match the app:\n\n${problems}\n\n${replacing}`;
+const failed = rows.some(({ verdict }) => verdict._tag === "Failed");
+const text = reportOf(check ? rows : rows.filter(({ verdict }) => verdict._tag === "Failed"));
+if (failed || (check && text !== "")) {
   say(text);
   await report(text);
   process.exit(1);
 }
 if (written.length > 0 && process.platform !== "linux")
   say(
-    `\nThese pictures come from ${process.platform}, which draws text differently from the GitHub runner, so do not commit them:\n${problems}\n\n${replacing}`,
+    `\nThese pictures come from ${process.platform}, which draws text differently from the GitHub runner, so do not commit them:\n${problemsIn(rows)}\n\n${replacing}`,
   );

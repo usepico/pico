@@ -5,8 +5,9 @@ import type { Page } from "playwright";
 export interface Scene {
   // Writes a file of the demo workspace's project, such as a file that a mention in the message field lists.
   readonly file: (relative: string, text: string) => Effect.Effect<void>;
-  // Makes the session with this id in the demo workspace and sends it the message, which the test model
-  // answers as test/pico.ts says, such as with asking(...).
+  // Sends the message to the session with this id, which the first call makes in the demo workspace, and
+  // waits until its run has ended. Call again for the next turn of the conversation. The test model answers
+  // as test/pico.ts says, such as with asking(...).
   readonly chat: (session: string, message: string) => Effect.Effect<void>;
 }
 

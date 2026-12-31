@@ -34,7 +34,7 @@ esac
   return root;
 };
 
-const report = (root: string, text?: string) => {
+const report = (root: string, text?: string, title = "README pictures check failed") => {
   const result = spawnSync("bash", ["-c", script], {
     encoding: "utf8",
     env: {
@@ -48,7 +48,7 @@ const report = (root: string, text?: string) => {
       GH_REPO: "acme/widgets",
       GH_TOKEN: "unused",
       LABEL: "stale-readme-pictures",
-      TITLE: "README pictures need retaking",
+      TITLE: title,
       TEXT: text ?? "",
       RUN_URL: "https://example.test/run/42",
     },
@@ -63,7 +63,7 @@ it("opens an issue under its own label that lists the failed jobs and the extra 
     "label create stale-readme-pictures --force --color B60205 --description The readme shots run failed",
   );
   const create = calls.find((call) => call.startsWith("issue create"));
-  expect(create).toContain("--label stale-readme-pictures --title README pictures need retaking");
+  expect(create).toContain("--label stale-readme-pictures --title README pictures check failed");
   expect(create).toContain("- [readme pictures](https://example.test/job/1): failure");
   expect(create).toContain("- plugins/ask/docs/card.png: 12 of 651984 pixels differ");
 });

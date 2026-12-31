@@ -32,7 +32,7 @@ export const composerUi: PluginShots = {
         await page.locator(field).click();
         await page.keyboard.type("Compare it with the old invoices in @billing.t");
       },
-      wait: popup,
+      wait: `${popup} mark:text-is("billing.t")`,
       shoot: [panel, popup, "form:has([data-message-field])"],
       marks: [
         { on: panel, label: "1" },

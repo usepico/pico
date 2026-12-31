@@ -223,12 +223,13 @@ describe("a press on a plugin's send button", () => {
         [ownSend({ latch })],
       );
       const { element, switchTo } = yield* pico.window.show(s1);
+      yield* mark(pico, "run-start");
       press(element, "[data-late]");
       switchTo(s2);
       yield* until(() => fieldText(messageField(element)) === "second");
       yield* latch.open;
       yield* idle;
-      expect(pico.sent).toStrictEqual([]);
+      expect([pico.sent, pico.interrupted]).toStrictEqual([[], []]);
       expect(fieldText(messageField(element))).toBe("second");
     }).pipe(Effect.scoped),
   );
@@ -242,6 +243,7 @@ describe("a press on a plugin's send button", () => {
       yield* until(() => pico.sent.length === 1);
       yield* idle;
       expect(pico.sent.map(({ session, text }) => [session, text])).toStrictEqual([[s1, "first"]]);
+      expect(pico.interrupted).toStrictEqual([]);
       expect(fieldText(messageField(element))).toBe("second");
     }).pipe(Effect.scoped),
   );

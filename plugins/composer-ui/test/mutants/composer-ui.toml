@@ -1217,7 +1217,7 @@ id = "composer-ui: a missing item view breaks the row"
 file = 'plugins/composer-ui/src/ui/row/groups.ts'
 find = 'props: { session }, fallback: () => h.span });'
 replace = 'props: { session }, fallback: () => h.span.children("missing") });'
-catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows no item for a type whose Feature no plugin provides, and no gap in its place" }
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows no item for a type whose Feature no plugin provides" }
 
 [[mutant]]
 id = "composer-ui: a handler may add a row item of another plugin"
@@ -1767,3 +1767,29 @@ file = 'plugins/composer-ui/src/ui/composer.module.css'
 find = '.right:not(:has(> .item > :not(span:empty))) {'
 replace = '.right:not(:has(> .item > :not(:empty))) {'
 catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "shows an item whose root is a button or an input with no children" }
+
+[[mutant]]
+id = "composer-ui: an item whose root is an empty span leaves a gap in the row"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''
+.item > span:empty {
+  display: none;
+}
+'''
+replace = '''
+.item > span:empty {
+  display: inline;
+}
+'''
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "takes no room for items that draw an empty span, on the left or on the right" }
+
+[[mutant]]
+id = "composer-ui: an item wider than the composer leaves it"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''
+.item > * {
+  max-width: 100%;
+}
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "keeps an item 400 px wide on each side inside the composer at 320 px with a long model name, with nothing cut off or scrolled" }

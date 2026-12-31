@@ -142,14 +142,43 @@ const manyLayers = Many.map((View, at) =>
   ),
 );
 
+const wideLeft = ActionName.make("acme/row-traps-ui/wide-0");
+const wideRight = ActionName.make("acme/row-traps-ui/wide-1");
+const hollowLeft = ActionName.make("acme/row-traps-ui/hollow-0");
+const hollowRight = ActionName.make("acme/row-traps-ui/hollow-1");
+const Edge = ["wide-0", "wide-1", "hollow-0", "hollow-1"].map((name) =>
+  ItemView(`acme/row-traps-ui/${name}`),
+);
+const edgeLayers = Edge.map((View, at) =>
+  View.toLayer(
+    Html.component({
+      name: `Edge${at}`,
+      props: View.props,
+      model: Schema.Struct({}),
+      message: Schema.Never,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        at < 2
+          ? h.span
+              .attr("data-trap", "wide")
+              .style({ display: "inline-block", width: "400px", flex: "none" })
+              .children(`wide ${at}`)
+          : h.span,
+    }),
+  ),
+);
+
 export default UiPlugin.define(
-  UiPlugin.api("acme/row-traps-ui", { features: [Note, Bare, Field, ...Many] }),
+  UiPlugin.api("acme/row-traps-ui", { features: [Note, Bare, Field, ...Many, ...Edge] }),
   {
     features: Layer.mergeAll(
       Note.toLayer(NoteText),
       Bare.toLayer(BareText),
       Field.toLayer(FieldText),
       ...manyLayers,
+      ...edgeLayers,
     ),
     replaces: Layer.mergeAll(SendButton.toLayer(SendTrap), AttachButton.toLayer(AttachTrap)),
     hooks: [
@@ -158,17 +187,25 @@ export default UiPlugin.define(
           ? []
           : list === "nosend"
             ? items.filter(({ type }) => type !== itemTypes.send)
-            : list === "many"
-              ? [...items, ...manyTypes.map((type) => ({ type, side: "left" as const }))]
-              : list === "bare"
+            : list === "wide"
+              ? [{ type: wideLeft, side: "left" }, ...items, { type: wideRight, side: "right" }]
+              : list === "hollow"
                 ? [
-                    { type: bareType, side: "left" },
-                    ...items.filter(({ type }) => type !== itemTypes.send),
-                    { type: fieldType, side: "right" },
+                    { type: hollowLeft, side: "left" },
+                    ...items,
+                    { type: hollowRight, side: "right" },
                   ]
-                : list === "full"
-                  ? [{ type: noteType, side: "left" }, ...items]
-                  : items,
+                : list === "many"
+                  ? [...items, ...manyTypes.map((type) => ({ type, side: "left" as const }))]
+                  : list === "bare"
+                    ? [
+                        { type: bareType, side: "left" },
+                        ...items.filter(({ type }) => type !== itemTypes.send),
+                        { type: fieldType, side: "right" },
+                      ]
+                    : list === "full"
+                      ? [{ type: noteType, side: "left" }, ...items]
+                      : items,
       ),
     ],
   },

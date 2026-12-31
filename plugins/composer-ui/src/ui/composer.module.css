@@ -98,6 +98,10 @@
   display: none;
 }
 
+.item > * {
+  max-width: 100%;
+}
+
 .model > * {
   flex: 1 1 4rem;
   min-width: 0;

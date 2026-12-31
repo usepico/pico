@@ -5,7 +5,6 @@ import type { Locator, Page } from "playwright";
 import { vi } from "vitest";
 import { drawn, quarters } from "@usepico/images/testing";
 import { BuiltApp, type Window } from "../test/electron.ts";
-import { attach } from "../test/drafts.ts";
 import { enabled, opened, pause, s1, s2, s3, sendName, typeMessage } from "../test/composer-row.ts";
 import {
   pickSidebar,
@@ -389,8 +388,44 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
   it.effect("attaches an image through pico's own label when the plugin's attach view throws", () =>
     Effect.gen(function* () {
-      const { window } = yield* opened(enabled("row-traps-ui"), { "row-traps-attach": "throw" });
-      yield* attach(window, "harbor.png", yield* drawn(quarters(640, 400)));
+      const { page } = yield* opened(enabled("row-traps-ui"), { "row-traps-attach": "throw" });
+      const [chooser] = yield* Effect.all(
+        [
+          promise(() => page.waitForEvent("filechooser", { timeout: 30_000 })),
+          promise(() =>
+            page
+              .locator("label")
+              .filter({ has: page.locator('input[aria-label="Attach images"]') })
+              .click(),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const buffer = Buffer.from(yield* drawn(quarters(640, 400)));
+      yield* promise(() => chooser.setFiles({ name: "harbor.png", mimeType: "image/png", buffer }));
+      yield* settled(
+        promise(() => page.getByLabel("Attached images").locator("img").count()),
+        (count) => count === 1,
+      );
+    }),
+  );
+
+  it.effect("takes no room for items that draw an empty span, on the left or on the right", () =>
+    Effect.gen(function* () {
+      const positions = (list: Record<string, string>) =>
+        Effect.gen(function* () {
+          const { page } = yield* opened(enabled("row-traps-ui"), list);
+          yield* pause(page, 1_000);
+          const { leaves, height } = yield* layoutOf(page);
+          return {
+            height,
+            leaves: leaves.map(({ name, left, right, top }) => ({ name, left, right, top })),
+          };
+        });
+      const plain = yield* positions({});
+      const hollow = yield* positions({ "row-traps-list": "hollow" });
+      expect(plain.leaves.length).toBeGreaterThan(2);
+      expect(hollow).toStrictEqual(plain);
     }),
   );
 
@@ -401,6 +436,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       "a row with every item, the meter and a long note",
       enabled("row-traps-ui"),
       { "row-traps-list": "full" },
+      true,
+    ],
+    [
+      "an item 400 px wide on each side",
+      enabled("row-traps-ui"),
+      { "row-traps-list": "wide" },
       true,
     ],
     [
@@ -432,8 +473,33 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(found.leaves.some(({ name }) => /^(Send|Stop)$/u.test(name))).toBe(true);
           const model = found.leaves.find(({ name }) => name.startsWith("Model:"));
           expect(model?.width).toBeGreaterThan(0);
+          if (name.includes("400 px"))
+            expect(found.leaves.filter(({ name: each }) => each.startsWith("wide "))).toHaveLength(
+              2,
+            );
         }),
     );
+
+  it.effect(
+    "moves the right side of the example plugin's row as a whole to a line below Send when the composer is too narrow for both",
+    () =>
+      Effect.gen(function* () {
+        const { page, window } = yield* opened(enabled("row-ui"));
+        yield* narrow(window, 400);
+        yield* longModelName(page);
+        yield* pause(page, 300);
+        const found = yield* layoutOf(page);
+        fits(found);
+        const at = (label: RegExp) => found.leaves.find(({ name }) => label.test(name));
+        const send = at(/^Send$/u);
+        const attach = at(/^Attach/u);
+        const model = at(/^Model:/u);
+        expect(at(/^main$/u)).toBeDefined();
+        expect(at(/^main$/u)?.top).toBeLessThan(attach?.top ?? 0);
+        expect(attach?.top).toBe(model?.top);
+        expect(attach?.top).toBeGreaterThan(send?.top ?? Infinity);
+      }),
+  );
 
   it.effect(
     "draws the example plugin's row in the first frame of every composer opened after the first, with nothing of pico's own row in between",

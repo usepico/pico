@@ -106,22 +106,20 @@ describe("the items of the row", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "shows no item for a type whose Feature no plugin provides, and no gap in its place",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        const ghost = ActionName.make("acme/ghost/chip");
-        const one = chip("acme/one");
-        const { element } = yield* show(daemon, s1, ownPicker, [
-          UiPlugin.define(UiPlugin.api("acme/ghost", {}), {
-            hooks: [ComposerUi.hooks.row.on("extend", (items) => [...items, left(ghost)])],
-          }),
-          one.plugin,
-        ]);
-        yield* rowIs(element, ["attach", "model", one.type, "send"]);
-        expect(element.textContent).not.toContain("missing");
-      }).pipe(Effect.scoped),
+  it.effect("shows no item for a type whose Feature no plugin provides", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const ghost = ActionName.make("acme/ghost/chip");
+      const one = chip("acme/one");
+      const { element } = yield* show(daemon, s1, ownPicker, [
+        UiPlugin.define(UiPlugin.api("acme/ghost", {}), {
+          hooks: [ComposerUi.hooks.row.on("extend", (items) => [...items, left(ghost)])],
+        }),
+        one.plugin,
+      ]);
+      yield* rowIs(element, ["attach", "model", one.type, "send"]);
+      expect(element.textContent).not.toContain("missing");
+    }).pipe(Effect.scoped),
   );
 
   it.effect("gives an item the session of its composer", () =>

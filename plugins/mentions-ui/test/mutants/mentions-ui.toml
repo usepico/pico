@@ -81,7 +81,7 @@ find = '''
 replace = '''
         started: false,
 '''
-catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "tells a draft that chose no workspace null, and a session pico has its workspace and that it started" }
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "tells a draft that has not chosen a workspace null, and a session pico has its workspace and that it started" }
 
 [[mutant]]
 id = 'mentions-ui: pico being away reads as no workspace'
@@ -222,3 +222,10 @@ file = 'plugins/mentions-ui/src/rows.ts'
 find = 'id: `${source.type} ${item.type}?${item.id}`,'
 replace = 'id: `${item.type}?${item.id}`,'
 catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "keeps an item that two groups offer in both, each row with an id of its own" }
+
+[[mutant]]
+id = 'mentions-ui: a draft of No workspace lists the workspaces'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'chosen === null || chosen === noWorkspace'
+replace = 'chosen === null'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = 'tells a draft that chose No workspace null, and asks pico for nothing' }

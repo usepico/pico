@@ -8,12 +8,14 @@ export {
   DraftMessageState,
   Drafts,
   type DraftStart,
+  DraftWorkspace,
   type DraftTitle,
   draftTitle,
   headOf,
   isBlank,
   isSending,
   type Move,
+  noWorkspace,
 } from "./drafts.ts";
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./folder-dialog.ts";

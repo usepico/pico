@@ -1866,3 +1866,10 @@ file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = '  Discarded: { id: InputId },'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "moves the focus to the message field after Retry and after Discard" }
+
+[[mutant]]
+id = 'composer-ui: a draft of no workspace opens with the word none'
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'workspace: workspace === noWorkspace ? null : workspace,'
+replace = 'workspace,'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = 'goes to no workspace when the draft chose none: pico/workspaces/open gets null, and a Retry after any lost answer sends it once, to one session' }

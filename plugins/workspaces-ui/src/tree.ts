@@ -3,7 +3,14 @@ import { TitlesApi } from "@usepico/titles/api";
 import type { LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import type { Mark } from "@usepico/unread/api";
-import { type Draft, type DraftTitle, draftTitle, isBlank, isSending } from "@usepico/ui/client";
+import {
+  type Draft,
+  type DraftTitle,
+  draftTitle,
+  isBlank,
+  isSending,
+  noWorkspace,
+} from "@usepico/ui/client";
 import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
 
 export const SessionLists = Schema.Struct({
@@ -16,7 +23,8 @@ export const SessionLists = Schema.Struct({
 });
 export type SessionLists = typeof SessionLists.Type;
 
-// A new session that pico's lists do not have yet.
+// A new session that pico's lists do not have yet. A workspace of null is shown in No workspace, whether
+// the draft chose none or has not chosen yet.
 export const DraftNode = Schema.Struct({
   id: SessionId,
   workspace: Schema.NullOr(WorkspaceId),
@@ -125,8 +133,7 @@ export const draftNodes = (
     return !listed &&
       workspace !== null &&
       last !== undefined &&
-      last !== null &&
-      isOpen(last) &&
+      (last === null || isOpen(last)) &&
       !isOpen(workspace)
       ? last
       : workspace;
@@ -137,7 +144,10 @@ export const draftNodes = (
       : [
           {
             id: draft.session,
-            workspace: shownIn(draft.session, draft.start.workspace),
+            workspace: shownIn(
+              draft.session,
+              draft.start.workspace === noWorkspace ? null : draft.start.workspace,
+            ),
             name: titles.get(draft.session)?.title ?? untitled,
             sending: isSending(draft),
           },
@@ -182,8 +192,17 @@ export const treeOf = (
       node.workspace !== null &&
       !workspaces.some(({ workspace }) => workspace.id === node.workspace),
   );
-  const unplaced = unlisted.filter((node) => node.workspace === null);
-  const unplacedSessions = lists.unplaced.flatMap((id) => {
+  const unplaced = unlisted.filter((node) => node.workspace === null && !titleOf.has(node.id));
+  // A session sent in no workspace is one of pico's lists before the window has confirmed it there, which takes
+  // a second, so it shows as a session and not as a draft that says Sending.
+  const unplacedSessions = [
+    ...lists.unplaced,
+    ...unlisted.flatMap((node) =>
+      node.workspace === null && titleOf.has(node.id) && !lists.unplaced.includes(node.id)
+        ? [node.id]
+        : [],
+    ),
+  ].flatMap((id) => {
     const title = titleOf.get(id);
     return title === undefined
       ? []

@@ -8,7 +8,14 @@ import * as Layer from "effect/Layer";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { Daemon, type DaemonFailed, type Draft, Drafts, type UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  type DaemonFailed,
+  type Draft,
+  Drafts,
+  type DraftStart,
+  type UiPlugin,
+} from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { daemonDouble, openWindow } from "./composer.ts";
@@ -20,9 +27,9 @@ export const [p, q] = [
 export const fable = { provider: "acme", model: "fable" };
 export const opus = { provider: "acme", model: "opus", effort: "high" };
 
-type Session = { workspace: WorkspaceId; model?: ModelRef };
+type Session = { workspace: WorkspaceId | null; model?: ModelRef };
 type Input = {
-  readonly workspace: WorkspaceId;
+  readonly workspace: WorkspaceId | null;
   readonly session: SessionId;
   readonly id: SessionId;
   readonly model: ModelRef;
@@ -50,9 +57,9 @@ export const picoWith = (
         case "open": {
           if (deleted.has(input.session)) return Effect.succeed({ _tag: "SessionDeleted" });
           const before = sessions.get(input.session);
-          if (before === undefined && archived.has(input.workspace))
+          if (before === undefined && input.workspace !== null && archived.has(input.workspace))
             return Effect.succeed({ _tag: "WorkspaceArchived" });
-          if (before !== undefined && before.workspace !== input.workspace)
+          if (before?.workspace != null && before.workspace !== input.workspace)
             return Effect.succeed({
               _tag: "SessionInOtherWorkspace",
               workspace: before.workspace,
@@ -152,4 +159,5 @@ export const newDraft = (
   session: SessionId,
   text: string,
   model: ModelRef | null = fable,
-): Draft => ({ session, start: { workspace: p, model }, text, images: [], messages: [] });
+  workspace: DraftStart["workspace"] = p,
+): Draft => ({ session, start: { workspace, model }, text, images: [], messages: [] });

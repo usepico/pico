@@ -73,7 +73,10 @@ const firstPage = (
       subscribe: ((action: { readonly name: string }) =>
         action.name === "pico/workspaces/watch"
           ? options.listing !== undefined
-            ? Stream.fail(options.listing)
+            ? SubscriptionRef.changes(known).pipe(
+                Stream.filter((now) => now),
+                Stream.flatMap(() => Stream.fail(options.listing as DaemonFailed)),
+              )
             : SubscriptionRef.changes(known).pipe(
                 Stream.filter((now) => now),
                 Stream.flatMap(() => SubscriptionRef.changes(workspaces)),
@@ -146,9 +149,14 @@ const cancel = (form: DomElement | null) =>
     .find((button) => button.textContent === "Cancel")
     ?.click();
 
+const menuItems = (element: DomElement) =>
+  [...element.querySelectorAll('[role="menu"][data-open] [role^="menuitem"], [role="separator"]')]
+    .map((item) => `${item.getAttribute("role")} ${item.textContent}`)
+    .map((line) => line.trim());
+
 describe("the first send from a page without a workspace", () => {
   it.effect(
-    "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed",
+    "opens the menu with No workspace and New workspace… when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed",
     () =>
       Effect.gen(function* () {
         const page = yield* firstPage([]);
@@ -159,10 +167,16 @@ describe("the first send from a page without a workspace", () => {
         page.type("Read the README");
         page.send();
         page.send();
-        yield* settled(() => page.form() !== null);
-        expect([page.menuEverShown(), page.calls]).toStrictEqual([false, []]);
+        yield* settled(() => page.menu() !== null);
+        expect(menuItems(page.element)).toStrictEqual([
+          "menuitemradio No workspace",
+          "menuitem New workspace…",
+        ]);
+        expect([page.form(), page.calls]).toStrictEqual([null, []]);
         expect(fieldText(page.field)).toBe("Read the README");
         expect((yield* page.drafts.of(s1)).messages).toStrictEqual([]);
+        press(page.element, '[role="menuitem"]');
+        yield* settled(() => page.form() !== null);
         page.name("harbor");
         page.create();
         yield* settled(() => page.sentMessages().length > 0);
@@ -176,7 +190,49 @@ describe("the first send from a page without a workspace", () => {
         ]);
         expect(page.opened).toStrictEqual([harbor.id]);
         expect(page.sentMessages()).toStrictEqual([{ session: s1, text: "Read the README" }]);
-        expect([page.form(), page.menuEverShown()]).toStrictEqual([null, false]);
+        expect(page.form()).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends to no workspace when No workspace is picked: pico/workspaces/open gets null, the heading stays plain and the chip says so",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([]);
+        page.type("Read the README");
+        page.send();
+        yield* settled(() => page.menu() !== null);
+        press(page.element, `[role="menuitemradio"][data-menu-item="none"]`);
+        yield* settled(() => page.sentMessages().length > 0);
+        yield* settled(() => false);
+        expect(page.calls).toStrictEqual(["workspaces/open", "loop/create", "loop/send"]);
+        expect(page.opened).toStrictEqual(["null"]);
+        expect(page.sentMessages()).toStrictEqual([{ session: s1, text: "Read the README" }]);
+        expect(page.created).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks No workspace in the menu once chosen, names it on the chip and in the label read aloud, and does not send without a send",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([harbor]);
+        yield* page.drafts.update(s1, (draft) => ({
+          ...draft,
+          start: draft.start === null ? null : { ...draft.start, workspace: "none" },
+        }));
+        const chip = () => page.element.querySelector('[aria-haspopup="menu"]');
+        yield* settled(() => chip()?.textContent === "No workspace");
+        expect(chip()?.getAttribute("aria-label")).toBe("Workspace: No workspace");
+        expect(page.heading()).toBe("What should we do?");
+        press(page.element, '[aria-haspopup="menu"]');
+        yield* settled(() => page.menu() !== null);
+        expect(
+          [...page.element.querySelectorAll('[role="menuitemradio"]')].map(
+            (item) => `${item.textContent} ${item.getAttribute("aria-checked")}`,
+          ),
+        ).toStrictEqual(["harbor false", "No workspace true"]);
+        expect(page.calls).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 
@@ -188,6 +244,8 @@ describe("the first send from a page without a workspace", () => {
         page.type("Read the README");
         yield* page.drafts.attach(s1, [new File(["bytes"], "shot.png", { type: "image/png" })]);
         page.send();
+        yield* settled(() => page.menu() !== null);
+        press(page.element, '[role="menuitem"]');
         yield* settled(() => page.form() !== null);
         cancel(page.form());
         yield* settled(() => page.form() === null);
@@ -196,6 +254,8 @@ describe("the first send from a page without a workspace", () => {
         expect(fieldText(page.field)).toBe("Read the README");
         expect((yield* page.drafts.of(s1)).images).toHaveLength(1);
         page.send();
+        yield* settled(() => page.menu() !== null);
+        press(page.element, '[role="menuitem"]');
         yield* settled(() => page.form() !== null);
         expect(page.form()).not.toBeNull();
         cancel(page.form());
@@ -213,6 +273,8 @@ describe("the first send from a page without a workspace", () => {
         const page = yield* firstPage([]);
         page.type("Read the README");
         page.send();
+        yield* settled(() => page.menu() !== null);
+        press(page.element, '[role="menuitem"]');
         yield* settled(() => page.form() !== null);
         cancel(page.form());
         yield* settled(() => page.form() === null);
@@ -223,8 +285,8 @@ describe("the first send from a page without a workspace", () => {
         const field = messageField(page.element);
         if (field === null) return yield* Effect.die("no message field");
         pressEnter(field, {});
-        yield* settled(() => page.form() !== null);
-        expect([page.form() === null, page.calls]).toStrictEqual([false, []]);
+        yield* settled(() => page.menu() !== null);
+        expect([page.menu() === null, page.calls]).toStrictEqual([false, []]);
       }).pipe(Effect.scoped),
   );
 
@@ -235,6 +297,8 @@ describe("the first send from a page without a workspace", () => {
       });
       page.type("Read the README");
       page.send();
+      yield* settled(() => page.menu() !== null);
+      press(page.element, '[role="menuitem"]');
       yield* settled(() => page.form() !== null);
       page.name("harbor");
       page.create();
@@ -391,7 +455,7 @@ describe("the first send from a page without a workspace", () => {
   );
 
   it.effect(
-    "waits for the list of workspaces, and then opens the form when it is empty, as it does not take a list that is not there for one that is empty",
+    "waits for the list of workspaces, and then opens the menu when it is empty, as it does not take a list that is not there for one that is empty",
     () =>
       Effect.gen(function* () {
         const page = yield* firstPage([], { unknown: true });
@@ -404,9 +468,33 @@ describe("the first send from a page without a workspace", () => {
           "Loading workspaces…",
         ]);
         yield* SubscriptionRef.set(page.known, true);
-        yield* settled(() => page.form() !== null);
-        expect([page.form() === null, page.status()]).toStrictEqual([false, null]);
+        yield* settled(() => page.menu() !== null);
+        expect([page.form(), page.status()]).toStrictEqual([null, null]);
         expect(page.calls).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "withdraws the ask that waits for the list of workspaces when that list fails, and keeps the text",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* firstPage([], {
+          unknown: true,
+          listing: { _tag: "Offline", reason: "pico/server stopped" },
+        });
+        page.type("Read the README");
+        page.send();
+        yield* settled(() => page.status() !== null);
+        yield* SubscriptionRef.set(page.known, true);
+        yield* settled(() => page.element.querySelector('[role="alert"]') !== null);
+        yield* settled(() => false);
+        expect([page.status(), page.form(), page.menu(), page.calls]).toStrictEqual([
+          null,
+          null,
+          null,
+          [],
+        ]);
+        expect(fieldText(page.field)).toBe("Read the README");
       }).pipe(Effect.scoped),
   );
 
@@ -429,6 +517,8 @@ describe("the first send from a page without a workspace", () => {
         yield* settled(() => page.status() !== null);
         expect(page.status()).toBe("Loading workspaces…");
         yield* SubscriptionRef.set(page.known, true);
+        yield* settled(() => page.menu() !== null);
+        press(page.element, '[role="menuitem"]');
         yield* settled(() => page.form() !== null);
         page.name("harbor");
         page.create();
@@ -445,6 +535,8 @@ describe("the first send from a page without a workspace", () => {
       yield* page.drafts.begin(s2, null);
       page.type("From the first");
       page.send();
+      yield* settled(() => page.menu() !== null);
+      press(page.element, '[role="menuitem"]');
       yield* settled(() => page.form() !== null);
       page.openSession(s2);
       yield* settled(() => page.form() === null);

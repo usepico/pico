@@ -793,7 +793,7 @@ catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "l
 [[mutant]]
 id = "conversation-ui: a workspace that is not open is left without a word"
 file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
-find = 'chosen?.name ?? "Choose a workspace"'
+find = 'chosen?.name ?? (isNone ? "No workspace" : "Choose a workspace")'
 replace = 'chosen?.name ?? ""'
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
 
@@ -1511,14 +1511,14 @@ id = "conversation-ui: the composer is never answered"
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = 'props: { session, ...answerOf(ask) },'
 replace = 'props: { session },'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the menu with No workspace and New workspace… when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
 
 [[mutant]]
 id = "conversation-ui: the page does not take the ask of the composer"
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = 'return $.evolve({ ask: open, ...decided(open, $.queries.workspaces) });'
 replace = 'return $.model;'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the menu with No workspace and New workspace… when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
 
 [[mutant]]
 id = "conversation-ui: a closed menu does not withdraw the ask"
@@ -1546,14 +1546,7 @@ id = "conversation-ui: the page does not hear that the workspace it made is in t
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = 'Command.map(() => ConversationMessage.ChoseCreated()),'
 replace = 'Command.asNoop,'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
-
-[[mutant]]
-id = "conversation-ui: a home with no workspace is not sent to the form"
-file = 'plugins/conversation-ui/src/ui/new-page/ask.ts'
-find = 'return known.value.length === 0 ? { creating: ask.session } : {};'
-replace = 'return {};'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the form for a new workspace when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "opens the menu with No workspace and New workspace… when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed" }
 
 [[mutant]]
 id = "conversation-ui: a list that failed is taken for an empty one"
@@ -1574,7 +1567,7 @@ id = "conversation-ui: the page does not hear that the list of workspaces change
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = 'WorkspacesChanged: ($) => $.evolve(decided(askOf($), $.queries.workspaces)),'
 replace = 'WorkspacesChanged: ($) => $.model,'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "waits for the list of workspaces, and then opens the form when it is empty, as it does not take a list that is not there for one that is empty" }
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "withdraws the ask that waits for the list of workspaces when that list fails, and keeps the text" }
 
 [[mutant]]
 id = "conversation-ui: a pick from the menu does not answer the ask"
@@ -1595,7 +1588,7 @@ id = 'conversation-ui: no word that the workspaces are loading while a send wait
 file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
 find = 'h.span.attr("role", "status").children("Loading workspaces…")'
 replace = 'false'
-catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "waits for the list of workspaces, and then opens the form when it is empty, as it does not take a list that is not there for one that is empty" }
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = "waits for the list of workspaces, and then opens the menu when it is empty, as it does not take a list that is not there for one that is empty" }
 
 [[mutant]]
 id = "conversation-ui: the ask of one session shows on the page of another"
@@ -3468,3 +3461,45 @@ replace = """      const here = target === document.body || inSection(target);
       if (here && scrollsWith(event.key, target)) scrolledByPerson();
       touched(event);"""
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }
+
+[[mutant]]
+id = 'conversation-ui: No workspace picked is not written to the draft'
+file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
+find = '? noWorkspace'
+replace = '? undefined'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = 'conversation-ui: the chip of No workspace says Choose a workspace'
+file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
+find = '(isNone ? "No workspace" : "Choose a workspace")'
+replace = '"Choose a workspace"'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = 'conversation-ui: the chip of No workspace is not named to a screen reader'
+file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
+find = 'chosen === undefined && !isNone ? label :'
+replace = 'chosen === undefined ? label :'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = 'conversation-ui: No workspace is not checked once chosen'
+file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
+find = 'checked: isNone }'
+replace = 'checked: false }'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = 'conversation-ui: the menu of no workspace has a separator'
+file = 'plugins/conversation-ui/src/ui/new-page/new-page.ts'
+find = 'list.length > 0 && parts.separator(h.div.class(styles.separator)),'
+replace = 'parts.separator(h.div.class(styles.separator)),'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = 'opens the menu with No workspace and New workspace… when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed' }
+
+[[mutant]]
+id = 'conversation-ui: an empty list of workspaces opens the form instead of the menu'
+file = 'plugins/conversation-ui/src/ui/new-page/ask.ts'
+find = 'if (ask?.state !== "open" || Option.isSome(AsyncResult.value(list))) return {};'
+replace = 'if (ask?.state !== "open") return {}; const known = AsyncResult.value(list); if (Option.isSome(known)) return known.value.length === 0 ? { creating: ask.session } : {};'
+catcher = { test = 'plugins/conversation-ui/src/first-send.test.ts', title = 'opens the menu with No workspace and New workspace… when none exists, keeps the text in the field, and sends it once the workspace is made, however often Enter was pressed' }

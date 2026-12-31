@@ -164,7 +164,7 @@ catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'replaces the
 id = 'workspaces: open looks at the session before the workspace'
 file = 'plugins/workspaces/src/index.ts'
 find = '''
-              if ((yield* store.find(workspace)) === undefined)
+              if (workspace !== null && (yield* store.find(workspace)) === undefined)
                 return { _tag: "WorkspaceNotFound" } as const;
 '''
 replace = ''
@@ -181,13 +181,13 @@ catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers Opene
 id = 'workspaces: open refuses a session already in a workspace once it is archived'
 file = 'plugins/workspaces/src/index.ts'
 find = '''
-              if ((yield* store.find(workspace)) === undefined)
+              if (workspace !== null && (yield* store.find(workspace)) === undefined)
                 return { _tag: "WorkspaceNotFound" } as const;
 '''
 replace = '''
-              const found = yield* store.find(workspace);
+              const found = workspace === null ? null : yield* store.find(workspace);
               if (found === undefined) return { _tag: "WorkspaceNotFound" } as const;
-              if (found.archived) return { _tag: "WorkspaceArchived" } as const;
+              if (found?.archived) return { _tag: "WorkspaceArchived" } as const;
 '''
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers Opened with the cwd <data dir>/<workspace>/<session>' }
 
@@ -201,18 +201,25 @@ catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers Opene
 [[mutant]]
 id = 'workspaces: open answers Opened in a workspace the session is not in'
 file = 'plugins/workspaces/src/index.ts'
-find = 'if (recorded !== workspace)'
+find = 'if (recorded !== null && recorded !== workspace)'
 replace = 'if (false)'
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers Opened with the cwd <data dir>/<workspace>/<session>' }
 
 [[mutant]]
 id = 'workspaces: two opens at once both answer Opened'
 file = 'plugins/workspaces/src/index.ts'
-find = 'const recorded = yield* store.join(session, workspace, made(cwd));'
+find = '''
+              const recorded =
+                workspace === null
+                  ? yield* Effect.flatMap(store.of(session), (placed) =>
+                      placed === undefined ? Effect.as(made(cwd), null) : Effect.succeed(placed.id),
+                    )
+                  : yield* store.join(session, workspace, made(cwd));
+'''
 replace = '''
               const prior = (yield* store.of(session))?.id;
               yield* Effect.yieldNow;
-              const joined = yield* store.join(session, workspace, made(cwd));
+              const joined = yield* store.join(session, workspace as never, made(cwd));
               const recorded = prior ?? (joined === undefined ? undefined : workspace);
 '''
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'puts a session that two calls open at once in one workspace' }
@@ -227,9 +234,16 @@ catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers Opene
 [[mutant]]
 id = 'workspaces: open keeps the session in the workspace when it cannot make the directory'
 file = 'plugins/workspaces/src/index.ts'
-find = 'const recorded = yield* store.join(session, workspace, made(cwd));'
+find = '''
+              const recorded =
+                workspace === null
+                  ? yield* Effect.flatMap(store.of(session), (placed) =>
+                      placed === undefined ? Effect.as(made(cwd), null) : Effect.succeed(placed.id),
+                    )
+                  : yield* store.join(session, workspace, made(cwd));
+'''
 replace = '''
-              const recorded = yield* store.join(session, workspace, Effect.void);
+              const recorded = yield* store.join(session, workspace as never, Effect.void);
               if (recorded === workspace) yield* made(cwd);
 '''
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'fails and leaves the session in no workspace when it cannot make the directory' }
@@ -250,7 +264,7 @@ catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers Opene
 [[mutant]]
 id = 'workspaces: the cwd leaves out the workspace'
 file = 'plugins/workspaces/src/index.ts'
-find = 'const cwd = `${data}/${workspace}/${session}`;'
+find = 'const cwd = `${data}/${workspace ?? "none"}/${session}`;'
 replace = 'const cwd = `${data}/${session}`;'
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers Opened with the cwd <data dir>/<workspace>/<session>' }
 
@@ -577,15 +591,15 @@ catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are one work
 [[mutant]]
 id = "workspaces: open puts a deleted session in a workspace"
 file = 'plugins/workspaces/src/index.ts'
-find = 'if (yield* Actions.call(TranscriptApi.actions["was-deleted"], { session }))'
-replace = 'if (false)'
+find = '(yield* Actions.call(TranscriptApi.actions["was-deleted"], { session }))'
+replace = 'false'
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionDeleted for the id of a deleted session, putting it in no workspace and making no folder" }
 
 [[mutant]]
-id = "workspaces: open leaves the row of a session deleted while it joins"
+id = "workspaces: open makes the folder of a session being deleted"
 file = 'plugins/workspaces/src/index.ts'
-find = 'if (deleting.has(session)) return yield* refused;'
-replace = ''
+find = 'deleting.has(session) ||'
+replace = 'false ||'
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionDeleted, and leaves no row, for a session whose delete has run the workspaces' hook and not yet pico/transcript's" }
 
 [[mutant]]
@@ -646,3 +660,31 @@ file = 'plugins/workspaces/src/project.ts'
 find = 'const windowsPath = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/u;'
 replace = 'const windowsPath = /^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u;'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'is true for a drive path and a UNC path, and false for a POSIX path, even one with a backslash' }
+
+[[mutant]]
+id = 'workspaces: open with no workspace answers WorkspaceNotFound'
+file = 'plugins/workspaces/src/index.ts'
+find = 'workspace !== null && (yield* store.find(workspace)) === undefined'
+replace = '(yield* store.find(workspace as never)) === undefined'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers Opened with a directory of the session's own, the same on every call, and records no workspace" }
+
+[[mutant]]
+id = 'workspaces: the folder of a session in no workspace is in no workspace directory of its own'
+file = 'plugins/workspaces/src/index.ts'
+find = '${workspace ?? "none"}'
+replace = '${workspace ?? ""}'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers Opened with a directory of the session's own, the same on every call, and records no workspace" }
+
+[[mutant]]
+id = 'workspaces: open with no workspace takes a session of a workspace for one of none'
+file = 'plugins/workspaces/src/index.ts'
+find = 'Effect.succeed(placed.id)'
+replace = 'Effect.as(made(cwd), null)'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers SessionInOtherWorkspace with the workspace of a session that is in one, and makes no folder; opening the session of no workspace in a workspace still works' }
+
+[[mutant]]
+id = 'workspaces: open takes no null workspace'
+file = 'plugins/workspaces/src/api.ts'
+find = 'input: Schema.Struct({ workspace: Schema.NullOr(WorkspaceId), session: SessionId }),'
+replace = 'input: Schema.Struct({ workspace: WorkspaceId, session: SessionId }),'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers Opened with a directory of the session's own, the same on every call, and records no workspace" }

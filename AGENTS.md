@@ -192,6 +192,10 @@ cache, so a mutant whose inputs are unchanged does not run again; a change to a 
 imports can leave a cached caught verdict that the daily run then finds.
 Reviewers check that each new behavior has its own mutant.
 
+Write a property test, with `it.prop` and `property()` from `@usepico/kernel/testing`, for a
+writer and reader pair, or for a store that takes a sequence of operations and is read back later.
+A counterexample it finds becomes a plain example test next to the fix.
+
 To find behaviors no test pins, run `bun run mutate:sweep <package dir>` by hand, never in CI;
 close each real gap it prints with a test change and a mutant.
 

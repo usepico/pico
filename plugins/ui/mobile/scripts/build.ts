@@ -52,7 +52,9 @@ const hosts = `
   .pico-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 10px; }
   .pico-actions .pico-filled { max-width: 100%; margin-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pico-quiet-actions { display: flex; margin-left: -12px; }
-  .pico-name { display: block; }
+  .pico-renaming { display: flex; align-items: center; gap: 8px; }
+  .pico-renaming .pico-tag { flex: none; margin-left: 0; }
+  .pico-name { display: block; flex: 1; min-width: 0; }
   .pico-name input { display: block; box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding: 0 10px; border: 0; border-radius: 9px; outline: 0; background: var(--card, var(--background)); box-shadow: inset 0 0 0 1.5px var(--ring); color: var(--foreground); font: inherit; font-size: 18px; font-weight: 600; }
   .pico-add { display: block; width: 100%; margin-top: 12px; background: var(--accent); }
   .pico-add::before { content: "+"; margin-right: 8px; font-weight: 400; color: var(--muted-foreground); }

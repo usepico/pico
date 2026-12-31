@@ -347,12 +347,12 @@ final class PageStore: @unchecked Sendable {
     // Counts seconds a page on trial has been in front, and refuses it once it has waited limit seconds. Time that the
     // host spent out of the front does not count.
     func wait(_ seconds: Double, limit: Double) -> Bool {
-        let over: Bool = lock.withLock {
+        lock.withLock {
             guard state.trying != nil, inFront else { return false }
             waited += seconds
-            return waited >= limit
+            // Refused under the lock that counted: a page that says it started in between is not refused.
+            return waited >= limit && failed("it did not say that it started within \(Int(limit)) seconds")
         }
-        return over && failed("it did not say that it started within \(Int(limit)) seconds")
     }
 
     // What pico runs with now. A refusal of another page ends, and so does a ready page that is not this one.

@@ -31,6 +31,9 @@ public final class HostScreen: UIViewController {
     private var recent: [String] = []
     private var appPage: AppPageViewController?
     private(set) var appPageOpen = false
+    // The host that should show has no web view yet, because three are alive: the app's own page stays in front until the
+    // one that gives way has written what it keeps and is gone, which is at most the limit of HostViewController.
+    private var waiting = false
     private var pending: (removed: Removed, finish: DispatchWorkItem)?
     private var background = UIBackgroundTaskIdentifier.invalid
 
@@ -69,7 +72,7 @@ public final class HostScreen: UIViewController {
         homeId ?? store.list?.current
     }
 
-    var appPageVisible: Bool { appPageOpen || target == nil }
+    var appPageVisible: Bool { appPageOpen || target == nil || waiting }
 
     var pendingName: String? { pending?.removed.host.name }
 
@@ -90,6 +93,9 @@ public final class HostScreen: UIViewController {
         controller.didMove(toParent: self)
     }
 
+    // The web view of a host, made when it has none and there is room for it: the one that gives way is gone before the new
+    // one is made, since two pages on one data store lock each other out of its database. Answers nil, and waits, when
+    // there is no room yet.
     private func hostView(_ id: String) -> HostViewController? {
         if let alive = views[id] { return alive }
         let token: String?
@@ -98,6 +104,11 @@ public final class HostScreen: UIViewController {
         } else if let pairing = store.list?.hosts.first(where: { $0.hostId == id })?.pairing {
             token = PairingText(pairing)?.token
         } else {
+            return nil
+        }
+        guard views.count < Self.maxAlive else {
+            waiting = true
+            makeRoom()
             return nil
         }
         let made = HostViewController(screen: self, hostId: id, isHome: id == homeId, token: token)
@@ -109,6 +120,7 @@ public final class HostScreen: UIViewController {
     // Shows what the list and the app's own page say, and tells every host whether it is in front.
     func refresh() {
         dispatchPrecondition(condition: .onQueue(.main))
+        waiting = false
         let shown = target.flatMap(hostView)
         let before = recent.last
         if let shown, !retiring.contains(shown.hostId) {
@@ -132,7 +144,6 @@ public final class HostScreen: UIViewController {
             _ = shown?.webView?.becomeFirstResponder()
         }
         for host in views.values { host.setFront(isFront(host)) }
-        evict()
         setNeedsStatusBarAppearanceUpdate()
         appPage?.listChanged()
     }
@@ -144,15 +155,11 @@ public final class HostScreen: UIViewController {
         return page
     }
 
-    // At most maxAlive hosts are alive: the one shown least lately goes. It was asked to write when it was hidden.
-    private func evict() {
-        while let id = evictable() { retire(id) }
-    }
-
-    private func evictable() -> String? {
-        let alive = views.keys.filter { !retiring.contains($0) }
-        guard alive.count > Self.maxAlive else { return nil }
-        return recent.first { $0 != target && alive.contains($0) } ?? alive.first { $0 != target }
+    // The host shown least lately gives way, unless one is going already. It was asked to write when it was hidden.
+    private func makeRoom() {
+        guard retiring.isEmpty else { return }
+        let others = views.keys.filter { $0 != target }
+        if let id = recent.first(where: { others.contains($0) }) ?? others.first { retire(id) }
     }
 
     // Takes a host's web view down once its page has written what it keeps, and shows again then: the host gets no new

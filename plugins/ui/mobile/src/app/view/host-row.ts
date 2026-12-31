@@ -11,8 +11,8 @@ export interface Renaming {
   readonly problem: string | null;
 }
 
-// Only the name of a host turns into a field while it is renamed: its line stays, and Save and Cancel take the
-// place of the actions.
+// Only the name of a host turns into a field while it is renamed: its line and the Current mark stay, and Save and
+// Cancel take the place of the actions.
 export const row = (h: H, host: HostRow, current: boolean, renaming: Renaming | null) => {
   const form = h.id(`rename-${host.hostId}`);
   const open = !current;
@@ -28,17 +28,20 @@ export const row = (h: H, host: HostRow, current: boolean, renaming: Renaming | 
             .attr("novalidate", "")
             .on("submit", Message.SubmittedRename())
             .children(
-              h.label.class("pico-name").children(
-                h.span.class("pico-hidden").children("Host name"),
-                h.input
-                  .attrs({
-                    type: "text",
-                    autocomplete: "off",
-                    autocapitalize: "none",
-                    maxlength: "64",
-                  })
-                  .value(renaming.text)
-                  .on("input", ({ value }) => Message.TypedName({ text: value })),
+              h.div.class("pico-renaming").children(
+                h.label.class("pico-name").children(
+                  h.span.class("pico-hidden").children("Host name"),
+                  h.input
+                    .attrs({
+                      type: "text",
+                      autocomplete: "off",
+                      autocapitalize: "none",
+                      maxlength: "64",
+                    })
+                    .value(renaming.text)
+                    .on("input", ({ value }) => Message.TypedName({ text: value })),
+                ),
+                current && h.span.class("pico-tag").children("Current"),
               ),
               renaming.problem !== null &&
                 h.p.attr("role", "alert").class("pico-problem").children(renaming.problem),

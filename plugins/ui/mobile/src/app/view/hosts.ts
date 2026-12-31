@@ -115,7 +115,7 @@ export const HostsPage = Html.component({
           return unreadable(h, view.problem, model.confirming, model.again, model.problem);
         case "Ready":
           return view.hosts.length === 0
-            ? start(h)
+            ? start(h, model.problem)
             : h.section
                 .key("hosts")
                 .class("pico-hosts")

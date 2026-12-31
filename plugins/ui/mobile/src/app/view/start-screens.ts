@@ -32,7 +32,7 @@ export const bar = (h: H, title: string, back: typeof Message.Type | undefined) 
     );
 
 // The words around a ring of circles, the way the phone says that it has no host yet.
-export const start = (h: H) =>
+export const start = (h: H, failure: string | null) =>
   h.section
     .key("start")
     .class("pico-start")
@@ -44,8 +44,9 @@ export const start = (h: H) =>
         .children(...Array.from({ length: 16 }, (_, at) => h.span.key(`${at}`))),
       h.h1.attr("id", h.id("title")).children("Where does pico run?"),
       h.p(
-        "pico works on your computer, and this phone talks to it. To get a code, open Pair a phone in pico's settings there, or run pico pair in a terminal.",
+        "pico works on your computer, and this phone talks to it. To get a code, open Pair a phone in pico's settings there, or run usepico pair in a terminal.",
       ),
+      problemOf(h, failure),
       h.button
         .key("scan")
         .class("pico-button pico-main")

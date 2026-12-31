@@ -37,6 +37,7 @@ export const styles = `
   .pico-status { padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); background: var(--muted); border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; line-height: 1.4; }
   .pico-status p { margin: 0; overflow-wrap: anywhere; }
   .pico-status [role="status"] { color: var(--foreground); font-weight: 500; }
+  .pico-status button { min-height: 44px; margin: 4px 8px 4px 0; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); }
   #pages { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .pico-tab { position: absolute; inset: 0; box-sizing: border-box; overflow: auto; background: var(--background); box-shadow: 0 0 24px rgb(0 0 0 / 0.16); padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   .pico-covered:not(.pico-under) { visibility: hidden; }

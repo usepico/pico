@@ -77,7 +77,7 @@ describe("the start screen of a phone with no host", () => {
         scene
           .expect(Locator.text("Where does pico run?"))
           .toExist()
-          .expect(Locator.text("pico pair", { exact: false }))
+          .expect(Locator.text("usepico pair", { exact: false }))
           .toExist()
           .expectExact()
           .click(button("Scan the code"))
@@ -99,6 +99,22 @@ describe("the start screen of a phone with no host", () => {
         .click(button("Undo"))
         .expectExact(attempted(RestoreHost.make()))
         .resolve(RestoreHost, Component.noop);
+      expect(scene).toBeDefined();
+    }),
+  );
+});
+
+describe("an Undo that fails when the last host was removed", () => {
+  it.effect("says so on the start screen, which still has the Undo", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(ready([], null, "lab"));
+      scene
+        .click(button("Undo"))
+        .fail(RestoreHost, "the keychain is locked")
+        .expect(alert)
+        .toHaveText("Could not put lab back: the keychain is locked. Undo is still here.")
+        .expect(button("Undo"))
+        .toExist();
       expect(scene).toBeDefined();
     }),
   );
@@ -248,6 +264,19 @@ describe("the Hosts screen", () => {
           .toExist();
         expect(scene).toBeDefined();
       }),
+  );
+
+  it.effect("keeps the Current mark on the current host while its name is a field", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(ready([harbor], "h1"));
+      scene
+        .click(button("Rename Harbor"))
+        .expect(nameField)
+        .toExist()
+        .expect(Locator.text("Current"))
+        .toExist();
+      expect(scene).toBeDefined();
+    }),
   );
 
   it.effect("cancels a rename without asking the app for anything", () =>

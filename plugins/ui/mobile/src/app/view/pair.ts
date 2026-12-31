@@ -181,7 +181,7 @@ export const PairPage = Html.component({
         ),
         h.div.class("pico-pair-body").children(
           h.p(
-            "To get a code, open Pair a phone in pico's settings on your computer, or run pico pair in a terminal there. Then paste its link here, or scan its QR code with this phone.",
+            "To get a code, open Pair a phone in pico's settings on your computer, or run usepico pair in a terminal there. Then paste its link here, or scan its QR code with this phone.",
           ),
           h.form
             .key("form")

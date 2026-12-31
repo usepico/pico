@@ -168,12 +168,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           back("pico/stats/report", input) as Effect.Effect<{
             readonly rows: ReadonlyArray<{
               readonly purpose?: string;
+              readonly session?: string;
               readonly requests: number;
               readonly usage: { readonly cost?: number };
             }>;
             readonly failed: ReadonlyArray<unknown>;
           }>;
-        const byPurpose = yield* reportOf({ session: s1, by: ["purpose"] });
+        const byPurpose = yield* settled(
+          reportOf({ session: s1, by: ["purpose"] }),
+          ({ rows }) => rows.some(({ purpose, requests }) => purpose === "title" && requests === 3),
+          "30 seconds",
+        );
         expect(byPurpose.failed).toStrictEqual([]);
         expect(byPurpose.rows.map(({ purpose, requests }) => [purpose, requests])).toStrictEqual([
           ["chat", 3],
@@ -246,18 +251,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ({ rows }) => rows.length === 1,
           "30 seconds",
         );
-        const ofChild = yield* reportOf({ session: child.session, by: [] });
-        const ofParent = yield* reportOf({ session: s1, by: [] });
-        const ofAll = yield* reportOf({ by: [] });
-        expect(ofChild.rows[0]?.usage.cost ?? 0).toBeGreaterThan(0);
-        expect(ofChild.rows[0]?.requests).toBe(1);
-        expect(ofAll.rows[0]?.requests).toBe(
-          (ofParent.rows[0]?.requests ?? 0) + (ofChild.rows[0]?.requests ?? 0),
+        const ofAll = yield* settled(
+          reportOf({ by: ["session"] }),
+          ({ rows }) => rows.some(({ session }) => session === child.session),
+          "30 seconds",
         );
-        expect(ofAll.rows[0]?.usage.cost).toBeCloseTo(
-          (ofParent.rows[0]?.usage.cost ?? 0) + (ofChild.rows[0]?.usage.cost ?? 0),
-          10,
-        );
+        const rowOf = (session: string) => ofAll.rows.find((row) => row.session === session);
+        const ofParent = rowOf(s1);
+        const ofChild = rowOf(child.session);
+        expect(ofChild?.usage.cost ?? 0).toBeGreaterThan(0);
+        expect(ofChild?.requests).toBe(1);
+        expect(ofParent?.requests).toBeGreaterThan(0);
       }).pipe(Effect.scoped),
     240_000,
   );

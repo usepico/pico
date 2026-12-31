@@ -196,13 +196,6 @@ replace = 'daemon.call(StatsApi.actions.report, { by: [] } as never)'
 catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only" }
 
 [[mutant]]
-id = "context-window-ui: the cost of another session shows"
-file = 'plugins/context-window-ui/src/ui/meter.ts'
-find = 'cost?.session === h.props.session'
-replace = 'cost !== null'
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "shows no cost of another session when the meter switches to it" }
-
-[[mutant]]
 id = "context-window-ui: a failed call shows a cost of 0"
 file = 'plugins/context-window-ui/src/ui/usage.ts'
 find = 'Effect.orElseSucceed(() => null)'

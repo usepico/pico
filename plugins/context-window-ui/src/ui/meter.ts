@@ -5,6 +5,7 @@ import * as Command from "effect/ui/Command";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Tooltip from "effect/ui/kit/Tooltip";
+import { ContextUsage } from "@usepico/compaction/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Meter } from "../api.ts";
 import { costLine, wordsOf } from "../words.ts";
@@ -14,7 +15,7 @@ import { Cost, Usage } from "./usage.ts";
 const MeterMessage = UiSchema.TaggedEnum({
   Opened: {},
   Closed: {},
-  ReceivedCost: { session: SessionId, amount: Schema.NullOr(Schema.Finite) },
+  ReceivedCost: { amount: Schema.NullOr(Schema.Finite) },
 });
 
 const ring = (h: Html.H<typeof MeterMessage.Type>, filled: number) =>
@@ -33,34 +34,25 @@ const ring = (h: Html.H<typeof MeterMessage.Type>, filled: number) =>
         }),
     );
 
-export const MeterView = Html.component({
-  name: "ContextMeter",
-  props: Meter.props,
-  model: Schema.Struct({
-    open: Schema.Boolean,
-    cost: Schema.NullOr(Schema.Struct({ session: SessionId, amount: Schema.Finite })),
-  }),
+const Tip = Html.component({
+  name: "ContextTip",
+  props: Schema.Struct({ session: SessionId, usage: ContextUsage }),
+  model: Schema.Struct({ open: Schema.Boolean, cost: Schema.NullOr(Schema.Finite) }),
   message: MeterMessage,
-  queries: { usage: { query: Usage, args: ($) => ({ session: $.props.session }) } },
 }).make({
   init: () => ({ open: false, cost: null }),
   update: {
-    Opened: ($) => {
-      const { session } = $.props;
-      return $.evolve({ open: true }).run(
-        Cost.make({ session }).pipe(
-          Command.map((amount) => MeterMessage.ReceivedCost({ session, amount })),
+    Opened: ($) =>
+      $.evolve({ open: true }).run(
+        Cost.make({ session: $.props.session }).pipe(
+          Command.map((amount) => MeterMessage.ReceivedCost({ amount })),
         ),
-      );
-    },
+      ),
     Closed: ($) => $.evolve({ open: false, cost: null }).run(Command.interrupt(Cost)),
-    ReceivedCost: ($, { session, amount }) =>
-      amount === null ? $.model : $.evolve({ cost: { session, amount } }),
+    ReceivedCost: ($, { amount }) => (amount === null ? $.model : $.evolve({ cost: amount })),
   },
   view: (h, { open, cost }) => {
-    const now = Option.getOrNull(AsyncResult.value(h.queries.usage));
-    if (now === null || now.session !== h.props.session || now.usage === null) return h.span;
-    const words = wordsOf(now.usage);
+    const words = wordsOf(h.props.usage);
     return Tooltip.Tooltip(h, {
       props: { open, side: "top", sideOffset: 6, closeOnClick: false, describesTrigger: true },
       onEmit: {
@@ -84,13 +76,28 @@ export const MeterView = Html.component({
               tooltip
                 .popup(h.div.class(styles.popup))
                 .children(
-                  ...[
-                    ...words.tip,
-                    ...(cost?.session === h.props.session ? [costLine(cost.amount)] : []),
-                  ].map((line, at) => h.p.class(styles.line, at > 0 && styles.note).children(line)),
+                  ...[...words.tip, ...(cost === null ? [] : [costLine(cost)])].map((line, at) =>
+                    h.p.class(styles.line, at > 0 && styles.note).children(line),
+                  ),
                 ),
             ),
         ),
     });
+  },
+});
+
+export const MeterView = Html.component({
+  name: "ContextMeter",
+  props: Meter.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  queries: { usage: { query: Usage, args: ($) => ({ session: $.props.session }) } },
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => {
+    const now = Option.getOrNull(AsyncResult.value(h.queries.usage));
+    if (now === null || now.session !== h.props.session || now.usage === null) return h.span;
+    return Tip(h, { props: { session: now.session, usage: now.usage } });
   },
 });

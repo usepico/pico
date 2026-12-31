@@ -182,6 +182,51 @@ describe("the session cost in the tooltip", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "cuts the call when the meter goes while the tooltip is open, and after it returns shows nothing old and asks again at the next open",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, trigger, popup } = yield* shown();
+        const pending = yield* Deferred.make<ReturnType<typeof rowOf>>();
+        daemon.answerReports(() => Deferred.await(pending));
+        yield* hover(trigger());
+        expect(daemon.asked).toStrictEqual([s1]);
+        yield* daemon.send(s1, null);
+        yield* settled(() => trigger() === null);
+        expect(daemon.interrupted).toStrictEqual([s1]);
+        yield* Deferred.succeed(pending, rowOf(1.84));
+        yield* daemon.send(s1, reading);
+        yield* settled(() => trigger() !== null);
+        expect(popup()).toBe(tokens);
+        daemon.answerReports(() => Effect.succeed(rowOf(2)));
+        yield* hover(trigger());
+        expect(daemon.asked).toStrictEqual([s1, s1]);
+        expect(popup()).toBe(`${tokens}Session cost (est.) $2.00`);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "cuts the call when the meter switches to another session while the tooltip is open, and opens closed on the other session",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, trigger, popup, description, switchTo } = yield* shown();
+        daemon.answerReports(() => Deferred.await(Deferred.makeUnsafe<ReturnType<typeof rowOf>>()));
+        yield* daemon.send(s2, reading);
+        yield* hover(trigger());
+        expect(daemon.asked).toStrictEqual([s1]);
+        switchTo(s2);
+        yield* settled(() => daemon.interrupted.length === 1);
+        expect(daemon.interrupted).toStrictEqual([s1]);
+        yield* settled(() => trigger() !== null);
+        expect(popup()).toBe(tokens);
+        expect(description()).toBe(tokens);
+        daemon.answerReports(() => Effect.succeed(rowOf(3)));
+        yield* hover(trigger());
+        expect(daemon.asked).toStrictEqual([s1, s2]);
+        expect(popup()).toBe(`${tokens}Session cost (est.) $3.00`);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("leaves no amount in the description of the trigger once the tooltip is closed", () =>
     Effect.gen(function* () {
       const { trigger, description } = yield* shown(1.84);

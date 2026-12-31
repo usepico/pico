@@ -125,7 +125,7 @@ describe("install:home", () => {
     const first = install(root, ["--home", "home"]);
     expect(first.stderr).not.toMatch(/install-home:/u);
     expect(first.code).toBe(0);
-    expect(readdirSync(bin).toSorted()).toEqual(["usepico", "pico-launcher"]);
+    expect(readdirSync(bin).toSorted()).toEqual(["pico-launcher", "usepico"]);
     expect(first.stdout).toContain(`installed ${version} as current\n`);
     expect(readdirSync(home).toSorted()).toEqual(["bin", "cache", "state", "versions"]);
     expect(readdirSync(join(home, "versions"))).toEqual([version]);
@@ -185,8 +185,8 @@ describe("install:home", () => {
     expect(readdirSync(bin).toSorted()).toEqual([
       `.install-${dead}-pico-launcher.old`,
       `.install-${live}-usepico`,
-      "usepico",
       "pico-launcher",
+      "usepico",
     ]);
     for (const [index, name] of ["usepico", "pico-launcher"].entries())
       expect(statSync(join(bin, name)).ino).not.toBe(inodes[index]);
@@ -258,7 +258,7 @@ describe("install:home", () => {
     expect(next.stderr).not.toMatch(/install-home:/u);
     expect(next.code).toBe(0);
     expect(readdirSync(builds)).toEqual([]);
-    expect(readdirSync(join(home, "bin")).toSorted()).toEqual(["usepico", "pico-launcher"]);
+    expect(readdirSync(join(home, "bin")).toSorted()).toEqual(["pico-launcher", "usepico"]);
 
     const lines = next.stdout.split("\n");
     const exported = lines[lines.findIndex((line) => line.startsWith("Add ")) + 1] ?? "";

@@ -1783,3 +1783,10 @@ file = 'plugins/files-ui/src/ui.ts'
 find = 'FilePicture.toLayer(InlinePicture),'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
+
+[[mutant]]
+id = 'files-ui: a picture the page scrolls past is read'
+file = 'plugins/files-ui/src/ui/inline-picture.ts'
+find = 'debounce: "200 millis",'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reads nothing of a picture that is near for less than 200 ms, as when the page scrolls past it" }

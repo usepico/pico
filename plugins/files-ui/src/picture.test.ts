@@ -71,6 +71,25 @@ describe("a picture in a text", () => {
   );
 
   it.effect(
+    "reads nothing of a picture that is near for less than 200 ms, as when the page scrolls past it",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world } = yield* withDock;
+        const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        const frame = frames(element)[0] as Element;
+        screen.near(frame, true);
+        yield* TestClock.adjust("100 millis");
+        screen.near(frame, false);
+        yield* TestClock.adjust("2 seconds");
+        expect(world.reads).toStrictEqual([]);
+        screen.near(frame, true);
+        yield* settled(() => imgs(element).length === 1);
+        expect(world.reads.length).toBe(1);
+      }),
+  );
+
+  it.effect(
     "gives the bytes up and revokes their URL when the picture is far again, keeping its box",
     () =>
       Effect.gen(function* () {

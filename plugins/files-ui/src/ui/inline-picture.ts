@@ -43,6 +43,7 @@ export const InlinePicture = Html.component({
     },
     pixels: {
       query: Pixels,
+      debounce: "200 millis",
       args: ({ props, model, queries }) => {
         const seen =
           Option.getOrUndefined(AsyncResult.value(queries.pictured)) ?? model.last ?? undefined;

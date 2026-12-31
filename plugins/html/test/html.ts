@@ -86,6 +86,8 @@ export const write = (path: string, content: string | Uint8Array) =>
 export const makeFolder = (path: string) =>
   inFiles((fs) => fs.makeDirectory(path, { recursive: true }));
 
+export const exists = (path: string) => inFiles((fs) => fs.exists(path));
+
 export const removeFile = (path: string) => inFiles((fs) => fs.remove(path));
 
 export const sha256 = (bytes: Uint8Array | string) =>

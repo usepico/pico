@@ -116,7 +116,7 @@ catcher = { test = 'plugins/html/src/prompt.test.ts', title = "puts the same tex
 [[mutant]]
 id = 'html: Open does not name the page'
 file = 'plugins/html/src/ui/page.ts'
-find = '"aria-label": `Open ${title}`'
+find = '"aria-label": `Open ${alt}`'
 replace = '"aria-label": "Open"'
 catcher = { test = 'plugins/html/src/page.test.ts', title = "shows the title alone while it reads the copy once, then the page under a row with an Open button that opens the copy beside" }
 

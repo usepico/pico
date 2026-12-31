@@ -1,11 +1,20 @@
 import { describe, expect, it } from "@effect/vitest";
-import { existsSync } from "node:fs";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { Actions } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { nextRequest, reply, text } from "@usepico/models/testing";
-import { kept, makeFolder, remove, S1, sha256, tempDir, withReplies, write } from "../test/html.ts";
+import {
+  exists,
+  kept,
+  makeFolder,
+  remove,
+  S1,
+  sha256,
+  tempDir,
+  withReplies,
+  write,
+} from "../test/html.ts";
 
 const content = "<h1>Harbor tides</h1>";
 
@@ -27,7 +36,7 @@ describe("a session deleted while a page of its reply is being stored", () => {
             text: "show me",
           });
           yield* reply(yield* nextRequest(models), text("![](tides.html)"));
-          while (!existsSync(`${folder}/${sha256(content)}`)) yield* Effect.sleep("20 millis");
+          while (!(yield* exists(`${folder}/${sha256(content)}`))) yield* Effect.sleep("20 millis");
           const deleting = yield* Effect.forkScoped(remove(S1));
           yield* Effect.sleep("500 millis");
           const heldWhile = deleting.pollUnsafe() === undefined;

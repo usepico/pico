@@ -8,7 +8,7 @@ import type { TranscriptApi } from "@usepico/transcript/api";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
-import { openFromTree, panels, promise, settled } from "./layout-window.ts";
+import { openFromTree, panels, promise, resizedTo, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { type Files, written } from "./user-plugins.ts";
 
@@ -306,3 +306,22 @@ export const listRow = (page: Page, n: number) => page.locator(`${nav} [data-row
 
 export const closeTo = (actual: number, expected: number, within = 1) =>
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(within);
+
+// Sets the window so that the Panel of the open conversation is about `width` wide.
+export const panelOf = (window: Window, width: number) =>
+  Effect.gen(function* () {
+    let target = 2 * width + 24;
+    for (let tries = 0; tries < 4; tries++) {
+      yield* resizedTo(window, target, 900);
+      const now = yield* promise(() =>
+        window.page.evaluate(
+          () =>
+            document.querySelector('section[aria-label^="Session "]')?.getBoundingClientRect()
+              .width ?? 0,
+        ),
+      );
+      if (Math.abs(now - width) <= 1) return now;
+      target += 2 * Math.round(width - now);
+    }
+    return yield* Effect.die(`no window gives a Panel of ${width} px`);
+  });

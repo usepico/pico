@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import type { Element as DomElement } from "happy-dom";
 import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
 import {
   ConversationUi,
@@ -13,36 +14,12 @@ import {
   RowView,
 } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { InputId } from "@usepico/loop/api";
 import { Seq } from "@usepico/transcript/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { Drafts, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
 import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
-
-const stood = new Map<HTMLElement, number>();
-
-// A scroller that holds the rows standAt places and moves them as scrollTo would.
-const scrollerOf = (element: DomElement) => {
-  stood.clear();
-  const scroller = element.querySelector('[aria-label="Conversation"]') as unknown as HTMLElement;
-  const scrolled: Array<{ top: number; behavior: string }> = [];
-  scroller.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
-  let scrollTop = 0;
-  Object.defineProperty(scroller, "scrollTop", { get: () => scrollTop });
-  scroller.scrollTo = ((options: { top: number; behavior: string }) => {
-    const top = options.top - scrollTop;
-    scrollTop = options.top;
-    scrolled.push({ top, behavior: options.behavior });
-    for (const [row, at] of stood) standAt(row, at - top);
-  }) as never;
-  return { scroller, scrolled };
-};
-
-const rowOf = (element: DomElement, seq: number) =>
-  element.querySelector(`[data-seqs~="${seq}"]`) as unknown as HTMLElement | null;
-
-const standAt = (row: HTMLElement, top: number) => {
-  stood.set(row, top);
-  row.getBoundingClientRect = () => ({ top, height: 40 }) as DOMRect;
-};
+import { rowOf, scrollerOf, standAt } from "../test/stood.ts";
 
 describe("a conversation that is given a place", () => {
   it.effect(
@@ -327,7 +304,7 @@ describe("a conversation that is given a place", () => {
         yield* daemon.commit([target]);
         const { element, arrive } = yield* show(daemon, s1);
         yield* settled(() => rowOf(element, target.seq) !== null);
-        const { scrolled } = scrollerOf(element);
+        const { scrolled, scroller } = scrollerOf(element);
         const row = rowOf(element, target.seq) as HTMLElement;
         standAt(row, 300);
         yield* arrive({ seq: target.seq });
@@ -338,17 +315,98 @@ describe("a conversation that is given a place", () => {
         yield* settled(() => scrolled.length === 2);
 
         const field = messageField(element) as NonNullable<ReturnType<typeof messageField>>;
+        field.dispatchEvent(new Event("pointerdown", { bubbles: true }) as never);
         typeInto(field, "and now?");
         yield* idle;
+        expect(scroller.hasAttribute("data-gliding")).toBe(false);
         standAt(row, 520);
         yield* daemon.commit([said("typing does not end it")]);
         yield* settled(() => scrolled.length === 3);
         pressEnter(field, {});
-        yield* idle;
+        yield* settled(() => scroller.hasAttribute("data-gliding"));
+        expect(scroller.hasAttribute("data-holding")).toBe(false);
+        scroller.dispatchEvent(new Event("wheel") as never);
+        expect(scroller.hasAttribute("data-gliding")).toBe(false);
+        const landed = scrolled.length;
         standAt(row, 600);
         yield* daemon.commit([said("and now?"), said("later still")]);
         yield* settled(() => false);
-        expect(scrolled.length).toBe(3);
+        expect(scrolled.length).toBe(landed);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const target = said("one");
+        yield* daemon.commit([target]);
+        const store = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(store, Drafts);
+        const { element, arrive } = yield* show(daemon, s1, [], [], Layer.succeedContext(store));
+        yield* settled(() => rowOf(element, target.seq) !== null);
+        const { scrolled, scroller } = scrollerOf(element);
+        standAt(rowOf(element, target.seq) as HTMLElement, 300);
+        let count = 0;
+        const appear = () =>
+          drafts.update(s1, (draft) => ({
+            ...draft,
+            messages: [
+              ...draft.messages,
+              {
+                id: InputId.make(`01MB6R0000000000000000000${count++}`),
+                text: "hello",
+                images: [],
+                state: { _tag: "Sending" },
+              },
+            ],
+          }));
+        const press = () =>
+          Effect.sync(() =>
+            rowOf(element, target.seq)?.dispatchEvent(new Event("pointerdown", { bubbles: true })),
+          );
+        const wheel = () => Effect.sync(() => scroller.dispatchEvent(new Event("wheel") as never));
+        const key = () =>
+          Effect.sync(() =>
+            (rowOf(element, target.seq) as HTMLElement).dispatchEvent(
+              new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }),
+            ),
+          );
+        const placed = (n: number) =>
+          Effect.gen(function* () {
+            yield* arrive({ seq: target.seq });
+            yield* settled(() => scrolled.length >= n);
+          });
+        const glides = () => scroller.hasAttribute("data-gliding");
+
+        yield* placed(1);
+        yield* press();
+        yield* wheel();
+        yield* appear();
+        yield* idle;
+        expect(glides()).toBe(false);
+
+        yield* placed(2);
+        yield* press();
+        yield* arrive({ seq: target.seq });
+        yield* idle;
+        yield* appear();
+        yield* idle;
+        expect(glides()).toBe(false);
+
+        yield* placed(3);
+        yield* press();
+        yield* key();
+        yield* appear();
+        yield* idle;
+        expect(glides()).toBe(false);
+
+        yield* placed(4);
+        yield* press();
+        yield* appear();
+        yield* settled(glides);
+        expect(glides()).toBe(true);
       }).pipe(Effect.scoped),
   );
 

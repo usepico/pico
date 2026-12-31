@@ -8,6 +8,7 @@ import { holdingAttribute, throughAttribute } from "../../places.ts";
 import { after } from "./after.ts";
 import { type Align, markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
 import type { Hold } from "./hold.ts";
+import { glide, latestAttribute } from "./latest.ts";
 
 // The row of the message itself, the user's or the assistant's, and else the first row that lists the
 // seq, as a rows handler may have left no row of those types.
@@ -25,7 +26,8 @@ const rowOf = (scroller: HTMLElement, seq: number) => {
 // Takes the places that opens name for this conversation, one at a time, and brings the row that holds the
 // seq into view at once: in the middle, or at its top when it is taller than the view. The row is marked for
 // 2.2 s, and stays where it was put, also when content above or below it finishes drawing, until the
-// person scrolls, sends a message from the conversation's field or another place comes. A row that does
+// person scrolls, sends a message from the conversation, which also takes the view to the end,
+// or another place comes. A row that does
 // not show yet is waited for, for ten seconds at most, and not once the rows were made from entries that
 // hold its seq and none lists it. While a place waits, the scroller says so with an attribute, as the end it
 // shows is not one the person came to see.
@@ -38,6 +40,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
+    const toEnd = glide(scroller);
 
     const unmark = () => {
       stopMarking?.();
@@ -64,6 +67,10 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       else scroller.setAttribute(holdingAttribute, first);
     };
     const release = () => {
+      toEnd.stop();
+      letGo();
+    };
+    const letGo = () => {
       placeRow(null);
       wanted = null;
       stopWaiting?.();
@@ -104,25 +111,59 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       attributes: true,
       attributeFilter: [throughAttribute],
     });
+    let lastPressHere = false;
     const person = () => {
-      if (held !== null || wanted !== null) release();
+      if (held !== null || wanted !== null || toEnd.gliding()) release();
+    };
+    const scrolledByPerson = () => {
+      lastPressHere = false;
+      person();
+    };
+    const sends = () => {
+      if (held !== null || wanted !== null) letGo();
+      if (lastPressHere && !toEnd.gliding()) toEnd.start();
     };
     // A press ends a hold wherever it is, but a place that waits only at the scrollbar, the press on the
     // scroller itself, as a press on the rows that are drawn moves nothing.
     const pressed = (event: Event) => {
       if (held !== null || event.target === scroller) person();
     };
+    const latest = (event: Event) => {
+      if (
+        !(event.target instanceof Element) ||
+        event.target.closest(`[${latestAttribute}]`) === null
+      )
+        return;
+      release();
+      toEnd.start();
+    };
+    const overButton = (event: WheelEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest(`[${latestAttribute}]`) !== null
+      ) {
+        scrolledByPerson();
+        scroller.scrollBy({ top: event.deltaY });
+      }
+    };
+    const inSection = (target: EventTarget | null) =>
+      target instanceof Node && scroller.parentElement?.contains(target) === true;
+    const touched = (event: Event) => {
+      lastPressHere = inSection(event.target);
+    };
     const keys = (event: KeyboardEvent) => {
       const { target } = event;
-      const here =
-        target === document.body ||
-        (target instanceof Node && scroller.parentElement?.contains(target) === true);
-      if (here && scrollsWith(event.key, target)) person();
+      touched(event);
+      const here = target === document.body || inSection(target);
+      if (here && scrollsWith(event.key, target)) scrolledByPerson();
     };
-    scroller.addEventListener("wheel", person, { passive: true });
-    scroller.addEventListener("touchmove", person, { passive: true });
+    scroller.addEventListener("wheel", scrolledByPerson, { passive: true });
+    scroller.addEventListener("touchmove", scrolledByPerson, { passive: true });
     scroller.addEventListener("pointerdown", pressed);
     document.addEventListener("keydown", keys, { capture: true });
+    document.addEventListener("pointerdown", touched, { capture: true });
+    scroller.parentElement?.addEventListener("click", latest);
+    scroller.parentElement?.addEventListener("wheel", overButton, { passive: true });
     let sent: Set<string> | null = null;
     yield* Effect.forkScoped(
       Stream.runForEach(drafts.all, (all) =>
@@ -132,17 +173,20 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
           ).map(({ id }) => id);
           const before = sent;
           sent = new Set([...(before ?? []), ...ids]);
-          if (before !== null && ids.some((id) => !before.has(id))) person();
+          if (before !== null && ids.some((id) => !before.has(id))) sends();
         }),
       ),
     );
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         rows.disconnect();
-        scroller.removeEventListener("wheel", person);
-        scroller.removeEventListener("touchmove", person);
+        scroller.removeEventListener("wheel", scrolledByPerson);
+        scroller.removeEventListener("touchmove", scrolledByPerson);
         scroller.removeEventListener("pointerdown", pressed);
         document.removeEventListener("keydown", keys, { capture: true });
+        document.removeEventListener("pointerdown", touched, { capture: true });
+        scroller.parentElement?.removeEventListener("click", latest);
+        scroller.parentElement?.removeEventListener("wheel", overButton);
         release();
         unmark();
       }),
@@ -152,6 +196,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       Effect.sync(() => {
         const place = Schema.decodeUnknownOption(Place)(at);
         if (place._tag === "None") return;
+        lastPressHere = false;
         release();
         const { seq, align } = place.value;
         const mine = after(waitsFor, () => {

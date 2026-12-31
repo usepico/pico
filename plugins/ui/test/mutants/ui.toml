@@ -698,3 +698,10 @@ file = 'plugins/ui/src/links/open-link.ts'
 find = 'clickCount > 0 && selectionOf()'
 replace = 'selectionOf()'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens for a click without a press, as a screen reader sends it" }
+
+[[mutant]]
+id = 'ui icons: the arrow-down icon points up'
+file = 'plugins/ui/src/icons/icon-set.ts'
+find = '''"arrow-down": stroke("M12 5v14", "m19 12-7 7-7-7"),'''
+replace = '''"arrow-down": stroke("M12 5v14", "m5 12 7-7 7 7"),'''
+catcher = { test = 'plugins/ui/src/icons/icons.test.ts', title = "draws arrow-down as Lucide's shaft and head, for the Jump to latest button" }

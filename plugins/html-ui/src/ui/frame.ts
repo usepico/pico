@@ -141,7 +141,7 @@ const ShowFrame = Mount.makeStream(
           shown = slot;
           waiting = undefined;
           slot.frame.inert = false;
-          if (scroll !== slot.sent) {
+          if (scroll !== 0 || slot.sent !== 0) {
             const command: FrameCommand = { kind: "scroll", top: scroll };
             slot.frame.contentWindow?.postMessage(command, "*");
           }

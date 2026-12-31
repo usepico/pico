@@ -312,6 +312,98 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "show a new version of a page that scrolls smoothly at the place its reader had scrolled to",
+    () =>
+      Effect.gen(function* () {
+        const { project, open, frame } = yield* setup();
+        const smooth = "<style>html{scroll-behavior:smooth}</style>";
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, `<p id=end>The end</p>${smooth}`)),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        const scrolled = () => long.locator("html").evaluate(() => scrollY);
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* settled(promise(scrolled), (top) => top === 900);
+        yield* Effect.sleep("1 second");
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, `<p id=new>The end, changed</p>${smooth}`)),
+        );
+        yield* promise(() => long.locator("#new").waitFor({ timeout: 40_000 }));
+        yield* settled(promise(scrolled), (top) => top === 900);
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(scrolled)).toBe(900);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "show a new version of a page with an image of no set height above the reader's place at that place, also after the image has arrived",
+    () =>
+      Effect.gen(function* () {
+        const images = Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch: async () => {
+            await Bun.sleep(3000);
+            return new Response(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="600"/>',
+              {
+                headers: { "content-type": "image/svg+xml", "cache-control": "no-store" },
+              },
+            );
+          },
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => void images.stop(true)));
+        const { project, open, frame } = yield* setup();
+        const page = (text: string) =>
+          `<img src="http://127.0.0.1:${images.port}/top.svg">${tall(3000, `<p id=end>${text}</p>`)}`;
+        yield* Effect.promise(() => writeFile(`${project}/long.html`, page("The end")));
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        yield* settled(
+          promise(() => long.locator("img").evaluate((image: HTMLImageElement) => image.height)),
+          (height) => height === 600,
+        );
+        const scrolled = () => long.locator("html").evaluate(() => scrollY);
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* settled(promise(scrolled), (top) => top === 900);
+        yield* Effect.sleep("1 second");
+        yield* Effect.promise(() => writeFile(`${project}/long.html`, page("The end, changed")));
+        yield* promise(() => long.getByText("The end, changed").waitFor({ timeout: 40_000 }));
+        yield* settled(promise(scrolled), (top) => top === 900);
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(scrolled)).toBe(900);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "leave a page that scrolls itself when it loads where it scrolled to",
+    () =>
+      Effect.gen(function* () {
+        const { project, open, frame } = yield* setup();
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/long.html`,
+            tall(
+              3000,
+              "<p id=end>The end</p><script>addEventListener('load', () => scrollTo(0, 500));</script>",
+            ),
+          ),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(() => long.locator("html").evaluate(() => scrollY))).toBe(500);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
     "show a new version at the place last reported when the old page is too busy to answer for the next 25 seconds",
     () =>
       Effect.gen(function* () {

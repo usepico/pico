@@ -1,0 +1,20 @@
+{
+  "name": "@usepico/theme-ui",
+  "private": true,
+  "description": "Lets the person pick the window's colors by theme name in Settings.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/settings": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*"
+  }
+}

@@ -1,18 +1,9 @@
 .side,
 .scroll,
 .page {
-  --quiet: color-mix(in oklab, var(--muted-foreground) 84%, var(--background));
-  --quiet-bar: color-mix(in oklab, var(--muted-foreground) 76%, var(--background));
+  --quiet: color-mix(in oklab, var(--muted-foreground) 77%, var(--background));
+  --quiet-bar: color-mix(in oklab, var(--muted-foreground) 69%, var(--background));
   --thumb: var(--input);
-}
-
-@media (prefers-color-scheme: dark) {
-  .side,
-  .scroll,
-  .page {
-    --quiet: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
-    --quiet-bar: color-mix(in oklab, var(--muted-foreground) 62%, var(--background));
-  }
 }
 
 .side {

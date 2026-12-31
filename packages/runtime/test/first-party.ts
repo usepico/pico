@@ -61,6 +61,7 @@ const plugins = [
   "skills",
   "skills-ui",
   "stats",
+  "theme-ui",
   "titles",
   "tools",
   "transcript",

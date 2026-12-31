@@ -385,7 +385,7 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "wh
 
 [[mutant]]
 id = "page plugins: a plugin's query answers are not kept on the device"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/plugin-queries.ts'
 find = '''
       QueryPersistence.layerKvs({
         prefix: plugin,
@@ -434,7 +434,7 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "impor
 
 [[mutant]]
 id = "page plugins: every load of a plugin shares one query cache"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/plugin-queries.ts'
 find = """const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
   Query.layer().pipe("""
 replace = """const shared = Effect.runSync(
@@ -933,7 +933,7 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "gives a compone
 
 [[mutant]]
 id = """page plugins: a plugin's query answers leave the device after 7 days"""
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/plugin-queries.ts'
 find = 'maxAge: Duration.infinity,'
 replace = 'maxAge: "7 days",'
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "opened 30 days later while pico/server is down, still has a plugin's persisted query answers, and none of another home's" }
@@ -947,7 +947,7 @@ catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title =
 
 [[mutant]]
 id = """page plugins: a bundle's queries run with the device store"""
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/plugin-queries.ts'
 find = '''
       }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),
     ),

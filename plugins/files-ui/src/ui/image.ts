@@ -31,8 +31,7 @@ const drawable = async (blob: Blob, url: string) => {
   }
 };
 
-// A picture written in place is cut until the last write, and watch reports it only at the start and at the end
-// of a 2 s write, so a verdict of damage waits 3 s while a picture is on screen, and a newer version ends the wait.
+// macOS reports a file open for writing only at its first write and at its close (issue #648), so a cut picture waits 3 s.
 const patience = "3 seconds";
 
 const drawing = (file: typeof FileOnDisk.Type, data: Uint8Array, patient: boolean) =>

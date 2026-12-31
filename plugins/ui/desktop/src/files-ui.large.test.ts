@@ -402,7 +402,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 each.textContent?.includes("contains errors"),
               );
               frames.push(
-                alert !== undefined ? "alert" : img?.complete === true ? "picture" : "none",
+                alert !== undefined
+                  ? "alert"
+                  : img === null
+                    ? "none"
+                    : img.complete && img.naturalWidth > 0
+                      ? "picture"
+                      : img.complete
+                        ? "broken"
+                        : "none",
               );
               if ((window as unknown as { sampling: boolean }).sampling)
                 requestAnimationFrame(sample);

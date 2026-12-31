@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./testing": "./src/testing.ts",
     "./ui": "./src/ui.ts"
   },
   "dependencies": {

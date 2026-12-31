@@ -65,7 +65,11 @@ jobs:
           rust: true
           display: ${{ startsWith(matrix.suite, 'slow tests') }}
           webkit: ${{ startsWith(matrix.suite, 'slow tests') }}
+      # The seed is the same in both attempts of run-twice and survives a re-run of the job. The macOS suite
+      # and the mutants keep the pull request seed, because a mutant's catcher must be deterministic.
       - uses: ./.github/actions/run-twice
+        env:
+          PICO_PROPERTY_SEED: ${{ matrix.suite == 'tests' && matrix.system == 'ubuntu-latest' && github.run_id || '' }}
         with:
           commands: ${{ matrix.commands }}
 

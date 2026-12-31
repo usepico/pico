@@ -50,7 +50,7 @@
 }
 
 .search {
-  flex: 1 1 160px;
+  flex: 1 1 220px;
   min-width: 0;
   padding: 0 10px;
 }
@@ -232,7 +232,7 @@
   position: relative;
   display: inline-flex;
   justify-content: flex-end;
-  min-width: 4.5em;
+  min-width: 78px;
 }
 
 .unarchive {
@@ -293,9 +293,5 @@
 
   .meta {
     justify-content: space-between;
-  }
-
-  .slot {
-    min-width: 0;
   }
 }

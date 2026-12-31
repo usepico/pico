@@ -1237,3 +1237,80 @@ file = 'plugins/sessions/src/titles.ts'
 find = 'stored === undefined ? giveTitle(child, undefined, prompt) : Effect.void,'
 replace = 'giveTitle(child, undefined, prompt),'
 catcher = { test = 'plugins/sessions/src/title.test.ts', title = "keeps the child when spawn is interrupted while it waits for its title, and a restart delivers the prompt to a child named by the title that was stored, without asking pico/titles again, with no warning" }
+
+[[mutant]]
+id = 'sessions: attention counts a child session'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = 'if (archived || isChild(session)) continue;'
+replace = 'if (archived) continue;'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "leaves both numbers as they were while a child session runs, waits and is answered, also one of a child, and for a child that is deleted" }
+
+[[mutant]]
+id = 'sessions: attention counts an archived session'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = 'if (archived || isChild(session)) continue;'
+replace = 'if (isChild(session)) continue;'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "drops the row of an archived session and brings it back when it is unarchived, and drops it for good when the session is deleted" }
+
+[[mutant]]
+id = 'sessions: attention does not count a session that waits while a notice runs'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = 'if (runs) running += 1;'
+replace = 'if (runs && wait === undefined) running += 1;'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "orders waits that began at the same time by session, and leaves a row as it was while a notice runs in its session" }
+
+[[mutant]]
+id = 'sessions: attention lists the newest wait first'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = 'a.since - b.since ||'
+replace = 'b.since - a.since ||'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "starts at nothing, counts a root session while its run is open, and lists a session that asked with the time its run ended and what it asked, oldest first, until the user answers" }
+
+[[mutant]]
+id = 'sessions: attention leaves waits that began together in the order of the list'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = 'a.since - b.since || (a.session < b.session ? -1 : 1)'
+replace = 'a.since - b.since'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "orders waits that began at the same time by session, and leaves a row as it was while a notice runs in its session" }
+
+[[mutant]]
+id = 'sessions: attention leaves out what a wait says'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = 'waiting.push({ session, ...wait });'
+replace = 'waiting.push({ session, since: wait.since, about: null });'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "starts at nothing, counts a root session while its run is open, and lists a session that asked with the time its run ended and what it asked, oldest first, until the user answers" }
+
+[[mutant]]
+id = 'sessions: attention sends a value that did not change'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = '.pipe(Stream.changes),'
+replace = '.pipe(Stream.map((item) => item)),'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "sends no item for an entry that leaves the value as it was, and a reader that connects late gets the current value at once" }
+
+[[mutant]]
+id = 'sessions: attention counts every session as a root'
+file = 'plugins/sessions/src/index.ts'
+find = 'attentionStream((session) => everChildren.has(session))'
+replace = 'attentionStream(() => false)'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "leaves both numbers as they were while a child session runs, waits and is answered, also one of a child, and for a child that is deleted" }
+
+[[mutant]]
+id = 'sessions: attention rows have no about'
+file = 'plugins/sessions/src/api.ts'
+find = 'Schema.Struct({ session: SessionId, since: Schema.Int, about: Schema.NullOr(Schema.String) }),'
+replace = 'Schema.Struct({ session: SessionId, since: Schema.Int }),'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "starts at nothing, counts a root session while its run is open, and lists a session that asked with the time its run ended and what it asked, oldest first, until the user answers" }
+
+[[mutant]]
+id = 'sessions: attention sends equal items to a reader that held one'
+file = 'plugins/sessions/src/attention/attention.ts'
+find = '.pipe(Stream.changes),'
+replace = '.pipe(Stream.take(Number.MAX_SAFE_INTEGER)),'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "never sends two equal items in a row to a reader that holds an item while the value changes and changes back" }
+
+[[mutant]]
+id = 'sessions: attention forgets a child once it is deleted'
+file = 'plugins/sessions/src/index.ts'
+find = 'attentionStream((session) => everChildren.has(session))'
+replace = 'attentionStream((session) => children.has(session))'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "does not count a child that runs when its parent is deleted, in an item a slow reader reads after the delete" }

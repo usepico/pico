@@ -28,6 +28,13 @@ const TimedOut = Schema.TaggedStruct("TimedOut", {});
 const NoSession = Schema.TaggedStruct("NoSession", {});
 const Archived = Schema.TaggedStruct("Archived", {});
 
+export const Attention = Schema.Struct({
+  running: Schema.Int,
+  waiting: Schema.Array(
+    Schema.Struct({ session: SessionId, since: Schema.Int, about: Schema.NullOr(Schema.String) }),
+  ),
+});
+
 export const SessionsApi = Plugin.api("pico/sessions", {
   actions: {
     spawn: Action.define({
@@ -91,6 +98,12 @@ export const SessionsApi = Plugin.api("pico/sessions", {
         "Stream the parent and child of every child session that still exists, ordered by child. The first item is the current list; after a spawn or a child's delete, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",
       stream: true,
       output: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
+    }),
+    attention: Action.define({
+      description:
+        "Stream how many root sessions run and which wait for the user, for a client that shows it without reading every session; pico/loop/states has every session, children included, and sends all of them on each change. The first item is the current value; the next item follows each change, and a change that leaves the value as it was sends none, so no item equals the one before it. A reader that falls behind gets the newest item. running counts the sessions with an open run, one that waits for the user while a notice's run is open included. waiting has a row for each session that waits for the user, oldest wait first and, for waits that began at the same time, ordered by session: since is the time in milliseconds since the epoch of the run-end that left it waiting, which a notice and its run do not change, and about is what the newest question since the last answer says, one line of at most 200 characters, null when the tool that asked gave none. Archived sessions and child sessions are in neither number.",
+      stream: true,
+      output: Attention,
     }),
   },
   hooks: {

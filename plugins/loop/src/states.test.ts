@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";
@@ -27,6 +26,7 @@ import {
   tempDir,
   text,
   until,
+  watching,
 } from "../test/loop.ts";
 
 const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
@@ -58,41 +58,6 @@ const rejected: ReplyOutput = {
   model: fable,
   error: { _tag: "Rejected", message: "bad request" },
 };
-
-// The lists of a subscription to states: row waits until the newest list holds a row of session that
-// matches wanted, and gone until it holds none.
-const watching = Effect.gen(function* () {
-  let latest: ReadonlyArray<Row> = [];
-  let count = 0;
-  const lists = yield* Queue.unbounded<ReadonlyArray<Row>>();
-  yield* (yield* Actions.subscribe(LoopApi.actions.states, {})).pipe(
-    Stream.runForEach((list) => {
-      latest = list;
-      count += 1;
-      return Queue.offer(lists, list);
-    }),
-    Effect.forkScoped,
-  );
-  const matches = (session: Row["session"], wanted: Partial<Row>) =>
-    latest.find(
-      (each) =>
-        each.session === session &&
-        Object.entries(wanted).every(
-          ([key, value]) => JSON.stringify(each[key as keyof Row]) === JSON.stringify(value),
-        ),
-    );
-  const row = (session: Row["session"], wanted: Partial<Row>) =>
-    Effect.gen(function* () {
-      while (matches(session, wanted) === undefined) yield* Queue.take(lists);
-      return yield* Effect.fromNullishOr(matches(session, wanted));
-    }).pipe(Effect.orDie);
-  const current = (session: Row["session"]) => latest.find((each) => each.session === session);
-  const gone = (session: Row["session"]) =>
-    Effect.gen(function* () {
-      while (latest.some((each) => each.session === session)) yield* Queue.take(lists);
-    });
-  return { row, gone, current, count: () => count };
-});
 
 const none = {
   running: false,

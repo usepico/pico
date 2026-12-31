@@ -22,32 +22,12 @@ replace = ''
 catcher = { test = 'plugins/titles/src/title.test.ts', title = 'counts the images of an input without text, and is null without either' }
 
 [[mutant]]
-id = 'titles: a title has no bound'
-file = 'plugins/titles/src/title.ts'
-find = 'line.length <= limit'
-replace = 'line.length > 0'
-catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps a line of 300 characters whole and cuts a megabyte between two characters' }
-
-[[mutant]]
 id = 'titles: a title keeps 2,000 characters'
 file = 'plugins/titles/src/title.ts'
 find = 'const longest = 1_000;'
 replace = 'const longest = 2_000;'
 catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps the first 1,000 characters of a line of letters, and all of a line that has no more' }
 
-[[mutant]]
-id = 'titles: a title is cut inside a character'
-file = 'plugins/titles/src/title.ts'
-find = 'characters.segment(line).containing(limit)?.index || limit'
-replace = 'limit'
-catcher = { test = 'plugins/titles/src/title.test.ts', title = 'keeps a line of 300 characters whole and cuts a megabyte between two characters' }
-
-[[mutant]]
-id = "titles: a title ends in half a character"
-file = 'plugins/titles/src/title.ts'
-find = '.replace(/\p{Surrogate}$/u, "")'
-replace = ''
-catcher = { test = 'plugins/titles/src/title.test.ts', title = 'cuts a first character that is longer than a title between two code points' }
 [[mutant]]
 id = 'titles: a notice names its session'
 file = 'plugins/titles/src/title.ts'
@@ -574,31 +554,10 @@ replace = 'Effect.succeed(null).pipe('
 catcher = { test = 'plugins/titles/src/model-setting.test.ts', title = 'refuses a model that pico/models does not know, with its reason, and saves one it knows' }
 
 [[mutant]]
-id = 'titles: set keeps the spaces around a title'
-file = 'plugins/titles/src/index.ts'
-find = 'title.trim().replace(lineBreaks, " ")'
-replace = 'title.replace(lineBreaks, " ")'
-catcher = { test = 'plugins/titles/src/set.test.ts', title = "stores the title the caller gave, trimmed with each line break as one space, over the title of the first input, and keeps it" }
-
-[[mutant]]
-id = 'titles: set keeps the line breaks of a title'
-file = 'plugins/titles/src/index.ts'
-find = 'title.trim().replace(lineBreaks, " ")'
-replace = 'title.trim()'
-catcher = { test = 'plugins/titles/src/set.test.ts', title = "stores the title the caller gave, trimmed with each line break as one space, over the title of the first input, and keeps it" }
-
-[[mutant]]
-id = 'titles: set keeps a Unicode line separator in a title'
-file = 'plugins/titles/src/index.ts'
-find = 'const lineBreaks = /\s*(?:\r\n|[\n\r\u2028\u2029])\s*/gu;'
-replace = 'const lineBreaks = /\s*(?:\r\n|[\n\r])\s*/gu;'
-catcher = { test = 'plugins/titles/src/set.test.ts', title = "stores the title the caller gave, trimmed with each line break as one space, over the title of the first input, and keeps it" }
-
-[[mutant]]
 id = 'titles: set stores a title of any length'
 file = 'plugins/titles/src/index.ts'
-find = 'title.trim().replace(lineBreaks, " "), titleLength)'
-replace = 'title.trim().replace(lineBreaks, " "), 1_000)'
+find = 'boundedLine(title, titleLength)'
+replace = 'boundedLine(title, 1_000)'
 catcher = { test = 'plugins/titles/src/set.test.ts', title = "cuts a long title to 60 characters" }
 
 [[mutant]]

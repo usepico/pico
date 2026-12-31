@@ -1,5 +1,5 @@
 import { type Mark, matchItems } from "@usepico/palette-ui/api";
-import { bounded } from "@usepico/titles/api";
+import { bounded } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { sinceLine } from "./age.ts";
 import { createdOf } from "./groups.ts";

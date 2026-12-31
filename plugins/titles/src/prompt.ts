@@ -1,4 +1,4 @@
-import { bounded } from "./title.ts";
+import { bounded } from "@usepico/loop/api";
 
 export const titleLength = 60;
 const messageLength = 2_000;

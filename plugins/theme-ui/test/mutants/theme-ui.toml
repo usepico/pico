@@ -118,7 +118,7 @@ id = "theme-ui: the added and removed signs of Dracula are alike"
 file = 'plugins/theme-ui/src/themes/dracula.ts'
 find = 'success: same("#50fa7b"),'
 replace = 'success: same("#ff7571"),'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the + sign and the - sign of an edit's diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance" }
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the + sign and the - sign of a diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance" }
 
 [[mutant]]
 id = 'theme-ui: success of Solarized light is under 4.5 to 1'
@@ -166,7 +166,7 @@ id = 'theme-ui: the added and removed signs of Gruvbox are alike'
 file = 'plugins/theme-ui/src/themes/gruvbox.ts'
 find = 'success: { light: "#686400", dark: "#b8bb26" },'
 replace = 'success: { light: "#9d0006", dark: "#ff816d" },'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the + sign and the - sign of an edit's diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance" }
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the + sign and the - sign of a diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance" }
 
 [[mutant]]
 id = 'theme-ui: Arctic light has another background'

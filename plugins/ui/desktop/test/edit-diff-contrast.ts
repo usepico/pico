@@ -290,6 +290,27 @@ const block = (css: string, selector: string, background: string) => {
 
 // The two syntaxes of a diff's source, as the text view of pico/files-ui and a fence of
 // pico/markdown-ui draw them, each on the background of the place.
+// The token and share that the source's added and removed text are mixed from, and those of the + and
+// - signs of a drawn diff, which the text is to match.
+export const sourceMixes = () => {
+  const signs = style();
+  return (["inserted", "deleted"] as const).map((syntax, at) => {
+    const [, token, share] = only(
+      syntaxCss,
+      new RegExp(
+        `\\.${syntax} \\{\\n  color: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, var\\(--foreground\\)\\);\\n\\}`,
+        "gu",
+      ),
+      `color of ${syntax}`,
+    );
+    return {
+      syntax,
+      text: [token, Number(share)],
+      sign: [signs[at]?.signToken, signs[at]?.signShare],
+    };
+  });
+};
+
 export const diffSyntaxRows = (): ReadonlyArray<DiffSyntaxRow> => {
   const places = [
     ["text view", block(filesCss, "\\.page", "background")],

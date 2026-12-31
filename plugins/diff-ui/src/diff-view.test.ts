@@ -122,6 +122,10 @@ describe("the drawing of one file's diff", () => {
         hunks.flat().map(({ text }) => text),
       );
       expect(element.querySelectorAll('[role="separator"]')).toHaveLength(2);
+      const chunks = new Set(
+        [...element.querySelectorAll("[data-sign]")].map((row) => row.parentElement),
+      );
+      expect(chunks.size).toBe(8);
     }).pipe(Effect.scoped),
   );
 

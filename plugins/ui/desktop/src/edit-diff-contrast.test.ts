@@ -9,6 +9,7 @@ import {
   diffSyntaxRows,
   rows,
   signDistances,
+  sourceMixes,
   syntaxRows,
 } from "../test/edit-diff-contrast.ts";
 
@@ -52,4 +53,10 @@ it("reads the added and the removed text of a diff's source at 4.5 to 1 or bette
   const all = diffSyntaxRows();
   expect(all).toHaveLength(112);
   expect(all.filter(({ ratio }) => ratio < 4.5)).toStrictEqual([]);
+});
+
+it("colors the added and the removed text of a diff's source as the + and the - signs of a drawn diff, from the same token at the same share", () => {
+  const mixes = sourceMixes();
+  expect(mixes.map(({ syntax }) => syntax)).toStrictEqual(["inserted", "deleted"]);
+  for (const { text, sign } of mixes) expect(text).toStrictEqual(sign);
 });

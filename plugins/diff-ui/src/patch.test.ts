@@ -128,6 +128,10 @@ describe("parsePatch of git output", () => {
       "diff --git a/my file.txt b/my file.txt\nold mode 100644\nnew mode 100755\n",
     );
     expect(files(modeOnly).map(({ path }) => path)).toStrictEqual(["my file.txt"]);
+    const bareSpaced = parsePatch(
+      "diff --git my file.txt my file.txt\nold mode 100644\nnew mode 100755\n",
+    );
+    expect(files(bareSpaced).map(({ path }) => path)).toStrictEqual(["my file.txt"]);
     const bare = parsePatch(
       "diff --git src/a.ts src/a.ts\nindex 1..2 100644\n--- src/a.ts\n+++ src/a.ts\n@@ -1 +1 @@\n-a\n+b\n" +
         "diff --git a/x b/x\nnew file mode 100644\nindex 0..3\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+c\n",
@@ -209,7 +213,10 @@ describe("parsePatch of other diffs", () => {
       ["b.ts", 2],
     ]);
     const huge = only(git("a.ts", "@@ -99999999999999999999 +1 @@\n-a\n+b\n"));
-    expect(huge?.hunks.flat().map(({ sign }) => sign)).toStrictEqual(["-", "+"]);
+    expect(huge?.hunks.flat().map(({ sign, line }) => `${sign}${line}`)).toStrictEqual([
+      "-2147483647",
+      "+1",
+    ]);
   });
 
   it("does not read a combined diff, prose or an empty file as a diff, and shows their text whole", () => {

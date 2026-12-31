@@ -221,11 +221,11 @@ id = "highlight: the added text of a diff is not mixed toward the text color"
 file = 'packages/highlight/src/syntax.module.css'
 find = 'color-mix(in oklab, var(--success) 60%, var(--foreground))'
 replace = 'color-mix(in oklab, var(--success) 100%, var(--foreground))'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the added and the removed text of a diff's source at 4.5 to 1 or better in the text view and in a fence, in every theme and appearance" }
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "colors the added and the removed text of a diff's source as the + and the - signs of a drawn diff, from the same token at the same share" }
 
 [[mutant]]
 id = "highlight: the removed text of a diff is not mixed toward the text color"
 file = 'packages/highlight/src/syntax.module.css'
 find = 'color-mix(in oklab, var(--destructive) 60%, var(--foreground))'
 replace = 'color-mix(in oklab, var(--destructive) 100%, var(--foreground))'
-catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the added and the removed text of a diff's source at 4.5 to 1 or better in the text view and in a fence, in every theme and appearance" }
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "colors the added and the removed text of a diff's source as the + and the - signs of a drawn diff, from the same token at the same share" }

@@ -110,7 +110,13 @@ const style = () => {
     );
     if (token !== signToken)
       throw new Error(`the tint and the sign of ${sign} use different tokens`);
-    return { sign, token: token ?? "", tint: Number(tint), signShare: Number(signShare), text2 };
+    return {
+      sign,
+      token: token ?? "",
+      tint: Number(tint),
+      signShare: Number(signShare),
+      text2,
+    };
   });
 };
 
@@ -149,13 +155,48 @@ export const rows = (): ReadonlyArray<Row> => {
   );
 };
 
+export interface Distance {
+  readonly theme: ThemeName;
+  readonly appearance: "light" | "dark";
+  readonly distance: number;
+}
+
+// How far apart the colors of the + sign and the - sign of an edit's diff are in the a/b plane of
+// OKLab, the hue and chroma, in each theme and appearance. Tint and sign share a token, so the
+// signs stand for the rows.
+export const signDistances = (): ReadonlyArray<Distance> => {
+  const styles = style();
+  return ThemeName.literals.flatMap((theme) =>
+    (["light", "dark"] as const).map((appearance) => {
+      const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
+      const [added = [], removed = []] = styles.map(({ token, signShare }) =>
+        toOklab(mixOklab(color(token), signShare, color("foreground"))),
+      );
+      return {
+        theme,
+        appearance,
+        distance: Math.hypot(
+          (added[1] ?? 0) - (removed[1] ?? 0),
+          (added[2] ?? 0) - (removed[2] ?? 0),
+        ),
+      };
+    }),
+  );
+};
+
 if (import.meta.main) {
   const all = rows();
   const lines = all.map(
     (row) =>
-      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio.toFixed(2).padStart(6)}  ${row.pair}`,
+      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio
+        .toFixed(2)
+        .padStart(6)}  ${row.pair}`,
   );
   const failing = all.filter(({ ratio: found }) => found < 4.5);
+  for (const { theme, appearance, distance } of signDistances())
+    lines.push(
+      `${theme.padEnd(10)} ${appearance.padEnd(5)} ${distance.toFixed(3)}  distance of the signs`,
+    );
   lines.push(`${all.length} pairs, ${failing.length} under 4.5:1`);
   process.stdout.write(`${lines.join("\n")}\n`);
   if (failing.length > 0) process.exit(1);

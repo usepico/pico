@@ -42,9 +42,9 @@ export interface Row {
   readonly ratio: number;
 }
 
-// Text on the surfaces the window draws it on: foreground and muted-foreground on every surface, each
-// *-foreground on its own color, and each syntax color on muted, where code is drawn, and destructive on every surface. secondary and accent
-// are translucent, so they are taken over background and over sidebar.
+// Text on the surfaces the window draws it on: foreground, muted-foreground and destructive on every
+// surface, each *-foreground on its own color, and each syntax color on muted, where code is drawn.
+// secondary and accent are translucent, so they are taken over background and over sidebar.
 export const rows = (): ReadonlyArray<Row> =>
   ThemeName.literals.flatMap((theme) =>
     (["light", "dark"] as const).flatMap((appearance) => {
@@ -89,7 +89,9 @@ if (import.meta.main) {
   const all = rows();
   const lines = all.map(
     (row) =>
-      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio.toFixed(2).padStart(6)}  ${row.pair}`,
+      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio
+        .toFixed(2)
+        .padStart(6)}  ${row.pair}`,
   );
   const failing = all.filter(({ ratio: found }) => found < 4.5);
   lines.push(`${all.length} pairs, ${failing.length} under 4.5:1`);

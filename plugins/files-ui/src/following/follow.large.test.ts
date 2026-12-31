@@ -45,11 +45,11 @@ it.live(
               ),
             );
         });
-        // On a loaded Mac, macOS reports the changes of a folder just filled for up to a few seconds to a watcher opened in it.
-        yield* Effect.sleep("4 seconds");
         const list = yield* listed(`${dir}/big`);
         const first: Listing = yield* list.next(0, "5 seconds", () => true);
         const held = first.entries[0]?.name ?? "";
+        // macOS may report the changes of a folder just filled, to it or to its parent, for a while after a watcher opens, and each report lists the folder again. Only a report naming the held entry gets through, so the test is about one event.
+        seen.only = held;
         yield* Effect.sleep("2 seconds");
         const reads = seen.readdirs.filter((path) => path === `${dir}/big`).length;
         yield* Effect.promise(() => appendFile(`${dir}/big/${held}`, "yy"));

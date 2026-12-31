@@ -83,12 +83,24 @@ export const boxOf = ({ page }: Window) => page.getByRole("dialog", { name: "Sea
 
 // Launches the window and waits until Mod+K opens the box: the plugins load a moment after the bar, and a key
 // pressed before is left to the page. Mod+K toggles the box, so each probe is a key that opens it when a handler
-// takes it, and the helper presses no second key but waits for that one to open the box.
+// takes it. The handler takes the key as soon as the binding is known, but the box opens only once it listens,
+// so a probe taken before that opens nothing. The helper presses again only after a taken probe left the box
+// closed for 5 s, which no late open does, and otherwise waits for the box that probe opens.
 export const launchWithBox = (home: string, userData: string) =>
   Effect.tap(launchWithKeys(home, userData), (window) =>
     Effect.gen(function* () {
-      while (yield* leftToBrowser(window, "k")) yield* Effect.sleep("100 millis");
-      yield* promise(() => boxOf(window).waitFor());
+      for (;;) {
+        while (yield* leftToBrowser(window, "k")) yield* Effect.sleep("100 millis");
+        const opened = yield* promise(() =>
+          boxOf(window)
+            .waitFor({ timeout: 5_000 })
+            .then(
+              () => true,
+              () => false,
+            ),
+        );
+        if (opened) break;
+      }
       yield* promise(() => window.page.keyboard.press("Escape"));
       return yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
     }),

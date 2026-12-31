@@ -77,6 +77,7 @@ export const seen = {
   failing: false,
   throwOnce: false,
   deafMs: 0,
+  only: undefined as undefined | string,
   lastOpen: 0,
   beforeWatch: undefined as undefined | (() => void),
   afterReaddir: undefined as undefined | ((path: string) => Promise<void>),
@@ -92,6 +93,7 @@ export const recording = Effect.acquireRelease(
     seen.throwOnce = false;
     seen.beforeWatch = undefined;
     seen.deafMs = 0;
+    seen.only = undefined;
     seen.afterReaddir = undefined;
     system.watch = ((...args: Parameters<typeof watch>) => {
       const before = seen.beforeWatch;
@@ -114,7 +116,8 @@ export const recording = Effect.acquireRelease(
         options,
         (...rest: Array<unknown>) => {
           // @effect-diagnostics-next-line globalDate:off -- the double stands in for a system call, outside any Effect
-          if (Date.now() >= seen.lastOpen + seen.deafMs) listener(...rest);
+          const deaf = Date.now() < seen.lastOpen + seen.deafMs;
+          if (!deaf && (seen.only === undefined || rest[1] === seen.only)) listener(...rest);
         },
       );
       seen.live.add(watcher);

@@ -493,6 +493,22 @@ describe("the pico/pi-providers provider", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("keeps a key with spaces around it out of a failure that echoes it", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const key = " stored-key-1 ";
+      const file = yield* authFile(yield* tempDir, { anthropic: key });
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      fake.answer([
+        status(400, {}, `{"error":{"type":"invalid_request_error","message":"refused${key}now"}}`),
+      ]);
+      const result = yield* models.reply(
+        request({ provider: "anthropic", model: "claude-fable-5" }, [user("Hi.")]),
+      );
+      expect(result._tag === "Error" && result.error.message).toContain('"refused***now"');
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps a token pi-ai fetched and sent in the request body out of a failure", () =>
     Effect.gen(function* () {
       const fake = yield* fakeModel;

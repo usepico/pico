@@ -123,6 +123,28 @@ const markLogins = (copy: Database) =>
       WHERE credential_type = 'api_key' AND json_valid(data)`,
   );
 
+// A blank key or access token is no credential: pi-ai would resolve it to "" and send a request
+// with it. SQLite's trim strips only spaces, so JavaScript's trim decides. A row whose data is not
+// JSON, or that omp sealed, stays for pi-ai to skip as it does.
+const dropBlank = (copy: Database) => {
+  const blank = (data: string, field: string) => {
+    try {
+      const value: unknown = JSON.parse(data)?.[field];
+      return typeof value === "string" && value.trim() === "";
+    } catch {
+      return false;
+    }
+  };
+  const rows = copy
+    .query<{ id: number; credential_type: string; data: string }, []>(
+      "SELECT id, credential_type, data FROM auth_credentials WHERE salt IS NULL AND json_valid(data)",
+    )
+    .all();
+  const drop = copy.query("DELETE FROM auth_credentials WHERE id = ?");
+  for (const { id, credential_type, data } of rows)
+    if (blank(data, credential_type === "api_key" ? "key" : "access")) drop.run(id);
+};
+
 // pi-ai skips a row omp sealed with the key it keeps in the system keychain, which pico does not read.
 const sealedIn = (copy: Database) => {
   const query = copy.query<{ found: number }, [string]>(
@@ -144,6 +166,7 @@ const opened = async (copy: Database) => {
         throw new Error(`pico/pi-providers refreshes no ${provider} login`);
       },
     });
+    dropBlank(copy);
     markLogins(copy);
     await storage.credentials.reload();
     return { storage, refreshes, sealed: sealedIn(copy) };
@@ -190,7 +213,7 @@ const readyIn = async ({ storage }: Snapshot): Promise<ReadonlySet<string>> => {
   const refusals = storage.blocks
     .list(rows.map(({ id }) => id))
     .filter(({ blockScope }) => blockScope === OAUTH_ORG_POLICY_BLOCK_SCOPE);
-  const nonempty = { oauth: new Map<string, boolean>(), api_key: new Map<string, boolean>() };
+  const ready = new Set<string>();
   for (const { id, provider, credential } of rows) {
     const refused = refusals.some(
       ({ credentialId, providerKey }) =>
@@ -204,13 +227,9 @@ const readyIn = async ({ storage }: Snapshot): Promise<ReadonlySet<string>> => {
             (found) => found?.apiKey,
             () => undefined,
           );
-    if (key === undefined) continue;
-    const found = nonempty[credential.type];
-    found.set(provider, found.get(provider) === true || key !== "");
+    if (key !== undefined) ready.add(provider);
   }
-  // pi-ai sends a provider's API key only when no login of it gives a key, not even an empty one.
-  const answers = new Map([...nonempty.api_key, ...nonempty.oauth]);
-  return new Set([...answers.keys()].filter((provider) => answers.get(provider)));
+  return ready;
 };
 
 const missing = "the file does not exist";

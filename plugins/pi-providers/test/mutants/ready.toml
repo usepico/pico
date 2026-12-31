@@ -145,36 +145,38 @@ replace = 'credentialId === id'
 catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login whose refusal names another provider' }
 
 [[mutant]]
-id = 'pi-providers: an empty API key is ready'
+id = 'pi-providers: a blank API key is a credential'
 file = 'plugins/pi-providers/src/credentials.ts'
-find = '|| key !== "")'
-replace = '|| key !== "" || credential.type === "api_key")'
-catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an empty API key' }
+find = 'blank(data, credential_type === "api_key" ? "key" : "access")'
+replace = 'blank(data, credential_type === "api_key" ? "key" : "access") && credential_type !== "api_key"'
+catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'answers what to do, with no request and no ***, for an empty API key' }
 
 [[mutant]]
-id = 'pi-providers: an API key of only spaces is not ready'
+id = 'pi-providers: a login with a blank token is a credential'
 file = 'plugins/pi-providers/src/credentials.ts'
-find = '|| key !== "")'
-replace = '|| key.trim() !== "")'
-catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an API key of only spaces' }
+find = 'blank(data, credential_type === "api_key" ? "key" : "access")'
+replace = 'blank(data, credential_type === "api_key" ? "key" : "access") && credential_type !== "oauth"'
+catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'answers what to do, with no request and no ***, for a login with an empty token' }
 
 [[mutant]]
-id = 'pi-providers: a login with an empty token is ready'
+id = 'pi-providers: only an API key of spaces is blank'
 file = 'plugins/pi-providers/src/credentials.ts'
-find = '|| key !== "")'
-replace = '|| key !== "" || credential.type === "oauth")'
-catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login with an empty token' }
+find = 'value.trim() === ""'
+replace = 'value.replaceAll(" ", "") === ""'
+catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an API key of tabs and newlines' }
 
 [[mutant]]
-id = 'pi-providers: only the last key of a provider counts'
+id = 'pi-providers: a key with spaces around it is blank'
 file = 'plugins/pi-providers/src/credentials.ts'
-find = 'found.get(provider) === true || key'
-replace = 'key'
-catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an API key beside an empty one' }
+find = 'value.trim() === ""'
+replace = 'value.trim() === "" || value !== value.trim()'
+catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an API key with spaces around it' }
 
 [[mutant]]
-id = 'pi-providers: an API key counts behind a login with an empty token'
+id = 'pi-providers: a blank key beside a real one blocks it'
 file = 'plugins/pi-providers/src/credentials.ts'
-find = '[...nonempty.api_key, ...nonempty.oauth]'
-replace = '[...nonempty.oauth, ...nonempty.api_key]'
-catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login with an empty token beside an API key' }
+find = '''
+    dropBlank(copy);
+'''
+replace = ''
+catcher = { test = 'plugins/pi-providers/src/ready.test.ts', title = 'sends the real key of a provider whose other key or login is blank' }

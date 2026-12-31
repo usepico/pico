@@ -137,12 +137,18 @@ const shapes: ReadonlyArray<readonly [string, Shape]> = [
     { model: fable, stored: login(year2100), statement: refuse("other:oauth"), ready: true },
   ],
   ["an empty API key", { model: fable, stored: "", ready: false }],
-  ["an API key of only spaces", { model: fable, stored: "   ", ready: true }],
+  ["an API key of only spaces", { model: fable, stored: " ", ready: false }],
+  ["an API key of tabs and newlines", { model: fable, stored: "\t\n ", ready: false }],
+  ["an API key with spaces around it", { model: fable, stored: " stored-key-1 ", ready: true }],
   ["an API key beside an empty one", { model: fable, stored: ["stored-key-1", ""], ready: true }],
   ["a login with an empty token", { model: fable, stored: emptyLogin, ready: false }],
   [
+    "a login with a blank token",
+    { model: fable, stored: { ...emptyLogin, access: " \t" }, ready: false },
+  ],
+  [
     "a login with an empty token beside an API key",
-    { model: fable, stored: [emptyLogin, "stored-key-1"], ready: false },
+    { model: fable, stored: [emptyLogin, "stored-key-1"], ready: true },
   ],
   [
     "a login of a provider whose logins outlive their stored expiry",
@@ -190,6 +196,39 @@ describe("a provider of pico/pi-providers", () => {
           asked: ready,
         });
       }).pipe(Effect.scoped),
+  );
+
+  const blank = [
+    ["an empty API key", ""],
+    ["an API key of one space", " "],
+    ["a login with an empty token", emptyLogin],
+  ] as const;
+  it.effect.each(blank)("answers what to do, with no request and no ***, for %s", ([, stored]) =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const file = yield* authFile(yield* tempDir, { anthropic: stored });
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      expect(yield* models.reply(ask(fable))).toEqual({
+        _tag: "Error",
+        model: fable,
+        error: {
+          _tag: "Rejected",
+          message: `found no credentials for anthropic in ${file}; log in to anthropic with omp, or set pico/pi-providers/authFile, the path of a login file, in pico's settings`,
+        },
+      });
+      expect(fake.seen).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("sends the real key of a provider whose other key or login is blank", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      fake.answer([reply([{ type: "text", text: "Hello." }])]);
+      const file = yield* authFile(yield* tempDir, { anthropic: [emptyLogin, "", "stored-key-1"] });
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      yield* models.reply(ask(fable));
+      expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual(["stored-key-1"]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("stores no marker for an empty key at login, which ready would take for a key", () =>

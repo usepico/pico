@@ -54,7 +54,7 @@ const redacted = (
   error: {
     ...error,
     message: secrets
-      .flatMap(escapedForms)
+      .flatMap((secret) => (secret.trim() === "" ? [] : escapedForms(secret)))
       .sort((a, b) => b.length - a.length)
       .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)
       .replace(jwt, "***"),

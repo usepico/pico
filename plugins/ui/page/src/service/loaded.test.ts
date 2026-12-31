@@ -16,7 +16,7 @@ import { loadedFromShell } from "@usepico/ui-page/testing";
 const loadedPlugin = (
   plugin: string,
   hooks: UiPlugin.Handlers,
-  tabs: Plugin["tabs"] = [],
+  tabs: Extract<Plugin, { readonly _tag: "Loaded" }>["tabs"] = [],
 ): Plugin => ({
   _tag: "Loaded",
   plugin,

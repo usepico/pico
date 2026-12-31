@@ -85,21 +85,17 @@ export const loadedFromShell = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =
       contributions: Stream.Stream<UiPlugin.Contributions>,
     ) =>
       Stream.unwrap(
-        Effect.suspend(() => {
-          const known = sharedByList.get(list);
-          if (known !== undefined) return Effect.succeed(known);
-          // A scope nobody closes, not the layer's: a reader of a closed layer would be interrupted.
-          return Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
-            Scope.provide(Scope.makeUnsafe()),
-            // Effects yield between the lookup and here, so a reader may have inserted its share first.
-            Effect.map((made) => {
-              const first = sharedByList.get(list);
-              if (first !== undefined) return first;
-              sharedByList.set(list, made);
-              return made;
-            }),
-          );
-        }),
+        // A scope nobody closes, not the layer's: a reader of a closed layer would be interrupted.
+        Stream.share(contributions, { capacity: "unbounded", replay: 1 }).pipe(
+          Scope.provide(Scope.makeUnsafe()),
+          // Effects yield while a share is built, so the first reader to get here stores its share.
+          Effect.map((made) => {
+            const first = sharedByList.get(list);
+            if (first !== undefined) return first;
+            sharedByList.set(list, made);
+            return made;
+          }),
+        ),
       );
     return loadedFrom(
       plugins,

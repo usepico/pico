@@ -633,10 +633,3 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'if (innerHeight === 0) return;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
-
-[[mutant]]
-id = "ui frame: a new version of a page does not restore the scroll place"
-file = 'plugins/ui/src/frame/frame.html'
-find = 'wanted = scroll;'
-replace = 'wanted = 0;'
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late" }

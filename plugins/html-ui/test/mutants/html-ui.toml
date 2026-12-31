@@ -382,16 +382,6 @@ replace = 'if (false) blind = true;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a page at the place its reader had scrolled to when it comes back from a Space that was not shown, also when its file changed meanwhile" }
 
 [[mutant]]
-id = "html-ui: a page that finishes loading is placed again where its reader had left it"
-file = 'plugins/ui/src/frame/frame.html'
-find = '''
-read();
-        if (wanted > 0) place();'''
-replace = '''
-if (wanted > 0) place();'''
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late" }
-
-[[mutant]]
 id = "html-ui: a new version of a page is not given the place its old page was at when it was placed before an image arrived"
 file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'if (scroll !== 0 || slot.sent !== 0) {'

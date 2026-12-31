@@ -76,7 +76,6 @@
       // says complete while images are still on their way.
       addEventListener("load", () => {
         measure();
-        read();
         if (wanted > 0) place();
         post({ kind: "loaded" });
       });

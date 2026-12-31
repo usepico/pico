@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import * as UiSchema from "effect/ui/UiSchema";
+import { PanelView } from "@usepico/composer-ui/api";
 import { Action, ActionName, Plugin } from "@usepico/kernel-api";
 import { ImageRef } from "@usepico/images/api";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
@@ -305,8 +306,13 @@ export const footerTypes = {
   time: "pico/conversation-ui/time",
 } as const;
 
+export const archivedNoticeType = "pico/conversation-ui/archived-notice";
+
+export const ArchivedNotice = PanelView(archivedNoticeType);
+
 export const ConversationUi = UiPlugin.api("pico/conversation-ui", {
   features: [
+    ArchivedNotice,
     Conversation,
     NewWorkspace,
     RowList,

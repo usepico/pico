@@ -8,21 +8,27 @@ import type { Daemon, Drafts } from "@usepico/ui/client";
 import { Tabs } from "@usepico/ui/client";
 import { sessionsType, workspacesType } from "../api.ts";
 import { conversationOf, currentOf, Members, newSession } from "../new-session.ts";
-import { recentCount, searchedCount } from "../palette.ts";
-import { awayWithout, listedSessions, valueOf } from "./mention/session-lookup.ts";
+import { archivedDetail, recentCount, searchedCount } from "../palette.ts";
+import {
+  archivedSessions,
+  awayWithout,
+  listedSessions,
+  valueOf,
+} from "./mention/session-lookup.ts";
 
 const sessions = PaletteSource(sessionsType).toLayer({
   search: (query, asker) =>
     Stream.unwrap(
       Effect.map(Tabs, (tabs) =>
-        listedSessions.pipe(
-          Stream.mapEffect((rows) =>
+        Stream.zipLatestAll(listedSessions, archivedSessions).pipe(
+          Stream.mapEffect(([rows, archived]) =>
             Effect.gen(function* () {
               const shown = yield* Stream.runHead(tabs.all);
               const inUse = Option.match(shown, {
                 onNone: () => null,
                 onSome: ({ panel }) => currentOf((asker?.tabs ?? panel).slice(0, 1)),
               });
+              const listed = new Set(rows.map(({ id }) => id));
               const items = (found: typeof rows) =>
                 found.map(({ id, label, detail }) => ({
                   id,
@@ -35,7 +41,12 @@ const sessions = PaletteSource(sessionsType).toLayer({
                 ? items(
                     rows.filter(({ id, draft }) => !draft && id !== inUse).slice(0, recentCount),
                   )
-                : matchItems(query, items(rows)).slice(0, searchedCount);
+                : [
+                    ...matchItems(query, items(rows)),
+                    ...matchItems(query, items(archived.filter(({ id }) => !listed.has(id)))).map(
+                      (item) => ({ ...item, detail: archivedDetail(item.detail ?? "") }),
+                    ),
+                  ].slice(0, searchedCount);
             }),
           ),
         ),

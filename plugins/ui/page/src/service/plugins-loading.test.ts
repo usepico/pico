@@ -147,7 +147,7 @@ describe("the window while it loads its plugins", () => {
           Stream.runForEach((list) => Effect.sync(() => lists.push(list))),
           Effect.forkScoped,
         );
-        yield* settled(() => served.imported.length === 1);
+        while (served.imported.length === 0) yield* TestClock.withLive(Effect.sleep("5 millis"));
         yield* TestClock.adjust("500 millis");
         const reader = () => lists.at(-1) ?? [];
         expect(yield* failuresWhere(reader(), () => true)).toStrictEqual([]);

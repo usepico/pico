@@ -10,18 +10,4 @@ runs:
     - shell: bash
       env:
         COMMANDS: ${{ inputs.commands }}
-      run: |
-        failed=0
-        while read -r command; do
-          if bash -c "$command" < /dev/null; then
-            continue
-          fi
-          echo "Failed once, running again: $command"
-          if bash -c "$command" < /dev/null; then
-            echo "::warning title=Passed on the second attempt::$command"
-          else
-            echo "::error title=Failed twice::$command"
-            failed=1
-          fi
-        done <<< "${COMMANDS%$'\n'}"
-        exit "$failed"
+      run: bun "$GITHUB_ACTION_PATH/../../../scripts/run-twice/run-twice.ts"

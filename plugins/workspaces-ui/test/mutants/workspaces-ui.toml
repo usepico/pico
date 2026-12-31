@@ -1190,8 +1190,10 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 [[mutant]]
 id = "workspaces-ui palette: each letter asks pico for the states of the loops again"
 file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
-find = 'idleTimeToLive: "2 seconds",'
-replace = 'idleTimeToLive: "0 seconds",'
+find = '''success: Uses,
+  idleTimeToLive: "2 seconds",'''
+replace = '''success: Uses,
+  idleTimeToLive: "0 seconds",'''
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "asks pico for the state of the loops once over the letters of one query" }
 
 [[mutant]]
@@ -2340,3 +2342,117 @@ file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
 find = '''const carriedFor = 2000;'''
 replace = '''const carriedFor = 500;'''
 catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = 'loses the carried mark two seconds after it is back when no list follows' }
+
+[[mutant]]
+id = 'workspaces-ui: an archived result is not marked'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''detail: archivedDetail(item.detail ?? "")'''
+replace = '''detail: item.detail'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists an archived session after the others that match, with its workspace and Archived, whatever its use" }
+
+[[mutant]]
+id = 'workspaces-ui: archived sessions are ranked with the others'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''...matchItems(query, items(rows)),'''
+replace = '''...matchItems(query, [...items(rows), ...items(archived)]),'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists an archived session after the others that match, with its workspace and Archived, whatever its use" }
+
+[[mutant]]
+id = 'workspaces-ui: the archived sessions are cut to 20 before the others'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''items(archived.filter(({ id }) => !listed.has(id)))'''
+replace = '''items(archived.filter(({ id }) => !listed.has(id))).slice(0, 0)'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists an archived session after the others that match, with its workspace and Archived, whatever its use" }
+
+[[mutant]]
+id = 'workspaces-ui: an empty query lists archived sessions'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''rows.filter(({ id, draft }) => !draft && id !== inUse)'''
+replace = '''[...rows, ...archived].filter(({ id, draft }) => !draft && id !== inUse)'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists no archived session for an empty query, and none for the word archived" }
+
+[[mutant]]
+id = 'workspaces-ui: the word archived matches every archived session'
+file = 'plugins/workspaces-ui/src/ui/palette.ts'
+find = '''items(archived.filter(({ id }) => !listed.has(id)))'''
+replace = '''items(archived.filter(({ id }) => !listed.has(id))).map((item) => ({ ...item, detail: archivedDetail(item.detail ?? "") }))'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists no archived session for an empty query, and none for the word archived" }
+
+[[mutant]]
+id = 'workspaces-ui: an archived child session is listed'
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = '''!archived.has(id) || isChild.has(id) || title === undefined'''
+replace = '''!archived.has(id) || title === undefined'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "finds an archived session of an archived workspace and one in no workspace by its title, not a child" }
+
+[[mutant]]
+id = 'workspaces-ui: archived sessions in no workspace are left out'
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = '''closed === null ? [] : [...archived]'''
+replace = '''[]'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "finds an archived session of an archived workspace and one in no workspace by its title, not a child" }
+
+[[mutant]]
+id = 'workspaces-ui: the archived sessions wait for the archived workspaces before the others show'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''AsyncResult.getOrElse(known, (): typeof ArchivedList.Type => []),'''
+replace = '''Option.getOrThrow(AsyncResult.value(known)),'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the sessions that are not archived while the archived workspaces are not listed" }
+
+[[mutant]]
+id = 'workspaces-ui: a failed list of archived workspaces labels their sessions No workspace'
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = '''closed === null ? [] : [...archived]'''
+replace = '''[...archived]'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them" }
+
+[[mutant]]
+id = 'workspaces-ui: the archived workspaces are not asked for'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''{ archived: true }'''
+replace = '''{}'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "finds an archived session of an archived workspace and one in no workspace by its title, not a child" }
+
+[[mutant]]
+id = 'workspaces-ui: a failed list of archived workspaces holds the archived sessions back for good'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''Stream.succeed(null),'''
+replace = '''Stream.never,'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them" }
+
+[[mutant]]
+id = 'workspaces-ui: the sessions of an archived workspace are not read'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''WorkspacesApi.actions.sessions, { workspace: id }'''
+replace = '''WorkspacesApi.actions.sessions, { workspace: name as never }'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "finds an archived session of an archived workspace and one in no workspace by its title, not a child" }
+
+[[mutant]]
+id = 'workspaces-ui: an archived session is matched on the words No workspace'
+file = 'plugins/workspaces-ui/src/palette.ts'
+find = '''groupOf("", elsewhere)'''
+replace = '''groupOf(noWorkspace, elsewhere)'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "matches an archived session on its title and a real workspace name, not on the words it shows" }
+
+[[mutant]]
+id = 'workspaces-ui: each letter reads the archived workspaces again'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''success: ArchivedList,
+  idleTimeToLive: "2 seconds",'''
+replace = '''success: ArchivedList,
+  idleTimeToLive: "0 seconds",'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "reads the archived workspaces once while the next letters are typed" }
+
+[[mutant]]
+id = 'workspaces-ui: the archived rows of the last letter are dropped while the next is searched'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''AsyncResult.getOrElse(known, (): typeof ArchivedList.Type => []),'''
+replace = '''[],'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "reads the archived workspaces once while the next letters are typed" }
+
+[[mutant]]
+id = 'workspaces-ui: the archived workspaces are not asked again after they failed'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''Stream.unwrap(Effect.as(Effect.sleep("1 second"), closedWorkspaces(daemon)))'''
+replace = '''Stream.never'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them" }

@@ -1,6 +1,12 @@
 name: release
 
 on:
+  schedule:
+    # The second run is the retry for a first run that lost its macOS runner.
+    - cron: "17 1 * * *"
+      timezone: America/Vancouver
+    - cron: "17 3 * * *"
+      timezone: America/Vancouver
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -20,14 +26,16 @@ on:
 permissions:
   contents: read
 
-# Every run of a workflow_dispatch shares one group, so that two publishing runs cannot pick the same
-# version, and none is cancelled while it runs. A pull request run only builds and smoke tests.
+# Every run on main shares one group, so that two publishing runs cannot pick the same version, and none is
+# cancelled while it runs. A run starts its version job only once it has its turn. A pull request run only
+# builds and smoke tests.
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && 'publish' || github.ref }}
+  group: release-${{ github.ref == 'refs/heads/main' && 'publish' || github.ref }}
   cancel-in-progress: false
 
-# The job names differ from the required checks of pull-request.yml. Only publish has write access, and it
-# needs every build, so a failed smoke test publishes nothing and leaves no tag.
+# The job names differ from the required checks of pull-request.yml. Only publish and nightly have write
+# access. Publish needs every build, so a failed smoke test publishes nothing and leaves no tag. Nightly
+# derives its version from the published tags, so any later run on main brings it up to date.
 jobs:
   version:
     name: release version
@@ -35,22 +43,27 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      skip: ${{ steps.version.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - id: version
         shell: bash
         run: |
-          tags=$(git ls-remote --tags --refs origin | sed 's|.*refs/tags/||')
-          version=$(bun scripts/release-version.ts <<<"$tags")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "$version"
+          bun scripts/release-version.ts | tee -a "$GITHUB_OUTPUT"
+          reason=$(sed -n 's/^reason=//p' "$GITHUB_OUTPUT")
+          if [ -n "$reason" ]; then
+            echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::$reason"
+          fi
 
   build:
     name: release build (${{ matrix.target }})
     needs: version
+    if: github.ref != 'refs/heads/main' || needs.version.outputs.skip != 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -106,7 +119,7 @@ jobs:
   publish:
     name: release publish
     needs: [version, build]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.version.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -127,3 +140,21 @@ jobs:
           notes="Install or upgrade on macOS (Apple silicon): \`curl -fsSL $url/install.sh | sh\`"
           notes="$notes"$'\n\n'"Install or upgrade on Windows (x64, with Developer Mode on), in PowerShell: \`irm $url/install.ps1 | iex\`"
           gh release create "$VERSION" dist/* --prerelease --latest=false --target "$SHA" --title "$VERSION" --notes "$notes"
+
+  nightly:
+    name: release nightly
+    needs: [version, publish]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.version.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: git ls-remote --tags --refs origin | sed 's|.*refs/tags/||' | bun scripts/release/nightly.ts

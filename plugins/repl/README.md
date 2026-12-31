@@ -5,16 +5,16 @@ Lets the model run TypeScript cells in a program that keeps its names between ce
 ```
 repl  const total = 6 * 7;
       console.log('total is', total);
--> total is 42
+→ total is 42
 [ok]
 
 repl  total + 1
--> 43
+→ 43
 [ok]
 
 repl  const read = await tools.call('read', { path: 'a.txt' });
       read
--> {
+→ {
      path: "…/a.txt",
      tag: "5BF9",
      text: "[a.txt#5BF9]\n1:hello",

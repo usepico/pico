@@ -1,6 +1,6 @@
 # The completion entry
 
-`pico/completion/run` writes one `completion` entry into the session for each request. The shape is `CompletionEntry` in `src/entry.ts`.
+`pico/completion/run` writes one `completion` entry into the session for each request it sends. A model that `pico/models/check` refuses, or a failing provider action, writes none. The shape is `CompletionEntry` in `src/entry.ts`.
 
 ```json
 {
@@ -21,4 +21,4 @@ A plugin that shows a session's entries, or sends them to a model, leaves `compl
 
 ## Refusing tool calls
 
-`runRefusingTools` of `@usepico/completion/api` sends a request, answers every tool call in the reply as refused with the caller's text, and sends the request once more. A caller that wants no tool call to run uses it.
+`runRefusingTools` of `@usepico/completion/api` sends a request. When the reply holds a tool call, it answers every call as refused with the caller's text and sends the request once more; otherwise it returns that reply. A caller that wants no tool call to run uses it.

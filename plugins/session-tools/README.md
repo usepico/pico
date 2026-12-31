@@ -1,17 +1,18 @@
 # @usepico/session-tools
 
-Lets the model start child sessions to work on a task and send them messages. Each child's report comes back to the model as a notice.
+Lets the model start child sessions to work on a task and send them messages. Each child runs as a [job](../jobs/README.md), background work of the parent, and its report comes back to the model as a notice.
 
 ```
 session_spawn  prompt: Find where the login timeout is set.
                title: Find the login timeout
--> Started session …. Its report arrives as a notice when it finishes.
+               cwd: /home/ana/shop
+→ Started session …. Its report arrives as a notice when it finishes.
 
 the child's first message: "[from pico/sessions]\nFind where the login timeout is set."
 
 the notice that reaches the parent:
 [from pico/jobs]
-  "…" done (pico/sessions, job …)
+  "Find the login timeout" done (pico/sessions, job …)
   Session … finished 1 run since its last report.
   Run 1 final reply:
   It is set in auth.ts.
@@ -21,8 +22,8 @@ the notice that reaches the parent:
 
 - `session_spawn` and `session_send` are in every model request.
 - A child starts with none of its parent's context, so the prompt is its whole brief.
-- With a `profile`, the child never gets a tool or plugin its parent's profile denies. This needs [pico/profiles](../profiles/README.md): without it, a call with a profile is refused.
-- The title is stored by pico/titles. Without it the child has no title, and its job is named by its id, as above.
+- With a `profile`, the child never gets a tool or plugin its parent's profile denies. This needs [pico/profiles](../profiles/README.md): without it, a call with a profile is refused and one without still starts the child.
+- The title is stored by [pico/titles](../titles/README.md), which names the job. Without it the child has no title and the job is named by its id.
 
 ## Watch out
 

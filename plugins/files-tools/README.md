@@ -2,23 +2,23 @@
 
 Lets the model read, edit and write files, and lets a person find a file by name after typing @.
 
-The model reads a file, edits it with the tag the read showed, and is refused when it edits again with the old tag:
+The model reads a file, edits it with the tag the read showed (`PUT 1.=1:` replaces line 1), and is refused when it edits again with the old tag:
 
 ```
 read  todo.txt
--> [todo.txt#367A]
+→ [todo.txt#367A]
    1:buy milk
    2:call Ana
 
 edit  [todo.txt#367A]
       PUT 1.=1:
       +buy milk (done)
--> [todo.txt#DD02]
+→ [todo.txt#DD02]
    1:buy milk (done)
    2:call Ana
 
 the same edit again
--> edit (pico/files-tools/edit) failed: todo.txt has changed on disk since the read that showed #367A. Show it again with `read`, then edit with the tag that read shows.
+→ edit (pico/files-tools/edit) failed: todo.txt has changed on disk since the read that showed #367A. …
 ```
 
 ## How it behaves
@@ -31,5 +31,4 @@ the same edit again
 
 ## Watch out
 
-- Call `find` for each change of the typed text, and interrupt the call for the text before. That stops its ranking.
 - An edit is refused when the file changed since the model read it, also when the model changed it itself.

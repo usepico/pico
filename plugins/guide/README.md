@@ -12,7 +12,7 @@ Skills: when a task matches one below, read its SKILL.md first and follow it.
 ## How it behaves
 
 - It adds its `skills/` folder to the folders [pico/skills](../skills/README.md) lists from.
-- The model reads a skill's file only when its task matches the skill's description.
+- The model reads a skill's file when its task matches the skill's description.
 - A skill about pico as a whole belongs here. A skill about one plugin comes with that plugin, through the `pico/skills/roots` hook.
 
 ## Watch out

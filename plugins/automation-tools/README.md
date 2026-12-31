@@ -1,16 +1,16 @@
 # @usepico/automation-tools
 
-Lets the model list, start, read and interrupt the automations of [pico/automation](../automation/README.md), and shows each execution it starts as a job of its session.
+Lets the model list, start, read and interrupt the automations of [pico/automation](../automation/README.md). An execution it starts runs as a background [job](../jobs/README.md) of the model's session.
 
 The model finds the tools with `tool_search` and calls them with `tool_run`:
 
 ```
-tool_run automation_list {}
--> acme/shop/report: Counts the orders of a day.
+tool_run {"name": "automation_list", "args": {}}
+→ acme/shop/report: Counts the orders of a day.
    payload: {"type":"object","properties":{"day":{"type":"string"}},"required":["day"],"additionalProperties":true}
 
-tool_run automation_start {"automation": "acme/shop/report", "payload": {"day": "2026-03-14"}}
--> Started acme/shop/report: execution … runs as the job with the same id. Its report arrives as a notice when it ends.
+tool_run {"name": "automation_start", "args": {"automation": "acme/shop/report", "payload": {"day": "2026-03-14"}}}
+→ Started acme/shop/report: execution … runs as the job with the same id. Its report arrives as a notice when it ends.
 
 the notice, when the execution ends:
 [from pico/jobs]

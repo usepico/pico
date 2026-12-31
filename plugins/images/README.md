@@ -6,16 +6,16 @@ The model reads a picture with `read` of [files-tools](../files-tools/README.md)
 
 ```
 read  logo.png
--> PNG image, 3x2
+→ PNG image, 3x2
 
 stored with the tool result, in place of the bytes:
-[{"session":"01KDVDNA006WS0A7AS7VS1T4TR","hash":"…","mime":"image/png","width":3,"height":2}]
+[{"session":"…","hash":"…","mime":"image/png","width":3,"height":2}]
 ```
 
 ## How it behaves
 
-- `pico/images/add` keeps a PNG, JPEG, GIF or WebP as an upright PNG or JPEG of at most 1568 pixels a side and about 500 KB. The same image added again gives the same reference.
-- The images of a reply's `![alt](path)`, local or from the web, become embeds of type `pico/images-ui/image`, drawn by [images-ui](../images-ui/README.md).
+- `pico/images/add` keeps a PNG, JPEG, GIF or WebP as an upright PNG or JPEG of at most 1568 pixels a side and about 500 KB. The same image added again to one session gives the same reference.
+- The images of a reply's `![alt](path)`, local or from the web, become embeds of type `pico/images-ui/image`, drawn by [images-ui](../images-ui/README.md). An embed's data is the image's reference. An image that cannot be loaded stays a link.
 - Images are deleted with their session.
 
 ## Watch out

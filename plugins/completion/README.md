@@ -5,24 +5,26 @@ Lets a plugin ask the session's model for one reply, such as a title or a side q
 A plugin's action handler, given a `session`, calls it:
 
 ```ts
-Actions.call(CompletionApi.actions.run, {
-  session,
-  purpose: "title",
-  model: { provider: "anthropic", model: "claude-fable-5" },
-  messages: [{ role: "user", parts: [{ type: "text", text: "Name this chat in three words." }] }],
-});
+const reply =
+  yield *
+  Actions.call(CompletionApi.actions.run, {
+    session,
+    purpose: "title",
+    model: { provider: "anthropic", model: "claude-fable-5" },
+    messages: [{ role: "user", parts: [{ type: "text", text: "Name this chat in three words." }] }],
+  });
 ```
 
-It answers, and leaves an entry in the session:
+`reply` is the answer, and the session gets an entry:
 
 ```
-run   -> {"_tag":"Reply","content":[{"type":"text","text":"Printer offline fix"}],"usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0}}
-entry -> completion {"purpose":"title","model":{"provider":"anthropic","model":"claude-fable-5"},"usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0},"startedAt":"…"}
+reply → {"_tag":"Reply","model":{"provider":"anthropic","model":"claude-fable-5"},"content":[{"type":"text","text":"Printer offline fix"}],"stop":"end","usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0}}
+entry → completion {"purpose":"title","model":{"provider":"anthropic","model":"claude-fable-5"},"usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0},"startedAt":"…"}
 ```
 
 ## How it behaves
 
-- One call is one request and one `completion` entry, described in [the entry](docs/entry.md). It never retries.
+- A call sends one request and never retries. It writes one `completion` entry, described in [the entry](docs/entry.md), unless the model is refused or the provider's action fails: then it fails and writes nothing.
 - It keeps no conversation. To go on, send the messages again with each call.
 - A tool call in the reply does not run.
 

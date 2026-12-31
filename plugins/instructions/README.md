@@ -5,13 +5,13 @@ Gives the model your instructions: your own `AGENTS.md` and the `AGENTS.md` file
 Three files, and the last system part of a session working in `/home/ana/shop/api`:
 
 ```
-/home/ana/.pico/user/AGENTS.md    Reply in Spanish.
-/home/ana/shop/AGENTS.md          Run tests with `bun test`.
-/home/ana/shop/api/AGENTS.md      Money is in cents.
+/home/ana/.pico-next/user/AGENTS.md   Reply in Spanish.
+/home/ana/shop/AGENTS.md              Run tests with `bun test`.
+/home/ana/shop/api/AGENTS.md          Money is in cents.
 
 Follow these files. When they conflict, a later file wins.
 
-<file path="/home/ana/.pico/user/AGENTS.md">
+<file path="/home/ana/.pico-next/user/AGENTS.md">
 Reply in Spanish.
 </file>
 
@@ -26,7 +26,7 @@ Money is in cents.
 
 ## How it behaves
 
-- Your file is `user/AGENTS.md` in pico's home folder.
+- Your file is `user/AGENTS.md` in pico's home folder, `~/.pico-next` unless `--home` or `PICO_HOME` names another.
 - The project files are the `AGENTS.md` of every folder from the git root down to the working directory. Outside a git repository, only the working directory's.
 - Files are read for each request, so an edit applies to the next one.
 - An empty file is left out. Other names, such as `CLAUDE.md`, are not read.

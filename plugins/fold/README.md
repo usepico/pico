@@ -1,30 +1,35 @@
 # @usepico/fold
 
-Keeps long conversations cheap for the model. Once a run is done, later requests keep only its messages and the last reply, and the model keeps what must last in a ledger.
+Keeps long conversations cheap for the model. Once a run is done, later requests keep only its messages and the last reply, and the model keeps what must last in notes of its own, the ledger.
 
-In its first run the model wrote `ledger_write {"key": "status/daemon", "summary": "daemon runs build abc"}` and answered "Noted.". The request of the second run:
+The model writes a ledger entry in its first run, and its second request holds what is left:
 
 ```
+first run:
+  the model calls  ledger_write {"key":"status/daemon","summary":"daemon runs build abc"}
+  the model answers Noted.
+
+the request of the second run:
   user      Check the daemon
   assistant Noted.
   user      Which build runs?
-  tail:
+  after the messages, the notice:
     [from pico/fold]
     <ledger>
     status/daemon #1 (…): daemon runs build abc
     </ledger>
 ```
 
-The tool calls of the first run are gone. The entry is in the notice.
+The tool calls of the first run are gone. The notice is how the ledger reaches the model.
 
 ## How it behaves
 
 - The model has `ledger_write`, `ledger_invalidate`, `ledger_search` and `ledger_read` in every request.
 - You still see the whole conversation. Only the model's requests are shortened.
-- The notice lists the ledger entries and ends each request, except the one that writes a compaction summary.
-- Entries of all sessions can be searched and read. Terms are in [the ledger](docs/ledger.md).
+- The notice lists the current ledger entries. It ends each request, unless the ledger is empty or the request is the one that [compaction](../compaction/README.md) sends to summarize a conversation.
+- `ledger_search` finds the current entries of all sessions, not an overwritten version, which `ledger_read` still reads by its number. Terms are in [the ledger](docs/ledger.md).
 
 ## Watch out
 
-- The model keeps only what its last reply says and the ledger holds. Details it left out are gone for later runs.
+- For later runs the model keeps your messages, its last reply of each run, and the ledger. Details it left out of them are gone.
 - A session's ledger entries are deleted with the session.

@@ -7,14 +7,14 @@ Two skills, one from the project and one from your own folder, as the model's re
 ```
 Skills: when a task matches one below, read its SKILL.md first and follow it.
 - release: Cut a release of the shop. Use when asked to ship. (/home/ana/shop/.agents/skills/release/SKILL.md)
-- tone: Write replies in a friendly tone. (/home/ana/.pico/user/skills/tone/SKILL.md)
+- tone: Write replies in a friendly tone. (/home/ana/.pico-next/user/skills/tone/SKILL.md)
 ```
 
 ## How it behaves
 
 - Skills come from `.agents/skills` in each folder from the git root down to the working directory, from `user/skills` in pico's home, from `~/.agents/skills`, and from the folders of plugins that are on for the session.
 - Folders are read for each request, so an edited `SKILL.md` applies to the next one.
-- A skill whose `SKILL.md` says `disable-model-invocation: true` is not listed. A skill of yours with the same name as a plugin's skill replaces it.
+- A skill whose `SKILL.md` says `disable-model-invocation: true` is not listed. A skill of yours hides a plugin's skill of the same name, also with that line.
 - A plugin adds a folder with the `pico/skills/roots` hook, as [guide](../guide/README.md) does.
 
 ## Watch out

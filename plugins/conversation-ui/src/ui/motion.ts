@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
+import type { Hold } from "./scroll/hold.ts";
 
 const field = (section: HTMLElement) =>
   section.querySelector("[data-message-field]")?.closest("form") ?? null;
@@ -50,36 +51,19 @@ export const SlideOnSend = Mount.make(
 
 // The conversation keeps its bottom edge, so a detail that opens below a step button pushes the
 // button up and out of view. After a press on a step button, with the pointer or Enter or Space,
-// this scrolls the view back by whatever moves the button, until another pointer press, a key, a
-// wheel turn or a touch move, or for one second. It arms on the press, as the click comes after the
-// render. One watcher on the scroller serves every step button in it.
-export const keepInPlace = (scroller: HTMLElement) =>
+// the hold keeps the button where it stood, until another pointer press, a key, a wheel turn or a touch
+// move, or for one second. It arms on the press, as the click comes after the render.
+export const keepInPlace = (scroller: HTMLElement, hold: Hold) =>
   Effect.gen(function* () {
-    let held: { readonly button: Element; readonly stood: number; readonly at: number } | null =
-      null;
-    const offset = (button: Element) =>
-      button.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    const watch = new ResizeObserver(() => {
-      if (held === null || performance.now() - held.at > 1000) return;
-      const moved = offset(held.button) - held.stood;
-      if (Math.abs(moved) >= 0.5) scroller.scrollTop += moved;
-    });
-    const release = () => {
-      held = null;
-      watch.disconnect();
-    };
     const press = (event: Event) => {
-      release();
       const button =
         event.target instanceof Element &&
         (!(event instanceof KeyboardEvent) || event.key === "Enter" || event.key === " ")
           ? event.target.closest("button[aria-expanded]")
           : null;
-      const column = scroller.firstElementChild;
-      if (button === null || column === null || !scroller.contains(button)) return;
-      held = { button, stood: offset(button), at: performance.now() };
-      watch.observe(column);
+      hold.step(button !== null && scroller.contains(button) ? button : null);
     };
+    const release = () => hold.step(null);
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         document.addEventListener("pointerdown", press, { capture: true });
@@ -93,7 +77,6 @@ export const keepInPlace = (scroller: HTMLElement) =>
           document.removeEventListener("keydown", press, { capture: true });
           scroller.removeEventListener("wheel", release);
           scroller.removeEventListener("touchmove", release);
-          watch.disconnect();
         }),
     );
     return yield* Effect.never;

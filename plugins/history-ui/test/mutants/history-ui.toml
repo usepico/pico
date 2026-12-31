@@ -94,8 +94,389 @@ replace = '''export const messagesType = "pico/history-ui/message";'''
 catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "lists its group of the search box after the others" }
 
 [[mutant]]
+id = 'history-ui: a child session is listed'
+file = 'plugins/history-ui/src/ui/roots.ts'
+find = '''.filter((id) => !children.has(id))'''
+replace = '''.filter(() => true)'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: a session with no message sorts as of time 0'
+file = 'plugins/history-ui/src/ui/roots.ts'
+find = '''?? createdOf(id),'''
+replace = '''?? 0,'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: the oldest session is listed first'
+file = 'plugins/history-ui/src/ui/roots.ts'
+find = '''b.last - a.last ||'''
+replace = '''a.last - b.last ||'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: a session in a workspace is placed in none'
+file = 'plugins/history-ui/src/ui/roots.ts'
+find = '''workspace: placed.get(id) ?? null,'''
+replace = '''workspace: null,'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: an archived session is not marked archived'
+file = 'plugins/history-ui/src/ui/roots.ts'
+find = '''archived: states.get(id)?.archived ?? false,'''
+replace = '''archived: false,'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: Archived lists every session'
+file = 'plugins/history-ui/src/ui/rows.ts'
+find = '''(show === "all" || root.archived)'''
+replace = '''true'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every session of All, only the archived ones of Archived, and the sessions of the workspace picked with either filter" }
+
+[[mutant]]
+id = 'history-ui: No workspace lists the placed sessions'
+file = 'plugins/history-ui/src/ui/rows.ts'
+find = '''return workspace === null;'''
+replace = '''return workspace !== null;'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every session of All, only the archived ones of Archived, and the sessions of the workspace picked with either filter" }
+
+[[mutant]]
+id = 'history-ui: a workspace lists every session'
+file = 'plugins/history-ui/src/ui/rows.ts'
+find = '''return workspace?.id === choice.id;'''
+replace = '''return true;'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every session of All, only the archived ones of Archived, and the sessions of the workspace picked with either filter" }
+
+[[mutant]]
+id = 'history-ui: a session found by its title alone is left out'
+file = 'plugins/history-ui/src/ui/rows.ts'
+find = '''marks === undefined && hit === null ? [] :'''
+replace = '''hit === null ? [] :'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "finds sessions by title and by message, one row each, in the order of the list, with the snippet of a message found marked, and says when nothing matches" }
+
+[[mutant]]
+id = 'history-ui: a session found by a message alone is left out'
+file = 'plugins/history-ui/src/ui/rows.ts'
+find = '''marks === undefined && hit === null ? [] :'''
+replace = '''marks === undefined ? [] :'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "finds sessions by title and by message, one row each, in the order of the list, with the snippet of a message found marked, and says when nothing matches" }
+
+[[mutant]]
+id = 'history-ui: a query lists every session'
+file = 'plugins/history-ui/src/ui/rows.ts'
+find = '''if (query.trim() === "")'''
+replace = '''if (true)'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "finds sessions by title and by message, one row each, in the order of the list, with the snippet of a message found marked, and says when nothing matches" }
+
+[[mutant]]
+id = 'history-ui: every archived workspace is offered'
+file = 'plugins/history-ui/src/ui/bar.ts'
+find = '''(roots.some(({ workspace }) => workspace?.id === id) ||'''
+replace = '''(true ||'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "offers an archived workspace only while it has a session" }
+
+[[mutant]]
+id = 'history-ui: an open workspace is not offered'
+file = 'plugins/history-ui/src/ui/bar.ts'
+find = '''open: workspaces.filter(({ archived }) => !archived),'''
+replace = '''open: [],'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every session of All, only the archived ones of Archived, and the sessions of the workspace picked with either filter" }
+
+[[mutant]]
+id = 'history-ui: a time in the last two days is not yesterday'
+file = 'plugins/history-ui/src/ui/days.ts'
+find = '''if (ago === 1)'''
+replace = '''if (ago === 2)'''
+catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "names today, yesterday, the earlier days of this month, other months of this year by name, and earlier years with the year" }
+
+[[mutant]]
+id = 'history-ui: a time of today in the future is not today'
+file = 'plugins/history-ui/src/ui/days.ts'
+find = '''if (ago <= 0)'''
+replace = '''if (ago === 0)'''
+catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "puts a time in the future in Today, and reads Yesterday across a new year" }
+
+[[mutant]]
+id = 'history-ui: the earlier days of this month have the month alone'
+file = 'plugins/history-ui/src/ui/days.ts'
+find = '''? { key, label: `Earlier in ${month}` }'''
+replace = '''? { key, label: month }'''
+catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "names today, yesterday, the earlier days of this month, other months of this year by name, and earlier years with the year" }
+
+[[mutant]]
+id = 'history-ui: another year has no year in its heading'
+file = 'plugins/history-ui/src/ui/days.ts'
+find = '''label: `${month} ${time.year}`'''
+replace = '''label: month'''
+catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "names today, yesterday, the earlier days of this month, other months of this year by name, and earlier years with the year" }
+
+[[mutant]]
+id = 'history-ui: days are counted in 24 hours'
+file = 'plugins/history-ui/src/ui/days.ts'
+find = '''const ago = dayNumber(today) - dayNumber(time);'''
+replace = '''const ago = Math.floor((now - at) / 86_400_000);'''
+catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "counts calendar days, so that a day of 23 hours is one day" }
+
+[[mutant]]
+id = 'history-ui: the age of an hour is in minutes'
+file = 'plugins/history-ui/src/ui/age.ts'
+find = '''if (age < day) return `${Math.floor(age / hour)}h`;'''
+replace = '''if (age < day) return `${Math.floor(age / minute)}m`;'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: the age of a week is in days'
+file = 'plugins/history-ui/src/ui/age.ts'
+find = '''if (age < 7 * day)'''
+replace = '''if (age < 70 * day)'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: the search asks for one hit for each message'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''onePerSession: true,'''
+replace = '''onePerSession: false,'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "finds sessions by title and by message, one row each, in the order of the list, with the snippet of a message found marked, and says when nothing matches" }
+
+[[mutant]]
+id = 'history-ui: the search asks for pages of 100'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''const pageSize = 50;'''
+replace = '''const pageSize = 100;'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "reaches every one of 120 sessions whose messages match, one of them with 60 matching messages, by asking for each 50 of them once, so that no answer shifts the next" }
+
+[[mutant]]
+id = 'history-ui: the search does not look again when a session gets a message'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''key: roots.map(({ id, last }) => `${id}:${last}`).join(","),'''
+replace = '''key: roots.map(({ id }) => id).join(","),'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "searches again a second after a session gets a message, so that a snippet is of the messages it has now" }
+
+[[mutant]]
+id = 'history-ui: a failed search is not told'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''failure: failedText(result.failure),'''
+replace = '''failure: null,'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "says that the message search failed and keeps the sessions whose title matches, and does not call that no match" }
+
+[[mutant]]
+id = 'history-ui: a plugin that is off fails the page'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''Stream.fromEffect(isMissing(failed) ? Effect.succeed(empty) : Ref.get(known)),'''
+replace = '''Stream.fail(failed),'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists sessions without titles, workspaces or message times, and without Unarchive, while pico/titles, pico/workspaces and pico/loop are off" }
+
+[[mutant]]
+id = 'history-ui: a child stays a child no longer'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''const next = new Set([...held, ...pairs.map(({ child }) => child)]);'''
+replace = '''const next = new Set(pairs.map(({ child }) => child));'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "keeps a child session out of the list after the list of children stops naming it" }
+
+[[mutant]]
+id = 'history-ui: away is not looked for'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''connected: !(result._tag === "Failure" && result.failure._tag === "Offline"),'''
+replace = '''connected: true,'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "shows what pico lists now without a reload: a session archived, renamed or made elsewhere, and tells when pico is away" }
+
+[[mutant]]
+id = 'history-ui: the page does not wait for the answer to the new query'
+file = 'plugins/history-ui/src/ui/page.ts'
+find = '''answer === undefined || answer.query !== asked || searched.waiting'''
+replace = '''answer === undefined'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "does not say that nothing matches while the search is under way, keeps the rows it had until the answer comes, and lets no answer to an older query replace a newer one's" }
+
+[[mutant]]
+id = 'history-ui: a row opens without its message'
+file = 'plugins/history-ui/src/ui/page.ts'
+find = '''...(seq === null ? {} : { at: Schema.encodeSync(Place)({ seq }) }),'''
+replace = ''''''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row in the place of the open conversation, beside with Mod, at the message of a row found by one, and never with Control alone" }
+
+[[mutant]]
+id = 'history-ui: Control+click opens'
+file = 'plugins/history-ui/src/ui/row.ts'
+find = '''return keys.ctrl ? undefined : ("reuse" as const);'''
+replace = '''return "reuse" as const;'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row in the place of the open conversation, beside with Mod, at the message of a row found by one, and never with Control alone" }
+
+[[mutant]]
+id = 'history-ui: Mod+click does not open beside'
+file = 'plugins/history-ui/src/ui/row.ts'
+find = '''if (isMod(keys)) return "beside" as const;'''
+replace = ''''''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row in the place of the open conversation, beside with Mod, at the message of a row found by one, and never with Control alone" }
+
+[[mutant]]
+id = 'history-ui: a pressed button is not marked busy'
+file = 'plugins/history-ui/src/ui/row.ts'
+find = '''...(unarchiving.includes(root.id) ? { "aria-disabled": "true" } : {}),'''
+replace = ''''''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "unarchives an archived row once however often it is pressed, and when pico says it is no longer archived keeps the row without its mark in All and drops it from Archived" }
+
+[[mutant]]
+id = 'history-ui: a failure of unarchive is not told'
+file = 'plugins/history-ui/src/ui/page.ts'
+find = '''problem: () => `Could not unarchive "${title}": ${message}`,'''
+replace = '''problem: () => null,'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "shows one line and keeps the row and its button when the unarchive fails, and says pico is not connected when it is away" }
+
+[[mutant]]
+id = 'history-ui: unarchive archives'
+file = 'plugins/history-ui/src/ui/commands.ts'
+find = '''{ session, archived: false }'''
+replace = '''{ session, archived: true }'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "unarchives an archived row once however often it is pressed, and when pico says it is no longer archived keeps the row without its mark in All and drops it from Archived" }
+
+[[mutant]]
+id = 'history-ui: the focus is not moved off the row'
+file = 'plugins/history-ui/src/ui/commands.ts'
+find = '''target?.focus();'''
+replace = ''''''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "keeps the keyboard focus in the page when the row of an Unarchive goes: on the next row, else the one before, else the search field, and on the row itself while it stays" }
+
+[[mutant]]
+id = 'history-ui: the page is not offered as a tab'
+file = 'plugins/history-ui/src/ui.ts'
+find = '''tabs: [HistoryPage],'''
+replace = '''tabs: [],'''
+catcher = { test = 'plugins/history-ui/src/ui.test.ts', title = "offers the History page in the + menu and the search box, as a tab named History" }
+
+[[mutant]]
+id = 'history-ui: the tab has another title'
+file = 'plugins/history-ui/src/ui.ts'
+find = '''UiPlugin.title(HistoryPage, "History")'''
+replace = '''UiPlugin.title(HistoryPage, "Sessions")'''
+catcher = { test = 'plugins/history-ui/src/ui.test.ts', title = "offers the History page in the + menu and the search box, as a tab named History" }
+
+[[mutant]]
+id = 'history-ui: an archived row shows no mark in All'
+file = 'plugins/history-ui/src/ui/row.ts'
+find = '''root.archived && show === "all" &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: an archived workspace shows as no workspace'
+file = 'plugins/history-ui/src/ui/row.ts'
+find = '''root.workspace?.name ?? "No workspace"'''
+replace = '''"No workspace"'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
+
+[[mutant]]
+id = 'history-ui: the History page has another name'
+file = 'plugins/history-ui/src/api.ts'
+find = '''"pico/history-ui/history"'''
+replace = '''"pico/history-ui/sessions"'''
+catcher = { test = 'plugins/history-ui/src/ui.test.ts', title = "offers the History page in the + menu and the search box, as a tab named History" }
+
+[[mutant]]
+id = 'history-ui: a list that failed forgets what it held'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''isMissing(failed) ? Effect.succeed(empty) : Ref.get(known)'''
+replace = '''Effect.succeed(empty)'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks a list again that failed once, so that children stay out of the roots and the archived marks come back, and keeps the marks it had while the list fails" }
+
+[[mutant]]
+id = 'history-ui: the list of sessions is not asked again after a failure'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''ask.pipe(Stream.retry(Schedule.spaced(askAgainAfter)), Stream.orDie)'''
+replace = '''ask.pipe(Stream.orDie)'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks the list of sessions again when it fails, and lists them once it answers" }
+
+[[mutant]]
+id = 'history-ui: a search of every 50 sessions asks for 500'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''chunks(sessions, pageSize)'''
+replace = '''chunks(sessions, 500)'''
+catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "reaches every one of 120 sessions whose messages match, one of them with 60 matching messages, by asking for each 50 of them once, so that no answer shifts the next" }
+
+[[mutant]]
+id = 'history-ui: a failed search is not asked again'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''attempt(researchAfter),'''
+replace = '''Stream.empty,'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "searches the messages again once pico is back after a search that failed while it was away, and says so until then" }
+
+[[mutant]]
+id = 'history-ui: a failed search drops the snippets shown'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''Effect.map(Ref.get(shown), (found) =>'''
+replace = '''Effect.map(Effect.succeed<ReadonlyArray<Found>>([]), (found) =>'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps the snippets it showed when a search repeated for a new message fails, and says that it failed" }
+
+[[mutant]]
+id = 'history-ui: a failed search is told as no match'
+file = 'plugins/history-ui/src/ui/page.ts'
+find = '''failure === null &&'''
+replace = '''true &&'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "does not say that nothing matches when the message search failed and no title does" }
+
+[[mutant]]
+id = 'history-ui: an Unarchive of a session that is gone is counted done'
+file = 'plugins/history-ui/src/ui/commands.ts'
+find = '''answer._tag === "NoSession"'''
+replace = '''false'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "says that the session is gone when pico answers NoSession to an Unarchive, and counts Unchanged as done" }
+
+[[mutant]]
+id = 'history-ui: the failure line of an Unarchive is out of the bar'
+file = 'plugins/history-ui/src/ui/bar.ts'
+find = '''problem !== null && h.p'''
+replace = '''false && h.p'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps the line of a failed Unarchive and the line that the search is under way in the bar that stays on top of the list" }
+
+[[mutant]]
+id = 'history-ui: the search status is out of the bar'
+file = 'plugins/history-ui/src/ui/bar.ts'
+find = '''waiting ? "Searching…" : ""'''
+replace = '''""'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps the line of a failed Unarchive and the line that the search is under way in the bar that stays on top of the list" }
+
+[[mutant]]
+id = 'history-ui: Mod+Enter opens nothing'
+file = 'plugins/history-ui/src/ui/row.ts'
+find = '''press.key === "Enter" && isMod(press)'''
+replace = '''false'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "opens a row beside with Mod+Enter on its focused button, in the place of the open conversation with Enter alone" }
+
+[[mutant]]
+id = 'history-ui: a chosen workspace is no longer offered once archived and empty'
+file = 'plugins/history-ui/src/ui/bar.ts'
+find = '''(choice._tag === "InWorkspace" && choice.id === id)'''
+replace = '''false'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps offering the workspace that is chosen after it is archived with no session left" }
+
+[[mutant]]
 id = 'history-ui: a message of an archived session is not marked'
 file = 'plugins/history-ui/src/ui/palette.ts'
 find = '''archived.has(session) ? " · Archived" : ""'''
 replace = '''""'''
 catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "adds Archived to the title of a message whose session is archived" }
+
+[[mutant]]
+id = 'history-ui: a search under way is thrown away for a change of the sessions'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''Stream.flatMap(([, n]) => attempt(n === 0 ? "0 millis" : researchAfter), {'''
+replace = '''Stream.switchMap(([, n]) => attempt(n === 0 ? "0 millis" : researchAfter), {'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "searches the newest sessions about every second while messages keep coming, without waiting for them to stop" }
+
+[[mutant]]
+id = 'history-ui: a search takes the sessions it was asked with, not the newest'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''Effect.andThen(Ref.get(latest)),'''
+replace = '''Effect.andThen(Ref.make<ReadonlyArray<SessionId>>([]).pipe(Effect.flatMap(Ref.get))),'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "searches the sessions that joined meanwhile when a search that failed is asked again" }
+
+[[mutant]]
+id = 'history-ui: a list that failed is asked only once more'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''        Stream.forever,
+        Stream.changesWith((a, b) => a === b),'''
+replace = '''        Stream.take(2),
+        Stream.concat(Stream.never),
+        Stream.changesWith((a, b) => a === b),'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "goes on following a list whose first ask again fails, so that an archive elsewhere shows" }

@@ -90,7 +90,6 @@ export const valueOf = (
     };
   });
 
-// Where a session goes in "Needs you first". A group above these two, such as Pinned, takes its sessions here.
 const statusOf = (session: Listed) =>
   session.mark === "needs you" || session.mark === "failed" ? needsYouGroup : recentGroup;
 
@@ -111,10 +110,8 @@ export const byStatus = (groups: ReadonlyArray<Group>): ReadonlyArray<Group> => 
   ].filter(({ sessions }) => sessions.length > 0);
 };
 
-// Whether a group's rows say their workspace, because no heading of the group does.
 export const namesWorkspace = (grouping: Grouping, _group: string) => grouping === "needs-you";
 
-// The groups whose heading ends with the total of their sessions.
 export const totalled = (group: string) => group === needsYouGroup || group === recentGroup;
 
 const same = (a: Listed, b: Listed) =>

@@ -314,7 +314,7 @@
   position: relative;
   display: grid;
   flex: 0 1 auto;
-  max-width: 55%;
+  max-width: 45%;
   place-items: center end;
   align-self: stretch;
   min-width: 26px;

@@ -33,7 +33,6 @@ const HeldGroups = Schema.Array(
     more: Schema.Boolean,
   }),
 );
-type HeldGroups = typeof HeldGroups.Type;
 
 // A hold is made from one grouping and holds nothing of another: the groups of the other grouping are drawn as
 // they come.

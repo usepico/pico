@@ -208,7 +208,7 @@ export const keeper = (commands: Store) => {
   const isRunningJob = (command: Handle, session: SessionId) =>
     listedRunning(command, listJobs(session));
 
-  const abandoned = (command: Command, session: SessionId) =>
+  const abandoned = (command: Handle, session: SessionId) =>
     Effect.gen(function* () {
       const job = yield* listedRunning(
         command,
@@ -223,7 +223,12 @@ export const keeper = (commands: Store) => {
       let command: Command | undefined;
       while (command === undefined) {
         const meta = yield* commands.meta(session, id);
-        if (meta === undefined) return yield* forget(id);
+        if (meta === undefined) {
+          const left = yield* Effect.option(handleOf(session, id));
+          if (Option.isNone(left) || left.value === undefined) return yield* forget(id);
+          yield* untilEnded(left.value);
+          return yield* abandoned(left.value, session);
+        }
         const carried = yield* carrying(id);
         const pid = yield* commands.pid(dir);
         if (pid !== undefined) command = { id, dir, meta, pid };

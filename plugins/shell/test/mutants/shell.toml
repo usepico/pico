@@ -1009,3 +1009,10 @@ file = 'plugins/shell/src/keeper.ts'
 find = 'if (ending._tag === "Lost")'
 replace = 'if (ending._tag === "Lost" && false)'
 catcher = { test = 'plugins/shell/src/stop.large.test.ts', harness = 'vitest-large', title = "ends a command and its job when the command's whole directory was deleted, and refuses a job it does not know" }
+
+[[mutant]]
+id = 'shell: a restart forgets a running command whose directory is gone'
+file = 'plugins/shell/src/keeper.ts'
+find = 'if (Option.isNone(left) || left.value === undefined) return yield* forget(id);'
+replace = 'return yield* forget(id);'
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'stops a running command whose directory was deleted before the restart, and ends its job' }

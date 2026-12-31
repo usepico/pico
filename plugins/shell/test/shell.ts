@@ -247,6 +247,7 @@ export const killedAtEnd = (marker: string) =>
 export const groupKilledAtEnd = (pgid: number) =>
   Effect.addFinalizer(() =>
     Effect.sync(() => {
+      if (!Number.isInteger(pgid) || pgid <= 1) return;
       try {
         process.kill(-pgid, "SIGKILL");
       } catch {}

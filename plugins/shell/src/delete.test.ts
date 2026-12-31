@@ -328,16 +328,15 @@ describe("deleting a session", () => {
           yield* create(S1, cwd);
           const ours = yield* running(cwd, S1);
           const [found] = yield* commandsOf(dir, S1, 1);
-          yield* groupKilledAtEnd(found?.pgid ?? 0);
+          if (found === undefined) throw new Error("no command directory was found");
+          yield* groupKilledAtEnd(found.pgid);
           yield* polled(
-            Effect.map(groupPids(found?.pgid ?? 0), (pids) =>
-              pids.length >= 3 ? true : undefined,
-            ),
+            Effect.map(groupPids(found.pgid), (pids) => (pids.length >= 3 ? true : undefined)),
           );
           yield* onDisk((fs) => fs.remove(found?.path ?? "", { recursive: true }));
           yield* Actions.call(archive, { session: S1, archived: true });
           const deleted = yield* Actions.call(remove, { session: S1 });
-          const left = yield* groupPids(found?.pgid ?? 0);
+          const left = yield* groupPids(found.pgid);
           yield* Fiber.interrupt(ours);
           return { deleted, left: left.length };
         }),

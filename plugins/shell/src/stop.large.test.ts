@@ -51,7 +51,8 @@ describe("pico/shell/stop", () => {
               });
               if (answer._tag !== "Running") throw new Error("the command ended in the foreground");
               const [command] = yield* commandDirs(dir);
-              const pgid = command?.pgid ?? 0;
+              if (command === undefined) throw new Error("no command directory was found");
+              const pgid = command.pgid;
               yield* groupKilledAtEnd(pgid);
               yield* polled(
                 Effect.map(groupPids(pgid), (pids) => (pids.length >= 3 ? true : undefined)),

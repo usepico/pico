@@ -8,6 +8,7 @@ import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
 import { Actions } from "@usepico/kernel-api";
 import { JobId, JobsApi } from "@usepico/jobs/api";
+import { ShellApi } from "@usepico/shell/api";
 import { LoopApi } from "@usepico/loop/api";
 import { wrapper } from "@usepico/shell/unix";
 import type { SessionId } from "@usepico/transcript/api";
@@ -22,6 +23,8 @@ import {
   fileText,
   gated,
   hangingStart,
+  groupEnded,
+  groupKilledAtEnd,
   groupPids,
   I2,
   killedAtEnd,
@@ -375,6 +378,52 @@ describe("a daemon restart", () => {
         ]);
       }).pipe(Effect.scoped),
     30_000,
+  );
+
+  it.live(
+    "stops a running command whose directory was deleted before the restart, and ends its job",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
+        const models = yield* scriptedModels;
+        const first = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(cwd);
+            yield* answer(
+              models,
+              calls("bash", { command: "sleep 600 & wait", title: "Wait for the server" }),
+            );
+            yield* reply(yield* nextRequest(models), text("ok"));
+            yield* until(S1, runEnds(1));
+            const [command] = yield* commandDirs(dir);
+            if (command === undefined) throw new Error("no command directory was found");
+            yield* polled(
+              Effect.map(groupPids(command.pgid), (pids) => (pids.length >= 3 ? true : undefined)),
+            );
+            yield* Effect.orDie(fs.remove(command.path, { recursive: true }));
+            return { job: JobId.make(command.path.split("/").at(-1) ?? ""), pgid: command.pgid };
+          }),
+        );
+        yield* groupKilledAtEnd(first.pgid);
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* Effect.sleep("2 seconds");
+            const stop = yield* Actions.call(ShellApi.actions.stop, { job: first.job });
+            yield* groupEnded(first.pgid);
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            return { stop, jobs: listed.jobs.map(({ state }) => state) };
+          }),
+        );
+        expect(seen).toStrictEqual({ stop: { _tag: "Stopped" }, jobs: ["failed"] });
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    90_000,
   );
 });
 

@@ -240,26 +240,20 @@ const atTheEnd = (page: Page, text: string) =>
     yield* promise(() => page.getByText(`Reply to: ${text}`).waitFor({ timeout: 20_000 }));
   });
 
-// A wheel turn with the pointer on the button. The Linux Chromium under xvfb does not hand a real wheel
-// over the shown button to the page at all, so when none arrives within 300 ms the same turn is
-// dispatched on the button.
+// A wheel turn with the pointer on the button. The Linux Chromium under xvfb hands a real wheel over the
+// shown button to the page late or not at all, and may scroll the rows by itself, so there the turn is
+// dispatched on the button, which cannot scroll anything but the handler under test.
 const turnOver = (page: Page, at: { x: number; y: number }, delta: number) =>
   promise(async () => {
-    await page.evaluate(() => {
-      const heard = { count: 0 };
-      (window as unknown as { heard: typeof heard }).heard = heard;
-      window.addEventListener("wheel", () => heard.count++, { capture: true, once: true });
-    });
     await page.mouse.move(at.x, at.y);
-    await page.mouse.wheel(0, delta);
-    await new Promise((done) => setTimeout(done, 300));
-    await page.evaluate((deltaY) => {
-      const heard = (window as unknown as { heard: { count: number } }).heard;
-      if (heard.count === 0)
+    if (process.platform === "darwin") return page.mouse.wheel(0, delta);
+    return page.evaluate(
+      (deltaY) =>
         document
           .querySelector("[data-latest]")
-          ?.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true }));
-    }, delta);
+          ?.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true })),
+      delta,
+    );
   });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {

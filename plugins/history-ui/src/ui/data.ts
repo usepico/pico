@@ -64,29 +64,26 @@ const endlessly = <A>(ask: Stream.Stream<A, DaemonFailed>) =>
 type Daemons = Context.Service.Shape<typeof Daemon>;
 
 // A list that pico/loop, pico/titles, pico/sessions or pico/workspaces gives, which holds nothing while that
-// plugin is off. A subscription ends at its first failure, so after one the list stands as it was, or empty when
-// the plugin is off, until the next list of sessions, which comes anew at each connection, asks again.
-const quiet = <A>(daemon: Daemons, ask: Stream.Stream<A, DaemonFailed>, empty: A) =>
+// plugin is off. A subscription ends at its first failure, so after one the list shows what it holds, or
+// empty when the plugin is off, and is asked again a second later.
+const quiet = <A>(ask: Stream.Stream<A, DaemonFailed>, empty: A) =>
   Stream.unwrap(
-    Effect.map(Ref.make(empty), (known) => {
-      const kept = ask.pipe(Stream.tap((value) => Ref.set(known, value)));
-      const left = (failed: DaemonFailed) =>
-        isMissing(failed) ? Effect.succeed(empty) : Ref.get(known);
-      const standing = (failed: DaemonFailed) =>
-        Stream.concat(Stream.fromEffect(left(failed)), Stream.never);
-      const again = endlessly(daemon.subscribe(TranscriptApi.actions.sessions, {})).pipe(
-        Stream.switchMap(() => kept.pipe(Stream.catch(standing))),
-      );
-      return kept.pipe(
-        Stream.catch((failed) => Stream.concat(Stream.fromEffect(left(failed)), again)),
-      );
-    }),
+    Effect.map(Ref.make(empty), (known) =>
+      ask.pipe(
+        Stream.tap((value) => Ref.set(known, value)),
+        Stream.catch((failed) =>
+          Stream.fromEffect(isMissing(failed) ? Effect.succeed(empty) : Ref.get(known)),
+        ),
+        Stream.concat(Stream.fromEffect(Effect.sleep(askAgainAfter)).pipe(Stream.drain)),
+        Stream.forever,
+        Stream.changesWith((a, b) => a === b),
+      ),
+    ),
   );
 
 // pico/sessions forgets a child only when the child is deleted, so a child stays one.
 const childrenOf = (daemon: Daemons) =>
   quiet(
-    daemon,
     daemon.subscribe(SessionsApi.actions.children, {}).pipe(
       Stream.mapAccum(
         () => new Set<SessionId>(),
@@ -102,7 +99,6 @@ const childrenOf = (daemon: Daemons) =>
 const workspacesOf = (daemon: Daemons) => {
   const inside = (workspace: Workspace) =>
     quiet(
-      daemon,
       daemon
         .subscribe(WorkspacesApi.actions.sessions, { workspace: workspace.id })
         .pipe(Stream.map((sessions) => ({ workspace, sessions }))),
@@ -121,7 +117,6 @@ const workspacesOf = (daemon: Daemons) => {
         ),
       );
   return quiet(
-    daemon,
     Stream.zipLatestAll(of(false), of(true)).pipe(
       Stream.map(([open, archived]) => [...open, ...archived]),
     ),
@@ -134,7 +129,6 @@ const listsOf = (daemon: Daemons) =>
     endlessly(daemon.subscribe(TranscriptApi.actions.sessions, {})),
     childrenOf(daemon),
     quiet(
-      daemon,
       daemon
         .subscribe(LoopApi.actions.states, {})
         .pipe(
@@ -151,7 +145,6 @@ const listsOf = (daemon: Daemons) =>
       new Map<SessionId, { archived: boolean; lastMessage: number | null }>(),
     ),
     quiet(
-      daemon,
       daemon
         .subscribe(TitlesApi.actions.list, {})
         .pipe(

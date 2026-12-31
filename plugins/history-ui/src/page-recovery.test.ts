@@ -25,29 +25,52 @@ describe("the History page", () => {
         expect(page.titles()).not.toContain("A child session");
 
         yield* pico.fails("pico/loop/states", 1, true);
-        yield* wait("2 seconds");
+        yield* wait("500 millis");
+        expect(page.rowOf("Review the cache change")?.textContent).toContain("Archived");
+        yield* wait("1500 millis");
         expect(page.rowOf("Review the cache change")?.textContent).toContain("Archived");
         expect(page.titles()).toHaveLength(6);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "asks the list of sessions again when the ask that follows a failed list fails too, and goes on following the list",
+    "goes on following a list whose first ask again fails, so that an archive elsewhere shows",
     () =>
       Effect.gen(function* () {
         const pico = picoDouble();
         yield* seeded(pico);
         const page = yield* show(pico);
         expect(page.rowOf("Review the cache change")?.textContent).toContain("Archived");
-        yield* pico.fails("pico/transcript/sessions", 1);
-        yield* pico.fails("pico/loop/states", 0, true);
+        yield* pico.fails("pico/loop/states", 1, true);
         yield* wait("3 seconds");
         yield* pico.states([
           { session: ids.review, archived: false, lastMessage: at(2026, 12, 30, 10) },
         ]);
-        yield* wait("1 second");
+        yield* wait("3 seconds");
         expect(page.rowOf("Review the cache change")?.textContent).not.toContain("Archived");
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes on following a list that fails again after it recovered", () =>
+    Effect.gen(function* () {
+      const pico = picoDouble();
+      yield* seeded(pico);
+      const page = yield* show(pico);
+      yield* pico.fails("pico/loop/states", 0, true);
+      yield* wait("3 seconds");
+      yield* pico.states([
+        { session: ids.review, archived: false, lastMessage: at(2026, 12, 30, 10) },
+      ]);
+      yield* wait("1 second");
+      expect(page.rowOf("Review the cache change")?.textContent).not.toContain("Archived");
+      yield* pico.fails("pico/loop/states", 0, true);
+      yield* wait("3 seconds");
+      yield* pico.states([
+        { session: ids.review, archived: true, lastMessage: at(2026, 12, 30, 10) },
+      ]);
+      yield* wait("3 seconds");
+      expect(page.rowOf("Review the cache change")?.textContent).toContain("Archived");
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

@@ -3,7 +3,8 @@
   (() => {
     let written = false;
     let wanted = 0;
-    const post = (report) => parent.postMessage(report, "*");
+    const post = (report) =>
+      parent.postMessage(report, { targetOrigin: "*", includeUserActivation: true });
     const spacing = {
       fill: "body{margin:0;padding:16px}",
       content: "body{margin:0}body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}",
@@ -66,9 +67,14 @@
         post({ kind: "loaded" });
       });
       addEventListener("click", (event) => {
-        const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-        if (link && !event.defaultPrevented && link.getAttribute("href")[0] !== "#")
-          event.preventDefault();
+        const link = event
+          .composedPath()
+          .find((node) => node instanceof Element && node.matches("a[href], area[href]"));
+        if (!link || event.defaultPrevented) return;
+        const url = link.getAttribute("href").trim();
+        if (url[0] === "#") return;
+        event.preventDefault();
+        post({ kind: "open", url });
       });
       addEventListener("submit", (event) => event.preventDefault());
       document.write(

@@ -8,6 +8,7 @@ export const FrameReport = Schema.Union([
   Schema.Struct({ kind: Schema.tag("pong") }),
   Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
   Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite }),
+  Schema.Struct({ kind: Schema.tag("open"), url: Schema.String }),
 ]);
 export type FrameReport = typeof FrameReport.Type;
 

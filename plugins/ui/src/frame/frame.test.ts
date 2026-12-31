@@ -15,9 +15,26 @@ it("takes a report of the frame only with a finite number, and no other kind of 
     taken({ kind: "scroll", top: Infinity }),
     taken({ kind: "ready" }),
     taken({ kind: "pong" }),
+    taken({ kind: "open", url: "https://example.com/" }),
+    taken({ kind: "open", url: 3 }),
     taken({ kind: "ready", extra: 1 }),
     taken({ kind: "navigate", to: "http://example.invalid" }),
     taken("ready"),
     taken(null),
-  ]).toStrictEqual([true, false, false, false, true, false, true, true, true, false, false, false]);
+  ]).toStrictEqual([
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    true,
+    true,
+    true,
+    false,
+    true,
+    false,
+    false,
+    false,
+  ]);
 });

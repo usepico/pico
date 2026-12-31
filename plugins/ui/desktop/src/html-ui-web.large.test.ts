@@ -84,7 +84,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(window.page.url()).toBe(appUrl);
         expect(strays(window, appUrl, `${evil.http}/site`)).toStrictEqual([]);
-        expect(yield* window.opened).toStrictEqual([]);
+        expect(yield* window.opened).toStrictEqual([`${evil.http}/nav/link`]);
         expect(web.seen.map(({ path }) => path)).toStrictEqual(
           expect.arrayContaining(["/script.js", "/style.css", "/font.woff2", "/image.png"]),
         );
@@ -383,6 +383,142 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
         );
         yield* Effect.sleep("10 seconds");
         expect(seen.filter(({ path }) => path === "/alive-run")).toHaveLength(1);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+  it.effect(
+    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or an anchor, nor a second address until the click's activation is gone, with the page keeping its state",
+    () =>
+      Effect.gen(function* () {
+        const source = "https://example.com/a?b=1#c";
+        const links = `<button id="count" onclick="total.textContent = String(Number(total.textContent) + 1)">Count</button><output id="total">0</output>
+<a id="source" href="${source}">source</a>
+<a id="blank" href="https://example.com/blank" target="_blank">blank</a>
+<a id="http" href="http://example.com/plain">http</a>
+<a id="mail" href="mailto:harbor@example.com">mail</a>
+<a id="image" href="https://example.com/image"><img alt="pic" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+<a id="bold" href="https://example.com/bold"><b>bold</b></a>
+<a id="enter" href="https://example.com/enter">enter</a>
+<a id="mod" href="https://example.com/mod">mod</a>
+<a id="spaced" href="   https://example.com/spaced">spaced</a>
+<map name="m"><area id="area" shape="rect" coords="0,0,60,20" href="https://example.com/area" alt="area"></map><img usemap="#m" width="60" height="20" alt="map" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<svg width="120" height="30"><a id="svg" href="https://example.com/svg"><text y="20">svg</text></a></svg>
+<div id="host"></div><script>host.attachShadow({ mode: "open" }).innerHTML = '<a id="shadow" href="https://example.com/shadow">shadow</a>';</script>
+<a id="hash" href="#part">hash</a>
+<a id="file" href="file:///etc/hosts">file</a>
+<a id="js" href="javascript:total.textContent = 'ran'">js</a>
+<a id="acme" href="acme:x">acme</a>
+<a id="rel" href="./other.html">rel</a>
+<a id="own" href="https://example.com/own" onclick="event.preventDefault()">own</a>
+<div style="height:2000px"></div><p id="part">part</p>`;
+        const { window, open, frame } = yield* setup("", { "links.html": links });
+        yield* open("links-html", "links.html");
+        const page = frame("links.html");
+        yield* promise(() => page.locator("#count").waitFor({ timeout: 20_000 }));
+        yield* clickReceived(page.locator("#count"));
+        yield* promise(() => page.locator("#hash").scrollIntoViewIfNeeded());
+        const scrolled = yield* promise(() => page.locator("body").evaluate(() => scrollY));
+        const windows = () => window.app.windows().length;
+        const before = windows();
+        const taken = (click: Effect.Effect<void>, wait: "5 seconds" | "1500 millis") =>
+          Effect.gen(function* () {
+            yield* click;
+            const calls: Array<string> = [];
+            for (let each = 0; each < 100; each++) {
+              calls.push(...(yield* window.opened));
+              if (calls.length > 0 && wait === "5 seconds") break;
+              yield* Effect.sleep("50 millis");
+              if (each >= 30 && wait === "1500 millis") break;
+            }
+            return calls;
+          });
+        const click = (
+          id: string,
+          options?: Parameters<ReturnType<typeof page.locator>["click"]>[0],
+        ) => promise(() => page.locator(id).click(options));
+        const opens = [
+          ["#source", source],
+          ["#blank", "https://example.com/blank"],
+          ["#http", "http://example.com/plain"],
+          ["#mail", "mailto:harbor@example.com"],
+          ["#image img", "https://example.com/image"],
+          ["#bold b", "https://example.com/bold"],
+          ["#spaced", "https://example.com/spaced"],
+          ["img[usemap]", "https://example.com/area"],
+          ["#svg", "https://example.com/svg"],
+          ["#shadow", "https://example.com/shadow"],
+        ] as const;
+        for (const [id, address] of opens) {
+          yield* Effect.sleep("5100 millis");
+          expect(yield* taken(click(id), "5 seconds")).toStrictEqual([address]);
+        }
+        yield* Effect.sleep("5100 millis");
+        expect(
+          yield* taken(
+            promise(async () => {
+              await page.locator("#enter").focus();
+              await window.page.keyboard.press("Enter");
+            }),
+            "5 seconds",
+          ),
+        ).toStrictEqual(["https://example.com/enter"]);
+        yield* Effect.sleep("5100 millis");
+        expect(
+          yield* taken(click("#mod", { modifiers: ["ControlOrMeta"] }), "5 seconds"),
+        ).toStrictEqual(["https://example.com/mod"]);
+        yield* Effect.sleep("5100 millis");
+        yield* click("#source");
+        expect(yield* taken(click("#http"), "1500 millis")).toStrictEqual([
+          "https://example.com/a?b=1#c",
+        ]);
+        for (const id of ["#file", "#js", "#acme", "#rel", "#own"])
+          expect(yield* taken(click(id), "1500 millis")).toStrictEqual([]);
+        yield* click("#hash");
+        expect(yield* window.opened).toStrictEqual([]);
+        expect(yield* promise(() => page.locator("body").evaluate(() => scrollY))).toBeGreaterThan(
+          scrolled,
+        );
+        expect(yield* promise(() => page.locator("#total").innerText())).toBe("1");
+        expect(windows()).toBe(before);
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+  it.effect(
+    "open nothing for a page that clicks its own link or posts every message of the frame on its own, and none for a click in pico's own window while it posts, and one address for one click in the page while it posts fifty times",
+    () =>
+      Effect.gen(function* () {
+        const forger = `<button id="count">Count</button><a id="real" href="https://example.com/real">real</a>
+<script>
+const spam = () => {
+  for (const message of [{ kind: "ready" }, { kind: "loaded" }, { kind: "pong" }, { kind: "scroll", top: 1 }, { kind: "height", height: 50 }])
+    parent.postMessage(message, "*");
+  for (const options of ["*", { targetOrigin: "*", includeUserActivation: true }])
+    parent.postMessage({ kind: "open", url: "https://spam.example/" }, options);
+};
+document.getElementById("real").click();
+spam();
+setInterval(spam, 50);
+</script>`;
+        const { window, open, frame } = yield* setup("", { "nav.html": forger });
+        yield* open("nav-html", "nav.html");
+        const page = frame("nav.html");
+        // A locator that reads the page runs a script in its frame, which Playwright gives an activation.
+        yield* promise(() =>
+          window.page.locator('iframe[title="nav.html"]:not([inert])').waitFor({ timeout: 20_000 }),
+        );
+        yield* Effect.sleep("8 seconds");
+        expect(yield* window.opened).toStrictEqual([]);
+        for (let each = 0; each < 3; each++) {
+          yield* promise(() =>
+            window.page.getByRole("tab", { name: "nav.html", exact: true }).click(),
+          );
+          yield* Effect.sleep("1 second");
+        }
+        expect(yield* window.opened).toStrictEqual([]);
+        yield* clickReceived(page.locator("#count"));
+        // Playwright's reads of the frame give it a fresh activation, so the count stops before the first expires.
+        yield* Effect.sleep("4 seconds");
+        expect(yield* window.opened).toStrictEqual(["https://spam.example/"]);
       }).pipe(Effect.scoped),
     300_000,
   );

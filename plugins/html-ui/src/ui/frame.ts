@@ -26,6 +26,11 @@ const fontBytes = fetch(new URL("onest.woff2", import.meta.url))
 
 const decode = Schema.decodeUnknownOption(FrameReport);
 
+const externalSchemes = new Set(["http:", "https:", "mailto:"]);
+
+// How long a click keeps a frame's user activation in Chromium.
+const activationLasts = 5000;
+
 const Message = UiSchema.TaggedEnum({ Height: { height: Schema.Finite } });
 
 // The tokens on the window's root, which a theme plugin may add to, and the color-scheme it has.
@@ -70,6 +75,7 @@ const ShowFrame = Mount.makeStream(
         let waiting: Slot | undefined;
         let held: number | undefined;
         let recovered = false;
+        let lastOpen = -activationLasts;
         const font = yield* Effect.promise(() => fontBytes);
         const open = (page: Page) => {
           const frame = document.createElement("iframe");
@@ -134,6 +140,25 @@ const ShowFrame = Mount.makeStream(
           slot.frame.inert = false;
           if (held !== undefined) Queue.offerUnsafe(heights, Message.Height({ height: held }));
         };
+        // The report comes from the page's own script as well as the frame document. Chromium says on the message
+        // whether the frame that sent it has been clicked, so a page that posts with no click, or without asking
+        // for it, is turned away, and one click opens one address: window.open leaves the click's activation in
+        // place, so the next open waits until it has gone. WebKit says nothing, and its web view refuses a
+        // window.open unless the message was sent in a click of the frame, also while the window itself has been
+        // clicked. It tells no refusal either, so a refused open must not count as the one a click is owed.
+        const openOutside = (
+          event: MessageEvent & { readonly userActivation?: { readonly isActive: boolean } | null },
+          url: string,
+        ) => {
+          const parsed = URL.parse(url);
+          if (parsed === null || !externalSchemes.has(parsed.protocol)) return;
+          if ("userActivation" in event) {
+            const now = performance.now();
+            if (event.userActivation?.isActive !== true || now - lastOpen < activationLasts) return;
+            lastOpen = now;
+          }
+          window.open(parsed.href, "_blank", "noopener,noreferrer");
+        };
         const onMessage = (event: MessageEvent) => {
           const slot = [shown, waiting].find((each) => each?.frame.contentWindow === event.source);
           if (slot === undefined) return;
@@ -148,6 +173,8 @@ const ShowFrame = Mount.makeStream(
             if (shown === undefined) promote(slot);
             if (slot === shown)
               Queue.offerUnsafe(heights, Message.Height({ height: report.height }));
+          } else if (report.kind === "open") {
+            if (slot === shown) openOutside(event, report.url);
           } else if (report.kind === "scroll" && slot === shown) {
             scroll = report.top;
             const command: FrameCommand = { kind: "scroll", top: scroll };

@@ -70,6 +70,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const server = `${home.home}/data/@usepico/server/server.json`;
         const endpoint = yield* promise(() => Bun.file(server).text());
 
+        yield* shownOnLinux(window);
         yield* openFromMenu(window, 0, "Settings");
         const field = page.locator('[data-field="pico/theme-ui/theme"]').first();
         yield* promise(() => field.waitFor());

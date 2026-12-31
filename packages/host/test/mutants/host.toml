@@ -323,8 +323,10 @@ catcher = { test = 'packages/host/src/user-plugins/dependencies.test.ts', title 
 [[mutant]]
 id = 'host: the install hint names npm when package.json lists the package'
 file = 'packages/host/src/user-plugins/type-check.ts'
-find = 'listed ? "; run `usepico plugins install`"'
-replace = 'false ? "; run `usepico plugins install`"'
+find = '''listed
+      ? "; run `usepico plugins install`"'''
+replace = '''false
+      ? "; run `usepico plugins install`"'''
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'says how to install an npm package that is missing, and only that' }
 
 [[mutant]]

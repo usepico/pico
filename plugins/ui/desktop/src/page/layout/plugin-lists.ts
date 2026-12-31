@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as FiberHandle from "effect/FiberHandle";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { type Plugin, ShellOpeners } from "@usepico/ui-page/front-end";
@@ -31,6 +32,8 @@ export const followPluginLists = ({
 }) =>
   Effect.gen(function* () {
     const shellOpeners = yield* ShellOpeners;
+    // Follows the hooks that name an id over the last list alone, which a new list takes the place of.
+    const following = yield* FiberHandle.make();
     // Each list reaches the tabs ahead of the openers. Behind them, a tab would show for a moment what is left
     // of the last list, and then be built again.
     const shown = Stream.tap(lists, (plugins) =>
@@ -43,7 +46,14 @@ export const followPluginLists = ({
         }),
         Effect.andThen(
           Effect.andThen(roots.showPlugins(plugins), barSlot.show(plugins)),
-          Effect.andThen(presets.offerNewTab(plugins), presets.resolve(plugins)),
+          FiberHandle.run(
+            following,
+            Effect.all([presets.followNewTab(plugins), presets.followFirstOpen(plugins)], {
+              concurrency: "unbounded",
+              discard: true,
+            }),
+            { startImmediately: true },
+          ),
         ),
       ),
     );

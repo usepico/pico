@@ -23,6 +23,7 @@ import { leaseOn } from "./lease.ts";
 import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
 import { readyCommands } from "./contributions/commands.ts";
 import { readyPresets } from "./contributions/presets.ts";
+import { handlersOf } from "./contributions/handlers.ts";
 import { loadedFromShell } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
 import { loadFailuresOf, type Plugin } from "./contributions/plugin.ts";
@@ -117,7 +118,7 @@ export class Plugins extends Context.Service<
         }: {
           readonly code: PluginCode;
           readonly exports: unknown;
-          readonly ui: UiPlugin.Defined;
+          readonly ui: UiPlugin.AnyDefined;
           readonly scope: Scope.Closeable;
         }) =>
           Effect.gen(function* () {
@@ -161,6 +162,7 @@ export class Plugins extends Context.Service<
                 }),
               ),
             );
+            const hooks = yield* handlersOf(plugin, ui.hooks, own, scope);
             const lease = yield* leaseOn(scope);
             leases.set(keyOf(code), { plugin, ...lease });
             return {
@@ -174,7 +176,7 @@ export class Plugins extends Context.Service<
               sidebars: ui.sidebars,
               titles,
               marks,
-              hooks: ui.hooks,
+              hooks,
               commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),
               presets: readyPresets(plugin, ui, lease.hold, own),
               bar: ui.bar,

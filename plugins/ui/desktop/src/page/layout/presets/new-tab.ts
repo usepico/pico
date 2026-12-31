@@ -1,5 +1,6 @@
 import type { DockviewGroupPanel } from "dockview";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import type { NewTabRequest, PanelId, ShownTab } from "@usepico/ui/client";
 import { newTabIn, type Plugin } from "@usepico/ui-page/front-end";
 import { panelId } from "../open.ts";
@@ -11,10 +12,14 @@ export const makeNewTab = (
 ) => {
   let named: string | null = null;
   return {
-    offer: (plugins: ReadonlyArray<Plugin>) =>
-      Effect.map(newTabIn(plugins), (id) => {
-        named = id;
-      }),
+    // Keeps the id the hook names over these plugins, and after each change of their handlers, so that a
+    // click uses the handlers given last.
+    follow: (plugins: ReadonlyArray<Plugin>) =>
+      Stream.runForEach(newTabIn(plugins), (id) =>
+        Effect.sync(() => {
+          named = id;
+        }),
+      ),
     ask: (space: Space, group: DockviewGroupPanel, menu: () => void) => {
       const panel = panelId(space.id, groupIdOf(group));
       const request = { panel, tabs: tabsOf(panel) };

@@ -150,8 +150,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           long.locator("#tall").evaluate(() => {
             const held: Array<FrameRequestCallback> = [];
-            window.requestAnimationFrame = (run) => held.push(run);
-            Reflect.set(window, "held", held);
+            self.requestAnimationFrame = (run) => held.push(run);
+            Reflect.set(self, "held", held);
             scrollTo(0, 901);
             scrollTo(0, 900);
           }),
@@ -163,7 +163,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* space(1);
         yield* promise(() =>
           long.locator("#tall").evaluate(() => {
-            for (const run of Reflect.get(window, "held")) run(0);
+            for (const run of Reflect.get(self, "held") as Array<FrameRequestCallback>) run(0);
           }),
         );
         yield* Effect.sleep("1 second");

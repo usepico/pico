@@ -52,10 +52,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
         yield* promise(() => tree.getByRole("button", { name: "New session" }).waitFor());
-        expect(yield* promise(() => tree.getByRole("button").allInnerTexts())).toStrictEqual([
-          "New session",
-          "",
-        ]);
+        yield* promise(() => tree.getByRole("button", { name: "History" }).waitFor());
+        expect(
+          yield* promise(() =>
+            tree
+              .getByRole("button")
+              .evaluateAll((buttons) =>
+                buttons.map((each) => each.getAttribute("aria-label") ?? each.textContent),
+              ),
+          ),
+        ).toStrictEqual(["New session", "Group sessions", "History"]);
         yield* promise(() => tree.getByText("No sessions yet").waitFor());
         yield* pressNew(window);
         yield* promise(() =>

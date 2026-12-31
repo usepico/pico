@@ -1,4 +1,4 @@
-import { same, type Tokens } from "./tokens.ts";
+import type { Tokens } from "./tokens.ts";
 
 export const github: Tokens = {
   sidebar: { light: "#f6f8fa", dark: "#010409" },

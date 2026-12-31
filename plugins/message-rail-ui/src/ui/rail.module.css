@@ -53,7 +53,7 @@
   display: block;
   flex: none;
   width: 10px;
-  height: clamp(2px, calc((4.5px - var(--pitch)) * 1000), calc(var(--pitch) + 0.5px));
+  height: clamp(2px, calc((3px - var(--pitch)) * 1000), calc(var(--pitch) + 0.5px));
   border-radius: 1px;
   background: var(--tick);
   transition:
@@ -66,6 +66,8 @@
 }
 
 .tick[data-current] {
+  position: relative;
+  z-index: 1;
   width: 18px;
   background: var(--tick-current);
 }
@@ -79,6 +81,7 @@
   position: absolute;
   top: 50%;
   right: 0;
+  z-index: 2;
   width: 320px;
   max-height: 100%;
   padding: 6px;

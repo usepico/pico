@@ -338,4 +338,76 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(found.colors[0]).not.toMatch(/\/|rgba|oklab\(.*,/u);
       }),
   );
+
+  it.effect(
+    "keeps 130 messages as separate ticks, each 2 px high with a gap of at least 1 px",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* withMessages(130);
+        const found = yield* promise(() =>
+          page.evaluate((selector) => {
+            const marks = [
+              ...document.querySelectorAll(`${selector} > div:first-child > button`),
+            ].flatMap((button) => (button.firstElementChild ? [button.firstElementChild] : []));
+            const idle = marks.filter((mark) => !mark.hasAttribute("data-current"));
+            return {
+              heights: idle.map((mark) => mark.getBoundingClientRect().height),
+              gaps: marks
+                .slice(1)
+                .map(
+                  (mark, index) =>
+                    mark.getBoundingClientRect().top -
+                    (marks[index]?.getBoundingClientRect().bottom ?? 0),
+                ),
+            };
+          }, nav),
+        );
+        expect(Math.min(...found.heights)).toBeGreaterThanOrEqual(1.99);
+        expect(Math.max(...found.heights)).toBeLessThanOrEqual(2.01);
+        expect(Math.min(...found.gaps)).toBeGreaterThanOrEqual(0.99);
+      }),
+  );
+
+  it.effect(
+    "paints the current tick in the middle of a dense bar over its neighbors for its whole height",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* withMessages(200);
+        yield* promise(() =>
+          page.evaluate((selector) => {
+            document
+              .querySelectorAll<HTMLElement>(`${selector} > div:first-child > button`)[99]
+              ?.click();
+          }, nav),
+        );
+        yield* settled(
+          promise(() =>
+            page.evaluate(
+              (selector) =>
+                document
+                  .querySelectorAll(`${selector} > div:first-child > button`)[99]
+                  ?.getAttribute("aria-current") ?? "",
+              nav,
+            ),
+          ),
+          (now) => now === "true",
+          "20 seconds",
+        );
+        const found = yield* promise(() =>
+          page.evaluate((selector) => {
+            const mark = document.querySelectorAll(`${selector} > div:first-child > button`)[99]
+              ?.firstElementChild;
+            const box = mark?.getBoundingClientRect();
+            if (mark === undefined || box === undefined) return [];
+            const next = mark.parentElement?.nextElementSibling?.firstElementChild;
+            const nextTop = next?.getBoundingClientRect().top ?? box.bottom;
+            const at = [box.top + 0.1, (box.top + box.bottom) / 2];
+            if (nextTop < box.bottom - 0.1) at.push((nextTop + box.bottom) / 2);
+            return at.map((y) => document.elementFromPoint(box.left + box.width / 2, y) === mark);
+          }, nav),
+        );
+        expect(found.length).toBeGreaterThanOrEqual(2);
+        expect(found).not.toContain(false);
+      }),
+  );
 });

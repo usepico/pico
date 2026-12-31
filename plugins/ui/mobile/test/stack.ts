@@ -174,11 +174,21 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
           yield* settled(() => title() !== "" && (title() !== before || shown().length !== count));
           endSlides();
         }),
-      // Asks to open a tab at a place in it, and waits until the request has been carried out.
+      // The place each page in view was given, as the todo item reads it from Arrivals.
+      received: () =>
+        inView().map(
+          (page) => page.querySelector("article")?.getAttribute("data-received") ?? null,
+        ),
+      // Asks to open a tab at a place in it, and waits until the page in view has been given that place.
       openAt: (tab: { readonly feature: string; readonly props: unknown }, at: unknown) =>
         Effect.gen(function* () {
           yield* Queue.offer(requests, { ...tab, at, where: "tab", caller: null });
-          yield* Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
+          yield* settled(() =>
+            inView().some(
+              (page) =>
+                page.querySelector("article")?.getAttribute("data-received") === JSON.stringify(at),
+            ),
+          );
           endSlides();
         }),
       // A finger that goes through these points, 16 ms apart, and leaves the screen after the last.

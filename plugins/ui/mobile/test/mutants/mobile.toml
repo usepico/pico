@@ -1370,10 +1370,43 @@ replace = '''      h.button
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says so on the start screen, which still has the Undo" }
 
 [[mutant]]
-id = "phone stack: a request's place is dropped"
+id = "phone stack: a page already in view is not given the place"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'if (request.at !== undefined) roots.arrive'
-replace = 'if (false) roots.arrive'
+find = '''      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
+replace = '''      const old = topOf(stack);
+      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined && topOf(stack) !== old) roots.arrive(topOf(stack).id, request.at);'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
+
+[[mutant]]
+id = "phone stack: a page new to the stack is not given the place"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
+replace = '''      const before = stack;
+      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined && before.includes(topOf(stack))) roots.arrive(topOf(stack).id, request.at);'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
+
+[[mutant]]
+id = "phone stack: a page under another page is not given the place"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
+replace = '''      const [before, old] = [stack, topOf(stack)];
+      goTo(opened(stack, request, newId()));
+      const top = topOf(stack);
+      if (request.at !== undefined && (!before.includes(top) || top === old)) roots.arrive(top.id, request.at);'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
+
+[[mutant]]
+id = "phone stack: a page is given another place than the request's"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);'''
+replace = '''      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined) roots.arrive(topOf(stack).id, { seq: 999 });'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives the place a request names to the page it opens, to the one already in view and to one that was under another page, and none to a request without a place" }
 
 [[mutant]]

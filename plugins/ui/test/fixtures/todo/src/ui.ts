@@ -4,10 +4,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
+import * as Mount from "effect/ui/Mount";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import { Arrivals, Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import { Todo, TodoApi } from "./api.ts";
 import { TodoEdit, TodoItem, TodoList } from "./features.ts";
 
@@ -110,6 +112,22 @@ const ItemMessage = UiSchema.TaggedEnum({
 const textOf = (todos: ReadonlyArray<typeof Todo.Type>, id: string) =>
   todos.find((todo) => todo.id === id)?.text ?? `no todo ${id}`;
 
+const encodePlace = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+// Writes the last place the tab was given, as JSON, to the element it is mounted on.
+const Received = Mount.make(
+  "acme/todo/Received",
+  { args: {} },
+  (element: { readonly setAttribute: (name: string, value: string) => void }) =>
+    Effect.gen(function* () {
+      const arrivals = yield* Arrivals;
+      yield* Stream.runForEach(arrivals, (at) =>
+        Effect.sync(() => element.setAttribute("data-received", encodePlace(at))),
+      );
+      return Component.noop;
+    }).pipe(Effect.scoped),
+);
+
 const Item = Html.component({
   name: "TodoItem",
   props: TodoItem.props,
@@ -123,7 +141,7 @@ const Item = Html.component({
     ClickedNewSpace: ($) => $.run(Layout.open(TodoItem, { id: $.props.id }, { where: "space" })),
   },
   view: (h) =>
-    h.article.children(
+    h.article.onMount(Received({})).children(
       AsyncResult.match(h.queries.todos, {
         onInitial: () => h.p("Loading…"),
         onFailure: () => h.p("The todos could not be loaded."),

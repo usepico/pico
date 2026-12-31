@@ -87,23 +87,24 @@ describe("the phone's stack of pages", () => {
     () =>
       Effect.gen(function* () {
         const phone = yield* show;
-        const arriving = () => phone.shown().map((page) => page.hasAttribute("data-arriving"));
-        const place = { session: "01KDVDNA006WS0A7AS7VS1T4T1", seq: 3 };
+        const place = (seq: number) => ({ session: "01KDVDNA006WS0A7AS7VS1T4T1", seq });
+        const given = (seq: number) => [JSON.stringify(place(seq))];
 
-        yield* phone.open(item("1"));
-        expect(arriving()).toStrictEqual([false, false]);
+        yield* phone.openAt(item("1"), place(3));
+        expect(phone.received()).toStrictEqual(given(3));
 
-        yield* phone.openAt(item("1"), place);
-        expect(arriving()).toStrictEqual([false, true]);
+        yield* phone.openAt(item("1"), place(4));
+        expect(phone.shown().length).toBe(2);
+        expect(phone.received()).toStrictEqual(given(4));
 
         yield* phone.open(item("2"));
         yield* phone.open(item("3"));
-        yield* phone.openAt(item("2"), place);
+        yield* phone.openAt(item("2"), place(5));
         expect(phone.inView()).toStrictEqual([phone.shown()[2]]);
-        expect(arriving()).toStrictEqual([false, true, true]);
+        expect(phone.received()).toStrictEqual(given(5));
 
         yield* phone.open(item("4"));
-        expect(arriving()).toStrictEqual([false, true, true, false]);
+        expect(phone.received()).toStrictEqual([null]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

@@ -1111,13 +1111,6 @@ replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and asks the app for its own page to pair" }
 
 [[mutant]]
-id = "phone bar: every page leads to the hosts"
-file = 'plugins/ui/mobile/src/page/stack/bar.ts'
-find = 'hosts.hidden = !atHome;'
-replace = ''
-catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
-
-[[mutant]]
 id = "phone bar: the button says Pair"
 file = 'plugins/ui/mobile/src/page/stack/bar.ts'
 find = '"pico-bar-button pico-bar-text", "Hosts"'
@@ -1193,52 +1186,52 @@ catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "lets each
 
 [[mutant]]
 id = "hosts screen: the camera is not asked for by the start screen's Scan the code"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/start-screens.ts'
 find = '.on("click", Message.PressedAdd({ scan: true }))'
 replace = '.on("click", Message.PressedAdd({ scan: false }))'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "asks where pico runs, and opens the form with the camera or without it after a press" }
 
 [[mutant]]
 id = "hosts screen: the notice of a removal is not shown"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/start-screens.ts'
 find = 'view._tag === "Ready" && view.pending !== null'
 replace = 'false'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "shows the notice of a removal over the list, and Undo asks the app to bring the host back" }
 
 [[mutant]]
 id = "hosts screen: an unpaired host looks paired"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/host-row.ts'
 find = 'host.paired ? relays(host)'
 replace = 'true ? relays(host)'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "lists the hosts in the order it is given, marks the current one, and says why one cannot be used" }
 
 [[mutant]]
 id = "hosts screen: a renamed host does not say what it is called on its computer"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/host-row.ts'
 find = 'host.hostName !== host.name &&'
 replace = 'false &&'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "lists the hosts in the order it is given, marks the current one, and says why one cannot be used" }
 
 [[mutant]]
 id = "hosts screen: a host that is paired offers to pair again"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/host-row.ts'
 find = '!host.paired &&'
 replace = 'host.paired &&'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "lists the hosts in the order it is given, marks the current one, and says why one cannot be used" }
 
 [[mutant]]
-id = "hosts screen: Done is offered with no current host"
+id = "hosts screen: Back is offered with no current host"
 file = 'plugins/ui/mobile/src/app/view/hosts.ts'
-find = 'view.current !== null && button(h, "Done"'
-replace = 'view.current === null && button(h, "Done"'
-catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "has no Done when no host is current, since there is nothing to go back to" }
+find = 'view.current === null ? undefined : Message.PressedClose()'
+replace = 'Message.PressedClose()'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "has no Back when no host is current, since there is nothing to go back to" }
 
 [[mutant]]
-id = "hosts screen: Done goes nowhere"
+id = "hosts screen: Back goes nowhere"
 file = 'plugins/ui/mobile/src/app/view/hosts.ts'
-find = 'PressedClose: ($) => $.run(CloseHosts.make().pipe(Command.asNoop)),'
-replace = 'PressedClose: ($) => $.model,'
-catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "adds a host without the camera, and goes back to the current host on Done" }
+find = '$.evolve({ problem: null }).run(CloseHosts.make().pipe(attempt("close the hosts"))),'
+replace = '$.model,'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "adds a host without the camera, and goes back to the current host on Back" }
 
 [[mutant]]
 id = "hosts screen: a name that is taken is said another way"
@@ -1305,21 +1298,21 @@ catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "keep
 
 [[mutant]]
 id = "hosts page: the current host has an Open button"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/host-row.ts'
 find = 'const open = !current;'
 replace = 'const open = true;'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again beside Open for an unpaired one, whose conversations stay to read" }
 
 [[mutant]]
 id = "hosts page: an unpaired host has no Open button"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/host-row.ts'
 find = 'const open = !current;'
 replace = 'const open = !current && host.paired;'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again beside Open for an unpaired one, whose conversations stay to read" }
 
 [[mutant]]
 id = "hosts page: a read that failed again is not said to be unreadable still"
-file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+file = 'plugins/ui/mobile/src/app/view/start-screens.ts'
 find = 'again && h.p("It was read again just now, and it is still unreadable."),'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says that nothing changed when the list could not be read again or started over" }

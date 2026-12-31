@@ -176,6 +176,7 @@ export default defineConfig({ test: { include: ["**/*.test.ts"], exclude: ["node
 
 it("takes the second attempt of each command from that command's own first attempt", () => {
   const root = project({
+    "a.test.ts": passes,
     "c.test.ts": failsOnce("c.ran"),
     "d.large.test.ts": passes,
     "e.large.test.ts": passes,
@@ -189,13 +190,13 @@ export default defineConfig({ test: { include: ["**/*.large.test.ts"], exclude: 
 `,
   );
   const { status, output } = runAction(root, "bun run test:all\nbun run test:large");
-  const [all, large] = output.split(
+  const [all = "", large = ""] = output.split(
     "::warning title=Passed on the second attempt::bun run test:all",
   );
-  expect(testFiles(all ?? "")).toEqual(["c.test.ts"]);
+  const [, allSecond = ""] = all.split("Failed once, running again");
+  expect(testFiles(allSecond)).toEqual(["c.test.ts"]);
   expect(large).toContain("::warning title=Passed on the second attempt::bun run test:large");
-  expect(testFiles(large ?? "").filter((name) => name === "c.test.ts")).toEqual([]);
-  expect(testFiles(large ?? "")).toEqual(["d.large.test.ts", "e.large.test.ts"]);
+  expect(testFiles(large)).toEqual(["d.large.test.ts", "e.large.test.ts"]);
   expect(status).toBe(0);
 }, 180_000);
 

@@ -22,8 +22,8 @@ catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns every file when 
 [[mutant]]
 id = 'run twice: a command writes its result where an earlier command left one'
 file = 'scripts/run-twice/run-twice.ts'
-find = 'RUN_TWICE_FAILED_FILES: path }'
-replace = 'RUN_TWICE_FAILED_FILES: join(tmpdir(), "run-twice-shared.json") }'
+find = 'const path = join(dir, "failed-files.json");'
+replace = 'const path = join(tmpdir(), "run-twice-shared.json");'
 catcher = { test = 'scripts/run-twice.test.ts', title = "takes the second attempt of each command from that command's own first attempt" }
 
 [[mutant]]

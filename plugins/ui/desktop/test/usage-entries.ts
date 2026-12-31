@@ -6,7 +6,7 @@ import type { TranscriptApi } from "@usepico/transcript/api";
 
 export type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
 
-export const model = { provider: "anthropic", model: "claude-fable-5" };
+const model = { provider: "anthropic", model: "claude-fable-5" };
 export const reply = (
   content: ReadonlyArray<Schema.Json>,
   usage: Record<string, number>,

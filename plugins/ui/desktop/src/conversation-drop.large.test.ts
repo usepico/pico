@@ -5,7 +5,14 @@ import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromTree, panels, promise, settled, statusOf, texts } from "../test/layout-window.ts";
+import {
+  openFromTree,
+  panels,
+  promise,
+  settled,
+  statusOf,
+  textsInRows,
+} from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -126,7 +133,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ];
         expect(yield* recorded).toStrictEqual(sent);
         const users = rows.and(window.page.locator('[data-type="pico/conversation-ui/user"]'));
-        expect(yield* texts(users)).toStrictEqual(
+        expect(yield* textsInRows(users)).toStrictEqual(
           sent.map((text) => expect.stringContaining(text)),
         );
       }).pipe(Effect.scoped),

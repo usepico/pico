@@ -183,7 +183,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const now = () => Number(process.hrtime.bigint() / 1_000_000n);
         const tray = page.locator('section[aria-label="Running jobs"]');
         const row = (name: string) => tray.getByRole("button", { name });
-        yield* promise(() => page.getByText("say: running").first().click());
+        yield* promise(() => page.getByRole("button", { name: "Back", exact: true }).click());
+        yield* promise(() => page.locator(`[title$="${s1}"]`).click());
         yield* promise(() => page.locator("[data-message-field]").first().waitFor());
         expect(yield* promise(() => tray.count())).toBe(0);
 
@@ -271,7 +272,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           .first();
         yield* promise(() => field.fill("also check the index"));
         yield* promise(() => field.press("Enter"));
-        yield* promise(() => page.getByText("also check the index").first().waitFor());
+        yield* promise(() =>
+          page
+            .locator('[aria-label="Conversation"]')
+            .getByText("also check the index")
+            .first()
+            .waitFor(),
+        );
         const childJobs = () =>
           Effect.map(script("pico/jobs/list", { session: s1 }), (listed) =>
             (listed as unknown as Listed).jobs.filter(({ title }) => title === childTitle),

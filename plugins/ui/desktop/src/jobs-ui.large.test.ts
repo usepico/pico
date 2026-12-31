@@ -122,7 +122,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const field = conversation.getByRole("textbox", { name: "Message" });
         yield* promise(() => field.fill("also check the index"));
         yield* promise(() => field.press("Enter"));
-        yield* promise(() => conversation.getByText("also check the index").waitFor());
+        yield* promise(() =>
+          conversation
+            .locator('[aria-label="Conversation"]')
+            .getByText("also check the index")
+            .waitFor(),
+        );
         const childJobs = () =>
           Effect.map(script("pico/jobs/list", { session: s1 }), (listed) =>
             (

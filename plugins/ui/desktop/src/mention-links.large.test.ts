@@ -517,7 +517,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.getByRole("tab", { name: "first", exact: true }).click({ position: { x: 4, y: 4 } }),
         );
-        yield* promise(() => page.getByText("today please").first().dblclick());
+        yield* promise(() =>
+          page.locator('[aria-label="Conversation"]').getByText("today please").first().dblclick(),
+        );
         yield* promise(() => chips.nth(1).click());
         yield* settled(panels(window), (shown) => shown.flat().includes("plan.md *"));
       }).pipe(Effect.scoped),

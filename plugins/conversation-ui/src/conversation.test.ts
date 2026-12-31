@@ -517,7 +517,7 @@ describe("the conversation", () => {
         yield* settled(() => rowsOf(element).length === 1);
         expect(rowsOf(element)).toStrictEqual(["pico/conversation-ui/user: User hi"]);
         expect(
-          [...element.querySelectorAll("section > :not([aria-label='Conversation'])")].map(
+          [...element.querySelectorAll("section > :not([aria-label='Conversation']):not([data-sides])")].map(
             (each) => each.textContent,
           ),
         ).toStrictEqual(["The message field is not available"]);

@@ -1,12 +1,14 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, quit } from "../test/electron.ts";
 import { promise, settled } from "../test/layout-window.ts";
 import {
   attic,
   cache,
   drawnFrames,
+  homeWithMany,
   homeWithNoWorkspace,
   openedOn,
   settledGroups,
@@ -14,7 +16,7 @@ import {
 } from "../test/no-workspace.ts";
 import { boxOf, rowsOf } from "../test/palette-home.ts";
 import { asking, FirstParty, replyTo } from "../test/pico.ts";
-import { question } from "../test/session-folding.ts";
+import { idle, question } from "../test/session-folding.ts";
 import { pointerAway, treeOf } from "../test/session-menus.ts";
 import { choose, pickFromMenu, sections, sessionsPinned } from "../test/session-pins.ts";
 
@@ -101,8 +103,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.keyboard.press("ControlOrMeta+k"));
         yield* promise(() => boxOf(window).waitFor());
         yield* promise(() => window.page.keyboard.type("cache"));
-        const rows = yield* settled(rowsOf(window), (groups) =>
-          groups.some(({ group }) => group === "Sessions"),
+        const rows = yield* settled(
+          rowsOf(window),
+          (groups) =>
+            groups.some(({ rows: each }) => each.some(({ text }) => text.includes(cache[1]))),
+          "30 seconds",
         );
         const texts = rows.flatMap(({ rows: each }) => each.map(({ text }) => text));
         expect(texts.filter((text) => text.includes(cache[1]))).toStrictEqual([
@@ -146,6 +151,88 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(places).not.toContain(`No workspace/${id}`);
         expect(places.some((place) => place.endsWith(`/${child}`))).toBe(false);
         expect(places.some((place) => place.endsWith(`/${attic[0]}`))).toBe(false);
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  it.effect(
+    "show the five newest of eight with Show 3 more, collapse by their heading, and stay collapsed after the window starts again",
+    () =>
+      Effect.gen(function* () {
+        const { home, ids } = yield* homeWithMany(8);
+        const userData = yield* tempDir;
+        let window = yield* openedOn(home.home, false, userData);
+        yield* settledGroups(window, ["No workspace", "harbor"]);
+        const newest = ids.toReversed().slice(0, 5);
+        const first = yield* sections(window);
+        expect(first[0]?.rows).toStrictEqual(newest);
+        expect(
+          yield* promise(() =>
+            treeOf(window)
+              .locator('section[aria-label="No workspace"] button[data-more]')
+              .textContent(),
+          ),
+        ).toBe("Show 3 more");
+        yield* promise(() =>
+          treeOf(window).locator('section[aria-label="No workspace"] h2 button').click(),
+        );
+        yield* settled(sections(window), (now) => now[0]?.rows.length === 0);
+        yield* pointerAway(window, treeOf(window));
+        yield* quit(window);
+        window = yield* openedOn(home.home, false, userData);
+        yield* settledGroups(window, ["No workspace", "harbor"]);
+        yield* idle(window, 1500);
+        expect((yield* sections(window))[0]?.rows).toStrictEqual([]);
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  it.effect(
+    "read and work like the other groups at 390 px with a touch screen",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithNoWorkspace;
+        const window = yield* openedOn(home.home);
+        const { page } = window;
+        yield* promise(() =>
+          window.app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0]?.setContentSize(390, 800),
+          ),
+        );
+        yield* promise(() => page.waitForFunction(() => innerWidth === 390));
+        const cdp = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() =>
+          cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
+        );
+        yield* settledGroups(window, ["No workspace", "harbor"]);
+        const seen = yield* promise(() =>
+          treeOf(window).evaluate((nav) => {
+            const rect = (element: Element | null) => element?.getBoundingClientRect();
+            const group = nav.querySelector('section[aria-label="No workspace"]');
+            const other = nav.querySelector('section[aria-label="harbor"]');
+            return {
+              coarse: matchMedia("(pointer: coarse)").matches,
+              fits: [group, other].map((each) => (rect(each)?.right ?? 999) <= innerWidth),
+              heights: [group, other].map(
+                (each) => rect(each?.querySelector("button[data-session]") ?? null)?.height,
+              ),
+              headings: [group, other].map(
+                (each) => rect(each?.querySelector("h2") ?? null)?.height,
+              ),
+              archive: group?.querySelector("button[aria-label^='Archive ']") === null,
+            };
+          }),
+        );
+        expect(seen.coarse).toBe(true);
+        expect(seen.fits).toStrictEqual([true, true]);
+        expect(seen.heights[0]).toBe(seen.heights[1]);
+        expect(seen.headings[0]).toBe(seen.headings[1]);
+        yield* promise(() => page.getByText(cache[1], { exact: true }).first().click());
+        yield* promise(() =>
+          page.locator(`section[aria-label="Session ${cache[0]}"]`).waitFor({ timeout: 30_000 }),
+        );
         yield* quit(window);
       }).pipe(Effect.scoped),
     600_000,

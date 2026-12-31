@@ -36,10 +36,10 @@ export const homeWithNoWorkspace = Effect.gen(function* () {
 });
 
 // The window, with PICO_TEST_FRAMES when frames is true, on the Sessions sidebar.
-export const openedOn = (home: string, frames = false) =>
+export const openedOn = (home: string, frames = false, userData?: string) =>
   Effect.gen(function* () {
     const window = yield* openApp(yield* BuiltApp, {
-      userData: yield* tempDir,
+      userData: userData ?? (yield* tempDir),
       args: ["--home", home],
       env: { ...envWith(yield* tempDir), ...(frames ? { PICO_TEST_FRAMES: "1" } : {}) },
     });
@@ -77,3 +77,15 @@ export const settledGroups = (window: Window, titles: ReadonlyArray<string>) =>
     (now) => now.join("|") === titles.join("|"),
     "30 seconds",
   );
+
+// A home with the workspace harbor and `count` sessions in no workspace, none with a message, the n-th newest.
+export const homeWithMany = (count: number) =>
+  Effect.gen(function* () {
+    const made = yield* homeWithSessions();
+    const ids = Array.from({ length: count }, (_, n) => idAt(1_700_000_000_000 + n * 1000, n % 32));
+    for (const [n, id] of ids.entries()) {
+      yield* made.script("pico/loop/create", { id, cwd: made.home.dir, model });
+      yield* made.script("pico/titles/set", { session: id, title: `Loose ${n}` });
+    }
+    return { ...made, ids };
+  });

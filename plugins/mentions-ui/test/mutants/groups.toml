@@ -52,9 +52,16 @@ catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'keeps the 
 [[mutant]]
 id = 'mentions-ui: a group that sends more rows later is not capped'
 file = 'plugins/mentions-ui/src/rows.ts'
-find = 'Math.min(sent(group), alone ? Infinity : groupCap)'
-replace = 'alone ? Infinity : groupCap'
+find = 'Math.min(sent(group), Math.max(before[at] ?? 0, alone ? Infinity : groupCap))'
+replace = 'Math.max(before[at] ?? 0, alone ? Infinity : groupCap)'
 catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'caps a group that sends more rows after another group has joined it' }
+
+[[mutant]]
+id = 'mentions-ui: a count outlives a shorter list'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'Math.min(sent(group), Math.max(before[at] ?? 0, alone ? Infinity : groupCap))'
+replace = 'Math.max(before[at] ?? 0, Math.min(sent(group), alone ? Infinity : groupCap))'
+catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'caps a group that was shorter while alone, when it sends more rows after another group has joined it' }
 
 [[mutant]]
 id = 'mentions-ui: an empty group counts as another group'

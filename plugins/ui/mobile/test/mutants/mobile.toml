@@ -1155,3 +1155,31 @@ file = 'plugins/ui/mobile/src/shell.ts'
 find = '[frameFile]: Bun.resolveSync("@usepico/ui/frame.html", import.meta.dirname),'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/shell.test.ts', title = "lets the page pico builds frame the frame document at the root of the app's origin, and no other address, which the page the app comes with cannot do" }
+
+[[mutant]]
+id = "phone mentions: the Sessions group is not registered"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '{ type: ActionName.make(sessionMentionsType), title: "Sessions", order: 3 },'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/mentions.test.ts', title = "lists Skills, Files, Sessions and Automations in the message field of a conversation on the phone, and sends a session and an automation picked from them as two markers" }
+
+[[mutant]]
+id = "phone mentions: the Sessions source is not provided"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'Layer.mergeAll(paletteSources, sessionMentions)'
+replace = 'Layer.mergeAll(paletteSources)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/mentions.test.ts', title = "lists Skills, Files, Sessions and Automations in the message field of a conversation on the phone, and sends a session and an automation picked from them as two markers" }
+
+[[mutant]]
+id = "phone mentions: the Automations group is not registered"
+file = 'plugins/automation-ui/src/ui.ts'
+find = '{ type: ActionName.make(automationMentionsType), title: "Automations", order: 4 },'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/mentions.test.ts', title = "lists Skills, Files, Sessions and Automations in the message field of a conversation on the phone, and sends a session and an automation picked from them as two markers" }
+
+[[mutant]]
+id = "phone mentions: the Automations source is not provided"
+file = 'plugins/automation-ui/src/ui.ts'
+find = 'automationMentions,'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/mentions.test.ts', title = "lists Skills, Files, Sessions and Automations in the message field of a conversation on the phone, and sends a session and an automation picked from them as two markers" }

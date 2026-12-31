@@ -5,14 +5,14 @@ id = 'transcript: an id that is no session id is answered'
 file = 'plugins/transcript/src/index.ts'
 find = 'item.type === sessionMention && isSession(item.id)'
 replace = 'item.type === sessionMention'
-catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = 'reaches the model unchanged with a session id that is no ULID' }
+catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = 'leaves a session id that is no ULID as it is, beside a session marker that is expanded' }
 
 [[mutant]]
 id = 'transcript: any type is answered as a session'
 file = 'plugins/transcript/src/index.ts'
 find = 'item.type === sessionMention && isSession(item.id)'
 replace = 'isSession(item.id)'
-catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = "reaches the model unchanged with a type pico/transcript does not own" }
+catcher = { test = 'plugins/mentions/src/session-mention.test.ts', title = "leaves a type pico/transcript does not own as it is, beside a session marker that is expanded" }
 
 [[mutant]]
 id = 'transcript: the answer for a session is empty'

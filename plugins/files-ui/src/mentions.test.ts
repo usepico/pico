@@ -276,7 +276,7 @@ describe("the groups of the list of @", () => {
   );
 
   it.effect(
-    "leaves the Files group to a filter handler of another plugin, which may drop or reorder it",
+    "leaves the Files group to a filter handler of another plugin, which may drop it or set its order",
     () =>
       Effect.gen(function* () {
         expect(

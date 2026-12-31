@@ -78,8 +78,9 @@ describe("a message that mentions a session", () => {
       "[@a](mention:pico/transcript/session?id=01KDVDNA006WS0A7AS7VS1T4T)",
     ],
   ] as const;
+  const control = "[@Harbor](mention:pico/transcript/session?id=01KDVDNA006WS0A7AS7VS1T4TS)";
   for (const [name, text] of notAnswered)
-    it.effect(`reaches the model unchanged with ${name}`, () =>
+    it.effect(`leaves ${name} as it is, beside a session marker that is expanded`, () =>
       Effect.gen(function* () {
         const { dir, paths } = yield* places;
         const { bodies } = yield* withKernel(
@@ -87,10 +88,12 @@ describe("a message that mentions a session", () => {
           [],
           Effect.gen(function* () {
             yield* createSession(dir);
-            yield* say(1, text);
+            yield* say(1, `${control} ${text}`);
           }),
         );
-        expect(userTexts(bodies[0])).toStrictEqual([text]);
+        expect(userTexts(bodies[0])).toStrictEqual([
+          `@Harbor ${text}\n\n${block("@Harbor", sessionMention, "01KDVDNA006WS0A7AS7VS1T4TS")}`,
+        ]);
       }),
     );
 });

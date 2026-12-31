@@ -119,6 +119,35 @@ describe("the length of a group", () => {
     }),
   );
 
+  it.effect(
+    "caps a group that was shorter while alone, when it sends more rows after another group has joined it",
+    () =>
+      Effect.gen(function* () {
+        const later = (after: Duration.Input, found: ReturnType<typeof items>) =>
+          Stream.fromEffect(Effect.sleep(after).pipe(Effect.as(found)));
+        const shrinks = sourceOf("acme/a-ui/words", "First", () =>
+          Stream.make(items("a", 8)).pipe(
+            Stream.concat(later("300 millis", items("a", 1))),
+            Stream.concat(later("400 millis", items("a", 8))),
+            Stream.concat(Stream.never),
+          ),
+        );
+        const joins = sourceOf("acme/b-ui/words", "Second", () =>
+          Stream.make([]).pipe(
+            Stream.concat(later("400 millis", items("b", 2))),
+            Stream.concat(Stream.never),
+          ),
+        );
+        const { rowsFor } = yield* openMentions([shrinks, joins]);
+        const lists = (yield* rowsFor("@", "3 seconds"))?.lists ?? [];
+        const counts = lists.map((rows) => labelsOf(rows, "First").length);
+        expect(counts).toContain(8);
+        expect(counts).toContain(1);
+        expect(labelsOf(lists.at(-1) ?? [], "First")).toStrictEqual(["a0", "a1", "a2", "a3", "a4"]);
+        expect(labelsOf(lists.at(-1) ?? [], "Second")).toStrictEqual(["b0", "b1"]);
+      }),
+  );
+
   it.effect("keeps the cap when every group fails and comes back one after the other", () =>
     Effect.gen(function* () {
       const flaky = (type: string, title: string, prefix: string, delay: Duration.Input) => {

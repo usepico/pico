@@ -48,12 +48,12 @@ const takesRoom = (group: Group) =>
 const sent = (group: Group) => (group._tag === "Rows" ? group.items.length : 0);
 
 // A group shows its first rows while another group has rows, has not answered or failed, and all it sent when it
-// is alone. The count is the rows drawn, and rows once drawn stay, so that the row the user has highlighted does
-// not vanish when a group joins.
+// is alone. Rows once drawn stay, so that the row the user has highlighted does not vanish when a group joins, but a
+// count never exceeds the rows the group holds now, so that a group that shrinks while alone starts again at 5.
 const shownCounts = (groups: ReadonlyArray<Group>, before: ReadonlyArray<number>) =>
   groups.map((group, at) => {
     const alone = groups.every((other, index) => index === at || !takesRoom(other));
-    return Math.max(before[at] ?? 0, Math.min(sent(group), alone ? Infinity : groupCap));
+    return Math.min(sent(group), Math.max(before[at] ?? 0, alone ? Infinity : groupCap));
   });
 
 const pluginOf = (type: string) => type.slice(0, Math.max(0, type.lastIndexOf("/")));

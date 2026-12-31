@@ -50,7 +50,15 @@ describe("the rail", () => {
     "marks the tick of the last user message at or before the row at the reading position as current, else the first",
     () =>
       Effect.gen(function* () {
-        const rows = [user(1, "a"), reply(2), user(3, "b"), reply(4), reply(5), user(6, "c")];
+        const rows = [
+          reply(0),
+          user(1, "a"),
+          reply(2),
+          user(3, "b"),
+          reply(4),
+          reply(5),
+          user(6, "c"),
+        ];
         const { ticks, list, reading } = yield* show(rows, 5);
         const current = () => ticks().map((tick) => tick.getAttribute("aria-current"));
         yield* holds(() => ticks().length === 3);
@@ -69,6 +77,7 @@ describe("the rail", () => {
           [99, 0],
           [3, 1],
           [4, 1],
+          [0, 0],
         ] as const) {
           yield* reading(at);
           yield* holds(() => current()[expected] === "true");

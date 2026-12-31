@@ -2843,7 +2843,7 @@ find = '''
           AsyncResult.isSuccess(rows) &&'''
 replace = '''
         AsyncResult.isSuccess(rows) &&'''
-catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "has no places for the sides" }
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "has no places for the sides while it asks what to do, while the first message is on its way, though the session already holds entries" }
 
 [[mutant]]
 id = 'conversation-ui: the sides come before the message field'

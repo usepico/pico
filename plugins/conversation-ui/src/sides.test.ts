@@ -22,7 +22,8 @@ const holds = (check: () => boolean) =>
 
 import { ConversationUi, rowTypes, type Side, SideView } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
-import { Daemon, Drafts, UiPlugin } from "@usepico/ui/client";
+import { InputId } from "@usepico/loop/api";
+import { Daemon, type Draft, DraftMessageState, Drafts, UiPlugin } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement } from "happy-dom";
@@ -158,6 +159,7 @@ describe("the sides of a conversation", () => {
           () => element.querySelector("[data-strip]")?.getAttribute("data-users") === "1",
         );
         const strip = element.querySelector("[data-strip]");
+        expect(strip?.getAttribute("data-users")).toBe("1");
         expect(strip?.getAttribute("data-session")).toBe(s1);
         const lastSeq = Number(
           [...element.querySelectorAll('[aria-label="Conversation"] > div > ol > li')]
@@ -246,33 +248,54 @@ const demo = Schema.decodeSync(Workspace)({
   archived: false,
 });
 
-describe("the page of a session that is new", () => {
-  it.effect("has no places for the sides", () =>
-    Effect.gen(function* () {
-      const double = yield* daemonDouble;
-      const workspaces = yield* SubscriptionRef.make([demo]);
-      const daemon = Daemon.of({
-        ...double.daemon,
-        subscribe: ((action: { readonly name: string }) =>
-          action.name === "pico/workspaces/watch"
-            ? SubscriptionRef.changes(workspaces)
-            : Stream.never) as never,
-      });
-      const context = yield* Layer.build(memoryDrafts());
-      const drafts = Context.get(context, Drafts);
-      yield* drafts.chose({ provider: "acme", model: "fable" });
-      yield* drafts.begin(s1, demo.id);
-      const { element } = yield* show(
-        { ...double, daemon },
-        s1,
-        [stripOf("acme/a-ui")],
-        [],
-        Layer.succeedContext(context),
-      );
-      yield* settled(() => messageField(element) !== null);
-      yield* settled(() => false);
-      expect(element.querySelector("[data-sides]")).toBeNull();
-    }).pipe(Effect.scoped),
+const sending = (draft: Draft): Draft => ({
+  ...draft,
+  text: "",
+  messages: [
+    {
+      id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001"),
+      text: draft.text,
+      images: [],
+      state: DraftMessageState.Sending(),
+    },
+  ],
+});
+
+describe("the page of a session that has only a draft", () => {
+  it.effect(
+    "has no places for the sides while it asks what to do, while the first message is on its way, though the session already holds entries",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const workspaces = yield* SubscriptionRef.make([demo]);
+        const daemon = Daemon.of({
+          ...double.daemon,
+          subscribe: ((action: { readonly name: string }) =>
+            action.name === "pico/workspaces/watch"
+              ? SubscriptionRef.changes(workspaces)
+              : Stream.never) as never,
+        });
+        const context = yield* Layer.build(memoryDrafts());
+        const drafts = Context.get(context, Drafts);
+        yield* drafts.chose({ provider: "acme", model: "fable" });
+        yield* drafts.begin(s1, demo.id);
+        yield* double.commit([said("hello", 1_000), reply(1_500, [{ type: "text", text: "Hi" }])]);
+        const { element } = yield* show(
+          { ...double, daemon },
+          s1,
+          [stripOf("acme/a-ui")],
+          [],
+          Layer.succeedContext(context),
+        );
+        const page = () => element.querySelector("section")?.getAttribute("data-page");
+        yield* holds(() => page() === "new");
+        yield* settled(() => false);
+        expect(element.querySelector("[data-sides]")).toBeNull();
+        yield* drafts.update(s1, sending);
+        yield* holds(() => page() === "starting");
+        yield* settled(() => false);
+        expect(element.querySelector("[data-sides]")).toBeNull();
+      }).pipe(Effect.scoped),
   );
 });
 

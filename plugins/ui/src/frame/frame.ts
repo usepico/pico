@@ -12,6 +12,13 @@ export const FrameReport = Schema.Union([
 ]);
 export type FrameReport = typeof FrameReport.Type;
 
+const externalSchemes = new Set(["http:", "https:", "mailto:"]);
+
+export const externalAddress = (url: string): string | null => {
+  const parsed = URL.parse(url);
+  return parsed !== null && externalSchemes.has(parsed.protocol) ? parsed.href : null;
+};
+
 const Theme = {
   tokens: Schema.Record(Schema.String, Schema.String),
   scheme: Schema.String,

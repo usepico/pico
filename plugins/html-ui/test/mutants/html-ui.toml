@@ -273,17 +273,17 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 
 [[mutant]]
 id = "html-ui: a file address is opened in the browser"
-file = 'plugins/html-ui/src/ui/address.ts'
+file = 'plugins/ui/src/frame/frame.ts'
 find = 'new Set(["http:", "https:", "mailto:"])'
 replace = 'new Set(["http:", "https:", "mailto:", "file:"])'
-catcher = { test = 'plugins/html-ui/src/ui/address.test.ts', title = "gives the address of a link the user's browser may open, and null for any other" }
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "gives the address of a link the user's browser may open, and null for any other" }
 
 [[mutant]]
 id = "html-ui: an address that is no url is handed to the browser as it is"
-file = 'plugins/html-ui/src/ui/address.ts'
-find = 'schemes.has(parsed.protocol) ? parsed.href : null'
-replace = 'schemes.has(parsed.protocol) ? parsed.href : url'
-catcher = { test = 'plugins/html-ui/src/ui/address.test.ts', title = "gives the address of a link the user's browser may open, and null for any other" }
+file = 'plugins/ui/src/frame/frame.ts'
+find = 'externalSchemes.has(parsed.protocol) ? parsed.href : null'
+replace = 'externalSchemes.has(parsed.protocol) ? parsed.href : url'
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "gives the address of a link the user's browser may open, and null for any other" }
 
 [[mutant]]
 id = "html-ui: a message sent without a click of the frame opens the browser"

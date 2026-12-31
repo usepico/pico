@@ -6,9 +6,8 @@ import * as Stream from "effect/Stream";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { type FrameCommand, FrameReport, frameFile } from "@usepico/ui/client";
+import { type FrameCommand, FrameReport, externalAddress, frameFile } from "@usepico/ui/client";
 import { contentViewportHeight, HtmlView, maxContentHeight } from "../api.ts";
-import { externalAddress } from "./address.ts";
 import styles from "./view.module.css";
 
 const answerWithin = 3000;

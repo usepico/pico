@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { FrameReport } from "./frame.ts";
+import { externalAddress, FrameReport } from "./frame.ts";
 
 const decode = Schema.decodeUnknownOption(FrameReport);
 
@@ -36,5 +36,33 @@ it("takes a report of the frame only with a finite number, and no other kind of 
     false,
     false,
     false,
+  ]);
+});
+
+it("gives the address of a link the user's browser may open, and null for any other", () => {
+  expect(
+    [
+      "https://example.com/a?b=1#c",
+      "http://example.com/plain",
+      "mailto:harbor@example.com",
+      "   https://example.com/spaced",
+      "file:///etc/hosts",
+      "javascript:alert(1)",
+      "acme:x",
+      "./other.html",
+      "//example.com/x",
+      "",
+    ].map(externalAddress),
+  ).toStrictEqual([
+    "https://example.com/a?b=1#c",
+    "http://example.com/plain",
+    "mailto:harbor@example.com",
+    "https://example.com/spaced",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
   ]);
 });

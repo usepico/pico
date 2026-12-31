@@ -134,6 +134,7 @@ const ShowFrame = Mount.makeStream(
           if (slot === waiting) waiting.frame.remove();
           waiting = open(slot.page);
         };
+        const displayed = (slot: Slot) => slot.frame.getClientRects().length > 0;
         const swap = (slot: Slot) => {
           if (slot !== waiting) return;
           handing = undefined;
@@ -192,7 +193,8 @@ const ShowFrame = Mount.makeStream(
               Queue.offerUnsafe(heights, Message.Height({ height: report.height }));
           } else if (report.kind === "open") {
             if (slot === shown) openOutside(event, report.url);
-          } else if (report.kind === "scroll" && slot === shown) scroll = report.top;
+          } else if (report.kind === "scroll" && slot === shown && displayed(slot))
+            scroll = report.top;
         };
         const retheme = () => {
           const command: FrameCommand = { kind: "theme", ...themeOf() };

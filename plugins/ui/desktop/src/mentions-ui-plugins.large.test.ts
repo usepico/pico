@@ -70,7 +70,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() => conversation(again, a).field.click());
         yield* promise(() => again.page.keyboard.type("@"));
-        expect((yield* shown(again, 4)).groups).toStrictEqual(["Skills"]);
+        expect((yield* shown(again, 7)).groups).toStrictEqual([
+          "Skills",
+          "Sessions",
+          "Automations",
+        ]);
         expect(section).toBeDefined();
         yield* quit(again);
       }).pipe(Effect.scoped),

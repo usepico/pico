@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import { Plugin } from "@usepico/kernel-api";
+import { MentionSource } from "@usepico/mentions-ui/api";
 import { PaletteSource } from "@usepico/palette-ui/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 import { Group, rules, Session } from "./groups.ts";
@@ -19,6 +20,7 @@ export class SessionRow extends Feature.Service<SessionRow>()("pico/workspaces-u
 
 export const sessionsType = "pico/workspaces-ui/sessions";
 export const workspacesType = "pico/workspaces-ui/workspaces";
+export const sessionMentionsType = "pico/workspaces-ui/session-mentions";
 
 export const Groups = UiHook.define({
   description:
@@ -29,6 +31,12 @@ export const Groups = UiHook.define({
 });
 
 export const WorkspacesUi = UiPlugin.api("pico/workspaces-ui", {
-  features: [SessionTree, SessionRow, PaletteSource(sessionsType), PaletteSource(workspacesType)],
+  features: [
+    SessionTree,
+    SessionRow,
+    PaletteSource(sessionsType),
+    PaletteSource(workspacesType),
+    MentionSource(sessionMentionsType),
+  ],
   hooks: { groups: Groups },
 });

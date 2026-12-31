@@ -6,12 +6,14 @@ import * as Option from "effect/Option";
 import * as Feature from "effect/ui/Feature";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ActionName } from "@usepico/kernel-api";
+import { MentionsUi } from "@usepico/mentions-ui/api";
 import { PaletteUi } from "@usepico/palette-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { KeysUi } from "@usepico/keys-ui/api";
 import {
   AutomationPage,
   Automations,
+  automationMentionsType,
   automationsType,
   AutomationUi,
   ExecutionPage,
@@ -23,6 +25,7 @@ import { handover } from "./ui/handover.ts";
 import { AutomationList } from "./ui/list.ts";
 import { shortName } from "./ui/names.ts";
 import { commands } from "./ui/open.ts";
+import { automationMentions } from "./ui/mention/mention.ts";
 import { automationSource } from "./ui/palette.ts";
 import { startAutomation } from "./ui/start.ts";
 import { titleOf } from "./ui/runs.ts";
@@ -35,6 +38,7 @@ export default UiPlugin.define(AutomationUi, {
     AutomationPage.toLayer(AutomationView),
     ExecutionPage.toLayer(ExecutionView),
     automationSource,
+    automationMentions,
   ).pipe(Layer.provide([commands, queries, handover])),
   commands: [startAutomation],
   presets: [
@@ -50,6 +54,10 @@ export default UiPlugin.define(AutomationUi, {
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,
       { key: "Mod+N", command: startAutomation.id, sidebar: Automations[Feature.TypeId].name },
+    ]),
+    MentionsUi.hooks.sources.on("extend", (all) => [
+      ...all,
+      { type: ActionName.make(automationMentionsType), title: "Automations", order: 4 },
     ]),
     PaletteUi.hooks.sources.on("extend", (all) => [automationsGroup, ...all]),
     PaletteUi.hooks["new-tab"].on("extend", (all) => [automationsGroup, ...all]),

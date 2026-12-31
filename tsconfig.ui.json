@@ -6,6 +6,7 @@
   "include": [
     "plugins/*-ui/**/*.ts",
     "plugins/*-ui/**/*.tsx",
+    "plugins/html/**/*.ts",
     "plugins/markdown-preview/**/*.ts",
     "*.d.ts"
   ],

@@ -60,3 +60,35 @@ export const backgroundIsOneOf = (
   hexes: ReadonlyArray<string>,
   within: Duration.Input = "20 seconds",
 ) => settled(token(window, "background"), (shown) => hexes.map(rgbOf).includes(shown), within);
+
+// Milliseconds, measured inside the page, from the click event on the Save button to the first frame whose
+// --background reads as the color. Playwright's own wait for the button to be actionable is not in it.
+export const saveToBackground = ({ page }: Window, hex: string) =>
+  promise(async () => {
+    await page.evaluate(
+      ({ expected, selector }) => {
+        const holder = window as unknown as { saved?: Promise<number> };
+        holder.saved = new Promise<number>((resolve) => {
+          document.addEventListener(
+            "click",
+            (event) => {
+              if (!(event.target instanceof Element) || !event.target.closest(selector)) return;
+              const start = performance.now();
+              const look = () => {
+                const shown = getComputedStyle(document.documentElement)
+                  .getPropertyValue("--background")
+                  .trim();
+                if (shown === expected) resolve(performance.now() - start);
+                else requestAnimationFrame(look);
+              };
+              look();
+            },
+            { capture: true, once: true },
+          );
+        });
+      },
+      { expected: rgbOf(hex), selector: '[data-field="bar:main"]' },
+    );
+    await page.locator('[data-field="bar:main"]').click();
+    return page.evaluate(() => (window as unknown as { saved: Promise<number> }).saved);
+  });

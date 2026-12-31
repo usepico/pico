@@ -28,7 +28,7 @@ const violations = (files: Record<string, string | object>) => {
 describe("plugin-free rule", () => {
   const pluginReaches = violations;
   const rule =
-    "code under packages/runtime/ reaches no plugin but @usepico/server/client and @usepico/devices/api (the plugin-free rule in scripts/check-deps.ts)";
+    "code under packages/runtime/ reaches no plugin but @usepico/server/client, @usepico/devices/api, and @usepico/settings/api (the plugin-free rule in scripts/check-deps.ts)";
   const daemonRule =
     "code under packages/daemon/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
   const workspace = {

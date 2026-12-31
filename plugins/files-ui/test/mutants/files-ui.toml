@@ -1024,7 +1024,7 @@ id = 'files-ui: Files is added after the filter stage'
 file = 'plugins/files-ui/src/ui.ts'
 find = 'MentionsUi.hooks.sources.on("extend"'
 replace = 'MentionsUi.hooks.sources.on("final"'
-catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "leaves the Files group to a filter handler of another plugin, which may drop or reorder it" }
+catcher = { test = 'plugins/files-ui/src/mentions.test.ts', title = "leaves the Files group to a filter handler of another plugin, which may drop it or set its order" }
 
 [[mutant]]
 id = "files-ui: a view that says a file is cut is told it again"

@@ -1138,7 +1138,7 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 
 [[mutant]]
 id = "workspaces-ui palette: an archived session is found"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = 'withoutArchived(treeOf(lists, drafts), new Set(archived))'
 replace = 'treeOf(lists, drafts)'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "leaves out archived sessions and the children of other sessions, as the sidebar does" }
@@ -1175,42 +1175,42 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 
 [[mutant]]
 id = "workspaces-ui palette: a session waits for the states of the loops"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = 'const usedWithin = "150 millis";'
 replace = 'const usedWithin = "1 hour";'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists the window holds while pico sends no state of the loops" }
 
 [[mutant]]
 id = "workspaces-ui palette: a failed list ends the group in silence"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = 'onSome: (message) => Stream.fail(new UiPlugin.CommandFailed({ message })),'
 replace = 'onSome: () => Stream.empty,'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "fails with the line of the failed list while the window holds none" }
 
 [[mutant]]
 id = "workspaces-ui palette: each letter asks pico for the states of the loops again"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = 'idleTimeToLive: "2 seconds",'
 replace = 'idleTimeToLive: "0 seconds",'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "asks pico for the state of the loops once over the letters of one query" }
 
 [[mutant]]
 id = "workspaces-ui: a window with no list says nothing while pico is away"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = 'Result.isFailure(probe) &&'
 replace = 'false &&'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "says pico is not connected while pico is away and the window holds no list" }
 
 [[mutant]]
 id = "workspaces-ui: a window that holds a list says pico is not connected"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = 'Option.isSome(AsyncResult.value(held))'
 replace = 'false'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "answers from the lists it holds while pico is away, with no such line and no call" }
 
 [[mutant]]
 id = "workspaces-ui: a late offline answer fails a search that has answered"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = '!Option.isSome(AsyncResult.value(now))'
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "ignores a late offline answer once the list has come" }
@@ -1652,7 +1652,7 @@ catcher = { test = 'plugins/workspaces-ui/src/rows.test.ts', title = "asks first
 
 [[mutant]]
 id = "workspaces-ui palette: the search lists the sessions the window saw archived"
-file = 'plugins/workspaces-ui/src/ui/palette.ts'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = 'Stream.map(({ archived }) => archived),'
 replace = 'Stream.map(() => []),'
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "leaves out archived sessions and the children of other sessions, as the sidebar does" }

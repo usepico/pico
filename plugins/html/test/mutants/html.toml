@@ -1,0 +1,184 @@
+select = ['plugins/html/**', '!plugins/html/test/mutants/**']
+
+[[mutant]]
+id = 'html: a name in capitals is not a page'
+file = 'plugins/html/src/index.ts'
+find = '/\.html?$/iu'
+replace = '/\.html?$/u'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
+
+[[mutant]]
+id = 'html: a .htm file is not a page'
+file = 'plugins/html/src/index.ts'
+find = '/\.html?$/iu'
+replace = '/\.html$/iu'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
+
+[[mutant]]
+id = 'html: a page over a mebibyte is copied'
+file = 'plugins/html/src/api.ts'
+find = 'export const pageLimit = 1024 * 1024;'
+replace = 'export const pageLimit = 2 * 1024 * 1024;'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
+
+[[mutant]]
+id = 'html: a page one byte over the limit is copied'
+file = 'plugins/html/src/index.ts'
+find = 'bytesToRead: pageLimit + 1'
+replace = 'bytesToRead: pageLimit'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
+
+[[mutant]]
+id = 'html: a page that is not UTF-8 is copied'
+file = 'plugins/html/src/index.ts'
+find = '!isUtf8(data)'
+replace = 'false'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
+
+[[mutant]]
+id = 'html: a page with a NUL byte is copied'
+file = 'plugins/html/src/index.ts'
+find = 'data.includes(0) || '
+replace = ''
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
+
+[[mutant]]
+id = 'html: a copy is read without checking its bytes'
+file = 'plugins/html/src/index.ts'
+find = 'if (hashOf(data) !== ref.hash) return yield* Effect.fail("damaged");'
+replace = ''
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "fails the same way for a missing copy, a damaged copy and a name outside the folder" }
+
+[[mutant]]
+id = 'html: a name may reach outside the folder'
+file = 'plugins/html/src/api.ts'
+find = '(?!\.{1,2}$)[^/\0]+'
+replace = '.*'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "fails the same way for a missing copy, a damaged copy and a name outside the folder" }
+
+[[mutant]]
+id = 'html: a delete of the session keeps its copies'
+file = 'plugins/html/src/index.ts'
+find = 'fs.remove(folderOf(deleted.session), { recursive: true, force: true })'
+replace = 'Effect.void'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "are copied as the reply is written, so the embed reads the page as it was after the file is overwritten or gone, until the session is deleted" }
+
+[[mutant]]
+id = 'html: a delete of one session removes every copy'
+file = 'plugins/html/src/index.ts'
+find = 'fs.remove(folderOf(deleted.session), { recursive: true, force: true })'
+replace = 'fs.remove(root, { recursive: true, force: true })'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "keep the copies of another session when one session is deleted" }
+
+[[mutant]]
+id = 'html: a delete does not wait for a copy that is being stored'
+file = 'plugins/html/src/index.ts'
+find = '''          writes.withPermit(
+            Effect.as(
+              fs.remove(folderOf(deleted.session), { recursive: true, force: true }),
+              deleted,
+            ),
+          ),'''
+replace = '''          Effect.as(
+            fs.remove(folderOf(deleted.session), { recursive: true, force: true }),
+            deleted,
+          ),'''
+catcher = { test = 'plugins/html/src/gone.test.ts', title = "is deleted once the copy is complete, and leaves no copy behind" }
+
+[[mutant]]
+id = 'html: the temporary file is named after the page'
+file = 'plugins/html/src/index.ts'
+find = 'const partial = `${folderOf(session)}/${hash}.partial`;'
+replace = 'const partial = `${folder}/${name}.partial`;'
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "copy a page whose file name is as long as a name can be" }
+
+[[mutant]]
+id = 'html: the prompt lists only some tokens'
+file = 'plugins/html/src/text.ts'
+find = 'Object.keys(Theme.defaults)'
+replace = 'Object.keys(Theme.defaults).slice(0, 5)'
+catcher = { test = 'plugins/html/src/prompt.test.ts', title = "puts the same text once in every request, with each token of the theme as --name in the theme's order" }
+
+[[mutant]]
+id = 'html: the prompt names tokens without --'
+file = 'plugins/html/src/text.ts'
+find = '`--${name}`'
+replace = 'name'
+catcher = { test = 'plugins/html/src/prompt.test.ts', title = "puts the same text once in every request, with each token of the theme as --name in the theme's order" }
+
+[[mutant]]
+id = 'html: the prompt is added twice to a request'
+file = 'plugins/html/src/index.ts'
+find = 'system: [...request.system, { priority: pagePromptPriority, text: pagePrompt }]'
+replace = 'system: [...request.system, { priority: pagePromptPriority, text: pagePrompt }, { priority: pagePromptPriority, text: pagePrompt }]'
+catcher = { test = 'plugins/html/src/prompt.test.ts', title = "puts the same text once in every request, with each token of the theme as --name in the theme's order" }
+
+[[mutant]]
+id = 'html: Open does not name the page'
+file = 'plugins/html/src/ui/page.ts'
+find = '"aria-label": `Open ${alt}`'
+replace = '"aria-label": "Open"'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "shows the title alone while it reads the copy once, then the page under a row with an Open button that opens the copy beside" }
+
+[[mutant]]
+id = 'html: Open opens the page in place of the conversation'
+file = 'plugins/html/src/ui/page.ts'
+find = '{ where: "beside" }'
+replace = '{ where: "reuse" }'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "shows the title alone while it reads the copy once, then the page under a row with an Open button that opens the copy beside" }
+
+[[mutant]]
+id = 'html: Open stands there while the page loads'
+file = 'plugins/html/src/ui/page.ts'
+find = 'row(state._tag === "Loaded" ? state.path : undefined)'
+replace = 'row("")'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "shows the title alone while it reads the copy once, then the page under a row with an Open button that opens the copy beside" }
+
+[[mutant]]
+id = 'html: a click on Open follows the link around it'
+file = 'plugins/html/src/ui/page.ts'
+find = '{ preventDefault: true }'
+replace = '{ preventDefault: false }'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "does not follow the link it stands in when Open is clicked" }
+
+[[mutant]]
+id = 'html: a page that waits for pico says nothing'
+file = 'plugins/html/src/ui/page.ts'
+find = 'if (state._tag === "Offline")'
+replace = 'if (false)'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "says in one line that the page shows once pico is connected, asks again each second, and shows it on the first answer" }
+
+[[mutant]]
+id = 'html: a page is not asked for again while pico is away'
+file = 'plugins/html/src/ui/page.ts'
+find = 'while: ({ _tag }) => _tag === "Offline"'
+replace = 'while: () => false'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "says in one line that the page shows once pico is connected, asks again each second, and shows it on the first answer" }
+
+[[mutant]]
+id = 'html: a page that cannot be read says nothing'
+file = 'plugins/html/src/ui/page.ts'
+find = '`The page could not be loaded: ${state.message}`'
+replace = '""'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "says why the copy could not be read, keeps the row, offers no Open and asks once" }
+
+[[mutant]]
+id = 'html: a page that cannot be read still has Open'
+file = 'plugins/html/src/ui/page.ts'
+find = '          row(),'
+replace = '          row("/x"),'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "says why the copy could not be read, keeps the row, offers no Open and asks once" }
+
+[[mutant]]
+id = 'html: the row is not marked busy while the page loads'
+file = 'plugins/html/src/ui/page.ts'
+find = 'aria-busy", state._tag === "Loading" ? "true" : "false"'
+replace = 'aria-busy", "false"'
+catcher = { test = 'plugins/html/src/page.test.ts', title = "shows the title alone while it reads the copy once, then the page under a row with an Open button that opens the copy beside" }
+
+[[mutant]]
+id = 'html: the window draws no page for the embed type'
+file = 'plugins/html/src/ui.ts'
+find = 'features: EmbedView(pageEmbedType).toLayer(PageEmbed),'
+replace = 'features: EmbedView("pico/html/other").toLayer(PageEmbed),'
+catcher = { test = 'plugins/ui/desktop/src/html.large.test.ts', harness = 'vitest-large', title = "shows the page between the paragraphs and runs it, keeps each version in its own message after the file changes and is gone and the app restarts, and opens its copy beside the conversation" }

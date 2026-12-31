@@ -18,6 +18,7 @@ import {
   colorTokens,
   rootScheme,
   rgbOf,
+  saveToBackground,
   token,
   tokenIs,
 } from "../test/theme-window.ts";
@@ -90,7 +91,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ).toStrictEqual([]);
         }
 
-        const save = promise(() => page.locator('[data-field="bar:main"]').click());
+        const times: Array<string> = [];
+        const saveWithinASecond = (name: string, scheme: string, hex: string) =>
+          Effect.gen(function* () {
+            const ms = yield* saveToBackground(window, hex);
+            times.push(`${name} ${scheme} ${Math.round(ms)} ms`);
+            expect(ms, times.join(", ")).toBeLessThanOrEqual(1000);
+          });
         const choose = (name: string) => promise(() => field.selectOption({ label: name }));
         // Every save is read within a second of the click that starts it, with primary the plugin's and background the theme's.
         for (const [name, colors] of Object.entries(background).filter(
@@ -98,9 +105,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         )) {
           yield* appearance(window, "light");
           yield* choose(name);
-          yield* Effect.all([save, tokenIs(window, "background", colors.light)], {
-            concurrency: "unbounded",
-          });
+          yield* saveWithinASecond(name, "light", colors.light);
           yield* tokenIs(window, "primary", "#00aa77");
           expect(yield* rootScheme(window)).toBe(name === "Dracula" ? "dark" : "light dark");
           yield* appearance(window, "dark");
@@ -110,9 +115,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         }
         yield* appearance(window, "light");
         yield* choose("Default");
-        yield* Effect.all([save, tokenIs(window, "background", background.Default.light)], {
-          concurrency: "unbounded",
-        });
+        yield* saveWithinASecond("Default", "light", background.Default.light);
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
           const rows = yield* colorTokens(window);

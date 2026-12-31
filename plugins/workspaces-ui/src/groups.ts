@@ -29,7 +29,7 @@ const ownPrefix = "pico/workspaces-ui/";
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-const createdOf = (id: SessionId) => {
+export const createdOf = (id: SessionId) => {
   let time = 0;
   for (let at = 0; at < 10; at++) time = time * 32 + alphabet.indexOf(id.charAt(at));
   return time;

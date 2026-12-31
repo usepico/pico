@@ -9,8 +9,9 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import { MentionsApi } from "@usepico/mentions/api";
 import { Setting, SettingsApi } from "@usepico/settings/api";
-import { AutomationApi, logLimit } from "./api.ts";
+import { AutomationApi, automationMention, logLimit } from "./api.ts";
 import { type CronsLoop, openCrons } from "./crons.ts";
 import { labelOf } from "./label/label.ts";
 import { type Engine, openEngine } from "./engine.ts";
@@ -83,6 +84,16 @@ export const automation = Plugin.define(AutomationApi, {
       yield* Hooks.on(
         KernelApi.hooks.started,
         () => open.pipe(Scope.provide(scope), Deferred.into(running), Effect.forkIn(scope)),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        MentionsApi.hooks.expand,
+        (items) =>
+          Effect.succeed(
+            items.map((item) =>
+              item.type === automationMention && item.id !== "" ? { ...item, text: item.id } : item,
+            ),
+          ),
         { stage: "extend" },
       );
       return {

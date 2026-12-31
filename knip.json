@@ -28,6 +28,8 @@
         "test/blank-page.ts",
         "test/electron-main.ts",
         "test/frame-recorder.ts",
+        "test/daemon-owner.ts",
+        "test/leak-daemon.ts",
         "test/leak-owner.ts",
         "scripts/smoke-app.ts",
         "test/smoke-model.ts"

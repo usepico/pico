@@ -22,7 +22,12 @@ export const session = "01KDVDNA006WS0A7AS7VS1T4T1" as SessionId;
 
 type Call = (action: { readonly name: string }, input: unknown) => Effect.Effect<unknown, unknown>;
 
-export const sourceOf = (type: string, title: string, search: SourceImpl<never>["search"]) =>
+export const sourceOf = (
+  type: string,
+  title: string,
+  search: SourceImpl<never>["search"],
+  order?: number,
+) =>
   UiPlugin.define(
     UiPlugin.api(type.split("/").slice(0, 2).join("/"), { features: [MentionSource(type)] }),
     {
@@ -30,7 +35,7 @@ export const sourceOf = (type: string, title: string, search: SourceImpl<never>[
       hooks: [
         MentionsUi.hooks.sources.on("extend", (all) => [
           ...all,
-          { type: ActionName.make(type), title },
+          { type: ActionName.make(type), title, ...(order === undefined ? {} : { order }) },
         ]),
       ],
     },

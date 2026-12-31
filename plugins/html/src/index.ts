@@ -4,10 +4,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { ActionFailed, ActionName, Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, ActionName, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { FilesUiApi } from "@usepico/files-ui/api";
 import { HtmlUiApi } from "@usepico/html-ui/api";
-import { Archive, LoopApi } from "@usepico/loop/api";
+import { LoopApi } from "@usepico/loop/api";
 import { MarkdownUiApi, replyEmbeds } from "@usepico/markdown-ui/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UiApi } from "@usepico/ui/api";
@@ -19,26 +19,7 @@ const hashOf = (data: Uint8Array) =>
 
 const isHtml = (file: string) => /\.html?$/iu.test(file);
 
-const gone = (session: SessionId) => ActionFailed.failed(`no session has the id ${session}`);
-
 const isRef = Schema.is(PageRef);
-
-const decodeArchive = Schema.decodeUnknownEffect(Archive);
-
-const lives = (session: SessionId) =>
-  Effect.gen(function* () {
-    const {
-      entries: [mark],
-    } = yield* Actions.call(TranscriptApi.actions.read, {
-      session,
-      where: { _tag: "In", field: "kind", values: ["archive"] },
-      order: "desc",
-      limit: 1,
-    });
-    if (mark !== undefined && (yield* Effect.orDie(decodeArchive(mark.data))).deleting === true)
-      return false;
-    return (yield* Actions.call(TranscriptApi.actions.session, { session })) !== null;
-  });
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -107,7 +88,6 @@ export const html = Plugin.define(HtmlApi, {
           if (data === undefined || !isUtf8(data)) return undefined;
           const ref = { session, hash: hashOf(data), name };
           if (!isRef(ref)) return undefined;
-          if (!(yield* lives(session))) return yield* gone(session);
           yield* writes.withPermit(Effect.uninterruptible(store(ref, data)));
           return ref;
         });

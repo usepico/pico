@@ -15,6 +15,15 @@ const assistant = "pico/conversation-ui/assistant";
 let inputs = 0;
 const inputId = () => `01KDVDNAZ9GMVY4WD7SY5WX${String(++inputs).padStart(3, "0")}`;
 
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+const late = (pad: number, after: number) => `<!doctype html>
+<h1>Late page</h1><div id="pad"></div>
+<script>setTimeout(() => { document.getElementById("pad").style.height = "${pad}px"; }, ${after});</script>`;
+
 const tides = (heading: string) => `<!doctype html>
 <h1>${heading}</h1><p id="out">idle</p><button id="go">Count</button>
 <script>
@@ -158,6 +167,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => writeFile(`${project}/big.html`, "a".repeat(1024 * 1024 + 1)));
         yield* promise(() => writeFile(`${project}/ok.html`, tides("Fine")));
         yield* promise(() => writeFile(`${project}/a b.html`, tides("Spaced")));
+        yield* promise(() => writeFile(`${project}/pic.png`, pixel));
         yield* say(
           [
             "![Missing](none.html)",
@@ -167,11 +177,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "[Live](ok.html)",
             "![Fine](ok.html)",
             "![Spaced](a%20b.html)",
+            "![Pic](pic.png)",
             "Tail",
           ].join(" "),
         );
         const stored = (yield* entries).find(({ kind }) => kind === "model-result")?.data.embeds;
-        expect(stored?.map(({ path }) => path)).toStrictEqual(["ok.html", "a%20b.html"]);
+        expect(stored?.map(({ path }) => path)).toStrictEqual(["ok.html", "a%20b.html", "pic.png"]);
         const window = yield* launch(home.home);
         const reply = replies(window).first();
         yield* promise(() => reply.getByText("Tail").waitFor({ timeout: 20_000 }));
@@ -179,6 +190,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           frameOf(window, "Fine")
             .getByRole("heading", { name: "Fine" })
             .waitFor({ timeout: 20_000 }),
+        );
+        yield* promise(() =>
+          reply
+            .getByRole("img", { name: "Pic" })
+            .evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth)),
         );
         const links = yield* promise(() => reply.getByRole("link").allInnerTexts());
         expect(links).toStrictEqual(["Missing", "Folder", "Big", "Web", "Live"]);
@@ -213,22 +229,94 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "gives the model no prompt text and shows ![]() of a page as a link while pico/html is off",
+    "gives the model its prompt text only while pico/html is on, and a reply written while it is off keeps a link and no embed",
     () =>
       Effect.gen(function* () {
         const { home, daemon, project, say } = yield* session();
         yield* promise(() => writeFile(`${project}/ok.html`, tides("Fine")));
+        const promptText = "theme tokens are set on :root";
+        const carries = (from: number) =>
+          home.requests.slice(from).map(({ body }) => JSON.stringify(body).includes(promptText));
         yield* say("![Fine](ok.html)");
+        expect(carries(0)).toStrictEqual([true]);
         yield* daemon.stop;
         yield* promise(() =>
           writeFile(`${home.home}/user/pico.toml`, '[plugins."@usepico/html"]\nenabled = false\n'),
         );
         yield* startDaemon(home);
-        const window = yield* launch(home.home);
-        yield* promise(() =>
-          replies(window).first().getByRole("link", { name: "Fine" }).waitFor({ timeout: 30_000 }),
+        const script = yield* scriptOn(home.home);
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: inputId(),
+          text: saying("![Off](ok.html)"),
+        });
+        yield* settled(
+          script("pico/transcript/read", { session: s1, limit: 1000 }),
+          (read) => JSON.stringify(read).split('"kind":"run-end"').length - 1 >= 2,
         );
+        expect(carries(1)).toStrictEqual([false]);
+        const read = (yield* script("pico/transcript/read", { session: s1, limit: 1000 })) as {
+          readonly entries: ReadonlyArray<{
+            readonly kind: string;
+            readonly data: { readonly embeds?: ReadonlyArray<unknown> };
+          }>;
+        };
+        const results = read.entries.filter(({ kind }) => kind === "model-result");
+        expect(results.map(({ data }) => data.embeds?.length ?? 0)).toStrictEqual([1, 0]);
+        const window = yield* launch(home.home);
+        for (const [n, name] of ["Fine", "Off"].entries())
+          yield* promise(() =>
+            replies(window).nth(n).getByRole("link", { name }).waitFor({ timeout: 30_000 }),
+          );
         expect(yield* promise(() => window.page.locator("iframe").count())).toBe(0);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "opens at its end when the last message is a page that gets its height later, and keeps the text being read still when the pages around it get theirs",
+    () =>
+      Effect.gen(function* () {
+        const { home, project, say } = yield* session();
+        yield* promise(() => writeFile(`${project}/last.html`, late(600, 1500)));
+        yield* promise(() => writeFile(`${project}/above.html`, late(500, 12_000)));
+        yield* promise(() => writeFile(`${project}/below.html`, late(500, 24_000)));
+        const filler = (n: number) =>
+          `Filler ${n}\n\n${Array.from({ length: 12 }, (_, i) => `Line ${i}`).join("\n\n")}`;
+        yield* say("Above\n\n![Above](above.html)");
+        for (const n of [1, 2]) yield* say(filler(n));
+        yield* say("Reader line");
+        for (const n of [3, 4]) yield* say(filler(n));
+        yield* say("Below\n\n![Below](below.html)");
+        yield* say(filler(5));
+        yield* say("Last\n\n![Last](last.html)");
+        const window = yield* launch(home.home);
+        const scroller = window.page.locator(
+          `section[aria-label="Session ${s1}"] [aria-label="Conversation"]`,
+        );
+        const heightOf = (title: string) =>
+          promise(() =>
+            window.page
+              .locator(`iframe[title="${title}"]:not([inert])`)
+              .evaluate((frame) => frame.getBoundingClientRect().height),
+          );
+        yield* settled(heightOf("Last"), (height) => height >= 600, "20 seconds");
+        // A column-reverse scroller counts its scrollTop from the end, so 0 is the end.
+        expect(
+          yield* promise(() => scroller.evaluate((el) => Math.abs(el.scrollTop))),
+        ).toBeLessThan(1);
+
+        const reading = window.page.getByText("Reader line", { exact: true }).last();
+        yield* promise(() => reading.scrollIntoViewIfNeeded());
+        const offset = () => reading.evaluate((el) => el.getBoundingClientRect().top);
+        const before = yield* promise(offset);
+        expect(yield* heightOf("Above")).toBeLessThan(300);
+        expect(yield* heightOf("Below")).toBeLessThan(300);
+        yield* settled(heightOf("Above"), (height) => height >= 500, "60 seconds");
+        expect(Math.abs((yield* promise(offset)) - before)).toBeLessThan(1);
+        yield* settled(heightOf("Below"), (height) => height >= 500, "60 seconds");
+        const afterAll = yield* promise(offset);
+        expect(Math.abs(afterAll - before)).toBeLessThan(1);
       }).pipe(Effect.scoped),
     300_000,
   );

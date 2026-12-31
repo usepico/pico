@@ -64,11 +64,11 @@ replace = 'fs.remove(root, { recursive: true, force: true })'
 catcher = { test = 'plugins/html/src/copies.test.ts', title = "keep the copies of another session when one session is deleted" }
 
 [[mutant]]
-id = 'html: a copy is made for a session that is gone'
+id = 'html: a delete leaves the copy of a reply that was being finished'
 file = 'plugins/html/src/index.ts'
-find = 'if (!(yield* lives(session))) return yield* gone(session);'
-replace = ''
-catcher = { test = 'plugins/html/src/gone.test.ts', title = "is not copied by a reply whose session lookup was answered before the delete finished, and no folder is left" }
+find = 'fs.remove(folderOf(deleted.session), { recursive: true, force: true })'
+replace = 'Effect.void'
+catcher = { test = 'plugins/html/src/gone.test.ts', title = "leaves no copy behind, though the copy was made before the delete" }
 
 [[mutant]]
 id = 'html: the temporary file is named after the page'
@@ -92,7 +92,7 @@ replace = 'name'
 catcher = { test = 'plugins/html/src/prompt.test.ts', title = "puts the same text once in every request, with each token of the theme as --name in the theme's order" }
 
 [[mutant]]
-id = 'html: the prompt is added only once per request'
+id = 'html: the prompt is added twice to a request'
 file = 'plugins/html/src/index.ts'
 find = 'system: [...request.system, { priority: pagePromptPriority, text: pagePrompt }]'
 replace = 'system: [...request.system, { priority: pagePromptPriority, text: pagePrompt }, { priority: pagePromptPriority, text: pagePrompt }]'
@@ -162,7 +162,7 @@ replace = '          row("/x"),'
 catcher = { test = 'plugins/html/src/page.test.ts', title = "says why the copy could not be read, keeps the row, offers no Open and asks once" }
 
 [[mutant]]
-id = 'html: the title is not named while the page loads'
+id = 'html: the row is not marked busy while the page loads'
 file = 'plugins/html/src/ui/page.ts'
 find = 'aria-busy", state._tag === "Loading" ? "true" : "false"'
 replace = 'aria-busy", "false"'

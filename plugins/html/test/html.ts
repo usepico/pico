@@ -1,7 +1,6 @@
 // Runs pico/html on a real kernel with the real pico/transcript and pico/loop, whose models are
 // scripted, beside the plugins it requires.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
@@ -34,7 +33,6 @@ export const withReplies = <A>(
   script: (models: ScriptedModels) => Script<A>,
   options: {
     readonly handlers?: KernelOptions["handlers"];
-    readonly transcripts?: typeof transcript;
     readonly cwd?: string;
   } = {},
 ) =>
@@ -42,7 +40,7 @@ export const withReplies = <A>(
     const models = yield* scriptedModels;
     return yield* withKernel(
       [
-        ["transcript", options.transcripts ?? transcript],
+        ["transcript", transcript],
         ["models", models.definition],
         ["loop", loop],
         ["ui", ui],
@@ -122,37 +120,3 @@ export const replied = (models: ScriptedModels, said: string, session = S1) =>
     const entries = yield* until(session, runEnds(1));
     return entries.find(({ kind }) => kind === "model-result")?.data as unknown as Stored;
   });
-
-// A pico/transcript whose next session lookup, once armed, answers and then waits until release is
-// done. The lookup is held after its answer is decided, so a delete can finish in between.
-export const holdingLookup = (
-  reached: Deferred.Deferred<void>,
-  release: Deferred.Deferred<void>,
-) => {
-  let armed = false;
-  return {
-    arm: Effect.sync(() => {
-      armed = true;
-    }),
-    transcript: {
-      ...transcript,
-      setup: () =>
-        Effect.map(transcript.setup(), (handlers) => ({
-          ...handlers,
-          session: {
-            run: (input, call) =>
-              Effect.tap(handlers.session.run(input, call), () =>
-                Effect.suspend(() => {
-                  if (!armed) return Effect.void;
-                  armed = false;
-                  return Effect.andThen(
-                    Deferred.succeed(reached, undefined),
-                    Deferred.await(release),
-                  );
-                }),
-              ),
-          },
-        })),
-    } satisfies typeof transcript,
-  };
-};

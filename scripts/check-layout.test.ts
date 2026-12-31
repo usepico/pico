@@ -23,7 +23,9 @@ const checkAsIs = (files: Record<string, string>) => {
 };
 
 const readme = (lines: number) =>
-  Array.from({ length: lines }, (_, at) => (at === 0 ? "# @usepico/x" : "")).join("\n") + "\n";
+  Array.from({ length: lines }, (_, at) =>
+    at === 0 ? "# @usepico/x" : at === 2 ? "Owns: a thing." : "",
+  ).join("\n") + "\n";
 
 const check = (files: Record<string, string>) => checkAsIs(withReadmes(files));
 
@@ -281,9 +283,16 @@ interface CommandSpec { readonly "stream"?: never }
 
 describe("READMEs", () => {
   const format =
-    '"# @usepico/<dir>", one sentence on what it does, "Owns: ..." and, when it has any, "Rules for other plugins:" (AGENTS.md "Plugin READMEs")';
+    '"# @usepico/<dir>", what it does, a concrete example, "## How it behaves" and, when needed, "## Watch out", in at most 300 words and 40 per paragraph, list item or table row (AGENTS.md "Plugin READMEs")';
+  const words = (count: number) => Array.from({ length: count }, () => "word").join(" ");
+  const prose = (count: number) =>
+    Array.from({ length: Math.ceil(count / 40) }, (_, at) =>
+      words(Math.min(40, count - at * 40)),
+    ).join("\n\n");
+  const w4 = "word word word word";
+  const named = (body: string) => `# @usepico/x\n\nIt does a thing.\n\n${body}\n`;
 
-  it("fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines", () => {
+  it("fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines", () => {
     expect(
       checkAsIs({
         "plugins/rewind/src/index.ts": "export const a = 1;\n",
@@ -292,9 +301,9 @@ describe("READMEs", () => {
         "plugins/loop/README.md": `${readme(20)}\n`,
       }),
     ).toEqual([
-      `packages/kernel/README.md has 21 lines; cut it to 20: ${format}.`,
-      `plugins/loop/README.md has 21 lines; cut it to 20: ${format}.`,
-      `plugins/rewind has no README.md; write plugins/rewind/README.md in at most 20 lines: ${format}.`,
+      `packages/kernel/README.md has 21 lines; cut it to 20, or rewrite it in the new format: ${format}.`,
+      `plugins/loop/README.md has 21 lines; cut it to 20, or rewrite it in the new format: ${format}.`,
+      `plugins/rewind has no README.md; write plugins/rewind/README.md as ${format}.`,
     ]);
   });
 
@@ -304,20 +313,18 @@ describe("READMEs", () => {
       checkAsIs({ [file]: "export const a = 1;\n" }),
       checkAsIs({ [file]: "export const a = 1;\n", "plugins/ui/desktop/README.md": readme(20) }),
     ]).toEqual([
-      [
-        `plugins/ui/desktop has no README.md; write plugins/ui/desktop/README.md in at most 20 lines: ${format}.`,
-      ],
+      [`plugins/ui/desktop has no README.md; write plugins/ui/desktop/README.md as ${format}.`],
       [],
     ]);
   });
 
   it("asks the front end apps share in plugins/ui/page for a README.md of its own", () => {
     expect(checkAsIs({ "plugins/ui/page/src/roots.ts": "export const a = 1;\n" })).toEqual([
-      `plugins/ui/page has no README.md; write plugins/ui/page/README.md in at most 20 lines: ${format}.`,
+      `plugins/ui/page has no README.md; write plugins/ui/page/README.md as ${format}.`,
     ]);
   });
 
-  it("passes a README.md of 20 lines, and files outside a directory under packages/ or plugins/", () => {
+  it("passes an old-format README.md of 20 lines, and files outside a directory under packages/ or plugins/", () => {
     expect(
       checkAsIs({
         "plugins/rewind/src/index.ts": "export const a = 1;\n",
@@ -326,6 +333,74 @@ describe("READMEs", () => {
         "scripts/check.ts": "export const a = 1;\n",
         "apps/web/index.ts": "export const a = 1;\n",
         "packages/notes.md": "notes\n",
+      }),
+    ).toEqual([]);
+  });
+
+  it("counts every word of a new-format README.md toward 300, code and tables included, and names the file, the count and the limit", () => {
+    const at = (total: number) =>
+      checkAsIs({
+        "plugins/rewind/src/index.ts": "export const a = 1;\n",
+        "plugins/rewind/README.md": named(
+          [
+            `\`\`\`ts\n${words(100)}\n\`\`\``,
+            `| a | b |\n| --- | --- |\n| ${words(20)} | ${words(10)} |`,
+            `- ${words(10)}`,
+            prose(total - 148),
+          ].join("\n\n"),
+        ),
+      });
+    expect([at(300), at(301)]).toEqual([
+      [],
+      [`plugins/rewind/README.md has 301 words; cut it to 300: ${format}.`],
+    ]);
+  });
+
+  it("limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none", () => {
+    const check40 = (body: string) =>
+      checkAsIs({
+        "plugins/rewind/src/index.ts": "export const a = 1;\n",
+        "plugins/rewind/README.md": named(body),
+      });
+    const wrapped = (count: number) => `${words(count - 1)}\n${words(1)}`;
+    expect([
+      check40(wrapped(40)),
+      check40(`- ${wrapped(40)}`),
+      check40(`- one\n  - ${wrapped(40)}`),
+      check40(`| a | b |\n| --- | --- |\n| ${words(20)} | ${words(20)} |`),
+      check40(`\`\`\`\n${words(80)}\n\`\`\``),
+      check40(`- ${words(30)}\n- ${words(30)}\n\n${words(30)}\n\n${words(30)}`),
+      check40(`1. ${words(30)}\n2. ${words(30)}`),
+      check40(`- ${words(20)}\n\n  ${words(20)}\n\n${words(30)}`),
+      check40(`- ${words(30)}\n  - ${words(30)}\n\n  ${words(10)}`),
+      check40(`- one\n  - ${words(25)}\n\n  ${words(15)}`),
+      check40(`\`\`\`\`\n\`\`\`\n${words(80)}\n\`\`\`\n\`\`\`\``),
+      check40(`> \`\`\`\n> ${words(80)}\n> \`\`\``),
+    ]).toEqual(Array.from({ length: 12 }, () => []));
+    expect([
+      check40(wrapped(41)),
+      check40(`- ${wrapped(41)}`),
+      check40(`- one\n  - ${wrapped(41)}`),
+      check40(`| a | b |\n| --- | --- |\n| ${words(20)} | ${words(21)} |`),
+      check40(`- ${words(25)}\n\n  ${words(25)}`),
+      check40(`- ${words(25)}\n  - one\n\n  ${words(25)}`),
+      check40(`> ${words(41)}`),
+    ]).toEqual([
+      [`plugins/rewind/README.md has a paragraph of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a table row of 41 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 50 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a list item of 50 words ("${w4}…"); cut it to 40.`],
+      [`plugins/rewind/README.md has a paragraph of 41 words ("${w4}…"); cut it to 40.`],
+    ]);
+  });
+
+  it("counts a word as a token that holds a letter or a digit, so dashes, bars and arrows count nothing", () => {
+    expect(
+      checkAsIs({
+        "plugins/rewind/src/index.ts": "export const a = 1;\n",
+        "plugins/rewind/README.md": named(`- ${words(30)} → - | --- 12\n\n${prose(264)}`),
       }),
     ).toEqual([]);
   });

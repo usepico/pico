@@ -1,9 +1,34 @@
 # @usepico/compaction
 
-Summarizes a session's conversation, on request or in the background once a reply's request fills most of the model's context window, so later requests send the summary in place of what it covers.
+Keeps a long conversation inside the model's context window by replacing its older part with a summary. You still see the whole conversation.
 
-Owns: the `compaction` entry kind, the share of the context window above which it compacts on its own, and `pico/compaction/context`, the stream of how full a session's window is.
+What the model is sent, before and after a compaction:
 
-Rules for other plugins:
+```
+Before
+  user       Move the billing service to Postgres
+  assistant  Done. All 14 tests pass.
+  user       Add a nightly backup
+  assistant  Added backup.sh.
+  user       Now restore one to check it
 
-- A client that shows how full the window is reads `pico/compaction/context` and compares or divides what it gets: the share stays here, in tokens as `compactsAbove`, and the stream takes the newest reply and the newest compaction the way the automatic trigger does, rewinds and failed model results included.
+After
+  user       The conversation before this point is summarized below, …
+             <summary>
+             Billing runs on Postgres. backup.sh makes the nightly backup.
+             </summary>
+  user       Now restore one to check it
+```
+
+## How it behaves
+
+- When a reply used more than 75% of the window, it compacts as the next request goes out. A plugin can also ask for it.
+- The session's own model writes the summary, while the model keeps working.
+- If the summary fails, the conversation stays as it was.
+- [context-window-ui](../context-window-ui/README.md) shows how full the window is, as a ring beside the model picker.
+- The summary is stored as a `compaction` entry, described in [the entry](docs/entry.md).
+
+## Watch out
+
+- For the older part, the model has only the summary. Details it left out are gone for the model, though you still see them.
+- To show how full the window is, read the stream `pico/compaction/context`. Do not work out the 75% yourself.

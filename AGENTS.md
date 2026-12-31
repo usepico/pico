@@ -82,22 +82,46 @@ Before you design a change or use another plugin, list what exists:
 awk 'FNR==1||FNR==3' packages/*/README.md plugins/*/README.md plugins/ui/desktop/README.md
 ```
 
-Then read the README of each plugin you will call or hook into.
-
-A plugin's README is its gist for an agent deciding whether and how to use the plugin, read before
-`api.ts`. At most 20 lines:
+Read the README of each plugin you will call or hook into. A README is for a person who wants to
+understand the plugin at a glance, and a model reads the same file. Then read the descriptions in
+the plugin's `src/api.ts` and the docs its README links, since the README does not hold every rule
+of use. At most 300 words in all, code and headings included, and 40 in a paragraph, list item or
+table row. In this order:
 
     # @usepico/<dir>
-    <one sentence: what it does>
 
-    Owns: <what others meet: terms, entry kinds, settings, tool groups, hooks, Features, and files that
-    other code or the user reads; leave internal tables out>.
+    <line 3: one or two plain sentences on what it does for the person using pico, or for the caller of a library>
 
-    Rules for other plugins:
-    - <a rule spanning several actions or hooks, or binding plugins that call none of them>
+    <something concrete at once: a picture for a plugin with UI, a tool call and its result, before
+    and after for a plugin that works behind the scenes, or code that runs and its result. A plugin
+    whose effect shows in another plugin's UI links to that plugin instead of holding a picture>
 
-A rule about one action or hook belongs in its description, never in both. No action lists,
-signatures, values or internals.
+    ## How it behaves
+    <a few short bullets>
+
+    ## Watch out
+    <only what trips people or callers up>
+
+Name another plugin only where the relation changes what the reader sees or how they use this one,
+in one sentence with a link to its README: "ask is off while `conversation-ui` or `composer-ui` is
+off, since nobody could see the card." A plugin where several plugins act in turn to finish one
+job, such as loop, gets one small mermaid flowchart of that flow. Plain code dependencies stay out:
+`requires` in `src/index.ts` states them.
+
+Where a rule goes: about one action or hook, its description in `src/api.ts`, even when it can trip
+people up; across several, `docs/<topic>.md` of the plugin, linked from the README; a trap that
+people meet when they first use the plugin, Watch out. Every example runs and shows what it printed.
+
+When a PR touches a README: a PR that makes a README's claim, example or output untrue corrects it
+in the same PR. A new behavior earns a README line only when a person needs it to understand the
+plugin at a glance; otherwise it goes where the rule above says, so a new edge-case rule of one hook
+goes in that hook's description, not the README.
+
+Until every README is converted, a new package or plugin and a README a PR rewrites use this
+format. A README in the old format (it has a line starting `Owns:`, and the check keeps its 20-line
+limit) may stay old when a PR only corrects it. A new README with an `Owns:` line passes the check
+but breaks this rule. Delete this paragraph and the old-format branch of
+`scripts/layout/readme-size.ts` together once the last README is converted.
 
 ## Terms
 

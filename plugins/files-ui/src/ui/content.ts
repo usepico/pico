@@ -139,13 +139,10 @@ export const ContentView = Html.component({
       shown: true,
     }),
     update: {
-      // A failure is cleared when a check starts, but "not connected" stays until pico has answered.
       Reading: ($) =>
-        $.evolve({
-          confirmed: () => false,
-          slow: () => false,
-          problem: (problem) => (problem?.offline === true ? problem : null),
-        }).emit(ContentEvent.Reading()),
+        $.evolve({ confirmed: () => false, slow: () => false, problem: () => null }).emit(
+          ContentEvent.Reading(),
+        ),
       Got: ($, { data, hash, kept }) =>
         $.evolve({
           screen: () => hash,

@@ -1567,23 +1567,16 @@ catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "writes the co
 [[mutant]]
 id = "files-ui: a file written again at once loses what is put for it"
 file = "plugins/files-ui/src/ui/page-queries.ts"
-find = "Effect.flatMap(copies.begin, (began) => Effect.forkDetach(forget(path, began)))"
-replace = "Effect.forkDetach(Effect.flatMap(copies.begin, (began) => forget(path, began)))"
+find = "yield* copies.delete(path, began);"
+replace = "yield* copies.delete(path, yield* copies.begin);"
 catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "keeps what is put for a file that is deleted and written again at once" }
 
 [[mutant]]
 id = "files-ui: a failed check stays when the next one starts"
 file = "plugins/files-ui/src/ui/content.ts"
-find = "problem: (problem) => (problem?.offline === true ? problem : null),"
-replace = "problem: (problem) => problem,"
-catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "clears a failed check when the next one starts, and keeps not connected" }
-
-[[mutant]]
-id = "files-ui: not connected goes when the next check starts"
-file = "plugins/files-ui/src/ui/content.ts"
-find = "problem: (problem) => (problem?.offline === true ? problem : null),"
-replace = "problem: () => null,"
-catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "says pico is not connected over the copy of a file that was viewed, and not over one that never was, and drops the line when pico is back" }
+find = "slow: () => false, problem: () => null }"
+replace = "slow: () => false, problem: (problem) => problem }"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "clears a failed check when the next one starts" }
 
 [[mutant]]
 id = "files-ui: the text of exactly 1 MiB loses an incomplete last character"

@@ -59,7 +59,7 @@ describe("what a file page says and keeps as its file changes", () => {
     }),
   );
 
-  it.effect("clears a failed check when the next one starts, and keeps not connected", () =>
+  it.effect("clears a failed check when the next one starts", () =>
     Effect.gen(function* () {
       const kept = device();
       const first = yield* diskOver(kept);

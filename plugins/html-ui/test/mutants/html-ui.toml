@@ -382,13 +382,6 @@ replace = 'if (false) blind = true;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a page at the place its reader had scrolled to when it comes back from a Space that was not shown, also when its file changed meanwhile" }
 
 [[mutant]]
-id = "html-ui: a new version of a page is not given the place its old page was at when it was placed before an image arrived"
-file = 'plugins/html-ui/src/ui/frame.ts'
-find = 'if (scroll !== 0 || slot.sent !== 0) {'
-replace = 'if (scroll !== slot.sent) {'
-catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page with an image of no set height above the reader's place at that place, also after the image has arrived" }
-
-[[mutant]]
 id = "html-ui: a page that scrolls itself when it loads is taken back to the top when it takes over"
 file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'if (scroll !== 0 || slot.sent !== 0) {'

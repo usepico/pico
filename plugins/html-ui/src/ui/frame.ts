@@ -52,13 +52,14 @@ interface Slot {
   loads: number;
   reports: number;
   pongs: number;
+  sent: number;
 }
 
 // Keeps one frame showing the page. A new html gets a new frame, since a page written into a frame that has
-// run another keeps that one's names and timers. It replaces the old one when it has loaded, or after ten
-// seconds, and takes over the scroll place the old one has by then, which it asks the old one for, and which
-// it takes from the last report when the old one does not answer in time. A frame that loads again, as when its
-// tab moves to another Panel, is a new document and is sent its page again.
+// run another keeps that one's names and timers. The new frame replaces the old one when it has loaded, or
+// after ten seconds, and starts where the old one is scrolled, which the window asks it, or takes from its last
+// report when it does not answer in time. A frame that loads again, as when its tab moves to another Panel,
+// is a new document and is sent its page again.
 const ShowFrame = Mount.makeStream(
   "ShowFrame",
   {
@@ -78,7 +79,7 @@ const ShowFrame = Mount.makeStream(
         const font = yield* Effect.promise(() => fontBytes);
         const open = (page: Page) => {
           const frame = document.createElement("iframe");
-          const slot: Slot = { frame, page, loads: 0, reports: 0, pongs: 0 };
+          const slot: Slot = { frame, page, loads: 0, reports: 0, pongs: 0, sent: 0 };
           frame.setAttribute("sandbox", "allow-scripts allow-forms");
           frame.setAttribute("referrerpolicy", "no-referrer");
           frame.title = current.title;
@@ -98,7 +99,9 @@ const ShowFrame = Mount.makeStream(
           node.append(frame);
           return slot;
         };
-        const send = ({ frame, page }: Slot) => {
+        const send = (slot: Slot) => {
+          const { frame, page } = slot;
+          slot.sent = scroll;
           const command: FrameCommand = {
             kind: "page",
             html: page.html,
@@ -138,7 +141,7 @@ const ShowFrame = Mount.makeStream(
           shown = slot;
           waiting = undefined;
           slot.frame.inert = false;
-          if (scroll > 0) {
+          if (scroll !== slot.sent) {
             const command: FrameCommand = { kind: "scroll", top: scroll };
             slot.frame.contentWindow?.postMessage(command, "*");
           }

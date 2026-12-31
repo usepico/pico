@@ -335,7 +335,7 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 [[mutant]]
 id = "html-ui: an old page that is asked for its scroll place answers the top"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'post({ kind: "pong", top: scrollY })'
+find = 'post({ kind: "pong", top: read() })'
 replace = 'post({ kind: "pong", top: 0 })'
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, also when the old page has not reported that place yet" }
 
@@ -363,6 +363,30 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vi
 [[mutant]]
 id = "html-ui: a frame that has no size when it is given a place never takes it"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (unplaced && innerHeight > 0) place();'
-replace = ''
+find = 'blind && innerHeight > 0'
+replace = 'false'
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, also when its frame has no size when it takes over" }
+
+[[mutant]]
+id = "html-ui: a new version is not told the place its reader moved to while it loaded"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'if (scroll !== slot.sent) {'
+replace = 'if (scroll > 0) {'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version still loading an image at 0 when its reader scrolls the old page there meanwhile" }
+
+[[mutant]]
+id = "html-ui: a frame without a size answers the place it reads as its reader's"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (innerHeight === 0) blind = true;'
+replace = 'if (false) blind = true;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a page at the place its reader had scrolled to when it comes back from a Space that was not shown, also when its file changed meanwhile" }
+
+[[mutant]]
+id = "html-ui: a page that finishes loading is placed again where its reader had left it"
+file = 'plugins/ui/src/frame/frame.html'
+find = '''
+read();
+        if (wanted > 0) place();'''
+replace = '''
+if (wanted > 0) place();'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late" }

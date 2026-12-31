@@ -8,18 +8,21 @@ import {
   boxOf,
   contentOf,
   drag,
+  newSpace,
   openFromMenu,
   panel,
   panels,
   promise,
   resizedTo,
   settled,
+  spaces,
   tabIn,
 } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import {
   clickReceived,
   demo,
+  recording,
   setup,
   restartWith,
   embedPlugin,
@@ -102,7 +105,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "show a new version of a page at the place its reader had scrolled to, also when the old page has not reported that place yet",
     () =>
       Effect.gen(function* () {
-        const { project, window, open, frame } = yield* setup();
+        const { project, open, frame } = yield* setup();
         const slowReports =
           "<script>window.requestAnimationFrame = (run) => setTimeout(run, 20_000);</script>";
         yield* Effect.promise(() =>
@@ -161,6 +164,149 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => long.locator("html").evaluate(() => scrollY)),
           (top) => top === 900,
         );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  for (const target of [0, 1500]) {
+    it.effect(
+      `show a new version still loading an image at ${target} when its reader scrolls the old page there meanwhile`,
+      () =>
+        Effect.gen(function* () {
+          const { evil } = yield* recording;
+          const { project, open, frame } = yield* setup();
+          yield* Effect.promise(() =>
+            writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end</p>")),
+          );
+          yield* open("long-html", "long.html");
+          const long = frame("long.html");
+          yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+          const scrolled = () => long.locator("html").evaluate(() => scrollY);
+          yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+          yield* settled(promise(scrolled), (top) => top === 900);
+          yield* Effect.sleep("1 second");
+          yield* Effect.promise(() =>
+            writeFile(
+              `${project}/long.html`,
+              tall(3000, `<p id=new>The end, changed</p><img src="${evil.http}/slow.png">`),
+            ),
+          );
+          yield* Effect.sleep("2 seconds");
+          yield* promise(() =>
+            long.locator("#tall").evaluate((_, top) => scrollTo(0, top), target),
+          );
+          yield* settled(promise(scrolled), (top) => top === target);
+          yield* promise(() => long.locator("#new").waitFor({ timeout: 40_000 }));
+          yield* settled(promise(scrolled), (top) => top === target);
+        }).pipe(Effect.scoped),
+      300_000,
+    );
+  }
+
+  it.effect(
+    "show a page at the place its reader had scrolled to when it comes back from a Space that was not shown, also when its file changed meanwhile",
+    () =>
+      Effect.gen(function* () {
+        const { project, window, open, frame } = yield* setup();
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end</p>")),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        yield* Effect.sleep("500 millis");
+        yield* promise(() =>
+          window.page.evaluate(() => {
+            const tops: Array<number> = [];
+            Reflect.set(window, "reported", tops);
+            addEventListener("message", ({ data }) => {
+              if (data?.kind === "scroll") tops.push(data.top);
+            });
+          }),
+        );
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* settled(
+          promise(() => window.page.evaluate(() => Reflect.get(window, "reported"))),
+          (tops) => Array.isArray(tops) && tops.includes(900),
+        );
+        const back = () =>
+          Effect.andThen(
+            promise(() => window.page.locator(".pico-space-title").first().click()),
+            Effect.sleep("1 second"),
+          );
+        const scrolled = () => long.locator("html").evaluate(() => scrollY);
+        yield* Effect.sleep("1 second");
+        yield* newSpace(window);
+        yield* settled(
+          spaces(window),
+          (each) => each.length === 2 && each[1]?.endsWith("*") === true,
+        );
+        yield* back();
+        yield* settled(promise(scrolled), (top) => top === 900);
+
+        yield* promise(() => window.page.locator(".pico-space-title").nth(1).click());
+        yield* settled(spaces(window), (each) => each[1]?.endsWith("*") === true);
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end, changed</p>")),
+        );
+        yield* Effect.sleep("3 seconds");
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end, changed again</p>")),
+        );
+        yield* Effect.sleep("3 seconds");
+        yield* back();
+        yield* promise(() => long.getByText("The end, changed again").waitFor({ timeout: 40_000 }));
+        yield* settled(promise(scrolled), (top) => top === 900);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late",
+    () =>
+      Effect.gen(function* () {
+        let answered = false;
+        const images = Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch: async () => {
+            await Bun.sleep(16_000);
+            answered = true;
+            return new Response("", { status: 404 });
+          },
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => void images.stop(true)));
+        const { project, open, frame } = yield* setup();
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end</p>")),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        const scrolled = () => long.locator("html").evaluate(() => scrollY);
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* settled(promise(scrolled), (top) => top === 900);
+        yield* Effect.sleep("1 second");
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/long.html`,
+            tall(
+              3000,
+              `<p id=new>The end, changed</p><img src="http://127.0.0.1:${images.port}/late">`,
+            ),
+          ),
+        );
+        yield* promise(() => long.locator("#new").waitFor({ timeout: 40_000 }));
+        yield* settled(promise(scrolled), (top) => top === 900);
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 400)));
+        yield* settled(promise(scrolled), (top) => top === 400);
+        yield* settled(
+          Effect.sync(() => answered),
+          (done) => done,
+          "40 seconds",
+        );
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(scrolled)).toBe(400);
       }).pipe(Effect.scoped),
     300_000,
   );

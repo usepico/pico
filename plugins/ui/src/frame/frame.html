@@ -4,7 +4,8 @@
     const xlink = "http://www.w3.org/1999/xlink";
     let written = false;
     let wanted = 0;
-    let unplaced = false;
+    let placed = 0;
+    let blind = true;
     const post = (report) =>
       parent.postMessage(report, { targetOrigin: "*", includeUserActivation: true });
     const spacing = {
@@ -53,9 +54,15 @@
         if (height !== last) post({ kind: "height", height: (last = height) });
       }, 0);
     };
+    const read = () => {
+      if (innerHeight === 0) blind = true;
+      else if (!blind && scrollY !== placed) wanted = placed = scrollY;
+      return wanted;
+    };
     const place = () => {
       scrollTo(0, wanted);
-      unplaced = innerHeight === 0;
+      blind = innerHeight === 0;
+      placed = scrollY;
     };
     const listen = () => addEventListener("message", on);
     const write = ({ html, tokens, scheme, scroll, mode, font }) => {
@@ -69,6 +76,7 @@
       // says complete while images are still on their way.
       addEventListener("load", () => {
         measure();
+        read();
         if (wanted > 0) place();
         post({ kind: "loaded" });
       });
@@ -114,15 +122,17 @@
         characterData: true,
       });
       addEventListener("resize", () => {
-        if (unplaced && innerHeight > 0) place();
+        if (blind && innerHeight > 0) place();
+        else read();
         measure();
       });
       let pending = 0;
       addEventListener("scroll", () => {
         cancelAnimationFrame(pending);
-        pending = requestAnimationFrame(() => post({ kind: "scroll", top: scrollY }));
+        pending = requestAnimationFrame(() => post({ kind: "scroll", top: read() }));
       });
       if (wanted > 0) place();
+      else blind = innerHeight === 0;
       measure();
     };
     function on(event) {
@@ -133,7 +143,7 @@
           written = true;
           write(data);
         }
-      } else if (data.kind === "ping") post({ kind: "pong", top: scrollY });
+      } else if (data.kind === "ping") post({ kind: "pong", top: read() });
       else if (data.kind === "scroll") {
         wanted = data.top;
         place();

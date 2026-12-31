@@ -99,10 +99,9 @@ const tabStops = (page: Page) =>
     return stops;
   });
 
+// A click in the page, as the rail's list opens under the pointer and covers the tick it is over.
 const jumpTick = (page: Page, n: number) =>
-  Effect.gen(function* () {
-    yield* promise(() => tick(page, n).evaluate((each: HTMLElement) => each.click()));
-  });
+  promise(() => tick(page, n).evaluate((each: HTMLElement) => each.click()));
 
 const atEnd = (page: Page) => settled(view(page), (now) => now.scrollTop === 0, "20 seconds");
 
@@ -183,6 +182,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const field = page.getByRole("textbox", { name: "Message" });
         yield* promise(() => field.click());
         yield* promise(() => page.keyboard.type("a draft about the tide"));
+        yield* promise(() =>
+          field.evaluate((each) => {
+            Reflect.set(globalThis, "blurs", 0);
+            each.addEventListener("blur", () =>
+              Reflect.set(globalThis, "blurs", Number(Reflect.get(globalThis, "blurs")) + 1),
+            );
+          }),
+        );
         yield* jumpTick(page, 1);
         yield* settled(look(page), (now) => now.current === 1);
         yield* settled(view(page), shown);
@@ -195,6 +202,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(view(page), hidden);
         expect((yield* look(page)).current).toBe(35);
         expect(later.onField).toBe(true);
+        expect(yield* promise(() => page.evaluate(() => Reflect.get(globalThis, "blurs")))).toBe(0);
         expect(
           yield* promise(() =>
             field.evaluate((each) => [...each.children].map((line) => line.textContent).join("\n")),
@@ -219,6 +227,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const wheeled = yield* view(page);
         expect(wheeled.scrollTop).toBeLessThan(-80);
         expect(Math.abs(wheeled.scrollTop - kept.scrollTop)).toBeLessThan(600);
+
+        const held = yield* promise(() =>
+          page.evaluate(() => {
+            const scroller = document.querySelector('[aria-label="Conversation"]');
+            document.querySelector<HTMLElement>("[data-latest]")?.click();
+            scroller?.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+            return scroller?.scrollTop ?? Number.NaN;
+          }),
+        );
+        yield* Effect.sleep("1500 millis");
+        const stayed = yield* view(page);
+        expect(stayed.scrollTop).toBeLessThan(-80);
+        expect(Math.abs(stayed.scrollTop - held)).toBeLessThan(2);
 
         yield* promise(() => button(page).click());
         yield* jumpTick(page, 5);
@@ -278,26 +299,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(written).toBeGreaterThan(3);
         expect((yield* view(page)).scrollTop).toBe(0);
 
+        yield* jumpTick(page, 1);
+        yield* settled(view(page), shown);
+        const growing = yield* promise(() =>
+          page.evaluate(
+            () =>
+              new Promise<number>((done) => {
+                const scroller = document.querySelector('[aria-label="Conversation"]');
+                const column = document.querySelector<HTMLElement>("[data-through]");
+                document.querySelector<HTMLElement>("[data-latest]")?.click();
+                let frame = 0;
+                const grow = () => {
+                  frame++;
+                  if (column !== null) column.style.paddingBottom = `${28 + 25 * frame}px`;
+                  if (frame < 120) return requestAnimationFrame(grow);
+                  const top = scroller?.scrollTop ?? Number.NaN;
+                  if (column !== null) column.style.paddingBottom = "";
+                  return done(top);
+                };
+                requestAnimationFrame(grow);
+              }),
+          ),
+        );
+        expect(growing).toBe(0);
+
         yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
         yield* jumpTick(page, 1);
         yield* settled(view(page), shown);
         const landed = yield* promise(() =>
-          button(page)
-            .click()
-            .then(() =>
-              page.evaluate(
-                () =>
-                  new Promise<number>((done) => {
-                    requestAnimationFrame(() =>
-                      requestAnimationFrame(() =>
-                        done(
-                          document.querySelector('[aria-label="Conversation"]')?.scrollTop ?? NaN,
-                        ),
-                      ),
-                    );
-                  }),
-              ),
-            ),
+          page.evaluate(() => {
+            document.querySelector<HTMLElement>("[data-latest]")?.click();
+            return document.querySelector('[aria-label="Conversation"]')?.scrollTop ?? Number.NaN;
+          }),
         );
         expect(landed).toBe(0);
       }),

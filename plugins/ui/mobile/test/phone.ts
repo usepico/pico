@@ -12,7 +12,7 @@ import composerUi from "@usepico/composer-ui/ui";
 import conversationUi from "@usepico/conversation-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
 import { Daemon, Drafts, type Entries, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, noEntries } from "@usepico/ui/testing";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
   LayoutLive,
@@ -99,6 +99,7 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
       daemon,
       options.entries ?? noEntries,
       Layer.succeedContext(drafts),
+      memoryCopies(),
       LayoutLive(requests),
       TabsLive(tabs),
       Layer.succeed(UiPlugin.Loaded, {

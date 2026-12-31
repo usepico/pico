@@ -325,6 +325,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => {
             const frames = { shown: 0, plain: 0, stop: false };
             (window as unknown as { opened: typeof frames }).opened = frames;
+            // Samples after the frame is drawn, which is after the callbacks of the frame ran.
+            const afterFrame = (run: () => void) =>
+              requestAnimationFrame(() => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = run;
+                channel.port2.postMessage(0);
+              });
             const tick = () => {
               const pre = document.querySelector(
                 "[role=region][aria-label='big.ts'] pre:not([aria-hidden])",
@@ -333,9 +340,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 frames.shown++;
                 if (pre?.querySelector("span span") === null) frames.plain++;
               }
-              if (!frames.stop) requestAnimationFrame(tick);
+              if (!frames.stop) afterFrame(tick);
             };
-            requestAnimationFrame(tick);
+            afterFrame(tick);
           }),
         );
         const body = yield* open("Big", "big.ts");
@@ -473,6 +480,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => {
             const frames = { plain: 0, total: 0, stop: false };
             (window as unknown as { frames: typeof frames }).frames = frames;
+            // Samples after the frame is drawn, which is after the callbacks of the frame ran.
+            const afterFrame = (run: () => void) =>
+              requestAnimationFrame(() => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = run;
+                channel.port2.postMessage(0);
+              });
             const tick = () => {
               const pane = document.querySelector(
                 "[role=region][tabindex='0'][aria-label='big.ts']",
@@ -486,9 +500,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               );
               frames.total++;
               if (seen.some((chunk) => chunk.childElementCount === 0)) frames.plain++;
-              if (!frames.stop) requestAnimationFrame(tick);
+              if (!frames.stop) afterFrame(tick);
             };
-            requestAnimationFrame(tick);
+            afterFrame(tick);
           }),
         );
         for (let n = 0; n < 3; n++) {
@@ -523,6 +537,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => {
             const frames = { seen: 0, plain: 0, stop: false };
             (window as unknown as { linked: typeof frames }).linked = frames;
+            // Samples after the frame is drawn, which is after the callbacks of the frame ran.
+            const afterFrame = (run: () => void) =>
+              requestAnimationFrame(() => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = run;
+                channel.port2.postMessage(0);
+              });
             const tick = () => {
               const region = document.querySelector("[data-lines]")?.closest("[role=region]");
               const chunk = [
@@ -539,9 +560,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 frames.seen++;
                 if (chunk?.childElementCount === 0) frames.plain++;
               }
-              if (!frames.stop) requestAnimationFrame(tick);
+              if (!frames.stop) afterFrame(tick);
             };
-            requestAnimationFrame(tick);
+            afterFrame(tick);
           }),
         );
         const marked = yield* open("Marked", "big.ts");

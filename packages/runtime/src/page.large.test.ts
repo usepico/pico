@@ -30,12 +30,10 @@ const copied = (home: string, name: string) =>
     for (const path of ["package.json", ...source.map((file) => `src/${file}`)]) {
       if (!/\.(?:tsx?|css|json|md)$/u.test(path)) continue;
       const text = yield* fs.readFileString(`${from}/${path}`);
-      // The embed type's id is a constant of pico/images, so the copy gets its own id as a literal.
+      // imageEmbedType comes from pico/images, which the copy does not rewrite.
       const mine = text
         .replaceAll(`@usepico/${name}`, `@me/${name}`)
-        .replace(/import \{ imageEmbedType \} from "@usepico\/images\/api";\n/u, "")
-        .replace(/, imageEmbedType \}/u, " }")
-        .replaceAll("imageEmbedType", `"pico/${name}/image"`);
+        .replaceAll("EmbedView(imageEmbedType)", `EmbedView("pico/${name}/image")`);
       yield* writeFile(`${to}/${path}`, mine.replaceAll(`pico/${name}`, `me/${name}`));
     }
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
@@ -49,8 +47,7 @@ describe("the page a start builds", () => {
         const names = (yield* entries(`${shared()}/plugins`)).filter((name) =>
           name.endsWith("-ui"),
         );
-        // A start type checks every user plugin within 20 s together, which 22 copies do not meet on a
-        // runner with 4 cores, so each start gets a few.
+        // One start type checks all its user plugins within 20 s, which 22 copies miss on 4 cores.
         for (let at = 0; at < names.length; at += perStart) {
           const batch = names.slice(at, at + perStart);
           const dir = `${root}/start-${at}`;

@@ -235,9 +235,7 @@ export const openFromTree = (window: Window, session: string) =>
 export const newSpace = ({ page }: Window) =>
   promise(() => page.getByRole("button", { name: "New Space", exact: true }).click());
 
-// Moves a tab of the current Space's Panel n to a new Space, which then shows it alone. The tab's
-// content stays mounted, and a click in it opens a session there, where the New tab box would take
-// the person back to the Space that holds the tab already.
+// The New tab box reveals a tab that is open already, so a second tab of one session comes from moving the tree.
 export const moveToNewSpace = (window: Window, n: number, title: string) =>
   promise(async () => {
     await tabIn(window, n, title).click({ button: "right" });

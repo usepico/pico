@@ -99,7 +99,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ];
         expect(yield* shown(0)).toStrictEqual(drawn);
 
-        // Moving the tree to a new Space opens the session there: its tab in the first Space stays.
         // The second tab has the rows when it mounts. In the first they came later.
         yield* moveToNewSpace(window, 0, "Sessions");
         yield* promise(() => sessionRow(window, session).click());

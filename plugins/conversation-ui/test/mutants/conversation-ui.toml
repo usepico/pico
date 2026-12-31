@@ -2980,3 +2980,11 @@ find = '''      if (holdsText(node)) break;
 '''
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "holds the box that holds text of its own, not an inline box below the middle" }
+
+[[mutant]]
+id = 'conversation-ui: a placed row waits behind a step button that was pressed before'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''      step = null;
+      correct();'''
+replace = '''      correct();'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "scrolls to a row placed after a step button was pressed" }

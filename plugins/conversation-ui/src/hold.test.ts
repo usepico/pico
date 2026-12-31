@@ -397,6 +397,16 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
     }).pipe(Effect.scoped),
   );
 
+  it.effect("scrolls to a row placed after a step button was pressed", () =>
+    Effect.gen(function* () {
+      const w = yield* mounted(tall, true);
+      w.scrollTo(-1_000);
+      w.hold.step(w.p(2, 2));
+      w.hold.place(w.row(3).item);
+      expect(w.writes.length).toBeGreaterThan(0);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the first change after a place is let go", () =>
     Effect.gen(function* () {
       const w = yield* mounted(tall);
@@ -460,8 +470,11 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
       Effect.gen(function* () {
         const w = yield* mounted(tall);
         w.scrollTo(-1_000);
+        const stood = w.topOf(w.p(1, 1));
         w.resize(300);
+        expect(w.topOf(w.p(1, 1))).toBeCloseTo(stood - 300, 0);
         w.resize(600);
+        expect(w.topOf(w.p(1, 1))).toBeCloseTo(stood, 0);
         expect(w.writes).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );

@@ -36,11 +36,8 @@ const firstBelow = (boxes: HTMLCollection, line: number) => {
 const holdsText = (element: Element) =>
   Array.from(element.childNodes).some((node) => node instanceof Text && node.data.trim() !== "");
 
-// One owner of what the scroller keeps in place while content around it changes size, as the column-reverse
-// scroller keeps its distance from the end and so moves everything above a change: the pressed step button,
-// else the row a place names, else, only where the browser does not anchor the scroll itself, the text in the
-// middle of the view. A correction is the distance between where the held thing stands and where it
-// stood, read from the layout, so one made twice moves nothing.
+// Holds the pressed step button, else the placed row, else (only without browser scroll anchoring) the text
+// in the middle of the view; corrections come from the live layout, so a repeated one moves nothing.
 const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   const anchorless = !CSS.supports("overflow-anchor", "auto");
   let step: { readonly button: Element; readonly stood: number; readonly at: number } | null = null;
@@ -66,14 +63,12 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   };
 
   const write = (by: number) => {
-    // scrollBy with behavior instant, called in a ResizeObserver callback, is applied twice in iOS 18.3.
+    // iOS 18.3 applies scrollBy twice in a ResizeObserver callback.
     scroller.scrollTo({ top: scroller.scrollTop + by, behavior: "instant" });
     lastTop = scroller.scrollTop;
   };
 
-  // The text at the middle of the view, where a place puts the row it names, and each box around it, in case
-  // markdown draws the paragraph anew: from the column down, the first child that ends below the middle,
-  // down to the first box that holds text of its own.
+  // Marks the boxes from the column down to the one holding the middle's text, in case markdown redraws it.
   const capture = () => {
     marks = [];
     if (!anchorless || column === null) return;
@@ -89,8 +84,6 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     }
   };
 
-  // How far below its place the held thing stands now, and how far off counts. The end of the conversation is
-  // followed, never held.
   const held = () => {
     if (step !== null && step.button.isConnected && performance.now() - step.at <= stepHeldFor)
       return { off: offset(step.button) - step.stood, slack: 0.5, reading: false };
@@ -106,8 +99,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   const correct = () => {
     const now = held();
     const far = now !== null && Math.abs(now.off) >= now.slack;
-    // A write to scrollTop stops a scroll the finger or its momentum carries on in iOS WebKit, so until the
-    // scroll is idle the column moves by its bottom margin instead.
+    // iOS WebKit stops a scroll in progress when scrollTop is written, so shift the column until idle.
     if (far && stopIdle !== null) shiftTo(shifted - now.off);
     else if (far) write(now.off);
     if (now?.reading !== true || far) capture();
@@ -123,8 +115,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
       write(by);
     });
   };
-  // A touch that starts in a page of pico/html-ui sends no event to this window, so the scroll events tell
-  // whether the person scrolls.
+  // A touch that starts in an iframe sends no event to this window, so scroll events tell when the person scrolls.
   const scrolls = () => {
     if (!anchorless) return;
     const top = scroller.scrollTop;
@@ -136,8 +127,6 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     if (shifted !== 0 && atEnd()) shiftTo(0);
     frame ||= requestAnimationFrame(settle);
   };
-  // Takes the text in the middle of the view for the one being read, unless a change in size has come that
-  // the column's observer has not seen yet.
   const settle = () => {
     frame = 0;
     if (column !== null && column.getBoundingClientRect().height === columnHeight) capture();
@@ -169,7 +158,9 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     },
     place: (next) => {
       row = next;
-      if (next !== null) correct();
+      if (next === null) return;
+      step = null;
+      correct();
     },
     correct,
     stop: () => {

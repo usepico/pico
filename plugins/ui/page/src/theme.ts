@@ -114,31 +114,21 @@ export const registerColors = () => {
 export const showTheme = (root: HTMLElement, before: ReadonlySet<string>, home: string) =>
   Effect.gen(function* () {
     let written = before;
-    let held = true;
-    let latest: Tokens | undefined;
-    const show = (tokens: Tokens) => {
-      written = writeTokens(root, tokens, written);
-      remember(home, tokens);
-    };
     const { plugins, settled } = yield* Plugins;
     const runTheme = yield* Theme.runner.pipe(
       Effect.provideContext(loadedFrom(plugins, Stream.concat(Stream.succeed([]), Stream.never))),
     );
-    yield* Effect.forkScoped(
-      Stream.runForEach(runTheme(Stream.succeed(Theme.defaults)), (tokens) =>
-        Effect.sync(() => {
-          if (held) latest = tokens;
-          else show(tokens);
-        }),
-      ),
-    );
+    // The hook is run only once the handlers are settled: a run that started before reads a Stream's handlers
+    // as none until the list reaches it, and its first value would be the defaults for a moment.
     yield* Effect.forkScoped(
       Effect.andThen(
         settled,
-        Effect.sync(() => {
-          held = false;
-          if (latest !== undefined) show(latest);
-        }),
+        Stream.runForEach(runTheme(Stream.succeed(Theme.defaults)), (tokens) =>
+          Effect.sync(() => {
+            written = writeTokens(root, tokens, written);
+            remember(home, tokens);
+          }),
+        ),
       ),
     );
     yield* Effect.forkScoped(

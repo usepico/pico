@@ -332,3 +332,35 @@ it.effect(
     }).pipe(Effect.scoped),
   30_000,
 );
+
+it.effect(
+  "never writes the defaults between the settling of the handlers and the list of a Stream that has just given it",
+  () =>
+    Effect.gen(function* () {
+      const lists = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const window = yield* windowWith(modules({ "pico/theme-ui": Stream.fromQueue(lists) }));
+      const solarized = { light: "#fdf6e3", dark: "#002b36" };
+      const root = document.createElement("html");
+      const background: Array<string> = [];
+      const setProperty = root.style.setProperty.bind(root.style);
+      root.style.setProperty = (name: string, value: string | null) => {
+        if (name === "--background") background.push(value ?? "");
+        setProperty(name, value);
+      };
+      const written = writeTokens(root, { ...Theme.defaults, background: solarized });
+      yield* showTheme(root, written, "home/").pipe(
+        Effect.provideService(
+          Plugins,
+          Plugins.of({ plugins: window.plugins, settled: window.handlersSettled }),
+        ),
+      );
+      yield* quiet;
+      yield* Queue.offer(lists, [
+        Theme.on("init", (tokens) => ({ ...tokens, background: solarized })),
+      ]);
+      yield* quiet;
+      expect(background.at(-1)).toBe("light-dark(#fdf6e3, #002b36)");
+      expect(background.filter((value) => value.includes(defaultLight))).toStrictEqual([]);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);

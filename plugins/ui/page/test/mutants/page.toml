@@ -3013,3 +3013,30 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'handlersGiven.set(keyOf(code), given);'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "the handlers are settled once every plugin that gives them as a Stream has given its first list, and not before" }
+
+[[mutant]]
+id = 'page theme: the theme hook runs before the handlers are settled'
+file = 'plugins/ui/page/src/theme.ts'
+find = '''
+      Effect.andThen(
+        settled,
+        Stream.runForEach(runTheme(Stream.succeed(Theme.defaults)), (tokens) =>
+          Effect.sync(() => {
+            written = writeTokens(root, tokens, written);
+            remember(home, tokens);
+          }),
+        ),
+      ),
+'''
+replace = '''
+      Effect.race(
+        settled,
+        Stream.runForEach(runTheme(Stream.succeed(Theme.defaults)), (tokens) =>
+          Effect.sync(() => {
+            written = writeTokens(root, tokens, written);
+            remember(home, tokens);
+          }),
+        ),
+      ),
+'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "never writes the defaults between the settling of the handlers and the list of a Stream that has just given it" }

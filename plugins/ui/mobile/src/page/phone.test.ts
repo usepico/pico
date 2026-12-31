@@ -169,6 +169,7 @@ it.effect(
   "starts on the colors it showed last for the pico it is for, and keeps them while a plugin's handlers are still to come",
   () =>
     Effect.gen(function* () {
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 300 }));
       const database = yield* Layer.build(deviceDbAt());
       const store = Context.get(database, KeyValueStore.KeyValueStore);
       yield* store.set(

@@ -301,6 +301,7 @@ describe("a release", () => {
                   "- settings (settings_list, settings_save): List and change pico's settings, such as how long automations are kept.",
                 ].join("\n"),
               },
+              { text: expect.stringMatching(/^To show the user an HTML page/u) },
               { text: expect.stringMatching(/^# Ended runs\n/u) },
               { text: expect.stringMatching(/^# Ledger\n/u) },
               {

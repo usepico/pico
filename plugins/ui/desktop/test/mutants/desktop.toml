@@ -813,14 +813,14 @@ id = "desktop focus: the recording of the person stays after the wait is interru
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = '({ listeners }) => Effect.sync(() => listeners.abort())'
 replace = '() => Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the wait is interrupted" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the window closes while it waits" }
 
 [[mutant]]
 id = "desktop focus: the wait for the person stays after it is interrupted"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
 find = 'return Effect.sync(() => listeners.abort());'
 replace = 'return Effect.void;'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the wait is interrupted" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the window closes while it waits" }
 
 [[mutant]]
 id = "desktop tabs: a tab that moves to another Space is told as closed"

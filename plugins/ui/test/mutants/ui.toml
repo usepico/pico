@@ -606,7 +606,7 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 [[mutant]]
 id = "ui frame: a report that asks to open an address is not taken"
 file = 'plugins/ui/src/frame/frame.ts'
-find = 'Schema.Struct({ kind: Schema.tag("open"), url: Schema.String }),'
+find = 'Schema.Struct({ kind: Schema.tag("open"), url: Schema.String.check(isExternalAddress) }),'
 replace = ''
 catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
 

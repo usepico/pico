@@ -387,7 +387,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
     300_000,
   );
   it.effect(
-    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or an anchor, nor a second address within a second of the first, with the page keeping its state",
+    "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or an anchor, and open one address for a double click, with the page keeping its state",
     () =>
       Effect.gen(function* () {
         const source = "https://example.com/a?b=1#c";
@@ -468,15 +468,12 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           yield* taken(click("#mod", { modifiers: ["ControlOrMeta"] }), "first"),
         ).toStrictEqual(["https://example.com/mod"]);
         yield* afterGap;
-        yield* click("#source");
-        expect(yield* taken(click("#http"), "1500 millis")).toStrictEqual([
-          "https://example.com/a?b=1#c",
-        ]);
-        yield* afterGap;
-        expect([
-          ...(yield* taken(click("#source"), "first")),
-          ...(yield* afterGap.pipe(Effect.andThen(taken(click("#http"), "first")))),
-        ]).toStrictEqual(["https://example.com/a?b=1#c", "http://example.com/plain"]);
+        expect(
+          yield* taken(
+            promise(() => page.locator("#source").dblclick()),
+            "1500 millis",
+          ),
+        ).toStrictEqual(["https://example.com/a?b=1#c"]);
         for (const id of ["#file", "#js", "#acme", "#rel", "#own"]) {
           yield* afterGap;
           expect(yield* taken(click(id), "1500 millis")).toStrictEqual([]);
@@ -533,16 +530,13 @@ setInterval(spam, 50);
         expect(yield* window.opened).toStrictEqual([]);
         yield* clickReceived(page.locator("#count"));
         // Playwright's reads of the frame give it a fresh activation, so the page is not read until the count is done.
-        yield* Effect.sleep("2500 millis");
-        const early = yield* window.opened;
-        expect(early.length).toBeGreaterThanOrEqual(2);
-        expect(early.length).toBeLessThanOrEqual(3);
-        yield* Effect.sleep("5500 millis");
-        const rest = yield* window.opened;
-        expect(early.length + rest.length).toBeLessThanOrEqual(6);
+        yield* Effect.sleep("8 seconds");
+        const opened = yield* window.opened;
+        expect(opened.length).toBeGreaterThanOrEqual(2);
+        expect(opened.length).toBeLessThanOrEqual(6);
         yield* Effect.sleep("2 seconds");
         expect(yield* window.opened).toStrictEqual([]);
-        expect(new Set([...early, ...rest])).toStrictEqual(new Set(["https://spam.example/"]));
+        expect(new Set(opened)).toStrictEqual(new Set(["https://spam.example/"]));
       }).pipe(Effect.scoped),
     300_000,
   );

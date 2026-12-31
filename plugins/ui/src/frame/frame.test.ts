@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { externalAddress, FrameReport } from "./frame.ts";
+import { FrameReport } from "./frame.ts";
 
 const decode = Schema.decodeUnknownOption(FrameReport);
 
@@ -15,7 +15,16 @@ it("takes a report of the frame only with a finite number, and no other kind of 
     taken({ kind: "scroll", top: Infinity }),
     taken({ kind: "ready" }),
     taken({ kind: "pong" }),
-    taken({ kind: "open", url: "https://example.com/" }),
+    taken({ kind: "open", url: "https://example.com/a?b=1#c" }),
+    taken({ kind: "open", url: "http://example.com/plain" }),
+    taken({ kind: "open", url: "mailto:harbor@example.com" }),
+    taken({ kind: "open", url: "   https://example.com/spaced" }),
+    taken({ kind: "open", url: "file:///etc/hosts" }),
+    taken({ kind: "open", url: "javascript:alert(1)" }),
+    taken({ kind: "open", url: "acme:x" }),
+    taken({ kind: "open", url: "./other.html" }),
+    taken({ kind: "open", url: "//example.com/x" }),
+    taken({ kind: "open", url: "" }),
     taken({ kind: "open", url: 3 }),
     taken({ kind: "ready", extra: 1 }),
     taken({ kind: "navigate", to: "http://example.invalid" }),
@@ -31,38 +40,19 @@ it("takes a report of the frame only with a finite number, and no other kind of 
     true,
     true,
     true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
     false,
     true,
     false,
     false,
     false,
-  ]);
-});
-
-it("gives the address of a link the user's browser may open, and null for any other", () => {
-  expect(
-    [
-      "https://example.com/a?b=1#c",
-      "http://example.com/plain",
-      "mailto:harbor@example.com",
-      "   https://example.com/spaced",
-      "file:///etc/hosts",
-      "javascript:alert(1)",
-      "acme:x",
-      "./other.html",
-      "//example.com/x",
-      "",
-    ].map(externalAddress),
-  ).toStrictEqual([
-    "https://example.com/a?b=1#c",
-    "http://example.com/plain",
-    "mailto:harbor@example.com",
-    "https://example.com/spaced",
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
   ]);
 });

@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { type FrameCommand, FrameReport, externalAddress, frameFile } from "@usepico/ui/client";
+import { type FrameCommand, FrameReport, frameFile } from "@usepico/ui/client";
 import { contentViewportHeight, HtmlView, maxContentHeight } from "../api.ts";
 import styles from "./view.module.css";
 
@@ -143,15 +143,13 @@ const ShowFrame = Mount.makeStream(
           event: MessageEvent & { readonly userActivation?: { readonly isActive: boolean } | null },
           url: string,
         ) => {
-          const address = externalAddress(url);
-          if (address === null) return;
           if ("userActivation" in event) {
             const now = performance.now();
             if (event.userActivation?.isActive !== true || now - lastOpen < minimumBetweenOpens)
               return;
             lastOpen = now;
           }
-          window.open(address, "_blank", "noopener,noreferrer");
+          window.open(url, "_blank", "noopener,noreferrer");
         };
         const onMessage = (event: MessageEvent) => {
           const slot = [shown, waiting].find((each) => each?.frame.contentWindow === event.source);

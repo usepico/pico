@@ -17,7 +17,7 @@ export {
 } from "./drafts.ts";
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./folder-dialog.ts";
-export { type FrameCommand, FrameReport, externalAddress, frameFile } from "./frame/frame.ts";
+export { type FrameCommand, FrameReport, frameFile } from "./frame/frame.ts";
 export { FirstOpen } from "./presets/first-open.ts";
 export { Arrivals, arrivingAttribute } from "./tabs/arrivals.ts";
 export { WatchShown } from "./tabs/shown.ts";

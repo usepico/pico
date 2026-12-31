@@ -3,7 +3,7 @@ import { Source } from "../api.ts";
 import { Answered, Why } from "./message.ts";
 import type * as State from "./state.ts";
 
-export const Hover = Schema.Literals(["untouched", "moving", "resting"]);
+const Hover = Schema.Literals(["untouched", "moving", "resting"]);
 
 export const Model = Schema.Struct({
   open: Schema.Boolean,

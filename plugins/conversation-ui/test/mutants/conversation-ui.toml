@@ -3343,10 +3343,11 @@ replace = '      toEnd.start();'
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
 
 [[mutant]]
-id = 'conversation-ui: the glide to the end gives up short of the end while a reply grows'
+id = 'conversation-ui: the glide to the end stops after its first frame'
 file = 'plugins/conversation-ui/src/ui/scroll/latest.ts'
-find = 'const step = Math.max(-top * (1 - Math.exp(-passed / glideTime)), leastSpeed * passed);'
-replace = 'const step = -top * (1 - Math.exp(-passed / glideTime));'
+find = '''        scroller.scrollTo({ top: top + step, behavior: "instant" });
+        frame = requestAnimationFrame(tick);'''
+replace = '''        scroller.scrollTo({ top: top + step, behavior: "instant" });'''
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "ends at the real end while a reply streams in, shows the newest text afterwards, and lands at once under reduced motion" }
 
 [[mutant]]

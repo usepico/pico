@@ -84,8 +84,7 @@ awk 'FNR==1||FNR==3' packages/*/README.md plugins/*/README.md plugins/ui/desktop
 
 Read the README of each plugin you will call or hook into. A README is for a person who wants to
 understand the plugin at a glance, and a model reads the same file. Then read the descriptions in
-the plugin's `src/api.ts` and the docs its README links, since the README does not list the rules
-of use. At most 300 words in all, code and headings included, and 40 in a paragraph, list item or
+the plugin's `src/api.ts` and the docs its README links, since the README lists no rules of use. At most 300 words in all, code and headings included, and 40 in a paragraph, list item or
 table row. In this order:
 
     # @usepico/<dir>
@@ -114,11 +113,11 @@ people meet when they first use the plugin, Watch out. Every example runs and sh
 When a PR touches a README: a PR that makes a README's claim, example or output untrue corrects it
 in the same PR. A new behavior earns a README line only when a person needs it to understand the
 plugin at a glance; otherwise it goes where the rule above says, so a new edge-case rule of one hook
-goes in that hook's description and not in the README.
+goes in that hook's description, not the README.
 
 Until every README is converted, a new package or plugin and a README a PR rewrites use this format.
-A README in the old format (it has a line starting `Owns:`, and the check keeps its 20-line limit)
-may stay old when a PR only corrects it. A new README with an `Owns:` line passes the check but
+A README in the old format (a line starts `Owns:`; the check keeps its 20-line limit) may stay old
+when a PR only corrects it. A new README with an `Owns:` line passes the check but
 breaks this rule. Delete this paragraph and the old-format branch of
 `scripts/layout/readme-size.ts` together once the last README is converted.
 

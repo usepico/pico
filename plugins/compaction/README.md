@@ -30,5 +30,5 @@ After
 
 ## Watch out
 
-- After a compaction the model has only the summary. Details it left out are gone for the model, though you still see them.
+- For the older part, the model has only the summary. Details it left out are gone for the model, though you still see them.
 - To show how full the window is, read the stream `pico/compaction/context`. Do not work out the 75% yourself.

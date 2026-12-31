@@ -15,4 +15,4 @@ The `exit` file holds one of `exited <code>`, `timeout <seconds>` or `killed <re
 
 Deleting a session stops its unfinished commands and removes its directory.
 
-The tool is in the tool group `shell`, which `pico/tools` turns into the model's tools.
+The `bash` tool is in the tool group `shell`, which `pico/tools` turns into the model's tools.

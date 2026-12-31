@@ -2,7 +2,13 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BuiltApp } from "../test/electron.ts";
-import { homeWithHistory, historyOf, titlesOf, type Seed } from "../test/history-page-home.ts";
+import {
+  archiveOf,
+  historyOf,
+  homeWithHistory,
+  titlesOf,
+  type Seed,
+} from "../test/history-page-home.ts";
 import { standing } from "../test/history-home.ts";
 import { mod, press } from "../test/keys-home.ts";
 import { panels, promise, settled } from "../test/layout-window.ts";
@@ -153,6 +159,53 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
         );
         expect(overflow).toBe(0);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "opens an archived row with the archived notice, leaves the session archived, and Unarchive in the notice updates the History row",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, ids } = yield* homeWithHistory(examples, {
+          archivedWorkspaces: ["lantern"],
+        });
+        const window = yield* launched(home.home);
+        const { page } = window;
+        yield* openHistory(window);
+        const review = ids.get(2) ?? "";
+        const notice = page.locator(
+          `section[aria-label="Session ${review}"] section[aria-label='Archived session']`,
+        );
+        yield* promise(() =>
+          historyOf(window)
+            .getByRole("button", { name: "Review the cache change Archived" })
+            .click(),
+        );
+        yield* promise(() => notice.waitFor());
+        expect(yield* promise(() => notice.innerText())).toContain(
+          "Archived. Sending a message unarchives it.",
+        );
+        expect(yield* archiveOf(script, review)).toStrictEqual({ archived: true, runs: 0 });
+        expect(yield* tabTitles(window)).toStrictEqual(["History", "Review the cache change"]);
+
+        yield* promise(() => notice.getByRole("button", { name: "Unarchive" }).click());
+        yield* promise(() => notice.waitFor({ state: "hidden" }));
+        yield* promise(() => page.getByRole("tab", { name: "History" }).click());
+        yield* settled(
+          promise(() =>
+            historyOf(window)
+              .getByRole("button", { name: "Review the cache change", exact: true })
+              .count(),
+          ),
+          (count) => count === 1,
+        );
+        const row = historyOf(window).locator(`li[data-session="${review}"]`);
+        expect(yield* promise(() => row.innerText())).not.toContain("Archived");
+        expect(yield* promise(() => row.getByRole("button", { name: /^Unarchive/u }).count())).toBe(
+          0,
+        );
+        expect(yield* archiveOf(script, review)).toStrictEqual({ archived: false, runs: 0 });
       }).pipe(Effect.scoped),
     300_000,
   );

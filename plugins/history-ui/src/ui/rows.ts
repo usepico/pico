@@ -9,7 +9,6 @@ export const untitled = "New session";
 export const Show = Schema.Literals(["all", "archived"]);
 export type Show = typeof Show.Type;
 
-// Which workspaces the list is of.
 export const Choice = Schema.Union([
   Schema.TaggedStruct("AnyWorkspace", {}),
   Schema.TaggedStruct("NoWorkspace", {}),
@@ -19,7 +18,6 @@ export type Choice = typeof Choice.Type;
 
 export const anyWorkspace: Choice = { _tag: "AnyWorkspace" };
 
-// What the message search found in a session: the hit to show and open.
 export const Found = Schema.Struct({
   session: SessionId,
   seq: Seq,
@@ -45,12 +43,9 @@ const isChosen = (choice: Choice, { workspace }: Root) => {
   }
 };
 
-// The roots the filters leave, in the order they came.
 export const shownRoots = (roots: ReadonlyArray<Root>, show: Show, choice: Choice) =>
   roots.filter((root) => (show === "all" || root.archived) && isChosen(choice, root));
 
-// The rows of the roots the filters leave: with no query all of them, else those whose title the words match,
-// as the search box matches titles, or that the message search found, in the order of the roots.
 export const rowsOf = (
   roots: ReadonlyArray<Root>,
   query: string,

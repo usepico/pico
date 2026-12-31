@@ -15,15 +15,12 @@ const months = [
   "December",
 ];
 
-// The local calendar day as a number that counts days, so that a day of 23 or 25 hours is one step.
 const dayNumber = ({ year, month, day }: { year: number; month: number; day: number }) =>
   Date.UTC(year, month - 1, day) / 86_400_000;
 
 const partsOf = (at: number, zone: DateTime.TimeZone) =>
   DateTime.toParts(DateTime.setZone(DateTime.makeUnsafe(at), zone));
 
-// The heading of the group a time belongs to, read on the local calendar. A heading and its key name the same
-// group, so a group that the clock moves into another heading has another key as well.
 const dayOf = (
   at: number,
   now: number,
@@ -46,7 +43,6 @@ export interface Day<T> {
   readonly items: ReadonlyArray<T>;
 }
 
-// Items newest first, in the groups of their days, in the same order.
 export const byDay = <T extends { readonly last: number }>(
   items: ReadonlyArray<T>,
   now: number,

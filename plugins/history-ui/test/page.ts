@@ -1,6 +1,3 @@
-// Shows pico/history-ui's History page from its ./ui module in a happy-dom element, over a Daemon double that
-// stands for a pico with the sessions, titles, states and workspaces the test sets, messages it can search,
-// and a connection it cuts.
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -24,7 +21,6 @@ const offline: DaemonFailed = { _tag: "Offline", reason: "pico/server is not run
 
 const zone = "America/Vancouver";
 
-// A local time in the zone of the tests.
 export const at = (
   year: number,
   month: number,
@@ -40,7 +36,6 @@ export const at = (
     ),
   );
 
-// The ULID of the nth session of a test, with the time in its first ten characters.
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const session = (n: number, created = 1_700_000_000_000) => {
   let time = created;
@@ -85,16 +80,12 @@ export const picoDouble = () => {
     return found;
   };
   const missing = new Set<string>();
-  // How many more subscriptions to each action fail at once with a failure that does not say the action is off.
   const failing = new Map<string, number>();
   const state = {
     connected: true,
-    // The messages the search finds, one hit for each session, best first.
     hits: new Array<Hit>(),
-    // The hits for a query, when they depend on it; else hits.
     hitsFor: undefined as undefined | ((query: string) => ReadonlyArray<Hit>),
     searches: new Array<Record<string, unknown>>(),
-    // Resolves each search answer; a test holds one back by replacing it.
     searchGate: (_input: Record<string, unknown>): Effect.Effect<void, DaemonFailed> => Effect.void,
     archives: new Array<{ session: string; archived: boolean }>(),
     archiveGate: (_session: string): Effect.Effect<void, DaemonFailed> => Effect.void,
@@ -198,9 +189,7 @@ export const picoDouble = () => {
   const states = (list: ReadonlyArray<State>) => push("pico/loop/states", {}, list);
   return {
     state,
-    // The action does not exist, as when its plugin is off.
     without: (action: string) => void missing.add(action),
-    // The next `times` subscriptions to the action fail, and so does the one running now when `cut` is set.
     fails: (action: string, times: number, cut = false) =>
       Effect.gen(function* () {
         failing.set(action, times);
@@ -236,7 +225,6 @@ export const picoDouble = () => {
       ]),
     membership: (workspace: string, ids: ReadonlyArray<string>) =>
       push("pico/workspaces/sessions", { workspace }, ids),
-    // A whole pico with these sessions, each as [id, title, last message or null, archived, workspace id or null].
     seed: (
       rows: ReadonlyArray<readonly [string, string | null, number | null, boolean, string | null]>,
       spaces: ReadonlyArray<Workspace> = [],
@@ -282,7 +270,6 @@ export const picoDouble = () => {
 
 export type Pico = ReturnType<typeof picoDouble>;
 
-// An answer to hold back until the test lets it go.
 export const held = Effect.gen(function* () {
   const gate = yield* Deferred.make<void>();
   return { wait: Deferred.await(gate), release: Deferred.succeed(gate, undefined) };
@@ -292,7 +279,6 @@ const dom = globalThis as unknown as Window;
 
 let mounted = 0;
 
-// Lets the page's fibers run, and the test clock move 5 ms, until check holds, or a hundred times.
 export const settled = (check: () => boolean = () => false, times = 100) =>
   Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
     Effect.repeat({ until: check, times }),
@@ -338,7 +324,6 @@ export const show = (pico: Pico) =>
       all,
       one: (selector: string) => all(selector)[0],
       texts: (selector: string) => all(selector).map(({ textContent }) => textContent ?? ""),
-      // The headings of the day groups, each with the titles of its rows.
       days: () =>
         all("section[aria-label] section[aria-label]").map((group) => ({
           day: group.getAttribute("aria-label") ?? "",

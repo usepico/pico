@@ -91,7 +91,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launched(home.home);
         const { page } = window;
         yield* openHistory(window);
-        // The messages are indexed a moment after they are written.
         yield* settled(
           Effect.gen(function* () {
             yield* search(window, "cache");
@@ -210,7 +209,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const archivedOf = (n: number) => archiveOf(script, ids.get(n) ?? "");
         const runsOf = (n: number) => Effect.map(archivedOf(n), ({ runs }) => runs);
 
-        // The mouse, in All: the row stays, without its mark and button.
         const unarchive = (title: string) =>
           historyOf(window).getByRole("button", { name: `Unarchive ${title}` });
         const row = (title: string) =>
@@ -225,7 +223,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(yield* titlesOf(window)).toContain("Review the cache change");
 
-        // The keyboard, in Archived: Tab to the button, Enter; the focus goes to the next row.
         yield* press1(window, "Archived");
         yield* titlesAre(window, [
           "Rename the billing table",
@@ -249,7 +246,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         expect(yield* runsOf(6)).toBe(0);
 
-        // A touch screen: no hover, so the button is there without the pointer over the row.
         const cdp = yield* promise(() => page.context().newCDPSession(page));
         yield* promise(() =>
           cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
@@ -257,7 +253,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => page.evaluate(() => matchMedia("(hover: none)").matches))).toBe(
           true,
         );
-        // Every row shows its time, the archived ones beside their button.
         const times = yield* promise(() =>
           historyOf(window)
             .locator("li[data-session]")
@@ -353,7 +348,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openHistory(window);
         yield* promise(() => searchField(window).fill("holds"));
         yield* settled(titlesOf(window), (titles) => titles.length === 1, "30 seconds");
-        // The top of the first day's heading, sampled every frame while the words change and the search runs.
         yield* promise(() =>
           window.page.evaluate(() => {
             const sampled: Array<number> = [];
@@ -386,7 +380,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         expect(tops).toHaveLength(1);
-        // Scrolled to the last row, the bar with the search field and any failure line is still on top.
         const bars = yield* promise(() =>
           window.page.evaluate(() => {
             const bar = document.querySelector("[data-history] [role=search]");

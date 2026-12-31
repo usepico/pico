@@ -50,9 +50,6 @@ export const unarchive = Unarchive.toLayer(
 
 const rowSelector = "li[data-session]";
 
-// Moves the focus off the row whose Unarchive was pressed before the row changes under it: to its own row's
-// button while the row stays, else to the next row's button, the one before it, or the search field. It does
-// nothing when the focus is not in that row, so a person who moved on is not followed.
 export const Heir = Command.make(
   "pico/history-ui/Heir",
   { args: { session: SessionId, leaving: Schema.Boolean } },

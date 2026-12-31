@@ -5,7 +5,6 @@ import { Workspace } from "@usepico/workspaces/api";
 export const Root = Schema.Struct({
   id: SessionId,
   title: Schema.NullOr(Schema.String),
-  // The time of the newest message, or of the session's creation while it has none.
   last: Schema.Finite,
   archived: Schema.Boolean,
   workspace: Schema.NullOr(Workspace),
@@ -28,15 +27,12 @@ export interface Lists {
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-// The time in milliseconds that the first ten characters of a ULID hold.
 const createdOf = (id: string) => {
   let time = 0;
   for (let at = 0; at < 10; at++) time = time * 32 + alphabet.indexOf(id.charAt(at));
   return time;
 };
 
-// The root sessions, newest last message first. A list that is not there, such as the states while pico/loop
-// is off, holds nothing, so its sessions are not archived and have no message.
 export const rootsOf = ({ sessions, children, states, titles, workspaces }: Lists) => {
   const placed = new Map<SessionId, Workspace>();
   for (const { workspace, sessions: inside } of workspaces)
@@ -61,7 +57,6 @@ const same = (a: Root, b: Root) =>
   a.workspace?.name === b.workspace?.name &&
   a.workspace?.archived === b.workspace?.archived;
 
-// The roots with the object of each one that did not change, so that a row of it is not drawn again.
 export const keeping = (before: ReadonlyArray<Root>, now: ReadonlyArray<Root>) => {
   const held = new Map(before.map((root) => [root.id, root]));
   return now.map((root) => {

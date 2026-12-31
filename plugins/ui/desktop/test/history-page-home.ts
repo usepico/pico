@@ -1,5 +1,3 @@
-// A home whose sessions have the times, titles, workspaces and archive marks a test sets, and what a person sees
-// of the History page in the desktop window.
 import { Database } from "bun:sqlite";
 import * as Effect from "effect/Effect";
 import type { Window } from "./electron.ts";
@@ -11,7 +9,6 @@ const model = { provider: "anthropic", model: "claude-fable-5" };
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-// A ULID whose first ten characters hold the time, so that a session made at that time has that creation time.
 export const idAt = (time: number, n: number) => {
   let rest = time;
   let head = "";
@@ -25,10 +22,8 @@ export const idAt = (time: number, n: number) => {
 export interface Seed {
   readonly n: number;
   readonly title: string;
-  // The name of the workspace, or null for a session in none.
   readonly workspace: string | null;
   readonly archived?: boolean;
-  // The time of its messages, or of its creation when it has none.
   readonly at: number;
   readonly messages?: ReadonlyArray<string>;
 }
@@ -79,8 +74,6 @@ export const homeWithHistory = (
     }
     for (const name of archivedWorkspaces)
       yield* script("pico/workspaces/patch", { id: workspaces.get(name) ?? "", archived: true });
-    // The entries were written now. The daemon keeps what it computed from them, so it stops while the times
-    // the test set replace the real ones, and starts again.
     yield* made.daemon.stop;
     const db = new Database(`${home.home}/data/@usepico/transcript/transcript.db`);
     for (const seed of seeds)
@@ -96,7 +89,6 @@ export const homeWithHistory = (
 
 export const historyOf = ({ page }: Window) => page.locator("section[data-history]");
 
-// The groups of the list as headings with the rows under each, a row as its text.
 export const groupsOf = (window: Window) =>
   promise(() =>
     historyOf(window)
@@ -121,7 +113,6 @@ export const titlesOf = (window: Window) =>
 
 type Script = (action: string, input: never) => Effect.Effect<unknown>;
 
-// Whether the newest archive entry of the session archives it, and how many runs it started.
 export const archiveOf = (script: Script, session: string) =>
   Effect.gen(function* () {
     const read = (kind: string, order: "asc" | "desc", limit: number) =>

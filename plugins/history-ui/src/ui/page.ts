@@ -97,7 +97,6 @@ export const HistoryView = Html.component({
     const away = Option.exists(AsyncResult.value(link), ({ connected }) => !connected);
     const searched = h.queries.searched;
     const answer = Option.getOrUndefined(AsyncResult.value(searched));
-    // What is drawn is for the query that was answered, and stays until the answer to the new one comes.
     const drawnQuery = asked === "" ? "" : (answer?.query ?? "");
     const waiting =
       asked !== "" && (answer === undefined || answer.query !== asked || searched.waiting);
@@ -117,19 +116,14 @@ export const HistoryView = Html.component({
               .children(
                 `${notConnected} This page shows what it last had, and goes on once pico is back.`,
               ),
-          AsyncResult.match(h.queries.everything, {
-            onInitial: () => [
+          Option.match(AsyncResult.value(h.queries.everything), {
+            onNone: () => [
               bar(h, model, [], [], { waiting, problem: null }),
               h.p
                 .class(styles.muted)
                 .children(away ? "The sessions appear once pico is back." : "Loading…"),
             ],
-            onFailure: ({ cause }) =>
-              h.p
-                .class(styles.alert)
-                .attr("role", "alert")
-                .children(`The sessions could not be read: ${String(cause)}`),
-            onSuccess: ({ value: { roots, workspaces } }) => {
+            onSome: ({ roots, workspaces }) => {
               const rows = rowsOf(shownRoots(roots, show, choice), drawnQuery, found);
               const drawn: Drawn = { show, now, unarchiving };
               return [

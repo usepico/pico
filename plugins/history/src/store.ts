@@ -157,7 +157,6 @@ const store = (sql: SqlClient.SqlClient) => {
       ),
     // words.rowid is the message's seq, and FTS5 reads matches in rowid order, so newest stops
     // after limit matches; bm25 scores every match. Without a filter, only words is counted.
-    // With onePerSession each session answers its first match in the order, and total counts sessions.
     search: (
       match: string,
       scope: Scope,

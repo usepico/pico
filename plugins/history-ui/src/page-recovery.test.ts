@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { at, held, picoDouble, settled, show, wait } from "../test/page.ts";
+import { at, held, picoDouble, session, settled, show, wait } from "../test/page.ts";
 import { harbor, ids, lantern, now, seeded } from "../test/seeded.ts";
 
 beforeAll(() => {
@@ -28,6 +28,79 @@ describe("the History page", () => {
         yield* wait("2 seconds");
         expect(page.rowOf("Review the cache change")?.textContent).toContain("Archived");
         expect(page.titles()).toHaveLength(6);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "asks the list of sessions again when the ask that follows a failed list fails too, and goes on following the list",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble();
+        yield* seeded(pico);
+        const page = yield* show(pico);
+        expect(page.rowOf("Review the cache change")?.textContent).toContain("Archived");
+        yield* pico.fails("pico/transcript/sessions", 1);
+        yield* pico.fails("pico/loop/states", 0, true);
+        yield* wait("3 seconds");
+        yield* pico.states([
+          { session: ids.review, archived: false, lastMessage: at(2026, 12, 30, 10) },
+        ]);
+        yield* wait("1 second");
+        expect(page.rowOf("Review the cache change")?.textContent).not.toContain("Archived");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "searches the newest sessions about every second while messages keep coming, without waiting for them to stop",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble();
+        yield* seeded(pico);
+        pico.state.hits = [
+          { session: ids.speed, seq: 12, snippet: "the cache drops", matches: [[4, 9]] },
+        ];
+        const page = yield* show(pico);
+        yield* page.type(page.one("input[type=search]"), "cache");
+        yield* wait("1 second");
+        expect(page.texts("li p")).toStrictEqual(["the cache drops"]);
+        for (let n = 0; n < 10; n += 1) {
+          if (n === 2)
+            pico.state.hits = [
+              ...pico.state.hits,
+              { session: ids.notes, seq: 30, snippet: "the cache again", matches: [[4, 9]] },
+            ];
+          yield* pico.states([
+            { session: ids.speed, archived: false, lastMessage: now - 60_000 + n * 1000 },
+            { session: ids.review, archived: true, lastMessage: at(2026, 12, 30, 10) },
+            { session: ids.notes, archived: false, lastMessage: at(2026, 12, 22, 15) },
+            { session: ids.plan, archived: false, lastMessage: at(2026, 11, 3, 9) },
+            { session: ids.maps, archived: true, lastMessage: at(2025, 8, 5, 9) },
+            { session: ids.fresh, archived: false, lastMessage: null },
+            { session: ids.child, archived: false, lastMessage: now - 60_000 },
+          ]);
+          yield* wait("500 millis");
+        }
+        expect(page.texts("li p")).toContain("the cache again");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "searches the sessions that joined meanwhile when a search that failed is asked again",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble();
+        yield* seeded(pico);
+        pico.state.searchGate = () => Effect.fail({ _tag: "Failed", message: "index is locked" });
+        const page = yield* show(pico);
+        yield* page.type(page.one("input[type=search]"), "cache");
+        yield* wait("1500 millis");
+        const joined = session(40);
+        yield* pico.sessions([...Object.values(ids), joined]);
+        yield* wait("1 second");
+        pico.state.searchGate = () => Effect.void;
+        yield* wait("2 seconds");
+        const last = pico.state.searches.at(-1)?.["sessions"] as ReadonlyArray<string>;
+        expect(last).toContain(joined);
       }).pipe(Effect.scoped),
   );
 

@@ -10,7 +10,6 @@ import styles from "./history.module.css";
 
 type H = Html.H<typeof Message.Type>;
 
-// The place for what a click opens: beside with Mod, else in the place of the conversation that is open.
 // Control+click is a right click on a Mac, the one platform where Control is not Mod, and opens nothing.
 const placeOf = (keys: Pick<Html.PointerPayload, "ctrl" | "meta">) => {
   if (isMod(keys)) return "beside" as const;
@@ -26,7 +25,6 @@ const opened = (
   return where === undefined ? undefined : Message.ClickedRow({ session, seq, where });
 };
 
-// The text cut at the marks, which are the ranges of it to draw marked.
 const pieces = (h: H, text: string, marks: ReadonlyArray<Mark>) => {
   const bounds = [0, ...marks.flatMap(([start, end]) => [start, end]), text.length];
   return bounds.slice(0, -1).flatMap((start, at) => {

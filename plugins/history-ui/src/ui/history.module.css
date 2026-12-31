@@ -201,7 +201,6 @@
   touch-action: manipulation;
 }
 
-/* The whole row is the button's hit area; the Unarchive button sits above it. */
 .open::after {
   content: "";
   position: absolute;

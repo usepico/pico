@@ -9,7 +9,6 @@ import { mod, press } from "./keys-home.ts";
 import { panels, promise, settled } from "./layout-window.ts";
 import { boxOf, launchWithBox, rowsOf } from "./palette-home.ts";
 
-// A time in the zone of the machine; the page's clock is set to noon on Thursday 31 December 2026.
 export const local = (year: number, month: number, day: number, hour = 12, minute = 0) =>
   DateTime.toEpochMillis(
     DateTime.makeZonedUnsafe(
@@ -95,7 +94,6 @@ export const searchField = ({ page }: Window) =>
 export const search = (window: Window, text: string) =>
   Effect.gen(function* () {
     yield* promise(() => searchField(window).fill(text));
-    // The rows change once the message search has answered; the page dims them until then.
     yield* settled(
       promise(() => historyOf(window).locator("[aria-busy=true]").count()),
       (busy) => busy === 0,
@@ -103,7 +101,6 @@ export const search = (window: Window, text: string) =>
     );
   });
 
-// The titles of the rows once they are these: the page learns of a change from a stream a moment after it.
 export const titlesAre = (
   window: Window,
   expected: ReadonlyArray<string>,

@@ -390,8 +390,8 @@ catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks
 [[mutant]]
 id = 'history-ui: the list of sessions is not asked again after a failure'
 file = 'plugins/history-ui/src/ui/data.ts'
-find = '''.pipe(Stream.retry(Schedule.spaced(askAgainAfter)))'''
-replace = ''''''
+find = '''ask.pipe(Stream.retry(Schedule.spaced(askAgainAfter)), Stream.orDie)'''
+replace = '''ask.pipe(Stream.orDie)'''
 catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks the list of sessions again when it fails, and lists them once it answers" }
 
 [[mutant]]
@@ -404,7 +404,7 @@ catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "reaches every
 [[mutant]]
 id = 'history-ui: a failed search is not asked again'
 file = 'plugins/history-ui/src/ui/data.ts'
-find = '''attempt(ids, researchAfter),'''
+find = '''attempt(researchAfter),'''
 replace = '''Stream.empty,'''
 catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "searches the messages again once pico is back after a search that failed while it was away, and says so until then" }
 
@@ -463,3 +463,24 @@ file = 'plugins/history-ui/src/ui/palette.ts'
 find = '''archived.has(session) ? " · Archived" : ""'''
 replace = '''""'''
 catcher = { test = 'plugins/history-ui/src/palette.test.ts', title = "adds Archived to the title of a message whose session is archived" }
+
+[[mutant]]
+id = 'history-ui: the ask that follows a failed list is not asked again when it fails'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''const again = endlessly(daemon.subscribe(TranscriptApi.actions.sessions, {})).pipe('''
+replace = '''const again = daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(Stream.orDie,'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks the list of sessions again when the ask that follows a failed list fails too, and goes on following the list" }
+
+[[mutant]]
+id = 'history-ui: a search under way is thrown away for a change of the sessions'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''Stream.flatMap(([, n]) => attempt(n === 0 ? "0 millis" : researchAfter), {'''
+replace = '''Stream.switchMap(([, n]) => attempt(n === 0 ? "0 millis" : researchAfter), {'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "searches the newest sessions about every second while messages keep coming, without waiting for them to stop" }
+
+[[mutant]]
+id = 'history-ui: a search takes the sessions it was asked with, not the newest'
+file = 'plugins/history-ui/src/ui/data.ts'
+find = '''Effect.andThen(Ref.get(latest)),'''
+replace = '''Effect.andThen(Ref.make<ReadonlyArray<SessionId>>([]).pipe(Effect.flatMap(Ref.get))),'''
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "searches the sessions that joined meanwhile when a search that failed is asked again" }

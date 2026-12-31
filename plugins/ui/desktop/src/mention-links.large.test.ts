@@ -1,0 +1,180 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { tempDir } from "@usepico/kernel/testing";
+import { writeMention } from "@usepico/mentions/api";
+import { BuiltApp, type Window } from "../test/electron.ts";
+import {
+  launch,
+  newSpace,
+  openFromTree,
+  panels,
+  promise,
+  settled,
+  spaces,
+} from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
+import { written } from "../test/user-plugins.ts";
+
+const model = { provider: "anthropic", model: "claude-fable-5" };
+const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
+const s2 = "01KDVDNA006WS0A7AS7VS1T4S2";
+const neverMade = "01KDVDNA006WS0A7AS7VS1T4S9";
+
+let inputs = 0;
+const inputId = () => `01KDVDNAZ9GMVY4WD7SY5WX${String(++inputs).padStart(3, "0")}`;
+
+const odd = [
+  "my notes.md",
+  "登录.ts",
+  "100%.md",
+  "what?.md",
+  "#1.md",
+  "a&b.md",
+  "f(1).ts",
+  "notes:12",
+];
+
+const chip = (label: string, type: string, id: string) => writeMention({ label, type, id });
+
+const world = (extraToml = "", plugins: Record<string, Record<string, string>> = {}) =>
+  Effect.gen(function* () {
+    const home = yield* picoHomeWith(extraToml);
+    for (const [folder, files] of Object.entries(plugins)) yield* written(home.home, folder, files);
+    const daemon = yield* startDaemon(home);
+    const script = yield* scriptOn(home.home);
+    const project = `${home.dir}/demo`;
+    const skill = `${project}/.agents/skills/harbor-review/SKILL.md`;
+    yield* Effect.promise(async () => {
+      await mkdir(`${project}/.agents/skills/harbor-review`, { recursive: true });
+      await writeFile(
+        skill,
+        "---\nname: harbor-review\ndescription: Reviews the harbor\n---\nSteps.\n",
+      );
+      await writeFile(`${project}/plan.md`, "the plan");
+      for (const name of odd) await writeFile(`${project}/${name}`, `content of ${name}`);
+    });
+    const { id } = (yield* script("pico/workspaces/create", {
+      name: "demo",
+      projects: [project],
+    })) as { readonly id: string };
+    for (const session of [s1, s2]) {
+      yield* script("pico/loop/create", { id: session, cwd: project, model });
+      yield* script("pico/workspaces/open", { workspace: id, session });
+    }
+    yield* script("pico/loop/send", { session: s1, id: inputId(), text: "first" });
+    yield* script("pico/loop/send", { session: s2, id: inputId(), text: "Harbor tide log" });
+    const window = yield* launch(home.home, yield* tempDir);
+    const problems: Array<string> = [];
+    window.page.on("console", (message) => problems.push(message.text()));
+    return { home, daemon, script, project, skill, window, problems };
+  });
+
+const chipsIn = (window: Window, session: string) =>
+  window.page
+    .locator(`.pico-space-dock:not([hidden]) section[aria-label="Session ${session}"]`)
+    .getByLabel("User")
+    .locator("[data-mention]");
+
+// Opens the session from the tree, sends the text as its message and waits until the chips are drawn.
+const sending = (
+  { window, script }: Pick<Effect.Success<ReturnType<typeof world>>, "window" | "script">,
+  text: string,
+  count: number,
+) =>
+  Effect.gen(function* () {
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* openFromTree(window, s1);
+    yield* promise(() =>
+      window.page
+        .locator(`section[aria-label="Session ${s1}"]`)
+        .getByText(replyTo("first"))
+        .waitFor({ timeout: 10_000 }),
+    );
+    yield* script("pico/loop/send", { session: s1, id: inputId(), text });
+    const chips = chipsIn(window, s1);
+    yield* promise(() => chips.nth(count - 1).waitFor({ timeout: 20_000 }));
+    return chips;
+  });
+
+const rolesOf = (chips: ReturnType<typeof chipsIn>) =>
+  promise(() => chips.evaluateAll((all) => all.map((one) => one.getAttribute("role"))));
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "8 minutes",
+})("a mention chip in a sent message", (it) => {
+  it.effect(
+    "opens the file, skill, session and automation it names, reveals the same tab again, also from another Space, and leaves the conversation being read",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world();
+        const { window, project, skill } = w;
+        const message = `Review ${chip("harbor-review", "pico/skills/skill", skill)}, ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)}, ${chip("Harbor tide log", "pico/transcript/session", s2)} and ${chip("scratch", "pico/automation/automation", "pico/retention/scratch")} today`;
+        const chips = yield* sending(w, message, 4);
+        yield* settled(rolesOf(chips), (roles) => roles.every((role) => role === "link"));
+        const reading = window.page.getByRole("tab", { name: "first", exact: true });
+        const titles = ["harbor-review", "plan.md", "Harbor tide log", "scratch"];
+        const tabsNow = () =>
+          Effect.map(panels(window), (shown) =>
+            shown.flat().map((tab) => tab.replace(/ \*$/u, "")),
+          );
+        for (const [at, title] of titles.entries()) {
+          yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
+          yield* promise(() => chips.nth(at).click());
+          yield* settled(panels(window), (shown) => shown.flat().includes(`${title} *`));
+        }
+        const all = yield* tabsNow();
+        expect(all.filter((tab) => titles.includes(tab))).toStrictEqual(titles);
+        expect(all).toContain("first");
+
+        for (const [at, title] of titles.entries()) {
+          yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
+          yield* promise(() => chips.nth(at).click());
+          yield* settled(panels(window), (shown) => shown.flat().includes(`${title} *`));
+          expect(yield* tabsNow()).toStrictEqual(all);
+        }
+
+        yield* newSpace(window);
+        yield* settled(spaces(window), (shown) => shown.join() === "Space 1,Space 2 *");
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromTree(window, s1);
+        const there = chipsIn(window, s1);
+        yield* promise(() => there.nth(3).waitFor({ timeout: 10_000 }));
+        yield* promise(() => there.nth(1).click());
+        yield* settled(spaces(window), (shown) => shown.join() === "Space 1 *,Space 2");
+        yield* settled(panels(window), (shown) => shown.flat().includes("plan.md *"));
+        expect(yield* tabsNow()).toStrictEqual(all);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "opens a file whose name has a space, Chinese, %, ?, #, &, parentheses or a line suffix, each in its own tab",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world();
+        const { window, project } = w;
+        const message = odd
+          .map((name) => chip(name, "pico/files-tools/file", `${project}/${name}`))
+          .join(" ");
+        const chips = yield* sending(w, message, odd.length);
+        const reading = window.page.getByRole("tab", { name: "first", exact: true });
+        for (const [at, name] of odd.entries()) {
+          yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
+          yield* promise(() => chips.nth(at).click());
+          yield* settled(panels(window), (shown) => shown.flat().includes(`${name} *`));
+          yield* promise(() =>
+            window.page.getByText(`content of ${name}`).first().waitFor({ timeout: 10_000 }),
+          );
+        }
+        const shown = (yield* panels(window)).flat().map((tab) => tab.replace(/ \*$/u, ""));
+        expect(odd.every((name) => shown.includes(name))).toBe(true);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+});
+
+void rm;

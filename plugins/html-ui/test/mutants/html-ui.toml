@@ -293,8 +293,15 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vi
 [[mutant]]
 id = "html-ui: a click is decided before the page has handled it"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (url === null || url.trim()[0] === "#") return;'
-replace = 'if (event.defaultPrevented || url === null || url.trim()[0] === "#") return;'
+find = 'setTimeout(() => {\n            if (target === null)'
+replace = 'queueMicrotask(() => {\n            if (target === null)'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: the address of a link is read before the page has handled the click"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'const url = address();'
+replace = 'const url = before;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]

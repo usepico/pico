@@ -406,6 +406,8 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
 <div id="host"></div><script>host.attachShadow({ mode: "open" }).innerHTML = '<a id="shadow" href="https://example.com/shadow">shadow</a>';</script>
 <svg xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="30"><a id="xlink" xlink:href="https://example.com/xlink"><text y="20">xlink</text></a></svg>
 <div onclick="total.title = 'card'"><a id="stop" href="https://example.com/stop" onclick="event.stopPropagation()">stop</a></div>
+<a id="change" href="https://example.com/old" onclick="this.href = 'https://example.com/new'">change</a>
+<a id="gone" href="https://example.com/gone" onclick="this.remove()">gone</a>
 <a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
 <a id="hash" href="#part">hash</a>
 <a id="file" href="file:///etc/hosts">file</a>
@@ -453,6 +455,8 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           ["#shadow", "https://example.com/shadow"],
           ["#xlink", "https://example.com/xlink"],
           ["#stop", "https://example.com/stop"],
+          ["#change", "https://example.com/new"],
+          ["#gone", "https://example.com/gone"],
         ] as const;
         for (const [id, address] of opens) {
           yield* afterGap;

@@ -395,8 +395,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const found = yield* promise(() =>
           page.evaluate((selector) => {
-            const mark = document.querySelectorAll(`${selector} > div:first-child > button`)[99]
-              ?.firstElementChild;
+            const mark =
+              document.querySelectorAll(`${selector} > div:first-child > button`)[99]
+                ?.firstElementChild ?? undefined;
             const box = mark?.getBoundingClientRect();
             if (mark === undefined || box === undefined) return [];
             const next = mark.parentElement?.nextElementSibling?.firstElementChild;

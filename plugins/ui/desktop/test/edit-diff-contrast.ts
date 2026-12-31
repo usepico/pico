@@ -92,7 +92,7 @@ const style = () => {
   );
   return (["+", "-"] as const).map((sign) => {
     const row = `\\.row\\[data-sign="${sign === "+" ? "\\+" : sign}"\\]`;
-    const [, token, tint] = only(
+    const [, tintToken, tint] = only(
       editCss,
       new RegExp(
         `${row} \\{\\n  background: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, transparent\\);\\n\\}`,
@@ -108,11 +108,10 @@ const style = () => {
       ),
       `sign color of ${sign}`,
     );
-    if (token !== signToken)
-      throw new Error(`the tint and the sign of ${sign} use different tokens`);
     return {
       sign,
-      token: token ?? "",
+      tintToken: tintToken ?? "",
+      signToken: signToken ?? "",
       tint: Number(tint),
       signShare: Number(signShare),
       text2,
@@ -135,9 +134,9 @@ export const rows = (): ReadonlyArray<Row> => {
     (["light", "dark"] as const).flatMap((appearance) => {
       const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
       const text = mixOklab(color("foreground"), styles[0]?.text2 ?? 0, color("muted-foreground"));
-      return styles.flatMap(({ sign, token, tint, signShare }) => {
-        const row = over(color(token), tint / 100, color("muted"));
-        const signColor = mixOklab(color(token), signShare, color("foreground"));
+      return styles.flatMap(({ sign, tintToken, signToken, tint, signShare }) => {
+        const row = over(color(tintToken), tint / 100, color("muted"));
+        const signColor = mixOklab(color(signToken), signShare, color("foreground"));
         return (
           [
             ["sign", signColor],
@@ -162,15 +161,14 @@ export interface Distance {
 }
 
 // How far apart the colors of the + sign and the - sign of an edit's diff are in the a/b plane of
-// OKLab, the hue and chroma, in each theme and appearance. Tint and sign share a token, so the
-// signs stand for the rows.
+// OKLab, the hue and chroma, in each theme and appearance. The signs stand for the rows.
 export const signDistances = (): ReadonlyArray<Distance> => {
   const styles = style();
   return ThemeName.literals.flatMap((theme) =>
     (["light", "dark"] as const).map((appearance) => {
       const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
-      const [added = [], removed = []] = styles.map(({ token, signShare }) =>
-        toOklab(mixOklab(color(token), signShare, color("foreground"))),
+      const [added = [], removed = []] = styles.map(({ signToken, signShare }) =>
+        toOklab(mixOklab(color(signToken), signShare, color("foreground"))),
       );
       return {
         theme,
@@ -181,6 +179,33 @@ export const signDistances = (): ReadonlyArray<Distance> => {
         ),
       };
     }),
+  );
+};
+
+export interface Hue {
+  readonly theme: ThemeName;
+  readonly appearance: "light" | "dark";
+  readonly part: "tint" | "sign";
+  readonly token: string;
+  readonly hue: number;
+}
+
+// The OKLab hue in degrees (green is about 142, yellow 110, teal 180, blue 264) of the token that an
+// added row's tint and its + are drawn from, in each theme and appearance.
+export const addedHues = (): ReadonlyArray<Hue> => {
+  const added = style().find(({ sign }) => sign === "+");
+  return ThemeName.literals.flatMap((theme) =>
+    (["light", "dark"] as const).flatMap((appearance) =>
+      (
+        [
+          ["tint", added?.tintToken ?? ""],
+          ["sign", added?.signToken ?? ""],
+        ] as const
+      ).map(([part, token]) => {
+        const [, a = 0, b = 0] = toOklab(parse(themes[theme][token]?.[appearance] ?? ""));
+        return { theme, appearance, part, token, hue: (Math.atan2(b, a) * 180) / Math.PI };
+      }),
+    ),
   );
 };
 
@@ -196,6 +221,10 @@ if (import.meta.main) {
   for (const { theme, appearance, distance } of signDistances())
     lines.push(
       `${theme.padEnd(10)} ${appearance.padEnd(5)} ${distance.toFixed(3)}  distance of the signs`,
+    );
+  for (const { theme, appearance, part, token, hue } of addedHues())
+    lines.push(
+      `${theme.padEnd(10)} ${appearance.padEnd(5)} ${hue.toFixed(0).padStart(5)}  hue of the ${part} of a + row, --${token}`,
     );
   lines.push(`${all.length} pairs, ${failing.length} under 4.5:1`);
   process.stdout.write(`${lines.join("\n")}\n`);

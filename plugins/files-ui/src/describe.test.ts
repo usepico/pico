@@ -2,7 +2,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
-import { drawn, plain } from "@usepico/images/testing";
+import { drawn, plain, quarters, turned } from "@usepico/images/testing";
 import { watched, withFilesUi } from "../test/files-ui.ts";
 import {
   avif,
@@ -194,6 +194,105 @@ it.live(
         "c.txt": "text",
         "d.txt": "text",
         "e.svg": "text",
+      });
+    }),
+);
+
+const dimensionsOfFiles = (files: ReadonlyArray<readonly [string, Uint8Array]>) =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() =>
+        Promise.all(files.map(([name, bytes]) => writeFile(`${dir}/${name}`, bytes))),
+      );
+      const found = yield* Effect.forEach(files, ([name]) =>
+        first(`${dir}/${name}`).pipe(
+          Effect.map((state) =>
+            state._tag === "Found" && state.file.kind === "file"
+              ? (state.file.dimensions ?? null)
+              : state._tag,
+          ),
+        ),
+      );
+      return Object.fromEntries(files.map(([name], at) => [name, found[at]]));
+    }),
+  );
+
+const padded = (jpeg: Uint8Array, length: number) => {
+  const segment = new Uint8Array(4 + length);
+  segment.set([0xff, 0xe1, (length + 2) >> 8, (length + 2) & 255]);
+  return Uint8Array.from([...jpeg.subarray(0, 2), ...segment, ...jpeg.subarray(2)]);
+};
+
+it.live(
+  "gives the size a raster picture shows at, as EXIF turns it, also when the EXIF block is longer than the 8 KiB the content is told from, and none for a picture it cannot measure",
+  () =>
+    Effect.gen(function* () {
+      const jpeg = yield* drawn(quarters(30, 10), "jpeg");
+      expect(
+        yield* dimensionsOfFiles([
+          ["a.png", yield* drawn(plain(16, 24))],
+          ["b.jpg", jpeg],
+          ["c.jpg", turned(jpeg, 6)],
+          ["d.jpg", padded(turned(jpeg, 8), 20_000)],
+          ["e.webp", yield* drawn(plain(7, 5), "webp")],
+          [
+            "f.gif",
+            Uint8Array.fromBase64(
+              "R0lGODdhEAAQAIEAAPDIeDx4vgAAAAAAACwAAAAAEAAQAEAINgADCBxIsKBBgQAAHDyYcCHChBAjOgzQcOLAig4jSrTIsaNBjBZBThT5USNJiiYhFkyp0SPBgAA7",
+            ),
+          ],
+          ["g.ico", ico()],
+          ["h.png", (yield* drawn(plain(16, 24))).subarray(0, 12)],
+          ["i.txt", encoded("not a picture")],
+          ["j.bin", new Uint8Array([0, 1, 2])],
+        ]),
+      ).toStrictEqual({
+        "a.png": { width: 16, height: 24 },
+        "b.jpg": { width: 30, height: 10 },
+        "c.jpg": { width: 10, height: 30 },
+        "d.jpg": { width: 10, height: 30 },
+        "e.webp": { width: 7, height: 5 },
+        "f.gif": { width: 16, height: 16 },
+        "g.ico": null,
+        "h.png": null,
+        "i.txt": null,
+        "j.bin": null,
+      });
+    }),
+);
+
+it.live(
+  "gives the size of an SVG as a browser lays it out, and none when its root tells nothing",
+  () =>
+    Effect.gen(function* () {
+      const svg = (attributes: string, before = "") =>
+        encoded(
+          `<?xml version="1.0"?>${before}<svg xmlns="http://www.w3.org/2000/svg" ${attributes}><rect/></svg>`,
+        );
+      expect(
+        yield* dimensionsOfFiles([
+          ["a.svg", svg('width="120" height="40"')],
+          ["b.svg", svg('width="1in" height="12pt" viewBox="0 0 1 1"')],
+          ["c.svg", svg('viewBox="0 0 300 100"')],
+          ["d.svg", svg('width="150" viewBox="0 0 300 100"')],
+          ["e.svg", svg('height="50" viewBox="0, 0, 300, 100"', "<!-- a > b -->")],
+          ["f.svg", svg('width="100%" height="50%" viewBox="0 0 30 20"')],
+          ["g.svg", svg('width="50"')],
+          ["h.svg", svg("")],
+          ["i.svg", svg('viewBox="0 0 0 5"')],
+          ["j.txt", svg('width="120" height="40"')],
+        ]),
+      ).toStrictEqual({
+        "a.svg": { width: 120, height: 40 },
+        "b.svg": { width: 96, height: 16 },
+        "c.svg": { width: 300, height: 100 },
+        "d.svg": { width: 150, height: 50 },
+        "e.svg": { width: 150, height: 50 },
+        "f.svg": { width: 30, height: 20 },
+        "g.svg": null,
+        "h.svg": null,
+        "i.svg": null,
+        "j.txt": null,
       });
     }),
 );

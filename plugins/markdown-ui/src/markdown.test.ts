@@ -87,6 +87,7 @@ const framesUi = UiPlugin.define(UiPlugin.api("acme/frame-ui", { features: [Fram
       view: (h) =>
         h.span
           .attr("role", "img")
+          .attr("data-in-link", String(h.props.inLink))
           .children(`${h.props.alt} ${typeof h.props.data === "string" ? h.props.data : ""}`),
     }),
   ),
@@ -277,6 +278,11 @@ describe("Markdown", () => {
         change({ text: said, embeds: [imageAt("/a.png", "a"), imageAt("/b.png", "b")] });
         yield* settled(() => element.querySelectorAll('[role="img"]').length === 5);
         expect(paragraphs()).toStrictEqual(["a x a b y b c x a d w", "p aq b"]);
+        expect(
+          [...element.querySelectorAll('[role="img"]')].map((each) =>
+            each.getAttribute("data-in-link"),
+          ),
+        ).toStrictEqual(["false", "false", "false", "true", "true"]);
         expect(
           [...element.querySelectorAll("a")].map((link) => [
             link.getAttribute("href"),

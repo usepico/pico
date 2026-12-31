@@ -34,7 +34,7 @@ const Root = Html.component({
       h.props.embed !== undefined &&
         EmbedView(imageEmbedType).render(h, {
           key: "embed",
-          props: { data: h.props.embed, alt: "A chart" },
+          props: { data: h.props.embed, alt: "A chart", inLink: false },
           fallback: () => h.span("Loading the Feature"),
         }),
     ),

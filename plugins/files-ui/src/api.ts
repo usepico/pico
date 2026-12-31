@@ -122,5 +122,6 @@ const offer = (
 
 export const FilesUi = { ...base, offer };
 
+export { pathOfHref } from "./ui/href.ts";
 export { mebibytes } from "./ui/size.ts";
 export { FileViewer, type BytesShown, type DirectoryShown, type TextShown } from "./viewer.ts";

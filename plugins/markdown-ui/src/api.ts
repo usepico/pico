@@ -3,6 +3,7 @@ import * as Feature from "effect/ui/Feature";
 import { ActionName } from "@usepico/kernel-api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 
+export { destinations } from "./destinations.ts";
 export { MarkdownUiApi } from "./plugin-api.ts";
 export { type EmbedOf, replyEmbeds, type WebEmbedOf } from "./reply-embeds.ts";
 
@@ -137,7 +138,7 @@ export interface EmbedViewOf<T extends string> {
 
 const embedViewOf = <T extends string>(type: T) =>
   Feature.Service<EmbedViewOf<T>>()(`${type}/embed-view`, {
-    props: Schema.Struct({ data: Schema.Json, alt: Schema.String }),
+    props: Schema.Struct({ data: Schema.Json, alt: Schema.String, inLink: Schema.Boolean }),
   });
 
 const embedViews = new Map<string, unknown>();

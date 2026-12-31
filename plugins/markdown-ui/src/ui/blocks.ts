@@ -93,7 +93,7 @@ const inlines = <M>(
         return h.span.class(styles.image).children(
           EmbedView(each.type).render(h, {
             key: at.key,
-            props: { data: each.data, alt: each.alt },
+            props: { data: each.data, alt: each.alt, inLink },
             fallback: () => {
               if (inLink) return h.span.children(each.alt);
               return webHref(each.href) === undefined

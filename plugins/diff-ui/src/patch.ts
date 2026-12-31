@@ -18,7 +18,7 @@ export type PatchPart =
 const hunkHeader = /^@@ -(\d{1,15})(?:,(\d{1,15}))? \+(\d{1,15})(?:,(\d{1,15}))? @@/u;
 // The extended header lines of git, each in the form git writes it.
 const gitMeta =
-  /^(?:(old mode|new mode|deleted file mode|new file mode) ([0-7]{6})|(copy from|copy to|rename from|rename to) (\S.*)|(similarity index|dissimilarity index) (\d{1,3})%|(index) [0-9a-f]{4,}\.\.[0-9a-f]{4,}(?: [0-7]{6})?)$/u;
+  /^(?:(old mode|new mode|deleted file mode|new file mode) ([0-7]{6})|(copy from|copy to|rename from|rename to) (.+)|(similarity index|dissimilarity index) (\d{1,3})%|(index) [0-9a-f]{4,}\.\.[0-9a-f]{4,}(?: [0-7]{6})?)$/u;
 const binaryFiles = /^Binary files .+ and .+ differ$/u;
 const plainDiff = /^diff(?: -\S+(?: [0-9a-f]+)?)+ \S+(?: \S+)?$/u;
 const payload = /^[A-Za-z][0-9A-Za-z!#$%&()*+\-;<=>?@^_`{|}~]+$/u;
@@ -142,6 +142,7 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     const meta = new Map<string, string>();
     let binary = false;
     let binaryLine = "";
+    let blockRead = false;
     const afterHeader = at;
     for (; git && at < lines.length; at++) {
       const line = lines[at] ?? "";
@@ -155,6 +156,7 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
         binary = true;
         at++;
         while (/^(?:literal|delta) \d+$/u.test(lines[at] ?? "")) {
+          blockRead ||= lines[at] === "literal 0" || isPayload(lines[at + 1]);
           at++;
           while (isPayload(lines[at])) at++;
           if (lines[at] === "") at++;
@@ -187,6 +189,7 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
         toName !== undefined &&
         namesFit(first.slice("diff --git ".length), fromName, toName)
       ) &&
+      !blockRead &&
       !binaryFits(first.slice("diff --git ".length), binaryLine)
     )
       return start + 1;

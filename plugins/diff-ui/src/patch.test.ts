@@ -276,10 +276,34 @@ describe("parsePatch of other diffs", () => {
     expect(files(renamed).map(({ path, from }) => [path, from])).toStrictEqual([
       ["q/y.ts", "p/x.ts"],
     ]);
+    const dropped = parsePatch("--- a/old.txt\n+++ b/new.txt\n@@ -1 +1 @@\n-a\n+b\n");
+    expect(files(dropped).map(({ path, from }) => [path, from])).toStrictEqual([
+      ["b/new.txt", "a/old.txt"],
+    ]);
     const longer = parsePatch("--- old/x.ts\n+++ new/x.ts\n@@ -1 +1 @@\n-a\n+b\n");
     expect(files(longer).map(({ path, from }) => [path, from])).toStrictEqual([
       ["new/x.ts", "old/x.ts"],
     ]);
+  });
+
+  it("confirms the header of a binary patch whose names no other line confirms by its block, and by nothing less", () => {
+    const header = "diff --git old/a.bin new/b.bin\nindex 1111111..2222222 100644\n";
+    const block = `${header}GIT binary patch\nliteral 4\nD00000\n\n`;
+    const file = only(block);
+    expect([file?.from, file?.path, file?.notes]).toStrictEqual([
+      "old/a.bin",
+      "new/b.bin",
+      ["Binary file"],
+    ]);
+    expect(texts(parsePatch(block))).toStrictEqual([]);
+    const named = "diff --git a/x.bin b/y.bin\nindex 1111111..2222222 100644\n";
+    const line = only(`${named}Binary files a/x.bin and b/y.bin differ\n`);
+    expect([line?.from, line?.path]).toStrictEqual(["x.bin", "y.bin"]);
+    expect(files(parsePatch(`${named}Binary files a/x.bin and b/z.bin differ\n`))).toStrictEqual(
+      [],
+    );
+    const words = parsePatch(`${header}GIT binary patch\nliteral 4\nnot a payload line\n`);
+    expect(files(words)).toStrictEqual([]);
   });
 
   it("reads plain diff -u, diff -r and Index: headers with timestamps", () => {

@@ -46,23 +46,36 @@ export const nameOf = (text: string) => {
   return tab === -1 ? text : text.slice(0, tab);
 };
 
-export const unprefixed = (name: string) => (name.charAt(1) === "/" ? name.slice(2) : name);
+const split = (name: string) => /^([^/ ]+)\/(.*)$/su.exec(name) ?? undefined;
 
-// git puts a one-character folder before each name: a/ and b/, or with diff.mnemonicPrefix i/ and
-// w/, c/ and o/, 1/ and 2/. Two names that differ in that folder alone carry it.
+// Two names that differ in their first folder alone: that folder is a prefix, such as the one
+// of --src-prefix, or of git's mnemonicPrefix (i/ and w/, c/ and o/, 1/ and 2/).
+const carries = (old: string, added: string) => {
+  const [one, other] = [split(old), split(added)];
+  return one !== undefined && other !== undefined && one[2] === other[2] && one[1] !== other[1];
+};
+
+// The one-character folders of a plain diff of a/x and b/x are such a prefix.
 export const prefixPair = (old: string, added: string) =>
-  (old.startsWith("a/") && added.startsWith("b/")) ||
-  (old.charAt(1) === "/" &&
-    added.charAt(1) === "/" &&
-    old.charAt(0) !== added.charAt(0) &&
-    old.slice(2) === added.slice(2));
+  old.charAt(1) === "/" && added.charAt(1) === "/" && carries(old, added);
+
+export const unprefixed = (name: string) => split(name)?.[2] ?? name;
+
+// A git header line carries a/ and b/ whatever follows them, as a rename does.
+const gitPrefixed = (old: string, added: string) =>
+  (old.startsWith("a/") && added.startsWith("b/")) || carries(old, added);
 
 // The two names of `diff --git a/x b/x`, which a name with a space leaves ambiguous: git itself
 // takes the split where both sides name the same file.
 export const gitNames = (rest: string) => {
   const strip = (a: string, b: string) =>
-    prefixPair(a, b)
-      ? { a: a.slice(2), b: b.slice(2), prefixed: true, exact: a.slice(2) === b.slice(2) }
+    gitPrefixed(a, b)
+      ? {
+          a: unprefixed(a),
+          b: unprefixed(b),
+          prefixed: true,
+          exact: unprefixed(a) === unprefixed(b),
+        }
       : { a, b, prefixed: false, exact: a === b };
   if (rest.startsWith('"')) {
     const first = quoted(rest);
@@ -75,7 +88,7 @@ export const gitNames = (rest: string) => {
   for (let at = rest.indexOf(" "); at !== -1; at = rest.indexOf(" ", at + 1)) {
     const [left, right] = [rest.slice(0, at), rest.slice(at + 1)];
     if (left === right) return { a: left, b: right, prefixed: false, exact: true };
-    if (prefixPair(left, right) && left.slice(2) === right.slice(2)) return strip(left, right);
+    if (carries(left, right)) return strip(left, right);
   }
   const space = rest.indexOf(" ");
   return space === -1 ? undefined : strip(rest.slice(0, space), rest.slice(space + 1));

@@ -70,8 +70,8 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted 
 [[mutant]]
 id = "diff-ui: two names of a git header are split at the first space"
 file = 'plugins/diff-ui/src/names.ts'
-find = 'left.slice(2) === right.slice(2))'
-replace = 'false)'
+find = 'if (carries(left, right))'
+replace = 'if (false)'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "reads a quoted name with octal escapes, a name with spaces and a trailing tab, and a diff made without a/ and b/ prefixes" }
 
 [[mutant]]
@@ -542,15 +542,15 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "writes a file a
 [[mutant]]
 id = "diff-ui: a one-character folder that both names share is dropped"
 file = "plugins/diff-ui/src/names.ts"
-find = "old.charAt(0) !== added.charAt(0) &&"
+find = "&& one[1] !== other[1]"
 replace = ""
 catcher = { test = "plugins/diff-ui/src/patch.test.ts", title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
 
 [[mutant]]
 id = "diff-ui: two names with another folder each lose it though their files differ"
 file = "plugins/diff-ui/src/names.ts"
-find = "old.slice(2) === added.slice(2));"
-replace = "true);"
+find = "one[2] === other[2] &&"
+replace = ""
 catcher = { test = "plugins/diff-ui/src/patch.test.ts", title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
 
 [[mutant]]
@@ -558,7 +558,7 @@ id = "diff-ui: only a/ and b/ are git's prefix"
 file = "plugins/diff-ui/src/names.ts"
 find = 'old.charAt(1) === "/" &&'
 replace = "false &&"
-catcher = { test = "plugins/diff-ui/src/patch-property.test.ts", title = "shows the names of a diff with diff.mnemonicPrefix without git's one-character folders" }
+catcher = { test = "plugins/diff-ui/src/patch.test.ts", title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
 
 [[mutant]]
 id = "diff-ui: an index line needs no hashes"
@@ -584,7 +584,7 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "gives each meta
 [[mutant]]
 id = "diff-ui: a rename line needs no name"
 file = 'plugins/diff-ui/src/patch.ts'
-find = '(copy from|copy to|rename from|rename to) (\S.*)'
+find = '(copy from|copy to|rename from|rename to) (.+)'
 replace = '(copy from|copy to|rename from|rename to) (.*)'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "gives each meta line of a git header its form, and shows a header whose lines have none as text" }
 
@@ -698,18 +698,39 @@ id = "diff-ui: a Binary files line confirms no header"
 file = 'plugins/diff-ui/src/patch.ts'
 find = '!binaryFits(first.slice("diff --git ".length), binaryLine)'
 replace = 'true'
-catcher = { test = 'plugins/diff-ui/src/patch-property.test.ts', title = "shows the two names of a diff whose header names two files that no rename line confirms" }
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "confirms the header of a binary patch whose names no other line confirms by its block, and by nothing less" }
 
 [[mutant]]
 id = "diff-ui: a git header with two differing names shows no old name"
 file = 'plugins/diff-ui/src/patch.ts'
 find = '(change === "modified" ? names?.a : undefined)'
 replace = 'undefined'
-catcher = { test = 'plugins/diff-ui/src/patch-property.test.ts', title = "shows the two names of a diff whose header names two files that no rename line confirms" }
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "confirms the header of a binary patch whose names no other line confirms by its block, and by nothing less" }
 
 [[mutant]]
-id = "diff-ui: a folder with a space is git's prefix"
+id = "diff-ui: names that differ in their first folder alone are two files"
 file = 'plugins/diff-ui/src/names.ts'
-find = 'each.replace(/^[^/ ]+\//u, "")'
-replace = 'each.replace(/^[^/]+\//u, "")'
-catcher = { test = 'plugins/diff-ui/src/patch-property.test.ts', title = "accounts for every non-blank line after one header, meta or payload line is cut, swapped or extended" }
+find = 'one[2] === other[2] && one[1] !== other[1]'
+replace = 'false'
+catcher = { test = 'plugins/diff-ui/src/patch-names.test.ts', title = "gives them for each change with names that need care, and for each option set" }
+
+[[mutant]]
+id = "diff-ui: a rename from a name that starts with a space is text"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '(copy from|copy to|rename from|rename to) (.+)'
+replace = '(copy from|copy to|rename from|rename to) (\S.*)'
+catcher = { test = 'plugins/diff-ui/src/patch-names.test.ts', title = "gives them for a rename and a binary file whose names start or end with a space, in every option set" }
+
+[[mutant]]
+id = "diff-ui: a plain diff drops a/ and b/ whatever follows them"
+file = 'plugins/diff-ui/src/names.ts'
+find = 'old.charAt(1) === "/" && added.charAt(1) === "/" && carries(old, added)'
+replace = 'old.charAt(1) === "/" && added.charAt(1) === "/"'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "keeps a real one-character folder that both names share, and drops it only when it is the only difference" }
+
+[[mutant]]
+id = "diff-ui: a binary block does not confirm the header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '!blockRead &&'
+replace = 'true &&'
+catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "confirms the header of a binary patch whose names no other line confirms by its block, and by nothing less" }

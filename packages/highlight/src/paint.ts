@@ -2,7 +2,7 @@ import { isHighlighted, slices, type Slices, type Syntax } from "./highlight.ts"
 import { syntaxClass } from "./syntax.ts";
 
 const slice = 16384;
-const firstBudget = 8;
+const firstBudget = 100;
 const laterBudget = 10;
 const longestLine = 65536;
 
@@ -123,7 +123,8 @@ const enqueue = (job: Job) => {
 };
 
 // Colors the pieces of text that the units hold, a unit at a time, while it is near the view of its
-// scroller. A piece is the text of one element of the page, and the text of its source is
+// scroller. The first pass of a frame tokenizes only what the units near the view lack, up to a
+// budget that covers the end of a 1 MiB file, so that frame is not drawn plain. A piece is the text of one element of the page, and the text of its source is
 // tokenized from the top in slices, so that the page gets the main thread back between them. A
 // source that a unit near the view needed runs on to its end after the sources such units wait for,
 // so a jump far down finds it colored. A source no unit near the view needed is never opened.
@@ -147,15 +148,13 @@ export const paint = (
   if (units.length === 0 || !isHighlighted(lang)) return () => {};
   const covered = (source: Source) => source.slices?.covered ?? 0;
   const finished = (source: Source) => source.text === "" || (source.slices?.done ?? false);
-  const advanceOne = (source: Source, deadline: number) => {
+  const advanceOne = (source: Source) => {
     const reading = open(source);
     if (reading === undefined) return;
-    do {
-      for (const [part, syntax] of reading.step(slice)) {
-        source.placed.push({ syntax, start: source.at, end: source.at + part.length });
-        source.at += part.length;
-      }
-    } while (!reading.done && performance.now() < deadline);
+    for (const [part, syntax] of reading.step(slice)) {
+      source.placed.push({ syntax, start: source.at, end: source.at + part.length });
+      source.at += part.length;
+    }
   };
   const states = units.map((unit): State => ({ unit, colored: false }));
   const byElement = new Map(states.map((state) => [state.unit.element, state]));
@@ -165,17 +164,22 @@ export const paint = (
       const source = sources[piece.source];
       return source !== undefined && !finished(source) && covered(source) < piece.end;
     });
-  const nextSource = () => {
+  const nextSource = (background: boolean) => {
     for (const state of wanted) {
       const piece = state.colored ? undefined : lacking(state);
       const source = piece === undefined ? undefined : sources[piece.source];
       if (source !== undefined) return source;
     }
+    if (!background) return undefined;
     return sources.find((source) => source.slices !== undefined && !finished(source));
   };
-  const advance = (deadline: number) => {
-    for (let source = nextSource(); source !== undefined; source = nextSource()) {
-      advanceOne(source, deadline);
+  const advance = (deadline: number, background: boolean) => {
+    for (
+      let source = nextSource(background);
+      source !== undefined;
+      source = nextSource(background)
+    ) {
+      advanceOne(source);
       if (performance.now() >= deadline) return;
     }
   };
@@ -213,12 +217,12 @@ export const paint = (
   let timer = 0;
   const tick = () => {
     timer = 0;
-    advance(performance.now() + laterBudget);
+    advance(performance.now() + laterBudget, true);
     flush();
     schedule();
   };
   const schedule = () => {
-    if (timer === 0 && nextSource() !== undefined) timer = window.setTimeout(tick, 0);
+    if (timer === 0 && nextSource(true) !== undefined) timer = window.setTimeout(tick, 0);
   };
   const measure = () => {
     scroller = scrollerOf(container);
@@ -230,7 +234,7 @@ export const paint = (
     }
   };
   const start = (deadline: number) => {
-    advance(deadline);
+    advance(deadline, false);
     flush();
     schedule();
     observer = new IntersectionObserver(

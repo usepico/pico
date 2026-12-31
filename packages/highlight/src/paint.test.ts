@@ -128,4 +128,27 @@ describe("paint", () => {
     vi.runAllTimers();
     expect(colored(far)).toBe(true);
   });
+
+  it("tokenizes in the first frame only what the units near the view lack, and the rest from timers", () => {
+    const line = "const a = 1;\n";
+    const text = line.repeat(8000);
+    const near = unit("const a = 1;", 0, 0);
+    const far = unit("const a = 1;", 0, 100000, text.length - line.length);
+    paint(document.body, "ts", [text], [near, far]);
+    frame();
+    expect(colored(near)).toBe(true);
+    seen[0]?.([{ target: far.element, isIntersecting: true }]);
+    expect(colored(far)).toBe(false);
+    vi.runAllTimers();
+    expect(colored(far)).toBe(true);
+  });
+
+  it("colors a unit deep in a long text in the first frame when its place takes many slices", () => {
+    const line = "const a = 1;\n";
+    const text = line.repeat(8000);
+    const deep = unit("const a = 1;", 0, 0, text.length - line.length);
+    paint(document.body, "ts", [text], [deep]);
+    frame();
+    expect(colored(deep)).toBe(true);
+  });
 });

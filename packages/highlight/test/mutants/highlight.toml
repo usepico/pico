@@ -189,7 +189,7 @@ catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harne
 id = 'highlight: no text is tokenized before the first paint'
 file = 'packages/highlight/src/paint.ts'
 find = '''
-    advance(deadline);
+    advance(deadline, false);
     flush();'''
 replace = '''
     flush();'''
@@ -234,7 +234,7 @@ catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = 
 id = 'highlight: the units are colored before their sources are tokenized in the first frame'
 file = 'packages/highlight/src/paint.ts'
 find = '''
-    advance(deadline);
+    advance(deadline, false);
     flush();
     schedule();'''
 replace = '''
@@ -283,3 +283,17 @@ file = 'packages/highlight/src/paint.ts'
 find = 'source.slices !== undefined && !finished(source)'
 replace = '!finished(source)'
 catcher = { test = 'packages/highlight/src/paint.test.ts', title = "opens no source that no unit near the view needs" }
+
+[[mutant]]
+id = 'highlight: the first frame tokenizes text no unit near the view lacks'
+file = 'packages/highlight/src/paint.ts'
+find = '    advance(deadline, false);'
+replace = '    advance(deadline, true);'
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "tokenizes in the first frame only what the units near the view lack, and the rest from timers" }
+
+[[mutant]]
+id = 'highlight: the first frame is too short to serve a unit deep in a text'
+file = 'packages/highlight/src/paint.ts'
+find = 'const firstBudget = 100;'
+replace = 'const firstBudget = 0;'
+catcher = { test = 'packages/highlight/src/paint.test.ts', title = "colors a unit deep in a long text in the first frame when its place takes many slices" }

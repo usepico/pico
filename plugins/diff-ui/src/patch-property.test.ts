@@ -132,7 +132,7 @@ const known = [
 
 const diffForms = [
   /^diff --git (.+) \1$/u,
-  /^diff --git [^/ ]\/(.+) [^/ ]\/\1$/u,
+  /^diff --git [^/ ]+\/(.+) [^/ ]+\/\1$/u,
   /^diff --git "[^"]*" "[^"]*"$/u,
   /^diff --git [^/ ]\/\S+ [^/ ]\/\S+$/u,
 ];
@@ -148,9 +148,13 @@ const isPayload = (line: string) => {
 const unaccounted = (source: string) => {
   const shown = new Map<string, number>();
   const add = (line: string) => shown.set(line, (shown.get(line) ?? 0) + 1);
+  const shownNames: Array<readonly [string, string]> = [];
   for (const part of parsePatch(source)) {
     if (part.kind === "text") part.text.split("\n").forEach(add);
-    else for (const row of part.file.hunks.flat()) add(`${row.sign}${row.text}`);
+    else {
+      shownNames.push([part.file.from ?? part.file.path, part.file.path]);
+      for (const row of part.file.hunks.flat()) add(`${row.sign}${row.text}`);
+    }
   }
   const lost: Array<string> = [];
   const lines = source.split("\n");
@@ -196,6 +200,8 @@ const unaccounted = (source: string) => {
       );
     const diffLine =
       diffForms.some((form) => form.test(line)) ||
+      (line.startsWith("diff --git ") &&
+        shownNames.some(([old, added]) => line.includes(old) && line.includes(added))) ||
       named ||
       (renamed && /^diff --git \S+ \S+$/u.test(line));
     if (binary || diffLine || line.trim() === "" || known.some((pattern) => pattern.test(line)))
@@ -308,7 +314,7 @@ describe("parsePatch over real git output", () => {
     ).toStrictEqual([
       ["old.txt", "new.txt", "modified"],
       ["src/dock.ts", "notes.md", "modified"],
-      ["old/assets/logo.bin", "new/assets/logo.bin", "modified"],
+      [undefined, "assets/logo.bin", "modified"],
     ]);
     expect(unnamed["git diff of two blobs"]).toContain("diff --git a/src/dock.ts b/notes.md");
   });

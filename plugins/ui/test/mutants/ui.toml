@@ -136,6 +136,13 @@ replace = '"muted-foreground": { light: "#7a7a84"'
 catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --muted-foreground on --card at a contrast of 4.5:1 or more in light' }
 
 [[mutant]]
+id = 'ui theme: the default success text falls under 4.5:1 on a card in light'
+file = 'plugins/ui/src/theme.ts'
+find = 'success: { light: "#1c6b45"'
+replace = 'success: { light: "#3a9a6c"'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --success on --card at a contrast of 4.5:1 or more in light' }
+
+[[mutant]]
 id = "ui hooks: a handler changes the value the check compares with and the caller's value in place"
 file = 'plugins/ui/src/run-hook.ts'
 find = 'handler.run(structuredClone(input))'

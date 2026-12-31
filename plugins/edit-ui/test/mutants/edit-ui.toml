@@ -156,10 +156,10 @@ replace = '''
 catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
 
 [[mutant]]
-id = "edit-ui: an added row has a 14% tint"
+id = "edit-ui: an added row has a 25% tint"
 file = 'plugins/edit-ui/src/ui/edit.module.css'
 find = 'color-mix(in oklab, var(--success) 10%, transparent)'
-replace = 'color-mix(in oklab, var(--success) 14%, transparent)'
+replace = 'color-mix(in oklab, var(--success) 25%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
 
 [[mutant]]

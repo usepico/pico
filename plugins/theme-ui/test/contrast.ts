@@ -42,9 +42,9 @@ export interface Row {
   readonly ratio: number;
 }
 
-// Text on the surfaces the window draws it on: foreground, muted-foreground, destructive and success on
-// every surface, each *-foreground on its own color, and each syntax color on muted, where code is drawn.
-// secondary and accent are translucent, so they are taken over background and over sidebar.
+// The text pairs a theme keeps readable, so a plugin can draw any of them: foreground, muted-foreground,
+// destructive and success on every surface, each *-foreground on its own color, and each syntax color on
+// muted. secondary and accent are translucent, so they are taken over background and over sidebar.
 export const rows = (): ReadonlyArray<Row> =>
   ThemeName.literals.flatMap((theme) =>
     (["light", "dark"] as const).flatMap((appearance) => {

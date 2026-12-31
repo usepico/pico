@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import { Plugin } from "@usepico/kernel-api";
+import { MentionSource } from "@usepico/mentions-ui/api";
 import { PaletteSource } from "@usepico/palette-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 
@@ -26,7 +27,14 @@ export class ExecutionPage extends Feature.Service<ExecutionPage>()(
 ) {}
 
 export const automationsType = "pico/automation-ui/automations";
+export const automationMentionsType = "pico/automation-ui/automation-mentions";
 
 export const AutomationUi = UiPlugin.api("pico/automation-ui", {
-  features: [Automations, AutomationPage, ExecutionPage, PaletteSource(automationsType)],
+  features: [
+    Automations,
+    AutomationPage,
+    ExecutionPage,
+    PaletteSource(automationsType),
+    MentionSource(automationMentionsType),
+  ],
 });

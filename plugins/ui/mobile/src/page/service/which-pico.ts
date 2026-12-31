@@ -20,6 +20,8 @@ export interface Shell {
   // Ends each time the app is about to put this page out of sight: the page writes what it keeps, and then asks for
   // the app's own page, which tells the app that it did.
   readonly leaving: Stream.Stream<void>;
+  // This host as the user named it on this phone, when the page starts listening and after each rename. Never another host.
+  readonly host: Stream.Stream<{ readonly name: string; readonly hostId: string }>;
   readonly pages: Pages;
 }
 

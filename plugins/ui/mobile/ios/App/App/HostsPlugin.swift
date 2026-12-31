@@ -16,6 +16,9 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(restore)),
         CAPPluginMethod(#selector(show)),
         CAPPluginMethod(#selector(close)),
+        CAPPluginMethod(#selector(open)),
+        CAPPluginMethod(#selector(sheet)),
+        CAPPluginMethod(#selector(marks)),
         CAPPluginMethod(#selector(readAgain)),
         CAPPluginMethod(#selector(startOver)),
         CAPPluginMethod(#selector(scan)),
@@ -63,6 +66,8 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 var state: JSObject = ["_tag": "Ready", "hosts": hosts, "current": list.current ?? NSNull()]
                 state["pending"] = screen.pendingName.map { ["name": $0] } ?? NSNull()
+                state["bar"] = !screen.pageIsBar ? "none" : screen.barVisible ? "shown" : "away"
+                state["sheet"] = screen.sheetOpen
                 return state
             }
         }
@@ -100,8 +105,48 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func show(_ call: CAPPluginCall) {
         guard let id = call.getString("hostId") else { return call.reject("show needs a host") }
+        let tellsUser = call.getBool("tell") == true
         onMain(call) { screen in
-            try screen.show(id)
+            do {
+                try screen.show(id)
+            } catch where tellsUser {
+                screen.tell("Could not open \(screen.name(of: id) ?? "the host")", error.localizedDescription)
+            }
+            return nil
+        }
+    }
+
+    // Opens the Hosts screen, over the sheet when it is open.
+    @objc func open(_ call: CAPPluginCall) {
+        onMain(call) { screen in
+            screen.openAppPage()
+            return nil
+        }
+    }
+
+    // The page opens the sheet of hosts over the bar, which makes the page as tall as the screen, or closes it.
+    @objc func sheet(_ call: CAPPluginCall) {
+        guard let open = call.getBool("open") else { return call.reject("sheet needs open") }
+        onMain(call) { screen in
+            screen.setSheet(open)
+            return nil
+        }
+    }
+
+    // The pictures of each host's icon, a light one and a dark one as base64 PNG, which the page drew, for the host that has no
+    // page to show yet.
+    @objc func marks(_ call: CAPPluginCall) {
+        guard let list = call.getArray("marks", JSObject.self) else { return call.reject("marks needs the marks") }
+        onMain(call) { screen in
+            var marks: [String: [UIImage]] = [:]
+            for entry in list {
+                guard let id = entry["hostId"] as? String,
+                      let light = (entry["light"] as? String).flatMap({ Data(base64Encoded: $0) }).flatMap({ UIImage(data: $0, scale: 3) }),
+                      let dark = (entry["dark"] as? String).flatMap({ Data(base64Encoded: $0) }).flatMap({ UIImage(data: $0, scale: 3) })
+                else { continue }
+                marks[id] = [light, dark]
+            }
+            screen.remember(marks: marks)
             return nil
         }
     }

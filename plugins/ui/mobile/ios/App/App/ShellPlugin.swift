@@ -21,6 +21,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(usePage)),
         CAPPluginMethod(#selector(pageStarted)),
         CAPPluginMethod(#selector(pageFailed)),
+        CAPPluginMethod(#selector(atRoot)),
         CAPPluginMethod(#selector(showInstalledPage))
     ]
 
@@ -92,11 +93,24 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // The page wants to hear "leaving". The app counts the events it sends to a page that listens.
+    // The page wants to hear "leaving", which the app counts, or "host", which it hears once at once.
     @objc override func addListener(_ call: CAPPluginCall) {
         super.addListener(call)
-        if call.getString("eventName") == "leaving" {
-            DispatchQueue.main.async { [weak host] in host?.listens() }
+        switch call.getString("eventName") {
+        case "leaving": DispatchQueue.main.async { [weak host] in host?.listens() }
+        case "host": DispatchQueue.main.async { [weak host] in host?.tellName(force: true) }
+        default: break
+        }
+    }
+
+    // The page says whether it is at the bottom of its stack, where the app's bar shows. The answer is whether the app has a
+    // bar for this host, which the home of bun run mobile has not.
+    @objc func atRoot(_ call: CAPPluginCall) {
+        guard let root = call.getBool("root") else { return call.reject("atRoot needs root") }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return call.reject("the app is closing") }
+            host?.said(root: root)
+            call.resolve(["bar": !isHome])
         }
     }
 
@@ -160,6 +174,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func pageStarted(_ call: CAPPluginCall) {
         pages.started()
+        DispatchQueue.main.async { [weak host] in host?.started() }
         pageView.watchTrial()
         call.resolve()
     }

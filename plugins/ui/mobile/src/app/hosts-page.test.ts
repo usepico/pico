@@ -23,22 +23,27 @@ const button = (name: string) => HtmlLocator.role("button", { name });
 const alert = HtmlLocator.role("alert");
 const nameField = HtmlLocator.role("textbox", { name: "Host name" });
 
+// A host id is 64 hex digits.
+const h1 = "a".repeat(64);
+const h2 = "b".repeat(64);
+const h3 = "c".repeat(64);
+
 const harbor: HostRow = {
-  hostId: "h1",
+  hostId: h1,
   name: "Harbor",
   hostName: "Harbor",
   paired: true,
   relays: ["wss://relay.example"],
 };
 const gpu: HostRow = {
-  hostId: "h2",
+  hostId: h2,
   name: "Trainer",
   hostName: "gpu-box",
   paired: true,
   relays: ["wss://relay.example:8443"],
 };
 const lab: HostRow = {
-  hostId: "h3",
+  hostId: h3,
   name: "lab",
   hostName: "lab",
   paired: false,
@@ -54,6 +59,8 @@ const ready = (
   hosts,
   current,
   pending: pending === null ? null : { name: pending },
+  bar: "none",
+  sheet: false,
 });
 
 const shows = (view: HostsView) =>
@@ -120,12 +127,28 @@ describe("an Undo that fails when the last host was removed", () => {
   );
 });
 
+describe("the app's own page while it is only the bar", () => {
+  it.effect("shows no screen, no start screen and no notice of a removal", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows({ ...ready([harbor, gpu], h1, "lab"), bar: "shown" } as HostsView);
+      scene
+        .expect(HtmlLocator.role("heading", { name: "Harbor Current" }))
+        .toBeAbsent()
+        .expect(Locator.text("Removed lab. Its sessions stay there."))
+        .toBeAbsent()
+        .expect(button("Add a host"))
+        .toBeAbsent();
+      expect(scene).toBeDefined();
+    }),
+  );
+});
+
 describe("the Hosts screen", () => {
   it.effect(
     "lists the hosts in the order it is given, marks the current one, and says why one cannot be used",
     () =>
       Effect.gen(function* () {
-        const scene = yield* shows(ready([harbor, gpu, lab], "h2"));
+        const scene = yield* shows(ready([harbor, gpu, lab], h2));
         scene
           .expect(HtmlLocator.role("heading", { name: "Trainer Current" }))
           .toExist()
@@ -145,13 +168,13 @@ describe("the Hosts screen", () => {
 
   it.effect("switches, removes and adds by a press on the host or on the list", () =>
     Effect.gen(function* () {
-      const scene = yield* shows(ready([harbor, gpu], "h1"));
+      const scene = yield* shows(ready([harbor, gpu], h1));
       scene
         .click(button("Open Trainer"))
-        .expectExact(attempted(ShowHost.make({ hostId: "h2" })))
+        .expectExact(attempted(ShowHost.make({ hostId: h2 })))
         .resolve(ShowHost, Component.noop)
         .click(button("Remove Harbor"))
-        .expectExact(attempted(RemoveHost.make({ hostId: "h1" })))
+        .expectExact(attempted(RemoveHost.make({ hostId: h1 })))
         .resolve(RemoveHost, Component.noop);
       expect(scene).toBeDefined();
     }),
@@ -159,7 +182,7 @@ describe("the Hosts screen", () => {
 
   it.effect("adds a host without the camera, and goes back to the current host on Back", () =>
     Effect.gen(function* () {
-      const scene = yield* shows(ready([harbor], "h1"));
+      const scene = yield* shows(ready([harbor], h1));
       scene
         .click(button("Add a host"))
         .expectExact(noop(AskPairing.make({ scan: false })))
@@ -183,14 +206,14 @@ describe("the Hosts screen", () => {
     "shows the notice of a removal over the list, and Undo asks the app to bring the host back",
     () =>
       Effect.gen(function* () {
-        const scene = yield* shows(ready([harbor], "h1", "lab"));
+        const scene = yield* shows(ready([harbor], h1, "lab"));
         scene
           .expect(Locator.text("Removed lab. Its sessions stay there."))
           .toExist()
           .click(button("Undo"))
           .expectExact(attempted(RestoreHost.make()))
           .resolve(RestoreHost, Component.noop)
-          .loaded("hosts", ready([harbor], "h1"))
+          .loaded("hosts", ready([harbor], h1))
           .expect(Locator.text("Removed lab. Its sessions stay there."))
           .toBeAbsent();
         expect(scene).toBeDefined();
@@ -201,7 +224,7 @@ describe("the Hosts screen", () => {
     "renames in place: it keeps the field open and says so when the name is taken, and an empty name is sent as it is",
     () =>
       Effect.gen(function* () {
-        const scene = yield* shows(ready([harbor, gpu], "h1"));
+        const scene = yield* shows(ready([harbor, gpu], h1));
         scene
           .click(button("Rename Trainer"))
           .expect(nameField)
@@ -209,7 +232,7 @@ describe("the Hosts screen", () => {
           .type(nameField, "Harbor")
           .submit(nameField)
           .expectExact(
-            RenameHost.make({ hostId: "h2", name: "Harbor" }).pipe(
+            RenameHost.make({ hostId: h2, name: "Harbor" }).pipe(
               Command.match({ onSuccess: () => Component.noop, onFailure: () => Component.noop }),
             ) as never,
           )
@@ -233,7 +256,7 @@ describe("the Hosts screen", () => {
     "turns only the name into a field, and keeps the line and the filled Open of nobody else",
     () =>
       Effect.gen(function* () {
-        const scene = yield* shows(ready([harbor, gpu], "h1"));
+        const scene = yield* shows(ready([harbor, gpu], h1));
         scene
           .click(button("Rename Trainer"))
           .expect(nameField)
@@ -254,7 +277,7 @@ describe("the Hosts screen", () => {
     "offers no Open for the current host, and Pair again beside Open for an unpaired one, whose conversations stay to read",
     () =>
       Effect.gen(function* () {
-        const scene = yield* shows(ready([harbor, lab], "h1"));
+        const scene = yield* shows(ready([harbor, lab], h1));
         scene
           .expect(button("Open Harbor"))
           .toBeAbsent()
@@ -268,7 +291,7 @@ describe("the Hosts screen", () => {
 
   it.effect("keeps the Current mark on the current host while its name is a field", () =>
     Effect.gen(function* () {
-      const scene = yield* shows(ready([harbor], "h1"));
+      const scene = yield* shows(ready([harbor], h1));
       scene
         .click(button("Rename Harbor"))
         .expect(nameField)
@@ -281,7 +304,7 @@ describe("the Hosts screen", () => {
 
   it.effect("cancels a rename without asking the app for anything", () =>
     Effect.gen(function* () {
-      const scene = yield* shows(ready([harbor], "h1"));
+      const scene = yield* shows(ready([harbor], h1));
       scene
         .click(button("Rename Harbor"))
         .type(nameField, "Other")
@@ -299,7 +322,7 @@ describe("the Hosts screen", () => {
 describe("a change the app could not make", () => {
   it.effect("says that nothing changed, with the reason, for a show and a remove that failed", () =>
     Effect.gen(function* () {
-      const scene = yield* shows(ready([harbor, gpu], "h1"));
+      const scene = yield* shows(ready([harbor, gpu], h1));
       scene
         .click(button("Open Trainer"))
         .fail(ShowHost, "the keychain is locked")
@@ -317,7 +340,7 @@ describe("a change the app could not make", () => {
 
   it.effect("keeps Undo on the notice and says so when the host could not be put back", () =>
     Effect.gen(function* () {
-      const scene = yield* shows(ready([harbor], "h1", "lab"));
+      const scene = yield* shows(ready([harbor], h1, "lab"));
       scene
         .click(button("Undo"))
         .fail(RestoreHost, "the keychain is locked")

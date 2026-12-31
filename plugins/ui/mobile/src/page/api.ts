@@ -20,6 +20,23 @@ export class WhichPicoStatus extends Query.StreamService<WhichPicoStatus>()(
 // Opens the app's own page from the page of a host, where the hosts are.
 export class OpenHosts extends Command.Service<OpenHosts>()("pico/ui-mobile/OpenHosts", {}) {}
 
+// Switches to a host from the bar or the sheet. A change that the app cannot make is told to the user by the app.
+export class SwitchHost extends Command.Service<SwitchHost>()("pico/ui-mobile/SwitchHost", {
+  args: { hostId: Schema.String },
+}) {}
+
+// Opens or closes the sheet of hosts, which takes every touch of the screen while it is open.
+export class SetSheet extends Command.Service<SetSheet>()("pico/ui-mobile/SetSheet", {
+  args: { open: Schema.Boolean },
+  error: Schema.String,
+}) {}
+
+// Opens the Hosts screen over the bar and the sheet.
+export class OpenHostsScreen extends Command.Service<OpenHostsScreen>()(
+  "pico/ui-mobile/OpenHostsScreen",
+  { error: Schema.String },
+) {}
+
 // A host as the Hosts screen lists it. The phone's token and keys for it stay in the app.
 export const HostRow = Schema.Struct({
   hostId: Schema.String,
@@ -39,6 +56,12 @@ export const HostsView = Schema.Union([
     hosts: Schema.Array(HostRow),
     // The host that was removed and can come back until the notice ends, which the app decides.
     pending: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+    // "none" while the app's own page is a screen. Otherwise it lies over a host's page, and the bar is "shown" over the page at
+    // the bottom of its stack or while the page has not said where it is yet, and "away" below the screen over any other page
+    // and while a keyboard is up.
+    bar: Schema.Literals(["none", "away", "shown"]),
+    // True while the sheet of hosts is open over the bar. The app decides, since VoiceOver's escape gesture closes it too.
+    sheet: Schema.Boolean,
   }),
   // The list is in the keychain and could not be read, or is damaged. Nothing was changed.
   Schema.TaggedStruct("Unreadable", { problem: Schema.String }),

@@ -1,3 +1,4 @@
+import { markElement } from "@usepico/host-mark";
 import type { IconName } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import { icon } from "@usepico/ui-page/icons";
@@ -27,16 +28,38 @@ export const makeBar = (
   back.addEventListener("click", actions.back);
   const heading = element("h1", "pico-bar-title");
   const name = element("span", "pico-bar-name");
+  const whose = element("small", "pico-bar-host");
+  whose.hidden = true;
   const dot = element("span", "pico-bar-dot");
   dot.setAttribute("role", "img");
   dot.setAttribute("aria-label", "Unsaved changes");
-  heading.append(name, dot);
+  heading.append(name, dot, whose);
   const hosts = element("button", "pico-bar-button pico-bar-text", "Hosts");
+  hosts.hidden = true;
   hosts.addEventListener("click", actions.hosts);
   header.prepend(menu, back, heading, hosts);
+  let atHome = true;
+  let self: { readonly name: string; readonly hostId: string } | undefined;
+  const drawHost = () => {
+    whose.replaceChildren(
+      ...(self === undefined ? [] : [markElement(document, self.hostId, "12px"), self.name]),
+    );
+    whose.hidden = self === undefined || atHome;
+  };
   return {
+    // The host this page is for, as the user named it: shown under the title on every page but home, where the app's bar
+    // names it.
+    host: (next: typeof self) => {
+      self = next;
+      drawHost();
+    },
+    // The Hosts button goes when the app has a bar of its own.
+    hostsButton: (visible: boolean) => {
+      hosts.hidden = !visible;
+    },
     show: (stack: Stack, title: string, unsaved: boolean) => {
-      const atHome = stack.length === 1;
+      atHome = stack.length === 1;
+      drawHost();
       menu.hidden = !atHome;
       back.hidden = atHome;
       name.textContent = atHome ? "Sessions" : title;

@@ -10,8 +10,9 @@ public struct HostScreenView: UIViewControllerRepresentable {
 }
 
 // Which host shows: one web view for each host that is alive, at most three, with the app's own page above them. The
-// app's own page is the Hosts screen, and the start screen when the phone has no host. It is the only page that sees the
-// list, a pairing link or the camera.
+// app's own page is the Hosts screen, and the start screen when the phone has no host, and it is the bar and the sheet of
+// hosts: it covers the screen, see-through, and takes the touches inside the bar only, so that every other touch is the
+// host's page's. It is the only page that sees the list, a pairing link or the camera.
 public final class HostScreen: UIViewController {
     nonisolated(unsafe) static weak var current: HostScreen?
     // A link that opened the app, kept until the app's own page takes it.
@@ -30,10 +31,24 @@ public final class HostScreen: UIViewController {
     // The hosts that are alive, the one shown last at the end.
     private var recent: [String] = []
     private var appPage: AppPageViewController?
-    private(set) var appPageOpen = false
-    // The host that should show has no web view yet, because three are alive: the app's own page stays in front until the
-    // one that gives way has written what it keeps and is gone, which is at most the limit of HostViewController.
-    private var waiting = false
+    // What the app's own page is: the bar over a host's page, the bar with the sheet of hosts risen over it, or a screen. One
+    // value, so that it is never a screen and a sheet at once. A swipe ends whenever it stops being the bar.
+    enum Cover { case bar, sheet, screen }
+    private(set) var cover = Cover.bar
+    var appPageOpen: Bool { cover == .screen }
+    var sheetOpen: Bool { cover == .sheet }
+    private var keyboard = false
+    // Whether the app's own page was a screen at the last refresh, which it is told when it becomes one.
+    private var screenWas = false
+    private var laidOut = CGSize.zero
+    // What the app's own page drew of each host's icon, for the placeholders.
+    private var marks: [String: [UIImage]] = [:]
+    // A host's icon and name on an empty page: for the host that should show when its web view is not there yet, since three
+    // are alive and the one that gives way has to write what it keeps and be gone first, and for the two sides of a swipe.
+    private let waitingPlaceholder = HostPlaceholder()
+    private let sidePlaceholders = [HostPlaceholder(), HostPlaceholder()]
+    private var drag: Drag?
+    private var swipe: UIPanGestureRecognizer?
     private var pending: (removed: Removed, finish: DispatchWorkItem)?
     private var background = UIBackgroundTaskIdentifier.invalid
 
@@ -51,8 +66,17 @@ public final class HostScreen: UIViewController {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(resigned), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(became), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardShown), name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardGone), name: UIResponder.keyboardWillHideNotification, object: nil)
+        view.backgroundColor = .systemBackground
+        for placeholder in [waitingPlaceholder] + sidePlaceholders { view.addSubview(placeholder) }
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = self
+        view.addGestureRecognizer(pan)
+        swipe = pan
         sweep()
-        if Self.heldLink != nil { appPageOpen = true }
+        if Self.heldLink != nil { cover = .screen }
         refresh()
     }
 
@@ -72,7 +96,22 @@ public final class HostScreen: UIViewController {
         homeId ?? store.list?.current
     }
 
-    var appPageVisible: Bool { appPageOpen || target == nil || waiting }
+    // The app's own page covers the screen: it is the Hosts screen or the start screen, or the sheet is open over the bar.
+    var appPageVisible: Bool { appPageOpen || target == nil || sheetOpen }
+
+    // The app's own page is the bar over a host's page, and not a screen.
+    var pageIsBar: Bool { homeId == nil && !appPageOpen && target != nil && store.list?.hosts.isEmpty == false }
+
+    func name(of id: String) -> String? {
+        store.list?.hosts.first { $0.hostId == id }?.name
+    }
+
+    // The bar shows over a host's page that is at the bottom of its stack, or has not said where it is, while no keyboard is
+    // up. When it does not, it is out of sight and takes no touch, and the page's layer stays for the sheet.
+    var barVisible: Bool {
+        guard pageIsBar, !keyboard, let target else { return false }
+        return views[target]?.root.showsBar ?? true
+    }
 
     var pendingName: String? { pending?.removed.host.name }
 
@@ -88,7 +127,6 @@ public final class HostScreen: UIViewController {
     private func embed(_ controller: UIViewController) {
         addChild(controller)
         controller.view.frame = view.bounds
-        controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(controller.view)
         controller.didMove(toParent: self)
     }
@@ -107,7 +145,6 @@ public final class HostScreen: UIViewController {
             return nil
         }
         guard views.count < Self.maxAlive else {
-            waiting = true
             makeRoom()
             return nil
         }
@@ -120,7 +157,15 @@ public final class HostScreen: UIViewController {
     // Shows what the list and the app's own page say, and tells every host whether it is in front.
     func refresh() {
         dispatchPrecondition(condition: .onQueue(.main))
-        waiting = false
+        if target == nil, cover == .sheet { cover = .bar }
+        if let drag, cover != .bar || drag.ids.map(Optional.some) != hostIds || drag.ids[drag.landing ?? drag.index] != target {
+            cancelDrag()
+        }
+        // A swipe has the pages: they are put where the host that shows belongs when it has settled.
+        if drag != nil {
+            appPage?.listChanged()
+            return
+        }
         let shown = target.flatMap(hostView)
         let before = recent.last
         if let shown, !retiring.contains(shown.hostId) {
@@ -130,22 +175,231 @@ public final class HostScreen: UIViewController {
         if let shown { view.bringSubviewToFront(shown.view) }
         for (id, host) in views {
             host.view.isHidden = id != shown?.hostId
+            host.view.accessibilityElementsHidden = appPageVisible
             if id != shown?.hostId { _ = host.webView?.resignFirstResponder() }
         }
         if let before, before != shown?.hostId { views[before]?.ask() }
-        if appPageVisible {
+        let waiting = shown == nil && !appPageVisible
+        if waiting, let target { show(placeholder: waitingPlaceholder, for: target) }
+        waitingPlaceholder.isHidden = !waiting
+        if waiting { view.bringSubviewToFront(waitingPlaceholder) }
+        let screen = appPageOpen || target == nil
+        defer { screenWas = screen }
+        if appPageVisible || pageIsBar {
             let page = appPage ?? makeAppPage()
-            if page.view.isHidden { page.opened() }
+            if screen && !screenWas { page.opened() }
             page.view.isHidden = false
             view.bringSubviewToFront(page.view)
-            _ = page.webView?.becomeFirstResponder()
+            if appPageVisible { _ = page.webView?.becomeFirstResponder() }
         } else {
             appPage?.view.isHidden = true
-            _ = shown?.webView?.becomeFirstResponder()
         }
+        if !appPageVisible { _ = shown?.webView?.becomeFirstResponder() }
+        applyLayout()
         for host in views.values { host.setFront(isFront(host)) }
+        for host in views.values { host.tellName() }
         setNeedsStatusBarAppearanceUpdate()
         appPage?.listChanged()
+    }
+
+    private var hostIds: [String?] { (store.list?.hosts.map(\.hostId) ?? []).map(Optional.some) }
+
+    private func show(placeholder: HostPlaceholder, for id: String) {
+        placeholder.host = id
+        placeholder.show(name: name(of: id) ?? "", mark: marks[id])
+    }
+
+    // MARK: Where things stand. A host's page always has the whole screen. The bar floats over its bottom, and the page keeps
+    // that part clear itself, by what it says with atRoot.
+
+    private static let barHeight: CGFloat = 60
+
+    // Where the bar is, which the page of the bar draws with the same numbers (src/app/bar-geometry.ts).
+    private var barRect: CGRect {
+        let bounds = view.bounds
+        let insets = view.safeAreaInsets
+        let left = max(12, insets.left)
+        let right = max(12, insets.right)
+        let bottom = max(insets.bottom - 7, 12)
+        return CGRect(x: left, y: bounds.height - bottom - Self.barHeight, width: bounds.width - left - right, height: Self.barHeight)
+    }
+
+    // Whether a touch at a point of the screen is the app's own page's: all of them when it is a screen or the sheet is open,
+    // and inside the bar when only the bar shows.
+    func takesTouch(at point: CGPoint) -> Bool {
+        appPageVisible || (barVisible && barRect.contains(point))
+    }
+
+    func applyLayout() {
+        let frame = view.bounds
+        for host in views.values where host.view.transform.isIdentity { host.view.frame = frame }
+        for placeholder in [waitingPlaceholder] + sidePlaceholders where placeholder.transform.isIdentity {
+            placeholder.frame = frame
+        }
+        guard let page = appPage else { return }
+        page.view.frame = frame
+        page.webView?.scrollView.isScrollEnabled = appPageOpen || target == nil
+    }
+
+    public override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // A rotation, or any other change of the screen's size, ends a swipe: the pages it moves have another size now.
+        if view.bounds.size != laidOut { cancelDrag() }
+        laidOut = view.bounds.size
+        applyLayout()
+    }
+
+    // MARK: The bar and the sheet, which the app's own page draws over the host's page.
+
+    func setSheet(_ open: Bool) {
+        guard open != sheetOpen, !appPageOpen, target != nil else { return }
+        cover = open ? .sheet : .bar
+        refresh()
+    }
+
+    func remember(marks: [String: [UIImage]]) {
+        self.marks = marks
+        if waitingPlaceholder.isHidden == false, let target { show(placeholder: waitingPlaceholder, for: target) }
+    }
+
+    @objc private func keyboardShown() {
+        keyboard = true
+        refresh()
+    }
+
+    @objc private func keyboardGone() {
+        keyboard = false
+        refresh()
+    }
+
+    // MARK: A swipe along the bar. The two pages follow the finger, moved here and not by the page that draws the bar, so no
+    // movement of the finger crosses the bridge. A host with no web view alive is a placeholder: the swipe makes none, so
+    // that no more than three are alive.
+
+    private struct Drag {
+        // A drag that was ended or cancelled has another serial than the one that is current, so a late completion is no-op.
+        let serial = UUID()
+        let ids: [String]
+        let index: Int
+        // The host the swipe lands on, once the finger has let go and the list says so, while the pages settle there.
+        var landing: Int?
+    }
+
+    private func page(_ id: String, at x: CGFloat) {
+        if let host = views[id], !retiring.contains(id) {
+            host.view.transform = CGAffineTransform(translationX: x, y: 0)
+        } else if let side = ([waitingPlaceholder] + sidePlaceholders).first(where: { $0.host == id && !$0.isHidden }) {
+            side.transform = CGAffineTransform(translationX: x, y: 0)
+        }
+    }
+
+    private func beginDrag() {
+        guard case .ready(let list) = store.state, list.hosts.count > 1,
+              let index = list.hosts.firstIndex(where: { $0.hostId == target }) else { return }
+        let ids = list.hosts.map(\.hostId)
+        drag = Drag(ids: ids, index: index)
+        for (side, step) in zip(sidePlaceholders, [-1, 1]) {
+            side.host = nil
+            side.isHidden = true
+            guard ids.indices.contains(index + step) else { continue }
+            let id = ids[index + step]
+            if let host = views[id], !retiring.contains(id) {
+                host.view.isHidden = false
+            } else {
+                side.host = id
+                show(placeholder: side, for: id)
+                side.isHidden = false
+            }
+        }
+        move(to: 0)
+    }
+
+    // Puts the pages where a finger that has moved dx points puts them.
+    private func move(to dx: CGFloat) {
+        guard let drag else { return }
+        let width = view.bounds.width
+        let offset = CGFloat(Swipe.offset(Double(dx), index: drag.index, count: drag.ids.count))
+        page(drag.ids[drag.index], at: offset)
+        if drag.index > 0 { page(drag.ids[drag.index - 1], at: offset - width) }
+        if drag.index + 1 < drag.ids.count { page(drag.ids[drag.index + 1], at: offset + width) }
+    }
+
+    private func clearDrag() {
+        for host in views.values {
+            host.view.layer.removeAllAnimations()
+            host.view.transform = .identity
+        }
+        waitingPlaceholder.layer.removeAllAnimations()
+        waitingPlaceholder.transform = .identity
+        for side in sidePlaceholders {
+            side.layer.removeAllAnimations()
+            side.transform = .identity
+            side.isHidden = true
+            side.host = nil
+        }
+        drag = nil
+    }
+
+    // Puts the pages back where they were, at once. The swipe is over, whatever the finger does next.
+    private func cancelDrag() {
+        guard drag != nil else { return }
+        clearDrag()
+        swipe?.isEnabled = false
+        swipe?.isEnabled = true
+    }
+
+    // The list is written when the finger lets go, and the bar says so at once while the pages settle. A change that the
+    // keychain refuses settles them back where they were.
+    private func endDrag(dx: CGFloat, velocity: CGFloat) {
+        guard let started = drag else { return }
+        let width = view.bounds.width
+        var land = Swipe.landing(
+            dx: Double(dx), velocity: Double(velocity), width: Double(width), index: started.index, count: started.ids.count)
+        if land != started.index {
+            let id = started.ids[land]
+            do { try store.change { try $0.show(id) } } catch {
+                tell("Could not open \(name(of: id) ?? "the host")", error.localizedDescription)
+                land = started.index
+            }
+        }
+        drag?.landing = land
+        let settle = { [self] in
+            move(to: CGFloat(started.index - land) * width)
+        }
+        let finish = { [self] in
+            guard drag?.serial == started.serial else { return }
+            clearDrag()
+            refresh()
+        }
+        if land != started.index { refresh() }
+        if UIAccessibility.isReduceMotionEnabled {
+            settle()
+            finish()
+        } else {
+            UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseOut, animations: settle) { _ in finish() }
+        }
+    }
+
+    @objc private func panned(_ gesture: UIPanGestureRecognizer) {
+        let dx = gesture.translation(in: view).x
+        switch gesture.state {
+        case .began: beginDrag()
+        case .changed: move(to: dx)
+        case .ended: endDrag(dx: dx, velocity: gesture.velocity(in: view).x)
+        case .cancelled, .failed:
+            cancelDrag()
+            refresh()
+        default: break
+        }
+    }
+
+    // A change that the keychain refused: the old host still shows, and the user is told.
+    func tell(_ title: String, _ problem: String) {
+        guard presentedViewController == nil else { return }
+        let sentence = problem.prefix(1).uppercased() + problem.dropFirst() + (problem.hasSuffix(".") ? "" : ".")
+        let alert = UIAlertController(title: title, message: "\(sentence) Nothing changed.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
 
     private func makeAppPage() -> AppPageViewController {
@@ -184,13 +438,13 @@ public final class HostScreen: UIViewController {
     public override var childForStatusBarHidden: UIViewController? { childForStatusBarStyle }
 
     func openAppPage() {
-        appPageOpen = true
+        cover = .screen
         refresh()
     }
 
     func closeAppPage() {
         guard target != nil else { return }
-        appPageOpen = false
+        cover = .bar
         refresh()
     }
 
@@ -206,7 +460,7 @@ public final class HostScreen: UIViewController {
             pending?.finish.cancel()
             pending = nil
         }
-        appPageOpen = false
+        cover = .bar
         retire(host.hostId)
         refresh()
     }
@@ -220,7 +474,7 @@ public final class HostScreen: UIViewController {
     func show(_ id: String) throws {
         dispatchPrecondition(condition: .onQueue(.main))
         try store.change { try $0.show(id) }
-        appPageOpen = false
+        cover = .bar
         refresh()
     }
 
@@ -346,13 +600,16 @@ public final class HostScreen: UIViewController {
         heldLink = link
         guard let screen = current else { return }
         DispatchQueue.main.async {
-            screen.appPageOpen = true
-            screen.refresh()
+            screen.openAppPage()
             screen.appPage?.linkArrived()
         }
     }
 
     @objc private func resigned() {
+        if drag != nil {
+            cancelDrag()
+            refresh()
+        }
         for host in views.values { host.pages.front(false) }
         views[target ?? ""]?.ask()
         // The page may still be handing over, and the app is suspended soon after it leaves the front.
@@ -404,15 +661,41 @@ public final class AppPageViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(plugin)
         bridge?.registerPluginInstance(NoWebViewPlugin())
         gateCalls(of: self, to: plugin.jsName)
+        // The page lies over the host's page and shows it through. Capacitor makes its web view opaque when the bridge loads, so
+        // this comes after.
+        for view in [webView, webView?.scrollView].compactMap({ $0 as UIView? }) {
+            view.backgroundColor = .clear
+            view.isOpaque = false
+        }
+        view.backgroundColor = .clear
     }
 
     public override func updateAppLocationIfNeeded() {}
 
     public override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
-        ShellWebView(frame: frame, configuration: configuration)
+        let view = ShellWebView(frame: frame, configuration: configuration)
+        view.takes = { [weak screen] point in screen?.takesTouch(at: point) ?? true }
+        view.escaped = { [weak screen] in
+            guard let screen, screen.sheetOpen else { return false }
+            screen.setSheet(false)
+            return true
+        }
+        return view
     }
 
     func listChanged() { plugin?.notifyListeners("changed", data: [:]) }
     func linkArrived() { plugin?.notifyListeners("link", data: [:]) }
     func opened() { plugin?.notifyListeners("opened", data: [:]) }
+}
+
+extension HostScreen: UIGestureRecognizerDelegate {
+    // A swipe starts on the bar, goes more along it than across, and starts while only the bar shows.
+    public func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard gesture === swipe, let pan = gesture as? UIPanGestureRecognizer, barVisible, !sheetOpen, drag == nil else {
+            return false
+        }
+        let velocity = pan.velocity(in: view)
+        let start = CGPoint(x: pan.location(in: view).x - pan.translation(in: view).x, y: pan.location(in: view).y - pan.translation(in: view).y)
+        return abs(velocity.x) > abs(velocity.y) && barRect.contains(start)
+    }
 }

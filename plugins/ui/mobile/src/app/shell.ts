@@ -5,6 +5,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HostsView, type RenameProblem } from "../page/api.ts";
+import { picturesOf } from "./mark-pictures.ts";
 import type { AppShell } from "./service/hosts.ts";
 
 // A call.resolve() without data answers undefined.
@@ -17,7 +18,16 @@ const Native = registerPlugin<{
   readonly rename: (value: { readonly hostId: string; readonly name: string }) => Promise<void>;
   readonly remove: (value: { readonly hostId: string }) => Promise<void>;
   readonly restore: () => Promise<void>;
-  readonly show: (value: { readonly hostId: string }) => Promise<void>;
+  readonly show: (value: { readonly hostId: string; readonly tell?: boolean }) => Promise<void>;
+  readonly open: () => Promise<void>;
+  readonly sheet: (value: { readonly open: boolean }) => Promise<void>;
+  readonly marks: (value: {
+    readonly marks: ReadonlyArray<{
+      readonly hostId: string;
+      readonly light: string;
+      readonly dark: string;
+    }>;
+  }) => Promise<void>;
   readonly close: () => Promise<void>;
   readonly readAgain: () => Promise<void>;
   readonly startOver: () => Promise<void>;
@@ -67,6 +77,10 @@ export const nativeApp: AppShell = {
   remove: (hostId) => call(() => Native.remove({ hostId })),
   restore: call(() => Native.restore()),
   show: (hostId) => call(() => Native.show({ hostId })),
+  switchTo: (hostId) => call(() => Native.show({ hostId, tell: true })),
+  openScreen: call(() => Native.open()),
+  sheet: (open) => call(() => Native.sheet({ open })),
+  marks: (hostIds) => call(async () => Native.marks({ marks: await picturesOf(hostIds) })),
   close: call(() => Native.close()),
   readAgain: call(() => Native.readAgain()),
   startOver: call(() => Native.startOver()),

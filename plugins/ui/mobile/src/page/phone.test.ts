@@ -8,6 +8,9 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
+import * as BrowserHost from "effect/ui/html/BrowserHost";
+import * as Dialog from "effect/ui/kit/Dialog";
+import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -22,6 +25,11 @@ const json = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 beforeEach(() => {
   phoneDocument();
+  // happy-dom has no popover, which the dialog kit shows its portal with.
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
+  // The stand-in for CSS in phoneDocument has no escape, which the dialog kit calls.
+  Object.assign(CSS, { escape: (text: string) => text });
 });
 
 type Phone = Effect.Success<ReturnType<typeof phoneShell>>;
@@ -280,4 +288,126 @@ it.effect("keeps the pico it shows, so the next start writes its colors first", 
     yield* settled(() => textOf("pages").startsWith("Pages: pico"));
     expect(localStorage.getItem("pico/ui/theme-last")).toBe("/");
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "tells the app that it is at the bottom of its stack, and has no Hosts button of its own while the app has a bar",
+  () =>
+    Effect.gen(function* () {
+      const phone = yield* phoneShell(Effect.succeed("{"));
+      launch(phone);
+      yield* settled(() => textOf("pages") !== "");
+      yield* settled(() => phone.bar.root.length > 0);
+      expect(phone.bar.root).toStrictEqual([true]);
+      expect(document.querySelector<HTMLElement>("#bar .pico-bar-text")?.hidden).toBe(true);
+      expect(document.querySelector("#pages .pico-tab")?.classList.contains("pico-barred")).toBe(
+        true,
+      );
+    }),
+);
+
+it.effect("has no Hosts button until the app has said whether it has a bar", () =>
+  Effect.gen(function* () {
+    const phone = yield* phoneShell(Effect.succeed("{"));
+    phone.bar.has = "pending";
+    launch(phone);
+    yield* settled(() => phone.bar.root.length > 0);
+    yield* settled(() => textOf("pages") !== "");
+    expect(document.querySelector<HTMLElement>("#bar .pico-bar-text")?.hidden).toBe(true);
+  }),
+);
+
+it.effect(
+  "keeps its Hosts button when the app has no bar, as an app from before the bar has no atRoot call",
+  () =>
+    Effect.gen(function* () {
+      const phone = yield* phoneShell(Effect.succeed("{"));
+      phone.bar.has = false;
+      launch(phone);
+      yield* settled(() => phone.bar.root.length > 0);
+      yield* settled(() => textOf("pages") !== "");
+      expect(document.querySelector<HTMLElement>("#bar .pico-bar-text")?.hidden).toBe(false);
+      expect(document.querySelector("#pages .pico-tab")?.classList.contains("pico-barred")).toBe(
+        false,
+      );
+    }),
+);
+
+it.effect(
+  "shows the host's name and icon under the title of a page above home, and not on home",
+  () =>
+    Effect.gen(function* () {
+      const phone = yield* phoneShell(Effect.succeed("{"));
+      launch(phone);
+      yield* settled(() => textOf("pages") !== "");
+      yield* phone.named({ name: "Trainer", hostId: "a".repeat(64) });
+      const line = () => document.querySelector<HTMLElement>("#bar .pico-bar-host");
+      yield* settled(() => line()?.textContent === "Trainer");
+      expect(line()?.hidden).toBe(true);
+      expect(line()?.querySelector("svg.host-mark")).not.toBeNull();
+    }),
+);
+
+// A form that the page opens as the real Dialog kit does, in a wrapper below the body, as the workspaces' rename form is.
+const FormMessage = UiSchema.TaggedEnum({ Opened: {}, Closed: {} });
+const Form = Html.component({
+  name: "Form",
+  props: Schema.Struct({}),
+  model: Schema.Struct({ open: Schema.Boolean }),
+  message: FormMessage,
+}).make({
+  init: () => ({ open: false }),
+  update: { Opened: ($) => $.evolve({ open: true }), Closed: ($) => $.evolve({ open: false }) },
+  view: (h, model) =>
+    Dialog.Dialog(h, {
+      props: { open: model.open },
+      onEmit: {
+        RequestedOpen: () => FormMessage.Opened(),
+        RequestedClose: () => FormMessage.Closed(),
+        Settled: () => undefined,
+      },
+      view: (dialog) =>
+        h.div(
+          h.button.attr("data-open-form", "").on("click", FormMessage.Opened()).children("Open"),
+          dialog
+            .portal(h.div)
+            ?.children(
+              dialog
+                .viewport(h.div)
+                .children(
+                  dialog
+                    .popup(h.div)
+                    .children(
+                      dialog.title(h.h2).children("Rename"),
+                      dialog.close(h.button).children("Cancel"),
+                    ),
+                ),
+            ),
+        ),
+    }),
+});
+
+it.effect(
+  "says that it is not at the bottom of its stack while a menu or a dialog of the page is open",
+  () =>
+    Effect.gen(function* () {
+      const phone = yield* phoneShell(Effect.succeed("{"));
+      launch(phone);
+      yield* settled(() => phone.bar.root.length > 0);
+      const closed = document.createElement("div");
+      closed.setAttribute("role", "menu");
+      closed.setAttribute("data-closed", "");
+      document.body.append(closed);
+      const outer = document.createElement("div");
+      const wrapper = document.createElement("div");
+      outer.append(wrapper);
+      document.body.append(outer);
+      yield* BrowserHost.mountEffect(Form, {}, wrapper, { head: false, key: "form" });
+      yield* settled(() => wrapper.querySelector("[data-open-form]") !== null);
+      wrapper.querySelector<HTMLElement>("[data-open-form]")?.click();
+      yield* settled(() => phone.bar.root.at(-1) === false);
+      [...wrapper.querySelectorAll("button")].find((b) => b.textContent === "Cancel")?.click();
+      yield* settled(() => phone.bar.root.at(-1) === true);
+      expect(phone.bar.root).toStrictEqual([true, false, true]);
+    }),
 );

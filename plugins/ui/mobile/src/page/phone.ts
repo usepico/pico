@@ -226,6 +226,8 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
                     bar: elementById("bar"),
                     pages: elementById("pages"),
                     hosts: () => runFork(leave(true)),
+                    atRoot: shell.pages.atRoot,
+                    host: shell.host,
                   },
                   requests,
                   tabs,

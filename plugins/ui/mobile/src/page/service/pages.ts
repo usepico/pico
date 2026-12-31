@@ -31,5 +31,8 @@ export interface Pages {
   readonly failed: (reason: string) => Effect.Effect<void>;
   // Tells the app that this page wrote what it keeps and has a request. With pressed, the app's own page, which has the
   // hosts and pairs, opens over this page at once. Without it, the call answers an event of leaving, and opens nothing.
+  // Says whether this page is at the bottom of its stack, where the app's bar shows under it. The answer is whether the app has
+  // a bar for this host. An app from before the bar fails the call, and the page keeps its own Hosts button.
+  readonly atRoot: (root: boolean) => Effect.Effect<boolean, string>;
   readonly showInstalled: (pressed: boolean) => Effect.Effect<void, string>;
 }

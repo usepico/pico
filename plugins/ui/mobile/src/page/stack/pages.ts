@@ -12,6 +12,7 @@ import { followed } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
 import { StackStore } from "../service/stack-store.ts";
 import { makeBar } from "./bar.ts";
+import { watchCovered } from "./covered.ts";
 import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
 import { keepPresses } from "./press.ts";
 import { makeSlide } from "./slide.ts";
@@ -38,7 +39,16 @@ export const showStack = (
     bar: header,
     pages: container,
     hosts,
-  }: { readonly bar: HTMLElement; readonly pages: HTMLElement; readonly hosts: () => void },
+    atRoot,
+    host,
+  }: {
+    readonly bar: HTMLElement;
+    readonly pages: HTMLElement;
+    readonly hosts: () => void;
+    // Says whether the page is at the bottom of its stack, and answers whether the app has a bar for this host.
+    readonly atRoot: (root: boolean) => Effect.Effect<boolean, string>;
+    readonly host: Stream.Stream<{ readonly name: string; readonly hostId: string }>;
+  },
   requests: Queue.Dequeue<OpenRequest>,
   shown: PubSub.PubSub<ShownTabs>,
 ) =>
@@ -80,8 +90,36 @@ export const showStack = (
 
     const titles = new Map<string, string>();
     const unsaved = new Set<string>();
-    const showBar = () =>
+    let reported: boolean | undefined;
+    // Whether the app answered that it shows a bar over this page. The page at the bottom of the stack keeps clear of it, and
+    // no other page does, so that opening a page never changes the layout of one.
+    let barred = false;
+    const covered = yield* watchCovered(() => report());
+    const clearBar = () => {
+      const first = stack[0];
+      if (first !== undefined) elementOf(first).classList.toggle("pico-barred", barred);
+    };
+    const report = () => {
+      const root = stack.length === 1 && !covered();
+      if (root === reported) return;
+      reported = root;
+      run(
+        atRoot(root).pipe(
+          Effect.match({
+            onSuccess: (has) => {
+              barred = has;
+              bar.hostsButton(!has);
+              clearBar();
+            },
+            onFailure: () => bar.hostsButton(true),
+          }),
+        ),
+      );
+    };
+    const showBar = () => {
       bar.show(stack, titles.get(topOf(stack).id) ?? "", unsaved.has(topOf(stack).id));
+      report();
+    };
     const tabTitles = yield* makeTabTitles(
       (id, title) => {
         titles.set(id, title);
@@ -221,6 +259,7 @@ export const showStack = (
     giveTouchesToTop(stack);
     settle();
 
+    yield* Effect.forkScoped(Stream.runForEach(host, (self) => Effect.sync(() => bar.host(self))));
     yield* Effect.forkScoped(
       Effect.forever(
         Effect.flatMap(Queue.take(requests), (request) => Effect.sync(() => open(request))),

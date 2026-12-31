@@ -21,7 +21,14 @@ const appShell = Effect.gen(function* () {
     unremovable: undefined as string | undefined,
   };
   const shell: AppShell = {
-    state: Effect.succeed({ _tag: "Ready", current: null, hosts: [], pending: null }),
+    state: Effect.succeed({
+      _tag: "Ready",
+      current: null,
+      hosts: [],
+      pending: null,
+      bar: "none",
+      sheet: false,
+    }),
     changes: Stream.never,
     add: (pairing) =>
       Effect.suspend(() => {
@@ -36,6 +43,10 @@ const appShell = Effect.gen(function* () {
       ),
     restore: Effect.void,
     show: () => Effect.void,
+    switchTo: () => Effect.void,
+    openScreen: Effect.void,
+    sheet: () => Effect.void,
+    marks: () => Effect.void,
     close: Effect.void,
     readAgain: Effect.void,
     startOver: Effect.void,

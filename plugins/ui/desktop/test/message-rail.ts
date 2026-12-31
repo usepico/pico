@@ -283,6 +283,7 @@ export const look = (page: Page) =>
           ticks.findIndex((tick) => tick.firstElementChild?.getBoundingClientRect().width === 18) +
           1,
         rows: rows.map((row) => row.textContent ?? ""),
+        listPointer: style?.pointerEvents ?? "",
         listShown: style !== null && style.visibility === "visible" && Number(style.opacity) > 0.99,
         offsets: users.map(
           (user) => user.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0),

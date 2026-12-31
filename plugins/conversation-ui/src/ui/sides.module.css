@@ -32,7 +32,7 @@
   }
 }
 
-@container (max-width: 479px) {
+@container not (min-width: 480px) {
   .sides {
     display: none;
   }

@@ -1,6 +1,6 @@
 .rail {
-  --tick: color-mix(in oklab, var(--foreground) 22%, transparent);
-  --tick-current: color-mix(in oklab, var(--foreground) 62%, transparent);
+  --tick: color-mix(in oklab, var(--foreground) 22%, var(--background));
+  --tick-current: color-mix(in oklab, var(--foreground) 62%, var(--background));
   --text2: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
   --hover: color-mix(in oklab, var(--foreground) 5%, transparent);
   position: relative;
@@ -10,6 +10,8 @@
   flex-direction: column;
   justify-content: center;
   pointer-events: auto;
+  container-type: size;
+  --pitch: min(8px, calc(100cqh / var(--count)));
 }
 
 .rail,
@@ -51,12 +53,16 @@
   display: block;
   flex: none;
   width: 10px;
-  height: 2px;
+  height: clamp(2px, calc((4.5px - var(--pitch)) * 1000), calc(var(--pitch) + 0.5px));
   border-radius: 1px;
   background: var(--tick);
   transition:
     width 0.15s,
     background-color 0.15s;
+}
+
+.row .tick {
+  height: 2px;
 }
 
 .tick[data-current] {

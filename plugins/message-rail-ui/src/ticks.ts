@@ -34,8 +34,9 @@ const textOf = ({ text, images = [] }: typeof Said.Type): string => {
 export const ticksOf = (rows: ReadonlyArray<Row>): ReadonlyArray<Tick> =>
   rows.flatMap((row) => {
     const seq = row.seqs[0];
-    const said = row.type === rowTypes.user ? decodeSaid(row.data) : Option.none();
-    return seq === undefined || Option.isNone(said) ? [] : [{ seq, text: textOf(said.value) }];
+    if (seq === undefined || row.type !== rowTypes.user) return [];
+    const said = decodeSaid(row.data);
+    return [{ seq, text: Option.isNone(said) ? "No text" : textOf(said.value) }];
   });
 
 // The index of the current tick: the last user row at or before the row at `at` in the order of rows, else

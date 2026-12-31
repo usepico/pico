@@ -58,6 +58,7 @@ export const Rail = Html.component({
       .class(styles.rail)
       .attr("aria-label", "Your messages")
       .attr("data-side", side)
+      .style({ "--count": String(ticks.length) })
       .attr("data-dismissed", dismissed ? "" : undefined)
       .on("pointerleave", RailMessage.Left())
       .onMount(CenterCurrent())

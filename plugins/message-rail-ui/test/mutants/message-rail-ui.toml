@@ -3,9 +3,19 @@ select = ['plugins/message-rail-ui/**', '!plugins/message-rail-ui/test/mutants/*
 [[mutant]]
 id = 'message-rail-ui: a row that is not a user row gets a tick'
 file = 'plugins/message-rail-ui/src/ticks.ts'
-find = 'row.type === rowTypes.user ? decodeSaid(row.data) : Option.none()'
-replace = 'decodeSaid(row.data)'
-catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has one tick for each user row among 1,500 rows, and none for another row, a row that is not a message or a row a handler dropped" }
+find = 'if (seq === undefined || row.type !== rowTypes.user) return [];'
+replace = 'if (seq === undefined) return [];'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has one tick for each user row among 1,500 rows and none for another row or a row a handler dropped, and a user row whose data has no text has one that reads No text and counts in the numbering" }
+
+[[mutant]]
+id = 'message-rail-ui: a user row whose data has no text loses its tick'
+file = 'plugins/message-rail-ui/src/ticks.ts'
+find = '''    const said = decodeSaid(row.data);
+'''
+replace = '''    const said = decodeSaid(row.data);
+    if (Option.isNone(said)) return [];
+'''
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has one tick for each user row among 1,500 rows and none for another row or a row a handler dropped, and a user row whose data has no text has one that reads No text and counts in the numbering" }
 
 [[mutant]]
 id = 'message-rail-ui: a mention shows without its @'
@@ -221,3 +231,17 @@ find = '''  opacity: 0;
 replace = '''  opacity: 0;
   transition:'''
 catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }
+
+[[mutant]]
+id = 'message-rail-ui: an idle tick is translucent'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '--tick: color-mix(in oklab, var(--foreground) 22%, var(--background));'
+replace = '--tick: color-mix(in oklab, var(--foreground) 22%, transparent);'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "draws 200 messages as one even bar: each idle tick is opaque and touches the next with no gap" }
+
+[[mutant]]
+id = 'message-rail-ui: a dense rail leaves gaps between its ticks'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '  height: clamp(2px, calc((4.5px - var(--pitch)) * 1000), calc(var(--pitch) + 0.5px));'
+replace = '  height: 2px;'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "draws 200 messages as one even bar: each idle tick is opaque and touches the next with no gap" }

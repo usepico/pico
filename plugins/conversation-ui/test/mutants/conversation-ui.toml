@@ -2900,8 +2900,8 @@ catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts'
 [[mutant]]
 id = 'conversation-ui: a narrow Panel shows the strips'
 file = 'plugins/conversation-ui/src/ui/sides.module.css'
-find = '@container (max-width: 479px) {'
-replace = '@container (max-width: 0px) {'
+find = '@container not (min-width: 480px) {'
+replace = '@container not (min-width: 0px) {'
 catcher = { test = 'plugins/ui/desktop/src/message-rail-ui-places.large.test.ts', harness = 'vitest-large', title = "shows no rail for one message or on the page of a new session and leaves the text where it is without the plugin, keeps the text off the ticks in a Panel 800 px wide and in place in one 1200 px wide, and shows no strips in a Panel under 480 px" }
 
 [[mutant]]

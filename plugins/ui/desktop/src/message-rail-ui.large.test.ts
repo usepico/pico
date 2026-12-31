@@ -48,13 +48,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => tick(page, 1).click());
         yield* Effect.sleep("500 millis");
         const jumped = yield* settled(look(page), (now) => now.current === 1 && now.wide === 1);
-        // The first row cannot stand lower than the column's own 28 px of padding allows.
-        expect(jumped.offsets[0]).toBeGreaterThanOrEqual(7);
-        expect(jumped.offsets[0]).toBeLessThanOrEqual(29);
+        closeTo(jumped.offsets[0] ?? Number.NaN, 8);
         expect(jumped.wide).toBe(1);
         expect(yield* promise(() => field.innerText())).toBe("a draft about the tide");
 
-        expect((yield* look(page)).listShown).toBe(false);
+        const closed = yield* look(page);
+        expect(closed.listShown).toBe(false);
+        expect(closed.listPointer).toBe("none");
         yield* promise(() => page.mouse.move(300, 300));
         yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
         yield* settled(look(page), (now) => now.listShown);
@@ -63,7 +63,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         closeTo(tenth.offsets[9] ?? Number.NaN, 8);
         expect(tenth.wide).toBe(10);
         yield* Effect.sleep("500 millis");
-        expect((yield* look(page)).listShown).toBe(false);
+        const dismissed = yield* look(page);
+        expect(dismissed.listShown).toBe(false);
+        expect(dismissed.listPointer).toBe("none");
         yield* promise(() => page.mouse.move(300, 300));
         yield* Effect.sleep("300 millis");
         yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
@@ -248,30 +250,36 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }),
   );
 
+  const withMessages = (count: number) =>
+    Effect.gen(function* () {
+      const { window, page, script, project, workspace } = yield* railHome();
+      const many = "01KDVDNA006WS0A7AS7VS1T4S9";
+      yield* script("pico/loop/create", {
+        id: many,
+        cwd: project,
+        model: { provider: "anthropic", model: "claude-haiku-4-5" },
+      });
+      yield* script("pico/workspaces/open", { workspace, session: many });
+      yield* script("pico/transcript/write", {
+        session: many,
+        entries: Array.from({ length: count }, (_, index) => ({
+          kind: "input",
+          key: `01KDVDNAZ9GMVY4WD7SY5W${String(index + 1000)}`,
+          data: { from: "pico/server", text: `Harbor message ${index + 1}` },
+        })) as unknown as Schema.Json,
+      });
+      yield* open(window, many);
+      yield* resizedTo(window, 1400, 900);
+      yield* settled(look(page), (now) => now.ticks === count, "60 seconds");
+      yield* Effect.sleep("500 millis");
+      return page;
+    });
+
   it.effect(
     "keeps the last tick and the current tick inside the rail with 400 messages in a normal window",
     () =>
       Effect.gen(function* () {
-        const { window, page, script, project, workspace } = yield* railHome();
-        const many = "01KDVDNA006WS0A7AS7VS1T4S9";
-        yield* script("pico/loop/create", {
-          id: many,
-          cwd: project,
-          model: { provider: "anthropic", model: "claude-haiku-4-5" },
-        });
-        yield* script("pico/workspaces/open", { workspace, session: many });
-        yield* script("pico/transcript/write", {
-          session: many,
-          entries: Array.from({ length: 400 }, (_, index) => ({
-            kind: "input",
-            key: `01KDVDNAZ9GMVY4WD7SY5W${String(index + 1000)}`,
-            data: { from: "pico/server", text: `Harbor message ${index + 1}` },
-          })) as unknown as Schema.Json,
-        });
-        yield* open(window, many);
-        yield* resizedTo(window, 1400, 900);
-        yield* settled(look(page), (now) => now.ticks === 400, "60 seconds");
-        yield* Effect.sleep("500 millis");
+        const page = yield* withMessages(400);
         const found = yield* promise(() =>
           page.evaluate((selector) => {
             const rail = document.querySelector(selector)?.getBoundingClientRect();
@@ -299,6 +307,35 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(found.railHeight).toBeLessThan(800);
         expect(found).toMatchObject({ count: 400, last: true, current: true, lastIsCurrent: true });
+      }),
+  );
+
+  it.effect(
+    "draws 200 messages as one even bar: each idle tick is opaque and touches the next with no gap",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* withMessages(200);
+        const found = yield* promise(() =>
+          page.evaluate((selector) => {
+            const marks = [
+              ...document.querySelectorAll(`${selector} > div:first-child > button`),
+            ].flatMap((button) => (button.firstElementChild ? [button.firstElementChild] : []));
+            const idle = marks.filter((mark) => !mark.hasAttribute("data-current"));
+            return {
+              gaps: marks
+                .slice(1)
+                .map(
+                  (mark, index) =>
+                    mark.getBoundingClientRect().top -
+                    (marks[index]?.getBoundingClientRect().bottom ?? 0),
+                ),
+              colors: [...new Set(idle.map((mark) => getComputedStyle(mark).backgroundColor))],
+            };
+          }, nav),
+        );
+        expect(Math.max(...found.gaps)).toBeLessThanOrEqual(0.5);
+        expect(found.colors).toHaveLength(1);
+        expect(found.colors[0]).not.toMatch(/\/|rgba|oklab\(.*,/u);
       }),
   );
 });

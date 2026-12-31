@@ -141,19 +141,28 @@ describe("the rail", () => {
   );
 
   it.effect(
-    "has one tick for each user row among 1,500 rows, and none for another row, a row that is not a message or a row a handler dropped",
+    "has one tick for each user row among 1,500 rows and none for another row or a row a handler dropped, and a user row whose data has no text has one that reads No text and counts in the numbering",
     () =>
       Effect.gen(function* () {
         const rows = Array.from({ length: 1_500 }, (_, index) =>
           index % 40 === 0 ? user(index + 1, `m${index}`) : reply(index + 1),
         );
-        const odd = { ...user(3_000, "x"), data: { nothing: true } as never };
-        const { ticks, list } = yield* show([...rows, odd]);
+        const { ticks, list } = yield* show(rows);
         yield* holds(() => ticks().length === 38);
         expect(list()[0]?.children[1]?.textContent).toBe("m0");
         expect(list().at(-1)?.children[1]?.textContent).toBe("m1480");
         const dropped = yield* show(rows.filter((row) => row.seqs[0] !== 1));
         yield* holds(() => dropped.ticks().length === 37);
+        const odd = { ...user(22, "x"), data: { nothing: true } as never };
+        const changed = yield* show(rows.map((row) => (row.seqs[0] === 22 ? odd : row)));
+        yield* holds(() => changed.ticks().length === 39);
+        expect(
+          changed
+            .list()
+            .slice(0, 3)
+            .map((row) => row.textContent),
+        ).toStrictEqual(["1m0", "2No text", "3m40"]);
+        expect(changed.ticks()[2]?.getAttribute("aria-label")).toBe("Message 3: m40");
       }).pipe(Effect.scoped),
   );
 

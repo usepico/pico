@@ -5,14 +5,15 @@ Lets a plugin ask the session's model for one reply, such as a title or a side q
 A plugin's action handler, given a `session`, calls it:
 
 ```ts
-const reply =
-  yield *
-  Actions.call(CompletionApi.actions.run, {
+Effect.gen(function* () {
+  const reply = yield* Actions.call(CompletionApi.actions.run, {
     session,
     purpose: "title",
     model: { provider: "anthropic", model: "claude-fable-5" },
     messages: [{ role: "user", parts: [{ type: "text", text: "Name this chat in three words." }] }],
   });
+  return reply;
+});
 ```
 
 `reply` is the answer, and the session gets an entry:
@@ -24,7 +25,7 @@ entry → completion {"purpose":"title","model":{"provider":"anthropic","model":
 
 ## How it behaves
 
-- A call sends one request and never retries. It writes one `completion` entry, described in [the entry](docs/entry.md), unless the model is refused or the provider's action fails: then it fails and writes nothing.
+- A call sends at most one request and never retries. For a request the provider answered, with a reply or an error, it writes one `completion` entry, described in [the entry](docs/entry.md). A refused model sends none and writes none.
 - It keeps no conversation. To go on, send the messages again with each call.
 - A tool call in the reply does not run.
 

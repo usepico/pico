@@ -1,6 +1,6 @@
 # The completion entry
 
-`pico/completion/run` writes one `completion` entry into the session for each request it sends. A model that `pico/models/check` refuses, or a failing provider action, writes none. The shape is `CompletionEntry` in `src/entry.ts`.
+`pico/completion/run` writes one `completion` entry into the session for each request the provider answered, with a reply or an error. A model that `pico/models/check` refuses gets no request and no entry. The shape is `CompletionEntry` in `src/entry.ts`.
 
 ```json
 {

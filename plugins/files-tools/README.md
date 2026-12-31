@@ -18,7 +18,7 @@ edit  [todo.txt#367A]
    2:call Ana
 
 the same edit again
-→ edit (pico/files-tools/edit) failed: todo.txt has changed on disk since the read that showed #367A. …
+→ edit (pico/files-tools/edit) failed: todo.txt has changed on disk …
 ```
 
 ## How it behaves

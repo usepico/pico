@@ -27,4 +27,4 @@ tool_run {"name": "settings_save", "args": {"set": {"acme/dial/volume": 11}}}
 
 ## Watch out
 
-- The model can read and change every setting that [pico/settings](../settings/README.md) lists. Never keep a secret in a setting. A secret is listed as set or not set, and no tool changes it.
+- The model can read and change every setting that [pico/settings](../settings/README.md) lists. A secret is kept apart from settings: the list shows it as set or not set, and no tool changes it. Never keep one in a setting.

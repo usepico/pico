@@ -2,24 +2,14 @@
 
 Knows which models you can use. Plugins register providers with their models, it checks the model a session chose, and it sends each request to the provider that has it.
 
-A plugin registers a provider with the `providers` hook. Its own action `acme/echo/reply` answers the requests:
+`AcmeApi` declares the action `acme/echo/reply`, and `reply` is its handler, which answers "pong". A plugin registers the provider with the `providers` hook:
 
 ```ts
-const AcmeApi = Plugin.api("acme/echo", {
-  actions: {
-    reply: Action.define({
-      description: "Answers every request with pong.",
-      input: ModelsApi.actions.reply.input,
-      output: ModelsApi.actions.reply.output,
-    }),
-  },
-});
-
 export default Plugin.define(AcmeApi, {
   requires: [ModelsApi],
   setup: () =>
-    Effect.gen(function* () {
-      yield* Hooks.on(
+    Effect.as(
+      Hooks.on(
         ModelsApi.hooks.providers,
         (providers) =>
           Effect.succeed([
@@ -34,20 +24,9 @@ export default Plugin.define(AcmeApi, {
             },
           ]),
         { stage: "extend" },
-      );
-      return {
-        reply: {
-          run: ({ model }) =>
-            Effect.succeed({
-              _tag: "Reply" as const,
-              model,
-              content: [{ type: "text" as const, text: "pong" }],
-              stop: "end" as const,
-              usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
-            }),
-        },
-      };
-    }),
+      ),
+      { reply },
+    ),
 });
 ```
 

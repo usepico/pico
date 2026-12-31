@@ -73,14 +73,17 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       };
       readonly kept: string | null;
     }
+    const record = (id: string, hostName: string, token = "token") => ({
+      _tag: "Paired",
+      hostId: id,
+      hostKey: "a".repeat(43),
+      hostName,
+      routes: [{ _tag: "Relay", relay: "wss://relay.example", serverId: "i".repeat(43) }],
+      deviceId: "phone-1",
+      token,
+    });
     const paired = (id: string, hostName: string, token = "token") =>
-      JSON.stringify({
-        _tag: "Paired",
-        hostId: id,
-        hostName,
-        routes: [{ _tag: "Relay", relay: "wss://relay.example" }],
-        token,
-      });
+      JSON.stringify(record(id, hostName, token));
     const add = (id: string, hostName: string, token?: string): Step => ({
       op: "add",
       pairing: paired(id, hostName, token),
@@ -212,6 +215,7 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
         add("a/b", "Harbor"),
         { op: "add", pairing: '{"_tag":"Unpaired","hostId":"a"}' },
         { op: "add", pairing: "{" },
+        { op: "add", pairing: '{"_tag":"Paired","hostId":"a","hostName":"Harbor"}' },
       ]);
       expect(
         bad.results.every((result) => typeof result === "object" && result?.error !== undefined),
@@ -263,6 +267,24 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       }
     });
 
+    // Each way a whole Paired record can be missing a field, have one of the wrong type, or have no route the app knows.
+    const damagedPairings = (() => {
+      const whole = record("a", "Harbor");
+      const without = (field: keyof typeof whole) => {
+        const { [field]: _, ...rest } = whole;
+        return JSON.stringify(rest);
+      };
+      const wrong = (field: string, value: unknown) => JSON.stringify({ ...whole, [field]: value });
+      return [
+        ...(["hostKey", "hostName", "deviceId", "token", "routes"] as const).map(without),
+        ...["hostKey", "hostName", "deviceId", "token"].map((field) => wrong(field, 7)),
+        wrong("routes", []),
+        wrong("routes", "wss://relay.example"),
+        wrong("routes", [{ _tag: "Carrier", relay: "wss://relay.example", serverId: "i" }]),
+        wrong("routes", [{ _tag: "Relay", serverId: "i" }]),
+      ];
+    })();
+
     it("says that a list is damaged when the pairing of one of its hosts is not a pairing or names another host", async () => {
       const listWith = (pairing: string) =>
         JSON.stringify({
@@ -274,6 +296,10 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
         "{}",
         paired("b", "Harbor"),
         '{"_tag":"Unpaired","hostId":"b"}',
+        '{"_tag":"Paired","hostId":"a"}',
+        '{"_tag":"Mystery","hostId":"a"}',
+        '{"_tag":"Unpaired","hostId":"a","token":"t"}',
+        ...damagedPairings,
       ]) {
         const text = listWith(pairing);
         await writeFile(join(root, "list.json"), text);
@@ -343,6 +369,24 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       const answer = await asks("ask:a", "answer");
       expect(answer.ran).toStrictEqual(["a-now"]);
       expect(answer.results).toStrictEqual([null, "press"]);
+    });
+
+    it("opens at once for a press that a page of this version marks, whether the late answer to an event comes before it, after it or never", async () => {
+      const pressFirst = await asks("listen", "ask:a", "press-marked", "answer-marked");
+      expect(pressFirst.results.slice(2)).toStrictEqual(["press", "answered"]);
+      expect(pressFirst.ran).toStrictEqual(["a"]);
+      expect(pressFirst.unanswered).toBe(0);
+      const answerFirst = await asks("listen", "ask:a", "answer-marked", "press-marked");
+      expect(answerFirst.results.slice(2)).toStrictEqual(["answered", "press"]);
+      const never = await asks("listen", "ask:a", "press-marked");
+      expect(never.results.slice(2)).toStrictEqual(["press"]);
+      expect(never.unanswered).toBe(1);
+    });
+
+    it("takes a marked answer as no press when no event is unanswered, and a press from a page with no mark as a press only then", async () => {
+      expect((await asks("listen", "answer-marked")).results).toStrictEqual([null, "answered"]);
+      const unmarked = await asks("listen", "ask:a", "press-marked", "answer");
+      expect(unmarked.results.slice(2)).toStrictEqual(["press", "answered"]);
     });
 
     it("forgets the events of a page that was replaced, and runs what waited for them", async () => {

@@ -15,7 +15,7 @@
 //   show                        pageToShow
 //   status
 //
-// "asks <word>..." runs the words on one Asks: listen, ask:<name>, settled:<name>, answer, stop:<id>, change. It prints
+// "asks <word>..." runs the words on one Asks: listen, ask:<name>, settled:<name>, answer (a call with no mark), answer-marked, press-marked, stop:<id>, change. It prints
 // each answer, and the names of what ran, in order; a name ends in -now when it ran at once.
 //
 // "names servable <path>", "names unpairing <text> <host id>" and "names gate <plugin> <json>" answer PageStore.isPageFile,
@@ -114,10 +114,10 @@ if arguments[0] == "asks" {
             let id = asks.settled { ran.append(parts[1]) }
             if id == nil { ran.append(parts[1] + "-now") }
             results.append(id.map { $0 as Any } ?? NSNull())
-        case "answer":
-            let released = asks.answer()
-            released?.forEach { $0() }
-            results.append(released == nil ? "press" : "answered")
+        case "answer", "answer-marked", "press-marked":
+            let (opens, released) = asks.call(pressed: parts[0] == "answer" ? nil : parts[0] == "press-marked")
+            released.forEach { $0() }
+            results.append(opens ? "press" : "answered")
         case "stop": asks.stopWaiting(Int(parts[1])!)?(); results.append(NSNull())
         case "change": asks.pageChanged().forEach { $0() }; results.append(NSNull())
         default: exit(2)

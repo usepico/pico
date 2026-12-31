@@ -208,7 +208,8 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
           );
           // The app's own page has the hosts, so the pages leave for it once what they keep is written. The app asks
           // the same when it is about to put this page out of sight, and takes the answer for it.
-          const leave = Effect.andThen(kept, Effect.ignore(shell.pages.showInstalled));
+          const leave = (pressed: boolean) =>
+            Effect.andThen(kept, Effect.ignore(shell.pages.showInstalled(pressed)));
           const runFork = Effect.runForkWith(yield* Effect.context<never>());
           const { status, run } = yield* updateOf({
             pages: shell.pages,
@@ -224,7 +225,7 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
                   {
                     bar: elementById("bar"),
                     pages: elementById("pages"),
-                    hosts: () => runFork(leave),
+                    hosts: () => runFork(leave(true)),
                   },
                   requests,
                   tabs,
@@ -234,8 +235,8 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
             ),
             Layer.effectDiscard(showTheme(document.documentElement, written, keyPrefix)),
             Layer.effectDiscard(showIcons),
-            Layer.effectDiscard(Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))),
-          ).pipe(Layer.provide(OpenHosts.toLayer(() => leave)));
+            Layer.effectDiscard(Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave(false)))),
+          ).pipe(Layer.provide(OpenHosts.toLayer(() => leave(true))));
           return run.pipe(Layer.provideMerge(mounts.pipe(Layer.provideMerge(status))));
         }),
       ).pipe(
@@ -262,7 +263,7 @@ export const launchPhone = (phone: Phone) => {
       Effect.gen(function* () {
         const pico = yield* Effect.flatMap(WhichPico, ({ now }) => now);
         if (pico._tag === "None" || pico._tag === "Unreadable") {
-          yield* Effect.ignore(phone.shell.pages.showInstalled);
+          yield* Effect.ignore(phone.shell.pages.showInstalled(true));
           return Layer.empty;
         }
         return front(phone, pico, first);

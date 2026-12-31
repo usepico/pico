@@ -29,7 +29,7 @@ const Native = registerPlugin<{
   readonly usePage: (value: { readonly id: string }) => Promise<void>;
   readonly pageStarted: () => Promise<void>;
   readonly pageFailed: (value: { readonly reason: string }) => Promise<void>;
-  readonly showInstalledPage: () => Promise<void>;
+  readonly showInstalledPage: (value: { readonly pressed: boolean }) => Promise<void>;
   readonly addListener: (event: "leaving", listener: () => void) => Promise<unknown>;
 }>("Shell");
 
@@ -55,7 +55,7 @@ const pages: Pages = {
   use: (id) => call(() => Native.usePage({ id })),
   started: call(() => Native.pageStarted()),
   failed: (reason) => Effect.ignore(call(() => Native.pageFailed({ reason }))),
-  showInstalled: call(() => Native.showInstalledPage()),
+  showInstalled: (pressed) => call(() => Native.showInstalledPage({ pressed })),
 };
 
 export const nativeShell: Shell = {

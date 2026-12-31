@@ -64,7 +64,7 @@ const phone = (status: PageStatus, held: ReadonlyArray<string> = [], finishes = 
       }),
     started: Effect.void,
     failed: () => Effect.void,
-    showInstalled: Effect.void,
+    showInstalled: () => Effect.void,
   };
   return { pages, calls };
 };

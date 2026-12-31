@@ -170,11 +170,12 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // Either the page says it wrote what the app asked it to, or the user pressed Hosts, which opens the app's own page over
-    // the host that shows. Asks says which: each event the app sent is answered by one call. A host that does not show
-    // opens nothing.
+    // the host that shows. The page says which with pressed; a page from before does not, and Asks tells by the events
+    // it has not answered. A host that does not show opens nothing.
     @objc func showInstalledPage(_ call: CAPPluginCall) {
+        let pressed = call.getBool("pressed")
         DispatchQueue.main.async { [weak self] in
-            if let host = self?.host, !host.answered(), self?.screen?.isShown(host) == true {
+            if let host = self?.host, host.called(pressed: pressed), self?.screen?.isShown(host) == true {
                 self?.screen?.openAppPage()
             }
             call.resolve()
@@ -194,15 +195,18 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     // A link opened in a new window has no target frame.
     override func shouldOverrideLoad(_ action: WKNavigationAction) -> NSNumber? {
         guard let url = action.request.url else { return true }
-        if action.targetFrame?.isMainFrame == true, action.navigationType == .reload || !Self.sameDocument(url, webView?.url) {
-            host?.pageChanged()
-        }
         if let frame = action.targetFrame {
             if !frame.isMainFrame, let start = bridge?.config.appStartServerURL,
                url.scheme == start.scheme, url.host == start.host, url.path == Self.frameDocument {
                 return NSNumber(value: false)
             }
-            return NSNumber(value: !frame.isMainFrame || url != bridge?.config.appStartServerURL)
+            // Only the page's own address loads in the main frame, and only a load that goes on replaces the page: it
+            // has heard nothing of the events its host asked of the page before it.
+            let loads = frame.isMainFrame && url == bridge?.config.appStartServerURL
+            if loads, action.navigationType == .reload || !Self.sameDocument(url, webView?.url) {
+                host?.pageChanged()
+            }
+            return NSNumber(value: !loads)
         }
         if let scheme = url.scheme?.lowercased(), Self.external.contains(scheme) {
             UIApplication.shared.open(url)

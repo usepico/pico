@@ -86,11 +86,11 @@ final class HostViewController: CAPBridgeViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.limit) { [weak self] in self?.asks.stopWaiting(id)?() }
     }
 
-    // A call of the page that says it wrote what it keeps. False when no event was unanswered: the call is a press.
-    func answered() -> Bool {
-        guard let released = asks.answer() else { return false }
+    // A call of showInstalledPage; true when it is a press, which opens the app's own page.
+    func called(pressed: Bool?) -> Bool {
+        let (opens, released) = asks.call(pressed: pressed)
         released.forEach { $0() }
-        return true
+        return opens
     }
 
     // The web view loads another page, or the same one again.

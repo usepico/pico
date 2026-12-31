@@ -1,9 +1,9 @@
 import Foundation
 
 // The "leaving" events that the app sent a host's page, and the calls that answer them. A page answers each event with
-// one showInstalledPage call once it has written what it keeps, and a press on its Hosts button is the same call. Only
-// the count of events without an answer tells the two apart: a clock cannot, since a page that iOS suspended answers
-// after the app has stopped waiting.
+// one showInstalledPage call once it has written what it keeps, and a press on its Hosts button is the same call. A page
+// of this version marks which it is; for a page from before, only the count of events without an answer tells the two
+// apart: a clock cannot, since a page that iOS suspended answers after the app has stopped waiting.
 struct Asks {
     typealias Done = () -> Void
 
@@ -42,14 +42,17 @@ struct Asks {
         return waiting.remove(at: at).done
     }
 
-    // A call of the page that says it wrote. The oldest event is answered, and what waited for it is answered with it;
-    // nil when no event is unanswered, which makes the call a press.
-    mutating func answer() -> [Done]? {
-        guard !open.isEmpty else { return nil }
+    // A call of showInstalledPage. A page that says what the call is sends pressed: true for a press on Hosts, which
+    // opens at once and leaves the count alone, and pressed: false for the answer to an event, which never opens. A page
+    // that sends nothing is told apart by the count: the oldest event it has not answered is answered, and a call when
+    // none is unanswered is a press. What waited for an answered event runs with the answer.
+    mutating func call(pressed: Bool?) -> (opens: Bool, released: [Done]) {
+        if pressed == true || (pressed == nil && open.isEmpty) { return (true, []) }
+        guard !open.isEmpty else { return (false, []) }
         let answered = open.removeFirst()
         let released = waiting.filter { $0.until <= answered }
         waiting.removeAll { $0.until <= answered }
-        return released.map(\.done)
+        return (false, released.map(\.done))
     }
 
     // The web view loads another page, which answers nothing of the one before.

@@ -29,7 +29,7 @@ export interface Pages {
   readonly use: (id: string) => Effect.Effect<void, string>;
   readonly started: Effect.Effect<void, string>;
   readonly failed: (reason: string) => Effect.Effect<void>;
-  // Opens the app's own page, which has the hosts and pairs, over this page. Also what a page answers to leaving once it
-  // has written what it keeps.
-  readonly showInstalled: Effect.Effect<void, string>;
+  // Tells the app that this page wrote what it keeps and has a request. With pressed, the app's own page, which has the
+  // hosts and pairs, opens over this page at once. Without it, the call answers an event of leaving, and opens nothing.
+  readonly showInstalled: (pressed: boolean) => Effect.Effect<void, string>;
 }

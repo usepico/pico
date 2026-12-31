@@ -31,7 +31,7 @@ export const launchGetting = (shell: Shell) => {
       Effect.gen(function* () {
         const pico = yield* Effect.flatMap(WhichPico, ({ now }) => now);
         if (pico._tag === "None" || pico._tag === "Unreadable") {
-          yield* Effect.ignore(shell.pages.showInstalled);
+          yield* Effect.ignore(shell.pages.showInstalled(true));
           return Layer.empty;
         }
         const { status: updating, run } = yield* updateOf({
@@ -43,7 +43,7 @@ export const launchGetting = (shell: Shell) => {
         const shownStatus = BrowserHost.mount(Getting, {}, elementById("getting")).pipe(
           Layer.provideMerge(updating),
           Layer.provide(PicoStatus),
-          Layer.provide(OpenHosts.toLayer(() => Effect.ignore(shell.pages.showInstalled))),
+          Layer.provide(OpenHosts.toLayer(() => Effect.ignore(shell.pages.showInstalled(true)))),
         );
         return run.pipe(
           Layer.provideMerge(shownStatus),

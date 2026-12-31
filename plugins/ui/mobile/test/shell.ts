@@ -9,7 +9,7 @@ type Shell = Parameters<typeof WhichPico.layer>[0];
 // app is asked for.
 export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefined) =>
   Effect.gen(function* () {
-    const installed = yield* Queue.unbounded<void>();
+    const installed = yield* Queue.unbounded<boolean>();
     const leaving = yield* Queue.unbounded<void>();
     // What pageStatus answers, over the app that shows its own page and has no page from before.
     const status: { shown?: string; ready?: string } = {};
@@ -43,7 +43,7 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
         use: () => Effect.void,
         started: Effect.void,
         failed: () => Effect.void,
-        showInstalled: Effect.asVoid(Queue.offer(installed, undefined)),
+        showInstalled: (pressed) => Effect.asVoid(Queue.offer(installed, pressed)),
       },
     };
     return {
@@ -52,7 +52,7 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
       status,
       // The app is about to put the page out of sight: it writes what it keeps, and then asks for the app's own page.
       leave: Queue.offer(leaving, undefined),
-      // Ends when the page asked the app for its own page.
+      // Ends when the page called showInstalledPage, and answers its pressed mark: true when the page asks for the app's own page, false when it only answers an event of leaving.
       askedInstalled: Queue.take(installed),
     };
   });

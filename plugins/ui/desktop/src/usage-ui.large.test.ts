@@ -1,4 +1,5 @@
 import { expect, layer } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -31,7 +32,7 @@ const model = { provider: "anthropic", model: "claude-fable-5" };
 const reply = (
   content: ReadonlyArray<Schema.Json>,
   usage: Record<string, number>,
-  tookMs?: number,
+  startedAt?: number,
 ): NewEntry => ({
   kind: "model-result",
   data: {
@@ -41,16 +42,19 @@ const reply = (
     stop: "end",
     usage,
     seen: 1,
-    ...(tookMs === undefined ? {} : { startedAt: Date.now() - tookMs }),
+    ...(startedAt === undefined ? {} : { startedAt }),
   },
 });
 
 // An entry made at the moment it is written, so that its start time is that long before the time pico stores.
-type Step = NewEntry | (() => NewEntry);
-const took =
-  (content: ReadonlyArray<Schema.Json>, usage: Record<string, number>, seconds: number): Step =>
-  () =>
-    reply(content, usage, seconds * 1000);
+type Step = NewEntry | Effect.Effect<NewEntry>;
+const took = (
+  content: ReadonlyArray<Schema.Json>,
+  usage: Record<string, number>,
+  seconds: number,
+): Step =>
+  Effect.map(Clock.currentTimeMillis, (now) => reply(content, usage, now - seconds * 1000));
+
 const call = (id: string): Schema.Json => ({
   type: "call",
   id,
@@ -116,7 +120,7 @@ const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
     for (const step of entries)
       yield* script("pico/transcript/write", {
         session: s1,
-        entries: [typeof step === "function" ? step() : step],
+        entries: [Effect.isEffect(step) ? yield* step : step],
       });
     yield* script("pico/workspaces/open", { workspace, session: s1 });
     const window = yield* openApp(yield* BuiltApp, {

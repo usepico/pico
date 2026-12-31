@@ -128,8 +128,8 @@ catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "closes on Esca
 [[mutant]]
 id = 'usage-ui: the button has another name'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = '"aria-label": "Usage", "aria-haspopup": "dialog"'
-replace = '"aria-label": "Stats", "aria-haspopup": "dialog"'
+find = '"aria-label": "Usage",'
+replace = '"aria-label": "Stats",'
 catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
 
 [[mutant]]

@@ -14,6 +14,8 @@ import {
   settledGroups,
   tide,
 } from "../test/no-workspace.ts";
+import { historyOf } from "../test/history-page-home.ts";
+import { newButton, newPage, rowsOf as groupsOf } from "../test/new-session.ts";
 import { boxOf, rowsOf } from "../test/palette-home.ts";
 import { asking, FirstParty, replyTo } from "../test/pico.ts";
 import { idle, question } from "../test/session-folding.ts";
@@ -114,6 +116,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect.stringContaining("No workspace"),
         ]);
         expect(texts.filter((text) => text.includes(attic[1]))).toStrictEqual([]);
+        yield* promise(() => window.page.keyboard.press("Escape"));
+        yield* promise(() => window.page.keyboard.press("ControlOrMeta+k"));
+        yield* promise(() => boxOf(window).waitFor());
+        yield* promise(() => window.page.keyboard.type("no workspace"));
+        const byGroup = yield* settled(
+          rowsOf(window),
+          (groups) =>
+            groups.some(({ rows: each }) => each.some(({ text }) => text.includes(cache[1]))),
+          "10 seconds",
+        );
+        expect(
+          byGroup
+            .flatMap(({ rows: each }) => each.map(({ text }) => text))
+            .filter((text) => text.includes(cache[1])),
+        ).toStrictEqual([expect.stringContaining("No workspace")]);
         yield* promise(() => window.page.keyboard.press("Escape"));
 
         const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -232,6 +249,61 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByText(cache[1], { exact: true }).first().click());
         yield* promise(() =>
           page.locator(`section[aria-label="Session ${cache[0]}"]`).waitFor({ timeout: 30_000 }),
+        );
+        yield* quit(window);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  it.effect(
+    "show a draft of no workspace and a session of no workspace in one group, and archive from the row's own button and unarchive in History",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, workspace } = yield* homeWithNoWorkspace;
+        const window = yield* openedOn(home.home);
+        const { page } = window;
+        yield* settledGroups(window, ["No workspace", "harbor"]);
+
+        yield* script("pico/workspaces/patch", { id: workspace ?? "", archived: true });
+        yield* settledGroups(window, ["No workspace"]);
+        yield* promise(() => newButton(window).click());
+        yield* promise(() => newPage(window).field.fill("a draft"));
+        const both = yield* settled(
+          groupsOf(window),
+          (groups) => groups[0]?.length === 4,
+          "30 seconds",
+        );
+        expect(both.map(([title]) => title)).toStrictEqual(["No workspace"]);
+        expect(both[0]?.[1]).toContain("a draft");
+        expect(both[0]?.slice(2)).toStrictEqual([tide[1], cache[1]]);
+        yield* pointerAway(window, treeOf(window));
+
+        const row = treeOf(window).locator(`li:has(button[data-session="${cache[0]}"])`).first();
+        yield* promise(() => row.hover());
+        yield* promise(() => row.locator("button[aria-label^='Archive ']").click());
+        yield* settled(
+          sections(window),
+          (now) => !now.flatMap(({ rows }) => rows).includes(cache[0]),
+        );
+        yield* pointerAway(window, treeOf(window));
+
+        yield* promise(() => page.keyboard.press("ControlOrMeta+k"));
+        yield* promise(() => boxOf(window).waitFor());
+        yield* promise(() => page.keyboard.type("history"));
+        yield* settled(rowsOf(window), (shown) =>
+          shown.some(({ group, rows }) => group === "Pages" && rows[0]?.selected === true),
+        );
+        yield* promise(() => page.keyboard.press("Enter"));
+        yield* promise(() => historyOf(window).waitFor());
+        const unarchive = historyOf(window).getByRole("button", {
+          name: `Unarchive ${cache[1]}`,
+        });
+        yield* promise(() => unarchive.waitFor({ timeout: 30_000 }));
+        yield* promise(() => unarchive.click());
+        yield* settled(
+          sections(window),
+          (now) => now[0]?.title === "No workspace" && now[0].rows.includes(cache[0]),
+          "30 seconds",
         );
         yield* quit(window);
       }).pipe(Effect.scoped),

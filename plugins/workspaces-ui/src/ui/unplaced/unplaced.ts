@@ -12,16 +12,16 @@ import { WorkspacesApi } from "@usepico/workspaces/api";
 import type { SessionLists } from "../../tree.ts";
 import { closedWorkspaces } from "../mention/session-lookup.ts";
 
-export type Verdict = "placed" | "unplaced" | "unknown";
+type Verdict = "placed" | "unplaced" | "unknown";
 
-export interface Answer {
+interface Answer {
   readonly session: SessionId;
   readonly verdict: Verdict;
   // Whether the session had a title when the answer was asked for.
   readonly titled: boolean;
 }
 
-export interface Ask {
+interface Ask {
   readonly session: SessionId;
   readonly titled: boolean;
 }
@@ -36,7 +36,7 @@ interface Shown {
 // What pico said about the sessions that no open workspace lists and that are not children. A session in
 // `placed` opened in a workspace or is a child, which never change. A session in `shown` opened in no workspace
 // and has no parent when it was asked.
-export interface Confirm {
+interface Confirm {
   readonly lists: SessionLists | null;
   readonly placed: ReadonlySet<SessionId>;
   readonly shown: ReadonlyMap<SessionId, Shown>;
@@ -44,7 +44,7 @@ export interface Confirm {
   readonly open: string | null;
 }
 
-export type Event =
+type Event =
   | { readonly _tag: "Lists"; readonly lists: SessionLists }
   | { readonly _tag: "Closed"; readonly sessions: ReadonlyArray<SessionId> }
   | { readonly _tag: "Answers"; readonly answers: ReadonlyArray<Answer> };
@@ -130,7 +130,7 @@ const confirmStep = (
     if (verdict === "placed") {
       placed.add(session);
       shown.delete(session);
-    } else if (verdict === "unplaced" && candidates.has(session)) {
+    } else if (verdict === "unplaced" && candidates.has(session) && !placed.has(session)) {
       shown.set(session, { titled, fresh: true });
     }
   }
@@ -192,16 +192,35 @@ export const withUnplaced =
                 ),
           ),
         );
+        const wanted = yield* Ref.make<ReadonlySet<SessionId>>(new Set());
         const verdict = (session: SessionId) => permits.withPermits(1)(verdictOf(daemon, session));
+        const stillAsked = (session: SessionId) =>
+          Effect.zipWith(
+            Ref.get(wanted),
+            Ref.get(closed),
+            (asked, done) => asked.has(session) && !done.has(session),
+          );
+        // The wait holds a permit, so a failing pico is retried at most `askedAtOnce` sessions a second.
+        const retry = (session: SessionId) =>
+          permits.withPermits(1)(
+            Effect.andThen(
+              Effect.sleep(graceMillis),
+              Effect.flatMap(stillAsked(session), (asked) =>
+                asked ? verdictOf(daemon, session) : Effect.succeed<Verdict>("unknown"),
+              ),
+            ),
+          );
         const ask = ({ session, titled }: Ask) =>
           Effect.gen(function* () {
             yield* Effect.timeoutOption(Deferred.await(closedKnown), closedWithin);
             if ((yield* Ref.get(closed)).has(session)) return;
             const first = yield* verdict(session);
-            const final =
+            let final =
               first === "unplaced" && !titled
                 ? yield* Effect.andThen(Effect.sleep(graceMillis), verdict(session))
                 : first;
+            while (final === "unknown" && (yield* stillAsked(session)))
+              final = yield* retry(session);
             yield* Queue.offer(queue, { session, verdict: final, titled });
           });
         const events = Stream.mergeAll(
@@ -221,9 +240,14 @@ export const withUnplaced =
             (state, event) => {
               const next = confirmStep(state, event);
               return Effect.as(
-                Effect.forEach(next.asks, (each) => Effect.forkIn(ask(each), scope), {
-                  discard: true,
-                }),
+                Effect.andThen(
+                  next.state.lists === null
+                    ? Effect.void
+                    : Ref.set(wanted, new Set(candidatesOf(next.state.lists).keys())),
+                  Effect.forEach(next.asks, (each) => Effect.forkIn(ask(each), scope), {
+                    discard: true,
+                  }),
+                ),
                 [next.state, next.value === null ? [] : [next.value]] as const,
               );
             },

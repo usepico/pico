@@ -47,11 +47,11 @@ export interface PhoneOptions {
   readonly streams?: Record<string, Stream.Stream<unknown>>;
 }
 
-// The phone with the front ends given, pico's own for the tree, the conversation, its message field
-// and its model unless told otherwise, over a pico with the workspaces given that records its calls.
 // The questions the tree asks about a session, which are not what a test of a send or a create counts.
 const reads = new Set(["pico/models/list", "pico/workspaces/of", "pico/sessions/parent"]);
 
+// The phone with the front ends given, pico's own for the tree, the conversation, its message field
+// and its model unless told otherwise, over a pico with the workspaces given that records its calls.
 export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions = {}) =>
   Effect.gen(function* () {
     const uis = options.uis ?? [workspacesUi, conversationUi, composerUi, modelsUi];

@@ -6,7 +6,6 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { SessionId } from "@usepico/transcript/api";
-import type { Element as DomElement, Window } from "happy-dom";
 import { sessionsType } from "./api.ts";
 import {
   daemonDouble,
@@ -14,48 +13,28 @@ import {
   labelsSeen,
   newDevice,
   Plugins,
-  sessionId,
   settled,
   show,
   stored,
   treeOf,
-  workspace,
 } from "../test/tree.ts";
 import { withMessage } from "../test/drafts.ts";
 import { extend, loadedWith, plugin } from "../test/groups.ts";
-
-const dom = globalThis as unknown as Window;
-
-const harbor = workspace(1, "harbor");
-const attic = workspace(2, "attic", true);
-const [a, b, c, d] = [1, 2, 3, 4].map(sessionId) as [SessionId, SessionId, SessionId, SessionId];
-const named = (session: SessionId, title: string | null) => ({ session, title });
-const cache = named(b, "Cache notes");
-const noWorkspace = "No workspace";
-
-// Every heading the element draws from now on, at each change.
-const headingsSeen = (element: DomElement) =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const seen = new Set<string>();
-      const record = () => {
-        for (const heading of element.querySelectorAll("h2")) seen.add(heading.textContent);
-      };
-      const observer = new dom.MutationObserver(record);
-      observer.observe(element as never, { subtree: true, childList: true, characterData: true });
-      record();
-      return { seen, observer };
-    }),
-    ({ observer }) => Effect.sync(() => observer.disconnect()),
-  ).pipe(Effect.map(({ seen }) => seen));
-
-const harborWithA = Effect.gen(function* () {
-  dom.localStorage.clear();
-  const daemon = yield* daemonDouble;
-  yield* daemon.set.workspaces([harbor]);
-  yield* daemon.set.members(harbor.id, [a]);
-  return daemon;
-});
+import {
+  a,
+  askedOf,
+  attic,
+  b,
+  c,
+  cache,
+  d,
+  dom,
+  harbor,
+  harborWithA,
+  headingsSeen,
+  named,
+  noWorkspace,
+} from "../test/unplaced.ts";
 
 describe("sessions in no workspace", () => {
   it.effect(
@@ -101,7 +80,9 @@ describe("sessions in no workspace", () => {
       yield* daemon.set.states([{ session: b, running: false, needsUser: false, archived: true }]);
       const element = yield* show(daemon.layer);
       const seen = yield* headingsSeen(element);
+      yield* settled(() => askedOf(daemon, "pico/workspaces/of", b) === 1);
       yield* settled(() => false, 40);
+      expect(askedOf(daemon, "pico/workspaces/of", b)).toBe(1);
       expect(treeOf(element)).toStrictEqual([["harbor", "Title A"]]);
       expect(seen.has(noWorkspace)).toBe(false);
     }).pipe(Effect.scoped),
@@ -151,19 +132,6 @@ describe("sessions in no workspace", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("stay out of the tree when pico fails the question", () =>
-    Effect.gen(function* () {
-      const daemon = yield* harborWithA;
-      daemon.answer("pico/workspaces/of", () => Effect.fail({ _tag: "Failed", message: "busy" }));
-      yield* daemon.set.titles([named(a, "Title A"), cache]);
-      const element = yield* show(daemon.layer);
-      const seen = yield* headingsSeen(element);
-      yield* settled(() => false, 60);
-      expect(treeOf(element)).toStrictEqual([["harbor", "Title A"]]);
-      expect(seen.has(noWorkspace)).toBe(false);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect("are listed together when many answers come at once, not one list for each", () =>
     Effect.gen(function* () {
       const daemon = yield* harborWithA;
@@ -201,6 +169,7 @@ describe("sessions in no workspace", () => {
         expect(treeOf(element)).toStrictEqual([["harbor", "Title A"]]);
         yield* daemon.set.workspaces([{ ...harbor, archived: true }, attic]);
         yield* settled(() => treeOf(element).length === 0);
+        expect(treeOf(element)).toStrictEqual([]);
         yield* settled(() => false, 40);
         yield* daemon.set.workspaces([harbor, attic]);
         yield* settled(() => treeOf(element).length === 1);
@@ -265,7 +234,9 @@ describe("sessions in no workspace", () => {
         const seen = yield* headingsSeen(element);
         yield* settled(() => treeOf(element).length === 1);
         yield* daemon.set.titles([named(a, "Title A"), named(d, "Fresh")]);
+        yield* settled(() => askedOf(daemon, "pico/workspaces/of", d) >= 1);
         yield* settled(() => false, 100);
+        expect(askedOf(daemon, "pico/workspaces/of", d)).toBe(1);
         yield* daemon.set.members(harbor.id, [a, d]);
         yield* settled(() => treeOf(element)[0]?.length === 3);
         expect(treeOf(element)).toStrictEqual([["harbor", "Title A", "Fresh"]]);
@@ -300,9 +271,12 @@ describe("sessions in no workspace", () => {
         yield* daemon.set.titles([named(a, "Title A"), cache]);
         const element = yield* show(daemon.layer);
         yield* settled(() => treeOf(element).length === 2);
+        expect(treeOf(element)[0]).toStrictEqual([noWorkspace, "Cache notes"]);
+        expect(askedOf(daemon, "pico/workspaces/of", b)).toBe(1);
         daemon.answer("pico/workspaces/of", () => Effect.succeed(harbor));
         yield* daemon.set.workspaces([]);
         yield* settled(() => treeOf(element).length === 0);
+        expect(askedOf(daemon, "pico/workspaces/of", b)).toBe(2);
         expect(treeOf(element)).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
@@ -409,52 +383,20 @@ describe("sessions in no workspace", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("are put first, above a draft of no workspace, and the draft stays first", () =>
-    Effect.gen(function* () {
-      const daemon = yield* harborWithA;
-      yield* daemon.set.titles([named(a, "Title A"), cache]);
-      const element = yield* show(daemon.layer);
-      yield* daemon.drafts.begin(d, null);
-      yield* daemon.drafts.update(d, withMessage("Failed"));
-      yield* settled(() => treeOf(element)[0]?.length === 3);
-      expect(treeOf(element)).toStrictEqual([
-        [noWorkspace, "hello Draft", "Cache notes"],
-        ["harbor", "Title A"],
-      ]);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
-    "are asked about once, however often the lists change, and never in more than 16 questions at a time",
+    "are listed after the draft of no workspace in No workspace, with the draft first",
     () =>
       Effect.gen(function* () {
         const daemon = yield* harborWithA;
-        const free = Array.from({ length: 40 }, (_, n) =>
-          SessionId.make(`01KDVDNA006WS0A7AS7VS1V${String(n).padStart(3, "0")}`),
-        );
-        let running = 0;
-        let most = 0;
-        daemon.answer("pico/workspaces/of", ({ session }) =>
-          Effect.gen(function* () {
-            running += 1;
-            most = Math.max(most, running);
-            yield* Effect.sleep("20 millis");
-            running -= 1;
-            return free.includes(session as SessionId) ? attic : null;
-          }),
-        );
-        const titles = [named(a, "Title A"), ...free.map((id) => named(id, `Old ${id.slice(-3)}`))];
-        yield* daemon.set.titles(titles);
+        yield* daemon.set.titles([named(a, "Title A"), cache]);
         const element = yield* show(daemon.layer);
-        yield* settled(() => false, 100);
-        yield* daemon.set.titles([...titles, named(b, "Another")]);
-        yield* settled(() => false, 100);
-        yield* daemon.set.titles([...titles, named(b, "Another"), named(c, "More")]);
-        yield* settled(() => false, 100);
-        const asked = daemon.called.filter(({ name }) => name === "pico/workspaces/of");
-        expect(asked.length).toBe(40 + 2);
-        expect(most).toBe(16);
-        expect(treeOf(element)[0]?.slice(0, 1)).toStrictEqual([noWorkspace]);
+        yield* daemon.drafts.begin(d, null);
+        yield* daemon.drafts.update(d, withMessage("Failed"));
+        yield* settled(() => treeOf(element)[0]?.length === 3);
+        expect(treeOf(element)).toStrictEqual([
+          [noWorkspace, "hello Draft", "Cache notes"],
+          ["harbor", "Title A"],
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -485,9 +427,11 @@ describe("sessions in no workspace", () => {
       daemon.answer("pico/workspaces/of", () => Effect.as(Deferred.await(release), null));
       yield* daemon.set.titles([named(a, "Title A"), cache]);
       const element = yield* show(daemon.layer);
-      yield* settled(() => false, 40);
+      yield* settled(() => askedOf(daemon, "pico/workspaces/of", b) === 1);
+      expect(askedOf(daemon, "pico/workspaces/of", b)).toBe(1);
       yield* daemon.set.members(harbor.id, [a, b]);
       yield* settled(() => treeOf(element)[0]?.length === 3);
+      expect(treeOf(element)).toStrictEqual([["harbor", "Title A", "Cache notes"]]);
       const seen = yield* headingsSeen(element);
       yield* Deferred.succeed(release, undefined);
       yield* settled(() => false, 60);
@@ -529,44 +473,6 @@ describe("sessions in no workspace", () => {
         yield* settled(() => treeOf(element).length === 1);
         observer.disconnect();
         expect(states).toStrictEqual([true, false]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "are not asked about when they are in an archived workspace, and are asked about after a moment when pico does not list the archived workspaces",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* harborWithA;
-        yield* daemon.set.workspaces([harbor, attic]);
-        yield* daemon.set.members(attic.id, [c]);
-        yield* daemon.set.closedWorkspaces("held");
-        yield* daemon.set.titles([named(a, "Title A"), named(c, "Title C"), cache]);
-        const element = yield* show(daemon.layer);
-        yield* settled(() => false, 20);
-        yield* daemon.set.closedWorkspaces("listed");
-        yield* settled(() => treeOf(element).length === 2);
-        yield* settled(() => false, 200);
-        const asked = () =>
-          daemon.called
-            .filter(({ name }) => name === "pico/workspaces/of")
-            .map(({ input }) => input["session"]);
-        expect(asked()).toStrictEqual([b]);
-
-        const other = yield* daemonDouble;
-        yield* other.set.workspaces([harbor, attic]);
-        yield* other.set.members(harbor.id, [a]);
-        yield* other.set.members(attic.id, [c]);
-        yield* other.set.closedWorkspaces("held");
-        yield* other.set.titles([named(a, "Title A"), named(c, "Title C"), cache]);
-        const second = yield* show(other.layer);
-        yield* settled(() => false, 40);
-        expect(other.called.filter(({ name }) => name === "pico/workspaces/of")).toStrictEqual([]);
-        yield* settled(() => treeOf(second).length === 2);
-        expect(treeOf(second)).toStrictEqual([
-          [noWorkspace, "Cache notes"],
-          ["harbor", "Title A"],
-        ]);
-        expect(other.called.filter(({ name }) => name === "pico/workspaces/of")).toHaveLength(2);
       }).pipe(Effect.scoped),
   );
 

@@ -333,7 +333,9 @@ public final class HostScreen: UIViewController {
         if drag.index + 1 < drag.ids.count { page(drag.ids[drag.index + 1], at: offset + width) }
     }
 
-    private func clearDrag() {
+    // A swipe that settled ended by itself, and its finger has gone. Any other end may leave a finger on the screen, which the
+    // gesture must not go on with.
+    private func clearDrag(settled: Bool = false) {
         for host in views.values {
             host.view.layer.removeAllAnimations()
             host.view.transform = .identity
@@ -347,15 +349,17 @@ public final class HostScreen: UIViewController {
             side.host = nil
         }
         drag = nil
-        swipe?.isEnabled = false
-        swipe?.isEnabled = true
+        if !settled {
+            swipe?.isEnabled = false
+            swipe?.isEnabled = true
+        }
     }
 
     // Every end of a swipe but the refresh's own: the pages go back where they were at once, and what shows is what the list
     // says, which the swipe may have kept from showing. The swipe is over, whatever the finger does next.
-    private func endSwipe() {
+    private func endSwipe(settled: Bool = false) {
         guard drag != nil else { return }
-        clearDrag()
+        clearDrag(settled: settled)
         refresh()
     }
 
@@ -379,7 +383,7 @@ public final class HostScreen: UIViewController {
         }
         let finish = { [self] in
             guard drag?.serial == started.serial else { return }
-            endSwipe()
+            endSwipe(settled: true)
         }
         if land != started.index { refresh() }
         if UIAccessibility.isReduceMotionEnabled {

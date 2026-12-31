@@ -8,14 +8,18 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import { localRelay, picoBehind } from "@usepico/ui-page/testing/relay";
-import { AskPairing, Pair, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
+import { AskPairing, Pair, RemoveHost, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
 import { Hosts, type AppShell, neverAsked } from "@usepico/ui-mobile/hosts";
 import { Saved } from "@usepico/ui-mobile/which-pico";
 
 // The app's own page over a phone whose app keeps what it is given, and fails when it is told to.
 const appShell = Effect.gen(function* () {
   const links = yield* Queue.unbounded<string>();
-  const kept = { added: [] as Array<string>, broken: undefined as string | undefined };
+  const kept = {
+    added: [] as Array<string>,
+    broken: undefined as string | undefined,
+    unremovable: undefined as string | undefined,
+  };
   const shell: AppShell = {
     state: Effect.succeed({ _tag: "Ready", current: null, hosts: [], pending: null }),
     changes: Stream.never,
@@ -26,7 +30,10 @@ const appShell = Effect.gen(function* () {
         return Effect.void;
       }),
     rename: () => Effect.void,
-    remove: () => Effect.void,
+    remove: () =>
+      Effect.suspend(() =>
+        kept.unremovable === undefined ? Effect.void : Effect.fail(kept.unremovable),
+      ),
     restore: Effect.void,
     show: () => Effect.void,
     close: Effect.void,
@@ -124,6 +131,21 @@ describe("the app's own page over the phone", () => {
         yield* run(Context.get(context, AskPairing)({ scan: true }));
         expect(yield* SubscriptionRef.get(asked)).toStrictEqual({ nth: 2, link: null, scan: true });
         expect(yield* run(Context.get(context, ScanCode)({}))).toBe("usepico://pair?offer=scanned");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "tells the screen why the app could not remove a host, which is a change that did not happen",
+    () =>
+      Effect.gen(function* () {
+        const { shell, kept } = yield* appShell;
+        const { context, run } = yield* served(shell);
+        kept.unremovable = "the keychain is locked";
+        expect(yield* Effect.flip(run(Context.get(context, RemoveHost)({ hostId: "a" })))).toBe(
+          "the keychain is locked",
+        );
+        kept.unremovable = undefined;
+        yield* run(Context.get(context, RemoveHost)({ hostId: "a" }));
       }).pipe(Effect.scoped),
   );
 });

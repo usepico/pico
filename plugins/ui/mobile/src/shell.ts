@@ -39,12 +39,6 @@ export const styles = `
   .pico-status [role="status"] { color: var(--foreground); font-weight: 500; }
   #pages { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .pico-tab { position: absolute; inset: 0; box-sizing: border-box; overflow: auto; background: var(--background); box-shadow: 0 0 24px rgb(0 0 0 / 0.16); padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-  .pico-pair { box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; overflow: auto; border: 0; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--background); color: var(--foreground); }
-  .pico-pair h1 { margin: 0; outline: none; font-size: 22px; }
-  .pico-pair label { display: block; margin: 16px 0; }
-  .pico-pair input { display: block; box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); }
-  .pico-pair button, .pico-status button { min-height: 44px; margin: 4px 8px 4px 0; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); }
-  .pico-pair button:disabled { opacity: 0.5; }
   .pico-covered:not(.pico-under) { visibility: hidden; }
   .pico-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 240px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; box-sizing: border-box; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 32px var(--shadow); }
   .pico-menu-item { display: block; width: 100%; min-height: 44px; text-align: left; border: 0; background: none; padding: 8px 12px; border-radius: calc(var(--radius) - 2px); }

@@ -269,7 +269,12 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
           current: "a",
           hosts: [{ hostId: "a", hostName: "Harbor", name: "Harbor", pairing }],
         });
-      for (const pairing of ["{", "{}", paired("b", "Harbor"), '{"_tag":"Unpaired","hostId":"b"}']) {
+      for (const pairing of [
+        "{",
+        "{}",
+        paired("b", "Harbor"),
+        '{"_tag":"Unpaired","hostId":"b"}',
+      ]) {
         const text = listWith(pairing);
         await writeFile(join(root, "list.json"), text);
         const damaged = await hosts([]);
@@ -328,11 +333,9 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
     it("waits for every event sent so far, and not at all when none is unanswered", async () => {
       const waiting = await asks("listen", "ask:a", "ask:b", "settled:w", "answer");
       expect(waiting.ran).toStrictEqual(["a"]);
-      expect((await asks("listen", "ask:a", "ask:b", "settled:w", "answer", "answer")).ran).toStrictEqual([
-        "a",
-        "b",
-        "w",
-      ]);
+      expect(
+        (await asks("listen", "ask:a", "ask:b", "settled:w", "answer", "answer")).ran,
+      ).toStrictEqual(["a", "b", "w"]);
       expect((await asks("listen", "settled:w")).ran).toStrictEqual(["w-now"]);
     });
 

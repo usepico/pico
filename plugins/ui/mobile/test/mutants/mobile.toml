@@ -1016,209 +1016,6 @@ replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/mentions.test.ts', title = "lists Skills, Files, Sessions and Automations in the message field of a conversation on the phone, and sends a session and an automation picked from them as two markers" }
 
 [[mutant]]
-id = "hosts: a name another host has is numbered"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'guard taken.contains(Self.key(base)) else { return base }'
-replace = 'guard false else { return base }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "numbers the later of two hosts with one name, and keeps each name when the other goes" }
-
-[[mutant]]
-id = "hosts: each further host with the name is numbered once more"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'number += 1'
-replace = 'number += 2'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "numbers the later of two hosts with one name, and keeps each name when the other goes" }
-
-[[mutant]]
-id = "hosts: names are told apart by case"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()'
-replace = 'name.trimmingCharacters(in: .whitespacesAndNewlines)'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "numbers the later of two hosts with one name, and keeps each name when the other goes" }
-
-[[mutant]]
-id = "hosts: a pairing again keeps the old pairing"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'hosts[at].pairing = text'
-replace = 'hosts[at].hostName = hostName'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "keeps the name and the place of a host that pairs again, and takes the new pairing" }
-
-[[mutant]]
-id = "hosts: a new host does not become current"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'current = pairing.hostId'
-replace = 'current = current'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "adds each pairing after the others and makes the new host current, and keeps the list across starts" }
-
-[[mutant]]
-id = "hosts: a host may not be renamed to its own name"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = '$0.hostId != id && Self.key($0.name) == Self.key(name)'
-replace = 'Self.key($0.name) == Self.key(name)'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "refuses a name another host has, however it is written, and an empty name brings back the host's own name" }
-
-[[mutant]]
-id = "hosts: a name another host has is taken"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'throw HostProblem.taken(name)'
-replace = 'hosts[at].name = name'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "refuses a name another host has, however it is written, and an empty name brings back the host's own name" }
-
-[[mutant]]
-id = "hosts: an empty name is a name"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'if name.isEmpty {'
-replace = 'if false {'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "refuses a name another host has, however it is written, and an empty name brings back the host's own name" }
-
-[[mutant]]
-id = "hosts: the first host does not become current when the current one goes"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'if wasCurrent { current = hosts.first?.hostId }'
-replace = 'if wasCurrent { current = current }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "makes the first host current when the current one goes, and leaves none after the last" }
-
-[[mutant]]
-id = "hosts: a restored host is not current again"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'if removed.wasCurrent { current = host.hostId }'
-replace = 'if removed.wasCurrent { current = current }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "puts a removed host back in its place and as the current one again, as it was" }
-
-[[mutant]]
-id = "hosts: a restored host goes last"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'hosts.insert(host, at: min(removed.index, hosts.count))'
-replace = 'hosts.append(host)'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "puts a removed host back in its place and as the current one again, as it was" }
-
-[[mutant]]
-id = "hosts: a restored host replaces a pairing made since"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'guard !hosts.contains(where: { $0.hostId == removed.host.hostId }) else { return false }'
-replace = 'guard true else { return false }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "does not put a host back over a pairing made since, and numbers its name when another host took it" }
-
-[[mutant]]
-id = "hosts: a restored host keeps a name another host took"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'host.name = available(host.name, besides: nil)'
-replace = 'host.name = host.name'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "does not put a host back over a pairing made since, and numbers its name when another host took it" }
-
-[[mutant]]
-id = "hosts: any token is unpaired"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'kept.paired, kept.token == token else { return }'
-replace = 'kept.paired else { return }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says that pico no longer accepts a pairing only for the pairing the page started with" }
-
-[[mutant]]
-id = "hosts: a host id may be a path"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'guard Self.isId(pairing.hostId) else { throw HostProblem.unsafeId }'
-replace = 'guard true else { throw HostProblem.unsafeId }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "refuses a pairing that is no pairing, and a host id that is more than one path component" }
-
-[[mutant]]
-id = "hosts: a list may name a host twice"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'Set(hosts.map(\.hostId)).count == hosts.count && '
-replace = ''
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says that text that is no list, a list that names a host twice, a list whose current host is not in it, and a list with a host id that is a path are damaged, and starts over only when asked" }
-
-[[mutant]]
-id = "hosts: a list may have a current host it does not have"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = '(current == nil || hosts.contains { $0.hostId == current })'
-replace = 'true'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says that text that is no list, a list that names a host twice, a list whose current host is not in it, and a list with a host id that is a path are damaged, and starts over only when asked" }
-
-[[mutant]]
-id = "hosts: a damaged list is an empty one"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'return .unreadable("it is damaged")'
-replace = 'return .ready(.empty)'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says that text that is no list, a list that names a host twice, a list whose current host is not in it, and a list with a host id that is a path are damaged, and starts over only when asked" }
-
-[[mutant]]
-id = "hosts: a list that cannot be read is an empty one"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'return .unreadable(error.localizedDescription)'
-replace = 'return .ready(.empty)'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says so when the list cannot be read, changes nothing, and keeps what the keychain holds" }
-
-[[mutant]]
-id = "hosts: a write that fails still changes the list"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'try storage.write(String(decoding: try encoder.encode(list), as: UTF8.self))'
-replace = 'try? storage.write(String(decoding: try encoder.encode(list), as: UTF8.self))'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "keeps the list as it was when the keychain refuses the write" }
-
-[[mutant]]
-id = "hosts: starting over keeps the list"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'try lock.withLock { try write(.empty) }'
-replace = 'try lock.withLock { _ = held }'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says that text that is no list, a list that names a host twice, a list whose current host is not in it, and a list with a host id that is a path are damaged, and starts over only when asked" }
-
-[[mutant]]
-id = "hosts: a page says that another host was unpaired"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'return !said.paired && said.hostId == id'
-replace = 'return !said.paired'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says that pico no longer accepts a pairing only for its own host, and for no pairing that is a Paired one" }
-
-[[mutant]]
-id = "hosts: a page says that its pairing is a Paired one"
-file = 'plugins/ui/mobile/ios/App/App/HostList.swift'
-find = 'return !said.paired && said.hostId == id'
-replace = 'return said.hostId == id'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "says that pico no longer accepts a pairing only for its own host, and for no pairing that is a Paired one" }
-
-[[mutant]]
-id = "pages: a page of the app is served by /_capacitor_ paths"
-file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
-find = '!path.contains("/_capacitor_") && '
-replace = ''
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "loads the files of its own page from the app's origin, and none by /_capacitor_file_, by the HTTP proxy or by a path that climbs out of the folder" }
-
-[[mutant]]
-id = "pages: a path that climbs out of the folder is served"
-file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
-find = '!path.split(separator: "/").contains("..")'
-replace = 'true'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "loads the files of its own page from the app's origin, and none by /_capacitor_file_, by the HTTP proxy or by a path that climbs out of the folder" }
-
-[[mutant]]
-id = "pages: a page in the back is counted as in the front"
-file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
-find = 'guard state.trying != nil, inFront else { return false }'
-replace = 'guard state.trying != nil else { return false }'
-catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "does not count while its host is out of the front, and is not refused for the time it was hidden" }
-
-[[mutant]]
-id = "pages: the time in the front is not counted"
-file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
-find = 'waited += seconds'
-replace = 'waited += 0'
-catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "is refused after 10 seconds in the front, counted across the times it was shown" }
-
-[[mutant]]
-id = "pages: a page is refused at twice the limit"
-file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
-find = 'return waited >= limit'
-replace = 'return waited >= limit * 2'
-catcher = { test = 'plugins/ui/mobile/scripts/store.large.test.ts', harness = 'vitest-large', title = "is refused after 10 seconds in the front, counted across the times it was shown" }
-
-[[mutant]]
-id = "pages: the status of the page loses the field that older pages read"
-file = 'plugins/ui/mobile/ios/App/App/PageStore.swift'
-find = '"detour": false'
-replace = '"detour": true'
-catcher = { test = 'plugins/ui/mobile/scripts/hosts.large.test.ts', harness = 'vitest-large', title = "still says that no pairing detour is open, since a page from before several hosts decodes no status without it" }
-
-[[mutant]]
 id = "phone pages: the stored pages are not shown at start"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'stack = restored(loaded.tabs, newId);'
@@ -1477,3 +1274,59 @@ file = 'plugins/ui/mobile/src/installed/installed.ts'
 find = 'yield* Effect.ignore(shell.pages.showInstalled);'
 replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/ui/mobile/src/installed/installed.test.ts', title = "asks the app for its own page when the host has no pairing to fetch with" }
+
+[[mutant]]
+id = "phone bar: the Hosts button hides away from the session list"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'back.hidden = atHome;'
+replace = 'back.hidden = atHome; hosts.hidden = !atHome;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
+
+[[mutant]]
+id = "phone getting: the first fetch has no way to the Hosts screen"
+file = 'plugins/ui/mobile/src/page/view/getting.ts'
+find = 'hostsButton(h, "Hosts"),'
+replace = 'undefined,'
+catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "leads to the Hosts screen from every state of the first fetch, so that a pico that never delivers its page does not hold the phone" }
+
+[[mutant]]
+id = "hosts page: a change that failed goes unsaid"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = 'Message.Failed({ problem: `Could not ${what}: ${reason}. ${then}` }),'
+replace = 'Message.Succeeded(),'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says that nothing changed, with the reason, for a show and a remove that failed" }
+
+[[mutant]]
+id = "hosts page: Undo that failed does not say that Undo stays"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = 'attempt(`put ${name} back`, "Undo is still here.")'
+replace = 'attempt(`put ${name} back`, "")'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "keeps Undo on the notice and says so when the host could not be put back" }
+
+[[mutant]]
+id = "hosts page: the current host has an Open button"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = 'const open = !current && host.paired;'
+replace = 'const open = host.paired;'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again instead of Open for an unpaired one" }
+
+[[mutant]]
+id = "hosts page: an unpaired host has an Open button"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = 'const open = !current && host.paired;'
+replace = 'const open = !current;'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again instead of Open for an unpaired one" }
+
+[[mutant]]
+id = "hosts page: a read that failed again is not said to be unreadable still"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = 'again && h.p("It was read again just now, and it is still unreadable."),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says that nothing changed when the list could not be read again or started over" }
+
+[[mutant]]
+id = "hosts page: a remove that the app refused looks as if it worked"
+file = 'plugins/ui/mobile/src/app/service/hosts.ts'
+find = 'RemoveHost.toLayer(({ hostId }) => shell.remove(hostId)),'
+replace = 'RemoveHost.toLayer(({ hostId }) => Effect.ignore(shell.remove(hostId))),'
+catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "tells the screen why the app could not remove a host, which is a change that did not happen" }

@@ -24,6 +24,7 @@ import { stylesheetOf, uiPluginOf } from "./contributions/module.ts";
 import { readyCommands } from "./contributions/commands.ts";
 import { readyPresets } from "./contributions/presets.ts";
 import { handlersOf } from "./contributions/handlers.ts";
+import { handlersSettled } from "./contributions/settled.ts";
 import { loadedFromShell } from "./contributions/loaded.ts";
 import { OpenRequests } from "./contributions/open-requests.ts";
 import { loadFailuresOf, type Plugin } from "./contributions/plugin.ts";
@@ -59,9 +60,6 @@ type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
 // How long the plugins that have loaded wait for the rest. Every root starts again when a plugin with a
 // Feature joins later, so they show together, and the late ones together after them.
 const together = Duration.millis(500);
-
-// How long a plugin's Stream of handlers has, once the window is connected, to give its first list.
-const handlersWait = Duration.seconds(2);
 
 // How long a plugin has to load before the window goes on without it.
 const limit = Duration.seconds(10);
@@ -320,22 +318,8 @@ export class Plugins extends Context.Service<
           ),
           Effect.forkScoped,
         );
-        const stillWaiting = connection.links.pipe(
-          Stream.filter((link) => link._tag === "Connected"),
-          Stream.runHead,
-          Effect.andThen(Effect.sleep(handlersWait)),
-        );
-        const settled = published.pipe(
-          Stream.runHead,
-          Effect.flatMap((first) =>
-            Effect.forEach(
-              Option.getOrElse(first, () => []),
-              (plugin) =>
-                (plugin._tag === "Loaded" ? handlersGiven.get(keyOf(plugin)) : undefined) ??
-                Effect.void,
-              { discard: true },
-            ).pipe(Effect.raceFirst(stillWaiting)),
-          ),
+        const settled = handlersSettled(published, connection.links, (plugin) =>
+          handlersGiven.get(keyOf(plugin)),
         );
         return Plugins.of({
           plugins: published,

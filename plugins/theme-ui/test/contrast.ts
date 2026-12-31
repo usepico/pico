@@ -1,5 +1,5 @@
-import { ThemeName } from "../src/api.ts";
-import { themes } from "../src/themes.ts";
+import { ThemeName } from "@usepico/theme-ui/api";
+import { themes } from "@usepico/theme-ui/themes";
 
 type Rgba = readonly [number, number, number, number];
 
@@ -14,7 +14,7 @@ export const parse = (color: string): Rgba => {
   return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4])];
 };
 
-export const over = (color: string, under: string): Rgba => {
+const over = (color: string, under: string): Rgba => {
   const [r, g, b, alpha] = parse(color);
   const below = parse(under);
   return [r, g, b]
@@ -30,7 +30,7 @@ export const luminance = ([r, g, b]: Rgba) => {
   return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
 };
 
-export const ratio = (a: Rgba, b: Rgba) => {
+const ratio = (a: Rgba, b: Rgba) => {
   const [high = 0, low = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (high + 0.05) / (low + 0.05);
 };

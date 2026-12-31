@@ -14,7 +14,7 @@ const valueOf = ({ light, dark }: Tokens[string]) =>
 const channels = (color: string): ReadonlyArray<number> | undefined => {
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(color.trim())?.[1];
   if (hex !== undefined) {
-    const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex;
+    const full = hex.length === 3 ? hex.replace(/./gu, "$&$&") : hex;
     return [0, 2, 4].map((at) => Number.parseInt(full.slice(at, at + 2), 16));
   }
   const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/u.exec(

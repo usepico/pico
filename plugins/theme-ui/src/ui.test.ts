@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Daemon, Theme, type UiHook } from "@usepico/ui/client";
 import { themeKey } from "./api.ts";
-import { themes } from "./themes.ts";
+import { themes } from "@usepico/theme-ui/themes";
 import themeUi from "./ui.ts";
 
 const listsFor = (names: ReadonlyArray<string>) =>
@@ -22,7 +22,8 @@ const listsFor = (names: ReadonlyArray<string>) =>
 const backgroundOf = (handlers: ReadonlyArray<UiHook.Handler>) => {
   const [handler] = handlers;
   expect(handler).toStrictEqual(expect.objectContaining({ hook: Theme.name, stage: "init" }));
-  return (handler?.run(Theme.defaults) as typeof Theme.defaults)["background"];
+  if (handler === undefined) throw new Error("no handler");
+  return (handler.run(Theme.defaults) as typeof Theme.defaults)["background"];
 };
 
 it.effect(

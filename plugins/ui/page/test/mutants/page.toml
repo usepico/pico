@@ -2965,16 +2965,16 @@ catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "are what showTh
 
 [[mutant]]
 id = 'page plugins: the handlers are settled before a Stream has given a list'
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = '(plugin._tag === "Loaded" ? handlersGiven.get(keyOf(plugin)) : undefined) ??'
+file = 'plugins/ui/page/src/service/contributions/settled.ts'
+find = '(plugin._tag === "Loaded" ? given(plugin) : undefined) ??'
 replace = 'undefined ??'
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "the handlers are settled once every plugin that gives them as a Stream has given its first list, and not before" }
 
 [[mutant]]
 id = 'page plugins: a Stream that gives no list holds the handlers back for good'
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = '.pipe(Effect.raceFirst(stillWaiting))'
-replace = ''
+file = 'plugins/ui/page/src/service/contributions/settled.ts'
+find = 'Effect.andThen(Effect.sleep(wait)),'
+replace = 'Effect.andThen(Effect.never),'
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 2 seconds" }
 
 [[mutant]]

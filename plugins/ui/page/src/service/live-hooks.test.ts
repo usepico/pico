@@ -1,11 +1,12 @@
 import { expect, it } from "@effect/vitest";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as References from "effect/References";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import type * as Query from "effect/ui/Query";
 import { Window } from "happy-dom";
 import { Theme, type UiHook, UiPlugin } from "@usepico/ui/client";
@@ -239,10 +240,12 @@ it.effect(
   30_000,
 );
 
-const within = (duration: Duration.Input, effect: Effect.Effect<void>) =>
-  Effect.map(Effect.timeoutOption(effect, duration), Option.isSome);
+const finished = (fiber: Fiber.Fiber<void>) => Effect.sync(() => fiber.pollUnsafe() !== undefined);
 
-it.live(
+// Lets the other fibers run, so that what can finish without the clock has.
+const quiet = Effect.yieldNow.pipe(Effect.repeat({ times: 300 }));
+
+it.effect(
   "the handlers are settled once every plugin that gives them as a Stream has given its first list, and not before",
   () =>
     Effect.gen(function* () {
@@ -250,31 +253,38 @@ it.live(
       const { handlersSettled } = yield* windowWith(
         modules({ "acme/live": Stream.fromQueue(lists), "acme/list": [appending("l")] }),
       );
-      expect(yield* within("400 millis", handlersSettled)).toBe(false);
+      const waiting = yield* Effect.forkScoped(handlersSettled);
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
       yield* Queue.offer(lists, [appending("A")]);
-      expect(yield* within("2 seconds", handlersSettled)).toBe(true);
+      yield* Fiber.join(waiting);
     }).pipe(Effect.provide(capture), Effect.scoped),
   30_000,
 );
 
-it.live(
+it.effect(
   "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 2 seconds",
   () =>
     Effect.gen(function* () {
       const { handlersSettled } = yield* windowWith(modules({ "acme/silent": Stream.never }));
-      expect(yield* within("1 second", handlersSettled)).toBe(false);
-      expect(yield* within("4 seconds", handlersSettled)).toBe(true);
+      const waiting = yield* Effect.forkScoped(handlersSettled);
+      yield* quiet;
+      yield* TestClock.adjust("1 second");
+      expect(yield* finished(waiting)).toBe(false);
+      yield* TestClock.adjust("2 seconds");
+      yield* Fiber.join(waiting);
     }).pipe(Effect.provide(capture), Effect.scoped),
   30_000,
 );
 
-it.live(
-  "the handlers are settled when a Stream dies before it gives a list,",
+it.effect(
+  "the handlers are settled when a Stream dies before it gives a list",
   () =>
     Effect.gen(function* () {
-      logs.length = 0;
       const { handlersSettled } = yield* windowWith(modules({ "acme/dies": Stream.die("gone") }));
-      expect(yield* within("1 second", handlersSettled)).toBe(true);
+      const waiting = yield* Effect.forkScoped(handlersSettled);
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(true);
     }).pipe(Effect.provide(capture), Effect.scoped),
   30_000,
 );

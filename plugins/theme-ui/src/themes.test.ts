@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Theme } from "@usepico/ui/client";
-import { luminance, parse, rows } from "../scripts/contrast.ts";
+import { luminance, parse, rows } from "../test/contrast.ts";
 import { ThemeName } from "./api.ts";
-import { colorNames, themes } from "./themes.ts";
+import { colorNames, themes } from "@usepico/theme-ui/themes";
 
 const appearances = ["light", "dark"] as const;
 

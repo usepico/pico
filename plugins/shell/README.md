@@ -30,6 +30,7 @@ bash  sleep 33; echo '412 tests passed'
 - Each command starts fresh in the session's directory. `cd` and variables do not carry over.
 - A command is killed after 5 minutes, or after the time the model gives it, at most an hour.
 - The model sees the last 30,000 characters. The whole output stays in a file, named in the result.
+- A command in the background is a job of [pico/jobs](../jobs/README.md), which lists it and stops it.
 - Each command's files are described in [the data directory](docs/data-directory.md).
 
 ## Watch out

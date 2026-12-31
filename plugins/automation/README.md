@@ -38,10 +38,11 @@ steps:  [{ name: "count orders", attempt: 1, status: "succeeded", result: 12 }]
 - After a restart the body starts from the top. A finished step answers its saved result and does not run again.
 - The user can switch the schedule of each automation off. A start by hand still works.
 - Work that must not run in many executions at once goes in `Automation.slot`.
+- [automation-ui](../automation-ui/README.md) shows the automations and their executions.
 - More for plugin authors: [using pico/automation](docs/using.md).
 
 ## Watch out
 
 - Do every effect inside an `Activity`. Code outside one runs again after a restart.
 - An `Activity` cut by a crash runs again from its start.
-- Old executions stay until something calls `pico/automation/prune`, as `pico/retention` does.
+- Old executions stay until something calls `pico/automation/prune`, as [pico/retention](../retention/README.md) does.

@@ -17,6 +17,7 @@ What the model is sent, before and after a compaction:
 - It starts by itself once a request fills more than 75% of the window, or when a plugin asks for it.
 - The session's own model writes the summary, while the run goes on.
 - If the summary fails, the conversation stays as it was.
+- [context-window-ui](../context-window-ui/README.md) shows the ring beside the model picker from that stream.
 - The summary is stored as a `compaction` entry, described in [the entry](docs/entry.md).
 
 ## Watch out

@@ -100,6 +100,12 @@ of use. At most 300 words, and 40 in a paragraph, list item or table row. In thi
     ## Watch out
     <only what trips people or callers up>
 
+Name another plugin only where the relation changes what the reader sees or how they use this one,
+in one sentence with a link to its README: "ask is off while `conversation-ui` or `composer-ui` is
+off, since nobody could see the card." A plugin where several plugins act in turn to finish one
+job, such as loop, gets one small mermaid flowchart of that flow. Plain code dependencies stay out:
+`requires` in `src/index.ts` states them.
+
 Where a rule goes: about one action or hook, its description in `src/api.ts`; across several,
 `docs/<topic>.md` of the plugin, linked from the README; a trap, Watch out. Every example runs
 and shows what it printed.

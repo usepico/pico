@@ -8,10 +8,8 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Theme, UiPlugin, type UiHook } from "@usepico/ui/client";
-import type { Plugin } from "./contributions/plugin.ts";
-import { loadedFromShell } from "./contributions/loaded.ts";
-import { ShellCommandsLive } from "./contributions/shell-commands.ts";
-import { ShellOpenersLive } from "./contributions/shell-openers.ts";
+import { type Plugin, ShellCommandsLive, ShellOpenersLive } from "@usepico/ui-page/front-end";
+import { loadedFromShell } from "@usepico/ui-page/testing";
 
 const loadedPlugin = (plugin: string, hooks: UiPlugin.Handlers): Plugin => ({
   _tag: "Loaded",

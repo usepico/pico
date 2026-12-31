@@ -124,7 +124,7 @@ class Archived extends Query.StreamService<Archived>()("pico/workspaces-ui/Archi
 
 // Null while pico fails the list, which is asked again after a second, as the search box does for a source that
 // fails.
-const closedWorkspaces = (
+export const closedWorkspaces = (
   daemon: typeof Daemon.Service,
 ): Stream.Stream<ReadonlyArray<ClosedWorkspace> | null> =>
   daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }).pipe(

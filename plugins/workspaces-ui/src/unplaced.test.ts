@@ -430,8 +430,6 @@ describe("sessions in no workspace", () => {
         const free = Array.from({ length: 40 }, (_, n) =>
           SessionId.make(`01KDVDNA006WS0A7AS7VS1V${String(n).padStart(3, "0")}`),
         );
-        yield* daemon.set.workspaces([harbor, attic]);
-        yield* daemon.set.members(attic.id, free);
         let running = 0;
         let most = 0;
         daemon.answer("pico/workspaces/of", ({ session }) =>
@@ -529,6 +527,41 @@ describe("sessions in no workspace", () => {
         yield* settled(() => treeOf(element).length === 1);
         observer.disconnect();
         expect(states).toStrictEqual([true, false]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "are not asked about when they are in an archived workspace, and are asked about after a moment when pico does not list the archived workspaces",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* harborWithA;
+        yield* daemon.set.workspaces([harbor, attic]);
+        yield* daemon.set.members(attic.id, [c]);
+        yield* daemon.set.titles([named(a, "Title A"), named(c, "Title C"), cache]);
+        const element = yield* show(daemon.layer);
+        yield* settled(() => treeOf(element).length === 2);
+        yield* settled(() => false, 200);
+        const asked = () =>
+          daemon.called
+            .filter(({ name }) => name === "pico/workspaces/of")
+            .map(({ input }) => input["session"]);
+        expect(asked()).toStrictEqual([b]);
+
+        const other = yield* daemonDouble;
+        yield* other.set.workspaces([harbor, attic]);
+        yield* other.set.members(harbor.id, [a]);
+        yield* other.set.members(attic.id, [c]);
+        yield* other.set.closedWorkspaces("held");
+        yield* other.set.titles([named(a, "Title A"), named(c, "Title C"), cache]);
+        const second = yield* show(other.layer);
+        yield* settled(() => false, 40);
+        expect(other.called.filter(({ name }) => name === "pico/workspaces/of")).toStrictEqual([]);
+        yield* settled(() => treeOf(second).length === 2);
+        expect(treeOf(second)).toStrictEqual([
+          [noWorkspace, "Cache notes"],
+          ["harbor", "Title A"],
+        ]);
+        expect(other.called.filter(({ name }) => name === "pico/workspaces/of")).toHaveLength(2);
       }).pipe(Effect.scoped),
   );
 });

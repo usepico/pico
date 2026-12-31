@@ -1,5 +1,7 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -8,6 +10,7 @@ import type { SessionId } from "@usepico/transcript/api";
 import { Daemon } from "@usepico/ui/client";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 import type { SessionLists } from "../tree.ts";
+import { closedWorkspaces } from "./mention/session-lookup.ts";
 
 export type Verdict = "placed" | "unplaced" | "unknown";
 
@@ -43,6 +46,7 @@ export interface Confirm {
 
 export type Event =
   | { readonly _tag: "Lists"; readonly lists: SessionLists }
+  | { readonly _tag: "Closed"; readonly sessions: ReadonlyArray<SessionId> }
   | { readonly _tag: "Answers"; readonly answers: ReadonlyArray<Answer> };
 
 export const confirmFrom = (saved: ReadonlyArray<SessionId> | undefined): Confirm => ({
@@ -107,6 +111,16 @@ export const confirmStep = (
       value: withShown(event.lists, shown),
     };
   }
+  if (event._tag === "Closed") {
+    const shown = new Map(state.shown);
+    for (const session of event.sessions) shown.delete(session);
+    const changed = shown.size !== state.shown.size;
+    return {
+      state: { ...state, placed: new Set([...state.placed, ...event.sessions]), shown },
+      asks: [],
+      value: state.lists === null || !changed ? null : withShown(state.lists, shown),
+    };
+  }
   const candidates = state.lists === null ? new Map() : candidatesOf(state.lists);
   const placed = new Set(state.placed);
   const shown = new Map(state.shown);
@@ -133,6 +147,9 @@ export const confirmStep = (
 // records the parent, and then answers null for its workspace and its parent. The second answer comes after this.
 const graceMillis = 1000;
 const askedAtOnce = 16;
+// The sessions of archived workspaces are placed, and one list of them says so for all, so a window asks about them
+// only when that list has not come after this long.
+const closedWithin = "500 millis";
 const groupedWithin = "30 millis";
 
 const verdictOf = (daemon: typeof Daemon.Service, session: SessionId) =>
@@ -159,9 +176,27 @@ export const withUnplaced =
         const scope = yield* Effect.scope;
         const queue = yield* Queue.unbounded<Answer>();
         const permits = yield* Semaphore.make(askedAtOnce);
+        const closed = yield* Ref.make<ReadonlySet<SessionId>>(new Set());
+        const closedKnown = yield* Deferred.make<void>();
+        const closedEvents = closedWorkspaces(daemon).pipe(
+          Stream.flatMap((each) =>
+            each === null
+              ? Stream.empty
+              : Stream.fromEffect(
+                  Effect.gen(function* () {
+                    const sessions = each.flatMap((workspace) => workspace.sessions);
+                    yield* Ref.set(closed, new Set(sessions));
+                    yield* Deferred.succeed(closedKnown, undefined);
+                    return { _tag: "Closed", sessions } as const;
+                  }),
+                ),
+          ),
+        );
         const verdict = (session: SessionId) => permits.withPermits(1)(verdictOf(daemon, session));
         const ask = ({ session, titled }: Ask) =>
           Effect.gen(function* () {
+            yield* Effect.timeoutOption(Deferred.await(closedKnown), closedWithin);
+            if ((yield* Ref.get(closed)).has(session)) return;
             const first = yield* verdict(session);
             const final =
               first === "unplaced" && !titled
@@ -169,12 +204,16 @@ export const withUnplaced =
                 : first;
             yield* Queue.offer(queue, { session, verdict: final, titled });
           });
-        const events = Stream.merge(
-          Stream.map(lists, (value): Event => ({ _tag: "Lists", lists: value })),
-          Stream.fromQueue(queue).pipe(
-            Stream.groupedWithin(64, groupedWithin),
-            Stream.map((answers): Event => ({ _tag: "Answers", answers })),
-          ),
+        const events = Stream.mergeAll(
+          [
+            Stream.map(lists, (value): Event => ({ _tag: "Lists", lists: value })),
+            closedEvents,
+            Stream.fromQueue(queue).pipe(
+              Stream.groupedWithin(64, groupedWithin),
+              Stream.map((answers): Event => ({ _tag: "Answers", answers })),
+            ),
+          ],
+          { concurrency: "unbounded" },
         );
         return events.pipe(
           Stream.mapAccumEffect(

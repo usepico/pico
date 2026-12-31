@@ -3008,3 +3008,17 @@ file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'unplaced: Schema.optionalKey(Schema.Array(SessionId)),'
 replace = 'unplaced: Schema.Array(SessionId),'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "show from the saved lists while pico is away, including lists saved before this field existed" }
+
+[[mutant]]
+id = 'workspaces-ui: a session of an archived workspace is asked about'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'if ((yield* Ref.get(closed)).has(session)) return;'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are not asked about when they are in an archived workspace, and are asked about after a moment when pico does not list the archived workspaces" }
+
+[[mutant]]
+id = 'workspaces-ui: a session waits for the archived workspaces for ever'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'yield* Effect.timeoutOption(Deferred.await(closedKnown), closedWithin);'
+replace = 'yield* Deferred.await(closedKnown);'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are not asked about when they are in an archived workspace, and are asked about after a moment when pico does not list the archived workspaces" }

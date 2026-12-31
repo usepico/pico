@@ -56,7 +56,9 @@ export const usageUi = Plugin.define(UsageUiApi, {
             if (Option.isNone(own) || own.value._tag !== "Reply")
               return { _tag: "NotFound" } as const;
             const from = yield* lastMessageBefore(session, seq);
-            let since: Usage | undefined;
+            let usage: Usage | undefined;
+            let requests = 0;
+            let modelMs: number | undefined = 0;
             let after = from;
             while (true) {
               const { entries } = yield* read({
@@ -65,11 +67,17 @@ export const usageUi = Plugin.define(UsageUiApi, {
                 before: Seq.make(seq + 1),
                 ...(after === undefined ? {} : { after }),
               });
-              for (const { data } of entries) {
+              for (const { data, at } of entries) {
                 const result = decodeResult(data);
-                if (Option.isSome(result) && result.value._tag === "Reply")
-                  since =
-                    since === undefined ? result.value.usage : addUsage(since, result.value.usage);
+                if (Option.isNone(result) || result.value._tag !== "Reply") continue;
+                const { startedAt } = result.value;
+                usage =
+                  usage === undefined ? result.value.usage : addUsage(usage, result.value.usage);
+                requests += 1;
+                modelMs =
+                  modelMs === undefined || startedAt === undefined
+                    ? undefined
+                    : modelMs + (at - startedAt);
               }
               const last = entries.at(-1);
               if (last === undefined) break;
@@ -78,8 +86,9 @@ export const usageUi = Plugin.define(UsageUiApi, {
             return {
               _tag: "Found",
               model: own.value.model,
-              usage: own.value.usage,
-              since: since ?? own.value.usage,
+              usage: usage ?? own.value.usage,
+              requests,
+              ...(modelMs === undefined ? {} : { modelMs }),
             } as const;
           }),
       },

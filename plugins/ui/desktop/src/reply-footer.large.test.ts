@@ -104,13 +104,18 @@ const itemsOf = (footers: Locator) =>
             ? "copy"
             : item.matches('button[aria-label="Usage"]')
               ? "usage"
-              : item.tagName === "TIME"
-                ? "time"
-                : (item.getAttribute("data-item") ?? item.tagName),
+              : item.matches("span:empty")
+                ? "empty"
+                : item.tagName === "TIME"
+                  ? "time"
+                  : (item.getAttribute("data-item") ?? item.tagName),
         ),
       ),
     ),
   );
+
+// The footers of the three texts: the first two are not the last of their run, so they have no Usage button.
+const underLast = <T>(earlier: T, last: T) => [earlier, earlier, last];
 
 const tooltipOf = (time: Locator) =>
   promise(() => time.evaluate((el) => getComputedStyle(el, "::after").display));
@@ -143,7 +148,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window, conversation, footers } = yield* opened();
         yield* standInForClipboard(window);
-        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time", "usage"]));
+        expect(yield* itemsOf(footers)).toStrictEqual(
+          underLast(["copy", "empty", "time"], ["copy", "usage", "time"]),
+        );
         expect(
           yield* promise(() =>
             conversation
@@ -153,6 +160,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(0);
 
         const [first, second, third] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
+        const gapBeforeTime = yield* promise(() =>
+          first.evaluate((footer) => {
+            const [copy, , time] = [...footer.children].map((item) => item.getBoundingClientRect());
+            return (time?.left ?? 0) - (copy?.right ?? 0);
+          }),
+        );
+        expect(gapBeforeTime).toBeCloseTo(2, 1);
         expect(yield* opacityOf(third)).toBe(1);
         yield* settled(opacityOf(first), (opacity) => opacity === 0);
 
@@ -205,7 +219,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           enabled("@acme/tide-ui") + enabled("@acme/dock-ui") + enabled("@acme/mist-ui"),
         );
         expect(yield* itemsOf(footers)).toStrictEqual(
-          Array(3).fill(["berth", "time", "tide", "usage"]),
+          underLast(["berth", "empty", "time", "tide"], ["berth", "usage", "time", "tide"]),
         );
         const tide = yield* promise(() => footers.locator("[data-item=tide]").allTextContents());
         expect(tide.map((text) => text.split(" ").slice(0, 2).join(" "))).toStrictEqual([
@@ -226,6 +240,35 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "shows Copy and the time 2 px apart when pico/usage-ui is off",
+    () =>
+      Effect.gen(function* () {
+        const off = yield* opened('[plugins."@usepico/usage-ui"]\nenabled = false\n');
+        expect(yield* itemsOf(off.footers)).toStrictEqual(Array(3).fill(["copy", "time"]));
+        const gapOff = yield* promise(() =>
+          off.footers.nth(0).evaluate((footer) => {
+            const [copy, time] = [...footer.children].map((item) => item.getBoundingClientRect());
+            return (time?.left ?? 0) - (copy?.right ?? 0);
+          }),
+        );
+        expect(gapOff).toBeCloseTo(2, 1);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "keeps Copy and the Usage button when a user plugin drops the time item",
+    () =>
+      Effect.gen(function* () {
+        const { footers } = yield* opened(enabled("@acme/lull-ui"));
+        expect(yield* itemsOf(footers)).toStrictEqual(
+          underLast(["copy", "empty"], ["copy", "usage"]),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "keeps the footer under a reply drawn by the assistant RowView a user plugin replaced, also when that plugin replaced the RowList",
     () =>
       Effect.gen(function* () {
@@ -233,7 +276,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const replies = conversation.locator("[data-harbor-reply]");
         expect(yield* promise(() => replies.count())).toBe(3);
         expect(yield* promise(() => conversation.getByLabel("Harbor list").count())).toBe(1);
-        expect(yield* itemsOf(footers)).toStrictEqual(Array(3).fill(["copy", "time", "usage"]));
+        expect(yield* itemsOf(footers)).toStrictEqual(
+          underLast(["copy", "empty", "time"], ["copy", "usage", "time"]),
+        );
         expect(
           yield* promise(() => conversation.locator("[data-harbor-reply] + [data-footer]").count()),
         ).toBe(3);

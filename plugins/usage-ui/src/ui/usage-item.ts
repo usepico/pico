@@ -9,6 +9,7 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Popover from "effect/ui/kit/Popover";
+import type { Usage } from "@usepico/models/api";
 import { modelLabel, ModelName } from "@usepico/models-ui/api";
 import { icon, Daemon } from "@usepico/ui/client";
 import { Found, UsageFooter, UsageUiApi } from "../api.ts";
@@ -47,12 +48,23 @@ const statesOf = (
     }),
   );
 
-const rows = [
-  ["Input", "input"],
-  ["Cache read", "cacheRead"],
-  ["Cache write", "cacheWrite"],
-  ["Output", "output"],
-] as const;
+// The words after the dot of an Input or Output value, muted. The speed carries "~" because the time
+// includes the wait for the first token.
+const inputOf = ({ input, cacheRead, cacheWrite }: Usage) => {
+  const sent = input + cacheRead + cacheWrite;
+  return {
+    count: tokens(sent),
+    note: cacheRead > 0 ? `${Math.round((100 * cacheRead) / sent)}% cached` : undefined,
+  };
+};
+
+const outputOf = ({ output }: Usage, modelMs: number | undefined) => {
+  const speed = modelMs === undefined || modelMs <= 0 ? 0 : Math.round(output / (modelMs / 1000));
+  return {
+    count: tokens(output),
+    note: speed > 0 ? `~${speed} tok/s` : undefined,
+  };
+};
 
 const UsageBody = Html.component({
   name: "UsageBody",
@@ -64,7 +76,10 @@ const UsageBody = Html.component({
       query: ModelName,
       args: ({ model }) =>
         model.state._tag === "Read"
-          ? { provider: model.state.found.model.provider, model: model.state.found.model.model }
+          ? {
+              provider: model.state.found.model.provider,
+              model: model.state.found.model.model,
+            }
           : undefined,
     },
   },
@@ -95,37 +110,35 @@ const UsageBody = Html.component({
       case "Gone":
         return h.p.class(styles.note).children("This reply has no stored usage.");
       case "Read": {
-        const { model, usage, since } = state.found;
+        const { model, usage, requests, modelMs } = state.found;
         const name = Option.getOrElse(AsyncResult.value(h.queries.name), () => model.model);
+        const row = (label: string, value: string, note?: string) =>
+          h.tr.children(
+            h.th.attr("scope", "row").children(label),
+            h.td.children(
+              value,
+              note === undefined ? undefined : h.span.class(styles.dim).children(` · ${note}`),
+            ),
+          );
+        const { count: sent, note: cached } = inputOf(usage);
+        const { count: written, note: speed } = outputOf(usage, modelMs);
         return h.div.children(
           h.p.class(styles.model).children(modelLabel(name, model.effort)),
           h.table
             .class(styles.table)
             .children(
-              h.thead.children(
-                h.tr.children(
-                  h.th.attr("scope", "col").children(h.span.class(styles.hidden).children("Kind")),
-                  h.th.attr("scope", "col").children("This message"),
-                  h.th.attr("scope", "col").children("Since you asked"),
-                ),
-              ),
               h.tbody.children(
-                ...rows.map(([label, field]) =>
-                  h.tr.children(
-                    h.th.attr("scope", "row").children(label),
-                    h.td.children(tokens(usage[field])),
-                    h.td.children(tokens(since[field])),
-                  ),
-                ),
                 usage.cost === undefined
                   ? undefined
                   : h.tr
-                      .class(styles.total)
+                      .class(styles.cost)
                       .children(
                         h.th.attr("scope", "row").children("Estimated cost"),
                         h.td.children(dollars(usage.cost)),
-                        h.td.children(since.cost === undefined ? "" : dollars(since.cost)),
                       ),
+                row("Input", sent, cached),
+                row("Output", written, speed),
+                row("Model requests", `${requests}`),
               ),
             ),
         );
@@ -180,11 +193,16 @@ export const UsageItem = Html.component({
     Settled: ($, { open }) => (open ? $.model : $.evolve({ settled: (n) => n + 1 })),
   },
   view: (h, { phase, settled }) => {
+    if (!h.props.last) return h.span;
     const glyph = icon(h, "chart-no-axes-column", styles.icon);
     if (phase === "Idle")
       return h.button
         .class(styles.button)
-        .attrs({ type: "button", "aria-label": "Usage", "aria-haspopup": "dialog" })
+        .attrs({
+          type: "button",
+          "aria-label": "Usage",
+          "aria-haspopup": "dialog",
+        })
         .on("click", ItemMessage.Opened())
         .children(glyph);
     const anchor = h.id("anchor");

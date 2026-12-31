@@ -22,7 +22,7 @@ const dom = globalThis as unknown as Window;
 
 const Root = Html.component({
   name: "Root",
-  props: Schema.Struct({}),
+  props: Schema.Struct({ last: Schema.Boolean }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -31,7 +31,7 @@ const Root = Html.component({
   view: (h) =>
     UsageFooter.render(h, {
       key: "usage",
-      props: { session, seq, text: "A reply", at: 0 },
+      props: { session, seq, text: "A reply", at: 0, last: h.props.last },
       fallback: () => h.p("Loading the Feature"),
     }),
 });
@@ -61,7 +61,7 @@ export const daemonDouble = Effect.gen(function* () {
   };
 });
 
-export const show = (double: Effect.Success<typeof daemonDouble>) =>
+export const show = (double: Effect.Success<typeof daemonDouble>, last = true) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
       Layer.succeed(Daemon, double.daemon),
@@ -82,7 +82,10 @@ export const show = (double: Effect.Success<typeof daemonDouble>) =>
             sidebars: [],
             tabs: [],
           }),
-          (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
+          (loaded) => ({
+            changes: SubscriptionRef.changes(loaded),
+            openers: Stream.never,
+          }),
         ),
       ),
     );
@@ -90,7 +93,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>) =>
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    yield* BrowserHost.mountEffect(Root, {}, element as never, {
+    yield* BrowserHost.mountEffect(Root, { last }, element as never, {
       head: false,
       key: `root-${Math.random()}`,
     }).pipe(Effect.provideContext(context as never));

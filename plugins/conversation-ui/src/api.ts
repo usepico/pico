@@ -126,7 +126,7 @@ const outsideOwnItems = ({
 
 export const Footers = UiHook.define({
   description:
-    "The items of the footer under each assistant text, left to right. The value starts empty; pico/conversation-ui's own init handler puts its copy and time items in it. A handler may keep, reorder or drop any item, and adds items only of types under its own plugin name, such as acme/speech-ui/read-aloud for acme/speech-ui; a handler that adds an item of another plugin's type, lists a type twice, throws or returns items the schema rejects is skipped. The hook runs again when the UI plugins change, not once for each text. Each item shows by the FooterView of its type, which gets the session, seq, the seq of the reply's entry that all texts of one reply share, text, the Markdown source of that text, and at, when the reply was stored in milliseconds since the epoch. A FooterView that has nothing to show renders an empty span, and takes no room; any other element, even an empty one, counts as an item. A footer whose items all render an empty span takes no room under its text, once the list has arrived.",
+    "The items of the footer under each assistant text, left to right. The value starts empty; pico/conversation-ui's own init handler puts its copy and time items in it. A handler may keep, reorder or drop any item, and adds items only of types under its own plugin name, such as acme/speech-ui/read-aloud for acme/speech-ui; a handler that adds an item of another plugin's type, lists a type twice, throws or returns items the schema rejects is skipped. The hook runs again when the UI plugins change, not once for each text. Each item shows by the FooterView of its type, which gets the session, seq, the seq of the reply's entry that all texts of one reply share, text, the Markdown source of that text, at, when the reply was stored in milliseconds since the epoch, and last, which is true for the last text of a run that has ended and false for every other text, such as a text while its run goes on. A FooterView that has nothing to show renders an empty span, and takes no room; any other element, even an empty one, counts as an item. A footer whose items all render an empty span takes no room under its text, once the list has arrived.",
   value: Schema.Array(Footer),
   onFailure: "skip",
   check: outsideOwnItems,
@@ -145,6 +145,7 @@ const footerViewOf = <T extends string>(type: T) =>
       seq: Seq,
       text: Schema.String,
       at: Schema.Finite,
+      last: Schema.Boolean,
     }),
   });
 

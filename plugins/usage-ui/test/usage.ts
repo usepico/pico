@@ -13,8 +13,15 @@ import { UsageUiApi } from "@usepico/usage-ui/api";
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 
-export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
-export const harbor: ModelRef = { provider: "acme", model: "harbor-2", effort: "high" };
+export const fable: ModelRef = {
+  provider: "anthropic",
+  model: "claude-fable-5",
+};
+export const harbor: ModelRef = {
+  provider: "acme",
+  model: "harbor-2",
+  effort: "high",
+};
 
 type Write = (typeof TranscriptApi.actions.write.input.Type)["entries"];
 type NewEntry = Write[number];
@@ -31,20 +38,34 @@ export const notice = (text: string): NewEntry => ({
   data: { from: "acme/news", text, notice: true },
 });
 
-export const replyOf = (usage: Usage, model: ModelRef = fable): NewEntry => ({
+export const replyOf = (usage: Usage, model: ModelRef = fable, startedAt?: number): NewEntry => ({
   kind: "model-result",
-  data: { _tag: "Reply", model, content: [], stop: "end", usage, seen: 1 },
+  data: {
+    _tag: "Reply",
+    model,
+    content: [],
+    stop: "end",
+    usage,
+    seen: 1,
+    ...(startedAt === undefined ? {} : { startedAt }),
+  },
 });
 
-export const failedReply: NewEntry = {
+export const storedAt = 1_000_000;
+
+// A reply that took ms milliseconds, when the entries are stored at storedAt.
+export const tookMs = (usage: Usage, ms: number): NewEntry => replyOf(usage, fable, storedAt - ms);
+
+export const failedReply = (startedAt?: number): NewEntry => ({
   kind: "model-result",
   data: {
     _tag: "Error",
     model: fable,
     error: { _tag: "Rejected", message: "no" },
     seen: 1,
+    ...(startedAt === undefined ? {} : { startedAt }),
   },
-};
+});
 
 export const compaction: NewEntry = {
   kind: "completion",
@@ -79,7 +100,10 @@ export const inSession = <A, E>(
       ["usage-ui", usageUi],
     ],
     script((session, entries) =>
-      Actions.call(TranscriptApi.actions.create, { id: session, cwd: "/tmp/harbor" }).pipe(
+      Actions.call(TranscriptApi.actions.create, {
+        id: session,
+        cwd: "/tmp/harbor",
+      }).pipe(
         Effect.andThen(Actions.call(TranscriptApi.actions.write, { session, entries })),
         Effect.flatMap((answer) =>
           answer._tag === "Written" ? Effect.succeed(answer.seqs) : Effect.die(answer),

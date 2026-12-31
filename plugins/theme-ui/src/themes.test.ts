@@ -49,6 +49,10 @@ describe("the themes", () => {
           const window = luminance(parse(themes[name]["background"]?.[appearance] ?? ""));
           const darker = luminance(parse(themes[name][token]?.[appearance] ?? ""));
           expect(darker, `${name} ${appearance} ${token}`).toBeLessThan(window);
+          expect(
+            parse(themes[name][token]?.[appearance] ?? "")[3],
+            `${name} ${appearance} ${token}`,
+          ).toBeGreaterThan(0);
         }
   });
 

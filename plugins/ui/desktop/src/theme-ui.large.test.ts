@@ -92,14 +92,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const save = promise(() => page.locator('[data-field="bar:main"]').click());
         const choose = (name: string) => promise(() => field.selectOption({ label: name }));
-        // Every save is read within a second, with primary the plugin's and background the theme's.
+        // Every save is read within a second of the click that starts it, with primary the plugin's and background the theme's.
         for (const [name, colors] of Object.entries(background).filter(
           ([each]) => each !== "Default",
         )) {
           yield* appearance(window, "light");
           yield* choose(name);
-          yield* save;
-          yield* tokenIs(window, "background", colors.light);
+          yield* Effect.all([save, tokenIs(window, "background", colors.light)], {
+            concurrency: "unbounded",
+          });
           yield* tokenIs(window, "primary", "#00aa77");
           expect(yield* rootScheme(window)).toBe(name === "Dracula" ? "dark" : "light dark");
           yield* appearance(window, "dark");
@@ -107,10 +108,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* tokenIs(window, "primary", "#00aa77");
           expect(yield* rootScheme(window)).toBe(name === "Dracula" ? "dark" : "light dark");
         }
-        yield* choose("Default");
-        yield* save;
         yield* appearance(window, "light");
-        yield* tokenIs(window, "background", background.Default.light);
+        yield* choose("Default");
+        yield* Effect.all([save, tokenIs(window, "background", background.Default.light)], {
+          concurrency: "unbounded",
+        });
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
           const rows = yield* colorTokens(window);

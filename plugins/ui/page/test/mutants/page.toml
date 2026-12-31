@@ -2973,9 +2973,31 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "th
 [[mutant]]
 id = 'page plugins: the handlers are settled while a plugin is still loading'
 file = 'plugins/ui/page/src/service/contributions/settled.ts'
-find = 'plugin._tag === "Loaded" || plugin.loading === false'
-replace = 'true'
+find = 'plugin._tag === "Broken" && plugin.loading !== false'
+replace = 'false'
 catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "a plugin whose module is slow to load keeps the remembered colors on show until it has loaded" }
+
+[[mutant]]
+id = 'page plugins: the handlers are settled for the first list of plugins only'
+file = 'plugins/ui/page/src/service/contributions/settled.ts'
+find = 'Stream.switchMap((list) =>'
+replace = 'Stream.take(1), Stream.switchMap((list) =>'
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "the handlers are settled for the latest list of plugins: a plugin of a new list that is still loading holds them back although the plugin it replaces has ended" }
+
+[[mutant]]
+id = 'page plugins: the limit on the wait starts at the first complete list of plugins'
+file = 'plugins/ui/page/src/service/contributions/settled.ts'
+find = '''
+      links.pipe(
+        Stream.filter((link) => link._tag === "Connected"),
+        Stream.runHead,
+'''
+replace = '''
+      published.pipe(
+        Stream.filter((list) => list.every((plugin) => plugin._tag === "Loaded")),
+        Stream.runHead,
+'''
+catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "the 10 seconds a Stream has to give its list run from the connection, not from the first complete list of plugins" }
 
 [[mutant]]
 id = 'page plugins: a Stream that gives no list holds the handlers back for good'

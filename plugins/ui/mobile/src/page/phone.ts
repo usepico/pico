@@ -192,14 +192,14 @@ const keepShown = (keyPrefix: string) => {
 
 // The stack of pages under the bar, the connection's status, and the theme and stylesheets of the plugins,
 // then the part that takes pico's later pages.
-const front = (phone: Phone, pico: ShownPico) => {
+const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
   const { shell, content, importEntry, store } = phone;
   return Layer.unwrap(
     Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) =>
       Layer.unwrap(
         Effect.gen(function* () {
           const { keyPrefix } = yield* connectionOf(pico, shell);
-          const written = writeTokens(document.documentElement, rememberedTokens(keyPrefix));
+          const written = writeTokens(document.documentElement, rememberedTokens(keyPrefix), first);
           keepShown(keyPrefix);
           const drafts = yield* DraftStore;
           const stack = yield* StackStore;
@@ -254,7 +254,10 @@ export const launchPhone = (phone: Phone) => {
   const pages = elementById("pages");
   registerColors();
   const last = lastShown();
-  writeTokens(document.documentElement, last === null ? Theme.defaults : rememberedTokens(last));
+  const first = writeTokens(
+    document.documentElement,
+    last === null ? Theme.defaults : rememberedTokens(last),
+  );
   writeIcons(Icons.defaults);
   Layer.launch(
     Layer.unwrap(
@@ -264,7 +267,7 @@ export const launchPhone = (phone: Phone) => {
           yield* Effect.ignore(phone.shell.pages.showInstalled);
           return Layer.empty;
         }
-        return front(phone, pico);
+        return front(phone, pico, first);
       }),
     ).pipe(Layer.provide(WhichPico.layer(phone.shell))),
   ).pipe(Effect.catchCause(failedToStart(phone.shell.pages, pages)), Effect.runFork);

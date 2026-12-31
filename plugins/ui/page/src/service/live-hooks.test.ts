@@ -279,6 +279,73 @@ it.effect(
 );
 
 it.effect(
+  "the handlers are settled for the latest list of plugins: a plugin of a new list that is still loading holds them back although the plugin it replaces has ended",
+  () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      const first = yield* startServer(home, serverDir, []);
+      const gate = yield* Deferred.make<void>();
+      const lists = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const next = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const old = UiPlugin.define(UiPlugin.api("acme/live", {}), {
+        hooks: Stream.fromQueue(lists),
+      });
+      const replaced = UiPlugin.define(UiPlugin.api("acme/live", {}), {
+        hooks: Stream.fromQueue(next),
+      });
+      const source = listing((text) =>
+        text === "v1"
+          ? Effect.succeed({ default: old })
+          : Effect.as(Deferred.await(gate), { default: replaced }),
+      );
+      source.set([{ plugin: "acme/live", text: "v1" }]);
+      const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const waiting = yield* Effect.forkScoped(window.handlersSettled);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      source.set([{ plugin: "acme/live", text: "v2" }]);
+      yield* first.stop;
+      yield* startServer(home, serverDir, []);
+      yield* window.reconnect(Effect.void);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Broken"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      yield* Deferred.succeed(gate, undefined);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      yield* Queue.offer(next, [appending("B")]);
+      yield* Fiber.join(waiting);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
+  "the 10 seconds a Stream has to give its list run from the connection, not from the first complete list of plugins",
+  () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      yield* startServer(home, serverDir, []);
+      const gate = yield* Deferred.make<void>();
+      const silent = UiPlugin.define(UiPlugin.api("acme/silent", {}), { hooks: Stream.never });
+      const source = listing(() => Effect.as(Deferred.await(gate), { default: silent }));
+      source.set([{ plugin: "acme/silent", text: "silent" }]);
+      const window = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+      const waiting = yield* Effect.forkScoped(window.handlersSettled);
+      yield* quiet;
+      yield* TestClock.adjust("9 seconds");
+      yield* Deferred.succeed(gate, undefined);
+      yield* window.until((list) => list.some((plugin) => plugin._tag === "Loaded"));
+      yield* quiet;
+      expect(yield* finished(waiting)).toBe(false);
+      yield* TestClock.adjust("2 seconds");
+      yield* Fiber.join(waiting);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.effect(
   "the handlers are settled when a Stream dies before it gives a list",
   () =>
     Effect.gen(function* () {

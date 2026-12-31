@@ -1144,8 +1144,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "draws th
 [[mutant]]
 id = 'phone: the colors of the last start are not shown'
 file = 'plugins/ui/mobile/src/page/phone.ts'
-find = 'writeTokens(document.documentElement, rememberedTokens(keyPrefix))'
-replace = 'writeTokens(document.documentElement, Theme.defaults)'
+find = 'writeTokens(document.documentElement, rememberedTokens(keyPrefix), first)'
+replace = 'writeTokens(document.documentElement, Theme.defaults, first)'
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "starts on the colors it showed last for the pico it is for, and keeps them while a plugin's handlers are still to come" }
 
 [[mutant]]
@@ -1154,6 +1154,13 @@ file = 'plugins/ui/mobile/src/page/phone.ts'
 find = 'last === null ? Theme.defaults : rememberedTokens(last)'
 replace = 'Theme.defaults'
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "writes the colors of the pico it showed last before the app has said which pico it is for" }
+
+[[mutant]]
+id = 'mobile phone: a token only the colors of the pico shown last added stays on the root'
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'writeTokens(document.documentElement, rememberedTokens(keyPrefix), first)'
+replace = 'writeTokens(document.documentElement, rememberedTokens(keyPrefix))'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "removes a token that only the colors of the pico shown last had added once it shows another pico" }
 
 [[mutant]]
 id = 'mobile phone: the pico shown is not kept for the next start'

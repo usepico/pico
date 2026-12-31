@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -219,6 +220,41 @@ it.effect(
       expect(document.documentElement.style.getPropertyValue("--background")).toBe(
         "light-dark(#fdf6e3, #002b36)",
       );
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "removes a token that only the colors of the pico shown last had added once it shows another pico",
+  () =>
+    Effect.gen(function* () {
+      const database = yield* Layer.build(deviceDbAt());
+      const store = Context.get(database, KeyValueStore.KeyValueStore);
+      yield* store.set(
+        "/pico/ui/started",
+        json({
+          page: "aaaaaaaaaaaa",
+          plugins: [
+            { package: "@acme/listing", name: "pico/workspaces-ui", status: { _tag: "On" } },
+          ],
+        }),
+      );
+      localStorage.setItem(
+        "pico/ui/theme:/other/",
+        json({ ...Theme.defaults, "acme-x-glow": { light: "#fff", dark: "#000" } }),
+      );
+      localStorage.setItem("pico/ui/theme-last", "/other/");
+      const gate = yield* Deferred.make<void>();
+      const { shell } = yield* phoneShell(Effect.as(Deferred.await(gate), "{"));
+      launchPhone({
+        shell,
+        content,
+        importEntry: () => Effect.succeed({ default: waiting }),
+        store: Layer.succeedContext(database),
+      });
+      expect(document.documentElement.style.getPropertyValue("--acme-x-glow")).not.toBe("");
+      yield* Deferred.succeed(gate, undefined);
+      yield* settled(() => textOf("pages").startsWith("Pages: pico"));
+      expect(document.documentElement.style.getPropertyValue("--acme-x-glow")).toBe("");
     }).pipe(Effect.scoped),
 );
 

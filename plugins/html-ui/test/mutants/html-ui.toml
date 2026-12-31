@@ -133,6 +133,13 @@ replace = 'return;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "load a script, a stylesheet, a font and pictures over https and http, read the answer of an http API and echo a websocket, show a site on this machine in a frame of its own, and keep a page out of pico's data and its frame on the page, with nothing sent to the pages' links, forms, redirects or windows and no referrer sent" }
 
 [[mutant]]
+id = "html-ui: a page has the system's color-scheme under a one-sided theme"
+file = 'plugins/ui/src/frame/frame.html'
+find = '"@layer pico{" +'
+replace = '"@layer pico{:root{color-scheme:light dark}" +'
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "give a page the window's colors in light and dark, follow the system appearance and a changed or added token without a reload, and let the page's own rules win" }
+
+[[mutant]]
 id = "html-ui: a page that says ready to its parent is written again"
 file = 'plugins/ui/src/frame/frame.html'
 find = 'if (!written) {'

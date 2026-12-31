@@ -9,7 +9,7 @@
       content: "body{margin:0}body>:first-child{margin-top:0}body>:last-child{margin-bottom:0}",
     };
     const base = (mode) =>
-      "@layer pico{:root{color-scheme:light dark}" +
+      "@layer pico{" +
       "html{color:var(--foreground);font:15px/1.55 var(--font-sans);-webkit-text-size-adjust:100%}" +
       spacing[mode] +
       "code,kbd,pre,samp{font-family:var(--font-mono)}" +

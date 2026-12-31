@@ -323,16 +323,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { window, footers, usage } = yield* opened;
         const [last, old] = [footers.nth(1), footers.nth(2)] as const;
         yield* resize(window, 1400, 1000);
-        yield* promise(() => usage(last).click());
-        yield* settled(tableOf(window), (rows) => rows.length === 4);
         yield* promise(() => usage(old).click());
         yield* settled(tableOf(window), (rows) => rows.length === 3);
+        yield* promise(() => usage(last).click());
+        yield* settled(tableOf(window), (rows) => rows.length === 4);
         yield* settled(
           promise(() => panelOf(window).count()),
           (count) => count === 1,
         );
-        expect(yield* promise(() => usage(old).getAttribute("aria-expanded"))).toBe("true");
-        expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("false");
+        expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("true");
+        expect(yield* promise(() => usage(old).getAttribute("aria-expanded"))).toBe("false");
       }).pipe(Effect.scoped),
     240_000,
   );

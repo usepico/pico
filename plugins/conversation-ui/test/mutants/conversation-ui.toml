@@ -2567,3 +2567,11 @@ replace = '''.footer > span:empty {
   display: inline;
 }'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: a footer item is not told whether its text is the last'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '''      at: Schema.Finite,
+      last: Schema.Boolean,'''
+replace = '      at: Schema.Finite,'
+catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a plugin add an item after Time, which gets the session, the reply's seq, the text and the time" }

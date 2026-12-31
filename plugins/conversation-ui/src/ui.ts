@@ -37,7 +37,7 @@ export default UiPlugin.define(ConversationUi, {
     RowList.toLayer(RowListView),
     Layer.mergeAll(
       Conversation.toLayer(ConversationView).pipe(
-        Layer.provide([pages, restore, choose, workspaces, sideList]),
+        Layer.provide([sideList, pages, restore, choose, workspaces]),
         Layer.provide(seen),
       ),
       ...rowViews,

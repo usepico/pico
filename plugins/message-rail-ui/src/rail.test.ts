@@ -156,4 +156,17 @@ describe("the rail", () => {
         yield* holds(() => dropped.ticks().length === 37);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "is marked with the side it stands on, so that it opens its list away from that edge",
+    () =>
+      Effect.gen(function* () {
+        const rows = [user(1, "a"), user(2, "b")];
+        const right = yield* show(rows);
+        const left = yield* show(rows, null, "left");
+        yield* holds(() => right.nav() !== null && left.nav() !== null);
+        expect(right.nav()?.getAttribute("data-side")).toBe("right");
+        expect(left.nav()?.getAttribute("data-side")).toBe("left");
+      }).pipe(Effect.scoped),
+  );
 });

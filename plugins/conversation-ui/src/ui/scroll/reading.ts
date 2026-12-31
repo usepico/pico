@@ -38,14 +38,16 @@ const readingIndex = ({ count, held, atEnd, topOf, viewTop }: Reading): number |
   return found;
 };
 
+// The rows of the conversation by their data-seqs, whatever elements a RowList replacement draws, and
+// not the rows inside another row, such as an opened steps row.
 const rowsOf = (scroller: HTMLElement) =>
-  Array.from(
-    scroller.querySelectorAll<HTMLElement>(":scope > [data-through] > ol > li[data-seqs]"),
+  Array.from(scroller.querySelectorAll<HTMLElement>("[data-seqs]")).filter(
+    (row) => row.parentElement?.closest("[data-seqs]") == null,
   );
 
 const seqOf = (row: HTMLElement): Seq | null => {
-  const first = Number(row.dataset["seqs"]?.split(" ")[0]);
-  return Number.isInteger(first) ? (first as Seq) : null;
+  const first = row.dataset["seqs"]?.split(" ")[0] ?? "";
+  return first === "" ? null : (Number(first) as Seq);
 };
 
 const atOf = (scroller: HTMLElement): Seq | null => {
@@ -59,8 +61,11 @@ const atOf = (scroller: HTMLElement): Seq | null => {
     topOf: (at) => rows[at]?.getBoundingClientRect().top ?? 0,
     viewTop: scroller.getBoundingClientRect().top,
   });
-  const row = index === null ? undefined : rows[index];
-  return row === undefined ? null : seqOf(row);
+  for (let at = index ?? -1; at >= 0; at--) {
+    const seq = seqOf(rows[at] as HTMLElement);
+    if (seq !== null) return seq;
+  }
+  return null;
 };
 
 // The seq at the reading position of the scroller that comes first in the section of the element, said

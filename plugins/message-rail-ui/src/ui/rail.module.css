@@ -9,6 +9,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
+  pointer-events: auto;
 }
 
 .rail,
@@ -20,8 +21,6 @@
   display: flex;
   flex-direction: column;
   max-height: 100%;
-  overflow: hidden;
-  pointer-events: auto;
 }
 
 .target {
@@ -29,11 +28,16 @@
   flex: 0 1 8px;
   align-items: center;
   justify-content: flex-end;
-  min-height: 2px;
+  min-height: 0;
   padding: 0 4px 0 0;
   border: 0;
   background: transparent;
   cursor: pointer;
+}
+
+.rail[data-side="left"] .target {
+  justify-content: flex-start;
+  padding: 0 0 0 4px;
 }
 
 .target:focus-visible,
@@ -84,9 +88,15 @@
   transform: translateY(-50%);
   visibility: hidden;
   opacity: 0;
+  pointer-events: none;
   transition:
     opacity 0.15s,
     visibility 0.15s;
+}
+
+.rail[data-side="left"] .list {
+  right: auto;
+  left: 0;
 }
 
 .rail:hover .list {

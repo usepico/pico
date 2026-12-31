@@ -48,7 +48,7 @@ export const Rail = Html.component({
     Left: ($) => $.evolve({ dismissed: false }),
   },
   view: (h, { dismissed }) => {
-    const { rows, at } = h.props;
+    const { rows, at, side } = h.props;
     const ticks = ticksOf(rows);
     if (ticks.length < 2) return h.span;
     const current = currentOf(rows, ticks, at);
@@ -57,6 +57,7 @@ export const Rail = Html.component({
     return h.nav
       .class(styles.rail)
       .attr("aria-label", "Your messages")
+      .attr("data-side", side)
       .attr("data-dismissed", dismissed ? "" : undefined)
       .on("pointerleave", RailMessage.Left())
       .onMount(CenterCurrent())

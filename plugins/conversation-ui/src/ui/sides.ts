@@ -51,15 +51,17 @@ export const Sides = Html.component({
             .map(({ type }) =>
               SideView(type).render(h, {
                 key: type,
-                props: { session, at, rows },
+                props: { session, side, at, rows },
                 fallback: () => h.span,
               }),
             ),
         );
-    return h.div
+    const sides = h.div
       .class(styles.sides)
       .attr("data-sides", "")
-      .onMount(WatchReading().pipe(Mount.map((at) => SidesMessage.Read({ at }))))
       .children(place("left"), place("right"));
+    return items.length === 0
+      ? sides
+      : sides.onMount(WatchReading().pipe(Mount.map((at) => SidesMessage.Read({ at }))));
   },
 });

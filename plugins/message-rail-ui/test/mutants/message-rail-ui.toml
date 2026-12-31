@@ -130,14 +130,12 @@ replace = '  width: 10px;'
 catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }
 
 [[mutant]]
-id = 'message-rail-ui: the ticks catch no click'
+id = 'message-rail-ui: the rail catches no pointer'
 file = 'plugins/message-rail-ui/src/ui/rail.module.css'
-find = '''
-  overflow: hidden;
+find = '''  justify-content: center;
   pointer-events: auto;'''
-replace = '''
-  overflow: hidden;'''
-catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }
+replace = '  justify-content: center;'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "opens the list when the pointer is anywhere on the rail, also at its top and its bottom with 3 messages, and not just outside it" }
 
 [[mutant]]
 id = 'message-rail-ui: the list opens again after a jump while the pointer stays'
@@ -180,3 +178,46 @@ file = 'plugins/message-rail-ui/src/index.ts'
 find = 'requires: [UiApi, ConversationUiApi],'
 replace = 'requires: [UiApi],'
 catcher = { test = 'plugins/message-rail-ui/src/requires.test.ts', title = 'is on beside pico/conversation-ui and pico/ui, and off without either, so no side item is listed with nobody to draw it' }
+
+[[mutant]]
+id = 'message-rail-ui: the list of a rail on the left opens outward'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '''  right: auto;
+  left: 0;'''
+replace = '  right: 0;'
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "puts the rail on the left when a plugin moves it there" }
+
+[[mutant]]
+id = 'message-rail-ui: the ticks of a rail on the left are at the inner edge'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '''.rail[data-side="left"] .target {
+  justify-content: flex-start;'''
+replace = '''.rail[data-side="left"] .target {
+  justify-content: flex-end;'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "puts the rail on the left when a plugin moves it there" }
+
+[[mutant]]
+id = 'message-rail-ui: a tick keeps 2 px of height each'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '''  min-height: 0;
+  padding: 0 4px 0 0;'''
+replace = '''  min-height: 2px;
+  padding: 0 4px 0 0;'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "keeps the last tick and the current tick inside the rail with 400 messages in a normal window" }
+
+[[mutant]]
+id = 'message-rail-ui: the rail does not know its side'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '.attr("data-side", side)'
+replace = '.attr("data-side", "right")'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "is marked with the side it stands on, so that it opens its list away from that edge" }
+
+[[mutant]]
+id = 'message-rail-ui: a hidden list catches the pointer'
+file = 'plugins/message-rail-ui/src/ui/rail.module.css'
+find = '''  opacity: 0;
+  pointer-events: none;
+  transition:'''
+replace = '''  opacity: 0;
+  transition:'''
+catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "shows a tick and a list row for each of 35 messages in a session of over a thousand entries, and a click on a tick or a list row jumps with the row 8 px below the top, the tick wide, the message field untouched and the list closed until the pointer leaves" }

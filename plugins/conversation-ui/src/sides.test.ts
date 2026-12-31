@@ -20,7 +20,15 @@ const holds = (check: () => boolean) =>
     }),
   );
 
-import { ConversationUi, rowTypes, type Side, SideView } from "@usepico/conversation-ui/api";
+import {
+  ConversationUi,
+  RowList,
+  rowAttributes,
+  RowView,
+  rowTypes,
+  type Side,
+  SideView,
+} from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { InputId } from "@usepico/loop/api";
 import { Daemon, type Draft, DraftMessageState, Drafts, UiPlugin } from "@usepico/ui/client";
@@ -50,6 +58,7 @@ const stripOf = (plugin: string, side: Side["side"] = "right", name = "strip") =
           h.span
             .attr("data-strip", type)
             .attr("data-session", h.props.session)
+            .attr("data-side", h.props.side)
             .attr("data-at", String(h.props.at))
             .attr(
               "data-users",
@@ -91,6 +100,37 @@ const conversation = Effect.gen(function* () {
 });
 
 describe("the sides of a conversation", () => {
+  it.effect(
+    "watch the reading position only when an item is there, and give each view its side",
+    () =>
+      Effect.gen(function* () {
+        const { daemon } = yield* conversation;
+        const options: Array<MutationObserverInit | undefined> = [];
+        const Real = globalThis.MutationObserver;
+        globalThis.MutationObserver = class extends Real {
+          override observe(target: Node, init?: MutationObserverInit) {
+            options.push(init);
+            super.observe(target, init);
+          }
+        };
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            globalThis.MutationObserver = Real;
+          }),
+        );
+        const holdingWatched = () =>
+          options.filter((init) => init?.attributeFilter?.[0] === "data-holding").length;
+        const none = yield* show(daemon, s1, []);
+        yield* settled(() => none.element.querySelectorAll("[data-seqs]").length >= 4);
+        yield* settled(() => false);
+        expect(holdingWatched()).toBe(0);
+        const some = yield* show(daemon, s1, [stripOf("acme/a-ui", "left")]);
+        yield* settled(() => some.element.querySelector("[data-strip]") !== null);
+        expect(holdingWatched()).toBe(1);
+        expect(some.element.querySelector("[data-strip]")?.getAttribute("data-side")).toBe("left");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("start empty, and show nothing but what plugins add", () =>
     Effect.gen(function* () {
       const { daemon } = yield* conversation;
@@ -305,7 +345,9 @@ const laidOut = (element: DomElement, tops: ReadonlyArray<number>, scrollTop: nu
   const scroller = element.querySelector('[aria-label="Conversation"]') as unknown as HTMLElement;
   scroller.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
   scroller.scrollTop = scrollTop;
-  const rows = [...element.querySelectorAll('[aria-label="Conversation"] > div > ol > li')];
+  const rows = [...element.querySelectorAll('[aria-label="Conversation"] [data-seqs]')].filter(
+    (row) => row.parentElement?.closest("[data-seqs]") == null,
+  );
   rows.forEach((row, index) => {
     (row as unknown as HTMLElement).getBoundingClientRect = () =>
       ({ top: tops[index] ?? 0, height: 40 }) as DOMRect;
@@ -320,20 +362,70 @@ const laidOut = (element: DomElement, tops: ReadonlyArray<number>, scrollTop: nu
 const readingOf = (element: DomElement) =>
   Number(element.querySelector("[data-strip]")?.getAttribute("data-at"));
 
+// A plugin that draws the rows as plain elements that keep rowAttributes, as the README allows.
+const plainList = UiPlugin.define(UiPlugin.api("acme/plain-ui", {}), {
+  features: RowList.toLayer(
+    Html.component({
+      name: "Plain",
+      props: RowList.props,
+      model: Schema.Struct({}),
+      message: Schema.Never,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        h.section.children(
+          h.props.rows.map((row) =>
+            h.article
+              .key(row.key)
+              .attrs(rowAttributes(row))
+              .children(
+                RowView(row.type).render(h, {
+                  key: row.key,
+                  props: { session: h.props.session, row },
+                  fallback: () => h.p("row"),
+                }),
+                h.span.attr("data-seqs", "9999").children("inside"),
+              ),
+          ),
+        ),
+    }),
+  ),
+});
+
+// A plugin that adds a last row with no seq, which the Row schema allows.
+const seqless = UiPlugin.define(UiPlugin.api("acme/seqless-ui", {}), {
+  hooks: [
+    ConversationUi.hooks.rows.on("extend", (rows) => [
+      ...rows,
+      {
+        key: "tail",
+        type: ActionName.make("acme/seqless-ui/tail"),
+        seqs: [],
+        data: { text: "no seq" },
+      },
+    ]),
+  ],
+});
+
 describe("the reading position a strip gets as at", () => {
-  const four = Effect.gen(function* () {
-    const daemon = yield* daemonDouble;
-    yield* daemon.commit([
-      said("one", 1_000),
-      reply(1_500, [{ type: "text", text: "Hello" }]),
-      said("two", 2_000),
-      reply(2_500, [{ type: "text", text: "Hi" }]),
-    ]);
-    const shown = yield* show(daemon, s1, [stripOf("acme/a-ui")]);
-    yield* settled(() => shown.element.querySelectorAll("[data-seqs]").length >= 4);
-    yield* settled(() => shown.element.querySelector("[data-strip]") !== null);
-    return { daemon, ...shown };
-  });
+  const four = fourWith([]);
+
+  function fourWith(others: ReadonlyArray<UiPlugin.Defined>) {
+    return Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.commit([
+        said("one", 1_000),
+        reply(1_500, [{ type: "text", text: "Hello" }]),
+        said("two", 2_000),
+        reply(2_500, [{ type: "text", text: "Hi" }]),
+      ]);
+      const shown = yield* show(daemon, s1, [stripOf("acme/a-ui"), ...others]);
+      yield* settled(() => shown.element.querySelectorAll("[data-seqs]").length >= 4);
+      yield* settled(() => shown.element.querySelector("[data-strip]") !== null);
+      return { daemon, ...shown };
+    });
+  }
 
   it.effect("is the newest row whose top is at or above 24 px below the top of the view", () =>
     Effect.gen(function* () {
@@ -369,6 +461,36 @@ describe("the reading position a strip gets as at", () => {
         yield* holds(() => readingOf(element) === seqs[0]);
         scroller.dispatchEvent(new Event("wheel"));
         // The jump scrolled the view away from the end, so the position follows the tops again.
+        yield* holds(() => readingOf(element) === seqs[2]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "finds the rows by their data-seqs when a plugin draws the list itself, and leaves out the rows inside a row",
+    () =>
+      Effect.gen(function* () {
+        const { element } = yield* fourWith([plainList]);
+        yield* settled(
+          () => element.querySelectorAll('[aria-label="Conversation"] ol').length === 0,
+        );
+        const { seqs } = laidOut(element, [-300, -100, 124, 400], -500);
+        expect(seqs).toHaveLength(4);
+        yield* holds(() => readingOf(element) === seqs[2]);
+        laidOut(element, [-300, -100, 125, 400], -500);
+        yield* holds(() => readingOf(element) === seqs[1]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "skips a row without a seq for the nearest row before it that has one, also as the last row",
+    () =>
+      Effect.gen(function* () {
+        const { element } = yield* fourWith([seqless]);
+        yield* holds(() => element.querySelectorAll("[data-seqs]").length === 5);
+        const { seqs } = laidOut(element, [-300, -100, 124, 400, 500], 0);
+        expect(seqs[4]).toBe(0);
+        yield* holds(() => readingOf(element) === seqs[3]);
+        laidOut(element, [-300, -100, 124, 400, 500], -500);
         yield* holds(() => readingOf(element) === seqs[2]);
       }).pipe(Effect.scoped),
   );

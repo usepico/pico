@@ -53,7 +53,11 @@ export const reply = (seq: number): Row => ({
   data: { text: "Hello", at: 0, last: true } as never,
 });
 
-export const show = (rows: ReadonlyArray<Row>, at: number | null = null) =>
+export const show = (
+  rows: ReadonlyArray<Row>,
+  at: number | null = null,
+  side: "left" | "right" = "right",
+) =>
   Effect.gen(function* () {
     const opened: Array<Parameters<typeof Layout.make>[0]> = [];
     const services = Layer.mergeAll(
@@ -91,7 +95,7 @@ export const show = (rows: ReadonlyArray<Row>, at: number | null = null) =>
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
     const root = yield* BrowserHost.mountEffect(
       Root,
-      { session, at: at === null ? null : Seq.make(at), rows },
+      { session, side, at: at === null ? null : Seq.make(at), rows },
       element as never,
       { head: false, key: `root-${Math.random()}` },
     ).pipe(Effect.provideContext(context as never));
@@ -100,7 +104,7 @@ export const show = (rows: ReadonlyArray<Row>, at: number | null = null) =>
       opened,
       reading: (next: number | null) =>
         Effect.sync(() =>
-          root.setProps({ session, at: next === null ? null : Seq.make(next), rows }),
+          root.setProps({ session, side, at: next === null ? null : Seq.make(next), rows }),
         ),
       ticks: () => [...element.querySelectorAll("nav > div:first-child > button")],
       list: () => [...element.querySelectorAll("nav [data-row]")],

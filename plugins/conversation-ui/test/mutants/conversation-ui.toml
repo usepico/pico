@@ -800,8 +800,8 @@ catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "l
 [[mutant]]
 id = "conversation-ui: the workspaces to choose from are not read"
 file = 'plugins/conversation-ui/src/ui.ts'
-find = 'restore, choose, workspaces, sideList]'
-replace = 'restore, choose, workspaces, sideList].slice(0, -1) as [typeof pages]'
+find = 'restore, choose, workspaces]'
+replace = 'restore, choose, workspaces].slice(0, -1) as [typeof pages]'
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
 
 [[mutant]]
@@ -2061,7 +2061,7 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives ea
 
 [[mutant]]
 id = 'conversation-ui: a footer handler may add an item of another plugin'
-file = 'plugins/conversation-ui/src/api.ts'
+file = 'plugins/conversation-ui/src/footer.ts'
 find = '!known.has(type) && !type.startsWith(`${plugin}/`)'
 replace = '!known.has(type) && false'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "skips a handler that throws and one that adds an item of another plugin's type, with a warning that names the plugin, and keeps the rest" }
@@ -2824,15 +2824,15 @@ catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "show ea
 [[mutant]]
 id = 'conversation-ui: a strip gets no rows'
 file = 'plugins/conversation-ui/src/ui/sides.ts'
-find = 'props: { session, at, rows },'
-replace = 'props: { session, at, rows: [] },'
+find = 'props: { session, side, at, rows },'
+replace = 'props: { session, side, at, rows: [] },'
 catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "give a strip the session, the rows left by the rows hook and the last row at the end of the conversation" }
 
 [[mutant]]
 id = 'conversation-ui: a strip gets no reading position'
 file = 'plugins/conversation-ui/src/ui/sides.ts'
-find = 'props: { session, at, rows },'
-replace = 'props: { session, at: null, rows },'
+find = 'props: { session, side, at, rows },'
+replace = 'props: { session, side, at: null, rows },'
 catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "give a strip the session, the rows left by the rows hook and the last row at the end of the conversation" }
 
 [[mutant]]
@@ -3076,3 +3076,45 @@ replace = '''          : Stream.fromEffect(
             );
       const ask'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for a saved id when the first answer of pico/loop/states fails, as pico has not confirmed it" }
+
+[[mutant]]
+id = 'conversation-ui: the reading position finds only the rows of the usual list'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'scroller.querySelectorAll<HTMLElement>("[data-seqs]")'
+replace = 'scroller.querySelectorAll<HTMLElement>(":scope > [data-through] > ol > li[data-seqs]")'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "finds the rows by their data-seqs when a plugin draws the list itself, and leaves out the rows inside a row" }
+
+[[mutant]]
+id = 'conversation-ui: the reading position counts the rows inside a row'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = '(row) => row.parentElement?.closest("[data-seqs]") == null,'
+replace = '() => true,'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "finds the rows by their data-seqs when a plugin draws the list itself, and leaves out the rows inside a row" }
+
+[[mutant]]
+id = 'conversation-ui: a row without a seq reads as seq 0'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'return first === "" ? null : (Number(first) as Seq);'
+replace = 'return Number(first) as Seq;'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "skips a row without a seq for the nearest row before it that has one, also as the last row" }
+
+[[mutant]]
+id = 'conversation-ui: a row without a seq has no row before it to read'
+file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
+find = 'for (let at = index ?? -1; at >= 0; at--) {'
+replace = 'for (let at = index ?? -1; at >= 0; at = -1) {'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "skips a row without a seq for the nearest row before it that has one, also as the last row" }
+
+[[mutant]]
+id = 'conversation-ui: the reading position is watched with no side item'
+file = 'plugins/conversation-ui/src/ui/sides.ts'
+find = 'items.length === 0'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "watch the reading position only when an item is there, and give each view its side" }
+
+[[mutant]]
+id = 'conversation-ui: a strip does not get its side'
+file = 'plugins/conversation-ui/src/ui/sides.ts'
+find = 'props: { session, side, at, rows },'
+replace = 'props: { session, side: "right", at, rows },'
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "watch the reading position only when an item is there, and give each view its side" }

@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Schema from "effect/Schema";
 import type { Page } from "playwright";
 import { vi } from "vitest";
 import { BuiltApp, type Window } from "../test/electron.ts";
@@ -24,6 +25,7 @@ import {
   railHome,
   short,
   thief,
+  turn,
   twice,
 } from "../test/message-rail.ts";
 import { FirstParty } from "../test/pico.ts";
@@ -330,6 +332,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .evaluate((each) => each.getBoundingClientRect().left),
         );
         expect(narrow.furthest).toBeLessThanOrEqual(ticks);
+        // The text ends 24 px of gutter plus 28 px from the edge of the area: 12 px nearer than the 16 px of
+        // free room beside the 768 px column and the same 24 px of gutter leave it without the plugin.
+        yield* panelOf(without.window, 800);
+        yield* Effect.sleep("500 millis");
+        const plain = yield* edges(without.page);
+        closeTo(plain.furthest - narrow.furthest, 12);
+        closeTo(plain.right - narrow.right, 12);
+        closeTo(plain.left - narrow.left, 0);
         yield* panelOf(on.window, 1200);
         yield* panelOf(without.window, 1200);
         yield* Effect.sleep("500 millis");
@@ -347,7 +357,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "leaves the text beside and under the strip and the scrollbar to the conversation, the pointer reaching them through the places",
+    "catches the pointer over the whole rail and leaves the area above, below and beside it and the scrollbar to the conversation",
     () =>
       Effect.gen(function* () {
         const { window, page } = yield* railHome();
@@ -357,17 +367,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("500 millis");
         const hit = yield* promise(() =>
           page.evaluate((selector) => {
-            const area = document.querySelector(selector)?.getBoundingClientRect();
-            if (area === undefined) return null;
-            const above = document.elementFromPoint(area.right - 20, area.top + 6);
             const scroller = document.querySelector('[aria-label="Conversation"]');
+            const area = scroller?.getBoundingClientRect();
+            const rail = document.querySelector(selector)?.getBoundingClientRect();
+            if (area === undefined || rail === undefined) return null;
+            const x = rail.left + rail.width / 2;
+            const at = (y: number) => {
+              const found = document.elementFromPoint(x, y);
+              return {
+                rail: found?.closest(selector) !== null,
+                scroller: scroller?.contains(found) === true,
+              };
+            };
             return {
-              insideRail: above?.closest(selector) !== null,
-              scroller: scroller?.contains(above) === true,
+              above: at(rail.top - 4),
+              top: at(rail.top + 2),
+              bottom: at(rail.bottom - 2),
+              below: at(rail.bottom + 4),
+              beside: {
+                rail:
+                  document.elementFromPoint(rail.left - 4, rail.top + 10)?.closest(selector) !==
+                  null,
+              },
             };
           }, nav),
         );
-        expect(hit).toStrictEqual({ insideRail: false, scroller: true });
+        expect(hit).toStrictEqual({
+          above: { rail: false, scroller: true },
+          top: { rail: true, scroller: false },
+          bottom: { rail: true, scroller: false },
+          below: { rail: false, scroller: true },
+          beside: { rail: false },
+        });
 
         const box = yield* promise(() => page.locator('[aria-label="Conversation"]').boundingBox());
         if (box === null) return yield* Effect.die("no conversation");
@@ -481,7 +512,127 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       const places = yield* placesOf(page);
       expect(places.rail?.left).toBeLessThan(60);
       expect(places.rail?.right).toBeGreaterThan(300);
+      yield* promise(() => page.mouse.move(300, 300));
+      yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
+      yield* settled(look(page), (now) => now.listShown);
+      const inside = yield* promise(() =>
+        page.evaluate((selector) => {
+          const panel = document.querySelector('section[aria-label^="Session "]');
+          const list = document.querySelector(`${selector} > div:last-child`);
+          const rail = document.querySelector(selector);
+          if (panel === null || list === null || rail === null) return null;
+          const [p, l, r] = [panel, list, rail].map((each) => each.getBoundingClientRect());
+          return {
+            listInside: (l?.left ?? 0) >= (p?.left ?? 1) && (l?.right ?? 1e9) <= (p?.right ?? 0),
+            opensRight: (l?.left ?? 1e9) <= (r?.left ?? 0) + 1 && (l?.width ?? 0) > 300,
+            ticksAtLeft:
+              (document
+                .querySelector(`${selector} > div:first-child > button`)
+                ?.firstElementChild?.getBoundingClientRect().left ?? 1e9) -
+                (r?.left ?? 0) <
+              12,
+          };
+        }, nav),
+      );
+      expect(inside).toStrictEqual({ listInside: true, opensRight: true, ticksAtLeft: true });
     }),
+  );
+
+  it.effect(
+    "opens the list when the pointer is anywhere on the rail, also at its top and its bottom with 3 messages, and not just outside it",
+    () =>
+      Effect.gen(function* () {
+        const { window, page, script } = yield* railHome();
+        yield* script("pico/transcript/write", {
+          session: pair,
+          entries: turn(6) as unknown as Schema.Json,
+        });
+        yield* open(window, pair);
+        yield* resizedTo(window, 1400, 900);
+        yield* settled(look(page), (now) => now.ticks === 3, "60 seconds");
+        yield* Effect.sleep("500 millis");
+        const box = yield* promise(() => page.locator(nav).boundingBox());
+        if (box === null) return yield* Effect.die("no rail");
+        const x = box.x + box.width / 2;
+        for (const y of [box.y + 1, box.y + box.height - 1, box.y + box.height / 2]) {
+          yield* promise(() => page.mouse.move(300, 300));
+          yield* settled(look(page), (now) => !now.listShown);
+          yield* promise(() => page.mouse.move(x, y));
+          yield* settled(look(page), (now) => now.listShown);
+        }
+        yield* promise(() => page.mouse.move(300, 300));
+        yield* settled(look(page), (now) => !now.listShown);
+        for (const y of [box.y - 4, box.y + box.height + 4]) {
+          yield* promise(() => page.mouse.move(x, y));
+          yield* Effect.sleep("400 millis");
+          expect((yield* look(page)).listShown).toBe(false);
+        }
+        expect(
+          yield* promise(() =>
+            page.evaluate(
+              ([px, py]) =>
+                document
+                  .elementFromPoint(px as number, py as number)
+                  ?.closest('[aria-label="Conversation"]') !== null,
+              [x, box.y - 4],
+            ),
+          ),
+        ).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "keeps the last tick and the current tick inside the rail with 400 messages in a normal window",
+    () =>
+      Effect.gen(function* () {
+        const { window, page, script, project, workspace } = yield* railHome();
+        const many = "01KDVDNA006WS0A7AS7VS1T4S9";
+        yield* script("pico/loop/create", {
+          id: many,
+          cwd: project,
+          model: { provider: "anthropic", model: "claude-haiku-4-5" },
+        });
+        yield* script("pico/workspaces/open", { workspace, session: many });
+        yield* script("pico/transcript/write", {
+          session: many,
+          entries: Array.from({ length: 400 }, (_, index) => ({
+            kind: "input",
+            key: `01KDVDNAZ9GMVY4WD7SY5W${String(index + 1000)}`,
+            data: { from: "pico/server", text: `Harbor message ${index + 1}` },
+          })) as unknown as Schema.Json,
+        });
+        yield* open(window, many);
+        yield* resizedTo(window, 1400, 900);
+        yield* settled(look(page), (now) => now.ticks === 400, "60 seconds");
+        yield* Effect.sleep("500 millis");
+        const found = yield* promise(() =>
+          page.evaluate((selector) => {
+            const rail = document.querySelector(selector)?.getBoundingClientRect();
+            const ticks = [
+              ...document.querySelectorAll(`${selector} > div:first-child > button`),
+            ].map((button) => ({
+              box: button.firstElementChild?.getBoundingClientRect(),
+              current: button.getAttribute("aria-current") === "true",
+            }));
+            const last = ticks.at(-1);
+            const current = ticks.find((each) => each.current);
+            const inside = (box: DOMRect | undefined) =>
+              rail !== undefined &&
+              box !== undefined &&
+              box.top >= rail.top - 1 &&
+              box.bottom <= rail.bottom + 1;
+            return {
+              count: ticks.length,
+              railHeight: rail?.height ?? 0,
+              last: inside(last?.box),
+              current: inside(current?.box),
+              lastIsCurrent: last?.current === true,
+            };
+          }, nav),
+        );
+        expect(found.railHeight).toBeLessThan(800);
+        expect(found).toMatchObject({ count: 400, last: true, current: true, lastIsCurrent: true });
+      }),
   );
 
   it.effect(

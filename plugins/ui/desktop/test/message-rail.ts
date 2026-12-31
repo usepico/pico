@@ -66,7 +66,7 @@ const paragraphs = (n: number) =>
     "I added a test for the new behavior and ran the module's tests: all of them pass.",
   ].join("\n\n");
 
-const turn = (n: number): ReadonlyArray<NewEntry> => {
+export const turn = (n: number): ReadonlyArray<NewEntry> => {
   const entries: Array<NewEntry> = [
     {
       kind: "input",
@@ -150,7 +150,7 @@ export const railHome = (toml = "", plugins: Readonly<Record<string, Files>> = {
       env: envWith(yield* tempDir),
     });
     yield* settled(panels(window), (shown) => shown.length === 1);
-    return { home, script, window, page: window.page, project, daemon };
+    return { home, script, window, page: window.page, project, daemon, workspace };
   });
 
 const userPlugin = (name: string, ui: string): Files => ({

@@ -53,19 +53,16 @@ const FocusUndoIfFree = Command.make(
 
 export const focusUndoIfFree = FocusUndoIfFree.make({ tree: TreeRoot });
 
-// The menu of the row, or of the workspace, whose archive just answered closes: its entries would act on
-// what is gone.
-export const menuAfter = (
-  menu: (typeof TreeModel.Type)["menu"],
-  undo: Undo,
-): (typeof TreeModel.Type)["menu"] => {
+// The menu of the row, or of the workspace, that was just archived: its entries would act on what is gone.
+export const menuIsOf = (menu: (typeof TreeModel.Type)["menu"], undo: Undo): boolean => {
   const { target } = menu;
-  const ofArchived =
+  return (
+    menu.open &&
     target !== null &&
     (undo._tag === "Session"
       ? target._tag === "Session" && target.id === undo.session
-      : undo._tag === "Workspace" && target._tag === "Workspace" && target.id === undo.workspace);
-  return ofArchived ? { ...menu, open: false } : menu;
+      : undo._tag === "Workspace" && target._tag === "Workspace" && target.id === undo.workspace)
+  );
 };
 
 const noticed = (notice: Notice) => TreeMessage.Noticed({ notice });

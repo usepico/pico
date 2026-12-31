@@ -4,7 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import type { Element as DomElement, Window } from "happy-dom";
 import { click, menuLabels, pick, rightClick, settled } from "../test/tree.ts";
-import { archived, rowOf, status, withSessions } from "../test/menus.ts";
+import { alert, archived, offline, rowOf, status, withSessions } from "../test/menus.ts";
 
 const dom = globalThis as unknown as Window;
 
@@ -100,6 +100,7 @@ describe("the menu of a row whose archive answers", () => {
       rightClick(element, rowOf(reopened));
       yield* settled(() => rowMenuOpen(element));
       expect(rowMenuOpen(element)).toBe(true);
+      (dom.document.querySelector('[role="menuitem"]') as unknown as { focus: () => void }).focus();
       yield* Deferred.succeed(answered, undefined);
       yield* settled(() => status(element) === "Archived Title 0");
       return element;
@@ -110,6 +111,40 @@ describe("the menu of a row whose archive answers", () => {
       const element = yield* archiveThenOpenMenuOf(0);
       yield* settled(() => !rowMenuOpen(element));
       expect(rowMenuOpen(element)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("moves the focus to Undo when it closes that menu", () =>
+    Effect.gen(function* () {
+      const element = yield* archiveThenOpenMenuOf(0);
+      yield* settled(() => dom.document.activeElement?.textContent === "Undo", 50);
+      expect(dom.document.activeElement?.textContent).toBe("Undo");
+      expect(dom.document.activeElement).toBe(element.querySelector("nav > div > button"));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("leaves open the menu of a row whose Undo fails", () =>
+    Effect.gen(function* () {
+      const { daemon, element, states } = yield* withSessions();
+      rightClick(element, rowOf(0));
+      yield* settled(() => rowMenuOpen(element));
+      pick(element, "Archive");
+      yield* settled(() => status(element) === "Archived Title 0");
+      const failed = yield* Deferred.make<void>();
+      daemon.answer("pico/loop/archive", () =>
+        Deferred.await(failed).pipe(Effect.andThen(Effect.fail(offline))),
+      );
+      click(element, "nav > div > button");
+      Object.assign(states[0] ?? {}, { archived: false });
+      yield* daemon.set.states(states as never);
+      yield* settled(() => element.querySelector(rowOf(0)) !== null);
+      rightClick(element, rowOf(0));
+      yield* settled(() => rowMenuOpen(element));
+      (dom.document.querySelector('[role="menuitem"]') as unknown as { focus: () => void }).focus();
+      yield* Deferred.succeed(failed, undefined);
+      yield* settled(() => alert(element) !== undefined);
+      yield* settled(() => !rowMenuOpen(element), 50);
+      expect(rowMenuOpen(element)).toBe(true);
     }).pipe(Effect.scoped),
   );
 

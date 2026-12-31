@@ -634,7 +634,11 @@ id = 'workspaces-ui: Archived has no Undo to take focus'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '''notice.undo === null
         ? $.evolve({ notice })
-        : $.evolve({ notice, menu: menuAfter($.model.menu, notice.undo) }).run(focusUndoIfFree),'''
+        : $.evolve({ notice }).run(
+            notice.label === "Undo" && menuIsOf($.model.menu, notice.undo)
+              ? focusUndo
+              : focusUndoIfFree,
+          ),'''
 replace = '$.evolve({ notice }),'
 catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "archives an idle session at once, which leaves the tree with Archived and Undo below it, and Undo brings the row back to its place" }
 
@@ -880,8 +884,8 @@ catcher = { test = 'plugins/workspaces-ui/src/menus.test.ts', title = "stay out 
 [[mutant]]
 id = 'workspaces-ui: an archive that answers late takes the focus from a field outside the tree'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '.run(focusUndoIfFree)'
-replace = '.run(focusUndo)'
+find = ': focusUndoIfFree,'
+replace = ': focusUndo,'
 catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "leaves the focus in a field the user moved to while the archive was on its way" }
 
 [[mutant]]
@@ -3131,8 +3135,15 @@ replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "leaves the grouping menu open when the archive answers while the user has it open" }
 
 [[mutant]]
-id = 'workspaces-ui: the menu of a row stays open when that row is archived'
-file = 'plugins/workspaces-ui/src/ui/menu/menu-actions.ts'
-find = 'return ofArchived ? { ...menu, open: false } : menu;'
-replace = 'return menu;'
+id = 'workspaces-ui: the focus leaves the menu of a row that was archived'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'notice.label === "Undo" && menuIsOf($.model.menu, notice.undo)'
+replace = 'false'
 catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "closes the menu the user opened again on that row" }
+
+[[mutant]]
+id = 'workspaces-ui: the failure of an Undo closes the menu of that row'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'notice.label === "Undo" && menuIsOf'
+replace = 'menuIsOf'
+catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "leaves open the menu of a row whose Undo fails" }

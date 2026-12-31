@@ -91,6 +91,7 @@ describe("a press on a plugin's send button", () => {
       press(element, "[data-own-send]");
       yield* idle;
       expect([state(element), daemon.interrupted]).toStrictEqual(["Stop", []]);
+      expect(element.querySelectorAll('[role="alert"]')).toHaveLength(0);
       yield* daemon.setAway(false);
       yield* settled(() => false);
       press(element, "[data-own-send]");

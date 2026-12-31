@@ -383,13 +383,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     }),
   );
 
-  for (const [name, toml, storage] of [
-    ["pico's own row with the meter", "", {}],
-    ["the example plugin's row", enabled("row-ui"), {}],
+  for (const [name, toml, storage, wraps] of [
+    ["pico's own row with the meter", "", {}, false],
+    ["the example plugin's row", enabled("row-ui"), {}, true],
     [
       "a row with every item, the meter and a long note",
       enabled("row-traps-ui"),
       { "row-traps-list": "full" },
+      true,
     ],
   ] as const)
     it.effect(
@@ -410,6 +411,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* pause(page, 300);
           const found = yield* layoutOf(page);
           fits(found);
+          if (wraps) expect(found.height).toBeGreaterThan(wide.height);
           expect(found.leaves.some(({ name }) => /^(Send|Stop)$/u.test(name))).toBe(true);
           const model = found.leaves.find(({ name }) => name.startsWith("Model:"));
           expect(model?.width).toBeGreaterThan(0);

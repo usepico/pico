@@ -119,6 +119,7 @@ describe("the items of the row", () => {
           one.plugin,
         ]);
         yield* rowIs(element, ["attach", "model", one.type, "send"]);
+        expect(element.textContent).not.toContain("missing");
       }).pipe(Effect.scoped),
   );
 

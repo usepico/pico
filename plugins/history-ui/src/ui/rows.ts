@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { type Mark, matchItems } from "@usepico/palette-ui/api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import type { Root } from "./roots.ts";
 
@@ -22,7 +22,7 @@ export const anyWorkspace: Choice = { _tag: "AnyWorkspace" };
 // What the message search found in a session: the hit to show and open.
 export const Found = Schema.Struct({
   session: SessionId,
-  seq: Schema.Int,
+  seq: Seq,
   snippet: Schema.String,
   marks: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
 });
@@ -70,14 +70,12 @@ export const rowsOf = (
   });
 };
 
-const valueOf = (choice: Choice) =>
+export const choiceValue = (choice: Choice) =>
   choice._tag === "InWorkspace"
     ? `in:${choice.id}`
     : choice._tag === "NoWorkspace"
       ? "none"
       : "any";
-
-export const choiceValue = valueOf;
 
 const isId = Schema.is(WorkspaceId);
 

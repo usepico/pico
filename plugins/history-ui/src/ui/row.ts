@@ -4,10 +4,8 @@ import type { Mark } from "@usepico/palette-ui/api";
 import { isMod } from "@usepico/ui/client";
 import { ageLabel } from "./age.ts";
 import { Message } from "./commands.ts";
-import type { Row } from "./rows.ts";
-import { untitled } from "./rows.ts";
-import type { SessionId } from "@usepico/transcript/api";
-import type { Show } from "./rows.ts";
+import { type Row, type Show, untitled } from "./rows.ts";
+import type { Seq, SessionId } from "@usepico/transcript/api";
 import styles from "./history.module.css";
 
 type H = Html.H<typeof Message.Type>;
@@ -17,6 +15,15 @@ type H = Html.H<typeof Message.Type>;
 const placeOf = (keys: Pick<Html.PointerPayload, "ctrl" | "meta">) => {
   if (isMod(keys)) return "beside" as const;
   return keys.ctrl ? undefined : ("reuse" as const);
+};
+
+const opened = (
+  session: SessionId,
+  seq: Seq | null,
+  keys: Pick<Html.PointerPayload, "ctrl" | "meta">,
+) => {
+  const where = placeOf(keys);
+  return where === undefined ? undefined : Message.ClickedRow({ session, seq, where });
 };
 
 // The text cut at the marks, which are the ranges of it to draw marked.
@@ -52,12 +59,15 @@ export const rowView = (h: H, { root, marks, found }: Row, { show, now, unarchiv
               "data-open": "",
               ...(note === null ? {} : { "aria-describedby": note }),
             })
-            .on("click", (click) => {
-              const where = placeOf(click);
-              return where === undefined
-                ? undefined
-                : Message.ClickedRow({ session: root.id, seq: found?.seq ?? null, where });
-            })
+            .on("click", (click) => opened(root.id, found?.seq ?? null, click))
+            .on(
+              "keydown",
+              (press) =>
+                press.key === "Enter" && isMod(press)
+                  ? opened(root.id, found?.seq ?? null, press)
+                  : undefined,
+              { preventDefault: true },
+            )
             .children(
               h.span.class(styles.title).children(pieces(h, title, marks)),
               root.archived && show === "all" && h.span.class(styles.badge).children("Archived"),

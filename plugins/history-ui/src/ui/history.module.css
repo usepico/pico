@@ -1,6 +1,5 @@
 .scroll,
 .page {
-  --quiet: color-mix(in oklab, var(--muted-foreground) 77%, var(--background));
   --thumb: var(--input);
 }
 
@@ -49,10 +48,38 @@
   font: inherit;
 }
 
-.search {
+.field {
+  position: relative;
   flex: 1 1 220px;
   min-width: 0;
+}
+
+.search {
+  width: 100%;
   padding: 0 10px;
+}
+
+.field:has(.searching:not(:empty)) .search {
+  padding-right: 84px;
+}
+
+.searching {
+  position: absolute;
+  inset-block: 0;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.problem {
+  flex: 1 0 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--destructive);
+  font-size: 12.5px;
 }
 
 .search::placeholder {
@@ -261,14 +288,15 @@
 }
 
 @media (hover: none) {
+  .slot {
+    align-items: center;
+    gap: 8px;
+  }
+
   .unarchive {
     opacity: 1;
     position: static;
     min-height: 28px;
-  }
-
-  .when {
-    display: none;
   }
 }
 

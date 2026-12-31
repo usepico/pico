@@ -74,7 +74,7 @@ interface Workspace {
 }
 
 interface Reader {
-  readonly queue: Queue.Queue<unknown>;
+  readonly queue: Queue.Queue<unknown, DaemonFailed>;
 }
 
 export const picoDouble = () => {
@@ -85,6 +85,8 @@ export const picoDouble = () => {
     return found;
   };
   const missing = new Set<string>();
+  // How many more subscriptions to each action fail at once with a failure that does not say the action is off.
+  const failing = new Map<string, number>();
   const state = {
     connected: true,
     // The messages the search finds, one hit for each session, best first.
@@ -96,6 +98,7 @@ export const picoDouble = () => {
     searchGate: (_input: Record<string, unknown>): Effect.Effect<void, DaemonFailed> => Effect.void,
     archives: new Array<{ session: string; archived: boolean }>(),
     archiveGate: (_session: string): Effect.Effect<void, DaemonFailed> => Effect.void,
+    archiveAnswer: { _tag: "Archived", seq: 1 } as { _tag: string; seq?: number },
     opened: new Array<{ feature: string; props: unknown; where: string; at?: unknown }>(),
     probes: 0,
   };
@@ -132,7 +135,7 @@ export const picoDouble = () => {
                 archived: input["archived"] as boolean,
               };
               state.archives.push(asked);
-              return Effect.as(state.archiveGate(asked.session), { _tag: "Archived", seq: 1 });
+              return Effect.as(state.archiveGate(asked.session), state.archiveAnswer);
             }
             default:
               return Effect.die(`the double answers no ${action.name}`);
@@ -147,8 +150,13 @@ export const picoDouble = () => {
                 message: `no action ${action.name}`,
                 invalid: true,
               });
+            const left = failing.get(action.name) ?? 0;
+            if (left > 0) {
+              failing.set(action.name, left - 1);
+              return Stream.fail<DaemonFailed>({ _tag: "Failed", message: "the list failed" });
+            }
             const { current, readers } = channel(keyOf(action.name, input));
-            const reader: Reader = { queue: yield* Queue.unbounded<unknown>() };
+            const reader: Reader = { queue: yield* Queue.unbounded<unknown, DaemonFailed>() };
             yield* Effect.acquireRelease(
               Effect.sync(() => void readers.add(reader)),
               () => Effect.sync(() => void readers.delete(reader)),
@@ -192,6 +200,16 @@ export const picoDouble = () => {
     state,
     // The action does not exist, as when its plugin is off.
     without: (action: string) => void missing.add(action),
+    // The next `times` subscriptions to the action fail, and so does the one running now when `cut` is set.
+    fails: (action: string, times: number, cut = false) =>
+      Effect.gen(function* () {
+        failing.set(action, times);
+        if (!cut) return;
+        for (const [key, { readers }] of channels)
+          if (key.startsWith(`${action} `))
+            for (const reader of readers)
+              yield* Queue.fail(reader.queue, { _tag: "Failed", message: "the list failed" });
+      }),
     sessions: (ids: ReadonlyArray<string>) =>
       push(
         "pico/transcript/sessions",

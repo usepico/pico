@@ -1,8 +1,10 @@
 import type * as Context from "effect/Context";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -21,6 +23,8 @@ const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
 
 export const notConnected = "pico is not connected.";
+
+const askAgainAfter = "1 second";
 
 const Everyone = Schema.Struct({ roots: Schema.Array(Root), workspaces: Schema.Array(Workspace) });
 
@@ -54,14 +58,35 @@ export class Link extends Query.StreamService<Link>()("pico/history-ui/Link", {
   idleTimeToLive: "0 seconds",
 }) {}
 
+const isMissing = (failed: DaemonFailed) => failed._tag === "Failed" && failed.invalid === true;
+
+type Daemons = Context.Service.Shape<typeof Daemon>;
+
 // A list that pico/loop, pico/titles, pico/sessions or pico/workspaces gives, which holds nothing while that
-// plugin is off. The subscription of a plugin that is off fails at once, and then the list stands empty.
-const quiet = <A>(stream: Stream.Stream<A, DaemonFailed>, empty: A) =>
-  stream.pipe(Stream.catch(() => Stream.concat(Stream.succeed(empty), Stream.never)));
+// plugin is off. A subscription ends at its first failure, so after one the list stands as it was, or empty when
+// the plugin is off, until the next list of sessions, which comes anew at each connection, asks again.
+const quiet = <A>(daemon: Daemons, ask: Stream.Stream<A, DaemonFailed>, empty: A) =>
+  Stream.unwrap(
+    Effect.map(Ref.make(empty), (known) => {
+      const kept = ask.pipe(Stream.tap((value) => Ref.set(known, value)));
+      const left = (failed: DaemonFailed) =>
+        isMissing(failed) ? Effect.succeed(empty) : Ref.get(known);
+      const standing = (failed: DaemonFailed) =>
+        Stream.concat(Stream.fromEffect(left(failed)), Stream.never);
+      const again = daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
+        Stream.switchMap(() => kept.pipe(Stream.catch(standing))),
+        Stream.catch(() => Stream.never),
+      );
+      return kept.pipe(
+        Stream.catch((failed) => Stream.concat(Stream.fromEffect(left(failed)), again)),
+      );
+    }),
+  );
 
 // pico/sessions forgets a child only when the child is deleted, so a child stays one.
-const childrenOf = (daemon: Context.Service.Shape<typeof Daemon>) =>
+const childrenOf = (daemon: Daemons) =>
   quiet(
+    daemon,
     daemon.subscribe(SessionsApi.actions.children, {}).pipe(
       Stream.mapAccum(
         () => new Set<SessionId>(),
@@ -74,9 +99,10 @@ const childrenOf = (daemon: Context.Service.Shape<typeof Daemon>) =>
     new Set<SessionId>(),
   );
 
-const workspacesOf = (daemon: Context.Service.Shape<typeof Daemon>) => {
+const workspacesOf = (daemon: Daemons) => {
   const inside = (workspace: Workspace) =>
     quiet(
+      daemon,
       daemon
         .subscribe(WorkspacesApi.actions.sessions, { workspace: workspace.id })
         .pipe(Stream.map((sessions) => ({ workspace, sessions }))),
@@ -95,6 +121,7 @@ const workspacesOf = (daemon: Context.Service.Shape<typeof Daemon>) => {
         ),
       );
   return quiet(
+    daemon,
     Stream.zipLatestAll(of(false), of(true)).pipe(
       Stream.map(([open, archived]) => [...open, ...archived]),
     ),
@@ -102,11 +129,14 @@ const workspacesOf = (daemon: Context.Service.Shape<typeof Daemon>) => {
   );
 };
 
-const listsOf = (daemon: Context.Service.Shape<typeof Daemon>) =>
+const listsOf = (daemon: Daemons) =>
   Stream.zipLatestAll(
-    daemon.subscribe(TranscriptApi.actions.sessions, {}),
+    daemon
+      .subscribe(TranscriptApi.actions.sessions, {})
+      .pipe(Stream.retry(Schedule.spaced(askAgainAfter))),
     childrenOf(daemon),
     quiet(
+      daemon,
       daemon
         .subscribe(LoopApi.actions.states, {})
         .pipe(
@@ -123,6 +153,7 @@ const listsOf = (daemon: Context.Service.Shape<typeof Daemon>) =>
       new Map<SessionId, { archived: boolean; lastMessage: number | null }>(),
     ),
     quiet(
+      daemon,
       daemon
         .subscribe(TitlesApi.actions.list, {})
         .pipe(
@@ -183,50 +214,87 @@ const valuesOf = <A, E, R>(changes: Stream.Stream<AsyncResult.AsyncResult<A, E>,
     ),
   );
 
+const chunks = <A>(all: ReadonlyArray<A>, size: number) =>
+  Array.from({ length: Math.ceil(all.length / size) }, (_, at) =>
+    all.slice(at * size, (at + 1) * size),
+  );
+
 const searching = Searching.toLayer(
   Effect.gen(function* () {
     const daemon = yield* Daemon;
     const shared = yield* Effect.context<Everything>();
+    // Each call asks for at most fifty sessions and gets one hit for each, so no call has a second page whose
+    // start an earlier answer could have moved.
     const search = (query: string, sessions: ReadonlyArray<SessionId>) =>
-      Effect.gen(function* () {
-        const found = new Map<string, Found>();
-        const [first, ...rest] = sessions;
-        if (first === undefined) return [];
-        for (let offset = 0; ;) {
-          const answer = yield* daemon.call(HistoryApi.actions.search, {
+      Effect.forEach(
+        chunks(sessions, pageSize),
+        (ids) =>
+          daemon.call(HistoryApi.actions.search, {
             query,
-            sessions: [first, ...rest],
+            sessions: ids as [SessionId, ...Array<SessionId>],
             onePerSession: true,
             limit: pageSize,
-            offset,
-          });
-          for (const { session, seq, snippet, matches } of answer.hits)
-            found.set(session, { session: SessionId.make(session), seq, snippet, marks: matches });
-          offset += answer.hits.length;
-          if (!answer.more || answer.hits.length === 0) return [...found.values()];
-        }
-      });
-    return ({ query }) =>
-      valuesOf(Everything.changes({})).pipe(
-        Stream.provideContext(shared),
-        // A search of the sessions listed now, again when a session joins or leaves, or gets a message.
-        Stream.map(({ roots }) => ({
-          key: roots.map(({ id, last }) => `${id}:${last}`).join(","),
-          ids: roots.map(({ id }) => id),
-        })),
-        Stream.changesWith((a, b) => a.key === b.key),
-        Stream.zipWithIndex,
-        Stream.switchMap(([{ ids }, n]) =>
-          Stream.fromEffect(
-            Effect.sleep(n === 0 ? "0 millis" : researchAfter).pipe(
-              Effect.andThen(search(query, ids)),
-              Effect.match({
-                onSuccess: (found) => ({ query, found, failure: null }),
-                onFailure: (failed) => ({ query, found: [], failure: failedText(failed) }),
-              }),
-            ),
+          }),
+        { concurrency: 4 },
+      ).pipe(
+        Effect.map((answers) =>
+          answers.flatMap(({ hits }) =>
+            hits.map(({ session, seq, snippet, matches }): Found => ({
+              session: SessionId.make(session),
+              seq,
+              snippet,
+              marks: matches,
+            })),
           ),
         ),
+      );
+    return ({ query }) =>
+      Stream.unwrap(
+        Effect.map(Ref.make<ReadonlyArray<Found>>([]), (shown) => {
+          // A search that fails is asked again every second, so that the answer comes once pico is back, and
+          // meanwhile the page keeps the snippets of the last search that worked.
+          const attempt = (
+            ids: ReadonlyArray<SessionId>,
+            delay: Duration.Input,
+          ): Stream.Stream<typeof Searched.Type> =>
+            Stream.fromEffect(
+              Effect.sleep(delay).pipe(
+                Effect.andThen(search(query, ids)),
+                Effect.tap((found) => Ref.set(shown, found)),
+                Effect.result,
+              ),
+            ).pipe(
+              Stream.flatMap((result) =>
+                result._tag === "Success"
+                  ? Stream.succeed({ query, found: result.success, failure: null })
+                  : Stream.concat(
+                      Stream.fromEffect(
+                        Effect.map(Ref.get(shown), (found) => ({
+                          query,
+                          found,
+                          failure: failedText(result.failure),
+                        })),
+                      ),
+                      attempt(ids, researchAfter),
+                    ),
+              ),
+            );
+          return valuesOf(Everything.changes({})).pipe(
+            Stream.provideContext(shared),
+            // A search of the sessions listed now, again when a session joins or leaves, or gets a message.
+            Stream.map(({ roots }) => ({
+              key: roots.map(({ id, last }) => `${id}:${last}`).join(","),
+              ids: roots.map(({ id }) => id),
+            })),
+            Stream.changesWith((a, b) => a.key === b.key),
+            Stream.zipWithIndex,
+            Stream.switchMap(([{ ids }, n]) =>
+              ids.length === 0
+                ? Stream.succeed({ query, found: [], failure: null })
+                : attempt(ids, n === 0 ? "0 millis" : researchAfter),
+            ),
+          );
+        }),
       );
   }),
 );

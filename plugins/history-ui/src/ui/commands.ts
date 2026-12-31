@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import { LoopApi } from "@usepico/loop/api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { Daemon } from "@usepico/ui/client";
 import { notConnected } from "./data.ts";
 import * as UiSchema from "effect/ui/UiSchema";
@@ -16,7 +16,7 @@ export const Message = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PickedShow: { show: Show },
   PickedWorkspace: { choice: Choice },
-  ClickedRow: { session: SessionId, seq: Schema.NullOr(Schema.Int), where: Where },
+  ClickedRow: { session: SessionId, seq: Schema.NullOr(Seq), where: Where },
   PressedUnarchive: { session: SessionId, title: Schema.String, leaving: Schema.Boolean },
   Unarchived: { session: SessionId },
   FailedUnarchive: { session: SessionId, title: Schema.String, message: Schema.String },
@@ -33,7 +33,10 @@ export const unarchive = Unarchive.toLayer(
     return ({ session, title }) =>
       daemon.call(LoopApi.actions.archive, { session, archived: false }).pipe(
         Effect.match({
-          onSuccess: () => Message.Unarchived({ session }),
+          onSuccess: (answer) =>
+            answer._tag === "NoSession"
+              ? Message.FailedUnarchive({ session, title, message: "the session no longer exists" })
+              : Message.Unarchived({ session }),
           onFailure: (failed) =>
             Message.FailedUnarchive({
               session,

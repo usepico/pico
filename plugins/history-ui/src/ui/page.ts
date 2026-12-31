@@ -62,7 +62,7 @@ export const HistoryView = Html.component({
           { session },
           {
             where,
-            ...(seq === null ? {} : { at: Schema.encodeSync(Place)({ seq: seq as never }) }),
+            ...(seq === null ? {} : { at: Schema.encodeSync(Place)({ seq }) }),
           },
         ),
       ),
@@ -74,7 +74,10 @@ export const HistoryView = Html.component({
             Unarchive.make({ session, title }),
           ),
     Unarchived: ($, { session }) =>
-      $.evolve({ unarchiving: (held) => held.filter((each) => each !== session) }),
+      $.evolve({
+        unarchiving: (held) => held.filter((each) => each !== session),
+        problem: () => null,
+      }),
     FailedUnarchive: ($, { session, title, message }) =>
       $.evolve({
         unarchiving: (held) => held.filter((each) => each !== session),
@@ -119,7 +122,7 @@ export const HistoryView = Html.component({
               ),
           AsyncResult.match(h.queries.everything, {
             onInitial: () => [
-              bar(h, model, [], []),
+              bar(h, model, [], [], { waiting, problem: null }),
               h.p
                 .class(styles.muted)
                 .children(away ? "The sessions appear once pico is back." : "Loading…"),
@@ -133,9 +136,7 @@ export const HistoryView = Html.component({
               const rows = rowsOf(shownRoots(roots, show, choice), drawnQuery, found);
               const drawn: Drawn = { show, now, unarchiving };
               return [
-                bar(h, model, workspaces, roots),
-                problem !== null && h.p.class(styles.alert).attr("role", "alert").children(problem),
-                waiting && h.p.class(styles.muted).attr("role", "status").children("Searching…"),
+                bar(h, model, workspaces, roots, { waiting, problem }),
                 failure !== null &&
                   h.p
                     .class(styles.alert)
@@ -145,6 +146,7 @@ export const HistoryView = Html.component({
                     ),
                 rows.length === 0
                   ? !waiting &&
+                    failure === null &&
                     h.p
                       .class(styles.muted)
                       .children(

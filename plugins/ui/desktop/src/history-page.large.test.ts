@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
@@ -112,6 +113,19 @@ const search = (window: Window, text: string) =>
     );
   });
 
+// The titles of the rows once they are these: the page learns of a change from a stream a moment after it.
+const titlesAre = (
+  window: Window,
+  expected: ReadonlyArray<string>,
+  within: Duration.Input = "10 seconds",
+) =>
+  settled(
+    titlesOf(window),
+    (titles) =>
+      titles.length === expected.length && titles.every((title, at) => title === expected[at]),
+    within,
+  );
+
 const press1 = (window: Window, name: string) =>
   promise(() => window.page.getByRole("button", { name, exact: true }).first().click());
 
@@ -148,10 +162,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
 
         yield* press1(window, "Archived");
-        expect(yield* titlesOf(window)).toStrictEqual([
-          "Review the cache change",
-          "Compare map libraries",
-        ]);
+        yield* titlesAre(window, ["Review the cache change", "Compare map libraries"]);
         const select = page.getByLabel("Workspace");
         expect(yield* promise(() => select.locator("option").allInnerTexts())).toStrictEqual([
           "All workspaces",
@@ -161,21 +172,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         yield* press1(window, "All");
         yield* promise(() => select.selectOption({ label: "harbor" }));
-        expect(yield* titlesOf(window)).toStrictEqual([
+        yield* titlesAre(window, [
           "Warm the cache at start",
           "Review the cache change",
           "Compare map libraries",
         ]);
         yield* press1(window, "Archived");
-        expect(yield* titlesOf(window)).toStrictEqual([
-          "Review the cache change",
-          "Compare map libraries",
-        ]);
+        yield* titlesAre(window, ["Review the cache change", "Compare map libraries"]);
         yield* press1(window, "All");
         yield* promise(() => select.selectOption({ label: "No workspace" }));
-        expect(yield* titlesOf(window)).toStrictEqual(["Draft release notes"]);
+        yield* titlesAre(window, ["Draft release notes"]);
         yield* promise(() => select.selectOption({ label: "lantern" }));
-        expect(yield* titlesOf(window)).toStrictEqual(["Plan the move"]);
+        yield* titlesAre(window, ["Plan the move"]);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -197,7 +205,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (titles) => titles.length === 3,
           "30 seconds",
         );
-        expect(yield* titlesOf(window)).toStrictEqual([
+        yield* titlesAre(window, [
           "Warm the cache at start",
           "Review the cache change",
           "Draft release notes",
@@ -212,13 +220,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "cache",
         ]);
         yield* press1(window, "Archived");
-        expect(yield* titlesOf(window)).toStrictEqual(["Review the cache change"]);
+        yield* titlesAre(window, ["Review the cache change"]);
         yield* search(window, "tide");
         yield* settled(
           promise(() => historyOf(window).innerText()),
           (text) => text.includes("No matching sessions."),
         );
-        expect(yield* titlesOf(window)).toStrictEqual([]);
+        yield* titlesAre(window, []);
         expect(yield* promise(() => page.getByText("Searching…").count())).toBe(0);
       }).pipe(Effect.scoped),
     300_000,
@@ -324,7 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // The keyboard, in Archived: Tab to the button, Enter; the focus goes to the next row.
         yield* press1(window, "Archived");
-        expect(yield* titlesOf(window)).toStrictEqual([
+        yield* titlesAre(window, [
           "Rename the billing table",
           "Try the new icon set",
           "Compare map libraries",
@@ -349,16 +357,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // A touch screen: no hover, so the button is there without the pointer over the row.
         const cdp = yield* promise(() => page.context().newCDPSession(page));
         yield* promise(() =>
-          cdp.send("Emulation.setEmulatedMedia", {
-            features: [
-              { name: "hover", value: "none" },
-              { name: "pointer", value: "coarse" },
-            ],
-          }),
-        );
-        yield* promise(() =>
           cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
         );
+        expect(yield* promise(() => page.evaluate(() => matchMedia("(hover: none)").matches))).toBe(
+          true,
+        );
+        // Every row shows its time, the archived ones beside their button.
+        const times = yield* promise(() =>
+          historyOf(window)
+            .locator("li[data-session]")
+            .evaluateAll((rows) =>
+              rows.map((row) => {
+                const box = row.querySelector("time")?.getBoundingClientRect();
+                return box !== undefined && box.width > 0 && box.height > 0;
+              }),
+            ),
+        );
+        expect(times.length).toBeGreaterThanOrEqual(2);
+        expect(times.every(Boolean)).toBe(true);
         const button = unarchive("Try the new icon set");
         expect(
           yield* promise(() => button.evaluate((each) => getComputedStyle(each).opacity)),
@@ -380,7 +396,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* settled(archivedOf(7), (state) => state.archived === false);
         expect(yield* runsOf(7)).toBe(0);
-        expect(yield* titlesOf(window)).toStrictEqual(["Compare map libraries"]);
+        yield* titlesAre(window, ["Compare map libraries"]);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -429,7 +445,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const many: ReadonlyArray<Seed> = Array.from({ length: 120 }, (_, n) => ({
           n: n + 1,
-          title: `Cache session ${String(n + 1).padStart(3, "0")}`,
+          title: `Session ${String(n + 1).padStart(3, "0")}`,
           workspace: n % 2 === 0 ? "harbor" : null,
           at: now - (n + 1) * 60_000,
           messages:
@@ -442,6 +458,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openHistory(window);
         yield* promise(() => searchField(window).fill("holds"));
         yield* settled(titlesOf(window), (titles) => titles.length === 1, "30 seconds");
+        // The top of the first day's heading, sampled every frame while the words change and the search runs.
+        yield* promise(() =>
+          window.page.evaluate(() => {
+            const sampled: Array<number> = [];
+            Object.assign(globalThis, { __tops: sampled, __sampling: true });
+            const sample = () => {
+              const top = document.querySelector("[data-history] h2")?.getBoundingClientRect().top;
+              if (top !== undefined) sampled.push(Math.round(top));
+              if ((globalThis as unknown as { __sampling: boolean }).__sampling)
+                requestAnimationFrame(sample);
+            };
+            sample();
+          }),
+        );
         yield* settled(
           Effect.gen(function* () {
             yield* search(window, "cache");
@@ -452,8 +482,169 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const titles = yield* titlesOf(window);
         expect(new Set(titles).size).toBe(120);
-        expect(titles[0]).toBe("Cache session 001");
-        expect(titles[119]).toBe("Cache session 120");
+        expect(titles[0]).toBe("Session 001");
+        expect(titles[119]).toBe("Session 120");
+        const tops = yield* promise(() =>
+          window.page.evaluate(() => {
+            Object.assign(globalThis, { __sampling: false });
+            return [...new Set((globalThis as unknown as { __tops: Array<number> }).__tops)];
+          }),
+        );
+        expect(tops).toHaveLength(1);
+        // Scrolled to the last row, the bar with the search field and any failure line is still on top.
+        const bars = yield* promise(() =>
+          window.page.evaluate(() => {
+            const bar = document.querySelector("[data-history] [role=search]");
+            const scroller = bar?.closest("[data-history]")?.parentElement;
+            if (bar === null || bar === undefined || scroller === null || scroller === undefined)
+              return null;
+            scroller.scrollTop = scroller.scrollHeight;
+            return {
+              scrolled: scroller.scrollTop > 1000,
+              gap: Math.round(
+                bar.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+              ),
+            };
+          }),
+        );
+        expect(bars).toStrictEqual({ scrolled: true, gap: 0 });
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "opens a row beside with Mod+Enter on its focused button, and in the place of the open conversation with Enter",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithHistory(examples, { archivedWorkspaces: ["lantern"] });
+        const window = yield* launched(home.home);
+        yield* openHistory(window);
+        const open = (title: string) =>
+          historyOf(window).getByRole("button", { name: title, exact: false }).first();
+        yield* promise(() => open("Plan the move").focus());
+        yield* press(window, mod("Enter"));
+        yield* settled(panels(window), (shown) => shown.length === 2);
+        yield* settled(tabTitles(window), (titles) => titles.includes("Plan the move"));
+        yield* promise(() => open("Draft release notes").focus());
+        yield* press(window, "Enter");
+        yield* settled(tabTitles(window), (titles) => titles.includes("Draft release notes"));
+        expect(yield* tabTitles(window)).toStrictEqual(["History", "Draft release notes"]);
+        expect(yield* panels(window)).toHaveLength(2);
+        expect(yield* promise(() => historyOf(window).count())).toBe(1);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "opens a row found by an old message of a long conversation at that message, which a plain open leaves out of view",
+    () =>
+      Effect.gen(function* () {
+        const thread = (n: number, title: string): Seed => ({
+          n,
+          title,
+          workspace: null,
+          at: now - n * 3_600_000,
+          messages: Array.from({ length: 60 }, (_, m) =>
+            m === 2
+              ? "the needle sits in this old message"
+              : `filler message number ${m} of the thread`,
+          ),
+        });
+        const { home, ids } = yield* homeWithHistory([
+          thread(8, "Long thread A"),
+          thread(9, "Long thread B"),
+        ]);
+        const window = yield* launched(home.home);
+        const { page } = window;
+        yield* openHistory(window);
+        const a = ids.get(8) ?? "";
+        const b = ids.get(9) ?? "";
+        yield* promise(() =>
+          historyOf(window).getByRole("button", { name: "Long thread A" }).click(),
+        );
+        yield* promise(() => page.locator(`section[aria-label="Session ${a}"]`).waitFor());
+        yield* settled(
+          standing(window, a, "filler message number 59"),
+          (now) => now !== null && now.visible,
+        );
+        const plain = yield* standing(window, a, "the needle sits");
+        expect(plain === null || !plain.visible).toBe(true);
+
+        yield* settled(
+          Effect.gen(function* () {
+            yield* search(window, "needle");
+            return yield* titlesOf(window);
+          }),
+          (titles) => titles.length === 2,
+          "30 seconds",
+        );
+        yield* promise(() =>
+          historyOf(window).getByRole("button", { name: "Long thread B" }).click(),
+        );
+        yield* promise(() => page.locator(`section[aria-label="Session ${b}"]`).waitFor());
+        const found = yield* settled(
+          standing(window, b, "the needle sits"),
+          (now) => now !== null && now.visible,
+        );
+        expect(found?.visible).toBe(true);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "shows the time of every row at 390 px on a touch screen with no hover, the archived rows beside their button, without overflow",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithHistory(examples, { archivedWorkspaces: ["lantern"] });
+        const window = yield* launched(home.home);
+        const { page } = window;
+        yield* openHistory(window);
+        yield* promise(() =>
+          window.app.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0]?.setContentSize(390, 800),
+          ),
+        );
+        yield* promise(() => page.waitForFunction(() => innerWidth === 390));
+        const cdp = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() =>
+          cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
+        );
+        expect(yield* promise(() => page.evaluate(() => matchMedia("(hover: none)").matches))).toBe(
+          true,
+        );
+        const rows = yield* settled(
+          promise(() =>
+            historyOf(window)
+              .locator("li[data-session]")
+              .evaluateAll((all) =>
+                all.map((row) => {
+                  const time = row.querySelector("time")?.getBoundingClientRect();
+                  const button = row
+                    .querySelector("button[aria-label^=Unarchive]")
+                    ?.getBoundingClientRect();
+                  const box = row.getBoundingClientRect();
+                  return {
+                    narrow: box.width <= 390,
+                    shown: time !== undefined && time.width > 0,
+                    inside:
+                      time !== undefined &&
+                      time.right <= box.right &&
+                      (button?.right ?? 0) <= box.right,
+                    beside:
+                      button === undefined || (time !== undefined && time.right <= button.left),
+                  };
+                }),
+              ),
+          ),
+          (found) => found.length === 5 && found.every(({ narrow }) => narrow),
+        );
+        expect(
+          rows.map(({ narrow, shown, inside, beside }) => ({ narrow, shown, inside, beside })),
+        ).toStrictEqual(Array(5).fill({ narrow: true, shown: true, inside: true, beside: true }));
+        const overflow = yield* promise(() =>
+          page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        );
+        expect(overflow).toBe(0);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -472,6 +663,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         );
         yield* promise(() => page.waitForFunction(() => innerWidth === 390));
+        yield* promise(() =>
+          page.waitForFunction(
+            () =>
+              (document.querySelector("[data-history]")?.getBoundingClientRect().width ?? 999) <=
+              390,
+          ),
+        );
         const overflow = yield* promise(() =>
           page.evaluate(() => {
             const root = document.querySelector("[data-history]");

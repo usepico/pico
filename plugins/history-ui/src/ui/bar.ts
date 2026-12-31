@@ -7,10 +7,17 @@ import styles from "./history.module.css";
 
 type H = Html.H<typeof Message.Type>;
 
-const optionsOf = (workspaces: ReadonlyArray<Workspace>, roots: ReadonlyArray<Root>) => ({
+const optionsOf = (
+  workspaces: ReadonlyArray<Workspace>,
+  roots: ReadonlyArray<Root>,
+  choice: Choice,
+) => ({
   open: workspaces.filter(({ archived }) => !archived),
   archived: workspaces.filter(
-    ({ archived, id }) => archived && roots.some(({ workspace }) => workspace?.id === id),
+    ({ archived, id }) =>
+      archived &&
+      (roots.some(({ workspace }) => workspace?.id === id) ||
+        (choice._tag === "InWorkspace" && choice.id === id)),
   ),
 });
 
@@ -20,7 +27,7 @@ const workspaceChoice = (
   workspaces: ReadonlyArray<Workspace>,
   roots: ReadonlyArray<Root>,
 ) => {
-  const { open, archived } = optionsOf(workspaces, roots);
+  const { open, archived } = optionsOf(workspaces, roots, choice);
   const option = (value: string, label: string) =>
     h.option.key(value).attr("value", value).children(label);
   const named = (list: ReadonlyArray<Workspace>) =>
@@ -49,31 +56,42 @@ export const bar = (
   { query, show, choice }: { readonly query: string; readonly show: Show; readonly choice: Choice },
   workspaces: ReadonlyArray<Workspace>,
   roots: ReadonlyArray<Root>,
+  { waiting, problem }: { readonly waiting: boolean; readonly problem: string | null },
 ) =>
-  h.div.class(styles.bar).children(
-    h.input
-      .class(styles.search)
-      .attrs({
-        type: "search",
-        "aria-label": "Search sessions",
-        placeholder: "Search titles and messages",
-        autocomplete: "off",
-        spellcheck: "false",
-        "data-autofocus": "",
-      })
-      .value(query)
-      .on("input", ({ value }) => Message.TypedQuery({ query: value })),
-    h.div
-      .class(styles.seg)
-      .attrs({ role: "group", "aria-label": "Show" })
-      .children(
-        shows.map(([value, label]) =>
-          h.button
-            .key(value)
-            .attrs({ type: "button", "aria-pressed": show === value ? "true" : "false" })
-            .on("click", () => Message.PickedShow({ show: value }))
-            .children(label),
-        ),
+  h.div
+    .class(styles.bar)
+    .attr("role", "search")
+    .children(
+      h.div.class(styles.field).children(
+        h.input
+          .class(styles.search)
+          .attrs({
+            type: "search",
+            "aria-label": "Search sessions",
+            placeholder: "Search titles and messages",
+            autocomplete: "off",
+            spellcheck: "false",
+            "data-autofocus": "",
+          })
+          .value(query)
+          .on("input", ({ value }) => Message.TypedQuery({ query: value })),
+        h.span
+          .class(styles.searching)
+          .attr("role", "status")
+          .children(waiting ? "Searching…" : ""),
       ),
-    workspaceChoice(h, choice, workspaces, roots),
-  );
+      h.div
+        .class(styles.seg)
+        .attrs({ role: "group", "aria-label": "Show" })
+        .children(
+          shows.map(([value, label]) =>
+            h.button
+              .key(value)
+              .attrs({ type: "button", "aria-pressed": show === value ? "true" : "false" })
+              .on("click", () => Message.PickedShow({ show: value }))
+              .children(label),
+          ),
+        ),
+      workspaceChoice(h, choice, workspaces, roots),
+      problem !== null && h.p.class(styles.problem).attr("role", "alert").children(problem),
+    );

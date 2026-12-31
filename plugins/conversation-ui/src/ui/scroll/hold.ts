@@ -33,6 +33,9 @@ const firstBelow = (boxes: HTMLCollection, line: number) => {
   return boxes.item(low);
 };
 
+const holdsText = (element: Element) =>
+  Array.from(element.childNodes).some((node) => node instanceof Text && node.data.trim() !== "");
+
 // One owner of what the scroller keeps in place while content around it changes size, as the column-reverse
 // scroller keeps its distance from the end and so moves everything above a change: the pressed step button,
 // else the row a place names, else, only where the browser does not anchor the scroll itself, the text in the
@@ -42,18 +45,19 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   const anchorless = !CSS.supports("overflow-anchor", "auto");
   let step: { readonly button: Element; readonly stood: number; readonly at: number } | null = null;
   let row: HTMLElement | null = null;
-  let marks: Array<Mark> | null = null;
+  let marks: Array<Mark> = [];
   let column: HTMLElement | null = null;
   let columnHeight = 0;
-  let scrolled = false;
   let lastTop = scroller.scrollTop;
   let shifted = 0;
-  let scrolling = false;
-  let stopIdle: () => void = () => {};
+  let stopIdle: (() => void) | null = null;
   let frame = 0;
 
   const offset = (element: Element) =>
     element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  // The scroller keeps the distance from its bottom edge when its own height changes.
+  const fromBottom = (element: Element) =>
+    element.getBoundingClientRect().top - scroller.getBoundingClientRect().bottom;
   const atEnd = () => scroller.scrollTop >= -1;
 
   const shiftTo = (down: number) => {
@@ -61,23 +65,28 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     if (column !== null) column.style.marginBottom = down === 0 ? "" : `${-down}px`;
   };
 
+  const write = (by: number) => {
+    // scrollBy with behavior instant, called in a ResizeObserver callback, is applied twice in iOS 18.3.
+    scroller.scrollTo({ top: scroller.scrollTop + by, behavior: "instant" });
+    lastTop = scroller.scrollTop;
+  };
+
   // The text at the middle of the view, where a place puts the row it names, and each box around it, in case
-  // markdown draws the paragraph anew: from the column down, the first child that ends below the middle.
+  // markdown draws the paragraph anew: from the column down, the first child that ends below the middle,
+  // down to the first box that holds text of its own.
   const capture = () => {
-    marks = null;
-    scrolled = false;
-    if (column === null) return;
+    marks = [];
+    if (!anchorless || column === null) return;
     columnHeight = column.getBoundingClientRect().height;
     const view = scroller.getBoundingClientRect();
     const middle = view.top + view.height / 2;
-    const chain: Array<Mark> = [];
     for (let node: Element = column; ;) {
-      chain.push({ element: node, stood: offset(node) });
+      marks.push({ element: node, stood: fromBottom(node) });
+      if (holdsText(node)) break;
       const next = firstBelow(node.children, middle);
       if (next === null || next.getBoundingClientRect().top >= view.bottom) break;
       node = next;
     }
-    marks = chain;
   };
 
   // How far below its place the held thing stands now, and how far off counts. The end of the conversation is
@@ -88,59 +97,50 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     if (row !== null && row.isConnected)
       return { off: scrollToShow(boxOf(row), boxOf(scroller)), slack: 1, reading: false };
     if (!anchorless || atEnd()) return null;
-    if (marks === null) capture();
-    const mark = marks?.findLast(({ element }) => element.isConnected);
+    const mark = marks.findLast(({ element }) => element.isConnected);
     return mark === undefined
       ? null
-      : { off: offset(mark.element) - mark.stood, slack: 0.5, reading: true };
+      : { off: fromBottom(mark.element) - mark.stood, slack: 0.5, reading: true };
   };
 
   const correct = () => {
     const now = held();
-    if (now === null) {
-      marks = null;
-      return;
-    }
-    const far = Math.abs(now.off) >= now.slack;
+    const far = now !== null && Math.abs(now.off) >= now.slack;
     // A write to scrollTop stops a scroll the finger or its momentum carries on in iOS WebKit, so until the
-    // scroll is idle the column moves by its bottom margin instead. A touch that starts in a page of
-    // pico/html-ui sends no event to this window, so the scroll events tell.
-    if (far && scrolling) shiftTo(shifted - now.off);
-    // scrollBy with behavior instant, called in a ResizeObserver callback, is applied twice in iOS 18.3.
-    else if (far) {
-      scroller.scrollTo({ top: scroller.scrollTop + now.off, behavior: "instant" });
-      lastTop = scroller.scrollTop;
-    }
-    if (!now.reading) marks = null;
-    else if (far || scrolled || marks?.at(-1)?.element.isConnected === false) capture();
+    // scroll is idle the column moves by its bottom margin instead.
+    if (far && stopIdle !== null) shiftTo(shifted - now.off);
+    else if (far) write(now.off);
+    if (now?.reading !== true || far) capture();
   };
 
   const arm = () => {
-    stopIdle();
+    stopIdle?.();
     stopIdle = after(scrollIdle, () => {
-      scrolling = false;
+      stopIdle = null;
       if (shifted === 0) return;
+      const by = -shifted;
       shiftTo(0);
-      correct();
+      write(by);
     });
   };
-  const settle = () => {
-    frame = 0;
-    if (column === null || column.getBoundingClientRect().height !== columnHeight) return;
-    if (anchorless && !atEnd()) capture();
-    scrolled = false;
-  };
+  // A touch that starts in a page of pico/html-ui sends no event to this window, so the scroll events tell
+  // whether the person scrolls.
   const scrolls = () => {
+    if (!anchorless) return;
     const top = scroller.scrollTop;
     if (top !== lastTop) {
-      for (const mark of marks ?? []) mark.stood -= top - lastTop;
+      for (const mark of marks) mark.stood -= top - lastTop;
       lastTop = top;
-      scrolling = true;
       arm();
     }
-    scrolled = true;
     if (shifted !== 0 && atEnd()) shiftTo(0);
     frame ||= requestAnimationFrame(settle);
+  };
+  // Takes the text in the middle of the view for the one being read, unless a change in size has come that
+  // the column's observer has not seen yet.
+  const settle = () => {
+    frame = 0;
+    if (column !== null && column.getBoundingClientRect().height === columnHeight) capture();
   };
 
   const sizes = new ResizeObserver(() => {
@@ -155,8 +155,8 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     if (column !== null) sizes.unobserve(column);
     column = next instanceof HTMLElement ? next : null;
     shifted = 0;
-    marks = null;
     if (column !== null) sizes.observe(column);
+    capture();
   };
   sizes.observe(scroller);
   children.observe(scroller, { childList: true });
@@ -166,11 +166,9 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   return {
     step: (button) => {
       step = button === null ? null : { button, stood: offset(button), at: performance.now() };
-      marks = null;
     },
     place: (next) => {
       row = next;
-      marks = null;
       if (next !== null) correct();
     },
     correct,
@@ -178,7 +176,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
       sizes.disconnect();
       children.disconnect();
       scroller.removeEventListener("scroll", scrolls);
-      stopIdle();
+      stopIdle?.();
       cancelAnimationFrame(frame);
       shiftTo(0);
     },

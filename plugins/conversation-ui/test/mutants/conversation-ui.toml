@@ -1338,7 +1338,7 @@ catcher = { test = 'plugins/ui/desktop/src/new-session-slide.large.test.ts', har
 [[mutant]]
 id = 'conversation-ui: a step button leaves the view when its detail opens'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''scroller.scrollTo({ top: scroller.scrollTop + now.off, behavior: "instant" });'''
+find = '''scroller.scrollTo({ top: scroller.scrollTop + by, behavior: "instant" });'''
 replace = '''scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });'''
 catcher = { test = 'plugins/ui/desktop/src/look-details.large.test.ts', harness = 'vitest-large', title = "keeps the button of a step where it was, and in view, when the keyboard opens its detail below it" }
 
@@ -2827,6 +2827,7 @@ replace = '''          : Stream.fromEffect(
       const ask'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for a saved id when the first answer of pico/loop/states fails, as pico has not confirmed it" }
 
+[[mutant]]
 id = 'conversation-ui: a browser that anchors the scroll itself is corrected as well'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = 'const anchorless = !CSS.supports("overflow-anchor", "auto");'
@@ -2850,23 +2851,16 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "follows 
 [[mutant]]
 id = 'conversation-ui: the scroll is written while the person scrolls'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (far && scrolling) shiftTo(shifted - now.off);'
+find = 'if (far && stopIdle !== null) shiftTo(shifted - now.off);'
 replace = 'if (far && false) shiftTo(shifted - now.off);'
-catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never writes the scroll while the person scrolls, moves the column instead and scrolls once the scroll is idle" }
-
-[[mutant]]
-id = 'conversation-ui: the column stays moved once the scroll is idle'
-file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''      shiftTo(0);
-      correct();'''
-replace = '      shiftTo(0);'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never writes the scroll while the person scrolls, moves the column instead and scrolls once the scroll is idle" }
 
 [[mutant]]
 id = 'conversation-ui: a scroll of the person does not start the scrolling'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'scrolling = true;'
-replace = 'scrolling = false;'
+find = '''      lastTop = top;
+      arm();'''
+replace = '      lastTop = top;'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never writes the scroll while the person scrolls, moves the column instead and scrolls once the scroll is idle" }
 
 [[mutant]]
@@ -2886,15 +2880,15 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "holds a 
 [[mutant]]
 id = 'conversation-ui: a scroll since the text was marked is not counted'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'for (const mark of marks ?? []) mark.stood -= top - lastTop;'
+find = 'for (const mark of marks) mark.stood -= top - lastTop;'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "counts a scroll the person made in the same frame as the change" }
 
 [[mutant]]
 id = 'conversation-ui: the text is marked while a change is not corrected yet'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (column === null || column.getBoundingClientRect().height !== columnHeight) return;'
-replace = 'if (column === null) return;'
+find = 'if (column !== null && column.getBoundingClientRect().height === columnHeight) capture();'
+replace = 'if (column !== null) capture();'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take a text for the one being read after the change it has not corrected yet" }
 
 [[mutant]]
@@ -2907,17 +2901,15 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "watches 
 [[mutant]]
 id = 'conversation-ui: a paragraph that markdown drew anew is held by its old element'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'const mark = marks?.findLast(({ element }) => element.isConnected);'
-replace = 'const mark = marks?.at(-1);'
+find = 'const mark = marks.findLast(({ element }) => element.isConnected);'
+replace = 'const mark = marks.at(-1);'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the place when markdown draws the paragraph being read anew" }
 
 [[mutant]]
 id = 'conversation-ui: the text being read is not held in a web view that does not anchor the scroll'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''else if (far) {
-      scroller.scrollTo('''
-replace = '''else if (false) {
-      scroller.scrollTo('''
+find = 'else if (far) write(now.off);'
+replace = 'else if (false) write(now.off);'
 catcher = { test = 'plugins/ui/desktop/src/reading-place.large.test.ts', harness = 'vitest-large', title = "stays where it stands when a row below it grows or shrinks or a row above it grows, as in a web view that does not anchor the scroll" }
 
 [[mutant]]
@@ -2930,10 +2922,9 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "marks
 [[mutant]]
 id = 'conversation-ui: only the first step of a scroll starts the idle timer'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''      scrolling = true;
-      arm();'''
-replace = '''      if (!scrolling) arm();
-      scrolling = true;'''
+find = '''    stopIdle?.();
+    stopIdle = after(scrollIdle, () => {'''
+replace = '    stopIdle ??= after(scrollIdle, () => {'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "stays in the scroll for 150 ms after each step of it" }
 
 [[mutant]]
@@ -2942,3 +2933,50 @@ file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = 'if (top !== lastTop) {'
 replace = 'if (true) {'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take its own scroll for the person's" }
+
+[[mutant]]
+id = 'conversation-ui: a press on plain text loses the place of the text being read'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'step = button === null ? null : { button, stood: offset(button), at: performance.now() };'
+replace = '''step = button === null ? null : { button, stood: offset(button), at: performance.now() };
+      marks = [];'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the first change after a press on plain text, which lets go of a step" }
+
+[[mutant]]
+id = 'conversation-ui: letting go of a place loses the place of the text being read'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '      row = next;'
+replace = '''      row = next;
+      marks = [];'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the first change after a place is let go" }
+
+[[mutant]]
+id = 'conversation-ui: the column is moved back without the scroll by what it moved'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''      write(by);
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the text where it is when a touch lets go of the hold between a change and the end of the scroll" }
+
+[[mutant]]
+id = 'conversation-ui: a browser that anchors the scroll itself moves the column while the person scrolls'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''    if (!anchorless) return;
+    const top = scroller.scrollTop;'''
+replace = '    const top = scroller.scrollTop;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "corrects a step button it holds by writing the scroll at once, with no column move to undo, whatever the scroll does" }
+
+[[mutant]]
+id = 'conversation-ui: a change of the height of the view moves the text being read'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'element.getBoundingClientRect().top - scroller.getBoundingClientRect().bottom;'
+replace = 'element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "leaves the text where it stands when the view changes height, as the scroller keeps the distance from its bottom edge" }
+
+[[mutant]]
+id = 'conversation-ui: an inline box below the middle of the view is held instead of the box around it'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''      if (holdsText(node)) break;
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "holds the box that holds text of its own, not an inline box below the middle" }

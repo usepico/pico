@@ -97,20 +97,26 @@ const standing = (page: Page) =>
     ),
   );
 
-// Scrolls so that the reader stands 300 px under the top of the view.
-const place = (page: Page) =>
-  Effect.andThen(
-    promise(() =>
-      page.evaluate((text) => {
-        const scroller = document.querySelector('[aria-label="Conversation"]') as HTMLElement;
-        const line = [...scroller.querySelectorAll("p")].find((each) => each.textContent === text);
-        if (line === undefined) throw new Error("the reader is not drawn");
-        scroller.scrollTop +=
-          line.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 300;
-      }, reader),
-    ),
-    standing(page),
-  );
+// Scrolls so that the reader stands 300 px under the top of the view. Rows that were not drawn take their real
+// height once the jump has brought them near the view, so it scrolls again until the reader stands there.
+const place = (page: Page): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    for (let tries = 0; ; tries += 1) {
+      yield* promise(() =>
+        page.evaluate((text) => {
+          const scroller = document.querySelector('[aria-label="Conversation"]') as HTMLElement;
+          const line = [...scroller.querySelectorAll("p")].find(
+            (each) => each.textContent === text,
+          );
+          if (line === undefined) throw new Error("the reader is not drawn");
+          scroller.scrollTop +=
+            line.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 300;
+        }, reader),
+      );
+      const stood = yield* standing(page);
+      if (Math.abs(stood - 300) < 1 || tries === 5) return stood;
+    }
+  });
 
 // Changes the height of the row that is `rows` rows after the one of the reader, like a picture that finishes loading.
 const pad = (page: Page, rows: number, px: number) =>

@@ -3115,13 +3115,6 @@ find = "yield* table.dropPart(key, part);"
 replace = ""
 catcher = { test = "plugins/ui/page/src/service/copies/copies.test.ts", title = "does not keep a copy larger than the limit, pushes nothing out and drops the old one" }
 [[mutant]]
-id = 'ui-page copies: the bytes of a removed copy stay in the database'
-file = 'plugins/ui/page/src/service/copies/migrations/0001-copies.ts'
-find = '  DELETE FROM device_copy_rows WHERE id = old.id;'
-replace = '  SELECT 1;'
-catcher = { test = 'plugins/ui/page/src/service/copies/copies.test.ts', title = "removes every part of a key and their bytes, and no other key" }
-
-[[mutant]]
 id = "ui-page copies: removing a key removes the other keys of the plugin"
 file = "plugins/ui/page/src/service/copies/device-copies.ts"
 find = "drop: (key: string) =>\n      sql`SELECT id FROM device_copies WHERE ${of(key)}`"

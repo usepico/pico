@@ -2,9 +2,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 // A copy's bytes sit in rows of 256 KiB at most, apart from its row, so that using a copy rewrites no byte
-// and the database worker can run other statements between two rows of a large copy. The trigger removes
-// the bytes in the statement that removes the copy, as a page that goes can lose every statement after
-// the first.
+// and the database worker can run other statements between two rows of a large copy.
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`CREATE TABLE IF NOT EXISTS device_copies (
@@ -25,7 +23,4 @@ export default Effect.gen(function* () {
   bytes BLOB NOT NULL,
   PRIMARY KEY (id, n)
 ) STRICT`;
-  yield* sql`CREATE TRIGGER IF NOT EXISTS device_copies_deleted AFTER DELETE ON device_copies BEGIN
-  DELETE FROM device_copy_rows WHERE id = old.id;
-END`;
 });

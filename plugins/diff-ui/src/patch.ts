@@ -1,5 +1,5 @@
 import type { DiffRow } from "./api.ts";
-import { gitNames, nameOf, namesFit, prefixPair, unprefixed } from "./names.ts";
+import { binaryFits, gitNames, nameOf, namesFit, prefixPair, unprefixed } from "./names.ts";
 
 export type Change = "modified" | "added" | "deleted" | "renamed" | "copied";
 
@@ -141,14 +141,17 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     }
     const meta = new Map<string, string>();
     let binary = false;
+    let binaryLine = "";
     const afterHeader = at;
     for (; git && at < lines.length; at++) {
       const line = lines[at] ?? "";
       const found = gitMeta.exec(line);
       if (found !== null)
         meta.set(found[1] ?? found[3] ?? found[5] ?? found[7] ?? "", found[2] ?? found[4] ?? "");
-      else if (binaryFiles.test(line)) binary = true;
-      else if (line === "GIT binary patch") {
+      else if (binaryFiles.test(line)) {
+        binary = true;
+        binaryLine = line;
+      } else if (line === "GIT binary patch") {
         binary = true;
         at++;
         while (/^(?:literal|delta) \d+$/u.test(lines[at] ?? "")) {
@@ -167,24 +170,30 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
       at += 2;
     }
     if (git && at === afterHeader && oldName === undefined) return start + 1;
-    const moved = meta.get("rename from") ?? meta.get("copy from");
-    const movedTo = meta.get("rename to") ?? meta.get("copy to");
+    const renamedFrom = meta.get("rename from") ?? meta.get("copy from");
+    const renamedTo = meta.get("rename to") ?? meta.get("copy to");
+    const [fromName, toName] =
+      renamedFrom !== undefined && renamedTo !== undefined
+        ? [nameOf(renamedFrom), nameOf(renamedTo)]
+        : [
+            oldName === "/dev/null" ? newName : oldName,
+            newName === "/dev/null" ? oldName : newName,
+          ];
     if (
       git &&
       names?.exact === false &&
       !(
-        moved !== undefined &&
-        movedTo !== undefined &&
-        namesFit(first.slice("diff --git ".length), nameOf(moved), nameOf(movedTo))
-      )
+        fromName !== undefined &&
+        toName !== undefined &&
+        namesFit(first.slice("diff --git ".length), fromName, toName)
+      ) &&
+      !binaryFits(first.slice("diff --git ".length), binaryLine)
     )
       return start + 1;
     const { hunks, incomplete, next } = hunksAt(at);
     const gitPrefixed = names?.prefixed ?? false;
     const pair = oldName !== undefined && newName !== undefined && prefixPair(oldName, newName);
     const stripBoth = (name: string) => (gitPrefixed || (!git && pair) ? unprefixed(name) : name);
-    const renamedFrom = meta.get("rename from") ?? meta.get("copy from");
-    const renamedTo = meta.get("rename to") ?? meta.get("copy to");
     const added = meta.has("new file mode") || oldName === "/dev/null";
     const deleted = meta.has("deleted file mode") || newName === "/dev/null";
     const change: Change = meta.has("rename from")
@@ -212,7 +221,8 @@ export const parsePatch = (source: string): ReadonlyArray<PatchPart> => {
     const named = (name: string | undefined, strip: (name: string) => string) =>
       shown(name) === undefined ? undefined : strip(name ?? "");
     const before = renamedFrom === undefined ? named(oldName, stripBoth) : nameOf(renamedFrom);
-    const from = before === path ? undefined : before;
+    const was = before ?? (change === "modified" ? names?.a : undefined);
+    const from = was === path ? undefined : was;
     const notes: Array<string> = [];
     if (binary) notes.push("Binary file");
     const oldMode = meta.get("old mode");

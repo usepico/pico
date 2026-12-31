@@ -442,15 +442,15 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "starts a git fi
 [[mutant]]
 id = "diff-ui: the old name of a plain diff is dropped"
 file = 'plugins/diff-ui/src/patch.ts'
-find = 'const from = before === path ? undefined : before;'
-replace = 'const from = renamedFrom === undefined ? undefined : before;'
+find = 'const from = was === path ? undefined : was;'
+replace = 'const from = renamedFrom === undefined ? undefined : was;'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows the old name of a plain diff of two differently named files, as for a rename, and keeps the kind of change" }
 
 [[mutant]]
 id = "diff-ui: a file shows its own name as the old one"
 file = 'plugins/diff-ui/src/patch.ts'
-find = 'const from = before === path ? undefined : before;'
-replace = 'const from = before;'
+find = 'const from = was === path ? undefined : was;'
+replace = 'const from = was;'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "shows the old name of a plain diff of two differently named files, as for a rename, and keeps the kind of change" }
 
 [[mutant]]
@@ -682,6 +682,34 @@ catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "starts a git fi
 [[mutant]]
 id = "diff-ui: the names of a rename need not fit its header"
 file = 'plugins/diff-ui/src/patch.ts'
-find = 'namesFit(first.slice("diff --git ".length), nameOf(moved), nameOf(movedTo))'
+find = 'namesFit(first.slice("diff --git ".length), fromName, toName)'
 replace = 'true'
 catcher = { test = 'plugins/diff-ui/src/patch.test.ts', title = "starts a git file only when the two names of its header name one file, or the files that a rename or a copy names" }
+
+[[mutant]]
+id = "diff-ui: the --- and +++ names of an added or deleted file confirm no header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = 'oldName === "/dev/null" ? newName : oldName,'
+replace = 'undefined,'
+catcher = { test = 'plugins/diff-ui/src/patch-property.test.ts', title = "shows the two names of a diff whose header names two files that no rename line confirms" }
+
+[[mutant]]
+id = "diff-ui: a Binary files line confirms no header"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '!binaryFits(first.slice("diff --git ".length), binaryLine)'
+replace = 'true'
+catcher = { test = 'plugins/diff-ui/src/patch-property.test.ts', title = "shows the two names of a diff whose header names two files that no rename line confirms" }
+
+[[mutant]]
+id = "diff-ui: a git header with two differing names shows no old name"
+file = 'plugins/diff-ui/src/patch.ts'
+find = '(change === "modified" ? names?.a : undefined)'
+replace = 'undefined'
+catcher = { test = 'plugins/diff-ui/src/patch-property.test.ts', title = "shows the two names of a diff whose header names two files that no rename line confirms" }
+
+[[mutant]]
+id = "diff-ui: a folder with a space is git's prefix"
+file = 'plugins/diff-ui/src/names.ts'
+find = 'each.replace(/^[^/ ]+\//u, "")'
+replace = 'each.replace(/^[^/]+\//u, "")'
+catcher = { test = 'plugins/diff-ui/src/patch-property.test.ts', title = "accounts for every non-blank line after one header, meta or payload line is cut, swapped or extended" }

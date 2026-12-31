@@ -81,14 +81,23 @@ export const gitNames = (rest: string) => {
   return space === -1 ? undefined : strip(rest.slice(0, space), rest.slice(space + 1));
 };
 
-// Whether a git header line names the two files that a rename or a copy names, each with git's
-// one-character folder or without it.
+// Whether a git header line names the two files that a rename, a copy or the --- and +++ lines name,
+// each with git's folder git prefixes to a name (a/, i/, or whatever --src-prefix says) or without it.
 export const namesFit = (rest: string, from: string, to: string) => {
   const is = (side: string, name: string) => {
     const text = side.startsWith('"') ? (quoted(side)?.name ?? side) : side;
-    return text === name || (text.charAt(1) === "/" && text.slice(2) === name);
+    const tail = (each: string) => each.replace(/^[^/ ]+\//u, "");
+    return text === name || tail(text) === name || tail(text) === tail(name);
   };
   for (let at = rest.indexOf(" "); at !== -1; at = rest.indexOf(" ", at + 1))
     if (is(rest.slice(0, at), from) && is(rest.slice(at + 1), to)) return true;
+  return false;
+};
+
+// Whether a "Binary files X and Y differ" line names the two files of a git header line, which git
+// writes with the same names in both.
+export const binaryFits = (rest: string, line: string) => {
+  for (let at = rest.indexOf(" "); at !== -1; at = rest.indexOf(" ", at + 1))
+    if (line === `Binary files ${rest.slice(0, at)} and ${rest.slice(at + 1)} differ`) return true;
   return false;
 };

@@ -24,6 +24,13 @@ const run = (...args: ReadonlyArray<string>) =>
       GIT_COMMITTER_DATE: "2026-01-05T10:00:00+00:00",
     },
   });
+const noIndex = (...args: ReadonlyArray<string>) => {
+  try {
+    return run("diff", "--no-index", ...args);
+  } catch (error) {
+    return (error as { stdout: string }).stdout;
+  }
+};
 const put = (name: string, content: string | Uint8Array) => {
   mkdirSync(join(home, name, ".."), { recursive: true });
   writeFileSync(join(home, name), content);
@@ -38,6 +45,7 @@ const numbered = (count: number, mark: (at: number) => string) =>
 
 const outputs: Record<string, string> = {};
 const mnemonic: Array<string> = [];
+const unnamed: Record<string, string> = {};
 
 beforeAll(() => {
   home = mkdtempSync(join(tmpdir(), "diff-ui-property-"));
@@ -85,6 +93,18 @@ beforeAll(() => {
   outputs["git log -p"] = run("log", "-p", "-M", "--first-parent");
   outputs["git show --cc"] = run("show", "--cc", "HEAD~1");
   outputs["a patch of a patch"] = run("show", "HEAD");
+  put("old.txt", "one\ntwo\nthree\n");
+  put("new.txt", "one\n2\nthree\n");
+  unnamed["git diff --no-index"] = noIndex("old.txt", "new.txt");
+  unnamed["git diff of two blobs"] = run("diff", "HEAD:src/dock.ts", "HEAD:notes.md");
+  unnamed["git diff with --src-prefix and --dst-prefix"] = run(
+    "diff",
+    "--src-prefix=old/",
+    "--dst-prefix=new/",
+    "HEAD~4",
+    "HEAD~3",
+  );
+  Object.assign(outputs, unnamed);
   put("src/dock.ts", "export const n0 = 0;\nexport const worktree = true;\n");
   put("my file.txt", "alpha\nbeta\ndelta\n");
   run("add", "my file.txt");
@@ -144,8 +164,40 @@ const unaccounted = (source: string) => {
     const renamed = lines
       .slice(at + 1, at + 4)
       .some((next) => /^(?:rename|copy) from /u.test(next));
+    const after = lines.slice(at + 1, at + 8);
+    const minus = after
+      .find((next) => next.startsWith("--- "))
+      ?.slice(4)
+      .split("\t")[0];
+    const plus = after
+      .find((next) => next.startsWith("+++ "))
+      ?.slice(4)
+      .split("\t")[0];
+    const tail = (each: string) => each.replace(/^[^/ ]+\//u, "");
+    const binaryNames = after
+      .map((next) => /^Binary files (.+) and (.+) differ$/u.exec(next))
+      .find((found) => found !== null);
+    const splits = [...line.slice(11).matchAll(/ /gu)].map(({ index }) => [
+      line.slice(11, 11 + index),
+      line.slice(12 + index),
+    ]);
+    const named =
+      line.startsWith("diff --git ") &&
+      splits.some(
+        ([left = "", right = ""]) =>
+          (binaryNames !== undefined &&
+            binaryNames !== null &&
+            binaryNames[1] === left &&
+            binaryNames[2] === right) ||
+          (minus !== undefined &&
+            plus !== undefined &&
+            (minus === left || (minus === "/dev/null" && tail(plus) === tail(left))) &&
+            (plus === right || (plus === "/dev/null" && tail(minus) === tail(right)))),
+      );
     const diffLine =
-      diffForms.some((form) => form.test(line)) || (renamed && /^diff --git \S+ \S+$/u.test(line));
+      diffForms.some((form) => form.test(line)) ||
+      named ||
+      (renamed && /^diff --git \S+ \S+$/u.test(line));
     if (binary || diffLine || line.trim() === "" || known.some((pattern) => pattern.test(line)))
       return;
     const left = shown.get(line) ?? 0;
@@ -218,7 +270,7 @@ const damaged = (source: string) => {
 
 describe("parsePatch over real git output", () => {
   it("accounts for every non-blank line of each kind of git output", () => {
-    expect(Object.keys(outputs)).toHaveLength(8);
+    expect(Object.keys(outputs)).toHaveLength(11);
     for (const [kind, source] of Object.entries(outputs)) {
       expect(source.length, kind).toBeGreaterThan(100);
       expect(unaccounted(source), kind).toStrictEqual([]);
@@ -242,6 +294,23 @@ describe("parsePatch over real git output", () => {
       ["my file.txt", undefined],
       ["src/dock.ts", undefined],
     ]);
+  });
+
+  it("shows the two names of a diff whose header names two files that no rename line confirms", () => {
+    for (const each of Object.values(unnamed))
+      expect(parsePatch(each).filter(({ kind }) => kind === "text")).toStrictEqual([]);
+    const files = Object.values(unnamed).map((each) =>
+      parsePatch(each).flatMap((part) => (part.kind === "file" ? [part.file] : [])),
+    );
+    expect(files.map((each) => each.length)).toStrictEqual([1, 1, 7]);
+    expect(
+      files.map((each) => each[0]).map((file) => [file?.from, file?.path, file?.change]),
+    ).toStrictEqual([
+      ["old.txt", "new.txt", "modified"],
+      ["src/dock.ts", "notes.md", "modified"],
+      ["old/assets/logo.bin", "new/assets/logo.bin", "modified"],
+    ]);
+    expect(unnamed["git diff of two blobs"]).toContain("diff --git a/src/dock.ts b/notes.md");
   });
 
   it("accounts for every non-blank line after lines are inserted, removed and doubled in it", () => {

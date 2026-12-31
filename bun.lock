@@ -529,6 +529,7 @@
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/workspaces": "workspace:*",
+        "@usepico/workspaces-ui": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {

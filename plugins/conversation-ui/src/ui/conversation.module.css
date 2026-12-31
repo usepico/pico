@@ -80,6 +80,59 @@
   }
 }
 
+/* Stands at the right foot of the scroller's area, as the sides do, so it lies over the rows and under the
+   popups of the message field. Hidden it takes no click and no focus. */
+.latest {
+  position: absolute;
+  position-anchor: --conversation-scroller;
+  right: calc(anchor(right) + 8px);
+  bottom: calc(anchor(bottom) + 12px);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 12px 36px -8px var(--shadow);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s 0.2s;
+}
+
+.latest[data-away] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s;
+}
+
+.latest:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.latestIcon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .latest,
+  .latest[data-away] {
+    transition: none;
+  }
+}
+
 .status {
   max-width: calc(720px + 48px);
   margin: 28px auto auto;

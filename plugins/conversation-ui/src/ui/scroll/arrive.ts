@@ -8,6 +8,7 @@ import { holdingAttribute, throughAttribute } from "../../places.ts";
 import { after } from "./after.ts";
 import { type Align, markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
 import type { Hold } from "./hold.ts";
+import { glide, latestAttribute } from "./latest.ts";
 
 // The row of the message itself, the user's or the assistant's, and else the first row that lists the
 // seq, as a rows handler may have left no row of those types.
@@ -38,6 +39,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
+    const toEnd = glide(scroller);
 
     const unmark = () => {
       stopMarking?.();
@@ -64,6 +66,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       else scroller.setAttribute(holdingAttribute, first);
     };
     const release = () => {
+      toEnd.stop();
       placeRow(null);
       wanted = null;
       stopWaiting?.();
@@ -105,12 +108,21 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       attributeFilter: [throughAttribute],
     });
     const person = () => {
-      if (held !== null || wanted !== null) release();
+      if (held !== null || wanted !== null || toEnd.gliding()) release();
     };
     // A press ends a hold wherever it is, but a place that waits only at the scrollbar, the press on the
     // scroller itself, as a press on the rows that are drawn moves nothing.
     const pressed = (event: Event) => {
       if (held !== null || event.target === scroller) person();
+    };
+    const latest = (event: Event) => {
+      if (
+        !(event.target instanceof Element) ||
+        event.target.closest(`[${latestAttribute}]`) === null
+      )
+        return;
+      release();
+      toEnd.start();
     };
     const keys = (event: KeyboardEvent) => {
       const { target } = event;
@@ -123,6 +135,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     scroller.addEventListener("touchmove", person, { passive: true });
     scroller.addEventListener("pointerdown", pressed);
     document.addEventListener("keydown", keys, { capture: true });
+    scroller.parentElement?.addEventListener("click", latest);
     let sent: Set<string> | null = null;
     yield* Effect.forkScoped(
       Stream.runForEach(drafts.all, (all) =>
@@ -143,6 +156,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         scroller.removeEventListener("touchmove", person);
         scroller.removeEventListener("pointerdown", pressed);
         document.removeEventListener("keydown", keys, { capture: true });
+        scroller.parentElement?.removeEventListener("click", latest);
         release();
         unmark();
       }),

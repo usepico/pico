@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Page } from "playwright";
 import { vi } from "vitest";
-import { BuiltApp, type Window } from "../test/electron.ts";
+import { BuiltApp } from "../test/electron.ts";
 import {
   contentOf,
   drag,
@@ -23,6 +23,7 @@ import {
   notes,
   open,
   pair,
+  panelOf,
   railHome,
   short,
   thief,
@@ -48,25 +49,6 @@ const edges = (page: Page) =>
       };
     }),
   );
-
-// Sets the window so that the Panel of the open conversation is about `width` wide.
-const panelOf = (window: Window, width: number) =>
-  Effect.gen(function* () {
-    let target = 2 * width + 24;
-    for (let tries = 0; tries < 4; tries++) {
-      yield* resizedTo(window, target, 900);
-      const now = yield* promise(() =>
-        window.page.evaluate(
-          () =>
-            document.querySelector('section[aria-label^="Session "]')?.getBoundingClientRect()
-              .width ?? 0,
-        ),
-      );
-      if (Math.abs(now - width) <= 1) return now;
-      target += 2 * Math.round(width - now);
-    }
-    return yield* Effect.die(`no window gives a Panel of ${width} px`);
-  });
 
 const placesOf = (page: Page) =>
   promise(() =>

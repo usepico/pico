@@ -8,7 +8,7 @@ import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
-import { Drafts, Layout } from "@usepico/ui/client";
+import { Drafts, icon, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, NewWorkspace } from "../api.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
@@ -23,6 +23,7 @@ import { throughAttribute } from "../places.ts";
 import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
+import { latestAttribute, WatchAway } from "./scroll/latest.ts";
 import { Sides } from "./sides.ts";
 
 class Restore extends Command.Service<Restore>()("pico/conversation-ui/Restore", {
@@ -301,7 +302,16 @@ export const ConversationView = Html.component({
             fallback: () => status("The form for a new workspace is not available"),
           }),
 
-        // After the message field, so that Tab from the conversation to the field passes no strip.
+        // After the message field, so that Tab from the conversation to the field passes neither the button nor a strip.
+        page._tag === "Session" &&
+          AsyncResult.isSuccess(rows) &&
+          h.button
+            .class(styles.latest)
+            .attr("type", "button")
+            .attr("aria-label", "Jump to latest")
+            .attr(latestAttribute, "")
+            .onMount(WatchAway())
+            .children(icon(h, "arrow-down", styles.latestIcon)),
         page._tag === "Session" &&
           AsyncResult.isSuccess(rows) &&
           Sides(h, { key: "sides", props: { session, rows: rows.value.rows } }),

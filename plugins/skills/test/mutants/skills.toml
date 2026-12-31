@@ -232,4 +232,4 @@ id = 'skills: a browser accepts only the path of the system it asks'
 file = 'plugins/skills/src/absolute.ts'
 find = 'platform === undefined || platform === "win32"'
 replace = 'platform === "win32"'
-catcher = { test = 'plugins/skills/src/absolute.test.ts', title = "an absolute path is accepted in both forms where there is no process to ask, as in a browser" }
+catcher = { test = 'plugins/skills/src/absolute.test.ts', title = "accepts the path of any system where there is no process to ask, as in a browser" }

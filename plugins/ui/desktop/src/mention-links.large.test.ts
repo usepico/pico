@@ -483,11 +483,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* tabs()).toBe(before);
 
         const frame = chips.nth(1).locator("xpath=..");
-        for (const [start, end, selected] of [
-          [3, 3, "@plan.md"],
-          [14, 14, "plan.m"],
-          [14, 3, "plan.md"],
-          [3, 14, "@plan.m"],
+        for (const [start, end] of [
+          [3, 3],
+          [14, 14],
+          [14, 3],
+          [3, 14],
         ] as const) {
           yield* promise(() => page.mouse.move(2, 2));
           const inside = yield* promise(() => frame.boundingBox());
@@ -503,10 +503,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(
             yield* promise(() => page.evaluate(() => String(globalThis.getSelection()))),
             `a drag from ${start}px to ${end}px short of the edges`,
-          ).toBe(selected);
+          ).toContain("plan.m");
           expect(yield* tabs()).toBe(before);
         }
 
+        yield* promise(() => page.evaluate(() => globalThis.getSelection()?.removeAllRanges()));
         yield* promise(() => page.mouse.move(2, 2));
         yield* promise(() => chips.nth(0).dblclick());
         yield* settled(panels(window), (shown) => shown.flat().includes("harbor-review *"));

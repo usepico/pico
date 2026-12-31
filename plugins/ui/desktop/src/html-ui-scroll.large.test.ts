@@ -111,7 +111,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "show a page at the place its reader had scrolled to when its file changed while its Space was not shown, and the frame there says it is at the top",
+    "show a page at the place its reader had scrolled to when its file changed while its Space was not shown and the frame there reported the top meanwhile",
     () =>
       Effect.gen(function* () {
         const { project, window, open, frame } = yield* setup();
@@ -141,22 +141,37 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           spaces(window),
           (each) => each.length === 2 && each[1]?.endsWith("*") === true,
         );
+        const space = (index: number) =>
+          Effect.andThen(
+            promise(() => window.page.locator(".pico-space-title").nth(index).click()),
+            settled(spaces(window), (each) => each[index]?.endsWith("*") === true),
+          );
+        yield* space(0);
         yield* promise(() =>
           long.locator("#tall").evaluate(() => {
-            window.requestAnimationFrame = () => 0;
-            Object.defineProperty(window, "scrollY", {
-              get: () => (document.documentElement.getClientRects().length === 0 ? 0 : 900),
-            });
-            parent.postMessage({ kind: "scroll", top: 0 }, "*");
+            const held: Array<FrameRequestCallback> = [];
+            window.requestAnimationFrame = (run) => held.push(run);
+            Reflect.set(window, "held", held);
+            scrollTo(0, 901);
+            scrollTo(0, 900);
+          }),
+        );
+        yield* settled(
+          promise(() => long.locator("html").evaluate(() => scrollY)),
+          (top) => top === 900,
+        );
+        yield* space(1);
+        yield* promise(() =>
+          long.locator("#tall").evaluate(() => {
+            for (const run of Reflect.get(window, "held")) run(0);
           }),
         );
         yield* Effect.sleep("1 second");
         yield* Effect.promise(() =>
           writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end, changed</p>")),
         );
-        yield* Effect.sleep("6 seconds");
-        yield* promise(() => window.page.locator(".pico-space-title").first().click());
-        yield* settled(spaces(window), (each) => each[0]?.endsWith("*") === true);
+        yield* Effect.sleep("5 seconds");
+        yield* space(0);
         yield* promise(() => long.getByText("The end, changed").waitFor({ timeout: 40_000 }));
         yield* settled(
           promise(() => long.locator("html").evaluate(() => scrollY)),

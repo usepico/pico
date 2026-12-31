@@ -305,7 +305,7 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'counts every word of
 id = 'READMEs: the words of a fence line count nothing toward 300'
 file = 'scripts/layout/readme-size.ts'
 find = 'const total = wordsIn(text);'
-replace = 'const total = units.reduce((sum, unit) => sum + unit.words, 0);'
+replace = 'const total = unitsIn(marked.lexer(text)).reduce((sum, unit) => sum + wordsIn(unit.text), 0);'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'counts every word of a new-format README.md toward 300, code and tables included, and names the file, the count and the limit' }
 
 [[mutant]]
@@ -326,7 +326,7 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, 
 id = 'READMEs: 40 words in a paragraph fail'
 file = 'scripts/layout/readme-size.ts'
 find = 'count > unitLimit'
-replace = 'unit.words >= unitLimit'
+replace = 'count >= unitLimit'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
 
 [[mutant]]

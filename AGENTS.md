@@ -84,9 +84,9 @@ awk 'FNR==1||FNR==3' packages/*/README.md plugins/*/README.md plugins/ui/desktop
 
 Read the README of each plugin you will call or hook into. A README is for a person who wants to
 understand the plugin at a glance, and a model reads the same file. Then read the descriptions in
-the plugin's `src/api.ts` and the docs its README links, since the README lists no rules of use. At
-most 300 words in all, code and headings included, and 40 in a paragraph, list item or table row.
-In this order:
+the plugin's `src/api.ts` and the docs its README links, since the README does not hold every rule
+of use. At most 300 words in all, code and headings included, and 40 in a paragraph, list item or
+table row. In this order:
 
     # @usepico/<dir>
 

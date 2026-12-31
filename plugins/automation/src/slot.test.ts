@@ -413,12 +413,13 @@ describe("a slot whose plugin is off", () => {
     Effect.gen(function* () {
       const { quiet, pico } = yield* world();
       yield* Effect.gen(function* () {
-        const { start, hold, slotted } = yield* pico();
+        const { start, hold, slotted, until } = yield* pico();
         yield* hold("work-a");
         yield* start(nth(1), queued, { name: "a", group: "G" });
         yield* slotted(nth(1), "held");
         yield* start(nth(2), testsQueued, { name: "b", group: "G" });
         yield* slotted(nth(2), "waiting");
+        yield* until("work-a starts");
       }).pipe(Effect.scoped);
       yield* Effect.gen(function* () {
         const { interrupt, execution, did } = yield* pico({ off: ["ci"] });

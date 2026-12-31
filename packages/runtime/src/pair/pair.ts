@@ -47,11 +47,8 @@ const offered = (home: string) => called(home, offer, {});
 
 const addressOf = (text: string) =>
   Schema.decodeEffect(RelayUrl)(text).pipe(
-    Effect.catchTag("SchemaError", () =>
-      failWith(
-        ExitCode.usage,
-        `--relay takes the relay's address: wss:// and a host, such as wss://relay.example, or ws:// and a host on this machine, such as ws://127.0.0.1:8787, with nothing after it; got "${text}"`,
-      ),
+    Effect.catchTag("SchemaError", (error) =>
+      failWith(ExitCode.usage, `--relay: ${error.message}`),
     ),
   );
 
@@ -72,16 +69,15 @@ const turnedOn = (home: string) =>
 const saved = (home: string, address: string) =>
   Effect.gen(function* () {
     const before = yield* called(home, get, { key: urlKey });
-    if (before === address) return;
     const answer = yield* called(home, save, { set: { [urlKey]: address }, reset: [] });
     if (answer._tag === "Refused")
       return yield* failWith(
         ExitCode.failure,
         ...answer.problems.map((problem) => `${problem.key}: ${problem.message}`),
       );
-    if (typeof before === "string")
+    if (typeof before === "string" && before !== address)
       yield* Console.error(
-        `pico: phones paired through ${before} hold that address and have to pair again`,
+        `pico: the relay address changed from ${before}; phones paired through it have to pair again`,
       );
   });
 

@@ -53,6 +53,7 @@ const restricted = Flag.Boolean("restricted").pipe(
 
 const relay = Flag.optional(
   Flag.String("relay").pipe(
+    Flag.withMetavar("wss://relay.example"),
     Flag.withDescription(
       "Turn on pico/relay and save its address first, such as wss://relay.example; restarts pico when the relay was not running yet",
     ),

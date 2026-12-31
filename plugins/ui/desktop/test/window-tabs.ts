@@ -1,0 +1,79 @@
+// Finds the Panels and the session tree of the desktop window, and opens a session in a Panel, the way
+// a person does. It imports no test runner, so scripts use it too.
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
+import type { Window } from "./electron.ts";
+
+export const promise = <A>(run: () => Promise<A>) => Effect.promise(run);
+
+// Reads until check holds, every 50 ms for up to five seconds; dockview applies a click on a tab a
+// moment after it.
+export const settled = <A>(
+  read: Effect.Effect<A>,
+  check: (value: A) => boolean,
+  within: Duration.Input = "5 seconds",
+) =>
+  read.pipe(
+    Effect.repeat({ schedule: Schedule.spaced("50 millis"), until: check }),
+    Effect.timeoutOrElse({
+      duration: within,
+      orElse: () => Effect.flatMap(read, (last) => Effect.die(`still ${JSON.stringify(last)}`)),
+    }),
+  );
+
+export const panelGroup = ".dv-groupview:not(.dv-edge-group)";
+const panelsOf = ({ page }: Window) => page.locator(`.pico-space-dock:not([hidden]) ${panelGroup}`);
+export const panel = (window: Window, n: number) => panelsOf(window).nth(n);
+export const tabIn = (window: Window, n: number, title: string) =>
+  panel(window, n).getByRole("tab", { name: title, exact: true });
+
+// Each Panel of the current Space as the titles of its tabs, the active one marked.
+export const panels = (window: Window) =>
+  promise(() =>
+    panelsOf(window).evaluateAll((groups) =>
+      groups.map((group) =>
+        [...group.querySelectorAll(".dv-tab")].map(
+          (tab) =>
+            `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
+        ),
+      ),
+    ),
+  );
+
+// The row of a session in the session tree, whose tooltip ends with the session's id.
+export const sessionRow = ({ page }: Window, session: string) =>
+  page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${session}"] > button`);
+
+// A row of what the + of a Panel offers: of the New tab box, or of the dropdown while palette-ui is off. The
+// box adds "Go to open tab" to the name of a row whose tab is open. Pass "command" for an entry that an open
+// tab with the same title would otherwise match too, such as "New session".
+export const chosen = ({ page }: Window, entry: string, rows: "any" | "command" = "any") =>
+  page
+    .getByRole("option", {
+      name: new RegExp(
+        `^${entry.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\s*${rows === "any" ? "(Go to open tab)?" : ""}$`,
+        "u",
+      ),
+    })
+    .or(page.getByRole("menuitem", { name: entry, exact: true }));
+
+// Opens an entry of the + of Panel n. The tab of a row of the box opens a moment after the box has closed, so
+// this waits until the Panel has one more.
+export const openFromMenu = (window: Window, n: number, entry: string, rows?: "any" | "command") =>
+  promise(async () => {
+    const group = panel(window, n);
+    const tabs = group.locator(".dv-tab");
+    const before = await tabs.count();
+    await group.getByRole("button", { name: "Open a tab" }).click();
+    await chosen(window, entry, rows).click();
+    for (let tries = 0; tries < 100 && (await tabs.count()) <= before; tries++)
+      await window.page.waitForTimeout(50);
+  });
+
+// Opens the session tree as a tab of the current Space's first Panel, and the session with a click in it.
+export const openFromTree = (window: Window, session: string) =>
+  Effect.andThen(
+    openFromMenu(window, 0, "Sessions"),
+    promise(() => sessionRow(window, session).click()),
+  );

@@ -312,7 +312,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 const grow = (now: number) => {
                   const passed = now - began;
                   if (column !== null) column.style.paddingBottom = `${28 + 4.5 * passed}px`;
-                  if (passed < 1000) return requestAnimationFrame(grow);
+                  if (passed < 1000 || (scroller?.hasAttribute("data-gliding") && passed < 5000))
+                    return requestAnimationFrame(grow);
                   const top = scroller?.scrollTop ?? Number.NaN;
                   if (column !== null) column.style.paddingBottom = "";
                   return done(top);

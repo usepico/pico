@@ -362,4 +362,25 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "keep a page that is still there when its frame is thought to have left: it answers a question and is not run again",
+    () =>
+      Effect.gen(function* () {
+        const { seen, evil } = yield* recording;
+        const alive = `<h1 id="alive">A page that is there</h1><script>fetch("${evil.http}/alive-run").catch(() => {});</script>`;
+        const { window, open, frame } = yield* setup("", { "busy.html": alive });
+        yield* open("busy-html", "busy.html");
+        yield* promise(() => frame("busy.html").locator("#alive").waitFor({ timeout: 60_000 }));
+        yield* Effect.sleep("5 seconds");
+        yield* promise(() =>
+          window.page
+            .locator('iframe[title="busy.html"]:not([inert])')
+            .evaluate((element) => element.dispatchEvent(new Event("load"))),
+        );
+        yield* Effect.sleep("10 seconds");
+        expect(seen.filter(({ path }) => path === "/alive-run")).toHaveLength(1);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

@@ -106,7 +106,8 @@
           written = true;
           write(data);
         }
-      } else if (data.kind === "scroll") {
+      } else if (data.kind === "ping") post({ kind: "pong" });
+      else if (data.kind === "scroll") {
         wanted = data.top;
         scrollTo(0, wanted);
       } else if (data.kind === "theme") theme(data.tokens, data.scheme);

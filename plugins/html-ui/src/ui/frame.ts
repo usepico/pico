@@ -49,6 +49,7 @@ interface Slot {
   readonly page: Page;
   loads: number;
   reports: number;
+  pongs: number;
 }
 
 // Keeps one frame showing the page. A new html gets a new frame, since a page written into a frame that has
@@ -72,7 +73,7 @@ const ShowFrame = Mount.makeStream(
         const font = yield* Effect.promise(() => fontBytes);
         const open = (page: Page) => {
           const frame = document.createElement("iframe");
-          const slot: Slot = { frame, page, loads: 0, reports: 0 };
+          const slot: Slot = { frame, page, loads: 0, reports: 0, pongs: 0 };
           frame.setAttribute("sandbox", "allow-scripts allow-forms");
           frame.setAttribute("referrerpolicy", "no-referrer");
           frame.title = current.title;
@@ -103,10 +104,24 @@ const ShowFrame = Mount.makeStream(
           };
           frame.contentWindow?.postMessage(command, "*");
         };
-        // A page that sets location, or refreshes, takes its frame to an address the window does not allow it. The
-        // page is shown again, once.
+        // A page that sets location, or refreshes, takes its frame to an address the window does not allow it, and
+        // what loads there is an error page that answers nothing. A frame that has loaded more often than it has
+        // said so is asked once if it is still there: the web view of the phone cancels such a navigation and
+        // keeps the page, which then answers. One that does not is shown again, once.
         const lost = (slot: Slot) => {
           if (slot.loads <= slot.reports || recovered || !slot.frame.isConnected) return;
+          if (slot === shown && waiting !== undefined) return;
+          const before = slot.pongs;
+          const ping: FrameCommand = { kind: "ping" };
+          slot.frame.contentWindow?.postMessage(ping, "*");
+          // @effect-diagnostics-next-line globalTimers:off -- a DOM event handler outside any Effect
+          setTimeout(() => {
+            if (slot.pongs > before) slot.reports = slot.loads;
+            else recover(slot);
+          }, answerWithin);
+        };
+        const recover = (slot: Slot) => {
+          if (recovered || !slot.frame.isConnected) return;
           if (slot === shown && waiting !== undefined) return;
           recovered = true;
           if (slot === waiting) waiting.frame.remove();
@@ -126,6 +141,7 @@ const ShowFrame = Mount.makeStream(
           const report = Option.getOrUndefined(decode(event.data));
           if (report === undefined) return;
           if (report.kind === "ready" || report.kind === "loaded") slot.reports += 1;
+          if (report.kind === "pong") slot.pongs += 1;
           if (report.kind === "ready") send(slot);
           else if (report.kind === "loaded") promote(slot);
           else if (report.kind === "height") {

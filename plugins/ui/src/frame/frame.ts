@@ -5,6 +5,7 @@ export const frameFile = "frame.html";
 export const FrameReport = Schema.Union([
   Schema.Struct({ kind: Schema.tag("ready") }),
   Schema.Struct({ kind: Schema.tag("loaded") }),
+  Schema.Struct({ kind: Schema.tag("pong") }),
   Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
   Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite }),
 ]);
@@ -26,5 +27,6 @@ export const FrameCommand = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.tag("theme"), ...Theme }),
   Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite }),
+  Schema.Struct({ kind: Schema.tag("ping") }),
 ]);
 export type FrameCommand = typeof FrameCommand.Type;

@@ -59,8 +59,8 @@ catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'caps a gro
 [[mutant]]
 id = 'mentions-ui: an empty group counts as another group'
 file = 'plugins/mentions-ui/src/rows.ts'
-find = '|| (group._tag === "Rows" && group.items.length > 0)'
-replace = '|| group._tag === "Rows"'
+find = '(group._tag === "Rows" && group.items.length > 0);'
+replace = '(group._tag === "Rows");'
 catcher = { test = 'plugins/mentions-ui/src/groups.test.ts', title = 'is 5 rows while another group has rows, and all it sent when it is alone' }
 
 [[mutant]]

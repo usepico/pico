@@ -25,8 +25,6 @@ import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts
 import {
   entries,
   many,
-  model,
-  type NewEntry,
   reply,
   type Step,
   text,

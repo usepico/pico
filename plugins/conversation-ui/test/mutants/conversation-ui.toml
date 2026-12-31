@@ -2567,3 +2567,113 @@ replace = '''.footer > span:empty {
   display: inline;
 }'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
+
+[[mutant]]
+id = 'conversation-ui: a row far from the view is not skipped'
+file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+find = '''  .row {
+    content-visibility: auto;'''
+replace = '''  .row {
+    content-visibility: visible;'''
+catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harness = 'vitest-large', title = 'skips the content of the rows far from the view, leaves the rows in the view whole, and follows the view when it moves' }
+
+[[mutant]]
+id = 'conversation-ui: a row near the view stays contained'
+file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+find = '.row[data-near],'
+replace = '.row[data-never],'
+catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harness = 'vitest-large', title = "shows the full date under a row's time whole, down to the bottom edge of its box, whether the row was far from the view when the conversation opened" }
+
+[[mutant]]
+id = 'conversation-ui: a row within the browser margin of the view is not marked near'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'rootMargin: "100% 0px"'
+replace = 'rootMargin: "0px"'
+catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harness = 'vitest-large', title = 'skips the content of the rows far from the view, leaves the rows in the view whole, and follows the view when it moves' }
+
+[[mutant]]
+id = 'conversation-ui: a footer panel is clipped at its row'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'target.toggleAttribute(nearAttribute, isIntersecting)'
+replace = 'target.toggleAttribute(nearAttribute, false)'
+catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harness = 'vitest-large', title = "shows a footer item's panel over the rows below whole, also while its row is more than a view above the view" }
+
+[[mutant]]
+id = 'conversation-ui: a row that moves away from the view keeps its near mark'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'target.toggleAttribute(nearAttribute, isIntersecting)'
+replace = 'if (isIntersecting) target.setAttribute(nearAttribute, "")'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = 'are marked with data-near while the browser says they are within a view height of the scroller, rows that come later are watched too, and a row that moves away loses the mark' }
+
+[[mutant]]
+id = 'conversation-ui: a row that comes after the list opened is not watched'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'for (const node of addedNodes) if (node instanceof Element) marks.observe(node);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = 'are marked with data-near while the browser says they are within a view height of the scroller, rows that come later are watched too, and a row that moves away loses the mark' }
+
+[[mutant]]
+id = 'conversation-ui: the list of rows marks no row near the view'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = '''
+      .onMount(NearRows())'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harness = 'vitest-large', title = "shows the full date under a row's time whole, down to the bottom edge of its box, whether the row was far from the view when the conversation opened" }
+
+[[mutant]]
+id = 'conversation-ui: a row that holds an expanded item is skipped when it is far from the view'
+file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+find = '.row[data-open]'
+replace = '.row[data-never]'
+catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harness = 'vitest-large', title = "shows a footer item's panel over the rows below whole, also while its row is more than a view above the view" }
+
+[[mutant]]
+id = 'conversation-ui: a row that leaves the near zone is never marked open'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = '''row.querySelector('[aria-expanded="true"]') !== null)'''
+replace = '''false)'''
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open as they leave the near zone holding an expanded item" }
+
+[[mutant]]
+id = 'conversation-ui: a row is checked for an expanded item as it enters the near zone, not as it leaves'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = '''if (!isIntersecting && target instanceof HTMLElement)'''
+replace = '''if (isIntersecting && target instanceof HTMLElement)'''
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open as they leave the near zone holding an expanded item" }
+
+[[mutant]]
+id = 'conversation-ui: far rows are skipped in a browser that has no scroll anchoring'
+file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+find = '@supports (overflow-anchor: auto) {'
+replace = '@media all {'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = 'applies only where the browser keeps the scroll in place itself' }
+
+[[mutant]]
+id = 'conversation-ui: a panel opened in a row that is already far is cut'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'attributeFilter: ["aria-expanded"],'
+replace = 'attributeFilter: ["aria-never"],'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open while a row that left the near zone holds an expanded item, wherever its footer is drawn, and lose it when none is expanded any more" }
+
+[[mutant]]
+id = 'conversation-ui: the row of an expanded item is the nearest list item around it'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'if (each.parentNode === list && each instanceof HTMLElement) return each;'
+replace = 'if (each instanceof HTMLElement && each.tagName === "LI") return each;'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open while a row that left the near zone holds an expanded item, wherever its footer is drawn, and lose it when none is expanded any more" }
+
+[[mutant]]
+id = 'conversation-ui: an expanded item inserted into a far row is not seen'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = '''childList: true,
+          subtree: true,'''
+replace = '''childList: true,
+          subtree: false,'''
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "follow an expanded item that is inserted into, or removed from, a row that is already far" }
+
+[[mutant]]
+id = 'conversation-ui: a far row keeps its open mark after its expanded item is removed'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'for (const row of touched) markOpen(row);'
+replace = 'for (const row of touched) if (!row.hasAttribute(openAttribute)) markOpen(row);'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "follow an expanded item that is inserted into, or removed from, a row that is already far" }

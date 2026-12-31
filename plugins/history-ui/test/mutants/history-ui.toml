@@ -173,8 +173,8 @@ catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "finds session
 [[mutant]]
 id = 'history-ui: every archived workspace is offered'
 file = 'plugins/history-ui/src/ui/bar.ts'
-find = '''archived && roots.some(({ workspace }) => workspace?.id === id),'''
-replace = '''archived,'''
+find = '''(roots.some(({ workspace }) => workspace?.id === id) ||'''
+replace = '''(true ||'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "offers an archived workspace only while it has a session" }
 
 [[mutant]]
@@ -255,17 +255,17 @@ replace = '''key: roots.map(({ id }) => id).join(","),'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "searches again a second after a session gets a message, so that a snippet is of the messages it has now" }
 
 [[mutant]]
-id = 'history-ui: a failed search is told as no match'
+id = 'history-ui: a failed search is not told'
 file = 'plugins/history-ui/src/ui/data.ts'
-find = '''onFailure: (failed) => ({ query, found: [], failure: failedText(failed) }),'''
-replace = '''onFailure: () => ({ query, found: [], failure: null }),'''
+find = '''failure: failedText(result.failure),'''
+replace = '''failure: null,'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "says that the message search failed and keeps the sessions whose title matches, and does not call that no match" }
 
 [[mutant]]
 id = 'history-ui: a plugin that is off fails the page'
 file = 'plugins/history-ui/src/ui/data.ts'
-find = '''Stream.catch(() => Stream.concat(Stream.succeed(empty), Stream.never))'''
-replace = '''Stream.catch((failed) => Stream.fail(failed))'''
+find = '''Stream.catch((failed) => Stream.concat(Stream.fromEffect(left(failed)), again)),'''
+replace = '''Stream.catch((failed) => Stream.fail(failed)),'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists sessions without titles, workspaces or message times, and without Unarchive, while pico/titles, pico/workspaces and pico/loop are off" }
 
 [[mutant]]
@@ -292,7 +292,7 @@ catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "does not say 
 [[mutant]]
 id = 'history-ui: a row opens without its message'
 file = 'plugins/history-ui/src/ui/page.ts'
-find = '''...(seq === null ? {} : { at: Schema.encodeSync(Place)({ seq: seq as never }) }),'''
+find = '''...(seq === null ? {} : { at: Schema.encodeSync(Place)({ seq }) }),'''
 replace = ''''''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row in the place of the open conversation, beside with Mod, at the message of a row found by one, and never with Control alone" }
 

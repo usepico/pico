@@ -48,7 +48,6 @@ const statesOf = (
     }),
   );
 
-// The speed carries "~" because the time includes the wait for the first token.
 const inputOf = ({ input, cacheRead, cacheWrite }: Usage) => {
   const sent = input + cacheRead + cacheWrite;
   return {
@@ -57,6 +56,7 @@ const inputOf = ({ input, cacheRead, cacheWrite }: Usage) => {
   };
 };
 
+// The speed carries "~" because the time includes the wait for the first token.
 const outputOf = ({ output }: Usage, modelMs: number | undefined) => {
   const speed = modelMs === undefined || modelMs <= 0 ? 0 : Math.round(output / (modelMs / 1000));
   return {

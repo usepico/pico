@@ -23,6 +23,8 @@ export const settled = (check: () => boolean) =>
   Effect.yieldNow.pipe(
     Effect.repeat({ until: check, times: 10_000 }),
     Effect.flatMap(() =>
-      check() ? Effect.void : Effect.die(new Error(`settled: the check still fails after 10000 turns`)),
+      check()
+        ? Effect.void
+        : Effect.die(new Error(`settled: the check still fails after 10000 turns`)),
     ),
   );

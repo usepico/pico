@@ -295,7 +295,9 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
           "wss://relay.example:99999",
         ].map((relay) => wrong("routes", [{ _tag: "Relay", relay, serverId: "i" }])),
         wrong("routes", [{ _tag: "Relay", relay: "wss://relay.example", serverId: "" }]),
-        wrong("routes", [{ _tag: "Relay", relay: "wss://relay.example", serverId: "i".repeat(65) }]),
+        wrong("routes", [
+          { _tag: "Relay", relay: "wss://relay.example", serverId: "i".repeat(65) },
+        ]),
       ];
     })();
 
@@ -323,7 +325,11 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       }
       await writeFile(join(root, "list.json"), listWith('{"_tag":"Unpaired","hostId":"a"}'));
       expect(names(await hosts([]))).toStrictEqual(["Harbor"]);
-      for (const relay of ["ws://127.0.0.1:8787", "ws://localhost:8787", "wss://relay.example:443/"]) {
+      for (const relay of [
+        "ws://127.0.0.1:8787",
+        "ws://localhost:8787",
+        "wss://relay.example:443/",
+      ]) {
         const routes = [{ _tag: "Relay", relay, serverId: "i" }];
         await writeFile(
           join(root, "list.json"),

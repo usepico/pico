@@ -7,6 +7,7 @@ import {
   closeTab,
   contentOf,
   drag,
+  fieldValue,
   launch,
   openFromMenu,
   panel,
@@ -29,11 +30,13 @@ import {
   keysPlugin,
   launchWithKeys,
   leftToBrowser,
+  message,
   mod,
   nightly,
   press,
   release,
   startedOf,
+  tabHeader,
   writtenHere,
 } from "../test/keys-home.ts";
 import { newPage } from "../test/new-session.ts";
@@ -347,6 +350,34 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Everywhere",
           "Sessions sidebar showing now",
         ]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "open Settings with Mod+, from the message field without typing a comma, and show the one Settings tab again from the session's tab",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Sessions");
+        yield* press(window, mod("n"));
+        yield* press(window, mod("l"));
+        yield* settled(focused(window), (now) => now === "textbox Message");
+        yield* promise(() => page.keyboard.type("harbor"));
+
+        yield* press(window, mod(","));
+        yield* settled(panels(window), (shown) => shown[0]?.at(-1) === "Settings *");
+        expect(yield* panels(window)).toStrictEqual([["harbor", "Settings *"]]);
+
+        yield* promise(() => tabHeader(window, "harbor").click());
+        yield* settled(panels(window), (shown) => shown[0]?.includes("harbor *") === true);
+        expect(yield* fieldValue(message(window))).toBe("harbor");
+        yield* press(window, mod(","));
+        yield* settled(panels(window), (shown) => shown[0]?.at(-1) === "Settings *");
+        expect(yield* panels(window)).toStrictEqual([["harbor", "Settings *"]]);
       }).pipe(Effect.scoped),
     240_000,
   );

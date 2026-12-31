@@ -22,14 +22,7 @@ import {
 } from "../test/layout-window.ts";
 import { betweenPico } from "../test/new-session.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
-import {
-  entries,
-  many,
-  reply,
-  type Step,
-  text,
-  tokens,
-} from "../test/usage-entries.ts";
+import { entries, many, reply, type Step, text, tokens } from "../test/usage-entries.ts";
 
 const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
   Effect.gen(function* () {

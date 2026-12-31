@@ -33,7 +33,7 @@ const token = ({ page }: Window, name: string) =>
 const tokenIs = (window: Window, name: string, hex: string) =>
   settled(token(window, name), (shown) => shown === rgbOf(hex), "1 second");
 
-// The theme plugin's Stream of Theme handlers at stage init, and a plugin of the user's with a list of
+// The theme plugin's Stream of Theme handlers at stage extend, and a plugin of the user's with a list of
 // handlers at filter that sets only primary.
 const mine = panel("mine", {
   contributes: `hooks: [Theme.on("filter", (tokens) => ({ ...tokens, primary: { light: "#123456", dark: "#123456" } }))],`,

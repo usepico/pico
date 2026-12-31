@@ -1,5 +1,5 @@
 // The theme plugin an author writes for a live theme: a setting with two theme names, and Theme handlers
-// that a Stream gives from the setting, so the window recolors as soon as the setting is saved. As a user's
+// that a Stream gives from the setting, at stage extend so that they go over pico/theme-ui, whose handlers run at init, so the window recolors as soon as the setting is saved. As a user's
 // plugin it is written into a home's user/plugins/.
 import type { Files } from "./user-plugins.ts";
 
@@ -52,7 +52,7 @@ export default UiPlugin.define(UiPlugin.api("acme/theme", {}), {
     Effect.map(Daemon, (daemon) =>
       daemon.subscribe(SettingsApi.actions.watch, { keys: ["${themeSetting}"] }).pipe(
         Stream.map((values) => [
-          Theme.on("init", (tokens) => ({
+          Theme.on("extend", (tokens) => ({
             ...tokens,
             ...themes[values["${themeSetting}"] as keyof typeof themes],
             primary: { light: "#268bd2", dark: "#268bd2" },

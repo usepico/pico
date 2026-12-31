@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { writeMention } from "@usepico/mentions/api";
-import { reply, session, settled, show, user } from "../test/rail.ts";
+import { holds, reply, session, settled, show, user } from "../test/rail.ts";
 
 const image = { session, hash: "a".repeat(64), mime: "image/png", width: 4, height: 4 };
 
@@ -18,7 +18,7 @@ describe("the rail", () => {
         const { ticks, list, nav, element } = yield* show(
           thirtyFive.flatMap((row) => [row, reply(Number(row.seqs[0]) + 1)]),
         );
-        yield* settled(() => ticks().length === 35);
+        yield* holds(() => ticks().length === 35);
         expect(nav()?.getAttribute("aria-label")).toBe("Your messages");
         expect(list()).toHaveLength(35);
         expect(list().map((row) => row.firstElementChild?.textContent)).toStrictEqual(
@@ -53,20 +53,27 @@ describe("the rail", () => {
         const rows = [user(1, "a"), reply(2), user(3, "b"), reply(4), reply(5), user(6, "c")];
         const { ticks, list, reading } = yield* show(rows, 5);
         const current = () => ticks().map((tick) => tick.getAttribute("aria-current"));
-        yield* settled(() => ticks().length === 3);
+        yield* holds(() => ticks().length === 3);
         expect(current()).toStrictEqual(["false", "true", "false"]);
         expect(list().map((row) => row.hasAttribute("data-current"))).toStrictEqual([
           false,
           true,
           false,
         ]);
-        yield* reading(6);
-        yield* settled(() => current()[2] === "true");
-        yield* reading(2);
-        yield* settled(() => current()[0] === "true");
-        yield* reading(null);
-        yield* settled(() => false);
-        expect(current()).toStrictEqual(["true", "false", "false"]);
+        for (const [at, expected] of [
+          [6, 2],
+          [2, 0],
+          [6, 2],
+          [null, 0],
+          [6, 2],
+          [99, 0],
+          [3, 1],
+          [4, 1],
+        ] as const) {
+          yield* reading(at);
+          yield* holds(() => current()[expected] === "true");
+          expect(current().filter((each) => each === "true")).toHaveLength(1);
+        }
       }).pipe(Effect.scoped),
   );
 
@@ -75,21 +82,21 @@ describe("the rail", () => {
     () =>
       Effect.gen(function* () {
         const { ticks, list, nav, opened } = yield* show([user(1, "a"), reply(2), user(3, "b")]);
-        yield* settled(() => ticks().length === 2);
+        yield* holds(() => ticks().length === 2);
         expect(nav()?.hasAttribute("data-dismissed")).toBe(false);
         (ticks()[1] as unknown as HTMLElement).click();
-        yield* settled(() => opened.length === 1);
+        yield* holds(() => opened.length === 1);
         expect(opened[0]).toStrictEqual({
           feature: "pico/conversation-ui/conversation",
           props: { session },
           where: "reveal",
           at: { seq: 3, align: "start" },
         });
-        yield* settled(() => nav()?.hasAttribute("data-dismissed") === true);
+        yield* holds(() => nav()?.hasAttribute("data-dismissed") === true);
         (nav() as unknown as HTMLElement | null)?.dispatchEvent(new Event("pointerleave"));
-        yield* settled(() => nav()?.hasAttribute("data-dismissed") === false);
+        yield* holds(() => nav()?.hasAttribute("data-dismissed") === false);
         (list()[0] as unknown as HTMLElement).click();
-        yield* settled(() => opened.length === 2);
+        yield* holds(() => opened.length === 2);
         expect(opened[1]?.at).toStrictEqual({ seq: 1, align: "start" });
       }).pipe(Effect.scoped),
   );
@@ -98,7 +105,7 @@ describe("the rail", () => {
     Effect.gen(function* () {
       const text = `${"harbor ".repeat(20)}end`;
       const { ticks } = yield* show([user(1, text), user(2, "b")]);
-      yield* settled(() => ticks().length === 2);
+      yield* holds(() => ticks().length === 2);
       expect(ticks()[0]?.getAttribute("aria-label")).toBe(`Message 1: ${text.slice(0, 80)}`);
     }).pipe(Effect.scoped),
   );
@@ -114,7 +121,7 @@ describe("the rail", () => {
           user(3, " \n", [image, image]),
           user(4, "look", [image]),
         ]);
-        yield* settled(() => list().length === 4);
+        yield* holds(() => list().length === 4);
         expect(list().map((row) => row.children[1]?.textContent)).toStrictEqual([
           "see @harbor, then **bold** and *.ts",
           "1 image",
@@ -133,11 +140,11 @@ describe("the rail", () => {
         );
         const odd = { ...user(3_000, "x"), data: { nothing: true } as never };
         const { ticks, list } = yield* show([...rows, odd]);
-        yield* settled(() => ticks().length === 38);
+        yield* holds(() => ticks().length === 38);
         expect(list()[0]?.children[1]?.textContent).toBe("m0");
         expect(list().at(-1)?.children[1]?.textContent).toBe("m1480");
         const dropped = yield* show(rows.filter((row) => row.seqs[0] !== 1));
-        yield* settled(() => dropped.ticks().length === 37);
+        yield* holds(() => dropped.ticks().length === 37);
       }).pipe(Effect.scoped),
   );
 });

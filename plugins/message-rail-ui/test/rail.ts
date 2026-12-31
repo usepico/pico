@@ -108,4 +108,13 @@ export const show = (rows: ReadonlyArray<Row>, at: number | null = null) =>
     };
   });
 
+// Waits until the check holds and fails the test when it never does, where settled only gives up.
+export const holds = (check: () => boolean) =>
+  Effect.andThen(
+    settled(check),
+    Effect.sync(() => {
+      if (!check()) throw new Error(`still false: ${check.toString()}`);
+    }),
+  );
+
 export { settled };

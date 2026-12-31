@@ -10,6 +10,16 @@ import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
 import { warningsInto } from "@usepico/kernel/testing";
 import { messageField, settled } from "@usepico/composer-ui/testing";
+
+// Waits until the check holds and fails the test when it never does, where settled only gives up.
+const holds = (check: () => boolean) =>
+  Effect.andThen(
+    settled(check),
+    Effect.sync(() => {
+      if (!check()) throw new Error(`still false: ${check.toString()}`);
+    }),
+  );
+
 import { ConversationUi, rowTypes, type Side, SideView } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { Daemon, Drafts, UiPlugin } from "@usepico/ui/client";
@@ -306,11 +316,11 @@ describe("the reading position a strip gets as at", () => {
     Effect.gen(function* () {
       const { element } = yield* four;
       const { seqs } = laidOut(element, [-300, -100, 124, 400], -500);
-      yield* settled(() => readingOf(element) === seqs[2]);
+      yield* holds(() => readingOf(element) === seqs[2]);
       laidOut(element, [-300, -100, 125, 400], -500);
-      yield* settled(() => readingOf(element) === seqs[1]);
+      yield* holds(() => readingOf(element) === seqs[1]);
       laidOut(element, [500, 600, 700, 800], -500);
-      yield* settled(() => readingOf(element) === seqs[0]);
+      yield* holds(() => readingOf(element) === seqs[0]);
     }).pipe(Effect.scoped),
   );
 
@@ -319,9 +329,9 @@ describe("the reading position a strip gets as at", () => {
       const { element } = yield* four;
       const tops = [-300, -100, 124, 400];
       const { seqs } = laidOut(element, tops, -80);
-      yield* settled(() => readingOf(element) === seqs[3]);
+      yield* holds(() => readingOf(element) === seqs[3]);
       laidOut(element, tops, -81);
-      yield* settled(() => readingOf(element) === seqs[2]);
+      yield* holds(() => readingOf(element) === seqs[2]);
     }).pipe(Effect.scoped),
   );
 
@@ -331,11 +341,12 @@ describe("the reading position a strip gets as at", () => {
       Effect.gen(function* () {
         const { element, arrive } = yield* four;
         const { scroller, seqs } = laidOut(element, [-300, -100, 124, 400], 0);
-        yield* settled(() => readingOf(element) === seqs[3]);
+        yield* holds(() => readingOf(element) === seqs[3]);
         yield* arrive({ seq: seqs[0], align: "start" });
-        yield* settled(() => readingOf(element) === seqs[0]);
+        yield* holds(() => readingOf(element) === seqs[0]);
         scroller.dispatchEvent(new Event("wheel"));
-        yield* settled(() => readingOf(element) === seqs[3]);
+        // The jump scrolled the view away from the end, so the position follows the tops again.
+        yield* holds(() => readingOf(element) === seqs[2]);
       }).pipe(Effect.scoped),
   );
 });

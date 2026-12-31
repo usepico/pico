@@ -146,7 +146,7 @@ const lists = Lists.toLayer(
 
 // pico/unread gives the marks. Without it the tree marks only the sessions that wait for the user or run,
 // from pico/loop/states, which it reads for marks only then, as it sends every session at each change. Any
-// other failure leaves the tree without marks. A subscription ends at its first failure, so after
+// other failure leaves the marks known so far. A subscription ends at its first failure, so after
 // one the list of sessions, which comes anew at each connection, asks again.
 const marks = Marks.toLayer(
   Daemon.useSync((daemon) => () => {
@@ -157,7 +157,14 @@ const marks = Marks.toLayer(
       Stream.catch((failed) =>
         isMissing(failed)
           ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
-          : Stream.concat(Stream.succeed<Marked>([]), Stream.never),
+          : Stream.concat(
+              Stream.fromEffect(
+                Effect.map(Marks.peek({}), (known) =>
+                  AsyncResult.getOrElse(known, (): Marked => []),
+                ),
+              ),
+              Stream.never,
+            ),
       ),
     );
     const asked = marked.pipe(

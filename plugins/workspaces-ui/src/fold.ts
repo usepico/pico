@@ -5,7 +5,7 @@ import { type Listed, recentGroup } from "./groups.ts";
 
 const LIMITS: Record<string, number> = { [recentGroup]: 9 };
 const LIMIT = 5;
-export const limitOf = (group: string) => LIMITS[group] ?? LIMIT;
+const limitOf = (group: string) => LIMITS[group] ?? LIMIT;
 
 export const Focus = Schema.Struct({
   session: Schema.NullOr(SessionId),

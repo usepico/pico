@@ -29,6 +29,9 @@ describe("Needs you first", () => {
       yield* daemon.set.unread(busy);
       yield* reached(() => headings(element).length === 2);
       expect(headings(element)).toStrictEqual(["Needs you, 2 sessions", "Recent, 16 sessions"]);
+      expect(
+        [...element.querySelectorAll("h2 button")].map((b) => b.textContent?.[0]),
+      ).toStrictEqual(["?", "R"]);
       const [needs, recent] = sectionsOf(element);
       expect(needs?.rows).toStrictEqual(names(12, 1));
       expect(recent?.rows).toStrictEqual(names(0, 2, 3, 4, 5, 6, 7, 8, 9, 13));

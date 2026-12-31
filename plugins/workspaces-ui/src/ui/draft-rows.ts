@@ -138,14 +138,17 @@ export const groups = Groups.toLayer(
     >();
     return () =>
       Stream.suspend(() => {
-        // The marks only add to the list, so it does not wait for them. The lists and the archived ids decide
-        // which sessions it shows.
+        // By workspace the marks only add to the list, so it does not wait for them. In the grouping by status
+        // they decide the group of a session, so a value without them is not a value. A query keeps its last
+        // result for a while, so a grouping that starts after a switch is given the marks at once.
         const given = (grouping: Grouping) =>
           Stream.zipLatestAll(
             Lists.changes({}),
             DraftRows.changes({}),
             States.changes({}),
-            Stream.prepend(Marks.changes({}), [AsyncResult.initial()]),
+            grouping === "workspace"
+              ? Stream.prepend(Marks.changes({}), [AsyncResult.initial()])
+              : Marks.changes({}),
           ).pipe(
             Stream.flatMap(([lists, rowsResult, archived, marked]) => {
               const held = AsyncResult.value(lists);

@@ -120,19 +120,20 @@ export const folded = (held: Held, now: Order, bring: ReadonlySet<SessionId>): H
         (group?.sessions ?? []).filter((session) => home.get(session) === id),
         mine,
       );
+      const drawn = [
+        ...new Set([
+          ...(group === undefined
+            ? (listed?.closed ?? []).filter((session) => mine.includes(session))
+            : [...group.drawn, ...mine.filter((session) => !known.has(session))]),
+          ...sessions.filter((session) => bring.has(session)),
+        ]),
+      ];
       return {
         id,
         title: listed?.title ?? group?.title ?? id,
         sessions,
-        drawn: [
-          ...new Set([
-            ...(group === undefined
-              ? (listed?.closed ?? []).filter((session) => mine.includes(session))
-              : [...group.drawn, ...mine.filter((session) => !known.has(session))]),
-            ...sessions.filter((session) => bring.has(session)),
-          ]),
-        ],
-        more: group?.more ?? false,
+        drawn,
+        more: group?.more ?? drawn.length < sessions.length,
       };
     }),
   };

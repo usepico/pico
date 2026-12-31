@@ -40,6 +40,20 @@ const choose = (window: Window, label: string, how: "mouse" | "keyboard") =>
     else {
       await button.focus();
       await window.page.keyboard.press("Enter");
+      await window.page.getByRole("menu").waitFor();
+      const item = window.page.getByRole("menuitemradio", { name: label, exact: true });
+      for (let tries = 0; tries < 4; tries++) {
+        const on = await window.page.evaluate(
+          () =>
+            document.activeElement?.textContent ??
+            document.querySelector("[data-highlighted]")?.textContent,
+        );
+        if (on === label) break;
+        await window.page.keyboard.press("ArrowDown");
+      }
+      await item.waitFor();
+      await window.page.keyboard.press("Enter");
+      return;
     }
     await window.page.getByRole("menuitemradio", { name: label, exact: true }).click();
   });
@@ -63,49 +77,77 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* drawnCount(window, 5);
         expect(yield* headings(window)).toStrictEqual(["harbor"]);
 
-        // The pointer is on the list, and the choice applies at once. Its keyboard path returns the focus.
+        // A session asks, the pointer rests on a row, and the choice is made by keys only: Needs you is there
+        // at once, and the focus returns to the button.
+        const asker = ids[4] as string;
+        yield* send(asker, asking(question));
+        yield* settled(markOf(window, asker), (m) => m === "needs you", "60 seconds");
         yield* hoverRow(window, ids[2] as string);
         yield* choose(window, "Needs you first", "keyboard");
-        yield* drawnCount(window, 9);
-        expect(yield* headings(window)).toStrictEqual(["Recent, 12 sessions"]);
+        yield* settled(
+          headings(window),
+          (texts) => texts[0] === "Needs you, 1 session",
+          "10 seconds",
+        );
+        expect(yield* headings(window)).toStrictEqual([
+          "Needs you, 1 session",
+          "Recent, 11 sessions",
+        ]);
+        expect((yield* drawn(window))[0]).toBe(asker);
         const focused = yield* promise(() =>
           window.page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
         );
         expect(focused).toBe("Group sessions");
-        yield* pointerAway(window, treeOf(window));
 
-        // A session that starts to ask while the pointer is on the list keeps its place and goes on leave.
+        // Another session starts to ask while the pointer rests: its mark shows in place and nothing moves.
         const before = yield* drawn(window);
-        const asker = ids[4] as string;
+        const later = ids[6] as string;
         yield* record(window);
-        yield* hoverRow(window, ids[1] as string);
+        yield* hoverRow(window, ids[2] as string);
         yield* mark(window, "hover");
-        yield* send(asker, asking(question));
-        yield* settled(markOf(window, asker), (m) => m === "needs you", "60 seconds");
+        yield* send(later, asking(question));
+        yield* settled(markOf(window, later), (m) => m === "needs you", "60 seconds");
         yield* idle(window, 1500);
-        expect(yield* headings(window)).toStrictEqual(["Recent, 12 sessions"]);
+        expect(yield* headings(window)).toStrictEqual([
+          "Needs you, 1 session",
+          "Recent, 11 sessions",
+        ]);
         expect(yield* drawn(window)).toStrictEqual(before);
         const log = yield* rowsLog(window);
         const held = log.slice(log.findIndex((entry) => entry.label === "hover"));
         expect(
           new Set(held.flatMap((entry) => (entry.ids === undefined ? [] : [entry.under]))),
-        ).toStrictEqual(new Set([ids[1]]));
+        ).toStrictEqual(new Set([ids[2]]));
         yield* pointerAway(window, treeOf(window));
         yield* settled(
           headings(window),
-          (texts) => texts[0] === "Needs you, 1 session",
+          (texts) => texts[0] === "Needs you, 2 sessions",
           "30 seconds",
         );
-        expect((yield* drawn(window))[0]).toBe(asker);
+        expect(new Set((yield* drawn(window)).slice(0, 2))).toStrictEqual(new Set([asker, later]));
 
         // Answered with the pointer on the list, it stays until the pointer leaves.
         yield* hoverRow(window, ids[1] as string);
         yield* send(asker, "Maple");
         yield* settled(markOf(window, asker), (m) => m !== "needs you", "60 seconds");
         yield* idle(window, 1500);
-        expect((yield* headings(window))[0]).toBe("Needs you, 1 session");
+        expect((yield* headings(window))[0]).toBe("Needs you, 2 sessions");
+
+        // Back to the grouping by workspace with the pointer on the list, by keys: the heading comes at once.
+        yield* choose(window, "Group by workspace", "keyboard");
+        yield* settled(headings(window), (texts) => texts[0] === "harbor", "10 seconds");
+        yield* send(later, "Maple");
+        yield* settled(markOf(window, later), (m) => m !== "needs you", "60 seconds");
+        yield* idle(window, 1000);
+        expect(yield* headings(window)).toStrictEqual(["harbor"]);
         yield* pointerAway(window, treeOf(window));
-        yield* settled(headings(window), (texts) => texts.length === 1, "30 seconds");
+        yield* choose(window, "Needs you first", "mouse");
+        yield* settled(
+          headings(window),
+          (texts) => texts[0]?.startsWith("Recent") === true,
+          "30 seconds",
+        );
+        expect(yield* headings(window)).toStrictEqual(["Recent, 12 sessions"]);
 
         // The choice is kept over a restart of the window and of pico.
         yield* quit(window);

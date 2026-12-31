@@ -2215,3 +2215,69 @@ file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'props: { session, current, showsWorkspace },'
 replace = 'props: { session, current, showsWorkspace: false },'
 catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'tells the row of a plugin whether to say the workspace, in both choices' }
+
+[[mutant]]
+id = 'workspaces-ui: Needs you first draws a value without the marks'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = '''grouping === "workspace"
+              ? Stream.prepend'''
+replace = '''true
+              ? Stream.prepend'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '''draws nothing before the marks are known at a start with the choice stored''' }
+
+[[mutant]]
+id = 'workspaces-ui: the marks are not saved for a start while pico is away'
+file = 'plugins/workspaces-ui/src/ui/marks.ts'
+find = '''  persist: true,
+'''
+replace = ''''''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '''draws the saved lists and marks while pico is away''' }
+
+[[mutant]]
+id = 'workspaces-ui: a failure of pico/unread/list empties the marks'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''AsyncResult.getOrElse(known, (): Marked => [])'''
+replace = '''([] as Marked)'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '''keeps the marks it had when pico/unread/list fails for another reason''' }
+
+[[mutant]]
+id = 'workspaces-ui: a group that joins a hold has no button for its hidden rows'
+file = 'plugins/workspaces-ui/src/hold.ts'
+find = '''group?.more ?? drawn.length < sessions.length'''
+replace = '''group?.more ?? false'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-marks.test.ts', title = '''keeps the button of a group that joined the hold when its hidden rows go''' }
+
+[[mutant]]
+id = 'workspaces-ui: a hold starts from the order of another grouping'
+file = 'plugins/workspaces-ui/src/ui/folds/seen.ts'
+find = '''orderOf({ grouping, groups }),'''
+replace = '''orderOf({ grouping: "workspace", groups }),'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping-held.test.ts', title = '''shows the mark of a session that starts to ask in place, and moves it when the pointer leaves''' }
+
+[[mutant]]
+id = 'workspaces-ui: the heading of a group of totals draws no number'
+file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
+find = '''totalled(id) &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''holds the sessions that need the user, then the others newest first in Recent''' }
+
+[[mutant]]
+id = 'workspaces-ui: the heading of Needs you has no question mark'
+file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
+find = '''id === needsYouGroup &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''holds the sessions that need the user, then the others newest first in Recent''' }
+
+[[mutant]]
+id = 'workspaces-ui: no row says its workspace in Needs you first'
+file = 'plugins/workspaces-ui/src/ui/group-list.ts'
+find = '''showsWorkspace: namesWorkspace(list.grouping, group.id),'''
+replace = '''showsWorkspace: false,'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''names the workspace of a row in place of its time, and in its tooltip''' }
+
+[[mutant]]
+id = 'workspaces-ui: the grouping menu checks no choice'
+file = 'plugins/workspaces-ui/src/ui/grouping/grouping-menu.ts'
+find = '''checked: value === chosen'''
+replace = '''checked: false'''
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = '''checks the choice in the menu and shows no workspace name in the other one''' }

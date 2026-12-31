@@ -4,7 +4,7 @@ import * as TestClock from "effect/testing/TestClock";
 import type { Element as DomElement } from "happy-dom";
 import type { SessionRow } from "../src/api.ts";
 import { click, daemonDouble, Plugins, settled, show, titled } from "./tree.ts";
-import { dom, ended, idOf, marked, minute, ranked, sessions, site } from "./folding.ts";
+import { dom, ended, idOf, marked, ranked, sessions, site } from "./folding.ts";
 import { loadedWith, plugin } from "./groups.ts";
 import { demo } from "./menus.ts";
 
@@ -19,7 +19,11 @@ export const grouped = (
     count = 18,
     plugins = [],
     row,
+    unreadHeld = false,
+    away = false,
   }: {
+    unreadHeld?: boolean;
+    away?: boolean;
     count?: number;
     plugins?: ReadonlyArray<ReturnType<typeof plugin>>;
     row?: Layer.Layer<SessionRow>;
@@ -36,10 +40,12 @@ export const grouped = (
       yield* daemon.set.members(site.id, siteOf(count));
       yield* daemon.set.titles(sessions(count).map(titled));
       yield* daemon.set.states(ranked(count));
+      if (unreadHeld) yield* daemon.set.holdUnread(true);
+      if (away) yield* daemon.set.quiet(true);
       const element = yield* show(
         row === undefined ? daemon.layer : Layer.merge(daemon.layer, row),
       );
-      yield* settled(() => element.querySelectorAll("section li").length > 0);
+      if (!unreadHeld) yield* settled(() => element.querySelectorAll("section li").length > 0);
       return { daemon, element };
     }),
     Plugins,
@@ -59,4 +65,4 @@ export const choose = (element: DomElement, label: string) =>
     (item as unknown as { click: () => void }).click();
   });
 
-export { ended, idOf, marked, minute, ranked, site };
+export { ended, idOf, marked, ranked, site };

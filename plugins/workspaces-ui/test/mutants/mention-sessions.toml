@@ -1,0 +1,106 @@
+select = ['plugins/workspaces-ui/**', '!plugins/workspaces-ui/test/mutants/**']
+
+[[mutant]]
+id = 'workspaces-ui mentions: a draft is listed'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = '.filter(({ id, draft }) => !draft && id !== current)'
+replace = '.filter(({ id }) => id !== current)'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "shows the five used last for an empty query, and leaves out the session written in, drafts, archived and child sessions" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: the session written in is listed'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = '.filter(({ id, draft }) => !draft && id !== current)'
+replace = '.filter(({ draft }) => !draft)'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "shows the five used last for an empty query, and leaves out the session written in, drafts, archived and child sessions" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: an empty query lists every session'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = 'readable.slice(0, recentCount)'
+replace = 'readable'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "shows the five used last for an empty query, and leaves out the session written in, drafts, archived and child sessions" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a query lists more than the search box'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = '.slice(0, searchedCount)'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "matches at most what the search box matches, in the same order" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a label may have 61 characters'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = 'const labelLength = 60;'
+replace = 'const labelLength = 61;'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "cuts a long title to a label of 60 characters between graphemes, and finds a word past the cut" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a label is cut inside a grapheme'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = 'bounded(title, labelLength - ellipsis.length)'
+replace = 'title.slice(0, labelLength - ellipsis.length)'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "cuts a long title to a label of 60 characters between graphemes, and finds a word past the cut" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a mark runs past the cut'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = '[[from, Math.min(to, kept.length)]]'
+replace = '[[from, to]]'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "clips the marks of a match that crosses the cut to the label" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a mark past the cut is kept'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = 'from < kept.length ? '
+replace = 'true ? '
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "cuts a long title to a label of 60 characters between graphemes, and finds a word past the cut" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a raw marker in a title stays raw'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = 'label: namedMentions(label)'
+replace = 'label'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "shows a raw marker in a title as its @name, also a marker the title's end cut off" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a single session gets a start time'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = '.length > 1 ? { ...row, detail: started(row) }'
+replace = '.length > 0 ? { ...row, detail: started(row) }'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "tells two sessions of one title and workspace apart by when each was started" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: two sessions started alike stay alike'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = 'told.filter((other) => other.id !== row.id && same(row, other)).length > 0'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "tells two sessions started in the same minute apart too" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a session with a start time still gets its id'
+file = 'plugins/workspaces-ui/src/mention-items.ts'
+find = 'told.filter((other) => other.id !== row.id && same(row, other)).length > 0'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "tells two sessions of one title and workspace apart by when each was started" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: the group has no order'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'title: "Sessions", order: 3'
+replace = 'title: "Sessions"'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "lists its group fourth to third in the hook, with order 3" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: a session is expanded as another type'
+file = 'plugins/workspaces-ui/src/ui/mention/mention.ts'
+find = 'type: sessionMention,'
+replace = 'type: "pico/transcript/sessions",'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = "answers the sessions as their id, title and workspace, for the type its transcript expands" }
+
+[[mutant]]
+id = 'workspaces-ui mentions: the group is listed under another type'
+file = 'plugins/workspaces-ui/src/api.ts'
+find = 'sessionMentionsType = "pico/workspaces-ui/session-mentions"'
+replace = 'sessionMentionsType = "pico/workspaces-ui/session-mentions-2"'
+catcher = { test = 'plugins/workspaces-ui/src/mention-sessions.test.ts', title = 'lists its group fourth to third in the hook, with order 3' }

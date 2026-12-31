@@ -13,6 +13,7 @@ import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
+import { MentionSource, type Where } from "@usepico/mentions-ui/api";
 import { type Asker, PaletteSource } from "@usepico/palette-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
@@ -29,7 +30,7 @@ import {
   UiPlugin,
 } from "@usepico/ui/client";
 import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
-import { SessionTree } from "@usepico/workspaces-ui/api";
+import { SessionTree, sessionMentionsType } from "@usepico/workspaces-ui/api";
 import type { Mark } from "@usepico/unread/api";
 import workspacesUi from "@usepico/workspaces-ui/ui";
 import { Workspace } from "@usepico/workspaces/api";
@@ -389,6 +390,13 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             query,
             asker,
           ),
+        ).pipe(Effect.map(Option.getOrUndefined)),
+      // What the @ list asks of the Sessions group, for the session the message field belongs to.
+      mentioned: (query: string, where: Where) =>
+        Stream.runHead(
+          Option.getOrThrow(
+            Context.getOption(featureContext, MentionSource(sessionMentionsType)),
+          ).search(query, where),
         ).pipe(Effect.map(Option.getOrUndefined)),
     };
   });

@@ -13,6 +13,8 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/keys-ui": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/mentions": "workspace:*",
+    "@usepico/mentions-ui": "workspace:*",
     "@usepico/palette-ui": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/titles": "workspace:*",

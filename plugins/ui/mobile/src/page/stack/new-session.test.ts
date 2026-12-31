@@ -184,7 +184,7 @@ it.effect(
       yield* settled(() => pages.querySelector("[data-message-field]") !== null);
       yield* settled(() => header() === "New session");
       expect(header()).toBe("New session");
-      expect(button("Hosts")).toBeUndefined();
+      expect(button("Hosts")).toBeDefined();
       expect(yield* kept).toHaveLength(1);
     }).pipe(Effect.provide(freshStack()), Effect.scoped),
 );

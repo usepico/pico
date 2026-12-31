@@ -169,22 +169,22 @@ describe("the form that adds a host", () => {
       Effect.gen(function* () {
         const scene = yield* opened();
         scene
-          .click(button("Scan the QR code"))
+          .click(button("Scan the QR code instead"))
           .resolve(ScanCode, link)
           .expect(linkField)
           .toHaveValue(link)
           .expectExact()
-          .click(button("Scan the QR code"))
+          .click(button("Scan the QR code instead"))
           .resolve(ScanCode, null)
           .expect(linkField)
           .toHaveValue(link)
-          .click(button("Scan the QR code"))
+          .click(button("Scan the QR code instead"))
           .fail(ScanCode, "This device has no camera.")
           .expect(alert)
           .toHaveText("This device has no camera.")
           .expect(linkField)
           .toHaveValue(link)
-          .click(button("Scan the QR code"))
+          .click(button("Scan the QR code instead"))
           .resolve(ScanCode, "a Wi-Fi password")
           .expect(alert)
           .toHaveText(/isn't a pico pairing link/u);
@@ -209,7 +209,7 @@ describe("the form that adds a host", () => {
       Effect.gen(function* () {
         const scene = yield* opened({ link });
         scene
-          .click(button("Scan the QR code"))
+          .click(button("Scan the QR code instead"))
           .keepPending(ScanCode)
           .click(button("Pair"))
           .expect(button("Close"))

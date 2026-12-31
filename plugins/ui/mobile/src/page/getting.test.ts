@@ -109,3 +109,35 @@ it.effect(
       expect(scene).toBeDefined();
     }),
 );
+
+it.effect(
+  "leads to the Hosts screen from every state of the first fetch, so that a pico that never delivers its page does not hold the phone",
+  () =>
+    Effect.gen(function* () {
+      const hosts = HtmlLocator.role("button", { name: "Hosts" });
+      const scene = yield* HtmlScene.make(Getting, {});
+      scene
+        .loaded("pico", { _tag: "Paired" })
+        .loaded("connection", { _tag: "Connecting" })
+        .loaded("update", first)
+        .expect(hosts)
+        .toExist()
+        .loaded("connection", { _tag: "Disconnected", reason: "pico/server stopped" })
+        .expect(hosts)
+        .toExist()
+        .loaded("connection", { _tag: "Connected", port: 1 })
+        .loaded("update", {
+          ...first,
+          progress: { _tag: "Fetching", done: 1, total: 4 },
+          bar: { done: 1, total: 4 },
+        })
+        .expect(hosts)
+        .toExist()
+        .loaded("update", { ...first, refused: { id: "bbbbbbbbbbbb", reason: "it did not start" } })
+        .expect(hosts)
+        .toExist()
+        .click(hosts)
+        .resolve(OpenHosts, Component.noop);
+      expect(scene).toBeDefined();
+    }),
+);

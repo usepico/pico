@@ -10,8 +10,8 @@ const button = (label: string, name: IconName) => {
   return made;
 };
 
-// The bar over the pages: the menu button and the way to the app's hosts on home, a back button on every
-// other page, and the title of the page in view, with a dot after it while the page has unsaved changes.
+// The bar over the pages: the menu button on home, a back button on every other page, the way to the app's hosts on every
+// page, and the title of the page in view, with a dot after it while the page has unsaved changes.
 export const makeBar = (
   header: HTMLElement,
   actions: {
@@ -39,7 +39,6 @@ export const makeBar = (
       const atHome = stack.length === 1;
       menu.hidden = !atHome;
       back.hidden = atHome;
-      hosts.hidden = !atHome;
       name.textContent = atHome ? "Sessions" : title;
       heading.toggleAttribute("data-unsaved", unsaved);
     },

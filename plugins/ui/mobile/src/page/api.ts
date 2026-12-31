@@ -95,8 +95,10 @@ export class ScanCode extends Command.Service<ScanCode>()("pico/ui-mobile/ScanCo
   error: Schema.String,
 }) {}
 
+// A failure is a text a person can read, and means that nothing changed.
 export class ShowHost extends Command.Service<ShowHost>()("pico/ui-mobile/ShowHost", {
   args: { hostId: Schema.String },
+  error: Schema.String,
 }) {}
 
 export const RenameProblem = Schema.Union([
@@ -113,17 +115,26 @@ export class RenameHost extends Command.Service<RenameHost>()("pico/ui-mobile/Re
 
 export class RemoveHost extends Command.Service<RemoveHost>()("pico/ui-mobile/RemoveHost", {
   args: { hostId: Schema.String },
+  error: Schema.String,
 }) {}
 
-export class RestoreHost extends Command.Service<RestoreHost>()("pico/ui-mobile/RestoreHost", {}) {}
+export class RestoreHost extends Command.Service<RestoreHost>()("pico/ui-mobile/RestoreHost", {
+  error: Schema.String,
+}) {}
 
 // Goes back to the host that shows, when there is one.
-export class CloseHosts extends Command.Service<CloseHosts>()("pico/ui-mobile/CloseHosts", {}) {}
+export class CloseHosts extends Command.Service<CloseHosts>()("pico/ui-mobile/CloseHosts", {
+  error: Schema.String,
+}) {}
 
-export class ReadAgain extends Command.Service<ReadAgain>()("pico/ui-mobile/ReadAgain", {}) {}
+export class ReadAgain extends Command.Service<ReadAgain>()("pico/ui-mobile/ReadAgain", {
+  error: Schema.String,
+}) {}
 
 // Replaces a list that could not be read by an empty one.
-export class StartOver extends Command.Service<StartOver>()("pico/ui-mobile/StartOver", {}) {}
+export class StartOver extends Command.Service<StartOver>()("pico/ui-mobile/StartOver", {
+  error: Schema.String,
+}) {}
 
 // What the page the app shows is doing about pico's page, for the strip under the bar.
 export const UpdateState = Schema.Struct({

@@ -59,9 +59,6 @@ export const neverAsked: Effect.Effect<Asked> = SubscriptionRef.make<PairingAsk>
 const askPairing = (asked: Asked, link: string | null, scan: boolean) =>
   SubscriptionRef.update(asked, ({ nth }) => ({ nth: nth + 1, link, scan }));
 
-const logged = (what: string) => (effect: Effect.Effect<void, string>) =>
-  Effect.catch(effect, (problem) => Effect.logWarning(`${what}: ${problem}`));
-
 export const Hosts = (shell: AppShell, asked: Asked) => {
   // What the latest pairing that pico accepted needs to be kept, for a press on Save again.
   let latest: Effect.Effect<void, PairProblem> = Effect.void;
@@ -93,15 +90,13 @@ export const Hosts = (shell: AppShell, asked: Asked) => {
     ),
     SavePairing.toLayer(() => Effect.suspend(() => latest)),
     ScanCode.toLayer(() => Effect.map(shell.scan, (text) => text ?? null)),
-    ShowHost.toLayer(({ hostId }) => logged("the host could not be shown")(shell.show(hostId))),
+    ShowHost.toLayer(({ hostId }) => shell.show(hostId)),
     RenameHost.toLayer(({ hostId, name }) => shell.rename(hostId, name)),
-    RemoveHost.toLayer(({ hostId }) =>
-      logged("the host could not be removed")(shell.remove(hostId)),
-    ),
-    RestoreHost.toLayer(() => logged("the host could not come back")(shell.restore)),
-    CloseHosts.toLayer(() => logged("the hosts could not be closed")(shell.close)),
-    ReadAgain.toLayer(() => logged("the list could not be read again")(shell.readAgain)),
-    StartOver.toLayer(() => logged("the list could not be started over")(shell.startOver)),
+    RemoveHost.toLayer(({ hostId }) => shell.remove(hostId)),
+    RestoreHost.toLayer(() => shell.restore),
+    CloseHosts.toLayer(() => shell.close),
+    ReadAgain.toLayer(() => shell.readAgain),
+    StartOver.toLayer(() => shell.startOver),
     Layer.effectDiscard(
       Effect.forkScoped(Stream.runForEach(shell.links, (link) => askPairing(asked, link, false))),
     ),

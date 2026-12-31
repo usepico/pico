@@ -161,9 +161,11 @@ export const PairPage = Html.component({
     const close = h.button
       .key("close")
       .attr("type", "button")
+      .class("pico-bar-slot pico-back")
+      .attr("aria-label", "Close")
       .disabled(step._tag === "Pairing")
       .on("click", Message.Closed())
-      .children("Close");
+      .children(h.span.class("pico-chevron").attr("aria-hidden", "true"));
     const offer = Option.getOrUndefined(offerIn(link));
     return h.dialog
       .class("pico-pair")
@@ -171,73 +173,84 @@ export const PairPage = Html.component({
       .modal(model.open)
       .on("cancel", Message.Closed())
       .children(
-        // Takes the focus as the form opens, so that the keyboard does not come up over it.
-        h.h1.attrs({ id: h.id("title"), tabindex: "-1", autofocus: "" }).children("Add a host"),
-        h.p(
-          "To get a code, open Pair a phone in pico's settings on your computer, or run pico pair in a terminal there. Then scan its QR code with this phone, or paste the link here.",
+        h.header.class("pico-bar").children(
+          close,
+          // Takes the focus as the form opens, so that the keyboard does not come up over it.
+          h.h1.attrs({ id: h.id("title"), tabindex: "-1", autofocus: "" }).children("Add a host"),
+          h.span.class("pico-bar-slot"),
         ),
-        h.form
-          .key("form")
-          .attr("novalidate", "")
-          .on("submit", Message.Submitted())
-          .children(
-            h.label(
-              "Pairing link",
-              h.input
-                .attrs({
-                  type: "text",
-                  inputmode: "url",
-                  autocapitalize: "none",
-                  autocomplete: "off",
-                  autocorrect: "off",
-                  spellcheck: "false",
-                  placeholder: "usepico://pair?offer=…",
-                })
-                .value(link)
-                .disabled(busy)
-                .on("input", ({ value }) => Message.TypedLink({ link: value })),
-            ),
-            offer !== undefined && h.p(`Relay: ${new URL(offer.routes[0].relay).host}`),
-            offer === undefined &&
-              link.trim() !== "" &&
-              h.p.attr("role", "alert").children(notALink),
-            h.button
-              .key("scan")
-              .attr("type", "button")
-              .disabled(busy)
-              .on("click", Message.PressedScan())
-              .children("Scan the QR code"),
-            h.label(
-              "This phone's name, as pico will list it",
-              h.input
-                .attrs({ type: "text", autocomplete: "off", maxlength: `${longestName}` })
-                .value(model.name)
-                .disabled(busy)
-                .on("input", ({ value }) => Message.TypedName({ name: value })),
-            ),
-            model.problem !== null && h.p.attr("role", "alert").children(model.problem),
-            (step._tag === "Editing" || step._tag === "Pairing") &&
-              h.button
-                .key("pair")
-                .attr("type", "submit")
-                .disabled(offer === undefined || busy)
-                .children(busy ? "Pairing…" : "Pair"),
+        h.div.class("pico-pair-body").children(
+          h.p(
+            "To get a code, open Pair a phone in pico's settings on your computer, or run pico pair in a terminal there. Then paste its link here, or scan its QR code with this phone.",
           ),
-        step._tag === "Unsaved" &&
-          h.div
-            .key("unsaved")
-            .attr("role", "alert")
+          h.form
+            .key("form")
+            .class("pico-form")
+            .attr("novalidate", "")
+            .on("submit", Message.Submitted())
             .children(
-              h.p(
-                `pico paired this phone, but this phone could not keep the host: ${step.problem}. If the app closes before it is kept, you need a new link.`,
+              h.label(
+                "Pairing link",
+                h.input
+                  .attrs({
+                    type: "text",
+                    inputmode: "url",
+                    autocapitalize: "none",
+                    autocomplete: "off",
+                    autocorrect: "off",
+                    spellcheck: "false",
+                    placeholder: "usepico://pair?offer=…",
+                  })
+                  .value(link)
+                  .disabled(busy)
+                  .on("input", ({ value }) => Message.TypedLink({ link: value })),
               ),
+              offer !== undefined &&
+                h.p.class("pico-line").children(`Relay: ${new URL(offer.routes[0].relay).host}`),
+              offer === undefined &&
+                link.trim() !== "" &&
+                h.p.class("pico-problem").attr("role", "alert").children(notALink),
+              h.label(
+                "This phone's name, as pico will list it",
+                h.input
+                  .attrs({ type: "text", autocomplete: "off", maxlength: `${longestName}` })
+                  .value(model.name)
+                  .disabled(busy)
+                  .on("input", ({ value }) => Message.TypedName({ name: value })),
+              ),
+              model.problem !== null &&
+                h.p.class("pico-problem").attr("role", "alert").children(model.problem),
+              (step._tag === "Editing" || step._tag === "Pairing") &&
+                h.button
+                  .key("pair")
+                  .class("pico-button pico-main")
+                  .attr("type", "submit")
+                  .disabled(offer === undefined || busy)
+                  .children(busy ? "Pairing…" : "Pair"),
               h.button
+                .key("scan")
+                .class("pico-button pico-quiet")
                 .attr("type", "button")
-                .disabled(step.saving)
-                .on("click", Message.PressedSave())
-                .children("Save again"),
+                .disabled(busy)
+                .on("click", Message.PressedScan())
+                .children("Scan the QR code instead"),
             ),
-        close,
+          step._tag === "Unsaved" &&
+            h.div
+              .key("unsaved")
+              .attr("role", "alert")
+              .children(
+                h.p(
+                  `pico paired this phone, but this phone could not keep the host: ${step.problem}. If the app closes before it is kept, you need a new link.`,
+                ),
+                h.button
+                  .class("pico-button pico-filled")
+                  .attr("type", "button")
+                  .disabled(step.saving)
+                  .on("click", Message.PressedSave())
+                  .children("Save again"),
+              ),
+        ),
       );
   },
 });

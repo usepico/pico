@@ -12,9 +12,13 @@ const percent = (done: number, total: number) =>
 
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
+const Message = UiSchema.TaggedEnum({ PressedHosts: {} });
+
 // What the app shows while it has no page of pico's: the fetch of the first one, which is all there is to see.
-// The bar stays where it was when the connection ends or a file fails, and the fetch goes on by itself.
-const Message = UiSchema.TaggedEnum({ PressedPair: {} });
+// The bar stays where it was when the connection ends or a file fails, and the fetch goes on by itself. Each state has
+// a way to the Hosts screen, since this page is the only one the host has.
+const hostsButton = (h: Html.H<typeof Message.Type>, label: string) =>
+  h.button.attr("type", "button").on("click", Message.PressedHosts()).children(label);
 
 export const Getting = Html.component({
   name: "Getting",
@@ -28,7 +32,7 @@ export const Getting = Html.component({
   },
 }).make({
   init: () => ({}),
-  update: { PressedPair: ($) => $.run(OpenHosts.make().pipe(Command.asNoop)) },
+  update: { PressedHosts: ($) => $.run(OpenHosts.make().pipe(Command.asNoop)) },
   view: (h) => {
     if (Option.exists(AsyncResult.value(h.queries.pico), ({ _tag }) => _tag === "Unpaired"))
       return h.section
@@ -36,7 +40,7 @@ export const Getting = Html.component({
         .children(
           h.h1("This phone was unpaired"),
           h.p("pico no longer accepts it. Pair it again to get pico's page."),
-          h.button.attr("type", "button").on("click", Message.PressedPair()).children("Pair again"),
+          hostsButton(h, "Pair again"),
         );
     const update: UpdateState | undefined = Option.getOrUndefined(
       AsyncResult.value(h.queries.update),
@@ -74,6 +78,7 @@ export const Getting = Html.component({
             h.p("pico's newest page did not start, and this phone has no page from before"),
             h.p(refused.reason),
           ),
+      hostsButton(h, "Hosts"),
     );
   },
 });

@@ -62,6 +62,12 @@ const shows = (view: HostsView) =>
 const noop = <C extends Parameters<typeof Command.asNoop>[0]>(command: C) =>
   Command.asNoop(command);
 
+// A change that the app can refuse: the screen tells what happens on success and on failure.
+const attempted = (command: Parameters<typeof Command.match>[0]) =>
+  command.pipe(
+    Command.match({ onSuccess: () => Component.noop, onFailure: () => Component.noop }),
+  ) as never;
+
 describe("the start screen of a phone with no host", () => {
   it.effect(
     "asks where pico runs, and opens the form with the camera or without it after a press",
@@ -91,7 +97,7 @@ describe("the start screen of a phone with no host", () => {
         .expect(Locator.text("Removed lab. Its sessions stay there."))
         .toExist()
         .click(button("Undo"))
-        .expectExact(noop(RestoreHost.make()))
+        .expectExact(attempted(RestoreHost.make()))
         .resolve(RestoreHost, Component.noop);
       expect(scene).toBeDefined();
     }),
@@ -126,33 +132,33 @@ describe("the Hosts screen", () => {
       const scene = yield* shows(ready([harbor, gpu], "h1"));
       scene
         .click(button("Open Trainer"))
-        .expectExact(noop(ShowHost.make({ hostId: "h2" })))
+        .expectExact(attempted(ShowHost.make({ hostId: "h2" })))
         .resolve(ShowHost, Component.noop)
         .click(button("Remove Harbor"))
-        .expectExact(noop(RemoveHost.make({ hostId: "h1" })))
+        .expectExact(attempted(RemoveHost.make({ hostId: "h1" })))
         .resolve(RemoveHost, Component.noop);
       expect(scene).toBeDefined();
     }),
   );
 
-  it.effect("adds a host without the camera, and goes back to the current host on Done", () =>
+  it.effect("adds a host without the camera, and goes back to the current host on Back", () =>
     Effect.gen(function* () {
       const scene = yield* shows(ready([harbor], "h1"));
       scene
         .click(button("Add a host"))
         .expectExact(noop(AskPairing.make({ scan: false })))
         .resolve(AskPairing, Component.noop)
-        .click(button("Done"))
-        .expectExact(noop(CloseHosts.make()))
+        .click(button("Back"))
+        .expectExact(attempted(CloseHosts.make()))
         .resolve(CloseHosts, Component.noop);
       expect(scene).toBeDefined();
     }),
   );
 
-  it.effect("has no Done when no host is current, since there is nothing to go back to", () =>
+  it.effect("has no Back when no host is current, since there is nothing to go back to", () =>
     Effect.gen(function* () {
       const scene = yield* shows(ready([harbor], null));
-      scene.expect(button("Done")).toBeAbsent();
+      scene.expect(button("Back")).toBeAbsent();
       expect(scene).toBeDefined();
     }),
   );
@@ -166,7 +172,7 @@ describe("the Hosts screen", () => {
           .expect(Locator.text("Removed lab. Its sessions stay there."))
           .toExist()
           .click(button("Undo"))
-          .expectExact(noop(RestoreHost.make()))
+          .expectExact(attempted(RestoreHost.make()))
           .resolve(RestoreHost, Component.noop)
           .loaded("hosts", ready([harbor], "h1"))
           .expect(Locator.text("Removed lab. Its sessions stay there."))
@@ -207,6 +213,43 @@ describe("the Hosts screen", () => {
       }),
   );
 
+  it.effect(
+    "turns only the name into a field, and keeps the line and the filled Open of nobody else",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* shows(ready([harbor, gpu], "h1"));
+        scene
+          .click(button("Rename Trainer"))
+          .expect(nameField)
+          .toExist()
+          .expect(Locator.text("Relay relay.example:8443"))
+          .toExist()
+          .expect(Locator.text("Called gpu-box on its computer"))
+          .toExist()
+          .expect(button("Save"))
+          .toExist()
+          .expect(button("Open Trainer"))
+          .toBeAbsent();
+        expect(scene).toBeDefined();
+      }),
+  );
+
+  it.effect(
+    "offers no Open for the current host, and Pair again instead of Open for an unpaired one",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* shows(ready([harbor, lab], "h1"));
+        scene
+          .expect(button("Open Harbor"))
+          .toBeAbsent()
+          .expect(button("Open lab"))
+          .toBeAbsent()
+          .expect(button("Pair lab again"))
+          .toExist();
+        expect(scene).toBeDefined();
+      }),
+  );
+
   it.effect("cancels a rename without asking the app for anything", () =>
     Effect.gen(function* () {
       const scene = yield* shows(ready([harbor], "h1"));
@@ -218,6 +261,61 @@ describe("the Hosts screen", () => {
         .expect(nameField)
         .toBeAbsent()
         .expect(HtmlLocator.role("heading", { name: "Harbor Current" }))
+        .toExist();
+      expect(scene).toBeDefined();
+    }),
+  );
+});
+
+describe("a change the app could not make", () => {
+  it.effect("says that nothing changed, with the reason, for a show and a remove that failed", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(ready([harbor, gpu], "h1"));
+      scene
+        .click(button("Open Trainer"))
+        .fail(ShowHost, "the keychain is locked")
+        .expect(alert)
+        .toHaveText("Could not open Trainer: the keychain is locked. Nothing changed.")
+        .click(button("Remove Harbor"))
+        .expect(alert)
+        .toBeAbsent()
+        .fail(RemoveHost, "the keychain is locked")
+        .expect(alert)
+        .toHaveText("Could not remove Harbor: the keychain is locked. Nothing changed.");
+      expect(scene).toBeDefined();
+    }),
+  );
+
+  it.effect("keeps Undo on the notice and says so when the host could not be put back", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(ready([harbor], "h1", "lab"));
+      scene
+        .click(button("Undo"))
+        .fail(RestoreHost, "the keychain is locked")
+        .expect(alert)
+        .toHaveText("Could not put lab back: the keychain is locked. Undo is still here.")
+        .expect(button("Undo"))
+        .toExist();
+      expect(scene).toBeDefined();
+    }),
+  );
+
+  it.effect("says that nothing changed when the list could not be read again or started over", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows({ _tag: "Unreadable", problem: "it is damaged" });
+      scene
+        .click(button("Read it again"))
+        .fail(ReadAgain, "the keychain is locked")
+        .expect(
+          Locator.text("Could not read the list again: the keychain is locked.", { exact: false }),
+        )
+        .toExist()
+        .expect(Locator.text("still unreadable", { exact: false }))
+        .toExist()
+        .click(button("Start over…"))
+        .click(button("Start over with an empty list"))
+        .fail(StartOver, "the keychain is locked")
+        .expect(Locator.text("Could not start over: the keychain is locked.", { exact: false }))
         .toExist();
       expect(scene).toBeDefined();
     }),
@@ -236,7 +334,7 @@ describe("a list the phone could not read", () => {
           .expect(button("Add a host"))
           .toBeAbsent()
           .click(button("Read it again"))
-          .expectExact(noop(ReadAgain.make()))
+          .expectExact(attempted(ReadAgain.make()))
           .resolve(ReadAgain, Component.noop)
           .click(button("Start over…"))
           .expectExact()
@@ -247,7 +345,7 @@ describe("a list the phone could not read", () => {
           .toBeAbsent()
           .click(button("Start over…"))
           .click(button("Start over with an empty list"))
-          .expectExact(noop(StartOver.make()))
+          .expectExact(attempted(StartOver.make()))
           .resolve(StartOver, Component.noop);
         expect(scene).toBeDefined();
       }),
@@ -262,7 +360,7 @@ describe("the app on a home that bun run mobile started", () => {
         .expect(Locator.text("bun run mobile started this app", { exact: false }))
         .toExist()
         .click(button("Close"))
-        .expectExact(noop(CloseHosts.make()))
+        .expectExact(attempted(CloseHosts.make()))
         .resolve(CloseHosts, Component.noop);
       expect(scene).toBeDefined();
     }),

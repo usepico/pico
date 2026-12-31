@@ -119,6 +119,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "page",
           "After",
         ]);
+        yield* settled(
+          promise(async () => {
+            await page.locator("#go").hover();
+            return (await page.locator("#go:hover").count()) > 0;
+          }),
+          (hovered) => hovered,
+          "20 seconds",
+        );
         yield* promise(() => page.locator("#go").click());
         yield* settled(
           promise(() => page.locator("#out").innerText()),

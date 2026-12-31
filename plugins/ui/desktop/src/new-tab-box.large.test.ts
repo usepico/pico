@@ -401,7 +401,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* typeIn(box, "tide");
         yield* settled(
           groupsIn(box),
-          (shown) => shown.some(({ group }) => group === "Notes"),
+          (shown) => headings(shown).join() === "Sessions,Notes",
           "20 seconds",
         );
         const found = yield* groupsIn(box);

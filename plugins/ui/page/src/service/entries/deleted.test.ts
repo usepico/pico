@@ -174,8 +174,7 @@ describe("a deleted session", () => {
         yield* pico.remove(s1);
         yield* server.stop;
         const running = yield* pico.start;
-        const window = yield* openWindow(pico, file);
-        window.gates.wasDeleted.closeUnsafe();
+        const window = yield* openWindow(pico, file, "a/", { held: true });
         yield* until("the question", () => window.asked("pico/transcript/was-deleted").length > 0);
         yield* running.stop;
         yield* window.linked("Disconnected");
@@ -228,8 +227,9 @@ describe("a deleted session", () => {
         yield* first.close;
         yield* pico.remove(s1);
 
-        const window = yield* openWindow(pico, Layer.succeedContext(database));
-        window.gates.wasDeleted.closeUnsafe();
+        const window = yield* openWindow(pico, Layer.succeedContext(database), "a/", {
+          held: true,
+        });
         const seenAtEnd: Array<unknown> = [];
         const one = yield* window.read(
           window.entries
@@ -261,8 +261,7 @@ describe("a deleted session", () => {
       Effect.gen(function* () {
         const { pico, file } = yield* seenBefore;
         yield* pico.remove(s1);
-        const window = yield* openWindow(pico, file);
-        window.gates.wasDeleted.closeUnsafe();
+        const window = yield* openWindow(pico, file, "a/", { held: true });
         const one = yield* window.read(window.entries.of(s1));
         yield* until("the question", () => window.asked("pico/transcript/was-deleted").length > 0);
         yield* quiet;

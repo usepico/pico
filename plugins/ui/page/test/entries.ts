@@ -111,6 +111,7 @@ export const openWindow = (
   { serverDir }: Pick<Pico, "serverDir">,
   file: string | Database,
   keyPrefix = "a/",
+  wasDeleted: { readonly held?: boolean; readonly delayMillis?: number } = {},
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
@@ -121,13 +122,14 @@ export const openWindow = (
     const answered: Array<string> = [];
     let open = 0;
     let garbled = false;
-    let answerDelay = Duration.zero;
+    const answerDelay = Duration.millis(wasDeleted.delayMillis ?? 0);
     // While one is closed, the answers of its action stay on their way to the window.
     const gates = {
       details: yield* Latch.make(true),
       outline: yield* Latch.make(true),
       // Closed, it holds back the question whether a session was deleted, until it opens.
-      wasDeleted: yield* Latch.make(true),
+      // The option held starts it closed, before the connection runs.
+      wasDeleted: yield* Latch.make(!wasDeleted.held),
     };
     const recording = (link: Link): Link =>
       link._tag !== "Connected"
@@ -224,10 +226,6 @@ export const openWindow = (
       answered: (name: string) =>
         answered.filter((action) => action === `pico/conversation-ui/${name}`).length,
       // Whether each outline that starts from now on answers what its schema rejects.
-      // Time added to each answer to was-deleted; needs a live clock.
-      delayWasDeleted: (millis: number) => {
-        answerDelay = Duration.millis(millis);
-      },
       garbleOutlines: (on: boolean) => {
         garbled = on;
       },

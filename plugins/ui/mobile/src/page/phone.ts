@@ -19,14 +19,13 @@ import {
 import { writeIcons } from "@usepico/ui-page/icons";
 import { showIcons } from "@usepico/ui-page/show-icons";
 import { registerColors, rememberedTokens, showTheme, writeTokens } from "@usepico/ui-page/theme";
-import { AskPairing, type UpdateState, UpdateStatus, WhichPicoStatus } from "./api.ts";
+import { OpenHosts, type UpdateState, UpdateStatus, WhichPicoStatus } from "./api.ts";
 import { connectionOf, FrontEnd, type ShownPico } from "./service/front-end.ts";
 import { browserHandover } from "./service/handover.ts";
 import type { Pages } from "./service/pages.ts";
-import { statusOf } from "./service/pairing.ts";
 import { StackStore } from "./service/stack-store.ts";
 import { follow, type Handover, type Progress, swap } from "./service/updater.ts";
-import { type Shell, WhichPico } from "./service/which-pico.ts";
+import { type Shell, statusOf, WhichPico } from "./service/which-pico.ts";
 import { showStack } from "./stack/pages.ts";
 import { Status } from "./view/status.ts";
 
@@ -59,7 +58,6 @@ export const updateOf = ({
       shown: null,
       ready: null,
       refused: null,
-      detour: false,
     }));
     const state = yield* SubscriptionRef.make({
       progress: { _tag: "Idle" } as Progress,
@@ -160,7 +158,7 @@ interface Phone {
 }
 
 // What the views read of the pairing. The page pico built never pairs: it asks the app for its own page.
-const PicoStatus = Layer.effect(
+export const PicoStatus = Layer.effect(
   WhichPicoStatus,
   Effect.map(
     WhichPico,
@@ -208,9 +206,10 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
             Effect.as(true),
             Effect.orElseSucceed(() => false),
           );
-          // The app's own page pairs, so the pages leave for it once what they keep is written: also for a
-          // link that opened the app, which the app tells this page of and then goes on without it.
-          const leave = Effect.andThen(kept, Effect.ignore(shell.pages.showInstalled));
+          // The app's own page has the hosts, so the pages leave for it once what they keep is written. The app asks
+          // the same when it is about to put this page out of sight, and takes the answer for it.
+          const leave = (pressed: boolean) =>
+            Effect.andThen(kept, Effect.ignore(shell.pages.showInstalled(pressed)));
           const runFork = Effect.runForkWith(yield* Effect.context<never>());
           const { status, run } = yield* updateOf({
             pages: shell.pages,
@@ -226,7 +225,7 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
                   {
                     bar: elementById("bar"),
                     pages: elementById("pages"),
-                    pair: () => runFork(leave),
+                    hosts: () => runFork(leave(true)),
                   },
                   requests,
                   tabs,
@@ -236,8 +235,10 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
             ),
             Layer.effectDiscard(showTheme(document.documentElement, written, keyPrefix)),
             Layer.effectDiscard(showIcons),
-            Layer.effectDiscard(Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave))),
-          ).pipe(Layer.provide(AskPairing.toLayer(() => leave)));
+            Layer.effectDiscard(
+              Effect.forkScoped(Stream.runForEach(shell.leaving, () => leave(false))),
+            ),
+          ).pipe(Layer.provide(OpenHosts.toLayer(() => leave(true))));
           return run.pipe(Layer.provideMerge(mounts.pipe(Layer.provideMerge(status))));
         }),
       ).pipe(
@@ -249,7 +250,7 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
 };
 
 // Shows the theme the pico shown last showed last, or pico/ui's default, and the default icons at once, then the pico this phone is for, the way the page pico built for it
-// shows it. A phone with no pico to show has no use for this page, and asks the app for its own.
+// shows it. A host with no pairing to show has no use for this page, and asks the app for its own.
 export const launchPhone = (phone: Phone) => {
   const pages = elementById("pages");
   registerColors();
@@ -264,7 +265,7 @@ export const launchPhone = (phone: Phone) => {
       Effect.gen(function* () {
         const pico = yield* Effect.flatMap(WhichPico, ({ now }) => now);
         if (pico._tag === "None" || pico._tag === "Unreadable") {
-          yield* Effect.ignore(phone.shell.pages.showInstalled);
+          yield* Effect.ignore(phone.shell.pages.showInstalled(true));
           return Layer.empty;
         }
         return front(phone, pico, first);

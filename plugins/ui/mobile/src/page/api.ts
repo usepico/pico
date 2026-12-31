@@ -17,8 +17,47 @@ export class WhichPicoStatus extends Query.StreamService<WhichPicoStatus>()(
   { success: PicoState },
 ) {}
 
-// Counts the times the pairing page was asked for, with the link the latest one brought.
-export const PairingAsk = Schema.Struct({ nth: Schema.Int, link: Schema.NullOr(Schema.String) });
+// Opens the app's own page from the page of a host, where the hosts are.
+export class OpenHosts extends Command.Service<OpenHosts>()("pico/ui-mobile/OpenHosts", {}) {}
+
+// A host as the Hosts screen lists it. The phone's token and keys for it stay in the app.
+export const HostRow = Schema.Struct({
+  hostId: Schema.String,
+  // What the phone calls the host.
+  name: Schema.String,
+  // What the host calls itself.
+  hostName: Schema.String,
+  // False after pico unpaired the phone.
+  paired: Schema.Boolean,
+  relays: Schema.Array(Schema.String),
+});
+export type HostRow = typeof HostRow.Type;
+
+export const HostsView = Schema.Union([
+  Schema.TaggedStruct("Ready", {
+    current: Schema.NullOr(Schema.String),
+    hosts: Schema.Array(HostRow),
+    // The host that was removed and can come back until the notice ends, which the app decides.
+    pending: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+  }),
+  // The list is in the keychain and could not be read, or is damaged. Nothing was changed.
+  Schema.TaggedStruct("Unreadable", { problem: Schema.String }),
+  // bun run mobile started the app on a home, which stays.
+  Schema.TaggedStruct("Home", {}),
+]);
+export type HostsView = typeof HostsView.Type;
+
+export class HostsState extends Query.StreamService<HostsState>()("pico/ui-mobile/HostsState", {
+  success: HostsView,
+}) {}
+
+// Counts the times the pairing form was asked for, with the link the latest one brought and whether it starts with the
+// camera.
+export const PairingAsk = Schema.Struct({
+  nth: Schema.Int,
+  link: Schema.NullOr(Schema.String),
+  scan: Schema.Boolean,
+});
 export type PairingAsk = typeof PairingAsk.Type;
 
 export class PairingAsked extends Query.StreamService<PairingAsked>()(
@@ -26,20 +65,22 @@ export class PairingAsked extends Query.StreamService<PairingAsked>()(
   { success: PairingAsk },
 ) {}
 
-export class AskPairing extends Command.Service<AskPairing>()("pico/ui-mobile/AskPairing", {}) {}
+export class AskPairing extends Command.Service<AskPairing>()("pico/ui-mobile/AskPairing", {
+  args: { scan: Schema.Boolean },
+}) {}
 
 export const PairProblem = Schema.Union([
   Schema.TaggedStruct("NotPaired", {
     failure: Schema.Literals(["unreachable", "noAnswer", "dropped", "expired", "refused"]),
   }),
-  // pico has paired the phone, but the keychain did not take it. SavePairing tries again.
+  // pico has paired the phone, but the app did not keep the host. SavePairing tries again.
   Schema.TaggedStruct("NotSaved", { problem: Schema.String }),
 ]);
 export type PairProblem = typeof PairProblem.Type;
 
 export const offerIn = (link: string) => Schema.decodeOption(OfferLink)(link.trim());
 
-// Both end with the page starting again on the new pico.
+// Adds the host, or gives a host that is there its new pairing, and shows it.
 export class Pair extends Command.Service<Pair>()("pico/ui-mobile/Pair", {
   args: { offer: Schema.toType(OfferLink), deviceName: Schema.String },
   error: PairProblem,
@@ -54,13 +95,46 @@ export class ScanCode extends Command.Service<ScanCode>()("pico/ui-mobile/ScanCo
   error: Schema.String,
 }) {}
 
-// Goes back to the page the app showed before it opened its own for pairing.
-export class LeavePairing extends Command.Service<LeavePairing>()(
-  "pico/ui-mobile/LeavePairing",
-  {},
-) {}
+// A failure is a text a person can read, and means that nothing changed.
+export class ShowHost extends Command.Service<ShowHost>()("pico/ui-mobile/ShowHost", {
+  args: { hostId: Schema.String },
+  error: Schema.String,
+}) {}
 
-export class StartAgain extends Command.Service<StartAgain>()("pico/ui-mobile/StartAgain", {}) {}
+export const RenameProblem = Schema.Union([
+  Schema.TaggedStruct("Taken", { name: Schema.String }),
+  Schema.TaggedStruct("Failed", { problem: Schema.String }),
+]);
+export type RenameProblem = typeof RenameProblem.Type;
+
+// An empty name brings back the host's own name.
+export class RenameHost extends Command.Service<RenameHost>()("pico/ui-mobile/RenameHost", {
+  args: { hostId: Schema.String, name: Schema.String },
+  error: RenameProblem,
+}) {}
+
+export class RemoveHost extends Command.Service<RemoveHost>()("pico/ui-mobile/RemoveHost", {
+  args: { hostId: Schema.String },
+  error: Schema.String,
+}) {}
+
+export class RestoreHost extends Command.Service<RestoreHost>()("pico/ui-mobile/RestoreHost", {
+  error: Schema.String,
+}) {}
+
+// Goes back to the host that shows, when there is one.
+export class CloseHosts extends Command.Service<CloseHosts>()("pico/ui-mobile/CloseHosts", {
+  error: Schema.String,
+}) {}
+
+export class ReadAgain extends Command.Service<ReadAgain>()("pico/ui-mobile/ReadAgain", {
+  error: Schema.String,
+}) {}
+
+// Replaces a list that could not be read by an empty one.
+export class StartOver extends Command.Service<StartOver>()("pico/ui-mobile/StartOver", {
+  error: Schema.String,
+}) {}
 
 // What the page the app shows is doing about pico's page, for the strip under the bar.
 export const UpdateState = Schema.Struct({

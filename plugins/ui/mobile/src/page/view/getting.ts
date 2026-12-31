@@ -1,30 +1,47 @@
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
+import * as UiSchema from "effect/ui/UiSchema";
 import { ConnectionStatus } from "@usepico/ui-page/api";
-import { type UpdateState, UpdateStatus } from "../api.ts";
+import { OpenHosts, type UpdateState, UpdateStatus, WhichPicoStatus } from "../api.ts";
 
 const percent = (done: number, total: number) =>
   total === 0 ? 100 : Math.min(100, Math.floor((done / total) * 100));
 
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
+const Message = UiSchema.TaggedEnum({ PressedHosts: {} });
+
 // What the app shows while it has no page of pico's: the fetch of the first one, which is all there is to see.
-// The bar stays where it was when the connection ends or a file fails, and the fetch goes on by itself.
+// The bar stays where it was when the connection ends or a file fails, and the fetch goes on by itself. Each state has
+// a way to the Hosts screen, since this page is the only one the host has.
+const hostsButton = (h: Html.H<typeof Message.Type>, label: string) =>
+  h.button.attr("type", "button").on("click", Message.PressedHosts()).children(label);
+
 export const Getting = Html.component({
   name: "Getting",
   props: Schema.Struct({}),
   model: Schema.Struct({}),
-  message: Schema.Never,
+  message: Message,
   queries: {
     connection: { query: ConnectionStatus, args: () => ({}) },
     update: { query: UpdateStatus, args: () => ({}) },
+    pico: { query: WhichPicoStatus, args: () => ({}) },
   },
 }).make({
   init: () => ({}),
-  update: ($) => $.model,
+  update: { PressedHosts: ($) => $.run(OpenHosts.make().pipe(Command.asNoop)) },
   view: (h) => {
+    if (Option.exists(AsyncResult.value(h.queries.pico), ({ _tag }) => _tag === "Unpaired"))
+      return h.section
+        .class("pico-getting")
+        .children(
+          h.h1("This phone was unpaired"),
+          h.p("pico no longer accepts it. Pair it again to get pico's page."),
+          hostsButton(h, "Pair again"),
+        );
     const update: UpdateState | undefined = Option.getOrUndefined(
       AsyncResult.value(h.queries.update),
     );
@@ -61,6 +78,7 @@ export const Getting = Html.component({
             h.p("pico's newest page did not start, and this phone has no page from before"),
             h.p(refused.reason),
           ),
+      hostsButton(h, "Hosts"),
     );
   },
 });

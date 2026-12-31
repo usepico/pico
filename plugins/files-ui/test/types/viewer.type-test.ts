@@ -17,9 +17,13 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 const plainText = Plain.toLayer(FileViewer.text((h, { text }) => h.pre(text)));
 const plainDirectory = Plain.toLayer(FileViewer.directory((h) => h.div));
+const plainBytes = Plain.toLayer(
+  FileViewer.bytes((h, { file, data }) => h.p(`${file.path}: ${data.length} bytes`)),
+);
 
 export const textKeepsNothingExtra: Same<Needs<typeof plainText>, Daemon> = true;
 export const directoryKeepsNothingExtra: Same<Needs<typeof plainDirectory>, Daemon> = true;
+export const bytesKeepsNothingExtra: Same<Needs<typeof plainBytes>, Daemon> = true;
 
 const drawnText = Drawn.toLayer(
   FileViewer.text((h, { text }) =>
@@ -30,5 +34,12 @@ const drawnDirectory = Drawn.toLayer(
   FileViewer.directory((h) => Chart.render(h, { props: { text: "" }, fallback: () => h.p("…") })),
 );
 
+const drawnBytes = Drawn.toLayer(
+  FileViewer.bytes((h, { data }) =>
+    Chart.render(h, { props: { text: String(data.length) }, fallback: () => h.p("…") }),
+  ),
+);
+
 export const textCarriesChart: Same<Needs<typeof drawnText>, Daemon | Chart> = true;
 export const directoryCarriesChart: Same<Needs<typeof drawnDirectory>, Daemon | Chart> = true;
+export const bytesCarriesChart: Same<Needs<typeof drawnBytes>, Daemon | Chart> = true;

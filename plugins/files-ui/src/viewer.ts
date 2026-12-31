@@ -1,7 +1,4 @@
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Queue from "effect/Queue";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -10,21 +7,18 @@ import * as Mount from "effect/ui/Mount";
 import type * as Renderer from "effect/ui/Renderer";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
-import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import { Daemon, WatchShown } from "@usepico/ui/client";
-import { FilesUiApi } from "./actions.ts";
+import { WatchShown } from "@usepico/ui/client";
 import { type Entry, FileViewProps, type Line, Listing } from "./schemas.ts";
+import { bytes } from "./bytes.ts";
+import { type FileOf, type FolderOf, note, reads, type ViewOf } from "./viewer-kit.ts";
 import { basename } from "./ui/names.ts";
 import { Listed, Offline, queries } from "./ui/queries.ts";
 import { mebibytes } from "./ui/size.ts";
 import styles from "./ui/files.module.css";
 
 export const textLimit = 1024 * 1024;
-
-type FileOf = Extract<(typeof FileViewProps.Type)["file"], { readonly kind: "file" }>;
-type FolderOf = Extract<(typeof FileViewProps.Type)["file"], { readonly kind: "directory" }>;
 
 export interface TextShown {
   readonly file: FileOf;
@@ -65,40 +59,22 @@ const decoded = (bytes: Uint8Array, cut: boolean) => {
   return decoder.decode(bytes.subarray(0, end));
 };
 
-const reading = (file: FileOf) =>
-  Stream.callback<typeof Message.Type, never, Daemon>((queue) =>
-    Effect.gen(function* () {
-      const daemon = yield* Daemon;
-      yield* Queue.offer(queue, Message.Reading());
-      const truncated = file.size > textLimit;
-      if (file.size === 0)
-        return yield* Queue.offer(queue, Message.Loaded({ text: "", truncated }));
-      const { data } = yield* daemon
-        .call(FilesUiApi.actions.read, { path: file.path, length: Math.min(file.size, textLimit) })
-        .pipe(
-          Effect.tapError((failed) =>
-            Queue.offer(
-              queue,
-              failed._tag === "Offline"
-                ? Message.Offline()
-                : Message.Failed({ message: failed.message }),
-            ),
-          ),
-          Effect.retry({
-            while: ({ _tag }) => _tag === "Offline",
-            schedule: Schedule.spaced("1 second"),
-          }),
-        );
-      yield* Queue.offer(queue, Message.Loaded({ text: decoded(data, truncated), truncated }));
-    }).pipe(Effect.ignore),
+const reading = (file: FileOf) => {
+  const truncated = file.size > textLimit;
+  return reads(file, Math.min(file.size, textLimit)).pipe(
+    Stream.map((read) =>
+      read._tag === "Got"
+        ? Message.Loaded({ text: decoded(read.data, truncated), truncated })
+        : read._tag === "Failed"
+          ? Message.Failed({ message: read.message })
+          : read._tag === "Offline"
+            ? Message.Offline()
+            : Message.Reading(),
+    ),
   );
+};
 
 const keyOf = (line: Line | undefined) => (line === undefined ? "" : `${line.from}-${line.to}`);
-
-const note = <Msg>(h: Html.H<Msg>, role: "status" | "alert", text: string) =>
-  h.p.class(styles.notice).attr("role", role).children(text);
-
-type ViewOf<Shown, R> = <Msg>(h: Html.H<Msg>, shown: Shown) => View.Content<Msg, R>;
 
 const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?: boolean }) =>
   Html.component({
@@ -251,4 +227,5 @@ const directory = <R = never>(view: ViewOf<DirectoryShown, R>) =>
     })
     .pipe(Component.provide(queries));
 
-export const FileViewer = { text, directory };
+export { type BytesShown } from "./bytes.ts";
+export const FileViewer = { text, directory, bytes };

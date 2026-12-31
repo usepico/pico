@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import * as Locator from "effect/ui/testing/Locator";
+import * as Component from "effect/ui/Component";
+import { OpenHosts } from "@usepico/ui-mobile/api";
 import { Getting } from "@usepico/ui-mobile/getting";
 
 const bar = HtmlLocator.role("progressbar");
@@ -15,6 +17,7 @@ it.effect(
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(Getting, {});
       scene
+        .loaded("pico", { _tag: "Paired" })
         .loaded("connection", { _tag: "Connecting" })
         .loaded("update", first)
         .expect(HtmlLocator.role("heading"))
@@ -50,6 +53,7 @@ it.effect("says which file failed, that it tries again, and that a newest page d
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(Getting, {});
     scene
+      .loaded("pico", { _tag: "Paired" })
       .loaded("connection", { _tag: "Connected", port: 1 })
       .loaded("update", {
         ...first,
@@ -78,10 +82,62 @@ it.effect("shows nothing when the app already has a page of pico's to show", () 
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(Getting, {});
     scene
+      .loaded("pico", { _tag: "Paired" })
       .loaded("connection", { _tag: "Connecting" })
       .loaded("update", { ...first, installed: false })
       .expect(HtmlLocator.role("heading"))
       .toBeAbsent();
     expect(scene).toBeDefined();
   }),
+);
+
+it.effect(
+  "says that the host was unpaired instead of fetching, and leads to the app's own page",
+  () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(Getting, {});
+      scene
+        .loaded("pico", { _tag: "Unpaired" })
+        .loaded("connection", { _tag: "Disconnected", reason: "pico no longer accepts this phone" })
+        .loaded("update", first)
+        .expect(HtmlLocator.role("heading"))
+        .toHaveText("This phone was unpaired")
+        .expect(bar)
+        .toBeAbsent()
+        .click(HtmlLocator.role("button", { name: "Pair again" }))
+        .resolve(OpenHosts, Component.noop);
+      expect(scene).toBeDefined();
+    }),
+);
+
+it.effect(
+  "leads to the Hosts screen from every state of the first fetch, so that a pico that never delivers its page does not hold the phone",
+  () =>
+    Effect.gen(function* () {
+      const hosts = HtmlLocator.role("button", { name: "Hosts" });
+      const scene = yield* HtmlScene.make(Getting, {});
+      scene
+        .loaded("pico", { _tag: "Paired" })
+        .loaded("connection", { _tag: "Connecting" })
+        .loaded("update", first)
+        .expect(hosts)
+        .toExist()
+        .loaded("connection", { _tag: "Disconnected", reason: "pico/server stopped" })
+        .expect(hosts)
+        .toExist()
+        .loaded("connection", { _tag: "Connected", port: 1 })
+        .loaded("update", {
+          ...first,
+          progress: { _tag: "Fetching", done: 1, total: 4 },
+          bar: { done: 1, total: 4 },
+        })
+        .expect(hosts)
+        .toExist()
+        .loaded("update", { ...first, refused: { id: "bbbbbbbbbbbb", reason: "it did not start" } })
+        .expect(hosts)
+        .toExist()
+        .click(hosts)
+        .resolve(OpenHosts, Component.noop);
+      expect(scene).toBeDefined();
+    }),
 );

@@ -1,5 +1,4 @@
 import SwiftUI
-import Capacitor
 
 @main
 struct CapacitorApp: App {
@@ -7,13 +6,10 @@ struct CapacitorApp: App {
 
     var body: some Scene {
         WindowGroup {
-            CapacitorView()
+            HostScreenView()
                 .ignoresSafeArea(.container)
                 .onOpenURL { url in
-                    SceneDelegateProxy.shared.handle(openURL: url)
-                }
-                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                    SceneDelegateProxy.shared.handle(userActivity: activity)
+                    HostScreen.open(link: url.absoluteString)
                 }
         }
     }

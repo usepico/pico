@@ -1,0 +1,151 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as Query from "effect/ui/Query";
+import { localRelay, picoBehind } from "@usepico/ui-page/testing/relay";
+import { AskPairing, Pair, RemoveHost, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
+import { Hosts, type AppShell, neverAsked } from "@usepico/ui-mobile/hosts";
+import { Saved } from "@usepico/ui-mobile/which-pico";
+
+// The app's own page over a phone whose app keeps what it is given, and fails when it is told to.
+const appShell = Effect.gen(function* () {
+  const links = yield* Queue.unbounded<string>();
+  const kept = {
+    added: [] as Array<string>,
+    broken: undefined as string | undefined,
+    unremovable: undefined as string | undefined,
+  };
+  const shell: AppShell = {
+    state: Effect.succeed({ _tag: "Ready", current: null, hosts: [], pending: null }),
+    changes: Stream.never,
+    add: (pairing) =>
+      Effect.suspend(() => {
+        if (kept.broken !== undefined) return Effect.fail(kept.broken);
+        kept.added.push(pairing);
+        return Effect.void;
+      }),
+    rename: () => Effect.void,
+    remove: () =>
+      Effect.suspend(() =>
+        kept.unremovable === undefined ? Effect.void : Effect.fail(kept.unremovable),
+      ),
+    restore: Effect.void,
+    show: () => Effect.void,
+    close: Effect.void,
+    readAgain: Effect.void,
+    startOver: Effect.void,
+    scan: Effect.succeed("usepico://pair?offer=scanned"),
+    deviceName: Effect.succeed("test phone"),
+    links: Stream.fromQueue(links),
+  };
+  return { shell, kept, open: (link: string) => Queue.offer(links, link) };
+});
+
+const served = (shell: AppShell) =>
+  Effect.gen(function* () {
+    const asked = yield* neverAsked;
+    const context = yield* Layer.build(Hosts(shell, asked).pipe(Layer.provideMerge(Query.layer())));
+    // The commands ask for the services of a page that they do not use here.
+    const run = <A, E>(effect: Effect.Effect<A, E, unknown>) =>
+      Effect.provideContext(effect, context) as Effect.Effect<A, E>;
+    return { context, asked, run };
+  });
+
+describe("the app's own page over the phone", () => {
+  it.effect(
+    "pairs with the pico and gives the app the pairing as the host's own page will read it, with the token this phone got and the pico's name",
+    () =>
+      Effect.gen(function* () {
+        const relay = yield* localRelay;
+        const pico = yield* picoBehind(relay.url);
+        const { shell, kept } = yield* appShell;
+        const { context, run } = yield* served(shell);
+        const pair = Context.get(context, Pair);
+        yield* run(pair({ offer: yield* pico.offer, deviceName: "test phone" }));
+        expect(kept.added).toHaveLength(1);
+        const saved = yield* Schema.decodeUnknownEffect(Saved)(kept.added[0]);
+        expect(saved._tag).toBe("Paired");
+        expect((yield* pico.devices).map(({ name }) => name)).toStrictEqual(["test phone"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "says that pico paired the phone when the app did not keep the host, and keeps the same pairing on a second try without a new link",
+    () =>
+      Effect.gen(function* () {
+        const relay = yield* localRelay;
+        const pico = yield* picoBehind(relay.url);
+        const { shell, kept } = yield* appShell;
+        const { context, run } = yield* served(shell);
+        kept.broken = "the keychain is locked";
+        const notKept = { _tag: "NotSaved", problem: "the keychain is locked" };
+        expect(
+          yield* Effect.flip(
+            run(Context.get(context, Pair)({ offer: yield* pico.offer, deviceName: "test phone" })),
+          ),
+        ).toStrictEqual(notKept);
+        expect(yield* Effect.flip(run(Context.get(context, SavePairing)({})))).toStrictEqual(
+          notKept,
+        );
+        expect(kept.added).toStrictEqual([]);
+        kept.broken = undefined;
+        yield* run(Context.get(context, SavePairing)({}));
+        expect(kept.added).toHaveLength(1);
+        expect(yield* pico.devices).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("says why a link that pico refuses cannot pair, and gives the app nothing", () =>
+    Effect.gen(function* () {
+      const relay = yield* localRelay;
+      const pico = yield* picoBehind(relay.url);
+      const { shell, kept } = yield* appShell;
+      const { context, run } = yield* served(shell);
+      const used = yield* pico.offer;
+      yield* run(Context.get(context, Pair)({ offer: used, deviceName: "first" }));
+      expect(
+        yield* Effect.flip(run(Context.get(context, Pair)({ offer: used, deviceName: "second" }))),
+      ).toStrictEqual({ _tag: "NotPaired", failure: "refused" });
+      expect(kept.added).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "asks for the form with the link the app was opened with, and with the camera when asked to",
+    () =>
+      Effect.gen(function* () {
+        const { shell, open } = yield* appShell;
+        const { context, asked, run } = yield* served(shell);
+        yield* open("usepico://pair?offer=abc");
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+        expect(yield* SubscriptionRef.get(asked)).toStrictEqual({
+          nth: 1,
+          link: "usepico://pair?offer=abc",
+          scan: false,
+        });
+        yield* run(Context.get(context, AskPairing)({ scan: true }));
+        expect(yield* SubscriptionRef.get(asked)).toStrictEqual({ nth: 2, link: null, scan: true });
+        expect(yield* run(Context.get(context, ScanCode)({}))).toBe("usepico://pair?offer=scanned");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "tells the screen why the app could not remove a host, which is a change that did not happen",
+    () =>
+      Effect.gen(function* () {
+        const { shell, kept } = yield* appShell;
+        const { context, run } = yield* served(shell);
+        kept.unremovable = "the keychain is locked";
+        expect(yield* Effect.flip(run(Context.get(context, RemoveHost)({ hostId: "a" })))).toBe(
+          "the keychain is locked",
+        );
+        kept.unremovable = undefined;
+        yield* run(Context.get(context, RemoveHost)({ hostId: "a" }));
+      }).pipe(Effect.scoped),
+  );
+});

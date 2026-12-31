@@ -37,8 +37,8 @@ export const showStack = (
   {
     bar: header,
     pages: container,
-    pair,
-  }: { readonly bar: HTMLElement; readonly pages: HTMLElement; readonly pair: () => void },
+    hosts,
+  }: { readonly bar: HTMLElement; readonly pages: HTMLElement; readonly hosts: () => void },
   requests: Queue.Dequeue<OpenRequest>,
   shown: PubSub.PubSub<ShownTabs>,
 ) =>
@@ -67,7 +67,7 @@ export const showStack = (
 
     const bar = makeBar(header, {
       back: () => goTo(back(stack)),
-      pair,
+      hosts,
       menu: (button) =>
         menu.show(button, (make) =>
           run(
@@ -207,7 +207,8 @@ export const showStack = (
     container.addEventListener("touchcancel", letGo);
     keepPresses(container, run);
 
-    stack = restored(yield* store.load, newId);
+    const loaded = yield* store.load;
+    stack = restored(loaded.tabs, newId);
     for (const page of stack) {
       container.append(elementOf(page));
       yield* roots.show(page.id, page.tab);
@@ -244,8 +245,20 @@ export const showStack = (
         }),
       ),
     );
-    const showOffer = ({ plugins, openers }: Parameters<typeof menu.update>[0]) =>
+    // A host whose stack was never saved is one that was just paired: it opens on a new session, once its plugin offers one.
+    let fresh = !loaded.saved;
+    const showOffer = ({ plugins, openers }: Parameters<typeof menu.update>[0]) => {
       menu.update({ plugins: besidesHome(plugins), openers });
+      const opener = openers.find(({ label }) => label === "New session");
+      if (!fresh || opener === undefined) return;
+      fresh = false;
+      if (stack.length > 1) return;
+      run(
+        Effect.map(opener.open([topOf(stack).tab]), (tab) =>
+          open({ ...tab, where: "tab", caller: null }),
+        ),
+      );
+    };
     // Each list reaches the pages ahead of the openers, or a page would be built twice.
     const shownLists = Stream.tap(plugins, (list) =>
       Effect.andThen(

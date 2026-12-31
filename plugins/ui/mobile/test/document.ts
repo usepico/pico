@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 // Answers the names of the registered ones.
 export const phoneDocument = () => {
   document.body.innerHTML =
-    '<header id="bar"></header><div id="status"></div><main id="getting"></main><main id="pages"></main><div id="pair"></div>' +
+    '<header id="bar"></header><div id="status"></div><main id="getting"></main><main id="pages"></main><main id="hosts"></main><div id="pair"></div>' +
     '<script type="application/json" id="content">{"id":"aaaaaaaaaaaa","plugins":[]}</script>';
   const registered: Array<string> = [];
   Object.defineProperty(globalThis, "CSS", {
@@ -20,4 +20,11 @@ export const phoneDocument = () => {
 export const textOf = (id: string) => document.getElementById(id)?.textContent ?? "";
 
 export const settled = (check: () => boolean) =>
-  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 10_000 }));
+  Effect.yieldNow.pipe(
+    Effect.repeat({ until: check, times: 10_000 }),
+    Effect.flatMap(() =>
+      check()
+        ? Effect.void
+        : Effect.die(new Error(`settled: the check still fails after 10000 turns`)),
+    ),
+  );

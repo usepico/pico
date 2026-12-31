@@ -133,7 +133,7 @@ describe("the phone app and the pico of its home", () => {
           Effect.scoped(
             Effect.gen(function* () {
               yield* mirrored(serverDir, file);
-              return yield* (yield* onFile(file, store)).stack.load;
+              return (yield* (yield* onFile(file, store)).stack.load).tabs;
             }),
           );
         yield* Effect.scoped(
@@ -143,7 +143,7 @@ describe("the phone app and the pico of its home", () => {
             app.stack.save(tabs);
             yield* app.stack.load.pipe(
               Effect.tap(() => Effect.yieldNow),
-              Effect.repeat({ until: (held) => held.length > 0, times: 1_000 }),
+              Effect.repeat({ until: (held) => held.tabs.length > 0, times: 1_000 }),
             );
             yield* startServer(b.home, b.serverDir, plugins);
             yield* mirrored(b.serverDir, file);
@@ -177,7 +177,7 @@ describe("the phone app and the pico of its home", () => {
         app.stack.save([]);
         app.stack.save(tabs);
         yield* app.stack.written;
-        expect(yield* app.stack.load).toStrictEqual(tabs);
+        expect((yield* app.stack.load).tabs).toStrictEqual(tabs);
       }).pipe(Effect.scoped),
   );
 

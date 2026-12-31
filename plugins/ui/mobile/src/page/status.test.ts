@@ -4,7 +4,7 @@ import * as Component from "effect/ui/Component";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import * as Locator from "effect/ui/testing/Locator";
-import { AskPairing } from "@usepico/ui-mobile/api";
+import { OpenHosts } from "@usepico/ui-mobile/api";
 import { Status } from "@usepico/ui-mobile/view";
 
 const status = HtmlLocator.role("status");
@@ -46,7 +46,7 @@ it.effect("says that the phone was unpaired and leads to the pairing page", () =
       .expect(status)
       .toHaveText("This phone was unpaired")
       .click(HtmlLocator.role("button", { name: "Pair again" }))
-      .resolve(AskPairing, Component.noop);
+      .resolve(OpenHosts, Component.noop);
     expect(scene).toBeDefined();
   }),
 );

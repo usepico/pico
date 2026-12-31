@@ -31,15 +31,14 @@ it.effect(
 );
 
 it.effect(
-  "starts the app's own page, which has the pairing page and says why it is disconnected, while the phone has no native app behind it",
+  "starts the app's own page, which says that it cannot read the hosts while the phone has no native app behind it",
   () =>
     Effect.gen(function* () {
-      phoneDocument();
-      yield* Effect.promise(() => import("@usepico/ui-mobile/installed-page"));
-      yield* settled(() => textOf("pair") !== "");
-      expect(textOf("getting")).toContain("Getting pico ready on this phone");
-      expect(textOf("getting")).toContain("Disconnected");
-      expect(textOf("pair")).toContain("Pair this phone");
+      const registered = phoneDocument();
+      yield* Effect.promise(() => import("@usepico/ui-mobile/app-page"));
+      yield* settled(() => textOf("hosts") !== "");
+      expect(textOf("hosts")).toContain("This phone could not read its hosts");
+      expect(registered).toContain("--background");
     }),
   20_000,
 );

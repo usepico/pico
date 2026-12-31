@@ -8,6 +8,7 @@ import {
   anchor,
   anchorTop,
   atTheEnd,
+  field,
   hidden,
   jumpTick,
   rowShown,
@@ -18,7 +19,13 @@ import {
   view,
   wheel,
 } from "../test/jump-to-latest.ts";
-import { resizedTo, settled, promise } from "../test/layout-window.ts";
+import {
+  moveToNewSpace,
+  openFromTree,
+  resizedTo,
+  settled,
+  promise,
+} from "../test/layout-window.ts";
 import { long, look, open, railHome } from "../test/message-rail.ts";
 import { FirstParty } from "../test/pico.ts";
 
@@ -153,6 +160,91 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect((yield* view(page)).scrollTop).toBeLessThan(-80);
         const kept = yield* anchorTop(page, wheeled?.seqs ?? "");
         expect(Math.abs((kept ?? Number.NaN) - (wheeled?.top ?? 0))).toBeLessThan(2);
+      }),
+  );
+
+  it.effect(
+    "takes the view to the end when the Send button is pressed with the focus outside the conversation, as on a phone, where a pressed button takes none",
+    () =>
+      Effect.gen(function* () {
+        const { window, page } = yield* railHome();
+        yield* open(window, long);
+        yield* resizedTo(window, 1400, 900);
+        yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
+        yield* jumpTick(page, 1);
+        yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
+        yield* promise(async () => {
+          await field(page).fill("Sent with no focus");
+          await page.evaluate(() => {
+            (document.activeElement as HTMLElement | null)?.blur();
+            document.addEventListener("mousedown", (event) => event.preventDefault(), true);
+          });
+        });
+        const focused = yield* promise(() =>
+          page.evaluate(() => document.activeElement === document.body),
+        );
+        expect(focused).toBe(true);
+        yield* promise(() => page.getByRole("button", { name: "Send", exact: true }).click());
+        yield* atTheEnd(page, "Sent with no focus");
+        yield* Effect.sleep("2 seconds");
+        const now = yield* view(page);
+        expect(now.scrollTop).toBe(0);
+        expect(yield* rowShown(page, "Sent with no focus")).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "takes only the conversation that the person pressed in to the end when a second Space holds the same session",
+    () =>
+      Effect.gen(function* () {
+        const { window, page } = yield* railHome();
+        yield* open(window, long);
+        yield* resizedTo(window, 1400, 900);
+        yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
+        yield* jumpTick(page, 1);
+        yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
+        yield* moveToNewSpace(window, 0, "Sessions");
+        yield* openFromTree(window, long);
+        yield* promise(() => field(page).waitFor());
+        const tops = () =>
+          promise(() =>
+            page.evaluate(() =>
+              [...document.querySelectorAll('[aria-label="Conversation"]')].map((each) => ({
+                top: each.scrollTop,
+                shown: each.getClientRects().length > 0,
+              })),
+            ),
+          );
+        const before = yield* tops();
+        expect(before.length).toBe(2);
+        expect(before.filter((each) => each.shown).length).toBe(1);
+        yield* promise(() =>
+          page.evaluate(() => {
+            const visible = [...document.querySelectorAll('[aria-label="Conversation"]')].find(
+              (each) => each.getClientRects().length > 0,
+            );
+            visible?.scrollBy({ top: -3000 });
+          }),
+        );
+        yield* settled(tops(), (all) => (all.find((each) => each.shown)?.top ?? 0) < -80);
+        yield* promise(() =>
+          page.evaluate(() => {
+            const log: Array<boolean> = [];
+            Object.assign(window, { glides: log });
+            for (const each of document.querySelectorAll('[aria-label="Conversation"]'))
+              new MutationObserver(() => {
+                if (each.hasAttribute("data-gliding")) log.push(each.getClientRects().length > 0);
+              }).observe(each, { attributes: true, attributeFilter: ["data-gliding"] });
+          }),
+        );
+        yield* sendFrom(page, "Sent in the second Space", "enter");
+        yield* settled(tops(), (all) => all.find((each) => each.shown)?.top === 0, "20 seconds");
+        yield* Effect.sleep("1 second");
+        const glides = yield* promise(() =>
+          page.evaluate(() => (window as unknown as { glides: Array<boolean> }).glides),
+        );
+        expect(glides.length).toBeGreaterThan(0);
+        expect(glides.every((shown) => shown)).toBe(true);
       }),
   );
 });

@@ -3414,6 +3414,20 @@ catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harnes
 [[mutant]]
 id = 'conversation-ui: a message sent from the field does not take the view to the end'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = "if (here && !toEnd.gliding()) toEnd.start();"
-replace = "void here;"
+find = "if (lastPressHere && !toEnd.gliding()) toEnd.start();"
+replace = "void lastPressHere;"
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes the view to the end when the person sends from the message field, by Enter or by the Send button, and moves nothing when it was at the end" }
+
+[[mutant]]
+id = 'conversation-ui: a pointer press does not tell the conversation that it was pressed in'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'document.addEventListener("pointerdown", touched, { capture: true });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes the view to the end when the Send button is pressed with the focus outside the conversation, as on a phone, where a pressed button takes none" }
+
+[[mutant]]
+id = 'conversation-ui: a message sent in one conversation takes every conversation of the session to the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = "lastPressHere = inSection(event.target);"
+replace = "lastPressHere = true;"
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest-send.large.test.ts', harness = 'vitest-large', title = "takes only the conversation that the person pressed in to the end when a second Space holds the same session" }

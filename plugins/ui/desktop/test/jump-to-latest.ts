@@ -117,8 +117,7 @@ export const rowShown = (page: Page, text: string) =>
   );
 
 // The tick that is current and how many there are.
-export const current = (page: Page) =>
-  look(page).pipe(Effect.map((now) => [now.current, now.ticks]));
+const current = (page: Page) => look(page).pipe(Effect.map((now) => [now.current, now.ticks]));
 
 // The first user row that stands whole in the view, and where its top stands below the view's top.
 export const anchor = (page: Page) =>

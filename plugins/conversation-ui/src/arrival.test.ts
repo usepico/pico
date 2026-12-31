@@ -327,7 +327,7 @@ describe("a conversation that is given a place", () => {
         yield* daemon.commit([target]);
         const { element, arrive } = yield* show(daemon, s1);
         yield* settled(() => rowOf(element, target.seq) !== null);
-        const { scrolled } = scrollerOf(element);
+        const { scrolled, scroller } = scrollerOf(element);
         const row = rowOf(element, target.seq) as HTMLElement;
         standAt(row, 300);
         yield* arrive({ seq: target.seq });
@@ -344,11 +344,14 @@ describe("a conversation that is given a place", () => {
         yield* daemon.commit([said("typing does not end it")]);
         yield* settled(() => scrolled.length === 3);
         pressEnter(field, {});
-        yield* idle;
+        yield* settled(() => scroller.hasAttribute("data-gliding"));
+        yield* Effect.promise(() => new Promise((done) => setTimeout(done, 700)));
+        expect(scroller.hasAttribute("data-gliding")).toBe(false);
+        const landed = scrolled.length;
         standAt(row, 600);
         yield* daemon.commit([said("and now?"), said("later still")]);
         yield* settled(() => false);
-        expect(scrolled.length).toBe(3);
+        expect(scrolled.length).toBe(landed);
       }).pipe(Effect.scoped),
   );
 

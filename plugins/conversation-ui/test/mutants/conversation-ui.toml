@@ -2937,3 +2937,10 @@ find = '''
 replace = '''
 '''
 catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "keeps each of two conversations side by side with a rail of its own at the edge of its own Panel, and a click on a tick moves the conversation of the Panel it was made in" }
+
+[[mutant]]
+id = 'conversation-ui: the held row is named in another attribute than the scroller says'
+file = 'plugins/conversation-ui/src/places.ts'
+find = 'export const holdingAttribute = "data-holding";'
+replace = 'export const holdingAttribute = "data-held";'
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }

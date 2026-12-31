@@ -166,3 +166,17 @@ file = 'plugins/message-rail-ui/src/ui/rail.ts'
 find = 'const current = currentOf(rows, ticks, at);'
 replace = 'const current = currentOf(rows, ticks, Seq.make(at === null ? 0 : at + 1));'
 catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "marks the tick of the last user message at or before the row at the reading position as current, else the first" }
+
+[[mutant]]
+id = 'message-rail-ui: the rail is listed under another type'
+file = 'plugins/message-rail-ui/src/api.ts'
+find = 'export const railType = "pico/message-rail-ui/rail";'
+replace = 'export const railType = "pico/message-rail-ui/ticks";'
+catcher = { test = 'plugins/message-rail-ui/src/plugin.test.ts', title = 'lists the rail on the right after the items already there' }
+
+[[mutant]]
+id = 'message-rail-ui: the plugin stays on without pico/conversation-ui'
+file = 'plugins/message-rail-ui/src/index.ts'
+find = 'requires: [UiApi, ConversationUiApi],'
+replace = 'requires: [UiApi],'
+catcher = { test = 'plugins/message-rail-ui/src/requires.test.ts', title = 'is on beside pico/conversation-ui and pico/ui, and off without either, so no side item is listed with nobody to draw it' }

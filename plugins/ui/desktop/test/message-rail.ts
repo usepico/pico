@@ -137,9 +137,9 @@ export const railHome = (toml = "", plugins: Readonly<Record<string, Files>> = {
       });
     yield* script("pico/transcript/write", {
       session: short,
-      entries: turn(1) as unknown as Schema.Json,
+      entries: turn(13) as unknown as Schema.Json,
     });
-    for (const n of [1, 2])
+    for (const n of [4, 5])
       yield* script("pico/transcript/write", {
         session: pair,
         entries: turn(n) as unknown as Schema.Json,

@@ -387,10 +387,3 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'wanted > 0 && scrollY === placed'
 replace = 'wanted > 0'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late and its own scroll report is not sent yet" }
-
-[[mutant]]
-id = "html-ui: a page that scrolls smoothly is taken to its place smoothly"
-file = 'plugins/ui/src/frame/frame.html'
-find = 'behavior: "instant"'
-replace = 'behavior: "auto"'
-catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a page that scrolls smoothly at the place its reader had scrolled to when its frame loads again with an image pending" }

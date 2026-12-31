@@ -117,7 +117,7 @@ id = "package: install.sh names no sha256"
 file = 'scripts/release-package.ts'
 find = '.replace("@sha256@", sha256)'
 replace = '.replace("@sha256@", "")'
-catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used" }
 
 [[mutant]]
 id = "package: install.sh names no version"
@@ -245,7 +245,7 @@ find = '''
   exec </dev/null
 '''
 replace = ''
-catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used" }
 
 [[mutant]]
 id = "install: the temporary directory stays after the run"
@@ -254,7 +254,7 @@ find = '''  elif [ -n "$tmp" ]; then
     rm -rf "$tmp"'''
 replace = '''  elif [ -n "$tmp" ]; then
     true'''
-catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used" }
 
 [[mutant]]
 id = "install: an interrupt leaves the temporary directory"
@@ -284,7 +284,7 @@ id = "install: the PATH line names no PICO_HOME for another home"
 file = 'scripts/release/install.sh'
 find = '  if [ -n "${PICO_HOME:-}" ]; then'
 replace = '  if false; then'
-catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used" }
 
 [[mutant]]
 id = "install: PICO_HOME is printed for the default home"
@@ -326,7 +326,7 @@ id = "install: the download base cannot be overridden"
 file = 'scripts/release/install.sh'
 find = '${PICO_RELEASE_URL:-https://github.com/$repo/releases/download/$version}'
 replace = 'https://github.com/$repo/releases/download/$version'
-catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+catcher = { test = 'scripts/release-install.test.ts', title = "install.sh > installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used" }
 
 [[mutant]]
 id = "release workflow: publish does not wait for the build"
@@ -596,7 +596,7 @@ id = "install.ps1: the temporary directory stays after the run"
 file = 'scripts/release/install.ps1'
 find = '{ Remove-Tree $tmp }'
 replace = '{ $null }'
-catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used" }
 
 [[mutant]]
 id = "install.ps1: the caller's exit code is lost"
@@ -647,7 +647,7 @@ id = "install.ps1: a custom home is not printed"
 file = 'scripts/release/install.ps1'
 find = '''if ($custom) { Write-Host ('  $env:PICO_HOME'''
 replace = '''if ($false) { Write-Host ('  $env:PICO_HOME'''
-catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used" }
+catcher = { test = 'scripts/release-install-windows.test.ts', title = "install.ps1 > installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used" }
 
 [[mutant]]
 id = "install.ps1: a caller that never set LASTEXITCODE gets it set"

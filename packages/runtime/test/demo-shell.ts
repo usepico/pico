@@ -61,7 +61,7 @@ const main = Effect.gen(function* () {
         env,
       });
       const millis = (yield* Clock.currentTimeMillis) - from;
-      yield* say(`$ pico ${command}  (exit ${run.code}, ${millis} ms)\n${run.stdout.trimEnd()}`);
+      yield* say(`$ usepico ${command}  (exit ${run.code}, ${millis} ms)\n${run.stdout.trimEnd()}`);
     });
   const call = (action: string, input: Schema.Json) =>
     Effect.scoped(

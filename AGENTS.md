@@ -123,7 +123,7 @@ Run pico from a release in a temporary home. Never run a checkout's pico against
 such as `~/.pico` or `~/.pico-next`, and never install a development build into one.
 
 ```sh
-bun run install:home --home /tmp/pico-dev    # builds pico and pico-launcher, and writes this checkout's release into the home
+bun run install:home --home /tmp/pico-dev    # builds usepico and pico-launcher, and writes this checkout's release into the home
 /tmp/pico-dev/bin/usepico --home /tmp/pico-dev start
 /tmp/pico-dev/bin/usepico --home /tmp/pico-dev update --checkout .    # after an edit: build, stage, restart
 /tmp/pico-dev/bin/usepico --home /tmp/pico-dev stop

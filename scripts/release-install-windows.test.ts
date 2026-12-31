@@ -110,7 +110,7 @@ const leftovers = (home: string) =>
   readdirSync(home).filter((name) => name.startsWith(".install-"));
 
 describe("install.ps1", { timeout: 60_000 }, () => {
-  it("installs into an empty home, starts that version, and prints how to put pico on PATH for the home it used", () => {
+  it("installs into an empty home, starts that version, and prints how to put usepico on PATH for the home it used", () => {
     const { home, env } = setup();
     const run = install(packaged("2026.1229.0"), env);
     expect(run.code).toBe(0);

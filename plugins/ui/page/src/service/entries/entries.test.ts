@@ -13,11 +13,14 @@ import { Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { EntriesFailed } from "@usepico/ui/client";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import {
+  firstBatch,
+  isDeleted,
   makePico,
   note,
   openWindow,
   quiet,
   s2,
+  seenBefore,
   until,
   withSessions,
 } from "../../../test/entries.ts";
@@ -27,27 +30,6 @@ const upTo = (last: number, first = 1) =>
   Array.from({ length: last - first + 1 }, (_, n) => first + n);
 const dataOf = (entries: ReadonlyArray<Entry> | undefined, seq: number) =>
   entries?.find((entry) => entry.seq === seq)?.data;
-
-const isDeleted = [Exit.fail(EntriesFailed.Deleted())];
-
-const firstBatch = [Seq.make(4), Seq.make(5), Seq.make(6), Seq.make(7)] as const;
-
-// A device that has S1, with its first batch in full, and S2, both opened once in a window since
-// closed, and the pico they come from, still running.
-const seenBefore = Effect.gen(function* () {
-  const pico = yield* makePico;
-  const server = yield* pico.start;
-  yield* withSessions(pico, s1);
-  const file = `${yield* tempDir}/device.db`;
-  const window = yield* openWindow(pico, file);
-  const one = yield* window.read(window.entries.of(s1));
-  const two = yield* window.read(window.entries.of(s2));
-  yield* until("both sessions", () => one.seen.length > 0 && two.seen.length > 0);
-  const loading = yield* window.read(window.entries.load(s1, firstBatch));
-  yield* until("the first batch", () => loading.ended.length > 0);
-  yield* window.close;
-  return { pico, server, file };
-});
 
 describe("the entries of a session in the window", () => {
   it.effect(
@@ -193,131 +175,6 @@ describe("an outline that fails", () => {
         yield* until("what was missed", () => dataOf(one.seen.at(-1), 19) === "missed");
         yield* pico.write(s3, note("first"));
         yield* until("S3's note", () => newest.seen.at(-1)?.data === "first");
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-});
-
-describe("a deleted session", () => {
-  it.effect(
-    "leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does",
-    () =>
-      Effect.gen(function* () {
-        const { pico, server, file } = yield* seenBefore;
-        yield* pico.remove(s1);
-        yield* server.stop;
-        yield* pico.start;
-        const window = yield* openWindow(pico, file);
-        yield* until("gone", () => window.received("gone").length > 0);
-        expect(window.received("gone")).toStrictEqual([[s1]]);
-        yield* quiet;
-        yield* window.close;
-
-        const offline = yield* openWindow({ serverDir: "/nonexistent" }, file);
-        const one = yield* offline.read(offline.entries.of(s1));
-        const two = yield* offline.read(offline.entries.of(s2));
-        yield* until("S2", () => two.seen.length > 0);
-        yield* quiet;
-        expect(one.seen).toStrictEqual([]);
-        expect(seqsOf(two.seen[0])).toStrictEqual([18]);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.effect(
-    "ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened",
-    () =>
-      Effect.gen(function* () {
-        const pico = yield* makePico;
-        yield* pico.start;
-        yield* withSessions(pico, s1);
-        const file = `${yield* tempDir}/device.db`;
-        const window = yield* openWindow(pico, file);
-        yield* window.linked("Connected");
-        const one = yield* window.read(window.entries.of(s1));
-        const two = yield* window.read(window.entries.of(s2));
-        const latest = yield* window.read(window.entries.latest(s1, "model"));
-        yield* until(
-          "both sessions",
-          () => one.seen.length > 0 && two.seen.length > 0 && latest.seen.at(-1) !== null,
-        );
-        yield* pico.remove(s1);
-        yield* until("the end", () => one.ended.length > 0 && latest.ended.length > 0);
-        expect(one.ended).toStrictEqual(isDeleted);
-        expect(latest.seen.at(-1)).toBeNull();
-        expect(latest.ended).toStrictEqual([Exit.void]);
-        expect(two.ended).toStrictEqual([]);
-
-        const again = yield* window.read(window.entries.of(s1));
-        yield* until("the end again", () => again.ended.length > 0);
-        expect(again).toMatchObject({ seen: [], ended: isDeleted });
-        yield* window.close;
-
-        const offline = yield* openWindow({ serverDir: "/nonexistent" }, file);
-        const held = yield* offline.read(offline.entries.of(s1));
-        yield* quiet;
-        expect(held.seen).toStrictEqual([]);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.effect(
-    "stays on the device for another pico that has it, whose window alone asks for it",
-    () =>
-      Effect.gen(function* () {
-        const { file } = yield* seenBefore;
-        const other = yield* makePico;
-        yield* other.start;
-        const b = yield* openWindow(other, file, "b/");
-        const none = yield* b.read(b.entries.of(s1));
-        yield* until("b's question", () => b.received("gone").length > 0);
-        yield* quiet;
-        expect(b.asked("gone")).toStrictEqual([{ sessions: [s1] }]);
-        expect(none.ended).toStrictEqual(isDeleted);
-        yield* b.close;
-        const a = yield* openWindow({ serverDir: "/nonexistent" }, file, "a/");
-        const one = yield* a.read(a.entries.of(s1));
-        yield* until("S1", () => one.seen.length > 0);
-        expect(seqsOf(one.seen[0])).toStrictEqual(upTo(17));
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.effect(
-    "stays deleted when an array or a details answer on its way arrives afterwards",
-    () =>
-      Effect.gen(function* () {
-        const pico = yield* makePico;
-        yield* pico.start;
-        yield* withSessions(pico, s1);
-        const database = yield* Layer.build(deviceDbAt());
-        const window = yield* openWindow(pico, Layer.succeedContext(database));
-        const one = yield* window.read(window.entries.of(s1));
-        yield* until("S1", () => one.seen.length > 0);
-        yield* window.gates.details.close;
-        const loading = yield* window.read(window.entries.load(s1, firstBatch));
-        yield* until("the request", () => window.asked("details").length > 0);
-        yield* window.gates.outline.close;
-        yield* pico.write(s1, note("on its way"));
-        const two = yield* window.read(window.entries.of(s2));
-        yield* until("both arrays", () => window.received("outline").length === 3);
-
-        yield* pico.remove(s1);
-        yield* pico.remove(s2);
-        yield* until("the ends", () => one.ended.length > 0 && two.ended.length > 0);
-        // As long as the load is read, a new reader joins the same copy.
-        const later = yield* window.read(window.entries.of(s1));
-        yield* window.gates.outline.open;
-        yield* quiet;
-        const last = yield* window.read(window.entries.of(s1));
-        yield* window.gates.details.open;
-        yield* until("the end of the load", () => loading.ended.length > 0);
-        yield* quiet;
-        for (const { ended } of [one, two, later, last]) expect(ended).toStrictEqual(isDeleted);
-        expect([later.seen, last.seen]).toStrictEqual([[], []]);
-        const sql = Context.get(database, SqlClient.SqlClient);
-        expect(yield* sql`SELECT * FROM device_sessions`).toStrictEqual([]);
-        expect(yield* sql`SELECT * FROM device_entries`).toStrictEqual([]);
       }).pipe(Effect.scoped),
     30_000,
   );

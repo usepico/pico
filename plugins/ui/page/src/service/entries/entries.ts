@@ -7,7 +7,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { ConversationUiApi } from "@usepico/conversation-ui/api";
-import type { Entry, SessionId } from "@usepico/transcript/api";
+import { type Entry, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   Daemon,
   type DaemonFailed,
@@ -30,6 +30,10 @@ import {
 } from "./live-copy.ts";
 
 const { details, gone, outline } = ConversationUiApi.actions;
+const wasDeleted = TranscriptApi.actions["was-deleted"];
+
+// One connection can report many sessions, and each is asked about in a call of its own.
+const askedAtOnce = 64;
 
 const messageOf = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
@@ -110,29 +114,53 @@ export const EntriesLive = (pico: string) =>
         }),
       );
 
-      const forget = (sessions: ReadonlyArray<SessionId>) =>
-        Effect.andThen(drafts.forget(sessions), table.forget(sessions));
-
-      const lost = (sessions: ReadonlyArray<SessionId>) =>
-        turn(
-          Effect.gen(function* () {
-            for (const copy of open) if (sessions.includes(copy.session)) yield* copy.deleted;
-            yield* Effect.matchEffect(forget(sessions), {
-              onSuccess: () =>
-                Effect.sync(() => {
-                  for (const session of sessions) known.delete(session);
-                }),
-              // They stay known, so the next connection answers them again.
-              onFailure: (error) => {
-                for (const session of sessions) unremoved.add(session);
-                return Effect.logWarning(
-                  "deleted sessions could not be removed from this device",
-                  error,
-                );
-              },
-            });
-          }),
+      // gone answers every session pico does not have, also one it does not have yet. Only a session that
+      // pico says was deleted is kept as deleted, for it is never a session again.
+      const confirmed = (session: SessionId) =>
+        daemon.call(wasDeleted, { session }).pipe(
+          Effect.map((deleted) => ({ session, deleted })),
+          Effect.catch((failed) =>
+            failed._tag === "Offline"
+              ? Effect.succeed(null)
+              : Effect.as(
+                  Effect.logWarning(`${wasDeleted.name} failed: ${messageOf(failed)}`),
+                  null,
+                ),
+          ),
         );
+
+      // Whoever is told a session was deleted finds it removed from the device, with its mark when pico
+      // confirmed the deletion. A session whose question failed stays known, so the next connection asks again.
+      const lost = (sessions: ReadonlyArray<SessionId>) =>
+        Effect.gen(function* () {
+          const answers = yield* Effect.forEach(sessions, confirmed, { concurrency: askedAtOnce });
+          const answered = answers.filter((answer) => answer !== null);
+          if (answered.length === 0) return;
+          const ids = answered.map(({ session }) => session);
+          const marked = answered.filter(({ deleted }) => deleted).map(({ session }) => session);
+          yield* turn(
+            Effect.gen(function* () {
+              yield* Effect.matchEffect(
+                Effect.andThen(drafts.forget(ids), table.forget(ids, marked)),
+                {
+                  onSuccess: () =>
+                    Effect.sync(() => {
+                      for (const session of ids) known.delete(session);
+                    }),
+                  // They stay known, so the next connection answers them again.
+                  onFailure: (error) => {
+                    for (const session of ids) unremoved.add(session);
+                    return Effect.logWarning(
+                      "deleted sessions could not be removed from this device",
+                      error,
+                    );
+                  },
+                },
+              );
+              for (const copy of open) if (ids.includes(copy.session)) yield* copy.deleted;
+            }),
+          );
+        });
 
       // A draft without a start is of a session that was in pico, so gone alone decides when it goes.
       const learnDrafts = (all: ReadonlyArray<Draft>) =>
@@ -161,15 +189,20 @@ export const EntriesLive = (pico: string) =>
       const copies = yield* RcMap.make({
         lookup: (session: SessionId) =>
           Effect.gen(function* () {
-            const copy = yield* Effect.acquireRelease(
+            const { copy, marked } = yield* Effect.acquireRelease(
               turn(
-                Effect.tap(openLiveCopy(session, table, turn), (copy) => {
+                Effect.gen(function* () {
+                  const copy = yield* openLiveCopy(session, table, turn);
                   open.add(copy);
-                  return unremoved.has(session) ? copy.deleted : Effect.void;
+                  const marked = yield* Effect.orElseSucceed(table.deleted(session), () => false);
+                  if (marked || unremoved.has(session)) yield* copy.deleted;
+                  return { copy, marked };
                 }),
               ),
-              (copy) => Effect.sync(() => open.delete(copy)),
+              ({ copy }) => Effect.sync(() => open.delete(copy)),
             );
+            // The device has the answer, so pico need not be asked.
+            if (marked) return copy;
             yield* learn([session]);
             const input = Stream.fromEffect(
               Effect.flatMap(copy.start, (after) => encoded(outline, { session, after })),

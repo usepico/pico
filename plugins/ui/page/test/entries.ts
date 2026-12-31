@@ -2,6 +2,7 @@
 // a device database in a file, so that a test can stop either and open them again. It records what
 // the window asks pico/server for and what a stream gives its reader.
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Latch from "effect/Latch";
@@ -11,12 +12,13 @@ import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import { tempDir } from "@usepico/kernel/testing";
 import conversationUi from "@usepico/conversation-ui";
-import { s1Entries } from "@usepico/conversation-ui/testing";
+import { s1, s1Entries } from "@usepico/conversation-ui/testing";
 import transcript from "@usepico/transcript";
-import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import ui from "@usepico/ui";
-import { Daemon, Drafts, Entries } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, EntriesFailed } from "@usepico/ui/client";
 import {
   Connection,
   DaemonLive,
@@ -109,6 +111,7 @@ export const openWindow = (
   { serverDir }: Pick<Pico, "serverDir">,
   file: string | Database,
   keyPrefix = "a/",
+  wasDeleted: { readonly held?: boolean; readonly delayMillis?: number } = {},
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
@@ -119,8 +122,15 @@ export const openWindow = (
     const answered: Array<string> = [];
     let open = 0;
     let garbled = false;
+    const answerDelay = Duration.millis(wasDeleted.delayMillis ?? 0);
     // While one is closed, the answers of its action stay on their way to the window.
-    const gates = { details: yield* Latch.make(true), outline: yield* Latch.make(true) };
+    const gates = {
+      details: yield* Latch.make(true),
+      outline: yield* Latch.make(true),
+      // Closed, it holds back the question whether a session was deleted, until it opens.
+      // The option held starts it closed, before the connection runs.
+      wasDeleted: yield* Latch.make(!wasDeleted.held),
+    };
     const recording = (link: Link): Link =>
       link._tag !== "Connected"
         ? link
@@ -129,7 +139,16 @@ export const openWindow = (
             client: {
               call: (action, input, options) => {
                 asked.push({ action, input });
-                const answer = link.client.call(action, input, options);
+                const answer =
+                  action === "pico/transcript/was-deleted"
+                    ? Effect.andThen(
+                        gates.wasDeleted.await,
+                        Effect.andThen(
+                          Effect.sleep(answerDelay),
+                          link.client.call(action, input, options),
+                        ),
+                      )
+                    : link.client.call(action, input, options);
                 return action === "pico/conversation-ui/details"
                   ? Effect.tap(answer, () =>
                       Effect.andThen(
@@ -192,7 +211,9 @@ export const openWindow = (
       );
     const of = (all: ReadonlyArray<Asked>, name: string) =>
       all
-        .filter(({ action }) => action === `pico/conversation-ui/${name}`)
+        .filter(
+          ({ action }) => action === (name.includes("/") ? name : `pico/conversation-ui/${name}`),
+        )
         .map(({ input }) => input);
     return {
       entries: Context.get(context, Entries),
@@ -238,3 +259,24 @@ export const openWindow = (
         }),
     };
   });
+
+export const isDeleted = [Exit.fail(EntriesFailed.Deleted())];
+
+export const firstBatch = [Seq.make(4), Seq.make(5), Seq.make(6), Seq.make(7)] as const;
+
+// A device that has S1, with its first batch in full, and S2, both opened once in a window since
+// closed, and the pico they come from, still running.
+export const seenBefore = Effect.gen(function* () {
+  const pico = yield* makePico;
+  const server = yield* pico.start;
+  yield* withSessions(pico, s1);
+  const file = `${yield* tempDir}/device.db`;
+  const window = yield* openWindow(pico, file);
+  const one = yield* window.read(window.entries.of(s1));
+  const two = yield* window.read(window.entries.of(s2));
+  yield* until("both sessions", () => one.seen.length > 0 && two.seen.length > 0);
+  const loading = yield* window.read(window.entries.load(s1, firstBatch));
+  yield* until("the first batch", () => loading.ended.length > 0);
+  yield* window.close;
+  return { pico, server, file };
+});

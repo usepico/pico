@@ -19,6 +19,7 @@ const encodeSessions = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Se
 const decodeSessions = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ session: SessionId })),
 );
+const decodeMarks = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ marked: Schema.Int })));
 const decodeFound = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: HeldId, last: Schema.NullOr(Seq) })),
 );
@@ -85,16 +86,28 @@ const over = (sql: SqlClient.SqlClient, pico: string) => {
           `,
         ),
       ),
-    forget: (sessions: ReadonlyArray<SessionId>) =>
-      Effect.flatMap(encodeSessions(sessions), (json) => {
-        const theirs = sql`pico = ${pico} AND session IN (SELECT value FROM json_each(${json}))`;
-        return sql.withTransaction(
-          Effect.andThen(
-            sql`DELETE FROM device_entries WHERE held IN (SELECT id FROM device_sessions WHERE ${theirs})`,
-            Effect.asVoid(sql`DELETE FROM device_sessions WHERE ${theirs}`),
-          ),
-        );
-      }),
+    deleted: (session: SessionId) =>
+      sql`SELECT 1 AS marked FROM device_deleted WHERE pico = ${pico} AND session = ${session}`.pipe(
+        Effect.flatMap(decodeMarks),
+        Effect.map((rows) => rows.length > 0),
+      ),
+    forget: (sessions: ReadonlyArray<SessionId>, deleted: ReadonlyArray<SessionId>) =>
+      Effect.flatMap(
+        Effect.zip(encodeSessions(sessions), encodeSessions(deleted)),
+        ([json, deletedJson]) => {
+          const theirs = sql`pico = ${pico} AND session IN (SELECT value FROM json_each(${json}))`;
+          return sql.withTransaction(
+            Effect.gen(function* () {
+              yield* sql`
+              INSERT OR IGNORE INTO device_deleted (pico, session)
+              SELECT ${pico}, value FROM json_each(${deletedJson})
+            `;
+              yield* sql`DELETE FROM device_entries WHERE held IN (SELECT id FROM device_sessions WHERE ${theirs})`;
+              yield* sql`DELETE FROM device_sessions WHERE ${theirs}`;
+            }),
+          );
+        },
+      ),
   };
 };
 

@@ -111,7 +111,7 @@ describe("the entries on the device", () => {
         const { sql, tableOf } = yield* opened;
         const table = yield* tableOf("a/");
         const old = yield* table.hold(s1, [entry(1)]);
-        yield* table.forget([s1]);
+        yield* table.forget([s1], [s1]);
         yield* table.append(old, [entry(2)]);
         yield* table.fill(old, [entry(1, s1, "full")]);
         expect(yield* sql`SELECT * FROM device_entries`).toStrictEqual([]);
@@ -124,6 +124,18 @@ describe("the entries on the device", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("are removed without a mark for a session that is not among those marked", () =>
+    Effect.gen(function* () {
+      const { tableOf } = yield* opened;
+      const table = yield* tableOf("a/");
+      yield* table.hold(s1, [entry(1)]);
+      yield* table.hold(s2, [entry(2, s2)]);
+      yield* table.forget([s1, s2], [s2]);
+      expect(yield* table.sessions).toStrictEqual([]);
+      expect([yield* table.deleted(s1), yield* table.deleted(s2)]).toStrictEqual([false, true]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("are kept apart for each pico, also when both hold a session of the same id", () =>
     Effect.gen(function* () {
       const { tableOf } = yield* opened;
@@ -133,9 +145,16 @@ describe("the entries on the device", () => {
       yield* b.hold(s2, [entry(8, s2)]);
       expect(yield* a.sessions).toStrictEqual([s1]);
       expect(yield* a.find(s2)).toBeNull();
-      yield* b.forget([s1, s2]);
+      yield* b.forget([s1, s2], [s1, s2]);
       expect(yield* b.sessions).toStrictEqual([]);
       expect(yield* a.all(inA)).toStrictEqual([entry(1)]);
+      expect([yield* a.deleted(s1), yield* b.deleted(s1), yield* b.deleted(s2)]).toStrictEqual([
+        false,
+        true,
+        true,
+      ]);
+      yield* a.forget([s1], [s1]);
+      expect(yield* a.deleted(s1)).toBe(true);
     }).pipe(Effect.scoped),
   );
 

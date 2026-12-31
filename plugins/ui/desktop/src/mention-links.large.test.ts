@@ -10,6 +10,7 @@ import {
   launch,
   newSpace,
   openFromTree,
+  shownIn,
   panels,
   promise,
   settled,
@@ -175,6 +176,92 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     300_000,
   );
-});
 
-void rm;
+  it.effect(
+    "opens a deleted file, skill, session and automation, and a session that never existed, and each page says it is gone",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world();
+        const { window, project, skill, script } = w;
+        yield* Effect.promise(() => rm(`${project}/plan.md`));
+        yield* Effect.promise(() => rm(skill));
+        yield* script("pico/loop/archive", { session: s2, archived: true });
+        yield* script("pico/loop/delete", { session: s2 });
+        const message = [
+          chip("harbor-review", "pico/skills/skill", skill),
+          chip("plan.md", "pico/files-tools/file", `${project}/plan.md`),
+          chip("Harbor tide log", "pico/transcript/session", s2),
+          chip("never", "pico/transcript/session", neverMade),
+          chip("gone", "pico/automation/automation", "acme/none/gone"),
+        ].join(" ");
+        const chips = yield* sending(w, message, 5);
+        const reading = window.page.getByRole("tab", { name: "first", exact: true });
+        const bodyOf = Effect.flatMap(shownIn(window, 1), (tab) => promise(() => tab.innerText()));
+        const says = [
+          "No file here",
+          "No file here",
+          "This session was deleted.",
+          "This session was deleted.",
+          "No such automation is registered.",
+        ];
+        for (const [at, text] of says.entries()) {
+          yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
+          yield* promise(() => chips.nth(at).click());
+          yield* settled(bodyOf, (body) => body.includes(text), "20 seconds");
+        }
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  for (const [off, gray] of [
+    ["pico/files-ui", 1],
+    ["pico/skills-ui", 0],
+    ["pico/automation-ui", 3],
+  ] as const)
+    it.effect(
+      `leaves only the chip of its owner gray and inert while ${off} is off`,
+      () =>
+        Effect.gen(function* () {
+          const w = yield* world(`[plugins."@usepico/${off.slice(5)}"]\nenabled = false\n`);
+          const { window, project, skill } = w;
+          const message = [
+            chip("harbor-review", "pico/skills/skill", skill),
+            chip("plan.md", "pico/files-tools/file", `${project}/plan.md`),
+            chip("Harbor tide log", "pico/transcript/session", s2),
+            chip("scratch", "pico/automation/automation", "pico/retention/scratch"),
+          ].join(" ");
+          const chips = yield* sending(w, message, 4);
+          yield* settled(
+            rolesOf(chips),
+            (roles) => roles.filter((role) => role === "link").length >= 3,
+          );
+          const roles = yield* rolesOf(chips);
+          expect(roles).toStrictEqual([0, 1, 2, 3].map((at) => (at === gray ? "img" : "link")));
+          expect(
+            yield* promise(() => chips.nth(gray).evaluate((one) => one.getAttribute("tabindex"))),
+          ).toBeNull();
+          const before = yield* panels(window);
+          yield* promise(() => chips.nth(gray).click());
+          yield* Effect.sleep("1 second");
+          expect(yield* panels(window)).toStrictEqual(before);
+          const other = (gray + 1) % 4 === 2 ? 3 : (gray + 1) % 4;
+          yield* promise(() => chips.nth(other).click());
+          yield* settled(panels(window), (shown) => shown[1]?.length === 2);
+          if (off === "pico/files-ui") {
+            yield* promise(() =>
+              window.page
+                .getByRole("tab", { name: "first", exact: true })
+                .click({ position: { x: 4, y: 4 } }),
+            );
+            yield* promise(() => chips.nth(0).click());
+            yield* settled(panels(window), (shown) => shown[1]?.length === 3);
+            const tab = yield* shownIn(window, 1);
+            yield* settled(
+              promise(() => tab.innerText()),
+              (text) => text.includes("The file page is not available"),
+            );
+          }
+        }).pipe(Effect.scoped),
+      300_000,
+    );
+});

@@ -402,4 +402,51 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shownPanels) => shownPanels.length >= 1);
       }),
   );
+
+  it.effect(
+    "shows on a touch screen, where the strips are hidden, after a swipe, and a tap brings the view to the end",
+    () =>
+      Effect.gen(function* () {
+        const { window, page } = yield* railHome();
+        yield* open(window, long);
+        yield* resizedTo(window, 900, 900);
+        yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
+        const cdp = yield* promise(() => page.context().newCDPSession(page));
+        yield* promise(() =>
+          cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
+        );
+        const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) =>
+          promise(() =>
+            cdp.send("Input.dispatchTouchEvent", {
+              type,
+              touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+            }),
+          );
+        const coarse = yield* promise(() =>
+          page.evaluate(() => matchMedia("(pointer: coarse)").matches),
+        );
+        expect(coarse).toBe(true);
+        const sides = yield* promise(() =>
+          page.evaluate(
+            () => getComputedStyle(document.querySelector("[data-sides]") as Element).display,
+          ),
+        );
+        expect(sides).toBe("none");
+        expect(hidden(yield* view(page))).toBe(true);
+
+        yield* touch("touchStart", 600, 200);
+        for (let step = 1; step <= 20; step++) yield* touch("touchMove", 600, 200 + step * 30);
+        yield* touch("touchEnd", 600, 800);
+        const far = yield* settled(view(page), (now) => now.scrollTop < -300 && shown(now));
+        expect(far.overlapsRail).toBe(false);
+        const box = yield* promise(() => button(page).boundingBox());
+        expect(box).not.toBeNull();
+        const x = (box?.x ?? 0) + 18;
+        const y = (box?.y ?? 0) + 18;
+        yield* touch("touchStart", x, y);
+        yield* touch("touchEnd", x, y);
+        yield* atEnd(page);
+        yield* settled(view(page), hidden);
+      }),
+  );
 });

@@ -376,7 +376,7 @@ id = 'READMEs: a file right under packages/ counts as a directory'
 file = 'scripts/check-layout.ts'
 find = '[^/]+(?=\/)/u'
 replace = '[^/]+/u'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a README.md of 20 lines, and files outside a directory under packages/ or plugins/' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes an old-format README.md of 20 lines, and files outside a directory under packages/ or plugins/' }
 
 [[mutant]]
 id = 'migrations: a migrations/ directory may hold a second migration'

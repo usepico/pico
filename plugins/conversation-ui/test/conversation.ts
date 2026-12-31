@@ -217,9 +217,23 @@ export const daemonDouble = Effect.gen(function* () {
   const reads: Array<UnreadInput> = [];
   let readFailure: DaemonFailed | null = null;
   const subscribed: Array<string> = [];
+  const archived = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
+  const states = yield* Latch.make(true);
+  const archives: Array<{ readonly session: string; readonly archived: boolean }> = [];
+  let archiveFailure: DaemonFailed | null = null;
   const daemon = Daemon.of({
     call: ((action: { readonly name: string }, input: never) => {
       if (action.name === "pico/models/list") return list(input);
+      if (action.name === "pico/loop/archive")
+        return Effect.suspend(() => {
+          const asked = input as { readonly session: SessionId; readonly archived: boolean };
+          archives.push(asked);
+          if (archiveFailure !== null) return Effect.fail(archiveFailure);
+          return SubscriptionRef.update(archived, (now) => [
+            ...now.filter((id) => id !== asked.session),
+            ...(asked.archived ? [asked.session] : []),
+          ]).pipe(Effect.as({ _tag: "Archived", seq: 1 }));
+        });
       if (action.name === "pico/unread/read")
         return Effect.suspend(() => {
           const asked = input as UnreadInput;
@@ -236,6 +250,25 @@ export const daemonDouble = Effect.gen(function* () {
     }) as never,
     subscribe: ((action: { readonly name: string }) => {
       subscribed.push(action.name);
+      if (action.name === "pico/loop/states")
+        return Stream.unwrap(
+          states.whenOpen(
+            Effect.succeed(
+              SubscriptionRef.changes(archived).pipe(
+                Stream.map((ids) =>
+                  ids.map((session) => ({
+                    session,
+                    running: false,
+                    needsUser: false,
+                    end: null,
+                    lastMessage: null,
+                    archived: true,
+                  })),
+                ),
+              ),
+            ),
+          ),
+        );
       return action.name === "pico/unread/list"
         ? SubscriptionRef.changes(unread).pipe(
             Stream.flatMap((rows) =>
@@ -278,6 +311,15 @@ export const daemonDouble = Effect.gen(function* () {
     failReads: (failure: DaemonFailed | null) => Effect.sync(() => void (readFailure = failure)),
     // The name of each action the conversation subscribed to.
     subscribed,
+    // The sessions pico/loop/states says are archived, which pico/loop/archive changes.
+    archived: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(archived, ids),
+    // What pico/loop/archive was called with, in order.
+    archives,
+    // What pico/loop/archive fails with, or null while it answers.
+    failArchive: (failure: DaemonFailed | null) =>
+      Effect.sync(() => void (archiveFailure = failure)),
+    // pico/loop/states sends its first list once the latch is open.
+    states,
     // Commits the entries, which the device then holds as the outline sends them.
     commit: (committed: ReadonlyArray<Entry>) =>
       Effect.andThen(

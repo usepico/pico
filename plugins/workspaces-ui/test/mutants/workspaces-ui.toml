@@ -2913,77 +2913,77 @@ catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "go und
 
 [[mutant]]
 id = 'workspaces-ui: a session that pico answered for is asked about at each list'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = '!state.placed.has(session)'
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about once, however often the lists change, and never in more than 16 questions at a time" }
 
 [[mutant]]
 id = 'workspaces-ui: a session in no workspace is not asked about again when the open workspaces change'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'reopened ? { ...held, fresh: false } : held'
 replace = 'held'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked again when the open workspaces change, so a membership the window never saw does not keep one" }
 
 [[mutant]]
 id = 'workspaces-ui: a session in no workspace is not asked about again when its title arrives'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = '!held.fresh || (!held.titled && title !== null)'
 replace = '!held.fresh'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about again when their title arrives, as one listed before its parent was recorded leaves" }
 
 [[mutant]]
 id = 'workspaces-ui: a saved session in no workspace is not asked about again'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = '!held.fresh || (!held.titled'
 replace = 'false || (!held.titled'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "stay on screen from the saved lists while pico is asked again, and leave when it now answers a workspace" }
 
 [[mutant]]
 id = 'workspaces-ui: a session without a title is shown on its first answer'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'first === "unplaced" && !titled'
 replace = 'false'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never show the child of a session, also while pico lists it before it records its parent" }
 
 [[mutant]]
 id = 'workspaces-ui: an answer for a session that joined a workspace meanwhile shows it'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'verdict === "unplaced" && candidates.has(session)'
 replace = 'verdict === "unplaced"'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "do not show a session that joined a workspace while pico was still answering" }
 
 [[mutant]]
 id = 'workspaces-ui: a parent does not place a session'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'workspace.success === null && parent.success === null'
 replace = 'workspace.success === null'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never show the child of a session, also while pico lists it before it records its parent" }
 
 [[mutant]]
 id = 'workspaces-ui: a workspace does not place a session'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'workspace.success === null && parent.success === null'
 replace = 'parent.success === null'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked again when the open workspaces change, so a membership the window never saw does not keep one" }
 
 [[mutant]]
 id = 'workspaces-ui: a failed question shows the session'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'return "unknown";'
 replace = 'return "unplaced";'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "stay out of the tree when pico fails the question" }
 
 [[mutant]]
 id = 'workspaces-ui: the questions are not bounded'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'Semaphore.make(askedAtOnce)'
 replace = 'Semaphore.make(1000)'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about once, however often the lists change, and never in more than 16 questions at a time" }
 
 [[mutant]]
 id = 'workspaces-ui: each answer is its own list'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'Stream.groupedWithin(64, groupedWithin),'
 replace = 'Stream.map((one) => [one]),'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are listed together when many answers come at once, not one list for each" }
@@ -2997,7 +2997,7 @@ catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "stay o
 
 [[mutant]]
 id = 'workspaces-ui: a session that joined a workspace stays in No workspace'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'candidates.has(id) ? [[id,'
 replace = 'true ? [[id,'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "leave the group when opened in a workspace, and do not return when that workspace is archived" }
@@ -3011,14 +3011,14 @@ catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "show f
 
 [[mutant]]
 id = 'workspaces-ui: a session of an archived workspace is asked about'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'if ((yield* Ref.get(closed)).has(session)) return;'
 replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are not asked about when they are in an archived workspace, and are asked about after a moment when pico does not list the archived workspaces" }
 
 [[mutant]]
 id = 'workspaces-ui: a session waits for the archived workspaces for ever'
-file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'yield* Effect.timeoutOption(Deferred.await(closedKnown), closedWithin);'
 replace = 'yield* Deferred.await(closedKnown);'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are not asked about when they are in an archived workspace, and are asked about after a moment when pico does not list the archived workspaces" }

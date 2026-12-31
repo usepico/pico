@@ -9,8 +9,8 @@ import { SessionsApi } from "@usepico/sessions/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { Daemon } from "@usepico/ui/client";
 import { WorkspacesApi } from "@usepico/workspaces/api";
-import type { SessionLists } from "../tree.ts";
-import { closedWorkspaces } from "./mention/session-lookup.ts";
+import type { SessionLists } from "../../tree.ts";
+import { closedWorkspaces } from "../mention/session-lookup.ts";
 
 export type Verdict = "placed" | "unplaced" | "unknown";
 
@@ -49,7 +49,7 @@ export type Event =
   | { readonly _tag: "Closed"; readonly sessions: ReadonlyArray<SessionId> }
   | { readonly _tag: "Answers"; readonly answers: ReadonlyArray<Answer> };
 
-export const confirmFrom = (saved: ReadonlyArray<SessionId> | undefined): Confirm => ({
+const confirmFrom = (saved: ReadonlyArray<SessionId> | undefined): Confirm => ({
   lists: null,
   placed: new Set(),
   shown: new Map((saved ?? []).map((id) => [id, { titled: true, fresh: false }])),
@@ -74,7 +74,7 @@ const withShown = (lists: SessionLists, shown: Confirm["shown"]): SessionLists =
 
 // One step of the confirmation: the asks to start and the lists to show, when they changed. Nothing is shown
 // for a session until pico has answered for it, and no answer is final for a session without a title.
-export const confirmStep = (
+const confirmStep = (
   state: Confirm,
   event: Event,
 ): {

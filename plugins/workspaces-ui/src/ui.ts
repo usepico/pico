@@ -46,7 +46,7 @@ import { Changes } from "./ui/pins/changes.ts";
 import { pins } from "./ui/pins/pins.ts";
 import { pages } from "./ui/pages/pages.ts";
 import { Tree } from "./ui/tree.ts";
-import { withUnplaced } from "./ui/unplaced.ts";
+import { withUnplaced } from "./ui/unplaced/unplaced.ts";
 
 declare module "@usepico/ui/client" {
   interface PluginIcons {

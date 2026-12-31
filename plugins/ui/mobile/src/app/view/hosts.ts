@@ -191,7 +191,7 @@ interface Renaming {
 // place of the actions.
 const row = (h: H, host: HostRow, current: boolean, renaming: Renaming | null) => {
   const form = h.id(`rename-${host.hostId}`);
-  const open = !current && host.paired;
+  const open = !current;
   return h.li
     .key(host.hostId)
     .class(current ? "pico-host pico-current" : "pico-host")

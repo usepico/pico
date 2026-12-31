@@ -235,7 +235,7 @@ describe("the Hosts screen", () => {
   );
 
   it.effect(
-    "offers no Open for the current host, and Pair again instead of Open for an unpaired one",
+    "offers no Open for the current host, and Pair again beside Open for an unpaired one, whose conversations stay to read",
     () =>
       Effect.gen(function* () {
         const scene = yield* shows(ready([harbor, lab], "h1"));
@@ -243,7 +243,7 @@ describe("the Hosts screen", () => {
           .expect(button("Open Harbor"))
           .toBeAbsent()
           .expect(button("Open lab"))
-          .toBeAbsent()
+          .toExist()
           .expect(button("Pair lab again"))
           .toExist();
         expect(scene).toBeDefined();

@@ -1306,16 +1306,16 @@ catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "keep
 [[mutant]]
 id = "hosts page: the current host has an Open button"
 file = 'plugins/ui/mobile/src/app/view/hosts.ts'
-find = 'const open = !current && host.paired;'
-replace = 'const open = host.paired;'
-catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again instead of Open for an unpaired one" }
+find = 'const open = !current;'
+replace = 'const open = true;'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again beside Open for an unpaired one, whose conversations stay to read" }
 
 [[mutant]]
-id = "hosts page: an unpaired host has an Open button"
+id = "hosts page: an unpaired host has no Open button"
 file = 'plugins/ui/mobile/src/app/view/hosts.ts'
-find = 'const open = !current && host.paired;'
-replace = 'const open = !current;'
-catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again instead of Open for an unpaired one" }
+find = 'const open = !current;'
+replace = 'const open = !current && host.paired;'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "offers no Open for the current host, and Pair again beside Open for an unpaired one, whose conversations stay to read" }
 
 [[mutant]]
 id = "hosts page: a read that failed again is not said to be unreadable still"

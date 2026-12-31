@@ -6,8 +6,10 @@ import { ImageRef } from "@usepico/images/api";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
+import { Footers, FooterView } from "./footer.ts";
 
 export { duration } from "./duration.ts";
+export { Footer, Footers, FooterView, type FooterViewOf } from "./footer.ts";
 
 export const ConversationUiApi = Plugin.api("pico/conversation-ui", {
   actions: {
@@ -106,58 +108,6 @@ export class RowList extends Feature.Service<RowList>()("pico/conversation-ui/ro
 export class RowFooter extends Feature.Service<RowFooter>()("pico/conversation-ui/row-footer", {
   props: Schema.Struct({ session: SessionId, row: Row }),
 }) {}
-
-// A footer item's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
-export const Footer = Schema.Struct({ type: ActionName });
-export type Footer = typeof Footer.Type;
-
-const outsideOwnItems = ({
-  plugin,
-  input,
-  output,
-}: UiHook.Ran<ReadonlyArray<Footer>>): string | undefined => {
-  const known = new Set(input.map(({ type }) => type));
-  const added = output.find(({ type }) => !known.has(type) && !type.startsWith(`${plugin}/`));
-  if (added !== undefined)
-    return `added an item of type ${added.type}, which is outside ${plugin}/`;
-  const repeated = output.find(({ type }, at) => output.findIndex((p) => p.type === type) !== at);
-  return repeated === undefined ? undefined : `lists the item type ${repeated.type} twice`;
-};
-
-export const Footers = UiHook.define({
-  description:
-    "The items of the footer under each assistant text, left to right. The value starts empty; pico/conversation-ui's own init handler puts its copy and time items in it. A handler may keep, reorder or drop any item, and adds items only of types under its own plugin name, such as acme/speech-ui/read-aloud for acme/speech-ui; a handler that adds an item of another plugin's type, lists a type twice, throws or returns items the schema rejects is skipped. The hook runs again when the UI plugins change, not once for each text. Each item shows by the FooterView of its type, which gets the session, seq, the seq of the reply's entry that all texts of one reply share, text, the Markdown source of that text, at, when the reply was stored in milliseconds since the epoch, and last, which is true for the last text of a run that has ended and false for every other text, such as a text while its run goes on. A FooterView that has nothing to show renders an empty span, and takes no room; any other element, even an empty one, counts as an item. A footer whose items all render an empty span takes no room under its text, once the list has arrived.",
-  value: Schema.Array(Footer),
-  onFailure: "skip",
-  check: outsideOwnItems,
-});
-
-declare const FooterViewType: unique symbol;
-export interface FooterViewOf<T extends string> {
-  readonly [FooterViewType]: T;
-  readonly key: `feature/${T}/footer-view`;
-}
-
-const footerViewOf = <T extends string>(type: T) =>
-  Feature.Service<FooterViewOf<T>>()(`${type}/footer-view`, {
-    props: Schema.Struct({
-      session: SessionId,
-      seq: Seq,
-      text: Schema.String,
-      at: Schema.Finite,
-      last: Schema.Boolean,
-    }),
-  });
-
-const footerViews = new Map<string, unknown>();
-
-export const FooterView = <const T extends string>(type: T): ReturnType<typeof footerViewOf<T>> => {
-  const known = footerViews.get(type);
-  if (known !== undefined) return known as ReturnType<typeof footerViewOf<T>>;
-  const view = footerViewOf(type);
-  footerViews.set(type, view);
-  return view;
-};
 
 // A tool is named by its name, not its action: the action is known only once the result has loaded.
 export const ToolEntry = Schema.Struct({ tool: Schema.String, type: ActionName });

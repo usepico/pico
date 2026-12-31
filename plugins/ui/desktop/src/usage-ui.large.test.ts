@@ -530,9 +530,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* wait(tableOf(window), (rows) => rows.length === 4);
         const text = page.getByText("Reply 8:").first();
         const at = yield* boxOf(text);
-        yield* promise(() => page.mouse.move(at.x + 4, at.y + 120));
+        const top = Math.max(at.y, box.y) + 30;
+        yield* promise(() => page.mouse.move(at.x + 4, top));
         yield* promise(() => page.mouse.down());
-        yield* promise(() => page.mouse.move(at.x + 300, at.y + 120, { steps: 5 }));
+        yield* promise(() => page.mouse.move(at.x + 300, top, { steps: 5 }));
         yield* promise(() => page.mouse.up());
         yield* wait(
           promise(() => panelOf(window).count()),

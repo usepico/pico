@@ -2912,13 +2912,6 @@ replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "keep the row of a new session without a workspace until pico has answered for it, and show it once" }
 
 [[mutant]]
-id = 'workspaces-ui: an empty No workspace group stays once its sessions are archived'
-file = 'plugins/workspaces-ui/src/ui/times/states.ts'
-find = 'key !== unplacedKey || drafts.length > 0 || sessions.length > 0'
-replace = 'true'
-catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "leave no heading when every session is in a workspace or archived" }
-
-[[mutant]]
 id = 'workspaces-ui: an empty No workspace group stays once its session is pinned'
 file = 'plugins/workspaces-ui/src/groups.ts'
 find = '.filter(({ id, sessions }) => id !== unplacedGroup || sessions.length > 0)'
@@ -2937,7 +2930,7 @@ id = 'workspaces-ui: a session in no workspace is not asked about again when the
 file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
 find = 'reopened ? { ...held, fresh: false } : held'
 replace = 'held'
-catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about again when the open workspaces change, so a membership the window never saw does not keep one" }
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked again when the open workspaces change, so a membership the window never saw does not keep one" }
 
 [[mutant]]
 id = 'workspaces-ui: a session in no workspace is not asked about again when its title arrives'

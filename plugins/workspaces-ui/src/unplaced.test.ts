@@ -162,7 +162,7 @@ describe("sessions in no workspace", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("are listed together when many answers come at once, not one frame for each", () =>
+  it.effect("are listed together when many answers come at once, not one list for each", () =>
     Effect.gen(function* () {
       const daemon = yield* harborWithA;
       const many = Array.from({ length: 30 }, (_, n) =>
@@ -172,19 +172,16 @@ describe("sessions in no workspace", () => {
         named(a, "Title A"),
         ...many.map((id) => named(id, `Free ${id.slice(-3)}`)),
       ]);
-      const element = yield* show(daemon.layer);
-      let frames = 0;
-      const observer = new dom.MutationObserver(() => {
-        if (element.querySelectorAll("section").length > 0) frames += 1;
-      });
-      observer.observe(element as never, { subtree: true, childList: true, characterData: true });
-      yield* settled(
-        () => treeOf(element)[0]?.[0] === noWorkspace && (treeOf(element)[0]?.length ?? 0) > 5,
+      const answers = yield* Effect.forkScoped(
+        daemon.searchStream(sessionsType, "Free").pipe(
+          Stream.takeUntil((answer) => answer.length === 20),
+          Stream.runCollect,
+        ),
       );
-      yield* settled(() => false, 40);
-      observer.disconnect();
-      expect(treeOf(element)[0]?.length).toBeGreaterThan(5);
-      expect(frames).toBeLessThan(6);
+      yield* settled(() => false, 100);
+      const lists = yield* Fiber.join(answers);
+      expect(lists.at(-1)).toHaveLength(20);
+      expect(lists.length).toBeLessThanOrEqual(4);
     }).pipe(Effect.scoped),
   );
 
@@ -217,12 +214,14 @@ describe("sessions in no workspace", () => {
       Effect.gen(function* () {
         const daemon = yield* harborWithA;
         let asks = 0;
-        daemon.answer("pico/sessions/parent", () => Effect.sync(() => (asks++ === 0 ? null : b)));
+        daemon.answer("pico/sessions/parent", ({ session }) =>
+          Effect.sync(() => (session === c && asks++ > 0 ? b : null)),
+        );
         yield* daemon.set.titles([named(a, "Title A"), cache, named(c, null)]);
         const element = yield* show(daemon.layer);
         const seen = yield* labelsSeen(element);
         yield* settled(() => false, 400);
-        expect(asks).toBeGreaterThan(1);
+        expect(asks).toBe(2);
         yield* daemon.set.children([{ parent: b, child: c }]);
         yield* daemon.set.titles([named(a, "Title A"), cache, named(c, "Child work")]);
         yield* settled(() => false, 100);
@@ -282,6 +281,7 @@ describe("sessions in no workspace", () => {
         yield* settled(() => treeOf(element).length === 2);
         yield* daemon.set.members(harbor.id, [a, b]);
         yield* settled(() => treeOf(element).length === 1);
+        expect(treeOf(element)).toStrictEqual([["harbor", "Title A", "Cache notes"]]);
         const seen = yield* headingsSeen(element);
         yield* daemon.set.workspaces([{ ...harbor, archived: true }]);
         yield* settled(() => treeOf(element).length === 0);

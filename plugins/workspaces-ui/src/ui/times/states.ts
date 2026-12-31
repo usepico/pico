@@ -6,7 +6,7 @@ import * as Query from "effect/ui/Query";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
-import { type SessionGroup, unplacedKey } from "../../tree.ts";
+import type { SessionGroup } from "../../tree.ts";
 import { isMissing } from "../failed.ts";
 
 export const Settled = Schema.Struct({
@@ -63,12 +63,7 @@ export const withoutArchived = (
 ): ReadonlyArray<SessionGroup> =>
   hidden.size === 0
     ? groups
-    : groups
-        .map((group) => ({
-          ...group,
-          sessions: group.sessions.filter(({ id }) => !hidden.has(id)),
-        }))
-        .filter(
-          ({ key, drafts, sessions }) =>
-            key !== unplacedKey || drafts.length > 0 || sessions.length > 0,
-        );
+    : groups.map((group) => ({
+        ...group,
+        sessions: group.sessions.filter(({ id }) => !hidden.has(id)),
+      }));

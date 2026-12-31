@@ -10,10 +10,10 @@ import { idAt, input } from "./session-folding.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
-export const cache = [idAt(1_800_000_000_000, 1), "Cache notes"] as const;
+export const cache = [idAt(1_700_000_000_000, 1), "Cache notes"] as const;
 export const attic = ["01KDVDNA006WS0A7AS7VS1T4N2", "Clear the attic cache"] as const;
 // Newer than cache, so that it is listed first until cache gets a message.
-export const tide = [idAt(1_800_000_100_000, 3), "Tide notes"] as const;
+export const tide = [idAt(1_700_000_100_000, 3), "Tide notes"] as const;
 
 export const homeWithNoWorkspace = Effect.gen(function* () {
   const made = yield* homeWithSessions();

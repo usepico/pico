@@ -15,6 +15,7 @@ import {
 import { boxOf, rowsOf } from "../test/palette-home.ts";
 import { asking, FirstParty, replyTo } from "../test/pico.ts";
 import { question } from "../test/session-folding.ts";
+import { pointerAway, treeOf } from "../test/session-menus.ts";
 import { choose, pickFromMenu, sections, sessionsPinned } from "../test/session-pins.ts";
 
 const harborSessions = [
@@ -69,6 +70,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .getByText(replyTo("hello from no workspace"))
             .waitFor(),
         );
+        yield* pointerAway(window, treeOf(window));
         yield* settled(
           sections(window),
           (now) => now[0]?.rows.join() === [cache[0], tide[0]].join(),
@@ -76,6 +78,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
 
         yield* choose(window, "Needs you first");
+        yield* pointerAway(window, treeOf(window));
         yield* settledGroups(window, ["Recent"]);
         yield* send(cache[0], asking(question));
         yield* settledGroups(window, ["Needs you", "Recent"]);

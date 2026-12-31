@@ -6,7 +6,8 @@ import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { isSvgName, pictureType, svgType } from "../picture.ts";
-import { FileOnDisk, FileViewer } from "../viewer.ts";
+import { FileViewer } from "../viewer.ts";
+import { FileOnDisk } from "../viewer-kit.ts";
 import { basename } from "./names.ts";
 import styles from "./files.module.css";
 

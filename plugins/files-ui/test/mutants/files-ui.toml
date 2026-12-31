@@ -386,7 +386,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first
 
 [[mutant]]
 id = 'files-ui: a read that waits for pico is not asked again'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/viewer-kit.ts'
 find = 'while: ({ _tag }) => _tag === "Offline",'
 replace = 'while: () => false,'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is away and asks again each second, and says why a read failed" }
@@ -1235,35 +1235,35 @@ catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a picture
 
 [[mutant]]
 id = 'files-ui: bytes of a file over 20 MiB are read'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = 'file.kind === "file" && file.size <= readLimit'
 replace = 'file.kind === "file"'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
 
 [[mutant]]
 id = 'files-ui: bytes of a file over 20 MiB are shown'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = 'if (file.size > readLimit)'
 replace = 'if (false)'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
 
 [[mutant]]
 id = 'files-ui: bytes say file whatever noun they are given'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = 'const noun = options?.noun ?? "file";'
 replace = 'const noun = "file";'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
 
 [[mutant]]
 id = 'files-ui: bytes are read again only when the size changes'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = 'Subscription.make("bytes", [file.path, file.version]'
 replace = 'Subscription.make("bytes", [file.path, file.size]'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
 
 [[mutant]]
 id = 'files-ui: bytes go when the next version is read'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = '''
 Reading: ($) => $.evolve({ problem: () => null }),
       Loaded: ($, { file, data })'''
@@ -1274,21 +1274,21 @@ catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view
 
 [[mutant]]
 id = 'files-ui: bytes are paired with the newest description'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = 'view(h, { file: last.file, data: last.data })'
 replace = 'view(h, { file, data: last.data })'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
 
 [[mutant]]
 id = 'files-ui: a failed read of bytes is not said'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = 'note(h, "alert", `The ${noun} could not be read: ${problem.message}`)'
 replace = 'note(h, "alert", "")'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a read failed with the noun and the reason, keeps the bytes of the same path and shows none of another path" }
 
 [[mutant]]
 id = 'files-ui: pico being away is not said over bytes'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/bytes.ts'
 find = '''
 problem.offline
               ? note(h, "status", "Available when connected to pico")
@@ -1301,7 +1301,7 @@ catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says pico is a
 
 [[mutant]]
 id = 'files-ui: an empty file is read as bytes'
-file = 'plugins/files-ui/src/viewer.ts'
+file = 'plugins/files-ui/src/viewer-kit.ts'
 find = 'if (length === 0) return'
 replace = 'if (false) return'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "calls the view with no bytes for an empty file, and reads nothing" }

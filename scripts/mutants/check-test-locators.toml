@@ -1,0 +1,113 @@
+[[mutant]]
+id = 'test locators: a .nth() is allowed'
+file = 'scripts/check-test-locators.ts'
+find = 'property.name === "nth" ||'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects a position pick in a slow test, with its file and line and what to use instead" }
+
+[[mutant]]
+id = 'test locators: first() and last() are rejected with an argument too'
+file = 'scripts/check-test-locators.ts'
+find = 'node.arguments.length === 0'
+replace = 'true'
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "passes selectors without position and CSS text that no locator reads" }
+
+[[mutant]]
+id = 'test locators: Effect namespaces are not skipped'
+file = 'scripts/check-test-locators.ts'
+find = 'if (object.type === "Identifier" && effect.has(object.name)) return;'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "passes Effect's Array.last, Array.nth and Stream.first, which take the collection" }
+
+[[mutant]]
+id = 'test locators: every identifier is skipped as an Effect namespace'
+file = 'scripts/check-test-locators.ts'
+find = 'effect.has(object.name)'
+replace = 'object.type === "Identifier"'
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects first() and last() without an argument and nth() with any" }
+
+[[mutant]]
+id = 'test locators: a selector of querySelector goes unread'
+file = 'scripts/check-test-locators.ts'
+find = '''  "querySelector",
+'''
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects positional CSS in the selector of locator and of the page queries" }
+
+[[mutant]]
+id = 'test locators: a selector of closest goes unread'
+file = 'scripts/check-test-locators.ts'
+find = '''  "closest",
+'''
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects positional CSS in the selector of locator and of the page queries" }
+
+[[mutant]]
+id = 'test locators: an xpath= selector goes unread'
+file = 'scripts/check-test-locators.ts'
+find = 'xpath=|'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects positional CSS in the selector of locator and of the page queries" }
+
+[[mutant]]
+id = 'test locators: a .. selector goes unread'
+file = 'scripts/check-test-locators.ts'
+find = '|\.\.'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects positional CSS in the selector of locator and of the page queries" }
+
+[[mutant]]
+id = 'test locators: a // selector goes unread'
+file = 'scripts/check-test-locators.ts'
+find = '|\/\/'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects positional CSS in the selector of locator and of the page queries" }
+
+[[mutant]]
+id = 'test locators: a nth= engine selector goes unread'
+file = 'scripts/check-test-locators.ts'
+find = '|(?:^|>>\s*)nth='
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects positional CSS in the selector of locator and of the page queries" }
+
+[[mutant]]
+id = 'test locators: a first-child selector goes unread'
+file = 'scripts/check-test-locators.ts'
+find = 'first-child|last-child|'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects positional CSS in the selector of locator and of the page queries" }
+
+[[mutant]]
+id = 'test locators: a non-test file is followed'
+file = 'scripts/check-test-locators.ts'
+find = 'helperDir.test(helper) &&'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "reads a helper under a test/ dir that a slow test imports, and no other file" }
+
+[[mutant]]
+id = 'test locators: an import without an extension is not followed'
+file = 'scripts/check-test-locators.ts'
+find = '[target, `${target}.ts`, `${target}.tsx`]'
+replace = '[target]'
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "reads a helper under a test/ dir that a slow test imports, and no other file" }
+
+[[mutant]]
+id = 'test locators: the exempt list is ignored'
+file = 'scripts/check-test-locators.ts'
+find = 'exempt.has(path) ? [] : picksIn(path, ast)'
+replace = 'picksIn(path, ast)'
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "skips the files listed in the exempt list, also one that does not exist yet" }
+
+[[mutant]]
+id = 'test locators: an optional call is not read'
+file = 'scripts/check-test-locators.ts'
+find = 'node.type !== "CallExpression" && node.type !== "OptionalCallExpression"'
+replace = 'node.type !== "CallExpression"'
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects a position pick through an optional call" }
+
+[[mutant]]
+id = 'test locators: an optional member is not read'
+file = 'scripts/check-test-locators.ts'
+find = ' && callee.type !== "OptionalMemberExpression"'
+replace = ''
+catcher = { test = 'scripts/check-test-locators.test.ts', title = "rejects a position pick through an optional call" }

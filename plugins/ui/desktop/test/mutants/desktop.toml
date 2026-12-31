@@ -755,98 +755,72 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "g
 [[mutant]]
 id = "desktop focus: a card that takes the place of the field a tab landed in keeps the focus"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (!at.field.isConnected) return landAgain(content, at);'
-replace = 'if (false) return landAgain(content, at);'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "ends in the answer field in the frame after the landing when the field is removed first" }
+find = 'if (field !== null && field !== at.ours && content.contains(document.activeElement)) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "ends in the answer field in the frame after the landing when the field is removed first" }
+
+[[mutant]]
+id = "desktop focus: the focus moves to the content's field from outside the tab"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'field !== at.ours && content.contains(document.activeElement)'
+replace = 'field !== at.ours'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "ends the wait when the focus goes outside the tab, and lands in no field after that" }
 
 [[mutant]]
 id = "desktop focus: a person's key after the landing does not keep the focus on the card's question"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (at.acts.acted()) return "stop";'
-replace = 'if (false) return "stop";'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves the focus on the question after a keydown of the person, removed first" }
+find = 'if (at.acted) return "stop";'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "leaves the focus on the question after a keydown of the person, removed first" }
 
 [[mutant]]
 id = "desktop focus: a key is not recorded after the landing"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '["keydown", "pointerdown", "input"]'
-replace = '["pointerdown", "input"]'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves the focus on the question after a keydown of the person, removed first" }
+find = 'const interactions = ["keydown", "pointerdown", "input"];'
+replace = 'const interactions = ["pointerdown", "input"];'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "leaves the focus on the question after a keydown of the person, removed first" }
 
 [[mutant]]
 id = "desktop focus: a press is not recorded after the landing"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '["keydown", "pointerdown", "input"]'
-replace = '["keydown", "input"]'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves the focus on the question after a pointerdown of the person, removed first" }
+find = 'const interactions = ["keydown", "pointerdown", "input"];'
+replace = 'const interactions = ["keydown", "input"];'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "leaves the focus on the question after a pointerdown of the person, removed first" }
 
 [[mutant]]
 id = "desktop focus: text input is not recorded after the landing"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '["keydown", "pointerdown", "input"]'
-replace = '["keydown", "pointerdown"]'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves the focus on the question after a input of the person, removed first" }
+find = 'const interactions = ["keydown", "pointerdown", "input"];'
+replace = 'const interactions = ["keydown", "pointerdown"];'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "leaves the focus on the question after a input of the person, removed first" }
 
 [[mutant]]
-id = "desktop focus: the recording of the person stays after the wait ends"
+id = "desktop focus: the landing is not provisional"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'Effect.sync(() => at.acts?.stop())'
-replace = 'Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "leaves the focus on the question after a keydown of the person, removed first" }
+find = 'if (now === "landed") at.landed = true;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "ends in the answer field in the frame after the landing when the field is removed first" }
 
 [[mutant]]
-id = "desktop focus: the window lands again in a tab the focus has left"
+id = "desktop focus: a move of the focus does not wake the wait"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (!content.contains(active) && !withNobody(active)) return "stop";'
-replace = 'if (false) return "stop";'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "ends the wait when the focus goes outside the tab, and lands in no field after that" }
+find = '[...interactions, "focusin"]'
+replace = 'interactions'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "lands in the answer field when the card comes after the frame that followed the landing" }
 
 [[mutant]]
-id = "desktop focus: the second landing takes a focus the person moved within the tab"
+id = "desktop focus: the recording of the person stays after the wait is interrupted"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'at.parked !== undefined && active !== at.parked && !withNobody(active)'
-replace = 'false'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "does not pull the focus into a field that appears later when the person moved by other means after a card with no such field took the place" }
+find = '({ listeners }) => Effect.sync(() => listeners.abort())'
+replace = '() => Effect.void'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the wait is interrupted" }
 
 [[mutant]]
-id = "desktop focus: the window decides at the move of the focus and not a frame later"
+id = "desktop focus: the wait for the person stays after it is interrupted"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '''
-      yield* at.acts.changed;
-      yield* nextFrame;
-'''
-replace = '      yield* at.acts.changed;'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "lands in the answer field when the card focuses the question and the field goes a moment later" }
-
-[[mutant]]
-id = "desktop focus: a field an opened tab landed in is not watched"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '''
-      field?.focus();
-      if (field === null || document.activeElement !== field) return "retry";
-      arrive(at, field);
-'''
-replace = '''
-      field?.focus();
-      if (field === null || document.activeElement !== field) return "retry";
-      at.ours = field;
-'''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "ends in the answer field in the frame after the landing when the field is removed first" }
-
-[[mutant]]
-id = "desktop focus: a field a shown tab landed in is not watched"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '''
-      inField = inField || (field !== null && document.activeElement === field);
-      if (field === null || document.activeElement !== field) return "retry";
-      arrive(at, field);
-'''
-replace = '''
-      inField = inField || (field !== null && document.activeElement === field);
-      if (field === null || document.activeElement !== field) return "retry";
-      at.ours = field;
-'''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "ends in the answer field" }
+find = 'return Effect.sync(() => listeners.abort());'
+replace = 'return Effect.void;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "releases what it listens to when the wait is interrupted" }
 
 [[mutant]]
 id = "desktop tabs: a tab that moves to another Space is told as closed"

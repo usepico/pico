@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
@@ -284,3 +285,18 @@ Element.prototype.matches = function (this: Element, selector: string) {
     : Reflect.apply(matches as Element["matches"], this, [selector]);
 } as Element["matches"];
 Object.assign(navigator, { userActivation: { isActive: false } });
+
+export const activation = (isActive: boolean) =>
+  Object.assign(navigator, { userActivation: { isActive } });
+export const elsewhere = (tag: "button" | "textarea") => {
+  const element = document.createElement(tag);
+  element.textContent = "elsewhere";
+  document.body.append(element);
+  element.focus();
+  return element;
+};
+export const focused = () => document.activeElement?.getAttribute("aria-label");
+// The time in which the window looks for a field, on the test clock.
+export const looked = Effect.andThen(Effect.yieldNow, TestClock.adjust("20 millis")).pipe(
+  Effect.repeat({ times: 100 }),
+);

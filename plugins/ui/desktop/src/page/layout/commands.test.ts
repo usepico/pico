@@ -268,15 +268,33 @@ describe("the commands of tabs, Panels and the window", () => {
         const question = document.createElement("h2");
         question.tabIndex = -1;
         question.setAttribute("aria-label", "Question");
-        tab?.append(answer, question);
+        tab?.prepend(answer);
+        tab?.append(question);
         field?.remove();
         question.focus();
+      };
+      const cardFirst = () => {
+        const answer = document.createElement("textarea");
+        answer.setAttribute("aria-label", "Answer");
+        answer.setAttribute("data-autofocus", "");
+        const question = document.createElement("h2");
+        question.tabIndex = -1;
+        question.setAttribute("aria-label", "Question");
+        tab?.prepend(answer);
+        tab?.append(question);
+        question.focus();
+      };
+      const moveAway = () => {
+        const other = document.createElement("button");
+        other.setAttribute("aria-label", "Other");
+        tab?.append(other);
+        other.focus();
       };
       const frame = Effect.gen(function* () {
         for (const callback of frames.splice(0)) callback(0);
         yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
       });
-      return { takePlace, frame };
+      return { takePlace, cardFirst, moveAway, removeField: () => field?.remove(), frame };
     });
 
     it.effect("ends in the answer field", () =>
@@ -285,6 +303,40 @@ describe("the commands of tabs, Panels and the window", () => {
         takePlace();
         yield* frame;
         expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+
+    it.effect("ends in the answer field when the field goes only after that frame", () =>
+      Effect.gen(function* () {
+        const { cardFirst, removeField, frame } = yield* shownWithFrameHeld;
+        cardFirst();
+        yield* frame;
+        removeField();
+        yield* frame;
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+
+    it.effect(
+      "ends in the answer field when the card comes after the frame that followed the landing",
+      () =>
+        Effect.gen(function* () {
+          const { takePlace, frame } = yield* shownWithFrameHeld;
+          yield* frame;
+          takePlace();
+          yield* frame;
+          expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer");
+        }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+
+    it.effect("keeps a focus that something else moved to another control of the tab", () =>
+      Effect.gen(function* () {
+        const { takePlace, moveAway, frame } = yield* shownWithFrameHeld;
+        yield* frame;
+        moveAway();
+        takePlace();
+        yield* frame;
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Question");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
     );
 

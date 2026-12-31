@@ -1,5 +1,4 @@
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 
 const contentLoads = "10 seconds";
@@ -11,124 +10,80 @@ const nextFrame = Effect.callback<void>((resume) => {
   return Effect.sync(() => cancelAnimationFrame(frame));
 });
 
-// Runs `step` until the focus has landed and has survived the next frame, or the person has moved it. An
-// element takes no focus until dockview's frame shows its Panel, and that same frame may still hide what
-// was shown before, so a step is tried again at each frame as well as every 20 ms, and a landing counts
-// once a frame has passed over it.
-const untilLanded = (step: () => Step) =>
-  Effect.gen(function* () {
-    for (;;) {
-      const now = step();
-      if (now === "stop") return false;
-      if (now === "landed") {
-        yield* nextFrame;
-        const after = step();
-        if (after !== "retry") return after === "landed";
-      } else
-        yield* nextFrame.pipe(
-          Effect.timeoutOrElse({ duration: "20 millis", orElse: () => Effect.void }),
-        );
-    }
-  }).pipe(
-    Effect.timeoutOption(contentLoads),
-    Effect.map((landed) => Option.getOrElse(landed, () => false)),
-  );
+const interactions = ["keydown", "pointerdown", "input"];
 
-// What the person does from the moment the window lands in a field, recorded with no gap: a key, a press or
-// text input, and every move of the focus, which is what wakes the wait for the field to be replaced.
-const recorded = () => {
+const somethingHappens = Effect.callback<void>((resume) => {
   const listeners = new AbortController();
-  const options = { capture: true, signal: listeners.signal };
-  let acted = false;
-  let moved = false;
-  let wake: (() => void) | null = null;
-  for (const type of ["keydown", "pointerdown", "input"])
-    document.addEventListener(
-      type,
-      () => {
-        acted = true;
-        wake?.();
-      },
-      options,
-    );
-  document.addEventListener(
-    "focusin",
-    () => {
-      moved = true;
-      wake?.();
-    },
-    options,
-  );
-  return {
-    acted: () => acted,
-    stop: () => listeners.abort(),
-    changed: Effect.callback<void>((resume) => {
-      if (moved || acted) {
-        moved = false;
-        resume(Effect.void);
-        return;
-      }
-      wake = () => {
-        wake = null;
-        moved = false;
-        resume(Effect.void);
-      };
-      return Effect.sync(() => {
-        wake = null;
-      });
-    }),
+  const wake = () => {
+    listeners.abort();
+    resume(Effect.void);
   };
-};
+  for (const type of [...interactions, "focusin"])
+    document.addEventListener(type, wake, { capture: true, signal: listeners.signal });
+  return Effect.sync(() => listeners.abort());
+});
 
-type Landing = {
-  ours: Element | null;
-  field: HTMLElement | null;
-  acts: ReturnType<typeof recorded> | null;
-  parked: Element | null | undefined;
-};
+type Landing = { ours: Element | null; landed: boolean; acted: boolean };
 
-const arrive = (at: Landing, field: HTMLElement) => {
-  at.ours = field;
-  at.field = field;
-  at.acts ??= recorded();
-  at.parked = undefined;
-};
-
-// Where the window lands again once the field it landed in has left the document: the card of an ask takes
-// the focus as it takes the place of the message field, and the window gives it to the answer field.
-const landAgain = (content: HTMLElement, at: Landing): Step => {
-  const active = document.activeElement;
-  if (!content.contains(active) && !withNobody(active)) return "stop";
-  if (at.parked !== undefined && active !== at.parked && !withNobody(active)) return "stop";
-  at.parked = active;
-  const field = content.querySelector<HTMLElement>("[data-autofocus]");
-  field?.focus();
-  if (field === null || document.activeElement !== field) return "retry";
-  arrive(at, field);
-  return "landed";
-};
-
-// Runs `pre` until the focus has landed, and then, with no time limit, keeps the landing in a field provisional
-// until the person acts: when the field leaves the document with nothing done, it lands again in the content's
-// field. The focus moving to something else while the field stays ends it.
+// Runs `pre` until the focus has landed in a field, and then, with no time limit, keeps that landing provisional
+// until the person acts: a key, a press or text input from the moment of the landing, or the focus moving to
+// something else while the field stays. When the content's field is another one by then, as when the card of an
+// ask takes the place of the message field and takes the focus, the focus goes to that field. An element takes no
+// focus until dockview's frame shows its Panel, and that same frame may still hide what was shown before, so a
+// step is tried again at each frame as well as every 20 ms, and a landing counts once a frame has passed over it.
 const settle = (content: HTMLElement, pre: (at: Landing) => Step) =>
-  Effect.gen(function* () {
-    const at: Landing = { ours: null, field: null, acts: null, parked: undefined };
-    const step = (): Step => {
-      if (at.field !== null && at.acts !== null) {
-        if (at.acts.acted()) return "stop";
-        if (!at.field.isConnected) return landAgain(content, at);
-      }
-      return pre(at);
-    };
-    let landed = yield* untilLanded(step);
-    while (landed && at.acts !== null) {
-      yield* at.acts.changed;
-      yield* nextFrame;
-      landed = yield* untilLanded(step);
-    }
-    return at;
-  }).pipe(Effect.flatMap((at) => Effect.sync(() => at.acts?.stop())));
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const listeners = new AbortController();
+      const at: Landing = { ours: null, landed: false, acted: false };
+      for (const type of interactions)
+        document.addEventListener(
+          type,
+          () => {
+            at.acted = at.landed;
+          },
+          { capture: true, signal: listeners.signal },
+        );
+      return { at, listeners };
+    }),
+    ({ at }) => {
+      const step = (): Step => {
+        if (at.landed) {
+          if (at.acted) return "stop";
+          const field = content.querySelector<HTMLElement>("[data-autofocus]");
+          if (field !== null && field !== at.ours && content.contains(document.activeElement)) {
+            field.focus();
+            if (document.activeElement !== field) return "retry";
+            at.ours = field;
+            return "landed";
+          }
+        }
+        const now = pre(at);
+        if (now === "landed") at.landed = true;
+        return now;
+      };
+      const attempt = Effect.gen(function* () {
+        for (;;) {
+          const now = step();
+          if (now === "stop") return false;
+          if (now === "landed") {
+            yield* nextFrame;
+            const after = step();
+            if (after !== "retry") return after === "landed";
+          } else
+            yield* nextFrame.pipe(
+              Effect.timeoutOrElse({ duration: "20 millis", orElse: () => Effect.void }),
+            );
+        }
+      }).pipe(
+        Effect.timeoutOrElse({ duration: contentLoads, orElse: () => Effect.succeed(false) }),
+      );
+      return Effect.gen(function* () {
+        while (yield* attempt) yield* somethingHappens;
+      });
+    },
+    ({ listeners }) => Effect.sync(() => listeners.abort()),
+  );
 
 // Where the focus is when a step finds it moved by something other than the person: on the page itself,
 // which is where it falls when the element that had it is hidden or removed. A tab's title is never hidden
@@ -149,7 +104,6 @@ export const focusOpened = (content: HTMLElement) =>
       const field = content.querySelector<HTMLElement>("[data-autofocus]");
       field?.focus();
       if (field === null || document.activeElement !== field) return "retry";
-      arrive(at, field);
       return "landed";
     });
   });
@@ -176,10 +130,9 @@ export const focusShown = (content: HTMLElement, title: () => HTMLElement | null
       const target = field ?? title();
       target?.focus();
       if (document.activeElement === target) at.ours = target;
-      if (target === null) return "landed";
+      if (target === null) return "stop";
       inField = inField || (field !== null && document.activeElement === field);
       if (field === null || document.activeElement !== field) return "retry";
-      arrive(at, field);
       return "landed";
     });
   });

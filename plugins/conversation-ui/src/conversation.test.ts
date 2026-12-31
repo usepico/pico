@@ -519,7 +519,7 @@ describe("the conversation", () => {
         expect(
           [
             ...element.querySelectorAll(
-              "section > :not([aria-label='Conversation']):not([data-sides])",
+              "section > :not([aria-label='Conversation']):not([data-sides]):not([data-latest])",
             ),
           ].map((each) => each.textContent),
         ).toStrictEqual(["The message field is not available"]);

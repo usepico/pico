@@ -784,7 +784,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title 
 [[mutant]]
 id = "desktop focus: a person's key after the landing does not keep the focus on the card's question"
 file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (at.acted) return "stop";'
+find = 'if (at.acted && !(withNobody(document.activeElement) && field === at.ours)) return "stop";'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/card-takes-place.test.ts', title = "leaves the focus on the question after a keydown of the person, removed first" }
 

@@ -523,4 +523,45 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "opens from a click 2 px inside either edge of a chip, and shows the pointer over all of it",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world();
+        const { window, project, skill } = w;
+        const { page } = window;
+        const message = `Review ${chip("a", "pico/skills/skill", skill)} and ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)} and ${chip("harbor", "acme/words/word", "harbor")} today please`;
+        const chips = yield* sending(w, message, 3);
+        yield* settled(rolesOf(chips), (roles) => roles[0] === "link");
+        const edge = (at: number, side: "left" | "right") =>
+          promise(async () => {
+            const frame = chips.nth(at).locator("xpath=..");
+            const box = await frame.boundingBox();
+            if (box === null) throw new Error("no frame box");
+            await page.mouse.move(2, 2);
+            const x = side === "left" ? box.x + 2 : box.x + box.width - 2;
+            await page.mouse.move(x, box.y + box.height / 2);
+            const pointer = await frame.evaluate((one) => getComputedStyle(one).cursor);
+            await page.mouse.down();
+            await page.mouse.up();
+            return pointer;
+          });
+        expect(yield* edge(0, "left")).toBe("pointer");
+        yield* settled(panels(window), (shown) => shown.flat().includes("harbor-review *"));
+        yield* promise(() =>
+          page.getByRole("tab", { name: "first", exact: true }).click({ position: { x: 4, y: 4 } }),
+        );
+        expect(yield* edge(1, "right")).toBe("pointer");
+        yield* settled(panels(window), (shown) => shown.flat().includes("plan.md *"));
+        yield* promise(() =>
+          page.getByRole("tab", { name: "first", exact: true }).click({ position: { x: 4, y: 4 } }),
+        );
+        const before = (yield* panels(window)).flat().length;
+        expect(yield* edge(2, "left")).not.toBe("pointer");
+        yield* Effect.sleep("1 second");
+        expect((yield* panels(window)).flat().length).toBe(before);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

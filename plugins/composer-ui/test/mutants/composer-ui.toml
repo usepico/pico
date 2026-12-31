@@ -1818,10 +1818,23 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "draws ev
 [[mutant]]
 id = 'composer-ui: the padding of a chip is part of the element that takes focus'
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
-find = '''        return h.span
+find = '''        return opener
+          .frame(h.span)
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.link(label).children(`@${shownName(piece.label)}`));'''
 replace = '''        return opener
           .link(label.class(chipClass, opener.claimed && styles.opens))
           .children(`@${shownName(piece.label)}`);'''
 catcher = { test = 'plugins/ui/desktop/src/mention-links.large.test.ts', harness = 'vitest-large', title = "draws the chip of a sent message with at least 4.5:1 contrast, light and dark, at rest and on hover, keeps its box, and opens nothing from a drag" }
+
+[[mutant]]
+id = 'composer-ui: the padding of a chip takes no click'
+file = 'plugins/composer-ui/src/ui/chip/chip.ts'
+find = """        return opener
+          .frame(h.span)
+          .class(chipClass, opener.claimed && styles.opens)
+          .children(opener.link(label).children(`@${shownName(piece.label)}`));"""
+replace = """        return h.span
+          .class(chipClass, opener.claimed && styles.opens)
+          .children(opener.frame(opener.link(label)).children(`@${shownName(piece.label)}`));"""
+catcher = { test = 'plugins/ui/desktop/src/mention-links.large.test.ts', harness = 'vitest-large', title = "opens from a click 2 px inside either edge of a chip, and shows the pointer over all of it" }

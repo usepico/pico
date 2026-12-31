@@ -62,29 +62,30 @@ export const OpenLink = Html.component({
     const target = claim?.href === href && claim.base === base ? claim.target : null;
     return {
       claimed: target !== null,
+      frame: p.part(["a", "span"], (builder) =>
+        target === null
+          ? builder
+          : builder.on(
+              "click",
+              (click) => {
+                const where = click.button === 0 && !endsDrag() ? placeOf(plain, click) : undefined;
+                return where === undefined ? undefined : Opening.Opened({ target, where });
+              },
+              { preventDefault: false },
+            ),
+      ),
       link: p.part(["a", "span"], (builder) =>
         target === null
           ? builder
-          : builder
-              .attrs({ role: "link", tabindex: "0" })
-              .on(
-                "click",
-                (click) => {
-                  const where =
-                    click.button === 0 && !endsDrag() ? placeOf(plain, click) : undefined;
-                  return where === undefined ? undefined : Opening.Opened({ target, where });
-                },
-                { preventDefault: false },
-              )
-              .on(
-                "keydown",
-                (press) => {
-                  const where =
-                    press.key === "Enter" && !press.composing ? placeOf(plain, press) : undefined;
-                  return where === undefined ? undefined : Opening.Opened({ target, where });
-                },
-                { preventDefault: false },
-              ),
+          : builder.attrs({ role: "link", tabindex: "0" }).on(
+              "keydown",
+              (press) => {
+                const where =
+                  press.key === "Enter" && !press.composing ? placeOf(plain, press) : undefined;
+                return where === undefined ? undefined : Opening.Opened({ target, where });
+              },
+              { preventDefault: false },
+            ),
       ),
     };
   },

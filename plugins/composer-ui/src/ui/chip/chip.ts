@@ -58,7 +58,8 @@ export const withChips = <Msg>(h: Html.H<Msg>, text: string, key: string) => {
           "data-marker": piece.marker,
         }))
           label = label.attr(name, value);
-        return h.span
+        return opener
+          .frame(h.span)
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.link(label).children(`@${shownName(piece.label)}`));
       },

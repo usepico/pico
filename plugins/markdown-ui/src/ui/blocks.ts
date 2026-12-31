@@ -59,7 +59,7 @@ const pathLink = <M>(
     key,
     props: { href, base, plain: readMention(href) === undefined ? "reuse" : "reveal" },
     view: (opener) => {
-      const link = opener.link(linkTo(h, href));
+      const link = opener.frame(opener.link(linkTo(h, href)));
       const content = inlines(h, children, { key: "image", inLink: true, base });
       return opener.claimed
         ? link.class(styles.opens).children(...content)

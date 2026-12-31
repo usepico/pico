@@ -267,3 +267,14 @@ it.live(
     }).pipe(Effect.provide(capture), Effect.scoped),
   30_000,
 );
+
+it.live(
+  "the handlers are settled when a Stream dies before it gives a list,",
+  () =>
+    Effect.gen(function* () {
+      logs.length = 0;
+      const { handlersSettled } = yield* windowWith(modules({ "acme/dies": Stream.die("gone") }));
+      expect(yield* within("1 second", handlersSettled)).toBe(true);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);

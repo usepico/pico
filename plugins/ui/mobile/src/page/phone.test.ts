@@ -10,7 +10,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Icons, Tabs, UiPlugin } from "@usepico/ui/client";
+import { Icons, Tabs, Theme, UiPlugin } from "@usepico/ui/client";
 import type { ImportEntry } from "@usepico/ui-page/front-end";
 import { launchPhone } from "@usepico/ui-mobile/phone";
 import { deviceDbAt } from "@usepico/ui-page/testing";
@@ -158,4 +158,42 @@ it.effect("draws the icons of the plugins that change them", () =>
     expect(plus()).toBe("M12 3v18");
     expect(document.querySelectorAll("#pico-icons").length).toBe(1);
   }).pipe(Effect.scoped),
+);
+
+const waiting = UiPlugin.define(UiPlugin.api("pico/workspaces-ui", { features: [SessionList] }), {
+  features: listingFeatures,
+  hooks: Stream.never,
+});
+
+it.effect(
+  "starts on the colors it showed last for the pico it is for, and keeps them while a plugin's handlers are still to come",
+  () =>
+    Effect.gen(function* () {
+      const database = yield* Layer.build(deviceDbAt());
+      const store = Context.get(database, KeyValueStore.KeyValueStore);
+      yield* store.set(
+        "/pico/ui/started",
+        json({
+          page: "aaaaaaaaaaaa",
+          plugins: [
+            { package: "@acme/listing", name: "pico/workspaces-ui", status: { _tag: "On" } },
+          ],
+        }),
+      );
+      localStorage.setItem(
+        "pico/ui/theme:/",
+        json({ ...Theme.defaults, background: { light: "#fdf6e3", dark: "#002b36" } }),
+      );
+      const { shell } = yield* phoneShell(Effect.succeed("{"));
+      launchPhone({
+        shell,
+        content,
+        importEntry: () => Effect.succeed({ default: waiting }),
+        store: Layer.succeedContext(database),
+      });
+      yield* settled(() => textOf("pages").startsWith("Pages: pico"));
+      expect(document.documentElement.style.getPropertyValue("--background")).toBe(
+        "light-dark(#fdf6e3, #002b36)",
+      );
+    }).pipe(Effect.scoped),
 );

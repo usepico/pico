@@ -3,7 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled, shownIn } from "../test/layout-window.ts";
+import {
+  openFromMenu,
+  panels,
+  pickSidebar,
+  promise,
+  settled,
+  shownIn,
+} from "../test/layout-window.ts";
 import { pressNew, showSidebarTree, typeMessage } from "../test/new-session.ts";
 import { FirstParty, paletteOff, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import {
@@ -131,5 +138,47 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownIn(window, 0);
       }).pipe(Effect.scoped),
     600_000,
+  );
+
+  it.effect(
+    "draws Dracula the same under a light and a dark system with the automation page open, and Solarized differently",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith(paletteOff);
+        yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        yield* script("pico/workspaces/create", { name: "demo", projects: [home.dir] });
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        const { page } = window;
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* promise(() => page.setViewportSize({ width: 1000, height: 700 }));
+        yield* pickSidebar(window, "Automations");
+        yield* promise(() => page.getByRole("navigation", { name: "Automations" }).waitFor());
+        const shot = (scheme: "light" | "dark") =>
+          Effect.gen(function* () {
+            yield* appearance(window, scheme);
+            yield* promise(() => page.waitForTimeout(600));
+            return yield* promise(() => page.screenshot());
+          });
+        const saveAs = (name: string) =>
+          Effect.gen(function* () {
+            yield* script("pico/settings/save", {
+              set: { "pico/theme-ui/theme": name },
+              reset: [],
+            });
+            yield* promise(() => page.waitForTimeout(800));
+          });
+        yield* saveAs("Dracula");
+        const [light, dark] = [yield* shot("light"), yield* shot("dark")];
+        expect(light.equals(dark)).toBe(true);
+        yield* saveAs("Solarized");
+        const [solarizedLight, solarizedDark] = [yield* shot("light"), yield* shot("dark")];
+        expect(solarizedLight.equals(solarizedDark)).toBe(false);
+      }).pipe(Effect.scoped),
+    300_000,
   );
 });

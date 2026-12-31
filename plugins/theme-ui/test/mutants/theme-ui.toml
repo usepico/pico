@@ -1,0 +1,88 @@
+[[mutant]]
+id = 'theme-ui: the handlers run at filter'
+file = 'plugins/theme-ui/src/ui.ts'
+find = 'Theme.on("init",'
+replace = 'Theme.on("filter",'
+catcher = { test = 'plugins/theme-ui/src/ui.test.ts', title = "gives one list of handlers at stage init for each name the setting takes, and none when a save leaves the name as it is" }
+
+[[mutant]]
+id = 'theme-ui: a save that keeps the name gives a new list'
+file = 'plugins/theme-ui/src/ui.ts'
+find = 'Stream.changes,'
+replace = ''
+catcher = { test = 'plugins/theme-ui/src/ui.test.ts', title = "gives one list of handlers at stage init for each name the setting takes, and none when a save leaves the name as it is" }
+
+[[mutant]]
+id = 'theme-ui: a theme drops the tokens it does not name'
+file = 'plugins/theme-ui/src/ui.ts'
+find = '({ ...tokens, ...themes[name] })'
+replace = '({ ...themes[name] })'
+catcher = { test = 'plugins/theme-ui/src/ui.test.ts', title = "keeps the tokens a theme does not name, such as radius and the fonts" }
+
+[[mutant]]
+id = 'theme-ui: the plugin needs no pico/ui'
+file = 'plugins/theme-ui/src/index.ts'
+find = 'requires: [UiApi, SettingsApi],'
+replace = 'requires: [SettingsApi],'
+catcher = { test = 'plugins/theme-ui/src/setting.test.ts', title = "is off without pico/settings or pico/ui, and on beside both" }
+
+[[mutant]]
+id = 'theme-ui: the setting starts on another theme'
+file = 'plugins/theme-ui/src/index.ts'
+find = 'default: "Default",'
+replace = 'default: "Solarized",'
+catcher = { test = 'plugins/theme-ui/src/setting.test.ts', title = "offers the five theme names as one setting, on Default, and saves a name and refuses any other" }
+
+[[mutant]]
+id = 'theme-ui: the setting has no Dracula'
+file = 'plugins/theme-ui/src/api.ts'
+find = '''
+  "GitHub",
+  "Dracula",
+]);'''
+replace = '''
+  "GitHub",
+]);'''
+catcher = { test = 'plugins/theme-ui/src/setting.test.ts', title = "offers the five theme names as one setting, on Default, and saves a name and refuses any other" }
+
+[[mutant]]
+id = 'theme-ui: Dracula is light under a light system'
+file = 'plugins/theme-ui/src/themes.ts'
+find = '    background: same("#282a36"),'
+replace = '    background: { light: "#ffffff", dark: "#282a36" },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "are the five names of the setting, each with the background of its official base color in the light and the dark appearance" }
+
+[[mutant]]
+id = 'theme-ui: a theme sets radius'
+file = 'plugins/theme-ui/src/themes.ts'
+find = 'new Set(["radius", "icon-stroke", "font-sans", "font-mono"])'
+replace = 'new Set(["icon-stroke", "font-sans", "font-mono"])'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "set every color token of pico/ui's defaults to a color, and no other token" }
+
+[[mutant]]
+id = 'theme-ui: Catppuccin leaves a token to the default'
+file = 'plugins/theme-ui/src/themes.ts'
+find = '"syntax-punctuation": { light: "#5c5f77", dark: "#a6adc8" },'
+replace = ''
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "set every color token of pico/ui's defaults to a color, and no other token" }
+
+[[mutant]]
+id = 'theme-ui: Default is not the defaults'
+file = 'plugins/theme-ui/src/themes.ts'
+find = '  Default: defaultTheme,'
+replace = '  Default: { ...defaultTheme, primary: { light: "#000000", dark: "#000000" } },'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "start from pico/ui's defaults in Default" }
+
+[[mutant]]
+id = 'theme-ui: the shadow of Solarized dark is as dark as its window'
+file = 'plugins/theme-ui/src/themes.ts'
+find = 'dark: "rgb(0 0 0 / 0.75)" }'
+replace = 'dark: "rgb(0 43 54 / 0.75)" }'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "cast a shadow and a backdrop darker than the window in both appearances" }
+
+[[mutant]]
+id = 'theme-ui: muted text of Solarized light is under 4.5 to 1'
+file = 'plugins/theme-ui/src/themes.ts'
+find = '"muted-foreground": { light: "#073642", dark: "#93a1a1" }'
+replace = '"muted-foreground": { light: "#93a1a1", dark: "#93a1a1" }'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, and each syntax color on muted" }

@@ -1140,3 +1140,10 @@ file = 'plugins/ui/mobile/src/page/phone.ts'
 find = 'Layer.effectDiscard(showIcons),'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "draws the icons of the plugins that change them" }
+
+[[mutant]]
+id = 'phone: the colors of the last start are not shown'
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'writeTokens(document.documentElement, rememberedTokens(keyPrefix))'
+replace = 'writeTokens(document.documentElement, Theme.defaults)'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "starts on the colors it showed last for the pico it is for, and keeps them while a plugin's handlers are still to come" }

@@ -12,7 +12,7 @@ import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
-import { sharedAttention } from "./attention.ts";
+import { sharedAttention } from "./attention/attention.ts";
 import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { delivery } from "./delivery.ts";

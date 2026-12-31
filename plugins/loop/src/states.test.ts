@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";
@@ -27,6 +26,7 @@ import {
   tempDir,
   text,
   until,
+  watching,
 } from "../test/loop.ts";
 
 const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
@@ -58,41 +58,6 @@ const rejected: ReplyOutput = {
   model: fable,
   error: { _tag: "Rejected", message: "bad request" },
 };
-
-// The lists of a subscription to states: row waits until the newest list holds a row of session that
-// matches wanted, and gone until it holds none.
-const watching = Effect.gen(function* () {
-  let latest: ReadonlyArray<Row> = [];
-  let count = 0;
-  const lists = yield* Queue.unbounded<ReadonlyArray<Row>>();
-  yield* (yield* Actions.subscribe(LoopApi.actions.states, {})).pipe(
-    Stream.runForEach((list) => {
-      latest = list;
-      count += 1;
-      return Queue.offer(lists, list);
-    }),
-    Effect.forkScoped,
-  );
-  const matches = (session: Row["session"], wanted: Partial<Row>) =>
-    latest.find(
-      (each) =>
-        each.session === session &&
-        Object.entries(wanted).every(
-          ([key, value]) => JSON.stringify(each[key as keyof Row]) === JSON.stringify(value),
-        ),
-    );
-  const row = (session: Row["session"], wanted: Partial<Row>) =>
-    Effect.gen(function* () {
-      while (matches(session, wanted) === undefined) yield* Queue.take(lists);
-      return yield* Effect.fromNullishOr(matches(session, wanted));
-    }).pipe(Effect.orDie);
-  const current = (session: Row["session"]) => latest.find((each) => each.session === session);
-  const gone = (session: Row["session"]) =>
-    Effect.gen(function* () {
-      while (latest.some((each) => each.session === session)) yield* Queue.take(lists);
-    });
-  return { row, gone, current, count: () => count };
-});
 
 const none = {
   running: false,
@@ -499,135 +464,6 @@ describe("pico/loop/states", () => {
         { transcript: flaky },
       );
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const put = (session: typeof S1, ...entries: [NewEntry, ...Array<NewEntry>]) =>
-          Actions.call(TranscriptApi.actions.write, { session, entries }).pipe(
-            Effect.andThen(Effect.repeat(Effect.yieldNow, { times: 200 })),
-          );
-        const lastAt = (session: typeof S1) =>
-          Effect.map(
-            Actions.call(TranscriptApi.actions.read, {
-              session,
-              order: "desc",
-              limit: 1,
-            }),
-            ({ entries }) => entries[0]?.at ?? 0,
-          );
-        const start = { kind: "run-start", data: {} } as const;
-        const waits = {
-          kind: "run-end",
-          data: { _tag: "WaitingForUser" },
-        } as const;
-        const notice = {
-          kind: "input",
-          key: I2,
-          data: { from: "acme/jobs", text: "n", notice: true },
-        } as const;
-        const seen = yield* asUi(
-          yield* scriptedModels,
-          Effect.gen(function* () {
-            const { row, current } = yield* watching;
-            yield* Actions.call(create, {
-              id: S1,
-              cwd: "/tmp/w",
-              model: fable,
-            });
-            yield* Actions.call(create, {
-              id: S2,
-              cwd: "/tmp/w",
-              model: fable,
-            });
-            yield* TestClock.adjust("1 hour");
-            yield* put(
-              S1,
-              start,
-              {
-                kind: "wait-for-user",
-                data: { about: "Publish 2026.1231.1 to npm?" },
-              },
-              start,
-            );
-            const open = yield* row(S1, { needsUser: false, running: true });
-            yield* TestClock.adjust("1 hour");
-            yield* put(S1, waits);
-            const first = yield* lastAt(S1);
-            const asked = yield* row(S1, { needsUser: true });
-            yield* TestClock.adjust("1 hour");
-            yield* put(S1, notice, start, {
-              kind: "wait-for-user",
-              data: { about: "Which branch?" },
-            });
-            const reasked = yield* row(S1, { running: true });
-            yield* TestClock.adjust("1 hour");
-            yield* put(S1, { kind: "run-end", data: { _tag: "Done" } });
-            const noticed = yield* row(S1, { running: false });
-            yield* TestClock.adjust("1 hour");
-            yield* put(S1, start, { kind: "wait-for-user", data: {} }, waits);
-            const second = yield* lastAt(S1);
-            const bare = yield* row(S1, {
-              wait: { since: second, about: null },
-            });
-            yield* put(S2, start, { kind: "wait-for-user", data: {} }, waits);
-            const none = yield* row(S2, { needsUser: true });
-            yield* TestClock.adjust("1 hour");
-            yield* put(S1, {
-              ...notice,
-              key: I3,
-              data: { from: "pico/ui", text: "ok" },
-            });
-            const answered = yield* row(S1, { needsUser: false });
-            return {
-              open,
-              first,
-              asked,
-              reasked,
-              noticed,
-              second,
-              bare,
-              none,
-              answered,
-              current,
-            };
-          }),
-          { dir },
-        );
-        expect(seen.open).not.toHaveProperty("wait");
-        expect(seen.asked.wait).toStrictEqual({
-          since: seen.first,
-          about: "Publish 2026.1231.1 to npm?",
-        });
-        expect(seen.reasked.wait).toStrictEqual({
-          since: seen.first,
-          about: "Which branch?",
-        });
-        expect(seen.noticed.wait).toStrictEqual({
-          since: seen.first,
-          about: "Which branch?",
-        });
-        expect(seen.second).toBeGreaterThan(seen.first);
-        expect(seen.bare.wait).toStrictEqual({
-          since: seen.second,
-          about: null,
-        });
-        expect(seen.none.wait?.about).toBeNull();
-        expect(seen.answered).not.toHaveProperty("wait");
-        const after = yield* asUi(
-          yield* scriptedModels,
-          Effect.gen(function* () {
-            const { row } = yield* watching;
-            return [yield* row(S1, {}), yield* row(S2, {})];
-          }),
-          { dir },
-        );
-        expect(after[0]).not.toHaveProperty("wait");
-        expect(after[1]?.wait).toStrictEqual(seen.none.wait);
-      }).pipe(Effect.scoped),
   );
 
   it.effect("sends no list for an entry that leaves every row as it was", () =>

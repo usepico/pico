@@ -21,7 +21,7 @@ import {
   started,
   tempDir,
   text,
-} from "../test/sessions.ts";
+} from "../../test/sessions.ts";
 
 type Item = typeof Attention.Type;
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];

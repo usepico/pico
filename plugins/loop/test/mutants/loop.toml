@@ -2815,28 +2815,28 @@ id = 'loop: a notice moves the time a session waits since'
 file = 'plugins/loop/src/states.ts'
 find = 'since: turn.waiting === held.turn.waiting ? held.since : at,'
 replace = 'since: at,'
-catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+catcher = { test = 'plugins/loop/src/states-wait.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
 
 [[mutant]]
 id = 'loop: states leave out what a wait says'
 file = 'plugins/loop/src/states.ts'
 find = 'wait: { since, about: turn.about }'
 replace = 'wait: { since, about: null }'
-catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+catcher = { test = 'plugins/loop/src/states-wait.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
 
 [[mutant]]
 id = 'loop: states keep wait after the answer'
 file = 'plugins/loop/src/states.ts'
 find = 'const { wait: _, ...kept } = held.state;'
 replace = 'const kept = held.state;'
-catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+catcher = { test = 'plugins/loop/src/states-wait.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
 
 [[mutant]]
 id = 'loop: states give a session read from storage no time it waits since'
 file = 'plugins/loop/src/states.ts'
 find = 'waitAfter(held, own, at), noWait)'
 replace = 'waitAfter(held, own, 0), noWait)'
-catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+catcher = { test = 'plugins/loop/src/states-wait.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
 
 [[mutant]]
 id = 'loop: a bounded line has no bound'

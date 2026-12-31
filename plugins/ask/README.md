@@ -1,11 +1,25 @@
 # @usepico/ask
 
-Lets a session's model ask the user to decide something with the `ask` tool, which the user answers on a card in place of their message field, and sends the answers as the user's next message.
+Lets the model ask you to decide something, on a card in place of the message field.
 
-Owns: the tool group `ask`, the entry kind `pico/ask/ask`, the panel type `pico/ask/card`, and the term open ask, the newest ask entry that the conversation shows, as long as no message that is not a notice came after it.
+![The card with one question and two options](docs/card.png)
 
-Rules for other plugins:
+Pick Postgres and press Send, and your answer is your next message:
 
-- A run that asks ends WaitingForUser before the user answers, and the answer starts a new run, maybe hours later. A plugin that reacts to a run's end must expect that.
-- The plugin requires `pico/conversation-ui` and `pico/composer-ui` and is off while either is, so that the model never asks what nobody can see.
-- The first question of an ask is the `about` of the wait it starts, which `pico/sessions/attention` shows for the session.
+```
+Which database should the billing service use?
+→ Postgres: The other services already run on it.
+```
+
+## How it behaves
+
+- Asking ends the run. Your answer starts a new one, even hours later.
+- × closes the card and brings the message field back. A message you send then closes the questions.
+- Newer questions replace the ones still open.
+- The sessions list shows the first question as what the session is waiting for.
+- Child sessions cannot ask.
+
+## Watch out
+
+- A run that asks ends as `WaitingForUser`. Code that reacts to a run's end must not read that as "the work is done".
+- ask is off while `conversation-ui` or `composer-ui` is off, since nobody could see the card.

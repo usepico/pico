@@ -1,9 +1,7 @@
 import { decode, type Picture } from "./png.ts";
 
-// A taken picture counts as the committed one when at most `pixels` of its pixels differ from it by more
-// than `channel` in any of red, green, blue or alpha.
-export const tolerance = { channel: 0, pixels: 0 };
-
+// Three GitHub runs and ten launches on the agent VM gave the same bytes for every picture, so a
+// picture is stale when any pixel differs.
 export const maxBytes = 150_000;
 
 export interface Difference {
@@ -19,7 +17,7 @@ export const differences = (a: Picture, b: Picture): Difference => {
     for (let c = 0; c < 4; c += 1)
       most = Math.max(most, Math.abs((a.pixels[at * 4 + c] ?? 0) - (b.pixels[at * 4 + c] ?? 0)));
     if (most > 0) pixels += 1;
-    if (most > tolerance.channel) largest = Math.max(largest, most);
+    largest = Math.max(largest, most);
   }
   return { pixels, largest };
 };
@@ -46,7 +44,7 @@ export const verdictOf = (committed: Uint8Array | undefined, taken: Uint8Array):
   if (was.width !== now.width || was.height !== now.height)
     return { _tag: "Resized", was: sizeOf(was), now: sizeOf(now) };
   const { pixels, largest } = differences(was, now);
-  return largest > tolerance.channel || pixels > tolerance.pixels
+  return pixels > 0
     ? { _tag: "Changed", pixels, of: now.width * now.height, largest }
     : { _tag: "Same" };
 };

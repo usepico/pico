@@ -1,0 +1,15 @@
+select = ['.github/actions/report-failure/**', 'scripts/report-failure.test.ts']
+
+[[mutant]]
+id = 'report failure: the extra text is left out of the issue'
+file = '.github/actions/report-failure/action.yml'
+find = '$jobs${TEXT:+'
+replace = '$jobs${TEXT_NEVER:+'
+catcher = { test = 'scripts/report-failure.test.ts', title = 'opens an issue under its own label that lists the failed jobs and the extra text' }
+
+[[mutant]]
+id = 'report failure: a repeat failure opens a second issue'
+file = '.github/actions/report-failure/action.yml'
+find = 'if [ -n "$issue" ]; then'
+replace = 'if [ -n "$issue" ] && false; then'
+catcher = { test = 'scripts/report-failure.test.ts', title = 'comments on the open issue and opens no second one when the pictures are still stale' }

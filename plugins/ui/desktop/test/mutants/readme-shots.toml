@@ -1,0 +1,47 @@
+select = [
+  'plugins/ui/desktop/test/shots/**',
+  'plugins/ui/desktop/src/readme-shots.test.ts',
+  'plugins/ask/docs/card.png',
+]
+
+[[mutant]]
+id = 'readme shots: a picture is stale only when many pixels differ'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'return pixels > 0'
+replace = 'return pixels > 20'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'calls a picture stale when one pixel differs, by one level in one channel' }
+
+[[mutant]]
+id = 'readme shots: a picture of another height counts as the same size'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'was.width !== now.width || was.height !== now.height'
+replace = 'was.width !== now.width'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size, a missing picture and a picture over the size limit apart' }
+
+[[mutant]]
+id = 'readme shots: a picture over the size limit passes'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'if (taken.length > maxBytes)'
+replace = 'if (taken.length > maxBytes * 100)'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size, a missing picture and a picture over the size limit apart' }
+
+[[mutant]]
+id = 'readme shots: the problem list leaves out missing pictures'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = '.filter(({ verdict }) => verdict._tag !== "Same")'
+replace = '.filter(({ verdict }) => verdict._tag !== "Same" && verdict._tag !== "Missing")'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'lists every picture that is not the committed one, and the way to replace them' }
+
+[[mutant]]
+id = 'readme shots: the PNG reader skips the Paeth filter'
+file = 'plugins/ui/desktop/test/shots/png.ts'
+find = ': paeth(left, up, upLeft);'
+replace = ': left;'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'reads the pixels of a PNG whose rows use every filter' }
+
+[[mutant]]
+id = 'readme shots: an unknown plugin name does not list the known ones'
+file = 'plugins/ui/desktop/test/shots/cli.ts'
+find = 'Plugins with pictures:'
+replace = 'Known:'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'fails an unknown plugin name with the plugins that have pictures, before opening the app' }

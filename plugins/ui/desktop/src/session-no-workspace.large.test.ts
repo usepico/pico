@@ -105,9 +105,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(texts.filter((text) => text.includes(cache[1]))).toStrictEqual([
           expect.stringContaining("No workspace"),
         ]);
-        expect(texts.filter((text) => text.includes(attic[1]))).toStrictEqual([
-          expect.stringContaining("Archived"),
-        ]);
+        expect(texts.filter((text) => text.includes(attic[1]))).toStrictEqual([]);
         yield* promise(() => window.page.keyboard.press("Escape"));
 
         const model = { provider: "anthropic", model: "claude-fable-5" };

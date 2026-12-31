@@ -161,15 +161,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* costTip(tip)).toBe(
           "156k / 200k tokens · as of last reply\n\nCompacts automatically above 75%\n\nSession cost (est.) $0.33",
         );
-        const report = (yield* back("pico/stats/report", { session: s1, by: [] })) as {
-          readonly rows: ReadonlyArray<{
-            readonly requests: number;
-            readonly usage: { readonly cost?: number };
+        const reportOf = (input: {
+          readonly session?: string;
+          readonly by: ReadonlyArray<string>;
+        }) =>
+          back("pico/stats/report", input) as Effect.Effect<{
+            readonly rows: ReadonlyArray<{
+              readonly purpose?: string;
+              readonly requests: number;
+              readonly usage: { readonly cost?: number };
+            }>;
+            readonly failed: ReadonlyArray<unknown>;
           }>;
-        };
-        expect(report.rows).toHaveLength(1);
-        expect(report.rows[0]?.requests).toBeGreaterThanOrEqual(3);
-        expect(report.rows[0]?.usage.cost).toBeCloseTo(0.33, 2);
+        const byPurpose = yield* reportOf({ session: s1, by: ["purpose"] });
+        expect(byPurpose.failed).toStrictEqual([]);
+        expect(byPurpose.rows.map(({ purpose, requests }) => [purpose, requests])).toStrictEqual([
+          ["chat", 3],
+          ["title", 3],
+        ]);
+        const total = yield* reportOf({ session: s1, by: [] });
+        expect(total.rows).toHaveLength(1);
+        expect(total.rows[0]?.requests).toBe(6);
+        expect(total.rows[0]?.usage.cost).toBeCloseTo(0.33, 2);
         yield* promise(() => page.emulateMedia({ colorScheme: "dark" }));
         yield* settled(
           promise(() => colorOf(meterOf(window))),
@@ -180,6 +193,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const summaries = () =>
           home.requests.filter(({ body }) => JSON.stringify(body).includes("Write a summary"));
         expect(summaries()).toHaveLength(0);
+        const costBefore = total.rows[0]?.usage.cost ?? 0;
         yield* back("pico/compaction/compact", { session: s1 });
         const dash = named(window, "not measured since the last compaction");
         yield* promise(() => dash.waitFor({ timeout: 20_000 }));
@@ -192,6 +206,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => tip.waitFor());
         expect(yield* costTip(tip)).toBe(
           "Compacted. Updates after the next reply.\n\nSession cost (est.) $0.33",
+        );
+        const compacted = yield* reportOf({ session: s1, by: ["purpose"] });
+        const compaction = compacted.rows.find(({ purpose }) => purpose === "compaction");
+        expect(compaction?.requests).toBe(1);
+        expect(compaction?.usage.cost ?? 0).toBeGreaterThan(0);
+        const afterCompaction = yield* reportOf({ session: s1, by: [] });
+        expect(afterCompaction.rows[0]?.usage.cost).toBeCloseTo(
+          costBefore + (compaction?.usage.cost ?? 0),
+          10,
         );
 
         const fourth = (yield* back("pico/loop/send", {
@@ -213,6 +236,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* back("pico/rewind/to", { session: s1, input: first.seq });
         yield* promise(() => meterOf(window).waitFor({ state: "detached", timeout: 20_000 }));
         expect(yield* rowItems(window)).toStrictEqual(bare);
+        const child = (yield* back("pico/sessions/spawn", {
+          prompt: filling({ input: 50_000 }),
+          cwd: project,
+          session: s1,
+        })) as { readonly session: string };
+        yield* settled(
+          reportOf({ session: child.session, by: [] }),
+          ({ rows }) => rows.length === 1,
+          "30 seconds",
+        );
+        const ofChild = yield* reportOf({ session: child.session, by: [] });
+        const ofParent = yield* reportOf({ session: s1, by: [] });
+        const ofAll = yield* reportOf({ by: [] });
+        expect(ofChild.rows[0]?.usage.cost ?? 0).toBeGreaterThan(0);
+        expect(ofChild.rows[0]?.requests).toBe(1);
+        expect(ofAll.rows[0]?.requests).toBe(
+          (ofParent.rows[0]?.requests ?? 0) + (ofChild.rows[0]?.requests ?? 0),
+        );
+        expect(ofAll.rows[0]?.usage.cost).toBeCloseTo(
+          (ofParent.rows[0]?.usage.cost ?? 0) + (ofChild.rows[0]?.usage.cost ?? 0),
+          10,
+        );
       }).pipe(Effect.scoped),
     240_000,
   );

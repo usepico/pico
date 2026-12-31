@@ -5,8 +5,8 @@ import * as Command from "effect/ui/Command";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as Tooltip from "effect/ui/kit/Tooltip";
-import { Meter } from "../api.ts";
 import { SessionId } from "@usepico/transcript/api";
+import { Meter } from "../api.ts";
 import { costLine, wordsOf } from "../words.ts";
 import styles from "./meter.module.css";
 import { Cost, Usage } from "./usage.ts";
@@ -14,7 +14,7 @@ import { Cost, Usage } from "./usage.ts";
 const MeterMessage = UiSchema.TaggedEnum({
   Opened: {},
   Closed: {},
-  ReceivedCost: { session: SessionId, asked: Schema.Int, amount: Schema.NullOr(Schema.Finite) },
+  ReceivedCost: { session: SessionId, amount: Schema.NullOr(Schema.Finite) },
 });
 
 const ring = (h: Html.H<typeof MeterMessage.Type>, filled: number) =>
@@ -38,28 +38,24 @@ export const MeterView = Html.component({
   props: Meter.props,
   model: Schema.Struct({
     open: Schema.Boolean,
-    asked: Schema.Int,
     cost: Schema.NullOr(Schema.Struct({ session: SessionId, amount: Schema.Finite })),
   }),
   message: MeterMessage,
   queries: { usage: { query: Usage, args: ($) => ({ session: $.props.session }) } },
 }).make({
-  init: () => ({ open: false, asked: 0, cost: null }),
+  init: () => ({ open: false, cost: null }),
   update: {
     Opened: ($) => {
       const { session } = $.props;
-      const asked = $.model.asked + 1;
-      return $.evolve({ open: true, asked, cost: null }).run(
+      return $.evolve({ open: true }).run(
         Cost.make({ session }).pipe(
-          Command.map((amount) => MeterMessage.ReceivedCost({ session, asked, amount })),
+          Command.map((amount) => MeterMessage.ReceivedCost({ session, amount })),
         ),
       );
     },
-    Closed: ($) => $.evolve({ open: false }),
-    ReceivedCost: ($, { session, asked, amount }) =>
-      amount !== null && asked === $.model.asked
-        ? $.evolve({ cost: { session, amount } })
-        : $.model,
+    Closed: ($) => $.evolve({ open: false, cost: null }).run(Command.interrupt(Cost)),
+    ReceivedCost: ($, { session, amount }) =>
+      amount === null ? $.model : $.evolve({ cost: { session, amount } }),
   },
   view: (h, { open, cost }) => {
     const now = Option.getOrNull(AsyncResult.value(h.queries.usage));

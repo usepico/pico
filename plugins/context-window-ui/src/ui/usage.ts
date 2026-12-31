@@ -37,7 +37,9 @@ const costLayer = Cost.toLayer(
     (daemon) =>
       ({ session }) =>
         daemon.call(StatsApi.actions.report, { session, by: [] }).pipe(
-          Effect.map(({ rows }) => rows[0]?.usage.cost ?? null),
+          Effect.map(({ rows, failed }) =>
+            failed.length > 0 ? null : (rows[0]?.usage.cost ?? null),
+          ),
           Effect.orElseSucceed(() => null),
         ),
   ),

@@ -19,7 +19,6 @@ const prefix = "Context window usage:";
 const asOf = "as of last reply";
 const compacted = "Compacted. Updates after the next reply.";
 
-// The amount format of pico/usage-ui, which a plugin cannot import: plugins reach each other only through /api.
 const dollars = (amount: number) => {
   if (amount >= 0.01 || amount === 0) return `$${amount.toFixed(2)}`;
   const shown = amount.toFixed(Math.min(1 - Math.floor(Math.log10(amount)), 20));

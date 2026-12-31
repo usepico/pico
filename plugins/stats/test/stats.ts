@@ -107,13 +107,15 @@ export const create = (session = S1, cwd = "/work/one") =>
 // waits for the run to end.
 export const chatted = (models: Models, counts: Reply["usage"], session = S1, nth = 1) =>
   Effect.gen(function* () {
-    yield* Actions.call(LoopApi.actions.send, {
+    const sent = yield* Actions.call(LoopApi.actions.send, {
       session,
       id: nth === 1 ? I1 : I2,
       text: `message ${nth}`,
     });
+    if (sent._tag !== "Sent") return yield* Effect.die(sent);
     yield* answer(models, replyUsing(counts));
     yield* until(session, runEnds(nth));
+    return sent.seq;
   });
 
 export const completed = (models: Models, purpose: string, counts: Reply["usage"], session = S1) =>
@@ -238,13 +240,19 @@ export const audit = (withTools: boolean) =>
       }),
   });
 
-export const record = (id: string, at = 1_000, input = 1, cost?: number): RequestRecord => ({
+export const record = (
+  id: string,
+  at = 1_000,
+  input = 1,
+  cost?: number,
+  model = "draw",
+): RequestRecord => ({
   id,
   at,
   startedAt: null,
   error: null,
   purpose: "image",
-  model: { provider: "acme", model: "draw" },
+  model: { provider: "acme", model },
   usage: cost === undefined ? used(input, 0) : costing(used(input, 0), cost),
 });
 

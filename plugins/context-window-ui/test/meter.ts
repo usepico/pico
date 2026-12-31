@@ -58,12 +58,15 @@ export const daemonDouble = Effect.gen(function* () {
   let away = false;
   const subscribed: Array<SessionId> = [];
   const asked: Array<SessionId> = [];
+  const interrupted: Array<SessionId> = [];
   let report: (session: SessionId) => Effect.Effect<unknown, DaemonFailed> = () =>
     Effect.fail({ _tag: "Failed", message: "no plugin provides pico/stats/report", invalid: true });
   const daemon = Daemon.of({
     call: ((_action: unknown, input: { session: SessionId }) => {
       asked.push(input.session);
-      return report(input.session);
+      return report(input.session).pipe(
+        Effect.onInterrupt(() => Effect.sync(() => void interrupted.push(input.session))),
+      );
     }) as never,
     subscribe: ((_action: unknown, { session }: { session: SessionId }) =>
       Stream.unwrap(
@@ -87,6 +90,7 @@ export const daemonDouble = Effect.gen(function* () {
     daemon,
     subscribed,
     asked,
+    interrupted,
     answerReports: (answer: typeof report) => {
       report = answer;
     },

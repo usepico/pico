@@ -196,25 +196,11 @@ replace = 'daemon.call(StatsApi.actions.report, { by: [] } as never)'
 catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only" }
 
 [[mutant]]
-id = "context-window-ui: an answer of an earlier open shows"
-file = 'plugins/context-window-ui/src/ui/meter.ts'
-find = 'amount !== null && asked === $.model.asked'
-replace = 'amount !== null'
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "drops the late answer of an earlier open and of another session" }
-
-[[mutant]]
 id = "context-window-ui: the cost of another session shows"
 file = 'plugins/context-window-ui/src/ui/meter.ts'
 find = 'cost?.session === h.props.session'
 replace = 'cost !== null'
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "drops the late answer of an earlier open and of another session" }
-
-[[mutant]]
-id = "context-window-ui: the cost of the earlier open stays while a new open loads"
-file = 'plugins/context-window-ui/src/ui/meter.ts'
-find = 'open: true, asked, cost: null'
-replace = 'open: true, asked'
-catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "asks again at each open and shows nothing of the earlier open while it loads" }
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "shows no cost of another session when the meter switches to it" }
 
 [[mutant]]
 id = "context-window-ui: a failed call shows a cost of 0"
@@ -229,3 +215,24 @@ file = 'plugins/context-window-ui/src/words.ts'
 find = 'Math.min(1 - Math.floor(Math.log10(amount)), 20)'
 replace = '2'
 catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "writes a cost under a cent with its first two significant digits" }
+
+[[mutant]]
+id = "context-window-ui: a source that could not be read gives a partial sum"
+file = 'plugins/context-window-ui/src/ui/usage.ts'
+find = 'failed.length > 0 ? null : (rows[0]?.usage.cost ?? null)'
+replace = 'rows[0]?.usage.cost ?? null'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "shows no cost line when a source could not be read, since the sum would understate" }
+
+[[mutant]]
+id = "context-window-ui: closing the tooltip leaves its call running"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'Closed: ($) => $.evolve({ open: false, cost: null }).run(Command.interrupt(Cost)),'
+replace = 'Closed: ($) => $.evolve({ open: false, cost: null }),'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "stops the call when the tooltip closes, so that at most one call is out however often it opens, and drops its answer" }
+
+[[mutant]]
+id = "context-window-ui: the cost stays after the tooltip closes"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'Closed: ($) => $.evolve({ open: false, cost: null })'
+replace = 'Closed: ($) => $.evolve({ open: false })'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "leaves no amount in the description of the trigger once the tooltip is closed" }

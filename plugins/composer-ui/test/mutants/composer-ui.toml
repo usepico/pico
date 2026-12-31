@@ -1859,3 +1859,10 @@ file = 'plugins/composer-ui/src/ui/unsent.ts'
 find = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => cleared(id))))'
 replace = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => discarded(id))))'
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "leaves the focus where the user has it when the session holds the message" }
+
+[[mutant]]
+id = 'composer-ui: the composer has no Discard message'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = '  Discarded: { id: InputId },'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "moves the focus to the message field after Retry and after Discard" }

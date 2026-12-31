@@ -1,5 +1,38 @@
 # @usepico/shell
 
-Runs shell commands for a session's model; a command still running after a short wait becomes a job whose report arrives as a notice.
+Lets the model run shell commands. A command that is still running after 30 seconds moves to the background, and the model carries on.
 
-Owns: the `shell` tool group, and each command's directory in its data directory, `<session>/<command id>/` or, without a session, `_/<command id>/`: `meta.json` holds the command, its title when the model gave one, and the id of the tool call that ran it, `pid` its wrapper's process id, `out` its whole output, and `exit` how it ended, once that is recorded. Deleting a session stops its unfinished commands and removes its directory.
+A short command answers at once:
+
+```
+bash  echo 'lint: 2 errors'; exit 1
+→ lint: 2 errors
+  [exit code 1]
+```
+
+A long one becomes a job. Its report arrives later as a notice:
+
+```
+bash  sleep 33; echo '412 tests passed'
+      title: Run the test suite
+→ [still running after 30s: now job 01MB6Y…, whose report arrives as a notice when it ends; …]
+
+3 seconds later, the notice:
+  "Run the test suite" done (pico/shell, job 01MB6Y…)
+  412 tests passed
+  [exit code 0]
+  [output: …/out]
+```
+
+## How it behaves
+
+- The tool is `bash`, or `powershell` on Windows. It is in the tool group `shell`.
+- Each command starts fresh in the session's directory. `cd` and variables do not carry over.
+- A command is killed after 5 minutes, or after the time the model gives it, at most an hour.
+- The model sees the last 30,000 characters. The whole output stays in a file, named in the result.
+- Each command's files are described in [the data directory](docs/data-directory.md).
+
+## Watch out
+
+- Processes started with `&` are killed when their command ends.
+- Deleting a session stops its commands and removes their files.

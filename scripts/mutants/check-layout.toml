@@ -6,6 +6,7 @@ select = [
   'scripts/layout/lexical-scope.ts',
   'scripts/layout/line-caps.test.ts',
   'scripts/layout/line-caps.ts',
+  'scripts/layout/readme-size.ts',
   'scripts/imports/module-reaches.ts',
   'scripts/imports/package-exports.ts',
   'scripts/layout/service-files.ts',
@@ -256,21 +257,119 @@ id = 'READMEs: a directory without one passes'
 file = 'scripts/check-layout.ts'
 find = 'if (!listed.has(readme))'
 replace = 'if (false)'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
 
 [[mutant]]
 id = 'READMEs: 21 lines pass'
-file = 'scripts/check-layout.ts'
-find = 'const readmeLines = 20;'
-replace = 'const readmeLines = 21;'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
+file = 'scripts/layout/readme-size.ts'
+find = 'const oldFormatLines = 20;'
+replace = 'const oldFormatLines = 21;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
+
+[[mutant]]
+id = 'READMEs: 20 lines fail'
+file = 'scripts/layout/readme-size.ts'
+find = 'return lines > oldFormatLines'
+replace = 'return lines >= oldFormatLines'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes an old-format README.md of 20 lines, and files outside a directory under packages/ or plugins/' }
 
 [[mutant]]
 id = 'READMEs: a trailing blank line goes uncounted'
-file = 'scripts/check-layout.ts'
+file = 'scripts/layout/readme-size.ts'
 find = '.replace(/\n$/u, "")'
 replace = '.trimEnd()'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
+
+[[mutant]]
+id = 'READMEs: an Owns: line below the first line does not make a README old-format'
+file = 'scripts/layout/readme-size.ts'
+find = 'const oldFormat = /^Owns:/mu;'
+replace = 'const oldFormat = /^Owns:/u;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
+
+[[mutant]]
+id = 'READMEs: 301 words pass'
+file = 'scripts/layout/readme-size.ts'
+find = 'const totalLimit = 300;'
+replace = 'const totalLimit = 301;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'counts every word of a new-format README.md toward 300, code and tables included, and names the file, the count and the limit' }
+
+[[mutant]]
+id = 'READMEs: 300 words fail'
+file = 'scripts/layout/readme-size.ts'
+find = 'total > totalLimit'
+replace = 'total >= totalLimit'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'counts every word of a new-format README.md toward 300, code and tables included, and names the file, the count and the limit' }
+
+[[mutant]]
+id = 'READMEs: fenced code counts nothing toward 300'
+file = 'scripts/layout/readme-size.ts'
+find = 'else code += wordsIn(line);'
+replace = 'else code += 0;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'counts every word of a new-format README.md toward 300, code and tables included, and names the file, the count and the limit' }
+
+[[mutant]]
+id = 'READMEs: a symbol counts as a word'
+file = 'scripts/layout/readme-size.ts'
+find = 'const hasWord = /[\p{L}\p{N}]/u;'
+replace = 'const hasWord = /\S/u;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'counts a word as a token that holds a letter or a digit, so dashes, bars and arrows count nothing' }
+
+[[mutant]]
+id = 'READMEs: 41 words in a paragraph pass'
+file = 'scripts/layout/readme-size.ts'
+find = 'const unitLimit = 40;'
+replace = 'const unitLimit = 41;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: 40 words in a paragraph fail'
+file = 'scripts/layout/readme-size.ts'
+find = 'unit.words > unitLimit'
+replace = 'unit.words >= unitLimit'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: fenced code is a paragraph'
+file = 'scripts/layout/readme-size.ts'
+find = '    if (fenced) {'
+replace = '    if (false) {'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: a blank line does not end a paragraph'
+file = 'scripts/layout/readme-size.ts'
+find = '} else if (line.trim() === "") flush();'
+replace = '} else if (line.trim() === "") void 0;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: the lines of a table row join the rows around them'
+file = 'scripts/layout/readme-size.ts'
+find = 'else if (tableRow.test(line)) {'
+replace = 'else if (false) {'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: a list item does not start a unit'
+file = 'scripts/layout/readme-size.ts'
+find = '} else if (listItem.test(line)) {'
+replace = '} else if (false) {'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: a numbered item is not a list item'
+file = 'scripts/layout/readme-size.ts'
+find = '(?:[-*+]|\d+\.)'
+replace = '(?:[-*+])'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: the wrapped lines of one paragraph count apart'
+file = 'scripts/layout/readme-size.ts'
+find = 'else open.text += ` ${line}`;'
+replace = 'else open.text = line;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
 
 [[mutant]]
 id = 'READMEs: a file right under packages/ counts as a directory'

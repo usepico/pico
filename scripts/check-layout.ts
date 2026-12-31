@@ -8,6 +8,7 @@ import { catchAllNames, directoryProblems } from "./layout/directories.ts";
 import { codeLines, lineCapProblem, withoutComments } from "./layout/line-caps.ts";
 import { reachesIn } from "./imports/module-reaches.ts";
 import { decodeManifest, type ExportTarget, importResolver } from "./imports/package-exports.ts";
+import { readmeFormat, readmeSizeProblems } from "./layout/readme-size.ts";
 import { type Parsed, serviceProblems } from "./layout/service-files.ts";
 
 const ownedImports: ReadonlyArray<{
@@ -156,8 +157,6 @@ const cargoManifestProblems = (path: string, text: string): ReadonlyArray<string
       ]
     : [];
 
-const readmeLines = 20;
-const readmeFormat = `"# @usepico/<dir>", one sentence on what it does, "Owns: ..." and, when it has any, "Rules for other plugins:" (AGENTS.md "Plugin READMEs")`;
 const packageDir = /^packages\/[^/]+(?=\/)/u;
 
 const packageDirOf = (path: string): ReadonlyArray<string> => {
@@ -171,13 +170,8 @@ const readmeProblems = (root: string, files: ReadonlyArray<string>): ReadonlyArr
   return [...dirs].toSorted().flatMap((dir) => {
     const readme = `${dir}/README.md`;
     if (!listed.has(readme))
-      return [
-        `${dir} has no README.md; write ${readme} in at most ${readmeLines} lines: ${readmeFormat}.`,
-      ];
-    const lines = readFileSync(join(root, readme), "utf8").replace(/\n$/u, "").split("\n").length;
-    return lines > readmeLines
-      ? [`${readme} has ${lines} lines; cut it to ${readmeLines}: ${readmeFormat}.`]
-      : [];
+      return [`${dir} has no README.md; write ${readme} as ${readmeFormat}.`];
+    return readmeSizeProblems(readme, readFileSync(join(root, readme), "utf8"));
   });
 };
 

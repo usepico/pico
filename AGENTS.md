@@ -82,22 +82,31 @@ Before you design a change or use another plugin, list what exists:
 awk 'FNR==1||FNR==3' packages/*/README.md plugins/*/README.md plugins/ui/desktop/README.md
 ```
 
-Then read the README of each plugin you will call or hook into.
-
-A plugin's README is its gist for an agent deciding whether and how to use the plugin, read before
-`api.ts`. At most 20 lines:
+Read the README of each plugin you will call or hook into. A README is for a person who wants to
+understand the plugin at a glance, and a model reads the same file. Then read the descriptions in
+the plugin's `src/api.ts` and the docs its README links, since the README does not list the rules
+of use. At most 300 words, and 40 in a paragraph, list item or table row. In this order:
 
     # @usepico/<dir>
-    <one sentence: what it does>
 
-    Owns: <what others meet: terms, entry kinds, settings, tool groups, hooks, Features, and files that
-    other code or the user reads; leave internal tables out>.
+    <line 3: one or two plain sentences on what it does for the person using pico>
 
-    Rules for other plugins:
-    - <a rule spanning several actions or hooks, or binding plugins that call none of them>
+    <something concrete at once: a picture for a plugin with UI, a tool call and its result, before
+    and after for a plugin that works behind the scenes, or code that runs and its result>
 
-A rule about one action or hook belongs in its description, never in both. No action lists,
-signatures, values or internals.
+    ## How it behaves
+    <a few short bullets>
+
+    ## Watch out
+    <only what trips people or callers up>
+
+Where a rule goes: about one action or hook, its description in `src/api.ts`; across several,
+`docs/<topic>.md` of the plugin, linked from the README; a trap, Watch out. Every example runs
+and shows what it printed.
+
+TODO: until the last README is converted, one with a line starting `Owns:` is in the old format and
+keeps the old 20-line limit. Delete this paragraph and that branch of `scripts/layout/readme-size.ts`
+then.
 
 ## Terms
 

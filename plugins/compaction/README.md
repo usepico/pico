@@ -1,9 +1,24 @@
 # @usepico/compaction
 
-Summarizes a session's conversation, on request or in the background once a reply's request fills most of the model's context window, so later requests send the summary in place of what it covers.
+Keeps a long conversation inside the model's context window by replacing its older part with a summary. You still see the whole conversation.
 
-Owns: the `compaction` entry kind, the share of the context window above which it compacts on its own, and `pico/compaction/context`, the stream of how full a session's window is.
+What the model is sent, before and after a compaction:
 
-Rules for other plugins:
+| Before                                                   | After                                                                                                                                                                                           |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **user** Move the billing service to Postgres            | **user** The conversation before this point is summarized below, and its messages are no longer shown. … `<summary>` Billing runs on Postgres. backup.sh makes the nightly backup. `</summary>` |
+| **assistant** Done. All 14 tests pass.                   |                                                                                                                                                                                                 |
+| **user** Add a nightly backup                            |                                                                                                                                                                                                 |
+| **assistant** Added backup.sh.                           |                                                                                                                                                                                                 |
+| _The next message:_ **user** Now restore one to check it | **user** Now restore one to check it                                                                                                                                                            |
 
-- A client that shows how full the window is reads `pico/compaction/context` and compares or divides what it gets: the share stays here, in tokens as `compactsAbove`, and the stream takes the newest reply and the newest compaction the way the automatic trigger does, rewinds and failed model results included.
+## How it behaves
+
+- It starts by itself once a request fills more than 75% of the window, or when a plugin asks for it.
+- The session's own model writes the summary, while the run goes on.
+- If the summary fails, the conversation stays as it was.
+- The summary is stored as a `compaction` entry, described in [the entry](docs/entry.md).
+
+## Watch out
+
+- To show how full the window is, read the stream `pico/compaction/context`. Do not work out the 75% yourself.

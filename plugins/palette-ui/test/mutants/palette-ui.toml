@@ -11,9 +11,11 @@ catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "finds rows by 
 id = "palette-ui: a new query empties the list until the groups answer"
 file = 'plugins/palette-ui/src/ui/state.ts'
 find = '''  chosen: null,
+  hover: "untouched",
   waited: false,
 });'''
 replace = '''  chosen: null,
+  hover: "untouched",
   answers: {},
   waited: false,
 });'''
@@ -639,7 +641,7 @@ id = "palette-ui: the list does not hear the pointer move"
 file = 'plugins/palette-ui/src/ui/box.ts'
 find = '.on("pointermove", Message.PointerMoved())'
 replace = ''
-catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection under a pointer that moved" }
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the first row selected when rows arrive above a pointer that moved only in it" }
 
 [[mutant]]
 id = "palette-ui: an answer under a moving pointer leaves the pointer moving"
@@ -676,3 +678,11 @@ find = '''  chosen: null,
 replace = '''  chosen: null,
   answers: {},'''
 catcher = { test = 'plugins/palette-ui/src/ui/state.test.ts', title = "starts untouched again on a keyboard highlight, a new query and a new opening" }
+
+[[mutant]]
+id = "palette-ui: the box forgets that the pointer rests"
+file = 'plugins/palette-ui/src/ui/model.ts'
+find = '''  chosen: next.chosen,
+  hover: next.hover,'''
+replace = '''  chosen: next.chosen,'''
+catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when an answer slides another row under a resting pointer" }

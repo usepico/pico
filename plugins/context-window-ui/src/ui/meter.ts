@@ -98,6 +98,6 @@ export const MeterView = Html.component({
   view: (h) => {
     const now = Option.getOrNull(AsyncResult.value(h.queries.usage));
     if (now === null || now.session !== h.props.session || now.usage === null) return h.span;
-    return Tip(h, { props: { session: now.session, usage: now.usage } });
+    return Tip(h, { key: now.session, props: { session: now.session, usage: now.usage } });
   },
 });

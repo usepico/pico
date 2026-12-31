@@ -52,6 +52,8 @@ const shown = (cost?: number) =>
     return { daemon, ...meter };
   });
 
+type Meter = Effect.Success<ReturnType<typeof shown>>;
+
 describe("the session cost in the tooltip", () => {
   it.effect(
     "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only",
@@ -224,6 +226,46 @@ describe("the session cost in the tooltip", () => {
         yield* hover(trigger());
         expect(daemon.asked).toStrictEqual([s1, s2]);
         expect(popup()).toBe(`${tokens}Session cost (est.) $3.00`);
+      }).pipe(Effect.scoped),
+  );
+
+  const cachedBoth = (answer: Parameters<Meter["daemon"]["answerReports"]>[0]) =>
+    Effect.gen(function* () {
+      const meter = yield* shown();
+      yield* meter.daemon.send(s2, reading);
+      yield* settled(() => false);
+      meter.switchTo(s2);
+      yield* settled(() => meter.trigger() !== null);
+      yield* settled(() => false);
+      meter.daemon.answerReports(answer);
+      yield* hover(meter.trigger());
+      return meter;
+    });
+
+  it.effect(
+    "opens closed on a session whose usage is still cached, without the amount of the session it came from",
+    () =>
+      Effect.gen(function* () {
+        const { popup, description, switchTo } = yield* cachedBoth(() => Effect.succeed(rowOf(2)));
+        expect(popup()).toBe(`${tokens}Session cost (est.) $2.00`);
+        switchTo(s1);
+        yield* settled(() => false);
+        expect(popup()).toBe(tokens);
+        expect(description()).toBe(tokens);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "cuts the call of the session it came from when the meter switches to a session whose usage is still cached",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, switchTo } = yield* cachedBoth(() =>
+          Deferred.await(Deferred.makeUnsafe<ReturnType<typeof rowOf>>()),
+        );
+        expect(daemon.asked.at(-1)).toBe(s2);
+        switchTo(s1);
+        yield* settled(() => daemon.interrupted.at(-1) === s2);
+        expect(daemon.interrupted).toStrictEqual([s2]);
       }).pipe(Effect.scoped),
   );
 

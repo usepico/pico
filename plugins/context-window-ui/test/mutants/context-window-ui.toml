@@ -229,3 +229,10 @@ file = 'plugins/context-window-ui/src/ui/meter.ts'
 find = 'Closed: ($) => $.evolve({ open: false, cost: null })'
 replace = 'Closed: ($) => $.evolve({ open: false })'
 catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "leaves no amount in the description of the trigger once the tooltip is closed" }
+
+[[mutant]]
+id = "context-window-ui: the tooltip carries over to another session whose usage is cached"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'Tip(h, { key: now.session, props:'
+replace = 'Tip(h, { props:'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "opens closed on a session whose usage is still cached, without the amount of the session it came from" }

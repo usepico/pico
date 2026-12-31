@@ -108,6 +108,64 @@ describe("a group that answers again", () => {
     }),
   );
 
+  it.effect("keeps the selection when an answer slides another row under a resting pointer", () =>
+    Effect.gen(function* () {
+      const { element, run } = yield* show({ plugins: [again(["b", "c", "a"])] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      const before = Array.from(element.querySelectorAll("[role=option]"));
+      yield* movePointerOver(before[1]);
+      before[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+      yield* TestClock.adjust("600 millis");
+      yield* settle;
+      const after = Array.from(element.querySelectorAll("[role=option]"));
+      expect(shownIn(element)[0]?.rows.map((r) => r.text)).toStrictEqual([
+        "Row b",
+        "Row c",
+        "Row a",
+      ]);
+      after[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+    }),
+  );
+
+  it.effect(
+    "keeps the first row selected when rows arrive above a pointer that moved only in it",
+    () =>
+      Effect.gen(function* () {
+        const { element, run } = yield* show({ plugins: [again(["x", "y", "a", "b", "c"])] });
+        yield* run("pico/palette-ui/open");
+        yield* settle;
+        yield* movePointerOver(element.querySelector("[role=option]") ?? undefined);
+        yield* TestClock.adjust("600 millis");
+        yield* settle;
+        const after = Array.from(element.querySelectorAll("[role=option]"));
+        after[1]?.dispatchEvent(new dom.PointerEvent("pointerenter", { pointerType: "mouse" }));
+        yield* settle;
+        expect(selectedIn(element)).toStrictEqual(["Row x"]);
+      }),
+  );
+
+  it.effect("selects the row of the first pointer event after the arrow keys or a new search", () =>
+    Effect.gen(function* () {
+      const { element, run } = yield* show({ plugins: [again(["b", "c", "a"])] });
+      yield* run("pico/palette-ui/open");
+      yield* settle;
+      yield* movePointerOver(element.querySelector("[role=option]") ?? undefined);
+      yield* TestClock.adjust("600 millis");
+      yield* settle;
+      key(element, "ArrowDown");
+      yield* settle;
+      expect(selectedIn(element)).toStrictEqual(["Row c"]);
+      const rows = Array.from(element.querySelectorAll("[role=option]"));
+      yield* movePointerOver(rows[0]);
+      expect(selectedIn(element)).toStrictEqual(["Row b"]);
+    }),
+  );
+
   it.effect("changes no row id when a source fails the same way each second", () =>
     Effect.gen(function* () {
       const bad = sourceOf("acme/bad", "bad", "Bad", {

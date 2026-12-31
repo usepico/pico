@@ -3,12 +3,15 @@ import { Source } from "../api.ts";
 import { Answered, Why } from "./message.ts";
 import type * as State from "./state.ts";
 
+export const Hover = Schema.Literals(["untouched", "moving", "resting"]);
+
 export const Model = Schema.Struct({
   open: Schema.Boolean,
   query: Schema.String,
   search: Schema.Int,
   pin: Schema.Int,
   chosen: Schema.NullOr(Schema.Struct({ type: Schema.String, id: Schema.String })),
+  hover: Hover,
   why: Why,
   searchSources: Schema.Array(Source),
   newTabSources: Schema.Array(Source),
@@ -28,6 +31,7 @@ export const initial = (): typeof Model.Type => ({
   search: 0,
   pin: 0,
   chosen: null,
+  hover: "untouched",
   why: { _tag: "Search" },
   searchSources: [],
   newTabSources: [],
@@ -43,6 +47,7 @@ export const fieldsOf = (next: State.Core) => ({
   search: next.search,
   pin: next.pin,
   chosen: next.chosen,
+  hover: next.hover,
   answers: next.answers,
   waited: next.waited,
   picked: next.picked,

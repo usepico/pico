@@ -19,10 +19,50 @@ const empty: State.Core = {
   waited: false,
   query: "",
   chosen: null,
+  hover: "untouched",
   picked: null,
 };
 
 describe("the selection of the palette box", () => {
+  const rows = (...ids: ReadonlyArray<string>) => [
+    {
+      type: "a",
+      seq: 1,
+      answer: {
+        _tag: "Rows" as const,
+        rows: ids.map((id) => ({ id, label: id, marks: [] as const })),
+      },
+    },
+  ];
+
+  describe("the hover of the pointer", () => {
+    const moving = State.pointerMoved(State.answered(State.opened(empty), 1, rows("r0", "r1")));
+
+    it("rests when an answer changes what is drawn under a moving pointer", () => {
+      expect(moving.hover).toBe("moving");
+      expect(State.answered(moving, 1, rows("r1", "r0")).hover).toBe("resting");
+      expect(State.answered(moving, 1, rows("r0", "r1")).hover).toBe("moving");
+    });
+
+    it("stays untouched under an answer when the pointer never moved", () => {
+      const untouched = State.answered(State.opened(empty), 1, rows("r0"));
+      expect(State.answered(untouched, 1, rows("r1")).hover).toBe("untouched");
+    });
+
+    it("moves again on the next pointer event after resting", () => {
+      expect(State.pointerMoved(State.answered(moving, 1, rows("r1", "r0"))).hover).toBe("moving");
+    });
+
+    it("starts untouched again on a keyboard highlight, a new query and a new opening", () => {
+      const resting = State.answered(moving, 1, rows("r1", "r0"));
+      expect(State.highlighted(resting, "x", "keyboard").hover).toBe("untouched");
+      expect(State.highlighted(resting, null, "keyboard").hover).toBe("untouched");
+      expect(State.highlighted(moving, "x", "pointer").hover).toBe("moving");
+      expect(State.typed(resting, "q").hover).toBe("untouched");
+      expect(State.opened(resting).hover).toBe("untouched");
+    });
+  });
+
   it("holds its invariants over 300 random sequences of events", () => {
     for (let seed = 0; seed < 300; seed++) {
       const next = random(seed);

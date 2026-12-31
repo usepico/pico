@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import type { Element as DomElement, Window } from "happy-dom";
-import type { FolderDialog } from "@usepico/ui/client";
 import {
   Both,
   click,
@@ -19,60 +17,26 @@ import {
   settled,
   show,
   titled,
-  treeOf,
 } from "../test/tree.ts";
 import {
   alert,
   demo,
   dropped,
-  type Double,
   offline,
   rowOf,
   s0,
   s1,
   status,
   rowMenu,
+  archiving,
+  idle,
+  withSessions,
 } from "../test/menus.ts";
 
 const dom = globalThis as unknown as Window;
 
 const s2 = sessionId(2);
 const s3 = sessionId(3);
-const idle = { running: false, needsUser: false };
-const archived = (session: string) => ({ _tag: "Archived", session, seq: 1 });
-
-// pico/loop/archive as pico answers it: the session's state says archived from then on.
-const archiving = (
-  daemon: Double,
-  states: Array<{ session: string; running: boolean; needsUser: boolean; archived?: boolean }>,
-) => {
-  daemon.answer("pico/loop/archive", (input) =>
-    Effect.gen(function* () {
-      for (const row of states)
-        if (row.session === input["session"]) row.archived = input["archived"] === true;
-      yield* daemon.set.states(states as never);
-      return archived(String(input["session"]));
-    }),
-  );
-};
-
-const withSessions = (dialog: FolderDialog | null = null) =>
-  Effect.gen(function* () {
-    const daemon = yield* daemonDoubleWith(dialog);
-    yield* daemon.set.workspaces([demo]);
-    yield* daemon.set.members(demo.id, [s0, s1]);
-    yield* daemon.set.titles([titled(s0), titled(s1)]);
-    const states = [
-      { session: s0, ...idle },
-      { session: s1, ...idle },
-    ];
-    yield* daemon.set.states(states);
-    archiving(daemon, states);
-    const element = yield* show(daemon.layer);
-    yield* settled(() => treeOf(element).length > 0 && treeOf(element)[0]?.length === 3);
-    return { daemon, element, states };
-  });
-
 const beside = (session: string) => ({
   feature: "pico/conversation-ui/conversation",
   props: { session },
@@ -195,49 +159,6 @@ describe("the menu of a session row", () => {
         });
         expect(status(element)).toBe("");
       }).pipe(Effect.scoped),
-  );
-
-  const archiveWhileFocused = (focusOn: (element: DomElement) => { focus: () => void }) =>
-    Effect.gen(function* () {
-      const { daemon, element, states } = yield* withSessions();
-      const answered = yield* Deferred.make<void>();
-      daemon.answer("pico/loop/archive", (input) =>
-        Effect.gen(function* () {
-          yield* Deferred.await(answered);
-          Object.assign(states[0] ?? {}, { archived: true });
-          yield* daemon.set.states(states as never);
-          return archived(String(input["session"]));
-        }),
-      );
-      rightClick(element, rowOf(0));
-      yield* settled(() => menuLabels(element).length > 0);
-      pick(element, "Archive");
-      const target = focusOn(element);
-      target.focus();
-      yield* Deferred.succeed(answered, undefined);
-      yield* settled(() => status(element) === "Archived Title 0");
-      return target;
-    });
-
-  it.effect("leaves the focus in a field the user moved to while the archive was on its way", () =>
-    Effect.gen(function* () {
-      const field = dom.document.createElement("textarea");
-      dom.document.body.append(field);
-      yield* Effect.addFinalizer(() => Effect.sync(() => field.remove()));
-      yield* archiveWhileFocused(() => field as unknown as { focus: () => void });
-      expect(dom.document.activeElement).toBe(field);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("takes the focus for Undo when it is on a row of the tree as the archive answers", () =>
-    Effect.gen(function* () {
-      yield* archiveWhileFocused(
-        (element) =>
-          element.querySelector(`${rowOf(1)} > button`) as unknown as { focus: () => void },
-      );
-      yield* settled(() => dom.document.activeElement?.textContent === "Undo");
-      expect(dom.document.activeElement?.textContent).toBe("Undo");
-    }).pipe(Effect.scoped),
   );
 
   it.effect(

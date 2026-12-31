@@ -1,8 +1,8 @@
 [[mutant]]
 id = 'run twice: the second attempt runs every file'
 file = 'scripts/run-twice/run-twice.ts'
-find = 'args: [...run, ...files]'
-replace = 'args: [...run]'
+find = '...(files.length > 0 ? files : sharded)'
+replace = ''
 catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns only the failed file, and passes with a warning when it passes the second time' }
 
 [[mutant]]
@@ -57,6 +57,27 @@ catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns every file when 
 [[mutant]]
 id = 'run twice: a line that only starts like a Vitest command is narrowed'
 file = 'scripts/run-twice/run-twice.ts'
-find = '(test:all|test:large)$/u'
-replace = '(test:all|test:large)/u'
+find = '( --shard=\d+\/\d+)?$/u'
+replace = '( --shard=\d+\/\d+)?/u'
 catcher = { test = 'scripts/run-twice.test.ts', title = 'runs a compound line in full, and never narrows it as if it were a Vitest command' }
+
+[[mutant]]
+id = 'run twice: the second attempt keeps the shard flag with the failed files'
+file = 'scripts/run-twice/run-twice.ts'
+find = '...(files.length > 0 ? files : sharded)'
+replace = '...files, ...sharded'
+catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns the failed files of a shard without the shard flag, so none of them is split away again' }
+
+[[mutant]]
+id = 'run twice: a rerun with no file to name leaves the shard'
+file = 'scripts/run-twice/run-twice.ts'
+find = '...(files.length > 0 ? files : sharded)'
+replace = '...files'
+catcher = { test = 'scripts/run-twice.test.ts', title = 'repeats the shard and no other file when a run leaves no failed file to name' }
+
+[[mutant]]
+id = 'run twice: the first attempt of a shard runs every file'
+file = 'scripts/run-twice/run-twice.ts'
+find = '[...run, ...sharded, ...defaultReporters, `--reporter=${reporter}`]'
+replace = '[...run, ...defaultReporters, `--reporter=${reporter}`]'
+catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns the failed files of a shard without the shard flag, so none of them is split away again' }

@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 # The job names must differ from the pull request jobs: a run dispatched on a branch must not satisfy
-# that branch's required checks. The org runs 20 jobs at once, 5 of them on macOS. The 6 suite jobs and
-# max-parallel leave 8 for pull requests and pushes to main.
+# that branch's required checks. The org runs 20 jobs at once, 5 of them on macOS. The 8 suite jobs, 3 of
+# them on macOS, and a max-parallel of 4 leave 8 for pull requests and pushes to main.
 jobs:
   suite:
     name: daily ${{ matrix.suite }} (${{ matrix.system }})
@@ -29,9 +29,12 @@ jobs:
           - suite: tests
             system: ubuntu-latest
             commands: bun run test:all
-          - suite: slow tests
+          - suite: slow tests 1/2
             system: ubuntu-latest
-            commands: bun run test:large
+            commands: bun run test:large --shard=1/2
+          - suite: slow tests 2/2
+            system: ubuntu-latest
+            commands: bun run test:large --shard=2/2
           - suite: rust
             system: ubuntu-latest
             commands: |
@@ -39,9 +42,12 @@ jobs:
               bun run clippy:rust
               bun run check:rust:windows
               bun run test:rust
-          - suite: slow tests
+          - suite: slow tests 1/2
             system: macos-latest
-            commands: bun run test:large
+            commands: bun run test:large --shard=1/2
+          - suite: slow tests 2/2
+            system: macos-latest
+            commands: bun run test:large --shard=2/2
           - suite: tests and rust
             system: macos-latest
             commands: |
@@ -57,8 +63,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: true
-          display: ${{ matrix.suite == 'slow tests' }}
-          webkit: ${{ matrix.suite == 'slow tests' }}
+          display: ${{ startsWith(matrix.suite, 'slow tests') }}
+          webkit: ${{ startsWith(matrix.suite, 'slow tests') }}
       - uses: ./.github/actions/run-twice
         with:
           commands: ${{ matrix.commands }}
@@ -67,7 +73,7 @@ jobs:
     name: daily mutants ${{ matrix.shard }}
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 4
       matrix:
         shard: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
     runs-on: ubuntu-latest

@@ -129,7 +129,13 @@ const stopsFromFallback = (
     expect(home.requests.length).toBe(1);
     yield* typeMessage(page, "say: after");
     yield* promise(() => page.keyboard.press("Enter"));
-    yield* promise(() => page.getByText("after").last().waitFor({ timeout: 10_000 }));
+    yield* promise(() =>
+      page
+        .locator('[aria-label="Conversation"]')
+        .getByText("after")
+        .last()
+        .waitFor({ timeout: 10_000 }),
+    );
   });
 
 const clicksSend = (page: Page) =>

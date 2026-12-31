@@ -91,7 +91,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         });
         yield* settled(panels(window), (all) => all.length === 2);
         const plus = Effect.andThen(
-          openFromMenu(window, 1, "New session"),
+          openFromMenu(window, 1, "New session", "command"),
           settled(focusedName(window), (name) => name === "Message"),
         );
         yield* plus;

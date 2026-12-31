@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import { writeMention } from "@usepico/mentions/api";
 import { a, b, inputsOf, open } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
-import { launch, promise, settled, statusOf } from "../test/layout-window.ts";
+import { launch, promise, settled, statusOf, textsInRows } from "../test/layout-window.ts";
 import {
   closed,
   enabled,
@@ -136,7 +136,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(`${markers.join(" ")} go +0`);
         const chips = section.getByLabel("User").locator("[data-mention]");
         yield* promise(() => chips.last().waitFor());
-        expect(yield* promise(() => chips.allInnerTexts())).toStrictEqual([
+        expect(yield* textsInRows(chips)).toStrictEqual([
           "@Harbor tide log",
           "@scratch",
           "@plan.md",

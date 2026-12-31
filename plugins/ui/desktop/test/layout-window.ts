@@ -240,12 +240,13 @@ export const sessionRow = ({ page }: Window, session: string) =>
   page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${session}"] > button`);
 
 // A row of what the + of a Panel offers: of the New tab box, or of the dropdown while palette-ui is off. The
-// box adds "Go to open tab" to the name of a row whose tab is open.
-export const chosen = ({ page }: Window, entry: string) =>
+// box adds "Go to open tab" to the name of a row whose tab is open. Pass "command" for an entry that an open
+// tab with the same title would otherwise match too, such as "New session".
+export const chosen = ({ page }: Window, entry: string, rows: "any" | "command" = "any") =>
   page
     .getByRole("option", {
       name: new RegExp(
-        `^${entry.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\s*(Go to open tab)?$`,
+        `^${entry.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\s*${rows === "any" ? "(Go to open tab)?" : ""}$`,
         "u",
       ),
     })
@@ -253,13 +254,13 @@ export const chosen = ({ page }: Window, entry: string) =>
 
 // Opens an entry of the + of Panel n. The tab of a row of the box opens a moment after the box has closed, so
 // this waits until the Panel has one more.
-export const openFromMenu = (window: Window, n: number, entry: string) =>
+export const openFromMenu = (window: Window, n: number, entry: string, rows?: "any" | "command") =>
   promise(async () => {
     const group = panel(window, n);
     const tabs = group.locator(".dv-tab");
     const before = await tabs.count();
     await group.getByRole("button", { name: "Open a tab" }).click();
-    await chosen(window, entry).click();
+    await chosen(window, entry, rows).click();
     for (let tries = 0; tries < 100 && (await tabs.count()) <= before; tries++)
       await window.page.waitForTimeout(50);
   });

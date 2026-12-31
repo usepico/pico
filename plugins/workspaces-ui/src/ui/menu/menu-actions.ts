@@ -25,12 +25,12 @@ import {
   undoable,
   UndoButton,
 } from "../notice.ts";
-import { TreeMessage } from "../tree-model.ts";
+import { TreeMessage, type TreeModel } from "../tree-model.ts";
 
 export const focusUndo = HtmlCommand.focus(UndoButton, () => Component.noop);
 
 // An archive can answer long after it was asked. The notice takes the focus only where it would otherwise be
-// lost, so that the user's typing elsewhere never lands on Undo.
+// lost, so that the user's typing elsewhere never lands on Undo, and an open menu stays open.
 const FocusUndoIfFree = Command.make(
   "pico/workspaces-ui/FocusUndoIfFree",
   { args: { tree: Renderer.Ref } },
@@ -45,13 +45,25 @@ const FocusUndoIfFree = Command.make(
           free:
             active === null ||
             active === root.value.ownerDocument.body ||
-            root.value.contains(active),
+            (root.value.contains(active) && active.closest('[role="menu"]') === null),
         });
       }),
     ),
 );
 
 export const focusUndoIfFree = FocusUndoIfFree.make({ tree: TreeRoot });
+
+// The menu of the row, or of the workspace, that was just archived: its entries would act on what is gone.
+export const menuIsOf = (menu: (typeof TreeModel.Type)["menu"], undo: Undo): boolean => {
+  const { target } = menu;
+  return (
+    menu.open &&
+    target !== null &&
+    (undo._tag === "Session"
+      ? target._tag === "Session" && target.id === undo.session
+      : undo._tag === "Workspace" && target._tag === "Workspace" && target.id === undo.workspace)
+  );
+};
 
 const noticed = (notice: Notice) => TreeMessage.Noticed({ notice });
 

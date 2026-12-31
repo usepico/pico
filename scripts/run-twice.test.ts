@@ -287,3 +287,37 @@ it("runs a compound line in full, and never narrows it as if it were a Vitest co
   expect(output).toContain("::error title=Failed twice::bun run test:all && false");
   expect(status).toBe(1);
 }, 120_000);
+
+const eight = ["a", "b", "c", "d", "e", "f", "g", "h"];
+
+it("reruns the failed files of a shard without the shard flag, so none of them is split away again", () => {
+  const root = project(
+    Object.fromEntries(eight.map((name) => [`${name}.test.ts`, failsOnce(`${name}.ran`)])),
+  );
+  const { status, first, second, output } = runAction(root, "bun run test:all --shard=1/2");
+  const ran = testFiles(first);
+  expect(ran.length).toBeGreaterThanOrEqual(2);
+  expect(ran.length).toBeLessThan(eight.length);
+  expect(testFiles(second)).toEqual(ran);
+  expect(output).toContain(
+    "::warning title=Passed on the second attempt::bun run test:all --shard=1/2",
+  );
+  expect(status).toBe(0);
+}, 180_000);
+
+it("repeats the shard and no other file when a run leaves no failed file to name", () => {
+  const unhandled = (name: string) =>
+    failsOnce(
+      `${name}.ran`,
+      `setTimeout(() => { throw new Error("unhandled"); }, 0); await new Promise((r) => setTimeout(r, 50));`,
+    );
+  const root = project(
+    Object.fromEntries(eight.map((name) => [`${name}.test.ts`, unhandled(name)])),
+  );
+  const { status, first, second } = runAction(root, "bun run test:all --shard=2/2");
+  const ran = testFiles(first);
+  expect(ran.length).toBeGreaterThanOrEqual(2);
+  expect(ran.length).toBeLessThan(eight.length);
+  expect(testFiles(second)).toEqual(ran);
+  expect(status).toBe(0);
+}, 180_000);

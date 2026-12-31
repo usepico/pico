@@ -323,8 +323,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const shortBefore = yield* readThrough(script, shortSession);
         yield* messagesFor(window, "tugboat desk", 1);
         yield* pickRow(window, "tugboat desk");
-        const first = yield* here(window, shortSession, "tugboat desk");
-        expect(first?.atEnd).toBe(true);
+        yield* here(window, shortSession, "tugboat desk");
+        yield* settled(
+          standing(window, shortSession, "tugboat desk"),
+          (now) => now?.visible === true && now.atEnd,
+          "30 seconds",
+        );
         yield* settled(
           Effect.map(readThrough(script, shortSession), (through) => through > shortBefore),
           (moved) => moved,

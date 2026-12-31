@@ -119,6 +119,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "page",
           "After",
         ]);
+        yield* settled(
+          promise(async () => {
+            await page.locator("#go").hover();
+            return (await page.locator("#go:hover").count()) > 0;
+          }),
+          (hovered) => hovered,
+          "20 seconds",
+        );
         yield* promise(() => page.locator("#go").click());
         yield* settled(
           promise(() => page.locator("#out").innerText()),
@@ -318,6 +326,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 pad.style.height = "500px";
               }),
           );
+        // A page in a row that is far from the view has not reported its height yet, since the browser skips
+        // the row. Showing each page once lets it report, and the text being read is brought back after.
+        for (const title of ["Above", "Below"]) {
+          yield* promise(() =>
+            window.page
+              .locator("li")
+              .filter({ has: window.page.locator(`iframe[title="${title}"]:not([inert])`) })
+              .scrollIntoViewIfNeeded(),
+          );
+          yield* settled(heightOf(title), (height) => height < 300, "20 seconds");
+        }
         const reading = window.page.getByText("Reader line", { exact: true }).last();
         yield* promise(() => reading.scrollIntoViewIfNeeded());
         const offset = () => reading.evaluate((el) => el.getBoundingClientRect().top);

@@ -16,7 +16,7 @@ import {
   sessionRow,
   settled,
   statusOf,
-  texts,
+  textsInRows,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -148,7 +148,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             window.page.locator(`section[aria-label="Session ${session}"]`),
           );
         const rowsOf = (shown: Locator) =>
-          texts(shown.locator('[aria-label="Conversation"] > div > ol > li p'));
+          textsInRows(shown.locator('[aria-label="Conversation"] > div > ol > li p'));
         const status = statusOf(window);
 
         const shown = yield* opened(first);

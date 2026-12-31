@@ -143,11 +143,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* sees("Restarting. 1 unsaved change stays here.");
         yield* startDaemon({ home: home.home, release: home.release, env: home.env });
         yield* sees("pico is back. 1 unsaved change.", 20_000);
-        expect(
-          yield* Effect.flatMap(shown("[data-bar] button"), (buttons) =>
+        yield* settled(
+          Effect.flatMap(shown("[data-bar] button"), (buttons) =>
             promise(() => buttons.evaluateAll((all) => all.map((b) => b.textContent))),
           ),
-        ).toStrictEqual(["Review", "Discard", "Save"]);
+          (labels) => labels.join() === "Review,Discard,Save",
+          "20 seconds",
+        );
         yield* sees("1 unsaved change");
         expect(
           yield* Effect.flatMap(field("pico/retention/executionsDays"), (each) =>

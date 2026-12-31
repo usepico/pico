@@ -29,6 +29,7 @@ import {
   copyId,
   focusUndo,
   focusUndoIfFree,
+  menuIsOf,
   setPinned,
   unarchive,
 } from "./menu/menu-actions.ts";
@@ -186,7 +187,13 @@ export const Tree = Html.component({
         : $.evolve({ confirming: null }).run(archiveSession(confirming.session, confirming.title));
     },
     Noticed: ($, { notice }) =>
-      notice.undo === null ? $.evolve({ notice }) : $.evolve({ notice }).run(focusUndoIfFree),
+      notice.undo === null
+        ? $.evolve({ notice })
+        : $.evolve({ notice }).run(
+            notice.label === "Undo" && menuIsOf($.model.menu, notice.undo)
+              ? focusUndo
+              : focusUndoIfFree,
+          ),
     CheckedFocus: ($, { free }) => (free ? $.run(focusUndo) : $.model),
     ClosedEdit: ($) => $.evolve({ editing: null }),
   },

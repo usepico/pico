@@ -425,6 +425,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const scroller = window.page.locator('[aria-label="Conversation"]');
         yield* promise(() => button.scrollIntoViewIfNeeded());
         yield* stillScroll(scroller);
+        expect(yield* promise(() => button.getAttribute("aria-haspopup"))).toBe("dialog");
+        expect(yield* promise(() => button.getAttribute("aria-expanded"))).toBeNull();
         for (const [name, press] of [
           ["Enter", () => window.page.keyboard.press("Enter")],
           ["Space", () => window.page.keyboard.press("Space")],

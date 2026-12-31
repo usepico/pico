@@ -365,7 +365,7 @@ id = "html-ui: a frame that has no size when it is given a place never takes it"
 file = 'plugins/ui/src/frame/frame.html'
 find = 'unplaced && innerHeight > 0'
 replace = 'false'
-catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, also when its frame has no size when it takes over" }
+catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, at once also when its frame has no size when it takes over, on a page that scrolls smoothly" }
 
 [[mutant]]
 id = "html-ui: a new version is not told the place its reader moved to while it loaded"
@@ -389,11 +389,8 @@ replace = 'wanted > 0'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late and its own scroll report is not sent yet" }
 
 [[mutant]]
-id = "html-ui: the place an old page answers with is not taken over the top its frame reported while it was not shown"
-file = 'plugins/html-ui/src/ui/frame.ts'
-find = '''
-              scroll = report.top;
-              swap(handing);'''
-replace = '''
-              swap(handing);'''
-catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a page at the place its reader had scrolled to when its file changed while its Space was not shown and the frame there reported the top meanwhile" }
+id = "html-ui: a place is scrolled to with the page's own smooth scrolling"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'scrollTo({ top: wanted, behavior: "instant" });'
+replace = 'scrollTo(0, wanted);'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, at once also when its frame has no size when it takes over, on a page that scrolls smoothly" }

@@ -218,6 +218,47 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "draw HtmlView for another plugin in a paragraph without a height from a frame that has no size, and at its height once the frame is shown",
+    () =>
+      Effect.gen(function* () {
+        const { window, frame } = yield* setup("", {}, embedPlugin);
+        yield* promise(() =>
+          window.page.evaluate(() => {
+            const heights: Array<number> = [];
+            Reflect.set(window, "heights", heights);
+            addEventListener("message", ({ data }) => {
+              if (data?.kind === "height") heights.push(data.height);
+            });
+          }),
+        );
+        const hidden = yield* promise(() =>
+          window.page.addStyleTag({ content: "iframe { display: none !important }" }),
+        );
+        yield* openFromMenu(window, 0, "me/embed/panel");
+        yield* promise(() =>
+          window.page.locator('iframe[title="short"]').waitFor({ state: "attached" }),
+        );
+        yield* Effect.sleep("3 seconds");
+        expect(
+          yield* promise(() => window.page.evaluate(() => Reflect.get(window, "heights"))),
+        ).toStrictEqual([]);
+        yield* promise(() => hidden.evaluate((style) => (style as Element).remove()));
+        yield* promise(() => frame("short").locator("#short").waitFor({ timeout: 30_000 }));
+        const shortHeight = (yield* boxOf(frame("short").locator("#short"))).height;
+        yield* settled(
+          promise(() =>
+            window.page
+              .locator('iframe[title="short"]:not([inert])')
+              .evaluate((element) => element.parentElement?.getBoundingClientRect().height ?? -1),
+          ),
+          (height) => Math.abs(height - shortHeight) <= 1,
+          "30 seconds",
+        );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
     "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it",
     () =>
       Effect.gen(function* () {

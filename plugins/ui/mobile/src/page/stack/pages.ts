@@ -161,7 +161,10 @@ export const showStack = (
       } else settle();
     };
 
-    const open = (request: OpenRequest) => goTo(opened(stack, request, newId()));
+    const open = (request: OpenRequest) => {
+      goTo(opened(stack, request, newId()));
+      if (request.at !== undefined) roots.arrive(topOf(stack).id, request.at);
+    };
 
     const pointOf = (event: TouchEvent): Point | undefined => {
       const touch = event.touches[0];

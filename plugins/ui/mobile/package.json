@@ -26,6 +26,7 @@
     "./press": "./src/page/stack/press.ts",
     "./shell": "./src/shell.ts",
     "./simulator": "./scripts/simulator.ts",
+    "./simulator-window": "./scripts/simulator-window.ts",
     "./stack": "./src/page/stack/stack.ts",
     "./stack-store": "./src/page/service/stack-store.ts",
     "./updater": "./src/page/service/updater.ts",

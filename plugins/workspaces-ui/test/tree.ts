@@ -365,9 +365,9 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             ),
           ),
         members: (id: string, ids: ReadonlyArray<SessionId>) =>
-          Effect.sync(() => ids.forEach((each) => openedIn.set(each, openedIn.get(each) ?? id))).pipe(
-            Effect.andThen(SubscriptionRef.set(membersOf(id), ids)),
-          ),
+          Effect.sync(() =>
+            ids.forEach((each) => openedIn.set(each, openedIn.get(each) ?? id)),
+          ).pipe(Effect.andThen(SubscriptionRef.set(membersOf(id), ids))),
         children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
         // What each new subscription to pico/sessions/children fails with, or null while it does not. One that is
         // under way is not touched.

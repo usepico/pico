@@ -73,7 +73,11 @@ const withShown = (lists: SessionLists, shown: Confirm["shown"]): SessionLists =
 export const confirmStep = (
   state: Confirm,
   event: Event,
-): { readonly state: Confirm; readonly asks: ReadonlyArray<Ask>; readonly value: SessionLists | null } => {
+): {
+  readonly state: Confirm;
+  readonly asks: ReadonlyArray<Ask>;
+  readonly value: SessionLists | null;
+} => {
   if (event._tag === "Lists") {
     const candidates = candidatesOf(event.lists);
     const open = event.lists.workspaces.map(({ workspace }) => workspace.id).join();
@@ -86,7 +90,9 @@ export const confirmStep = (
     const asks = [...candidates].flatMap(([session, title]): ReadonlyArray<Ask> => {
       const held = shown.get(session);
       const due =
-        held === undefined ? !state.placed.has(session) : !held.fresh || (!held.titled && title !== null);
+        held === undefined
+          ? !state.placed.has(session)
+          : !held.fresh || (!held.titled && title !== null);
       return due && !state.asking.has(session) ? [{ session, titled: title !== null }] : [];
     });
     return {
@@ -153,8 +159,7 @@ export const withUnplaced =
         const scope = yield* Effect.scope;
         const queue = yield* Queue.unbounded<Answer>();
         const permits = yield* Semaphore.make(askedAtOnce);
-        const verdict = (session: SessionId) =>
-          permits.withPermits(1)(verdictOf(daemon, session));
+        const verdict = (session: SessionId) => permits.withPermits(1)(verdictOf(daemon, session));
         const ask = ({ session, titled }: Ask) =>
           Effect.gen(function* () {
             const first = yield* verdict(session);

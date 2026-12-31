@@ -49,6 +49,9 @@ export interface PhoneOptions {
 
 // The phone with the front ends given, pico's own for the tree, the conversation, its message field
 // and its model unless told otherwise, over a pico with the workspaces given that records its calls.
+// The questions the tree asks about a session, which are not what a test of a send or a create counts.
+const reads = new Set(["pico/models/list", "pico/workspaces/of", "pico/sessions/parent"]);
+
 export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions = {}) =>
   Effect.gen(function* () {
     const uis = options.uis ?? [workspacesUi, conversationUi, composerUi, modelsUi];
@@ -69,7 +72,7 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
     const daemon = Layer.succeed(Daemon, {
       call: ({ name }: { readonly name: string }, input: Record<string, unknown>) =>
         Effect.gen(function* () {
-          if (name !== "pico/models/list") calls.push({ name, input });
+          if (!reads.has(name)) calls.push({ name, input });
           if (name === "pico/loop/create")
             yield* SubscriptionRef.set(sessions, [{ session: String(input["id"]), title: null }]);
           if (name === "pico/loop/send")

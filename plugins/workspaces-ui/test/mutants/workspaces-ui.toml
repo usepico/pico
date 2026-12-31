@@ -5,14 +5,14 @@ id = 'workspaces-ui: archived workspaces show in the tree'
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = '.subscribe(WorkspacesApi.actions.watch, {})'
 replace = '.subscribe(WorkspacesApi.actions.watch, {}).pipe(Stream.zipLatestWith(daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }), (open, archived) => [...open, ...archived]))'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, groups the sessions in no workspace under No workspace, leaves out sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
 id = 'workspaces-ui: a session that no longer exists still shows in its workspace'
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'return title === undefined || isChild.has(id)'
 replace = 'return isChild.has(id)'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, groups the sessions in no workspace under No workspace, leaves out sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
 id = 'workspaces-ui: a child session shows in its workspace'
@@ -40,7 +40,7 @@ id = 'workspaces-ui: an empty workspace shows nothing under its name'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = '? h.p.class(styles.note).children("No sessions")'
 replace = '? null'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, groups the sessions in no workspace under No workspace, leaves out sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
 id = "workspaces-ui: each clicked session opens another tab"
@@ -2896,3 +2896,129 @@ file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
 find = 'icon(h, name, styles.icon)'
 replace = 'icon(h, listed[0]?.icon ?? name, styles.icon)'
 catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree lists no session of no workspace'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '(lists.unplaced ?? [])'
+replace = '[]'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are listed under No workspace above the workspaces once pico says they have none" }
+
+[[mutant]]
+id = 'workspaces-ui: a draft of no workspace leaves its row before pico has answered for its session'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'unplaced?.includes(id) === true'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "keep the row of a new session without a workspace until pico has answered for it, and show it once" }
+
+[[mutant]]
+id = 'workspaces-ui: an empty No workspace group stays once its sessions are archived'
+file = 'plugins/workspaces-ui/src/ui/times/states.ts'
+find = 'key !== unplacedKey || drafts.length > 0 || sessions.length > 0'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "leave no heading when every session is in a workspace or archived" }
+
+[[mutant]]
+id = 'workspaces-ui: an empty No workspace group stays once its session is pinned'
+file = 'plugins/workspaces-ui/src/groups.ts'
+find = '.filter(({ id, sessions }) => id !== unplacedGroup || sessions.length > 0)'
+replace = '.filter(() => true)'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "go under Pinned when pinned, and leave no empty heading" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that pico answered for is asked about at each list'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = '!state.placed.has(session)'
+replace = 'true'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about once, however often the lists change, and never in more than 16 questions at a time" }
+
+[[mutant]]
+id = 'workspaces-ui: a session in no workspace is not asked about again when the open workspaces change'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'reopened ? { ...held, fresh: false } : held'
+replace = 'held'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about again when the open workspaces change, so a membership the window never saw does not keep one" }
+
+[[mutant]]
+id = 'workspaces-ui: a session in no workspace is not asked about again when its title arrives'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = '!held.fresh || (!held.titled && title !== null)'
+replace = '!held.fresh'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about again when their title arrives, as one listed before its parent was recorded leaves" }
+
+[[mutant]]
+id = 'workspaces-ui: a saved session in no workspace is not asked about again'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = '!held.fresh || (!held.titled'
+replace = 'false || (!held.titled'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "stay on screen from the saved lists while pico is asked again, and leave when it now answers a workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: a session without a title is shown on its first answer'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'first === "unplaced" && !titled'
+replace = 'false'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never show the child of a session, also while pico lists it before it records its parent" }
+
+[[mutant]]
+id = 'workspaces-ui: an answer for a session that joined a workspace meanwhile shows it'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'verdict === "unplaced" && candidates.has(session)'
+replace = 'verdict === "unplaced"'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "do not show a session that joined a workspace while pico was still answering" }
+
+[[mutant]]
+id = 'workspaces-ui: a parent does not place a session'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'workspace.success === null && parent.success === null'
+replace = 'workspace.success === null'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never show the child of a session, also while pico lists it before it records its parent" }
+
+[[mutant]]
+id = 'workspaces-ui: a workspace does not place a session'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'workspace.success === null && parent.success === null'
+replace = 'parent.success === null'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never show a session of an archived workspace, at any frame, while workspaces archive and return" }
+
+[[mutant]]
+id = 'workspaces-ui: a failed question shows the session'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'return "unknown";'
+replace = 'return "unplaced";'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "stay out of the tree when pico fails the question" }
+
+[[mutant]]
+id = 'workspaces-ui: the questions are not bounded'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'Semaphore.make(askedAtOnce)'
+replace = 'Semaphore.make(1000)'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are asked about once, however often the lists change, and never in more than 16 questions at a time" }
+
+[[mutant]]
+id = 'workspaces-ui: each answer is its own list'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'Stream.groupedWithin(64, groupedWithin),'
+replace = 'Stream.map((one) => [one]),'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are listed together when many answers come at once, not one frame for each" }
+
+[[mutant]]
+id = 'workspaces-ui: the saved sessions in no workspace are dropped until pico answers'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'Option.getOrUndefined(AsyncResult.value(saved))?.unplaced'
+replace = 'undefined'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "stay on screen from the saved lists while pico is asked again, and leave when it now answers a workspace" }
+
+[[mutant]]
+id = 'workspaces-ui: a session that joined a workspace stays in No workspace'
+file = 'plugins/workspaces-ui/src/ui/unplaced.ts'
+find = 'candidates.has(id) ? [[id,'
+replace = 'true ? [[id,'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "leave the group when opened in a workspace, and do not return when that workspace is archived" }
+
+[[mutant]]
+id = 'workspaces-ui: lists saved before the field existed fail to decode'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'unplaced: Schema.optionalKey(Schema.Array(SessionId)),'
+replace = 'unplaced: Schema.Array(SessionId),'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "show from the saved lists while pico is away, including lists saved before this field existed" }

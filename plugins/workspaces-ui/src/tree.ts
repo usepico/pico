@@ -165,7 +165,6 @@ export const treeOf = (
   const titleOf = new Map(lists.titles.map(({ session, title }) => [session, title]));
   const draftTitleOf = new Map(titles.map(({ session, title }) => [session, title]));
   const isChild = new Set(children.map(({ child }) => child));
-  const inWorkspace = new Set(workspaces.flatMap(({ sessions }) => sessions));
   const unlisted = rows.filter((node) => !isListed(lists, node));
   const groups = workspaces.map(({ workspace, sessions: ids }): SessionGroup => ({
     key: workspace.id,
@@ -183,17 +182,17 @@ export const treeOf = (
       node.workspace !== null &&
       !workspaces.some(({ workspace }) => workspace.id === node.workspace),
   );
-  const unplacedDrafts = unlisted.filter((node) => node.workspace === null);
-  const unplaced = (lists.unplaced ?? []).flatMap((id) => {
+  const unplaced = unlisted.filter((node) => node.workspace === null);
+  const unplacedSessions = (lists.unplaced ?? []).flatMap((id) => {
     const title = titleOf.get(id);
-    return title === undefined || isChild.has(id) || inWorkspace.has(id)
+    return title === undefined
       ? []
-      : [{ id, title: title ?? draftTitleOf.get(id) ?? untitled }];
+      : [{ id, title: title === null ? (draftTitleOf.get(id) ?? untitled) : title }];
   });
   return [
-    ...(unplacedDrafts.length === 0 && unplaced.length === 0
+    ...(unplaced.length === 0 && unplacedSessions.length === 0
       ? []
-      : [{ key: unplacedKey, name: "No workspace", drafts: unplacedDrafts, sessions: unplaced }]),
+      : [{ key: unplacedKey, name: "No workspace", drafts: unplaced, sessions: unplacedSessions }]),
     ...groups,
     ...(homeless.length === 0
       ? []

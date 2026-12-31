@@ -6,6 +6,7 @@ import { CompletionEntry, completionKind } from "@usepico/completion/api";
 import { ComposerUiApi } from "@usepico/composer-ui/api";
 import { Actions, Plugin } from "@usepico/kernel-api";
 import { ModelResult } from "@usepico/loop/api";
+import { addUsage, type Usage } from "@usepico/models/api";
 import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import { UiApi } from "@usepico/ui/api";
 import { ContextWindowUiApi } from "./api.ts";
@@ -20,9 +21,7 @@ export const contextWindowUi = Plugin.define(ContextWindowUiApi, {
       cost: {
         run: ({ session }) =>
           Effect.gen(function* () {
-            let total = 0;
-            let requests = 0;
-            let costed = true;
+            let sum: Usage | undefined;
             let after: Seq | undefined;
             while (true) {
               const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
@@ -41,15 +40,13 @@ export const contextWindowUi = Plugin.define(ContextWindowUiApi, {
                       )
                 ).pipe(Option.getOrUndefined);
                 if (usage === undefined) continue;
-                requests += 1;
-                if (usage.cost === undefined) costed = false;
-                else total += usage.cost;
+                sum = sum === undefined ? usage : addUsage(sum, usage);
               }
               const last = entries.at(-1);
               if (last === undefined) break;
               after = last.seq;
             }
-            return requests > 0 && costed ? total : null;
+            return sum?.cost ?? null;
           }),
       },
     }),

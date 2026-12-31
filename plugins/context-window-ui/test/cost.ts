@@ -10,6 +10,7 @@ import { type Script, withKernel } from "@usepico/kernel/testing";
 import loop from "@usepico/loop";
 import { models } from "@usepico/models";
 import type { ModelRef, Usage } from "@usepico/models/api";
+import { rewind } from "@usepico/rewind";
 import { transcript } from "@usepico/transcript";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { ui } from "@usepico/ui";
@@ -72,6 +73,7 @@ export const inKernel = <A, E>(
       ["completion", completion],
       ["loop", loop],
       ["models", models],
+      ["rewind", rewind],
       ["transcript", transcript],
       ["context-window-ui", contextWindowUi],
     ],

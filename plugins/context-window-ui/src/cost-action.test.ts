@@ -1,5 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { Actions } from "@usepico/kernel-api";
+import { RewindApi } from "@usepico/rewind/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   completed,
   costOf,
@@ -68,6 +71,30 @@ describe("pico/context-window-ui/cost", () => {
         expect(yield* costOf(S1)).toBeCloseTo(1.84, 10);
         yield* write(S1, [reply(0.16)]);
         expect(yield* costOf(S1)).toBeCloseTo(2, 10);
+      }),
+    ),
+  );
+
+  it.effect("still counts a reply that a rewind left out of the conversation", () =>
+    inKernel((write) =>
+      Effect.gen(function* () {
+        yield* write(S1, [
+          input,
+          reply(0.5),
+          { ...input, key: "in-2" },
+          reply(1),
+          completed("compaction", 0.34),
+        ]);
+        const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
+          session: S1,
+          where: { _tag: "In", field: "kind", values: ["input"] },
+        });
+        const rewound = yield* Actions.call(RewindApi.actions.to, {
+          session: S1,
+          input: entries.at(-1)!.seq,
+        });
+        expect(rewound._tag).toBe("Rewound");
+        expect(yield* costOf(S1)).toBeCloseTo(1.84, 10);
       }),
     ),
   );

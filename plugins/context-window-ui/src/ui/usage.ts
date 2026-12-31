@@ -6,9 +6,9 @@ import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
 import { CompactionApi, ContextUsage } from "@usepico/compaction/api";
-import { ContextWindowUiApi } from "../api.ts";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon } from "@usepico/ui/client";
+import { ContextWindowUiApi } from "../api.ts";
 
 export class Usage extends Query.StreamService<Usage>()("pico/context-window-ui/Usage", {
   args: { session: SessionId },

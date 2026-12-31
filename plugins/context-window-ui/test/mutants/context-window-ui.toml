@@ -245,17 +245,24 @@ replace = 'values: ["model-result"]'
 catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "sums the stored cost of the session's replies and completions of every purpose, and leaves out failed requests and other sessions" }
 
 [[mutant]]
+id = "context-window-ui: the cost leaves out replies"
+file = 'plugins/context-window-ui/src/index.ts'
+find = 'values: ["model-result", completionKind]'
+replace = 'values: [completionKind]'
+catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "sums the stored cost of the session's replies and completions of every purpose, and leaves out failed requests and other sessions" }
+
+[[mutant]]
 id = "context-window-ui: a request without a stored cost adds 0"
 file = 'plugins/context-window-ui/src/index.ts'
-find = 'if (usage.cost === undefined) costed = false;'
-replace = 'if (usage.cost === undefined) total += 0;'
+find = 'sum = sum === undefined ? usage : addUsage(sum, usage);'
+replace = 'sum = sum === undefined ? usage : { ...addUsage(sum, usage), cost: (sum.cost ?? 0) + (usage.cost ?? 0) };'
 catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "answers null, not 0, when one reply or one completion has no stored cost, and when the session has no request or does not exist" }
 
 [[mutant]]
 id = "context-window-ui: a session without a request costs 0"
 file = 'plugins/context-window-ui/src/index.ts'
-find = 'requests > 0 && costed ? total : null'
-replace = 'costed ? total : null'
+find = 'return sum?.cost ?? null;'
+replace = 'return sum?.cost ?? 0;'
 catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "answers null, not 0, when one reply or one completion has no stored cost, and when the session has no request or does not exist" }
 
 [[mutant]]

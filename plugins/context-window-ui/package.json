@@ -15,13 +15,14 @@
     "@usepico/composer-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
-    "@usepico/models": "workspace:*",
+    "@usepico/rewind": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

@@ -84,9 +84,7 @@ describe("pico/history/search with onePerSession", () => {
           const bestOfEach = new Map<string, number>();
           for (const hit of plain.hits)
             if (!bestOfEach.has(hit.session)) bestOfEach.set(hit.session, hit.seq);
-          expect(found.hits.map(({ session, seq }) => [session, seq])).toEqual([
-            ...bestOfEach,
-          ]);
+          expect(found.hits.map(({ session, seq }) => [session, seq])).toEqual([...bestOfEach]);
           expect(found.hits.find(({ session }) => session === S1)?.seq).toBe(a1);
           expect(found.total).toBe(3);
           expect(found.text).toMatch(/^Sessions 1-3 of 3, best match of each first\. /u);
@@ -103,7 +101,9 @@ describe("pico/history/search with onePerSession", () => {
           const plain = yield* search({ query: "wren", order: "newest", limit: 50 });
           expect(plain.total).toBe(6);
           expect(plain.text).toMatch(/^Matches 1-6 of 6, newest first\. /u);
-          expect(yield* search({ query: "wren", order: "newest", limit: 50, onePerSession: false })).toEqual(plain);
+          expect(
+            yield* search({ query: "wren", order: "newest", limit: 50, onePerSession: false }),
+          ).toEqual(plain);
           const some = yield* search({
             query: "wren",
             order: "newest",

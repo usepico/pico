@@ -1,0 +1,301 @@
+.scroll,
+.page {
+  --quiet: color-mix(in oklab, var(--muted-foreground) 77%, var(--background));
+  --thumb: var(--input);
+}
+
+.scroll {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--thumb) transparent;
+  container-type: inline-size;
+}
+
+.page {
+  box-sizing: border-box;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 14px 48px;
+}
+
+@media (pointer: coarse) {
+  .page {
+    padding-inline: 10px;
+  }
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 0 8px;
+  background: var(--background);
+}
+
+.search,
+.select,
+.seg {
+  box-sizing: border-box;
+  height: 32px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+}
+
+.search {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.search::placeholder {
+  color: var(--muted-foreground);
+}
+
+.select {
+  flex: 0 1 190px;
+  min-width: 0;
+  padding: 0 8px;
+  cursor: pointer;
+}
+
+.select option,
+.select optgroup {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+}
+
+.seg button {
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0 12px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.seg button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.search:focus-visible,
+.select:focus-visible,
+.seg button:focus-visible,
+.open:focus-visible::after,
+.unarchive:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.muted,
+.away,
+.alert {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--muted-foreground);
+}
+
+.away {
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.alert {
+  color: var(--destructive);
+  font-size: 12.5px;
+}
+
+.waiting {
+  opacity: 0.6;
+}
+
+.day {
+  margin: 14px 0 4px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+}
+
+.row:hover {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* The whole row is the button's hit area; the Unarchive button sits above it. */
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-archived] .title {
+  color: var(--muted-foreground);
+}
+
+.title mark,
+.snippet mark {
+  background: none;
+  color: var(--foreground);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.badge {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.where {
+  min-width: 0;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slot {
+  position: relative;
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 4.5em;
+}
+
+.unarchive {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  touch-action: manipulation;
+}
+
+.row:hover .unarchive,
+.row:focus-within .unarchive,
+.unarchive:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .unarchive {
+    opacity: 1;
+    position: static;
+    min-height: 28px;
+  }
+
+  .when {
+    display: none;
+  }
+}
+
+.unarchive[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.snippet {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 520px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .meta {
+    justify-content: space-between;
+  }
+
+  .slot {
+    min-width: 0;
+  }
+}

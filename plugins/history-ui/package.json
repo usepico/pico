@@ -12,11 +12,13 @@
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/history": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
     "@usepico/palette-ui": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/titles": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
+    "@usepico/workspaces": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

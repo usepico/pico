@@ -41,7 +41,11 @@ const buildApp = async (dir: string) => {
 
 // What test/electron-main.ts leaves on the main process's globalThis.
 interface Harness {
-  readonly harness: { readonly opened: Array<string>; readonly unguardedWindows: number };
+  readonly harness: {
+    readonly opened: Array<string>;
+    readonly unguardedWindows: number;
+    readonly frames: Array<ReadonlyArray<string>>;
+  };
 }
 
 export interface Window {
@@ -49,6 +53,8 @@ export interface Window {
   readonly page: Page;
   // The URLs the app passed to shell.openExternal since the last read; it opens none of them.
   readonly opened: Effect.Effect<ReadonlyArray<string>>;
+  // The colors sampled in each frame the window painted since it opened, when PICO_TEST_FRAMES is set in env.
+  readonly frames: Effect.Effect<ReadonlyArray<ReadonlyArray<string>>>;
 }
 
 // The window stays open until the scope closes or the test calls quit, which quits the app the way
@@ -80,6 +86,9 @@ export const openApp = (
     const opened = Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.opened.splice(0)),
     );
+    const frames = Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.frames.slice()),
+    );
     const page = yield* Effect.promise(() => app.firstWindow());
     const unguarded = yield* Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.unguardedWindows),
@@ -88,7 +97,7 @@ export const openApp = (
       return yield* Effect.die(
         new Error(`${unguarded} window(s) opened before shell.openExternal was replaced`),
       );
-    return { app, page, opened } satisfies Window;
+    return { app, page, opened, frames } satisfies Window;
   });
 
 // A hidden window paints no frames under Xvfb, so animation frames, observers and screenshots never run there; macOS paints it hidden.

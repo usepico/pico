@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
@@ -8,7 +9,7 @@ import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Theme } from "@usepico/ui/client";
 import { type Plugin, Plugins } from "@usepico/ui-page/front-end";
-import { showTheme, writeTokens } from "@usepico/ui-page/theme";
+import { rememberedTokens, showTheme, writeTokens } from "@usepico/ui-page/theme";
 
 type Tokens = typeof Theme.defaults;
 
@@ -94,8 +95,11 @@ describe("the window's theme", () => {
           }),
         ]);
         const scope = yield* Scope.make();
-        yield* showTheme(root, written).pipe(
-          Effect.provideService(Plugins, Plugins.of({ plugins: SubscriptionRef.changes(lists) })),
+        yield* showTheme(root, written, "home/").pipe(
+          Effect.provideService(
+            Plugins,
+            Plugins.of({ plugins: SubscriptionRef.changes(lists), settled: Effect.void }),
+          ),
           Scope.provide(scope),
         );
         const settled = (check: () => boolean) =>
@@ -117,4 +121,83 @@ describe("the window's theme", () => {
         yield* Scope.close(scope, Exit.void);
       }),
   );
+
+  it("sets the root's color-scheme to the one appearance of a theme whose background is one color, by how light it is, and leaves it to the system otherwise", () => {
+    const root = document.createElement("html");
+    const background = (light: string, dark: string) => ({
+      ...Theme.defaults,
+      background: { light, dark },
+    });
+    writeTokens(root, background("#282a36", "#282a36"));
+    expect(root.style.getPropertyValue("color-scheme")).toBe("dark");
+    writeTokens(root, background("#fdf6e3", "#fdf6e3"));
+    expect(root.style.getPropertyValue("color-scheme")).toBe("light");
+    writeTokens(root, background("rgb(40 42 54)", "rgb(40 42 54)"));
+    expect(root.style.getPropertyValue("color-scheme")).toBe("dark");
+    writeTokens(root, background("#fdf6e3", "#002b36"));
+    expect(root.style.getPropertyValue("color-scheme")).toBe("");
+    writeTokens(root, Theme.defaults);
+    expect(root.style.getPropertyValue("color-scheme")).toBe("");
+  });
+
+  describe("the tokens remembered for a home", () => {
+    const solarized = { ...Theme.defaults, background: { light: "#fdf6e3", dark: "#002b36" } };
+    const keep = (value: string) => localStorage.setItem("pico/ui/theme:a/", value);
+
+    it("are the defaults when the device holds none, or holds broken text, a token short or a value the browser takes for no color", () => {
+      localStorage.clear();
+      expect(rememberedTokens("a/")).toStrictEqual(Theme.defaults);
+      keep("{not json");
+      expect(rememberedTokens("a/")).toStrictEqual(Theme.defaults);
+      const short = Object.fromEntries(
+        Object.entries(solarized).filter(([name]) => name !== "card"),
+      );
+      keep(JSON.stringify(short));
+      expect(rememberedTokens("a/")).toStrictEqual(Theme.defaults);
+      vi.stubGlobal("CSS", {
+        supports: (_property: string, value: string) => value !== "not a color",
+      });
+      try {
+        keep(JSON.stringify({ ...solarized, card: { light: "not a color", dark: "#000000" } }));
+        expect(rememberedTokens("a/")).toStrictEqual(Theme.defaults);
+        keep(JSON.stringify(solarized));
+        expect(rememberedTokens("a/")).toStrictEqual(solarized);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it.effect(
+      "are what showTheme last wrote for that home alone, and only once the handlers are settled",
+      () =>
+        Effect.gen(function* () {
+          localStorage.clear();
+          const root = document.createElement("html");
+          const settled = yield* Deferred.make<void>();
+          const lists = yield* SubscriptionRef.make<ReadonlyArray<Plugin>>([
+            loaded("acme/solarized-ui", { theme: () => solarized }),
+          ]);
+          const scope = yield* Scope.make();
+          yield* showTheme(root, writeTokens(root, Theme.defaults), "a/").pipe(
+            Effect.provideService(
+              Plugins,
+              Plugins.of({
+                plugins: SubscriptionRef.changes(lists),
+                settled: Deferred.await(settled),
+              }),
+            ),
+            Scope.provide(scope),
+          );
+          yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+          expect(root.style.getPropertyValue("--background")).toBe("light-dark(#ffffff, #131316)");
+          expect(rememberedTokens("a/")).toStrictEqual(Theme.defaults);
+          yield* Deferred.succeed(settled, undefined);
+          yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+          expect(root.style.getPropertyValue("--background")).toBe("light-dark(#fdf6e3, #002b36)");
+          expect(rememberedTokens("a/")).toStrictEqual(solarized);
+          expect(rememberedTokens("b/")).toStrictEqual(Theme.defaults);
+          yield* Scope.close(scope, Exit.void);
+        }),
+    );
+  });
 });

@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
@@ -46,8 +47,8 @@ const throwing = Theme.on("filter", () => {
 const showingTheme = (plugins: Stream.Stream<ReadonlyArray<Plugin>>) =>
   Effect.gen(function* () {
     const root = document.documentElement;
-    yield* showTheme(root, writeTokens(root, Theme.defaults)).pipe(
-      Effect.provideService(Plugins, Plugins.of({ plugins })),
+    yield* showTheme(root, writeTokens(root, Theme.defaults), "home/").pipe(
+      Effect.provideService(Plugins, Plugins.of({ plugins, settled: Effect.void })),
     );
     return () => /^light-dark\((.*?), /u.exec(root.style.getPropertyValue("--background"))?.[1];
   });
@@ -234,6 +235,35 @@ it.effect(
       expect(ended).toStrictEqual(["acme/live"]);
       expect(now()).toBe(defaultLight);
       expect(logs).toStrictEqual([]);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+const within = (duration: Duration.Input, effect: Effect.Effect<void>) =>
+  Effect.map(Effect.timeoutOption(effect, duration), Option.isSome);
+
+it.live(
+  "the handlers are settled once every plugin that gives them as a Stream has given its first list, and not before",
+  () =>
+    Effect.gen(function* () {
+      const lists = yield* Queue.unbounded<ReadonlyArray<UiHook.Handler>>();
+      const { handlersSettled } = yield* windowWith(
+        modules({ "acme/live": Stream.fromQueue(lists), "acme/list": [appending("l")] }),
+      );
+      expect(yield* within("400 millis", handlersSettled)).toBe(false);
+      yield* Queue.offer(lists, [appending("A")]);
+      expect(yield* within("2 seconds", handlersSettled)).toBe(true);
+    }).pipe(Effect.provide(capture), Effect.scoped),
+  30_000,
+);
+
+it.live(
+  "a Stream that gives no list does not hold the handlers back for good: they are settled once the window has been connected for 2 seconds",
+  () =>
+    Effect.gen(function* () {
+      const { handlersSettled } = yield* windowWith(modules({ "acme/silent": Stream.never }));
+      expect(yield* within("1 second", handlersSettled)).toBe(false);
+      expect(yield* within("4 seconds", handlersSettled)).toBe(true);
     }).pipe(Effect.provide(capture), Effect.scoped),
   30_000,
 );

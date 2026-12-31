@@ -12,6 +12,8 @@ const harness = {
   folders: new Array<{ readonly folder: string | null } | { readonly problem: string }>(),
   // The options of each folder dialog that opened.
   dialogs: new Array<unknown>(),
+  // With PICO_TEST_FRAMES set: a sample of the colors of each frame the first window paints, from its first.
+  frames: new Array<ReadonlyArray<string>>(),
 };
 const record = (url: string) => Promise.resolve(void harness.opened.push(url));
 const answer = async (...args: ReadonlyArray<unknown>) => {
@@ -26,6 +28,33 @@ app.on("browser-window-created", () => {
   if (shell.openExternal !== record || dialog.showOpenDialog !== answer)
     harness.unguardedWindows += 1;
 });
+if (process.env["PICO_TEST_FRAMES"] !== undefined)
+  app.on("browser-window-created", (_event, window) => {
+    // A hidden window delivers no frame subscription, so the compositor's current frame is read again as soon as the last read ends, from when the window is ready to show.
+    const sample = async () => {
+      if (window.isDestroyed()) return;
+      try {
+        const image = await window.webContents.capturePage(undefined, { stayHidden: true });
+        const { width, height } = image.getSize();
+        if (width === 0 || height === 0) throw new Error("no frame yet");
+        const bitmap = image.toBitmap();
+        const colorAt = (x: number, y: number) => {
+          const at = (Math.floor(y * (height - 1)) * width + Math.floor(x * (width - 1))) * 4;
+          return `#${[2, 1, 0].map((channel) => (bitmap[at + channel] ?? 0).toString(16).padStart(2, "0")).join("")}`;
+        };
+        harness.frames.push([
+          colorAt(0.5, 0.5),
+          colorAt(0.01, 0.5),
+          colorAt(0.99, 0.99),
+          colorAt(0.5, 0.01),
+        ]);
+      } catch {
+        // Nothing is captured before the first paint.
+      }
+      void sample();
+    };
+    window.once("ready-to-show", () => void sample());
+  });
 shell.openExternal = record;
 dialog.showOpenDialog = answer;
 // A menu item with a click of its own, which Electron's default menu has none of on macOS.

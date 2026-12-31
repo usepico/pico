@@ -52,6 +52,8 @@ interface AppWindow {
     event: "close",
     listener: (event: { readonly preventDefault: () => void }) => void,
   ) => void;
+  readonly once: (event: "ready-to-show", listener: () => void) => void;
+  readonly show: () => void;
   readonly close: () => void;
   readonly loadURL: (url: string) => Promise<void>;
 }
@@ -119,7 +121,7 @@ export const start = <W extends AppWindow>(
   return app.whenReady().then(() => {
     protocol.handle(scheme, (request) => respond(request, home));
     const window = openWindow({
-      show: !background,
+      show: false,
       width: 1024,
       height: 680,
       title: "pico",
@@ -137,6 +139,8 @@ export const start = <W extends AppWindow>(
         spellcheck: false,
       },
     });
+    // Shown once the page has painted, so no frame of the window's own white comes first.
+    if (!background) window.once("ready-to-show", () => window.show());
     // A page that opens itself again, as it does for a new page of pico's, navigates too.
     window.webContents.on("will-navigate", (event) => {
       if (event.url !== url) event.preventDefault();

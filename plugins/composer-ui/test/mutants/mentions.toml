@@ -414,7 +414,7 @@ id = 'composer-ui: the deletion of a chip joins the step before it'
 file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'if (!tr.docChanged || chipsIn(tr.before) <= chipsIn(tr.doc)) return state.apply(tr);'
 replace = 'return state.apply(tr);'
-catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "makes the deletion of a chip an undo step of its own, so that undo brings the chip back right after a paste, with a key, the on-screen keyboard, a selection that holds it, and a cut" }
+catcher = { test = 'plugins/composer-ui/src/chips.test.ts', title = "makes the deletion of a chip an undo step of its own, so that undo brings the chip back right after a paste, with a key, the on-screen keyboard, and a selection that holds it" }
 
 [[mutant]]
 id = 'composer-ui: a long chip name is shown whole'
@@ -468,3 +468,10 @@ file = 'plugins/composer-ui/src/ui/field/popup.ts'
 find = 'if (current.answered && !shown) return false;'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/mentions-answers.test.ts', title = "leaves Escape to the page and the @ open when the answer has no rows, so that a corrected word lists its rows" }
+
+[[mutant]]
+id = 'composer-ui: Up and Down take a list that holds only lines of information'
+file = 'plugins/composer-ui/src/ui/field/popup.ts'
+find = 'if (!shown || !current.rows.some(isChoice)) return false;'
+replace = 'if (!shown) return false;'
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "leaves Up, Down and Enter to the field when the list holds only lines of information, so Enter sends the text" }

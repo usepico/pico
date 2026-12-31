@@ -215,3 +215,10 @@ file = 'plugins/mentions-ui/src/rows.ts'
 find = 'closing.test(opened.next) ? "" : " "'
 replace = '" "'
 catcher = { test = 'plugins/mentions-ui/src/rows.test.ts', title = "lists the groups in the order of the hook, each row picking its mention, with a space after it unless white space or closing punctuation follows" }
+
+[[mutant]]
+id = 'mentions-ui: two groups that offer the same item give their rows one id'
+file = 'plugins/mentions-ui/src/rows.ts'
+find = 'id: `${source.type} ${item.type}?${item.id}`,'
+replace = 'id: `${item.type}?${item.id}`,'
+catcher = { test = 'plugins/mentions-ui/src/sources.test.ts', title = "keeps an item that two groups offer in both, each row with an id of its own" }

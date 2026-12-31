@@ -535,4 +535,24 @@ describe("the list a popup opens over the message field", () => {
       expect((yield* drafts.of(a)).text).toBe(`${marker("kelp")} `);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "leaves Up, Down and Enter to the field when the list holds only lines of information, so Enter sends the text",
+    () =>
+      Effect.gen(function* () {
+        const { plugin } = wordsPopup("acme/words-ui", () => ({
+          rows: [{ id: "failure", label: "pico is not connected.", group: "Files" }],
+        }));
+        const { show, daemon } = yield* window(plugin);
+        const { field } = yield* show(a);
+        focus(field);
+        typeInto(field, "@x");
+        yield* settled(() => listbox()?.textContent?.includes("pico is not connected.") === true);
+        pressKey(field, "ArrowDown");
+        pressKey(field, "ArrowUp");
+        pressEnter(field, {});
+        yield* settled(() => daemon.sent.length > 0);
+        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["@x"]);
+      }).pipe(Effect.scoped),
+  );
 });

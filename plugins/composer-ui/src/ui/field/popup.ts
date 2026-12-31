@@ -292,7 +292,7 @@ export const makePopup = (host: {
     }
     if (!plain) return false;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      if (!shown) return false;
+      if (!shown || !current.rows.some(isChoice)) return false;
       event.preventDefault();
       moved(event.key === "ArrowDown" ? 1 : -1);
       return true;

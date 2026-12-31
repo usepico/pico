@@ -197,12 +197,12 @@ const whereOf = (session: SessionId): Effect.Effect<Where, UiPlugin.CommandFaile
     return yield* Deferred.await((opening as NonNullable<typeof opening>).found);
   });
 
-const rowOf = (opened: Opened, title: string, item: Item): Row => ({
-  id: `${item.type}?${item.id}`,
+const rowOf = (opened: Opened, source: Source, item: Item): Row => ({
+  id: `${source.type} ${item.type}?${item.id}`,
   label: item.label,
   ...(item.detail === undefined ? {} : { detail: item.detail }),
   ...(item.marks === undefined || item.marks.length === 0 ? {} : { marks: item.marks }),
-  group: title,
+  group: source.title,
   text: `${writeMention({ label: item.label, type: item.type, id: item.id })}${closing.test(opened.next) ? "" : " "}`,
 });
 
@@ -275,7 +275,7 @@ export const rowsOf = (sources: ReadonlyArray<Source>, opened: Opened, session: 
             const source = sources[at];
             if (source === undefined) return [];
             if (group._tag === "Rows")
-              return group.items.map((item) => rowOf(opened, source.title, item));
+              return group.items.map((item) => rowOf(opened, source, item));
             if (group._tag === "Failed")
               return [{ id: `${source.type}!`, label: group.text, group: source.title }];
             return [];

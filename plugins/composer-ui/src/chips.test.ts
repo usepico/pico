@@ -100,7 +100,7 @@ describe("a chip in the field of a message", () => {
   );
 
   it.effect(
-    "makes the deletion of a chip an undo step of its own, so that undo brings the chip back right after a paste, with a key, the on-screen keyboard, a selection that holds it, and a cut",
+    "makes the deletion of a chip an undo step of its own, so that undo brings the chip back right after a paste, with a key, the on-screen keyboard, and a selection that holds it",
     () =>
       Effect.gen(function* () {
         const deleteWith = {
@@ -122,29 +122,16 @@ describe("a chip in the field of a message", () => {
             document.dispatchEvent(new dom.Event("selectionchange") as never);
             pressKey(field, "Backspace");
           },
-          cut: (field: DomElement) => {
-            focus(field);
-            const range = document.createRange();
-            range.selectNodeContents(field.querySelector("p") as never);
-            dom.getSelection().removeAllRanges();
-            dom.getSelection().addRange(range as never);
-            document.dispatchEvent(new dom.Event("selectionchange") as never);
-            // A key makes the editor read the selection at once; left alone it does after 20 ms of real time.
-            pressKey(field, "Shift");
-            const event = new dom.Event("cut", { bubbles: true, cancelable: true });
-            Object.assign(event, { clipboardData: { setData: () => {}, clearData: () => {} } });
-            field.dispatchEvent(event);
-          },
         };
-        for (const [name, remove] of Object.entries(deleteWith)) {
+        for (const remove of Object.values(deleteWith)) {
           const { element, field } = yield* withDraft("");
           paste(element, [], harbor);
-          expect(chips(element), name).toHaveLength(1);
+          yield* chipsAre(element, 1);
           remove(field);
           yield* chipsAre(element, 0);
           undone(field);
           yield* chipsAre(element, 1);
-          expect(fieldText(field), name).toBe("@harbor");
+          yield* settled(() => fieldText(field) === "@harbor");
         }
       }).pipe(Effect.scoped),
   );

@@ -85,14 +85,24 @@ describe("the rows of the popup of pico/mentions-ui", () => {
         const answered = yield* rowsFor("see @");
         expect(answered?.lists.at(-1)).toStrictEqual([
           {
-            id: "acme/words/word?harbor",
+            id: "acme/a-words-ui/words acme/words/word?harbor",
             label: "harbor",
             detail: "a place",
             group: "Words",
             text: `${marker("harbor")} `,
           },
-          { id: "acme/words/word?kelp", label: "kelp", group: "Words", text: `${marker("kelp")} ` },
-          { id: "acme/words/word?tide", label: "tide", group: "More", text: `${marker("tide")} ` },
+          {
+            id: "acme/a-words-ui/words acme/words/word?kelp",
+            label: "kelp",
+            group: "Words",
+            text: `${marker("kelp")} `,
+          },
+          {
+            id: "acme/b-more-ui/more acme/words/word?tide",
+            label: "tide",
+            group: "More",
+            text: `${marker("tide")} `,
+          },
         ]);
         for (const [after, space] of [
           [" ", ""],

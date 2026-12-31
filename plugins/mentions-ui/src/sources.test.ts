@@ -354,4 +354,15 @@ describe("what a source is told", () => {
         ]);
       }),
   );
+
+  it.effect("keeps an item that two groups offer in both, each row with an id of its own", () =>
+    Effect.gen(function* () {
+      const a = sourceOf("acme/a-ui/words", "A", () => Stream.make([item("kelp")]));
+      const b = sourceOf("acme/b-ui/words", "B", () => Stream.make([item("kelp")]));
+      const { rowsFor } = yield* openMentions([a, b]);
+      const rows = (yield* rowsFor("@"))?.lists.at(-1) ?? [];
+      expect(rows.map((row) => row.group)).toStrictEqual(["A", "B"]);
+      expect(new Set(rows.map((row) => row.id)).size).toBe(2);
+    }).pipe(Effect.scoped),
+  );
 });

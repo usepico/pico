@@ -284,7 +284,7 @@ describe("pico pair --relay", () => {
     240_000,
   );
 
-  it.live.each([["http://x"], [""], ["wss://relay.example/path"]])(
+  it.live.each([["http://x"] as const, [""] as const, ["wss://relay.example/path"] as const])(
     "exits 64 with the form of an address for %j and changes nothing",
     ([address]) =>
       Effect.gen(function* () {

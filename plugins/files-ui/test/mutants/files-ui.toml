@@ -1260,7 +1260,7 @@ id = 'files-ui: a failed read of bytes is not said'
 file = 'plugins/files-ui/src/bytes.ts'
 find = 'note(h, "alert", `The ${noun} could not be read: ${problem.message}`)'
 replace = 'note(h, "alert", "")'
-catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a read failed with the noun and the reason, keeps the bytes of the same path and shows none of another path" }
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says why a first read failed with the noun, and that pico is away, while no bytes are on screen" }
 
 [[mutant]]
 id = 'files-ui: pico being away is not said over bytes'
@@ -1273,7 +1273,7 @@ replace = '''
 problem.offline
               ? note(h, "status", "")
               : note(h, "alert", `The ${noun}'''
-catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says pico is away over the last bytes of the same path, and reads again when it is back" }
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says why a first read failed with the noun, and that pico is away, while no bytes are on screen" }
 
 [[mutant]]
 id = 'files-ui: a cut picture replaces the one on screen at once'

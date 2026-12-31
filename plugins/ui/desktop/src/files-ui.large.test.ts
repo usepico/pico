@@ -467,7 +467,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             page.waitForFunction(
               () =>
                 ![...document.querySelectorAll("[role=status]")].some((each) =>
-                  /^pico is not connected\. This is the copy/u.test(each.textContent ?? ""),
+                  (each.textContent ?? "").startsWith("pico is not connected. This is the copy"),
                 ),
               undefined,
               { timeout: 30_000 },

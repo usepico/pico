@@ -17,6 +17,7 @@ import {
   create,
   fileExists,
   groupEnded,
+  groupKilledAtEnd,
   groupPids,
   killedAtEnd,
   polled,
@@ -303,6 +304,37 @@ describe("deleting a session", () => {
             ),
           );
           yield* onDisk((fs) => fs.makeDirectory(`${found?.path}/stop`));
+          yield* Actions.call(archive, { session: S1, archived: true });
+          const deleted = yield* Actions.call(remove, { session: S1 });
+          const left = yield* groupPids(found?.pgid ?? 0);
+          yield* Fiber.interrupt(ours);
+          return { deleted, left: left.length };
+        }),
+      );
+      expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, left: 0 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("stops a command whose whole directory is gone", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = yield* tempDir;
+      yield* killedAtEnd(dir);
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(S1, cwd);
+          const ours = yield* running(cwd, S1);
+          const [found] = yield* commandsOf(dir, S1, 1);
+          yield* groupKilledAtEnd(found?.pgid ?? 0);
+          yield* polled(
+            Effect.map(groupPids(found?.pgid ?? 0), (pids) =>
+              pids.length >= 3 ? true : undefined,
+            ),
+          );
+          yield* onDisk((fs) => fs.remove(found?.path ?? "", { recursive: true }));
           yield* Actions.call(archive, { session: S1, archived: true });
           const deleted = yield* Actions.call(remove, { session: S1 });
           const left = yield* groupPids(found?.pgid ?? 0);

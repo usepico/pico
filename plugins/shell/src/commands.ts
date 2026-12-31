@@ -84,6 +84,21 @@ const endingOf = (text: string): Ending =>
 
 export const store = (root: string) => {
   let written = 0;
+  const unsettled = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = `${root}/${liveDir}`;
+    if (!(yield* fs.exists(dir))) return [];
+    const found: Array<{ readonly id: JobId; readonly session: SessionId }> = [];
+    for (const name of (yield* fs.readDirectory(dir)).toSorted()) {
+      const id = Schema.decodeOption(JobId)(name);
+      if (Option.isNone(id)) continue;
+      const text = yield* Effect.orElseSucceed(textOf(`${dir}/${name}`), () => undefined);
+      const session = Schema.decodeOption(SessionId)((text ?? "").trim());
+      if (Option.isSome(session)) found.push({ id: id.value, session: session.value });
+    }
+    return found;
+  }).pipe(Effect.orDie);
+
   return {
     made: (id: JobId, meta: Meta) =>
       Effect.gen(function* () {
@@ -102,23 +117,14 @@ export const store = (root: string) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const sessionDir = `${root}/${session}`;
-        if (!(yield* fs.exists(sessionDir))) return new Set<JobId>();
         const ids = new Set<JobId>();
+        for (const entry of yield* unsettled) if (entry.session === session) ids.add(entry.id);
+        if (!(yield* fs.exists(sessionDir))) return ids;
         for (const name of yield* fs.readDirectory(sessionDir)) {
           const id = Schema.decodeOption(JobId)(name);
           if (Option.isSome(id)) ids.add(id.value);
         }
         return ids;
-      }).pipe(Effect.orDie),
-    load: (session: SessionId, id: JobId) =>
-      Effect.gen(function* () {
-        const dir = commandDir(root, session, id);
-        const meta = yield* textOf(`${dir}/meta.json`);
-        const pid = ((yield* textOf(`${dir}/pid`)) ?? "").trim();
-        const decoded = Schema.decodeOption(MetaJson)(meta ?? "");
-        return Option.isSome(decoded) && pidPattern.test(pid)
-          ? ({ id, dir, meta: decoded.value, pid: Number(pid) } satisfies Command)
-          : undefined;
       }).pipe(Effect.orDie),
     meta: (session: SessionId, id: JobId) =>
       Effect.map(textOf(`${commandDir(root, session, id)}/meta.json`), (text) =>
@@ -158,20 +164,7 @@ export const store = (root: string) => {
       Effect.flatMap(FileSystem.FileSystem, (fs) =>
         fs.remove(`${root}/${liveDir}/${id}`, { force: true }),
       ).pipe(Effect.orDie),
-    unsettled: Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = `${root}/${liveDir}`;
-      if (!(yield* fs.exists(dir))) return [];
-      const found: Array<{ readonly id: JobId; readonly session: SessionId }> = [];
-      for (const name of (yield* fs.readDirectory(dir)).toSorted()) {
-        const id = Schema.decodeOption(JobId)(name);
-        if (Option.isNone(id)) continue;
-        const text = yield* Effect.orElseSucceed(textOf(`${dir}/${name}`), () => undefined);
-        const session = Schema.decodeOption(SessionId)((text ?? "").trim());
-        if (Option.isSome(session)) found.push({ id: id.value, session: session.value });
-      }
-      return found;
-    }).pipe(Effect.orDie),
+    unsettled,
     markJob: (dir: string) =>
       Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${dir}/job`, "")).pipe(
         Effect.orDie,

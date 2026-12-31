@@ -241,3 +241,14 @@ export const killedAtEnd = (marker: string) =>
       }
     }),
   );
+
+// Kills the process group pgid when the test's scope closes, for a test whose command has lost its
+// directory, so that the marker killedAtEnd looks for may no longer tell which processes are its.
+export const groupKilledAtEnd = (pgid: number) =>
+  Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      try {
+        process.kill(-pgid, "SIGKILL");
+      } catch {}
+    }),
+  );

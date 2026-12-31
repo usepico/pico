@@ -102,6 +102,15 @@ export const keeper = (commands: Store) => {
         return yield* ActionFailed.failed("pico/shell could not stop the commands of the session");
     });
 
+  // The wrapper's pid file is not needed: the wrapper's arguments name the job on Unix.
+  const handleOf = (session: SessionId, id: JobId) =>
+    Effect.gen(function* () {
+      const dir = commands.dir(session, id);
+      const pid =
+        (yield* commands.pid(dir)) ?? (windows ? undefined : (yield* carriers([id])).get(id));
+      return pid === undefined ? undefined : ({ id, dir, pid } satisfies Handle);
+    });
+
   const retried = <A, R>(effect: Effect.Effect<A, ActionFailed, R>, what: string, job: JobId) =>
     effect.pipe(
       Effect.tapError((error) =>
@@ -112,13 +121,18 @@ export const keeper = (commands: Store) => {
       Effect.retry({ schedule: jobRetry }),
     );
 
-  const endingOf = (command: Command) =>
+  const endingOf = (command: Handle) =>
     Effect.gen(function* () {
       if (!(yield* commands.ended(command.dir))) yield* reap(command.pid, command.id);
-      return yield* commands.ending(command.dir);
+      const ending = yield* commands.ending(command.dir);
+      if (ending._tag === "Lost")
+        yield* Effect.logWarning("pico/shell found no record of how a command ended").pipe(
+          Effect.annotateLogs({ job: command.id }),
+        );
+      return ending;
     });
 
-  const finished = (command: Command) =>
+  const finished = (command: Handle) =>
     Effect.gen(function* () {
       const ending = yield* endingOf(command);
       const tail = yield* commands.tail(command.dir);
@@ -179,7 +193,7 @@ export const keeper = (commands: Store) => {
     }).pipe(Effect.ignore);
 
   const listedRunning = <E, R>(
-    command: Command,
+    command: Handle,
     listed: Effect.Effect<{ readonly jobs: ReadonlyArray<{ id: JobId; state: string }> }, E, R>,
   ) =>
     Effect.gen(function* () {
@@ -191,7 +205,7 @@ export const keeper = (commands: Store) => {
     Actions.call(JobsApi.actions.list, { session }, { timeout: jobCallTimeout });
 
   // pico/jobs lists a job whose start it recorded even when the answer to that start was lost.
-  const isRunningJob = (command: Command, session: SessionId) =>
+  const isRunningJob = (command: Handle, session: SessionId) =>
     listedRunning(command, listJobs(session));
 
   const abandoned = (command: Command, session: SessionId) =>
@@ -242,5 +256,6 @@ export const keeper = (commands: Store) => {
     isRunningJob,
     endingOf,
     halted,
+    handleOf,
   };
 };

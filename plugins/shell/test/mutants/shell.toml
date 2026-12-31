@@ -988,3 +988,24 @@ file = 'plugins/shell/src/keeper.ts'
 find = 'yield* recorded(commands.stopLine(command.dir, killedLine(reason)), command.id);'
 replace = 'yield* Effect.orDie(commands.stopLine(command.dir, killedLine(reason)));'
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command even when the reason for stopping it cannot be written' }
+
+[[mutant]]
+id = 'shell: a stop needs the command directory to find the wrapper'
+file = 'plugins/shell/src/keeper.ts'
+find = ' ?? (windows ? undefined : (yield* carriers([id])).get(id))'
+replace = ''
+catcher = { test = 'plugins/shell/src/stop.large.test.ts', harness = 'vitest-large', title = "ends a command and its job when the command's whole directory was deleted, and refuses a job it does not know" }
+
+[[mutant]]
+id = 'shell: a delete ignores a command whose directory is gone'
+file = 'plugins/shell/src/commands.ts'
+find = 'for (const entry of yield* unsettled) if (entry.session === session) ids.add(entry.id);'
+replace = ''
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command whose whole directory is gone' }
+
+[[mutant]]
+id = 'shell: a command with no exit record ends without a warning'
+file = 'plugins/shell/src/keeper.ts'
+find = 'if (ending._tag === "Lost")'
+replace = 'if (ending._tag === "Lost" && false)'
+catcher = { test = 'plugins/shell/src/stop.large.test.ts', harness = 'vitest-large', title = "ends a command and its job when the command's whole directory was deleted, and refuses a job it does not know" }

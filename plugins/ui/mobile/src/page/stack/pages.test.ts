@@ -41,7 +41,7 @@ describe("the phone's stack of pages", () => {
         phone.button("acme/todo/list")?.click();
         phone.endSlides();
         yield* settled(() => phone.pages.querySelector("input") !== null);
-        expect([phone.title(), phone.button("Open a page"), phone.button("Pair")]).toStrictEqual([
+        expect([phone.title(), phone.button("Open a page"), phone.button("Hosts")]).toStrictEqual([
           "list",
           undefined,
           undefined,

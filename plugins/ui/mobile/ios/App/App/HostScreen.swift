@@ -1,0 +1,375 @@
+import Capacitor
+import SwiftUI
+import UIKit
+import WebKit
+
+public struct HostScreenView: UIViewControllerRepresentable {
+    public func makeUIViewController(context: Context) -> HostScreen { HostScreen() }
+
+    public func updateUIViewController(_ controller: HostScreen, context: Context) {}
+}
+
+// Which host shows: one web view for each host that is alive, at most three, with the app's own page above them. The
+// app's own page is the Hosts screen, and the start screen when the phone has no host. It is the only page that sees the
+// list, a pairing link or the camera.
+public final class HostScreen: UIViewController {
+    nonisolated(unsafe) static weak var current: HostScreen?
+    // A link that opened the app, kept until the app's own page takes it.
+    nonisolated(unsafe) static var heldLink: String?
+    static let homeFile = URL.libraryDirectory.appending(path: "pico-home.json")
+    static let maxAlive = 3
+    // How long a removed host can come back.
+    static let undoSeconds = 6.0
+
+    let store = HostStore(KeychainStorage())
+    // The home that bun run mobile started, which keeps the app on it and is never in the list.
+    private let homeId: String?
+    private var views: [String: HostViewController] = [:]
+    // The hosts that are alive, the one shown last at the end.
+    private var recent: [String] = []
+    private var appPage: AppPageViewController?
+    private(set) var appPageOpen = false
+    private var pending: (removed: Removed, finish: DispatchWorkItem)?
+    private var background = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        homeId = Self.readHomeId()
+        super.init(nibName: nil, bundle: nil)
+        Self.current = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    public override func viewDidLoad() {
+        super.viewDidLoad()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(resigned), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(became), name: UIApplication.didBecomeActiveNotification, object: nil)
+        sweep()
+        if Self.heldLink != nil { appPageOpen = true }
+        refresh()
+    }
+
+    // MARK: What shows
+
+    private static func readHomeId() -> String? {
+        guard let text = try? String(contentsOf: homeFile, encoding: .utf8) else { return nil }
+        let dir = (try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])?["serverDir"] as? String
+        return HostPaths.homeId(serverDir: dir ?? "")
+    }
+
+    var isHome: Bool { homeId != nil }
+
+    // The host that shows under the app's own page: the home, else the current host of the list.
+    private var target: String? {
+        homeId ?? store.list?.current
+    }
+
+    var appPageVisible: Bool { appPageOpen || target == nil }
+
+    func isShown(_ host: HostViewController) -> Bool {
+        host.hostId == target && !appPageVisible
+    }
+
+    // The host is in front when the app is active, it shows, and the app's own page is closed.
+    func isFront(_ host: HostViewController) -> Bool {
+        UIApplication.shared.applicationState == .active && isShown(host)
+    }
+
+    private func embed(_ controller: UIViewController) {
+        addChild(controller)
+        controller.view.frame = view.bounds
+        controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(controller.view)
+        controller.didMove(toParent: self)
+    }
+
+    private func hostView(_ id: String) -> HostViewController? {
+        if let alive = views[id] { return alive }
+        let token: String?
+        if id == homeId {
+            token = nil
+        } else if let pairing = store.list?.hosts.first(where: { $0.hostId == id })?.pairing {
+            token = PairingText(pairing)?.token
+        } else {
+            return nil
+        }
+        let made = HostViewController(screen: self, hostId: id, isHome: id == homeId, token: token)
+        views[id] = made
+        embed(made)
+        return made
+    }
+
+    // Shows what the list and the app's own page say, and tells every host whether it is in front.
+    func refresh() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let shown = target.flatMap(hostView)
+        let before = recent.last
+        if let shown {
+            recent.removeAll { $0 == shown.hostId }
+            recent.append(shown.hostId)
+            view.bringSubviewToFront(shown.view)
+        }
+        for (id, host) in views {
+            host.view.isHidden = id != shown?.hostId
+            if id != shown?.hostId { _ = host.webView?.resignFirstResponder() }
+        }
+        if let before, before != shown?.hostId { views[before]?.ask() }
+        if appPageVisible {
+            let page = appPage ?? makeAppPage()
+            if page.view.isHidden { page.opened() }
+            page.view.isHidden = false
+            view.bringSubviewToFront(page.view)
+            _ = page.webView?.becomeFirstResponder()
+        } else {
+            appPage?.view.isHidden = true
+            _ = shown?.webView?.becomeFirstResponder()
+        }
+        for host in views.values { host.setFront(isFront(host)) }
+        evict()
+        setNeedsStatusBarAppearanceUpdate()
+        appPage?.listChanged()
+    }
+
+    private func makeAppPage() -> AppPageViewController {
+        let page = AppPageViewController(screen: self)
+        appPage = page
+        embed(page)
+        return page
+    }
+
+    // At most maxAlive hosts are alive: the one shown least lately goes, once its page has written what it keeps.
+    private func evict() {
+        while views.count > Self.maxAlive, let id = recent.first(where: { $0 != target && views[$0] != nil }) ?? views.keys.first(where: { $0 != target }) {
+            guard let host = views[id] else { break }
+            views[id] = nil
+            recent.removeAll { $0 == id }
+            host.ask { host.close() }
+        }
+    }
+
+    // Takes a host's web view down at once, or after the page has written what it keeps.
+    private func drop(_ id: String, then done: @escaping () -> Void = {}) {
+        guard let host = views.removeValue(forKey: id) else { return done() }
+        recent.removeAll { $0 == id }
+        host.ask {
+            host.close()
+            done()
+        }
+    }
+
+    public override var childForStatusBarStyle: UIViewController? {
+        appPageVisible ? appPage : target.flatMap { views[$0] }
+    }
+
+    public override var childForStatusBarHidden: UIViewController? { childForStatusBarStyle }
+
+    func openAppPage() {
+        appPageOpen = true
+        refresh()
+    }
+
+    func closeAppPage() {
+        guard target != nil else { return }
+        appPageOpen = false
+        refresh()
+    }
+
+    // MARK: The list
+
+    func listChanged() {
+        DispatchQueue.main.async { [self] in refresh() }
+    }
+
+    // Adds the host that a pairing is for, and shows it. A host that is there already starts again on its new pairing.
+    func add(pairing: String) throws {
+        guard !isHome else { throw HostProblem.unknown }
+        let host = try store.change { try $0.add(pairing: pairing) }
+        DispatchQueue.main.async { [self] in
+            // A host that pairs again while its removal can still be undone is the same host, and keeps what it has.
+            if pending?.removed.host.hostId == host.hostId {
+                pending?.finish.cancel()
+                pending = nil
+            }
+            appPageOpen = false
+            drop(host.hostId) { [self] in refresh() }
+            refresh()
+        }
+    }
+
+    func rename(_ id: String, to name: String) throws {
+        try store.change { try $0.rename(id, to: name) }
+        listChanged()
+    }
+
+    func show(_ id: String) throws {
+        try store.change { try $0.show(id) }
+        DispatchQueue.main.async { [self] in
+            appPageOpen = false
+            refresh()
+        }
+    }
+
+    // The list changes first, in one write. The files and the data store of the host go when the notice has run, or at
+    // the next start.
+    func remove(_ id: String) throws -> String {
+        let removed = try store.change { try $0.remove(id) }
+        DispatchQueue.main.async { [self] in
+            finishRemoval()
+            let finish = DispatchWorkItem { [self] in finishRemoval() }
+            pending = (removed, finish)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoSeconds, execute: finish)
+            drop(id)
+            refresh()
+        }
+        return removed.host.name
+    }
+
+    var pendingName: String? { pending?.removed.host.name }
+
+    func restore() {
+        DispatchQueue.main.async { [self] in
+            guard let (removed, finish) = pending else { return }
+            finish.cancel()
+            pending = nil
+            if (try? store.change { $0.restore(removed) }) == true { refresh() } else { purge(removed.host.hostId) }
+            appPage?.listChanged()
+        }
+    }
+
+    private func finishRemoval() {
+        guard let (removed, finish) = pending else { return }
+        finish.cancel()
+        pending = nil
+        purge(removed.host.hostId)
+        appPage?.listChanged()
+    }
+
+    func readAgain() {
+        store.reload()
+        DispatchQueue.main.async { [self] in
+            sweep()
+            refresh()
+        }
+    }
+
+    func startOver() throws {
+        try store.startOver()
+        DispatchQueue.main.async { [self] in
+            sweep()
+            refresh()
+        }
+    }
+
+    // MARK: Files
+
+    // Removes what a host left on the phone: its pages, and its web data, which cannot go while a web view uses it, so it
+    // is tried again until it does, and at the latest the next start does it.
+    private func purge(_ id: String) {
+        try? FileManager.default.removeItem(at: HostPaths.dir(id))
+        Self.removeData(of: HostPaths.dataStore(id), tries: 10)
+    }
+
+    private static func removeData(of store: UUID, tries: Int) {
+        Task { @MainActor in
+            do {
+                try await WKWebsiteDataStore.remove(forIdentifier: store)
+            } catch where tries > 1 {
+                try? await Task.sleep(for: .seconds(1))
+                removeData(of: store, tries: tries - 1)
+            } catch {}
+        }
+    }
+
+    // Removes every folder and data store that no host in a list that was read owns. A list that could not be read removes nothing.
+    private func sweep() {
+        guard let list = store.list else { return }
+        let known = Set(list.hosts.map(\.hostId) + [homeId].compactMap { $0 })
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: HostPaths.root.path)) ?? []
+        where !known.contains(name) {
+            try? FileManager.default.removeItem(at: HostPaths.root.appending(path: name))
+        }
+        let owned = Set(known.map(HostPaths.dataStore) + [AppPageViewController.dataStore])
+        // WebKit crashes when this runs before a web view has started its network process.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            for id in await WKWebsiteDataStore.allDataStoreIdentifiers where !owned.contains(id) {
+                Self.removeData(of: id, tries: 10)
+            }
+        }
+    }
+
+    // MARK: Links and the app leaving the front
+
+    static func open(link: String) {
+        heldLink = link
+        guard let screen = current else { return }
+        DispatchQueue.main.async {
+            screen.appPageOpen = true
+            screen.refresh()
+            screen.appPage?.linkArrived()
+        }
+    }
+
+    @objc private func resigned() {
+        for host in views.values { host.pages.front(false) }
+        views[target ?? ""]?.ask()
+        // The page may still be handing over, and the app is suspended soon after it leaves the front.
+        background = UIApplication.shared.beginBackgroundTask { [self] in endBackground() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [self] in endBackground() }
+    }
+
+    @objc private func became() {
+        for host in views.values { host.setFront(isFront(host)) }
+        endBackground()
+    }
+
+    private func endBackground() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
+}
+
+// The app's own page: the start screen and the Hosts screen, in a web view and a data store of its own.
+public final class AppPageViewController: CAPBridgeViewController {
+    static let dataStore = HostPaths.dataStore("app page")
+    private unowned let screen: HostScreen
+    private weak var plugin: HostsPlugin?
+
+    init(screen: HostScreen) {
+        self.screen = screen
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    public override func instanceDescriptor() -> InstanceDescriptor {
+        let descriptor = super.instanceDescriptor()
+        descriptor.appLocation = descriptor.appLocation.appending(path: "app")
+        return descriptor
+    }
+
+    public override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
+        GuardedConfiguration(like: super.webViewConfiguration(for: instanceConfiguration), dataStore: Self.dataStore)
+    }
+
+    public override func capacitorDidLoad() {
+        let plugin = HostsPlugin(screen: screen)
+        self.plugin = plugin
+        bridge?.registerPluginInstance(plugin)
+        bridge?.registerPluginInstance(NoWebViewPlugin())
+    }
+
+    public override func updateAppLocationIfNeeded() {}
+
+    public override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        ShellWebView(frame: frame, configuration: configuration)
+    }
+
+    func listChanged() { plugin?.notifyListeners("changed", data: [:]) }
+    func linkArrived() { plugin?.notifyListeners("link", data: [:]) }
+    func opened() { plugin?.notifyListeners("opened", data: [:]) }
+}

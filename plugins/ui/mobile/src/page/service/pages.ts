@@ -9,13 +9,11 @@ export const PageStatus = Schema.Struct({
   ready: Schema.NullOr(Schema.String),
   // The latest page that was tried and not kept, with why, until another page is shown.
   refused: Schema.NullOr(Schema.Struct({ id: Schema.String, reason: Schema.String })),
-  // The app opened its own page for pairing, from a page it had stored.
-  detour: Schema.Boolean,
 });
 export type PageStatus = typeof PageStatus.Type;
 
-// What ios/App/App/PageStore.swift does for the page: it keeps the pages the phone fetched, decides which one
-// the web view loads, and gives a page that does not start up. A failure is a text a person can read.
+// What ios/App/App/PageStore.swift does for the page of one host: it keeps the pages the phone fetched from that
+// host, decides which one the web view loads, and gives a page that does not start up. A failure is a text a person can read.
 export interface Pages {
   readonly status: Effect.Effect<PageStatus, string>;
   // Starts or resumes keeping page, and answers the paths of its files that the app does not hold yet.
@@ -31,7 +29,7 @@ export interface Pages {
   readonly use: (id: string) => Effect.Effect<void, string>;
   readonly started: Effect.Effect<void, string>;
   readonly failed: (reason: string) => Effect.Effect<void>;
-  // The app's own page, which pairs, and back to the page it replaced.
+  // Opens the app's own page, which has the hosts and pairs, over this page. Also what a page answers to leaving once it
+  // has written what it keeps.
   readonly showInstalled: Effect.Effect<void, string>;
-  readonly showStored: Effect.Effect<void, string>;
 }

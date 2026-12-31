@@ -1,0 +1,156 @@
+import AVFoundation
+import Capacitor
+import UIKit
+
+// What the app's own page needs of the phone: the list of hosts and every change of it, the camera, the phone's name, and the
+// link that opened the app. Only the app's own web view has this plugin.
+@objc(HostsPlugin)
+final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "HostsPlugin"
+    let jsName = "Hosts"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(#selector(list)),
+        CAPPluginMethod(#selector(add)),
+        CAPPluginMethod(#selector(rename)),
+        CAPPluginMethod(#selector(remove)),
+        CAPPluginMethod(#selector(restore)),
+        CAPPluginMethod(#selector(show)),
+        CAPPluginMethod(#selector(close)),
+        CAPPluginMethod(#selector(readAgain)),
+        CAPPluginMethod(#selector(startOver)),
+        CAPPluginMethod(#selector(scan)),
+        CAPPluginMethod(#selector(deviceName)),
+        CAPPluginMethod(#selector(pendingLink))
+    ]
+
+    private unowned let screen: HostScreen
+
+    init(screen: HostScreen) {
+        self.screen = screen
+        super.init()
+    }
+
+    private func settle(_ call: CAPPluginCall, code: String? = nil, _ work: () throws -> JSObject?) {
+        do {
+            if let answer = try work() { call.resolve(answer) } else { call.resolve() }
+        } catch let problem as HostProblem {
+            if case .taken = problem { call.reject(problem.localizedDescription, "taken") } else { call.reject(problem.localizedDescription) }
+        } catch {
+            call.reject(error.localizedDescription)
+        }
+    }
+
+    // The state of the list as the page shows it. A host's token and keys stay here.
+    @objc func list(_ call: CAPPluginCall) {
+        if screen.isHome { return call.resolve(["_tag": "Home"]) }
+        switch screen.store.state {
+        case .unreadable(let problem): call.resolve(["_tag": "Unreadable", "problem": problem])
+        case .ready(let list):
+            let hosts: [JSObject] = list.hosts.map { host in
+                let pairing = PairingText(host.pairing)
+                return [
+                    "hostId": host.hostId,
+                    "name": host.name,
+                    "hostName": host.hostName,
+                    "paired": pairing?.paired ?? false,
+                    "relays": pairing?.relays ?? []
+                ]
+            }
+            var state: JSObject = ["_tag": "Ready", "hosts": hosts, "current": list.current ?? NSNull()]
+            state["pending"] = screen.pendingName.map { ["name": $0] } ?? NSNull()
+            call.resolve(state)
+        }
+    }
+
+    @objc func add(_ call: CAPPluginCall) {
+        guard let pairing = call.getString("pairing") else { return call.reject("add needs the pairing") }
+        settle(call) {
+            try screen.add(pairing: pairing)
+            return nil
+        }
+    }
+
+    @objc func rename(_ call: CAPPluginCall) {
+        guard let id = call.getString("hostId"), let name = call.getString("name") else {
+            return call.reject("rename needs a host and a name")
+        }
+        settle(call) {
+            try screen.rename(id, to: name)
+            return nil
+        }
+    }
+
+    @objc func remove(_ call: CAPPluginCall) {
+        guard let id = call.getString("hostId") else { return call.reject("remove needs a host") }
+        settle(call) { ["name": try screen.remove(id)] }
+    }
+
+    @objc func restore(_ call: CAPPluginCall) {
+        screen.restore()
+        call.resolve()
+    }
+
+    @objc func show(_ call: CAPPluginCall) {
+        guard let id = call.getString("hostId") else { return call.reject("show needs a host") }
+        settle(call) {
+            try screen.show(id)
+            return nil
+        }
+    }
+
+    // Goes back to the host that shows, when there is one.
+    @objc func close(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.screen.closeAppPage()
+            call.resolve()
+        }
+    }
+
+    @objc func readAgain(_ call: CAPPluginCall) {
+        screen.readAgain()
+        call.resolve()
+    }
+
+    @objc func startOver(_ call: CAPPluginCall) {
+        settle(call) {
+            try screen.startOver()
+            return nil
+        }
+    }
+
+    @objc func deviceName(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["name": UIDevice.current.name]) }
+    }
+
+    // Answers the text of the QR code, or none when the user cancels. The codes of a refusal are the ones
+    // src/hosts/shell.ts knows.
+    @objc func scan(_ call: CAPPluginCall) {
+        guard let camera = AVCaptureDevice.default(for: .video) else {
+            return call.reject("this device has no camera", "noCamera")
+        }
+        AVCaptureDevice.requestAccess(for: .video) { granted in
+            guard granted else { return call.reject("camera access is off", "denied") }
+            DispatchQueue.main.async {
+                // A second tap lands here while the first one's scanner is open or on its way.
+                guard let page = self.bridge?.viewController, page.presentedViewController == nil else {
+                    return call.resolve()
+                }
+                do {
+                    let scanner = try ScannerViewController(camera: camera) { text in
+                        if let text { call.resolve(["text": text]) } else { call.resolve() }
+                    }
+                    page.present(scanner, animated: true)
+                } catch {
+                    call.reject(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    // The link that opened the app, which only this page takes. It carries a pairing secret.
+    @objc func pendingLink(_ call: CAPPluginCall) {
+        guard let link = HostScreen.heldLink else { return call.resolve() }
+        HostScreen.heldLink = nil
+        call.resolve(["url": link])
+    }
+}

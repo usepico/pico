@@ -25,20 +25,10 @@ const nameField = HtmlLocator.role("textbox", { name: "This phone's name, as pic
 const button = (name: string) => HtmlLocator.role("button", { name });
 const alert = HtmlLocator.role("alert");
 
-const alone = HtmlScene.make(PairPage, {
-  alone: true,
-  deviceName: "test phone",
-  detour: false,
-}).pipe(
-  Effect.map((scene) =>
-    scene.loaded("pico", { _tag: "None" }).loaded("asked", { nth: 0, link: null }),
-  ),
-);
-
-const over = (pico: "Paired" | "Unpaired" | "HomeFile") =>
-  HtmlScene.make(PairPage, { alone: false, deviceName: "test phone", detour: false }).pipe(
+const opened = (asked: { link?: string | null; scan?: boolean } = {}) =>
+  HtmlScene.make(PairPage, { deviceName: "test phone" }).pipe(
     Effect.map((scene) =>
-      scene.loaded("pico", { _tag: pico }).loaded("asked", { nth: 0, link: null }),
+      scene.loaded("asked", { nth: 1, link: asked.link ?? null, scan: asked.scan ?? false }),
     ),
   );
 
@@ -47,12 +37,26 @@ const pairAs = (deviceName: string) =>
     Command.match({ onSuccess: () => Component.noop, onFailure: () => Component.noop }),
   );
 
-describe("the pairing page of a phone with no pico", () => {
+describe("the form that adds a host", () => {
+  it.effect("is closed until the app asks for it", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(PairPage, { deviceName: "test phone" });
+      scene
+        .loaded("asked", { nth: 0, link: null, scan: false })
+        .expect(HtmlLocator.role("dialog"))
+        .toBeAbsent()
+        .loaded("asked", { nth: 1, link: null, scan: false })
+        .expect(HtmlLocator.role("dialog"))
+        .toExist();
+      expect(scene).toBeDefined();
+    }),
+  );
+
   it.effect(
-    "pairs with a pasted link under the phone's name after a press on Pair, and shows the relay's host before that",
+    "pairs with a pasted link under the phone's name after a press on Pair, shows the relay's host before that, and closes once pico has paired",
     () =>
       Effect.gen(function* () {
-        const scene = yield* alone;
+        const scene = yield* opened();
         scene
           .expect(button("Pair"))
           .toBeDisabled()
@@ -67,14 +71,33 @@ describe("the pairing page of a phone with no pico", () => {
           .expectExact(pairAs("my phone"))
           .expect(button("Pairing…"))
           .toBeDisabled()
-          .resolve(Pair, Component.noop);
+          .resolve(Pair, Component.noop)
+          .expect(HtmlLocator.role("dialog"))
+          .toBeAbsent();
         expect(scene).toBeDefined();
       }),
   );
 
+  it.effect("opens with the link the app was opened with, and pairs only after a press", () =>
+    Effect.gen(function* () {
+      const scene = yield* opened({ link });
+      scene
+        .expect(linkField)
+        .toHaveValue(link)
+        .expectExact()
+        .loaded("asked", { nth: 2, link: other, scan: false })
+        .expect(linkField)
+        .toHaveValue(other)
+        .expect(Locator.text("Relay: other.example:8443"))
+        .toExist()
+        .expectExact();
+      expect(scene).toBeDefined();
+    }),
+  );
+
   it.effect("says that a text is no pairing link and cannot pair with it", () =>
     Effect.gen(function* () {
-      const scene = yield* alone;
+      const scene = yield* opened();
       scene
         .type(linkField, "https://example.com/")
         .expect(alert)
@@ -95,7 +118,7 @@ describe("the pairing page of a phone with no pico", () => {
     { failure: "refused", says: /no longer works/u },
   ] as const)("keeps the form and says why it could not pair: $failure", ({ failure, says }) =>
     Effect.gen(function* () {
-      const scene = yield* alone;
+      const scene = yield* opened();
       scene
         .type(linkField, link)
         .click(button("Pair"))
@@ -114,10 +137,10 @@ describe("the pairing page of a phone with no pico", () => {
   );
 
   it.effect(
-    "says that pico paired the phone when the pairing could not be saved, and saves it again without another link",
+    "says that pico paired the phone when the app did not keep the host, and keeps it again without another link",
     () =>
       Effect.gen(function* () {
-        const scene = yield* alone;
+        const scene = yield* opened();
         scene
           .type(linkField, link)
           .click(button("Pair"))
@@ -133,7 +156,9 @@ describe("the pairing page of a phone with no pico", () => {
           .expect(alert)
           .toHaveText(/still locked/u)
           .click(button("Save again"))
-          .resolve(SavePairing, Component.noop);
+          .resolve(SavePairing, Component.noop)
+          .expect(HtmlLocator.role("dialog"))
+          .toBeAbsent();
         expect(scene).toBeDefined();
       }),
   );
@@ -142,7 +167,7 @@ describe("the pairing page of a phone with no pico", () => {
     "puts a scanned code in the form like a paste, and keeps the form without a camera",
     () =>
       Effect.gen(function* () {
-        const scene = yield* alone;
+        const scene = yield* opened();
         scene
           .click(button("Scan the QR code"))
           .resolve(ScanCode, link)
@@ -166,66 +191,30 @@ describe("the pairing page of a phone with no pico", () => {
         expect(scene).toBeDefined();
       }),
   );
-});
 
-describe("the pairing page of a phone that has a pico", () => {
-  it.effect(
-    "opens with a link the app was opened with and pairs only after it has asked whether to replace the pairing",
-    () =>
-      Effect.gen(function* () {
-        const scene = yield* over("Paired");
-        scene
-          .expect(HtmlLocator.role("dialog"))
-          .toBeAbsent()
-          .loaded("asked", { nth: 1, link })
-          .expect(linkField)
-          .toHaveValue(link)
-          .click(button("Pair"))
-          .expectExact()
-          .expect(alert)
-          .toHaveText(/already paired/u)
-          .click(button("Keep it"))
-          .expectExact()
-          .expect(alert)
-          .toBeAbsent()
-          .click(button("Pair"))
-          .submit(linkField)
-          .expectExact()
-          .click(button("Pair and replace"))
-          .expectExact(pairAs("test phone"))
-          .resolve(Pair, Component.noop);
-        expect(scene).toBeDefined();
-      }),
-  );
-
-  it.effect("asks again when another link arrives after the question", () =>
+  it.effect("starts the camera at once when the app asks for the scan, and not before", () =>
     Effect.gen(function* () {
-      const scene = yield* over("Paired");
-      scene
-        .loaded("asked", { nth: 1, link })
-        .click(button("Pair"))
-        .loaded("asked", { nth: 2, link: other })
-        .expect(button("Pair and replace"))
-        .toBeAbsent()
-        .expect(Locator.text("Relay: other.example:8443"))
-        .toExist();
+      const scene = yield* opened({ scan: true });
+      scene.expectExact(ScanCode).resolve(ScanCode, link).expect(linkField).toHaveValue(link);
       expect(scene).toBeDefined();
+      const plain = yield* opened();
+      plain.expectExact();
+      expect(plain).toBeDefined();
     }),
   );
 
   it.effect(
-    "goes on naming the pico it pairs with or saves when another link or a scanned code arrives meanwhile",
+    "goes on naming the link it pairs with when another link or a scanned code arrives meanwhile",
     () =>
       Effect.gen(function* () {
-        const scene = yield* over("Unpaired");
+        const scene = yield* opened({ link });
         scene
-          .loaded("asked", { nth: 1, link })
           .click(button("Scan the QR code"))
           .keepPending(ScanCode)
           .click(button("Pair"))
           .expect(button("Close"))
           .toBeDisabled()
-          .loaded("asked", { nth: 2, link: other })
+          .loaded("asked", { nth: 2, link: other, scan: false })
           .expect(linkField)
           .toHaveValue(link)
           .resolve(ScanCode, other)
@@ -235,48 +224,26 @@ describe("the pairing page of a phone that has a pico", () => {
           .toBeDisabled()
           .fail(Pair, { _tag: "NotSaved", problem: "the keychain is locked" })
           .click(button("Close"))
-          .loaded("asked", { nth: 3, link: other })
+          .loaded("asked", { nth: 3, link: other, scan: false })
           .expect(button("Save again"))
           .toExist()
           .expect(linkField)
-          .toHaveValue(link)
-          .expect(Locator.text("Relay: relay.example"))
-          .toExist();
+          .toHaveValue(link);
         expect(scene).toBeDefined();
       }),
   );
 
-  it.effect(
-    "pairs an unpaired phone without that question, and closes until it is asked for again",
-    () =>
-      Effect.gen(function* () {
-        const scene = yield* over("Unpaired");
-        scene
-          .loaded("asked", { nth: 1, link: null })
-          .expect(alert)
-          .toHaveText(/This phone was unpaired/u)
-          .click(button("Close"))
-          .expect(HtmlLocator.role("dialog"))
-          .toBeAbsent()
-          .loaded("asked", { nth: 2, link })
-          .click(button("Pair"))
-          .expectExact(Pair)
-          .resolve(Pair, Component.noop);
-        expect(scene).toBeDefined();
-      }),
-  );
-
-  it.effect("has no form while bun run mobile says which pico the app runs on", () =>
+  it.effect("closes on Close and opens again, empty of problems, when the app asks again", () =>
     Effect.gen(function* () {
-      const scene = yield* over("HomeFile");
+      const scene = yield* opened();
       scene
-        .loaded("asked", { nth: 1, link })
-        .expect(Locator.text("bun run mobile started this app", { exact: false }))
-        .toExist()
-        .expect(linkField)
+        .type(linkField, "nonsense")
+        .click(button("Close"))
+        .expect(HtmlLocator.role("dialog"))
         .toBeAbsent()
-        .expect(button("Close"))
-        .toBeDisabled(false);
+        .loaded("asked", { nth: 2, link: null, scan: false })
+        .expect(HtmlLocator.role("dialog"))
+        .toExist();
       expect(scene).toBeDefined();
     }),
   );

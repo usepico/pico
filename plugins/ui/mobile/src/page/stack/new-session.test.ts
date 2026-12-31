@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import { fieldText, typeInto } from "@usepico/composer-ui/testing";
-import { StackStore } from "@usepico/ui-mobile/stack-store";
 import { demo, phoneWith, settled, shop } from "../../../test/phone.ts";
+import { freshStack, savedStack } from "../../../test/stack.ts";
 
 // Ends each slide a page was asked to make, once the test lets pages slide.
 let slides: Array<() => void> = [];
@@ -24,7 +22,7 @@ beforeEach(() => {
 
 const phone = phoneWith([demo]);
 
-const store = StackStore.layer("a/").pipe(Layer.provide(KeyValueStore.layerMemory));
+const store = savedStack();
 
 it.effect(
   "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back",
@@ -176,4 +174,30 @@ it.effect(
       ]);
       expect(calls[3]?.input).toMatchObject({ text: "Read the README" });
     }).pipe(Effect.provide(store), Effect.scoped),
+);
+
+it.effect(
+  "opens on a new session when the host's stack was never saved, which is a host that was just paired, and on its list when it was",
+  () =>
+    Effect.gen(function* () {
+      const { pages, header, button, kept } = yield* phone;
+      yield* settled(() => pages.querySelector("[data-message-field]") !== null);
+      yield* settled(() => header() === "New session");
+      expect(header()).toBe("New session");
+      expect(button("Hosts")).toBeUndefined();
+      expect(yield* kept).toHaveLength(1);
+    }).pipe(Effect.provide(freshStack()), Effect.scoped),
+);
+
+it.effect("opens on the session list when the host saved a stack before, also an empty one", () =>
+  Effect.gen(function* () {
+    const { pages, header, button } = yield* phone;
+    yield* settled(() => button("New session") !== undefined);
+    yield* settled(() => false);
+    expect([
+      header(),
+      pages.querySelector("[data-message-field]"),
+      button("Hosts") !== undefined,
+    ]).toStrictEqual(["Sessions", null, true]);
+  }).pipe(Effect.provide(store), Effect.scoped),
 );

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-// The pages the phone fetched from the pico it is paired with. Every state is a file under Library/pages, so the
+// The pages the phone fetched from one host. Every state is a file under Library/hosts/<id>/pages, so the
 // app decides what to show from what is on disk and being killed at any point leaves a state that the next start
 // reads the same way:
 //
@@ -13,7 +13,7 @@ import Foundation
 //   pages/.fetch/<id>/    the files of a page that are held so far
 //
 // Only the shown page and the ready one are whole, and the one before the shown page while that is on trial.
-// A page that is ready goes on trial at once when the app starts, and no page of another pico is kept.
+// A page that is ready goes on trial at once when the app starts.
 struct PageFile: Codable, Equatable {
     let path: String
     let sha256: String
@@ -38,8 +38,6 @@ struct Refused: Codable, Equatable {
 }
 
 struct State: Codable, Equatable {
-    // Which pico these pages came from.
-    var pico: String?
     var shown: String?
     var before: String?
     var ready: String?
@@ -53,21 +51,16 @@ struct PageProblem: LocalizedError {
 }
 
 final class PageStore: @unchecked Sendable {
-    static let shared = PageStore(root: URL.libraryDirectory.appending(path: "pages"))
-
     private static let manifestName = ".manifest.json"
     private let root: URL
     private let lock = NSRecursiveLock()
     private(set) var state = State()
-    // The app shows its own page for pairing, from a page it has stored.
-    private(set) var detour = false
     // The page the web view shows now: a stored page, or nil for the app's own page.
     private(set) var showing: String?
-    // The link that opened the app while a stored page was in front, kept for the app's own page.
-    private var heldLink: String?
-    // The app is in front. The trial of a page counts only while the app is in front and shows that page.
-    private var appFront = true
-    var counting: Bool { lock.withLock { appFront && !detour } }
+    // The app is active, this host shows, and the app's own page is closed. The trial of a page counts only then.
+    private var inFront = true
+    // How long the page on trial has been in front.
+    private var waited = 0.0
 
     init(root: URL) {
         self.root = root
@@ -95,6 +88,13 @@ final class PageStore: @unchecked Sendable {
             && !name.contains("..")
     }
 
+    // What a page may load from the app's origin: its own files. Capacitor serves any file the app can read under
+    // /_capacitor_file_ and proxies requests under /_capacitor_http_interceptor_, and a path that climbs out of the
+    // folder would leave it, so none of the three is a page's file.
+    static func isPageFile(path: String) -> Bool {
+        !path.contains("/_capacitor_") && !path.split(separator: "/").contains("..")
+    }
+
     private func dir(_ id: String) -> URL { root.appending(path: id) }
     private func fetching(_ id: String) -> URL { root.appending(path: ".fetch").appending(path: id) }
 
@@ -103,7 +103,7 @@ final class PageStore: @unchecked Sendable {
     // The page the web view loads: the shown one while it has its files, unless the app shows its own page.
     func pageToShow() -> String? {
         lock.withLock {
-            guard !detour, let shown = state.shown,
+            guard let shown = state.shown,
                   FileManager.default.fileExists(atPath: dir(shown).appending(path: "index.html").path) else { return nil }
             return shown
         }
@@ -111,23 +111,6 @@ final class PageStore: @unchecked Sendable {
 
     func setShowing(_ id: String?) {
         lock.withLock { showing = id }
-    }
-
-    // The link carries the pairing secret, so only the app's own page takes it.
-    func hold(_ link: String) {
-        lock.withLock { heldLink = link }
-    }
-
-    func takeLink() -> String? {
-        lock.withLock {
-            guard showing == nil else { return nil }
-            defer { heldLink = nil }
-            return heldLink
-        }
-    }
-
-    func dropLink() {
-        lock.withLock { heldLink = nil }
     }
 
     // Moves the whole files of the page id in .fetch into its directory. False when they are not whole.
@@ -180,43 +163,13 @@ final class PageStore: @unchecked Sendable {
         }
     }
 
-    // MARK: Which pico
-
-    // Pages belong to the pico they came from. After a pairing with another pico, or with none, no page of
-    // the old one stays. Only a pairing that is known to be another one, or known to be absent, removes pages:
-    // a read that failed says nothing, and answers false.
-    @discardableResult
-    func belong(to identity: Identity) -> Bool {
-        lock.withLock {
-            let pico: String?
-            switch identity {
-            case .unknown: return false
-            case .none: pico = nil
-            case .pico(let name): pico = name
-            }
-            guard state.pico != pico else { return true }
-            detour = false
-            state = State(pico: pico)
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
-                remove(root.appending(path: name))
-            }
-            save()
-            return true
-        }
-    }
-
-    private func known(_ identity: Identity) throws {
-        guard belong(to: identity) else { throw PageProblem("the phone could not read which pico it is paired with") }
-    }
-
     // MARK: Start
 
     // The page the web view loads when the app starts, or nil for the page the app came with. A page that
     // ended the app while it started in front, or whose files are not whole, is not shown. A page that is
     // ready goes on trial now, since nothing on the shown page has been touched yet.
-    func shownAtStart(_ identity: Identity) -> String? {
+    func shownAtStart() -> String? {
         lock.withLock {
-            guard belong(to: identity) else { return nil }
             if let trying = state.trying, trying.inFront {
                 refuse(trying.id, "the app ended while this page started")
             }
@@ -243,7 +196,8 @@ final class PageStore: @unchecked Sendable {
             let refused: Any = state.refused.map { ["id": $0.id, "reason": $0.reason] } ?? NSNull()
             let shown: Any = state.shown ?? NSNull()
             let ready: Any = state.ready ?? NSNull()
-            let json: [String: Any] = ["shown": shown, "ready": ready, "refused": refused, "detour": detour]
+            // A page from before several hosts reads detour, and decodes no status without it.
+            let json: [String: Any] = ["shown": shown, "ready": ready, "refused": refused, "detour": false]
             let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("{}".utf8)
             return String(decoding: data, as: UTF8.self)
         }
@@ -251,9 +205,8 @@ final class PageStore: @unchecked Sendable {
 
     // Starts or resumes keeping the page of manifest, and answers the paths of its files not held yet. A file is
     // held when the page being fetched, a fetch that was cut, or a kept page has one with the same bytes.
-    func begin(_ manifest: Manifest, _ identity: Identity) throws -> [String] {
+    func begin(_ manifest: Manifest) throws -> [String] {
         try lock.withLock {
-            try known(identity)
             guard Self.isId(manifest.id) else { throw PageProblem("the page id is not one pico gives") }
             guard manifest.files.allSatisfy({ Self.isFileName($0.path) }),
                   Set(manifest.files.map(\.path)).count == manifest.files.count,
@@ -323,9 +276,8 @@ final class PageStore: @unchecked Sendable {
     // Makes the page id a whole page that is ready, once every file of it is held. While a page is on trial the
     // files wait where they are, so that the page before and the one on trial are the only whole ones, and the
     // answer is false: ask again.
-    func finish(id: String, _ identity: Identity) throws -> Bool {
+    func finish(id: String) throws -> Bool {
         try lock.withLock {
-            try known(identity)
             guard Self.isId(id) else { throw PageProblem("the page id is not one pico gives") }
             if id == state.shown { return true }
             let kept = whole(dir(id)) != nil
@@ -350,7 +302,8 @@ final class PageStore: @unchecked Sendable {
         state.before = state.trying == nil && state.shown != nil ? state.shown : state.before
         state.shown = id
         state.ready = nil
-        state.trying = Trying(id: id, inFront: appFront && !detour)
+        state.trying = Trying(id: id, inFront: inFront)
+        waited = 0
     }
 
     // The page that is ready goes on trial while the one shown now becomes the one before it.
@@ -359,7 +312,7 @@ final class PageStore: @unchecked Sendable {
             guard id == state.ready, whole(dir(id)) != nil else {
                 throw PageProblem("the page \(id) is not ready on this phone")
             }
-            appFront = inFront
+            self.inFront = inFront
             trial(id)
             save()
             prune()
@@ -379,19 +332,27 @@ final class PageStore: @unchecked Sendable {
 
     func isTrying() -> Bool { lock.withLock { state.trying != nil } }
 
-    // The app came to the front or left it, or opened or closed its own page for pairing.
-    private func sync() {
-        guard var trying = state.trying, trying.inFront != (appFront && !detour) else { return }
-        trying.inFront = appFront && !detour
-        state.trying = trying
-        save()
+    // The host came to the front or left it: the app became active or inactive, another host or the app's own page
+    // showed, or this host showed again.
+    func front(_ now: Bool) {
+        lock.withLock {
+            inFront = now
+            guard var trying = state.trying, trying.inFront != now else { return }
+            trying.inFront = now
+            state.trying = trying
+            save()
+        }
     }
 
-    func front(_ inFront: Bool) {
-        lock.withLock {
-            appFront = inFront
-            sync()
+    // Counts seconds a page on trial has been in front, and refuses it once it has waited limit seconds. Time that the
+    // host spent out of the front does not count.
+    func wait(_ seconds: Double, limit: Double) -> Bool {
+        let over: Bool = lock.withLock {
+            guard state.trying != nil, inFront else { return false }
+            waited += seconds
+            return waited >= limit
         }
+        return over && failed("it did not say that it started within \(Int(limit)) seconds")
     }
 
     // What pico runs with now. A refusal of another page ends, and so does a ready page that is not this one.
@@ -450,15 +411,6 @@ final class PageStore: @unchecked Sendable {
         lock.withLock {
             guard let shown = state.shown, showing == shown else { return false }
             return refuse(shown, reason)
-        }
-    }
-
-    // MARK: Pairing detour
-
-    func setDetour(_ on: Bool) {
-        lock.withLock {
-            detour = on
-            sync()
         }
     }
 }

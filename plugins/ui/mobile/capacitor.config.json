@@ -16,5 +16,16 @@
         "swiftToolsVersion": "6.0"
       }
     }
+  },
+  "plugins": {
+    "CapacitorCookies": {
+      "disabled": true
+    },
+    "CapacitorHttp": {
+      "disabled": true
+    },
+    "SystemBars": {
+      "disabled": true
+    }
   }
 }

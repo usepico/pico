@@ -2,7 +2,6 @@
 import { beforeEach, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import conversationUi from "@usepico/conversation-ui/ui";
@@ -13,9 +12,9 @@ import markdownUi from "@usepico/markdown-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
 import { Entries } from "@usepico/ui/client";
 import { Entry, SessionId } from "@usepico/transcript/api";
-import { StackStore } from "@usepico/ui-mobile/stack-store";
 import workspacesUi from "@usepico/workspaces-ui/ui";
 import { demo, phoneWith, settled } from "../../../test/phone.ts";
+import { savedStack } from "../../../test/stack.ts";
 
 beforeEach(() => {
   HTMLElement.prototype.showPopover = () => {};
@@ -70,7 +69,7 @@ const phone = phoneWith([demo], {
   answers: { "pico/images/read": { mime: "image/png", data: pixel } },
 });
 
-const store = StackStore.layer("a/").pipe(Layer.provide(KeyValueStore.layerMemory));
+const store = savedStack();
 
 it.effect("shows the picture of a reply between its words on the phone's session page", () =>
   Effect.gen(function* () {

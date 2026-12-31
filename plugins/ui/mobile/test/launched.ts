@@ -3,19 +3,21 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
-import { type OpenRequest, shownTabs } from "@usepico/ui-page/front-end";
+import type { PairingOffer } from "@usepico/devices/api";
+import { type OpenRequest, pairThrough, shownTabs } from "@usepico/ui-page/front-end";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { FrontEnd } from "@usepico/ui-mobile/front-end";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
-import { WhichPico } from "@usepico/ui-mobile/which-pico";
+import { Saved, WhichPico } from "@usepico/ui-mobile/which-pico";
 
 type Shell = Parameters<typeof WhichPico.layer>[0];
 
 // One turn of the event loop, in which sockets deliver what has arrived.
-export const turn = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+const turn = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 // Moves the test clock on a second at a time, letting other fibers and sockets run in between, until
 // take ends.
@@ -26,6 +28,21 @@ export const deviceStore = Layer.build(deviceDbAt());
 
 export const isConnected = (state: ConnectionState) => state._tag === "Connected";
 export const isDisconnected = (state: ConnectionState) => state._tag === "Disconnected";
+
+// Pairs the phone with the pico the way the app's own page does, and keeps the pairing as the app keeps it for the host.
+export const pairedWith = (
+  phone: { readonly keychain: { saved: string | undefined } },
+  pico: { readonly offer: Effect.Effect<PairingOffer> },
+) =>
+  Effect.gen(function* () {
+    const { secret, ...route } = yield* pico.offer;
+    const credential = yield* pairThrough(route, { secret, deviceName: "test phone" });
+    phone.keychain.saved = yield* Schema.encodeEffect(Saved)({
+      _tag: "Paired",
+      ...route,
+      ...credential,
+    });
+  });
 
 export const whichPico = (shell: Shell) =>
   Effect.map(Layer.build(WhichPico.layer(shell)), (context) => Context.get(context, WhichPico));

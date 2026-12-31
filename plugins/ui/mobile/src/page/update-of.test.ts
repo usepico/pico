@@ -111,7 +111,7 @@ it.effect(
       };
       const pages = {
         ...shell.pages,
-        status: Effect.sync(() => ({ shown: "aaaaaaaaaaaa", ready: null, refused, detour: false })),
+        status: Effect.sync(() => ({ shown: "aaaaaaaaaaaa", ready: null, refused })),
         offered: () =>
           Effect.sync(() => {
             refused = null;

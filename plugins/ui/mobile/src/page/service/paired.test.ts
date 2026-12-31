@@ -1,27 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import { localRelay, picoBehind } from "@usepico/ui-page/testing/relay";
 import {
   deviceStore,
   isConnected,
   isDisconnected,
   launched,
-  turn,
+  pairedWith,
   whichPico,
 } from "../../../test/launched.ts";
 import { phoneShell } from "../../../test/shell.ts";
 
-type Phone = Effect.Success<ReturnType<typeof phoneShell>>;
 type Pico = Effect.Success<ReturnType<typeof picoBehind>>;
-
-// Pairs the phone with the pico and ends once the page is told to start again.
-const pairedWith = (phone: Phone, pico: Pico) =>
-  Effect.gen(function* () {
-    const { pair } = yield* whichPico(phone.shell);
-    yield* Effect.forkScoped(pair(yield* pico.offer, "test phone"));
-    yield* phone.reloaded;
-  }).pipe(Effect.scoped);
 
 const unpaired = {
   _tag: "Disconnected",
@@ -87,7 +77,7 @@ describe("the phone app and the pico it is paired with", () => {
         const app = yield* launched(phone.shell, store);
         expect((yield* app.which.now)._tag).toBe("Unpaired");
         expect(yield* app.until(isDisconnected)).toStrictEqual(unpaired);
-        expect(yield* app.stack.load).toStrictEqual(tabs);
+        expect((yield* app.stack.load).tabs).toStrictEqual(tabs);
         expect(relay.dialed.size).toBe(size);
       }).pipe(Effect.scoped),
   );
@@ -128,84 +118,9 @@ describe("the phone app and the pico it is paired with", () => {
       expect(relay.dialed.size).toBe(size + 1);
     }).pipe(Effect.scoped),
   );
-
-  it.effect("keeps the pages of two picos apart", () =>
-    Effect.gen(function* () {
-      const relay = yield* localRelay;
-      const [a, b] = [yield* picoBehind(relay.url), yield* picoBehind(relay.url)];
-      const phone = yield* phoneShell();
-      const store = yield* deviceStore;
-      yield* pairedWith(phone, a);
-      yield* Effect.gen(function* () {
-        const { stack } = yield* launched(phone.shell, store);
-        stack.save([{ feature: "acme/todo/list", props: {} }]);
-        yield* stack.load.pipe(
-          Effect.tap(() => turn),
-          Effect.repeat({ until: (held) => held.length > 0, times: 1_000 }),
-        );
-      }).pipe(Effect.scoped);
-      yield* pairedWith(phone, b);
-      const app = yield* launched(phone.shell, store);
-      expect(yield* app.stack.load).toStrictEqual([]);
-      yield* app.until(isConnected);
-      expect((yield* b.devices).map(({ name }) => name)).toStrictEqual(["test phone"]);
-    }).pipe(Effect.scoped),
-  );
 });
 
-describe("the pairing the phone saves", () => {
-  it.effect(
-    "stays the old one until a new pairing has succeeded, also when the old pico unpairs the phone just then",
-    () =>
-      Effect.gen(function* () {
-        const relay = yield* localRelay;
-        const [a, b] = [yield* picoBehind(relay.url), yield* picoBehind(relay.url)];
-        const phone = yield* phoneShell();
-        yield* pairedWith(phone, a);
-        const { saved } = phone.keychain;
-        const which = yield* whichPico(phone.shell);
-        const used = yield* b.offer;
-        yield* pairedWith(yield* phoneShell(), { ...b, offer: Effect.succeed(used) });
-        expect(yield* Effect.flip(which.pair(used, "test phone"))).toStrictEqual({
-          _tag: "NotPaired",
-          failure: "refused",
-        });
-        expect(phone.keychain.saved).toBe(saved);
-
-        yield* Effect.forkScoped(which.pair(yield* b.offer, "test phone"));
-        yield* phone.reloaded;
-        const next = phone.keychain.saved;
-        expect(next).not.toBe(saved);
-        yield* which.unpaired;
-        expect(phone.keychain.saved).toBe(next);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "can be saved again without a new link when the keychain did not take it, and the old one stays until then",
-    () =>
-      Effect.gen(function* () {
-        const relay = yield* localRelay;
-        const pico = yield* picoBehind(relay.url);
-        const phone = yield* phoneShell();
-        const which = yield* whichPico(phone.shell);
-        phone.keychain.broken = "the keychain is locked";
-        const notSaved = { _tag: "NotSaved", problem: "the keychain is locked" };
-        expect(yield* Effect.flip(which.pair(yield* pico.offer, "test phone"))).toStrictEqual(
-          notSaved,
-        );
-        expect(yield* Effect.flip(which.save)).toStrictEqual(notSaved);
-        expect(phone.keychain.saved).toBeUndefined();
-        phone.keychain.broken = undefined;
-        const saving = yield* Effect.forkScoped(which.save);
-        yield* phone.reloaded;
-        yield* Fiber.interrupt(saving);
-        expect(yield* pico.devices).toHaveLength(1);
-        const app = yield* launched(phone.shell, yield* deviceStore);
-        yield* app.until(isConnected);
-      }).pipe(Effect.scoped),
-  );
-
+describe("the pairing the phone reads for its host", () => {
   it.effect(
     "is told apart from none when it cannot be read or is damaged, without a word of what it holds",
     () =>

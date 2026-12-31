@@ -2,14 +2,14 @@ import { expect, it } from "vitest";
 
 const standIn = `process.on("SIGTERM", () => console.log("term"));
 console.log("pid " + process.pid);
-setInterval(() => {}, 1000);`;
+setTimeout(() => process.exit(), 30_000);`;
 
 const ownerScript = `import { ownedBy } from "${import.meta.dirname}/../test/owner.ts";
 Bun.spawn(
-  [process.execPath, ...(process.env.OWNED ? ["--preload", "${import.meta.dirname}/../test/daemon-owner.ts"] : []), "-e", process.env.STAND_IN],
+  [process.execPath, "--preload", "${import.meta.dirname}/../test/daemon-owner.ts", "-e", process.env.STAND_IN],
   { stdout: "inherit", env: { ...process.env, ...(process.env.OWNED ? ownedBy(process.pid) : {}) } },
 );
-setInterval(() => {}, 1000);`;
+setTimeout(() => process.exit(), 30_000);`;
 
 const running = (pid: number) => {
   const stat = Bun.spawnSync(["ps", "-p", String(pid), "-o", "stat="])

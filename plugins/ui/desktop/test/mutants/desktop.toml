@@ -2852,6 +2852,13 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/daemon-owner.test.ts', harness = 'vitest', title = 'a process whose owner is gone gets SIGTERM, then SIGKILL when it stays' }
 
 [[mutant]]
+id = 'desktop test: a process without an owner variable is ended as if its owner were gone'
+file = 'plugins/ui/desktop/test/owner.ts'
+find = 'owner > 0 && '
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/daemon-owner.test.ts', harness = 'vitest', title = 'a process started without an owner stays when its parent is gone' }
+
+[[mutant]]
 id = 'desktop package: the app keeps the Electron identifier'
 file = 'plugins/ui/desktop/scripts/package-app.ts'
 find = 'CFBundleIdentifier: bundleIdentifier,'

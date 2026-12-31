@@ -123,26 +123,16 @@ const markLogins = (copy: Database) =>
       WHERE credential_type = 'api_key' AND json_valid(data)`,
   );
 
-// A blank key or access token is no credential: pi-ai would resolve it to "" and send a request
-// with it. SQLite's trim strips only spaces, so JavaScript's trim decides. A row whose data is not
-// JSON, or that omp sealed, stays for pi-ai to skip as it does.
-const dropBlank = (copy: Database) => {
-  const blank = (data: string, field: string) => {
-    try {
-      const value: unknown = JSON.parse(data)?.[field];
-      return typeof value === "string" && value.trim() === "";
-    } catch {
-      return false;
-    }
-  };
-  const rows = copy
-    .query<{ id: number; credential_type: string; data: string }, []>(
-      "SELECT id, credential_type, data FROM auth_credentials WHERE salt IS NULL AND json_valid(data)",
-    )
-    .all();
+// A blank key or access token is no credential. Dropping it lets the resolver, readyIn and the
+// refusal agree the provider has none. JavaScript's trim decides, because // SQLite's strips only spaces. The store lists the rows as pi-ai reads them; a sealed row or one
+// whose data is not JSON is not listed, so it stays. This runs before reload(), whose
+// pruneDuplicates could let a blank login displace a real one of the same account.
+const dropBlank = (store: SqliteAuthCredentialStore, copy: Database) => {
   const drop = copy.query("DELETE FROM auth_credentials WHERE id = ?");
-  for (const { id, credential_type, data } of rows)
-    if (blank(data, credential_type === "api_key" ? "key" : "access")) drop.run(id);
+  for (const { id, credential } of store.listAuthCredentials()) {
+    const secret = credential.type === "api_key" ? credential.key : credential.access;
+    if (typeof secret === "string" && secret.trim() === "") drop.run(id);
+  }
 };
 
 // pi-ai skips a row omp sealed with the key it keeps in the system keychain, which pico does not read.
@@ -155,8 +145,9 @@ const sealedIn = (copy: Database) => {
 
 const opened = async (copy: Database) => {
   try {
+    const store = new SqliteAuthCredentialStore(copy);
     const refreshes = new Map<string, number>();
-    const storage = new AuthStorage(new SqliteAuthCredentialStore(copy), {
+    const storage = new AuthStorage(store, {
       copilotBillingProbe: false,
       usageFetch: noUsageFetch,
       // A stored key is the key itself, never the name of an environment variable to read.
@@ -166,7 +157,7 @@ const opened = async (copy: Database) => {
         throw new Error(`pico/pi-providers refreshes no ${provider} login`);
       },
     });
-    dropBlank(copy);
+    dropBlank(store, copy);
     markLogins(copy);
     await storage.credentials.reload();
     return { storage, refreshes, sealed: sealedIn(copy) };

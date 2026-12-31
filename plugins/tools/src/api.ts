@@ -64,7 +64,7 @@ export type ToolGroup = typeof ToolGroup.Type;
 const Where = {
   session: SessionId.annotate({ description: "The session whose tools to use." }),
   cwd: Schema.String.annotate({
-    description: "The session's cwd, filled into each tool that lists cwd in its context.",
+    description: "The session's working directory, filled into tools with cwd in their context.",
   }),
 };
 

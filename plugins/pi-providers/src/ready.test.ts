@@ -147,6 +147,24 @@ const shapes: ReadonlyArray<readonly [string, Shape]> = [
     { model: fable, stored: { ...emptyLogin, access: " \t" }, ready: false },
   ],
   [
+    "a login row that pi-ai reads as an API key of one space",
+    {
+      model: fable,
+      stored: login(year2100),
+      statement: `UPDATE auth_credentials SET data = '{"type":"api_key","key":" ","access":"access"}' WHERE credential_type = 'oauth'`,
+      ready: false,
+    },
+  ],
+  [
+    "a login row with no access token at all",
+    {
+      model: fable,
+      stored: login(year2100),
+      statement: `UPDATE auth_credentials SET data = '{"refresh":"fake-refresh-token","expires":${year2100}}' WHERE credential_type = 'oauth'`,
+      ready: false,
+    },
+  ],
+  [
     "a login with an empty token beside an API key",
     { model: fable, stored: [emptyLogin, "stored-key-1"], ready: true },
   ],

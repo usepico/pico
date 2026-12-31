@@ -152,6 +152,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const held: Array<FrameRequestCallback> = [];
             self.requestAnimationFrame = (run) => held.push(run);
             Reflect.set(self, "held", held);
+            Object.defineProperty(self, "scrollY", {
+              get: () => (document.documentElement.getClientRects().length === 0 ? 0 : 900),
+            });
             scrollTo(0, 901);
             scrollTo(0, 900);
           }),

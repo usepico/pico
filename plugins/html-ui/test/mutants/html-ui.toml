@@ -387,3 +387,13 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'wanted > 0 && scrollY === placed'
 replace = 'wanted > 0'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late and its own scroll report is not sent yet" }
+
+[[mutant]]
+id = "html-ui: the place an old page answers with is not taken over the top its frame reported while it was not shown"
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = '''
+              scroll = report.top;
+              swap(handing);'''
+replace = '''
+              swap(handing);'''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a page at the place its reader had scrolled to when its file changed while its Space was not shown and the frame there reported the top meanwhile" }

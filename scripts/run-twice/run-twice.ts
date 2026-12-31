@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const vitestScript = /^bun run (test:all|test:large)$/u;
+const vitestScript = /^bun run (test:all|test:large)( --shard=\d+\/\d+)?$/u;
 const reporter = join(import.meta.dirname, "failed-files-reporter.ts");
 
 // Naming a reporter replaces Vitest's default list, so the default ones are named again.
@@ -31,7 +31,7 @@ interface Invocation {
 
 // Returns the second attempt, or undefined when the command passed.
 const firstAttempt = (command: string): Invocation | undefined => {
-  const script = vitestScript.exec(command)?.[1];
+  const [, script, shard] = vitestScript.exec(command) ?? [];
   if (script === undefined)
     return succeeds("bash", ["-c", command], process.env)
       ? undefined
@@ -39,13 +39,23 @@ const firstAttempt = (command: string): Invocation | undefined => {
   const dir = mkdtempSync(join(tmpdir(), "run-twice-"));
   const path = join(dir, "failed-files.json");
   const env = { ...process.env, RUN_TWICE_FAILED_FILES: path };
-  const run = ["run", script, ...defaultReporters];
-  const passed = succeeds("bun", [...run, `--reporter=${reporter}`], env);
+  const run = ["run", script];
+  const sharded = shard === undefined ? [] : [shard.trim()];
+  const passed = succeeds(
+    "bun",
+    [...run, ...sharded, ...defaultReporters, `--reporter=${reporter}`],
+    env,
+  );
   const files = passed ? [] : failedFiles(path);
   rmSync(dir, { recursive: true, force: true });
   if (passed) return undefined;
   if (files.length > 0) console.log(`Failed files:\n${files.join("\n")}`);
-  return { program: "bun", args: [...run, ...files] };
+  // Named files are given without the shard, or Vitest splits them again and may skip some. With no file
+  // named the whole run repeats, and its shard with it.
+  return {
+    program: "bun",
+    args: [...run, ...defaultReporters, ...(files.length > 0 ? files : sharded)],
+  };
 };
 
 let failed = false;

@@ -126,3 +126,39 @@ export const browser = Effect.gen(function* () {
   );
   return { live, revoked };
 });
+
+// An IntersectionObserver double: nothing is near until a test says so with near(element, true).
+export const viewport = Effect.acquireRelease(
+  Effect.sync(() => {
+    const own = globalThis.IntersectionObserver;
+    const observers = new Set<Observer>();
+    class Observer {
+      readonly seen = new Set<Element>();
+      constructor(
+        readonly listener: (entries: Array<{ target: Element; isIntersecting: boolean }>) => void,
+      ) {
+        observers.add(this);
+      }
+      observe(element: Element) {
+        this.seen.add(element);
+      }
+      disconnect() {
+        this.seen.clear();
+        observers.delete(this);
+      }
+    }
+    globalThis.IntersectionObserver = Observer as unknown as typeof IntersectionObserver;
+    return {
+      own,
+      observed: () => [...observers].reduce((total, each) => total + each.seen.size, 0),
+      near: (element: Element, isIntersecting: boolean) => {
+        for (const each of observers)
+          if (each.seen.has(element)) each.listener([{ target: element, isIntersecting }]);
+      },
+    };
+  }),
+  ({ own }) =>
+    Effect.sync(() => {
+      globalThis.IntersectionObserver = own;
+    }),
+);

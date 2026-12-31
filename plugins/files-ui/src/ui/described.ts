@@ -34,7 +34,7 @@ const forget = (copies: Context.Service.Shape<typeof Copies>, path: string, bega
 
 // What a path is: what pico says as it changes, and until it says, the description this device kept of it.
 // The kept one is shown only while pico has said nothing, and Offline never replaces it.
-export const describing = <A>(
+export const describing = <A extends { readonly _tag: string }>(
   daemon: Context.Service.Shape<typeof Daemon>,
   copies: Context.Service.Shape<typeof Copies>,
   path: string,

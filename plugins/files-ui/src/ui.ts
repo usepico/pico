@@ -7,6 +7,7 @@ import {
   builtInOrder,
   Content,
   FilePage,
+  FilePicture,
   FileView,
   FilesUi,
   filesSourceType,
@@ -17,6 +18,7 @@ import { ContentView } from "./ui/content.ts";
 import { claimFileMentions, claimPaths } from "./ui/links.ts";
 import { DirectoryView } from "./ui/directory.ts";
 import { ImageView } from "./ui/image.ts";
+import { InlinePicture } from "./ui/inline-picture.ts";
 import { basename } from "./ui/names.ts";
 import { isSvgName } from "./picture.ts";
 import { PageView } from "./ui/page.ts";
@@ -27,6 +29,7 @@ const order = { order: builtInOrder };
 export default UiPlugin.define(FilesUi, {
   features: Layer.mergeAll(
     FilePage.toLayer(PageView),
+    FilePicture.toLayer(InlinePicture),
     FileView(viewerTypes.directory).toLayer(DirectoryView),
     FileView(viewerTypes.text).toLayer(TextView),
     FileView(viewerTypes.image).toLayer(ImageView),

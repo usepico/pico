@@ -13,6 +13,7 @@ import * as Html from "effect/ui/html/Html";
 import * as Schema from "effect/Schema";
 import {
   FilePage,
+  FilePicture,
   FileView,
   FileViewer,
   FilesUi,
@@ -216,13 +217,11 @@ export const disk = Effect.suspend(() => diskOver(new Map()));
 
 export type Disk = Effect.Success<typeof disk>;
 
-// Shows FilePage with pico/files-ui and the given other UI plugins loaded. Answers the element, the tabs the
-// page asked Layout to open, and a function that gives the page other props.
-export const show = (
-  props: { readonly path: string; readonly line?: Line; readonly also?: string },
+// The services of the window over a disk, and the Features of pico/files-ui and the given other UI plugins.
+const windowOf = (
   world: Disk,
-  others: ReadonlyArray<UiPlugin.Defined> = [],
-  copies: Layer.Layer<Copies> = memoryCopies(world.kept),
+  others: ReadonlyArray<UiPlugin.Defined>,
+  copies: Layer.Layer<Copies>,
 ) =>
   Effect.gen(function* () {
     const all = [filesUi, ...others];
@@ -254,6 +253,19 @@ export const show = (
       (merged, each) => Context.merge(merged, each),
       Context.empty() as Context.Context<FilePage>,
     );
+    return { context, opened };
+  });
+
+// Shows FilePage with pico/files-ui and the given other UI plugins loaded. Answers the element, the tabs the
+// page asked Layout to open, and a function that gives the page other props.
+export const show = (
+  props: { readonly path: string; readonly line?: Line; readonly also?: string },
+  world: Disk,
+  others: ReadonlyArray<UiPlugin.Defined> = [],
+  copies: Layer.Layer<Copies> = memoryCopies(world.kept),
+) =>
+  Effect.gen(function* () {
+    const { context, opened } = yield* windowOf(world, others, copies);
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
@@ -267,6 +279,60 @@ export const show = (
       change: (next: { readonly path: string; readonly line?: Line }) =>
         root.setProps(props.also === undefined ? next : { ...next, also: props.also }),
     };
+  });
+
+export interface Shown {
+  readonly path: string;
+  readonly alt: string;
+  readonly inLink?: boolean;
+}
+
+const Pictures = Html.component({
+  name: "Pictures",
+  props: Schema.Struct({
+    shown: Schema.Array(
+      Schema.Struct({ path: Schema.String, alt: Schema.String, inLink: Schema.Boolean }),
+    ),
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.p.children(
+      h.props.shown.map(({ path, alt, inLink }, at) =>
+        FilePicture.render(h, {
+          key: String(at),
+          props: { path, alt, inLink },
+          fallback: (result) =>
+            h.span(
+              `${alt} (no Feature) ${result._tag === "Failure" ? Cause.pretty(result.cause) : ""}`,
+            ),
+        }),
+      ),
+    ),
+});
+
+// Shows the FilePicture of each given picture, in a paragraph, with pico/files-ui loaded.
+export const showPictures = (
+  shown: ReadonlyArray<Shown>,
+  world: Disk,
+  copies: Layer.Layer<Copies> = memoryCopies(world.kept),
+) =>
+  Effect.gen(function* () {
+    const { context, opened } = yield* windowOf(world, [], copies);
+    const element = dom.document.createElement("div");
+    dom.document.body.append(element);
+    yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
+    const props = (list: ReadonlyArray<Shown>) => ({
+      shown: list.map((each) => ({ inLink: false, ...each })),
+    });
+    const root = yield* BrowserHost.mountEffect(Pictures, props(shown), element as never, {
+      head: false,
+      key: `root${(roots += 1)}`,
+    }).pipe(Effect.provideContext(context));
+    return { element, opened, change: (next: ReadonlyArray<Shown>) => root.setProps(props(next)) };
   });
 
 export const settled = (check: () => boolean) =>

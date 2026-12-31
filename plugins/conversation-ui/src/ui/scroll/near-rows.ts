@@ -22,7 +22,7 @@ const rowOf = (list: HTMLElement, target: Node) => {
 const markOpen = (row: HTMLElement) =>
   row.toggleAttribute(openAttribute, row.querySelector('[aria-expanded="true"]') !== null);
 
-// Chromium draws a skipped row within half a view height of the view, contained, so the margin stays above 50%.
+// A row must lose its containment before it comes into the view, or what it draws outside its box is cut there.
 export const NearRows = Mount.make("pico/conversation-ui/NearRows", {}, (list: HTMLElement) =>
   Effect.gen(function* () {
     yield* Effect.acquireRelease(

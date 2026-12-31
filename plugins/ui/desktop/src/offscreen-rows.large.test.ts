@@ -241,16 +241,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }, fraction),
           );
 
-        yield* pointer(true);
-        yield* settled(dateOf(time), (display) => display === "block");
+        yield* settled(
+          Effect.andThen(pointer(true), dateOf(time)),
+          (display) => display === "block",
+          "15 seconds",
+        );
         const height = yield* promise(() =>
           time.evaluate((each) => Number.parseFloat(getComputedStyle(each, "::after").height)),
         );
         expect(height).toBeGreaterThan(16);
         expect(yield* dateAt(0.1)).toBe(true);
         expect(yield* dateAt(0.95)).toBe(true);
-        yield* pointer(false);
-        yield* settled(dateOf(time), (display) => display === "none");
+        yield* settled(
+          Effect.andThen(pointer(false), dateOf(time)),
+          (display) => display === "none",
+          "15 seconds",
+        );
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -268,10 +274,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* placeRow(page);
         yield* settledView(page);
         const row = page.locator("li[data-probe]");
-        yield* promise(() => row.getByRole("button", { name: "Panel" }).click());
         yield* settled(
-          promise(() => row.locator("[data-panel]").count()),
+          promise(async () => {
+            if ((await row.locator("[data-panel]").count()) === 0)
+              await row.getByRole("button", { name: "Panel" }).click();
+            return row.locator("[data-panel]").count();
+          }),
           (count) => count === 1,
+          "15 seconds",
         );
         const near = yield* panelHits(page);
         expect(near.points).toBeGreaterThan(0);
@@ -280,20 +290,28 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const view = yield* promise(
           async () => (await page.locator('[aria-label="Conversation"]').boundingBox()) ?? noBox,
         );
-        yield* promise(() => page.mouse.move(view.x + view.width / 2, view.y + view.height / 2));
-        yield* promise(async () => {
-          for (let step = 0; step < 4; step++) await page.mouse.wheel(0, 100);
-        });
-        const above = yield* settled(
+        const awayFrom = () =>
           promise(() =>
             row.evaluate((each) => {
-              const box = each.getBoundingClientRect();
               const scroller = document.querySelector('[aria-label="Conversation"]') as HTMLElement;
-              const top = scroller.getBoundingClientRect().top;
-              return { away: top - box.bottom, view: scroller.clientHeight };
+              return {
+                away: scroller.getBoundingClientRect().top - each.getBoundingClientRect().bottom,
+                view: scroller.clientHeight,
+              };
             }),
-          ),
+          );
+        const above = yield* settled(
+          Effect.gen(function* () {
+            const now = yield* awayFrom();
+            if (now.away > now.view) return now;
+            yield* promise(async () => {
+              await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+              await page.mouse.wheel(0, 100);
+            });
+            return yield* awayFrom();
+          }),
           ({ away, view: height }) => away > height,
+          "15 seconds",
         );
         expect(above.away).toBeGreaterThan(above.view);
         const far = yield* panelHits(page);

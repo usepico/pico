@@ -4,6 +4,7 @@ import { boundedLine } from "@usepico/loop/api";
 describe("boundedLine", () => {
   it.each([
     ["trims and joins lines with one space", "  a\r\n  b \n\n c\u2028d  ", 50, "a b c d"],
+    ["breaks at next line, vertical tab and form feed", "a\u0085b\vc\fd", 50, "a b c d"],
     ["keeps a line within the limit", "x".repeat(20), 20, "x".repeat(20)],
     ["cuts at the limit", "x".repeat(21), 20, "x".repeat(20)],
     ["leaves no half a surrogate", `${"x".repeat(19)}😀`, 20, "x".repeat(19)],

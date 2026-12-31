@@ -1,5 +1,5 @@
 const characters = new Intl.Segmenter();
-const lineBreaks = /\s*(?:\r\n|[\n\r\u2028\u2029])\s*/gu;
+const lineBreaks = /\s*(?:\r\n|[\n\r\u0085\v\f\u2028\u2029])\s*/gu;
 
 // At most limit UTF-16 units, so also at most that many code points and graphemes, cut between graphemes.
 export const bounded = (line: string, limit: number) => {

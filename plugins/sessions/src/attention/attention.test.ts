@@ -1,4 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -210,6 +212,8 @@ describe("pico/sessions/attention", () => {
               waits,
             );
             yield* quiet;
+            yield* Actions.call(LoopApi.actions.delete, { session: child });
+            yield* quiet;
             return { before, after: count(), latest: latest() };
           }),
         );
@@ -243,6 +247,47 @@ describe("pico/sessions/attention", () => {
         );
         expect(seen.after).toBe(seen.before);
         expect(seen.late).toStrictEqual({ running: 1, waiting: [] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "never sends two equal items in a row to a reader that holds an item while the value changes and changes back",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const gate = yield* Deferred.make<void>();
+            const got: Array<Item> = [];
+            yield* (yield* Actions.subscribe(SessionsApi.actions.attention, {})).pipe(
+              Stream.runForEach((item) =>
+                Effect.suspend(() => {
+                  got.push(item);
+                  return got.length === 1 ? Deferred.await(gate) : Effect.void;
+                }),
+              ),
+              Effect.forkScoped,
+            );
+            yield* Effect.repeat(Effect.yieldNow, { until: () => got.length === 1 });
+            yield* create(R1, dir);
+            for (let cycle = 0; cycle < 3; cycle += 1) {
+              yield* put(R1, run);
+              yield* quiet;
+              yield* put(R1, done);
+              yield* quiet;
+            }
+            yield* Deferred.succeed(gate, undefined);
+            yield* quiet;
+            return got;
+          }),
+        );
+        expect(seen[0]).toStrictEqual({ running: 0, waiting: [] });
+        expect(
+          seen.filter((item, i) => i > 0 && isDeepStrictEqual(item, seen[i - 1])),
+        ).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 

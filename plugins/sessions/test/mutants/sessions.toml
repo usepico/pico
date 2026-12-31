@@ -1283,13 +1283,27 @@ catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "
 [[mutant]]
 id = 'sessions: attention sends a value that did not change'
 file = 'plugins/sessions/src/attention/attention.ts'
-find = ').pipe(Stream.changes),'
-replace = ').pipe(Stream.map((item) => item)),'
+find = '.pipe(Stream.changes),'
+replace = '.pipe(Stream.map((item) => item)),'
 catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "sends no item for an entry that leaves the value as it was, and a reader that connects late gets the current value at once" }
 
 [[mutant]]
-id = 'sessions: attention gives a late reader nothing until the next change'
+id = 'sessions: attention counts every session as a root'
+file = 'plugins/sessions/src/index.ts'
+find = 'attentionStream((session) => children.has(session))'
+replace = 'attentionStream(() => false)'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "leaves both numbers as they were while a child session runs, waits and is answered, also one of a child, and for a child that is deleted" }
+
+[[mutant]]
+id = 'sessions: attention rows have no about'
+file = 'plugins/sessions/src/api.ts'
+find = 'Schema.Struct({ session: SessionId, since: Schema.Int, about: Schema.NullOr(Schema.String) }),'
+replace = 'Schema.Struct({ session: SessionId, since: Schema.Int }),'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "starts at nothing, counts a root session while its run is open, and lists a session that asked with the time its run ended and what it asked, oldest first, until the user answers" }
+
+[[mutant]]
+id = 'sessions: attention sends equal items to a reader that held one'
 file = 'plugins/sessions/src/attention/attention.ts'
-find = 'replay: 1'
-replace = 'replay: 0'
-catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "sends no item for an entry that leaves the value as it was, and a reader that connects late gets the current value at once" }
+find = '.pipe(Stream.changes),'
+replace = '.pipe(Stream.take(Number.MAX_SAFE_INTEGER)),'
+catcher = { test = 'plugins/sessions/src/attention/attention.test.ts', title = "never sends two equal items in a row to a reader that holds an item while the value changes and changes back" }

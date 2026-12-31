@@ -2876,8 +2876,8 @@ catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "trims and joins 
 [[mutant]]
 id = 'loop: a bounded line keeps a Unicode line separator'
 file = 'plugins/loop/src/bounded.ts'
-find = 'const lineBreaks = /\s*(?:\r\n|[\n\r\u2028\u2029])\s*/gu;'
-replace = 'const lineBreaks = /\s*(?:\r\n|[\n\r])\s*/gu;'
+find = '[\n\r\u0085\v\f\u2028\u2029]'
+replace = '[\n\r\u0085\v\f]'
 catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "trims and joins lines with one space" }
 
 [[mutant]]
@@ -2886,3 +2886,35 @@ file = 'plugins/loop/src/bounded.ts'
 find = 'bounded(text.trim().replace(lineBreaks, " "), limit).trimEnd()'
 replace = 'bounded(text.trim().replace(lineBreaks, " "), limit)'
 catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "drops the space the cut leaves at the end" }
+
+[[mutant]]
+id = 'loop: the wait-for-user entry drops about'
+file = 'plugins/loop/src/entry.ts'
+find = 'data: about === null ? {} : { about }'
+replace = 'data: {}'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = "keeps what the user has to decide in the entry as one trimmed line of at most 200 characters, cut between characters, and writes none for a call without it or a blank one" }
+
+[[mutant]]
+id = 'loop: the wait-for-user input leaves out about'
+file = 'plugins/loop/src/api.ts'
+find = '''        about: Schema.optionalKey(
+          Schema.String.annotate({'''
+replace = '''        aboutGone: Schema.optionalKey(
+          Schema.String.annotate({'''
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = "keeps what the user has to decide in the entry as one trimmed line of at most 200 characters, cut between characters, and writes none for a call without it or a blank one" }
+
+[[mutant]]
+id = 'loop: the states schema leaves out wait'
+file = 'plugins/loop/src/api.ts'
+find = '''  wait: Schema.optionalKey(
+    Schema.Struct({ since: Schema.Int, about: Schema.NullOr(Schema.String) }),
+  ),'''
+replace = ''
+catcher = { test = 'plugins/loop/src/states-wait.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+
+[[mutant]]
+id = 'loop: a bounded line keeps next line, vertical tab and form feed'
+file = 'plugins/loop/src/bounded.ts'
+find = '[\n\r\u0085\v\f\u2028\u2029]'
+replace = '[\n\r\u2028\u2029]'
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "breaks at next line, vertical tab and form feed" }

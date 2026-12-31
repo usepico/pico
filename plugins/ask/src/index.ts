@@ -158,7 +158,7 @@ export const ask = Plugin.define(AskApi, {
               if (stored !== undefined && openAsk(entries)?.seq !== stored.seq) return result;
               yield* Actions.call(LoopApi.actions["wait-for-user"], {
                 session,
-                ...(questions[0] === undefined ? {} : { about: questions[0].question }),
+                about: questions[0]?.question ?? "",
               });
               return result;
             }),

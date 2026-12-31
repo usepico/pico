@@ -1,4 +1,3 @@
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
@@ -23,12 +22,7 @@ const attentionOf = (states: States, isChild: (session: SessionId) => boolean) =
   return { running, waiting } satisfies Attention;
 };
 
-export const sharedAttention = (isChild: (session: SessionId) => boolean) =>
-  Stream.share(
-    Stream.unwrap(
-      Effect.map(Actions.subscribe(LoopApi.actions.states, {}), (states) =>
-        Stream.map(states, (list) => attentionOf(list, isChild)),
-      ),
-    ).pipe(Stream.changes),
-    { capacity: 1, strategy: "sliding", replay: 1, idleTimeToLive: Duration.infinity },
+export const attentionStream = (isChild: (session: SessionId) => boolean) =>
+  Effect.map(Actions.subscribe(LoopApi.actions.states, {}), (states) =>
+    Stream.map(states, (list) => attentionOf(list, isChild)).pipe(Stream.changes),
   );

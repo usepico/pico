@@ -3,7 +3,6 @@ import { Action, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 
 export { titleKind } from "./entry.ts";
-export { bounded } from "@usepico/loop/api";
 export { titleIn, titleOf } from "./title.ts";
 
 const Title = Schema.String.check(

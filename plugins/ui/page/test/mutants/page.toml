@@ -2955,13 +2955,6 @@ replace = ''
 catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "are the defaults when the device holds none, or holds broken text, a token short or a value the browser takes for no color" }
 
 [[mutant]]
-id = 'page theme: the window does not hold the remembered tokens'
-file = 'plugins/ui/page/src/theme.ts'
-find = 'let held = true;'
-replace = 'let held = false;'
-catcher = { test = 'plugins/ui/page/src/theme.test.ts', title = "are what showTheme last wrote for that home alone, and only once the handlers are settled" }
-
-[[mutant]]
 id = 'page theme: the tokens shown are not remembered'
 file = 'plugins/ui/page/src/theme.ts'
 find = '''

@@ -62,7 +62,7 @@ catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "set every col
 [[mutant]]
 id = 'theme-ui: Catppuccin leaves a token to the default'
 file = 'plugins/theme-ui/src/themes.ts'
-find = '"syntax-punctuation": { light: "#5c5f77", dark: "#a6adc8" },'
+find = '"syntax-punctuation": { light: "#4c4f69", dark: "#cdd6f4" },'
 replace = ''
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "set every color token of pico/ui's defaults to a color, and no other token" }
 
@@ -83,8 +83,8 @@ catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "cast a shadow
 [[mutant]]
 id = 'theme-ui: muted text of Solarized light is under 4.5 to 1'
 file = 'plugins/theme-ui/src/themes.ts'
-find = '"muted-foreground": { light: "#073642", dark: "#93a1a1" }'
-replace = '"muted-foreground": { light: "#93a1a1", dark: "#93a1a1" }'
+find = '"muted-foreground": { light: "#576c74", dark: "#8a9c9e" }'
+replace = '"muted-foreground": { light: "#93a1a1", dark: "#8a9c9e" }'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, and each syntax color on muted" }
 
 [[mutant]]

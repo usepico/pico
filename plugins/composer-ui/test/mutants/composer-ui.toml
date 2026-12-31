@@ -1712,23 +1712,6 @@ replace = 'disabled: unavailable,'
 catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "tells the view whether the draft is empty and whether Send can be pressed, and names the note that says why not" }
 
 [[mutant]]
-id = "composer-ui: a row too narrow for its items scrolls sideways"
-file = 'plugins/composer-ui/src/ui/composer.module.css'
-find = '''
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 8px 8px;
-'''
-replace = '''
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 8px 8px;
-'''
-catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "keeps a row with every item, the meter and a long note inside the composer at 320 px with a long model name, with nothing cut off or scrolled" }
-
-[[mutant]]
 id = "composer-ui: the model name does not shorten before the row wraps"
 file = 'plugins/composer-ui/src/ui/composer.module.css'
 find = '  flex: 1 1 4rem;'

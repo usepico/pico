@@ -9,7 +9,7 @@ import { notConnected } from "./data.ts";
 import * as UiSchema from "effect/ui/UiSchema";
 import { Choice, Show } from "./rows.ts";
 
-export const Where = Schema.Literals(["reuse", "beside"]);
+const Where = Schema.Literals(["reuse", "beside"]);
 
 export const Message = UiSchema.TaggedEnum({
   Ticked: { now: Schema.Int },

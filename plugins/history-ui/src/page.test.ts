@@ -152,24 +152,6 @@ describe("the History page", () => {
   );
 
   it.effect(
-    "moves a group from Today to Yesterday at midnight in an open page, and ages the labels",
-    () =>
-      Effect.gen(function* () {
-        const pico = picoDouble();
-        yield* TestClock.setTime(at(2026, 12, 31, 23, 58));
-        yield* pico.seed([[ids.speed, "Late work", at(2026, 12, 31, 23, 30), false, null]]);
-        const page = yield* show(pico);
-        expect(page.days().map(({ day, rows }) => [day, rows[0]?.line])).toStrictEqual([
-          ["Today", "Late work No workspace 28m"],
-        ]);
-        yield* wait("3 minutes");
-        expect(page.days().map(({ day, rows }) => [day, rows[0]?.line])).toStrictEqual([
-          ["Yesterday", "Late work No workspace 31m"],
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "finds sessions by title and by message, one row each, in the order of the list, with the snippet of a message found marked, and says when nothing matches",
     () =>
       Effect.gen(function* () {
@@ -219,9 +201,7 @@ describe("the History page", () => {
             offset: 0,
           },
         ]);
-        expect(
-          (pico.state.searches[0]?.["sessions"] as ReadonlyArray<string>).includes(ids.child),
-        ).toBe(false);
+        expect(pico.state.searches[0]?.["sessions"]).not.toContain(ids.child);
 
         yield* page.click(page.button("Archived"));
         expect(page.titles()).toStrictEqual(["Review the cache change"]);

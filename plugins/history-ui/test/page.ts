@@ -8,7 +8,6 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
@@ -23,14 +22,21 @@ import type { Window } from "happy-dom";
 
 const offline: DaemonFailed = { _tag: "Offline", reason: "pico/server is not running" };
 
-export const zone = "America/Vancouver";
+const zone = "America/Vancouver";
 
 // A local time in the zone of the tests.
-export const at = (year: number, month: number, day: number, hour = 12, minute = 0) =>
+export const at = (
+  year: number,
+  month: number,
+  day: number,
+  hour = 12,
+  minute = 0,
+  timeZone = zone,
+) =>
   DateTime.toEpochMillis(
     DateTime.makeZonedUnsafe(
       { year, month, day, hour, minute },
-      { timeZone: zone, adjustForTimeZone: true },
+      { timeZone, adjustForTimeZone: true },
     ),
   );
 
@@ -358,7 +364,3 @@ export const show = (pico: Pico) =>
     };
     return page;
   });
-
-export type Page = Effect.Success<ReturnType<typeof show>>;
-
-export type { Schema };

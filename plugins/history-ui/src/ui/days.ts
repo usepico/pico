@@ -24,7 +24,7 @@ const partsOf = (at: number, zone: DateTime.TimeZone) =>
 
 // The heading of the group a time belongs to, read on the local calendar. A heading and its key name the same
 // group, so a group that the clock moves into another heading has another key as well.
-export const dayOf = (
+const dayOf = (
   at: number,
   now: number,
   zone: DateTime.TimeZone = DateTime.zoneMakeLocal(),

@@ -172,14 +172,14 @@ catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "finds session
 
 [[mutant]]
 id = 'history-ui: every archived workspace is offered'
-file = 'plugins/history-ui/src/ui/page.ts'
+file = 'plugins/history-ui/src/ui/bar.ts'
 find = '''archived && roots.some(({ workspace }) => workspace?.id === id),'''
 replace = '''archived,'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "offers an archived workspace only while it has a session" }
 
 [[mutant]]
 id = 'history-ui: an open workspace is not offered'
-file = 'plugins/history-ui/src/ui/page.ts'
+file = 'plugins/history-ui/src/ui/bar.ts'
 find = '''open: workspaces.filter(({ archived }) => !archived),'''
 replace = '''open: [],'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every session of All, only the archived ones of Archived, and the sessions of the workspace picked with either filter" }
@@ -196,7 +196,7 @@ id = 'history-ui: a time of today in the future is not today'
 file = 'plugins/history-ui/src/ui/days.ts'
 find = '''if (ago <= 0)'''
 replace = '''if (ago === 0)'''
-catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "puts a time in the future in today, and reads yesterday across a new year" }
+catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "puts a time in the future in Today, and reads Yesterday across a new year" }
 
 [[mutant]]
 id = 'history-ui: the earlier days of this month have the month alone'
@@ -217,7 +217,7 @@ id = 'history-ui: days are counted in 24 hours'
 file = 'plugins/history-ui/src/ui/days.ts'
 find = '''const ago = dayNumber(today) - dayNumber(time);'''
 replace = '''const ago = Math.floor((now - at) / 86_400_000);'''
-catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "counts calendar days, so that a day of 23 or 25 hours is one day" }
+catcher = { test = 'plugins/history-ui/src/days.test.ts', title = "counts calendar days, so that a day of 23 hours is one day" }
 
 [[mutant]]
 id = 'history-ui: the age of an hour is in minutes'
@@ -312,21 +312,21 @@ catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row i
 
 [[mutant]]
 id = 'history-ui: Control+click opens'
-file = 'plugins/history-ui/src/ui/page.ts'
+file = 'plugins/history-ui/src/ui/row.ts'
 find = '''return keys.ctrl ? undefined : ("reuse" as const);'''
 replace = '''return "reuse" as const;'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row in the place of the open conversation, beside with Mod, at the message of a row found by one, and never with Control alone" }
 
 [[mutant]]
 id = 'history-ui: Mod+click does not open beside'
-file = 'plugins/history-ui/src/ui/page.ts'
+file = 'plugins/history-ui/src/ui/row.ts'
 find = '''if (isMod(keys)) return "beside" as const;'''
 replace = ''''''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row in the place of the open conversation, beside with Mod, at the message of a row found by one, and never with Control alone" }
 
 [[mutant]]
 id = 'history-ui: a pressed button is not marked busy'
-file = 'plugins/history-ui/src/ui/page.ts'
+file = 'plugins/history-ui/src/ui/row.ts'
 find = '''...(unarchiving.includes(root.id) ? { "aria-disabled": "true" } : {}),'''
 replace = ''''''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "unarchives an archived row once however often it is pressed, and when pico says it is no longer archived keeps the row without its mark in All and drops it from Archived" }
@@ -368,14 +368,14 @@ catcher = { test = 'plugins/history-ui/src/ui.test.ts', title = "offers the Hist
 
 [[mutant]]
 id = 'history-ui: an archived row shows no mark in All'
-file = 'plugins/history-ui/src/ui/page.ts'
+file = 'plugins/history-ui/src/ui/row.ts'
 find = '''root.archived && show === "all" &&'''
 replace = '''false &&'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }
 
 [[mutant]]
 id = 'history-ui: an archived workspace shows as no workspace'
-file = 'plugins/history-ui/src/ui/page.ts'
+file = 'plugins/history-ui/src/ui/row.ts'
 find = '''root.workspace?.name ?? "No workspace"'''
 replace = '''"No workspace"'''
 catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "lists every root session newest last message first, in groups of local days, with its workspace and age, and leaves out children" }

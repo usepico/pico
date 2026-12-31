@@ -393,7 +393,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           archivedWorkspaces: ["lantern"],
         });
         const window = yield* launched(home.home);
-        const { page } = window;
         yield* openHistory(window);
         const model = { provider: "anthropic", model: "claude-fable-5" };
         const fresh = idAt(now - 60_000, 99);
@@ -420,7 +419,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (text) => !text.includes("pico is not connected."),
           "30 seconds",
         );
-        void page;
       }).pipe(Effect.scoped),
     300_000,
   );

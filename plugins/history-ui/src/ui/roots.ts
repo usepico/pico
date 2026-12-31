@@ -29,7 +29,7 @@ export interface Lists {
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 // The time in milliseconds that the first ten characters of a ULID hold.
-export const createdOf = (id: string) => {
+const createdOf = (id: string) => {
   let time = 0;
   for (let at = 0; at < 10; at++) time = time * 32 + alphabet.indexOf(id.charAt(at));
   return time;

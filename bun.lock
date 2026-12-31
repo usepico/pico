@@ -10,7 +10,7 @@
         "@effect/tsgo": "catalog:",
         "@effect/vitest": "catalog:",
         "@types/bun": "catalog:",
-        "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.6/usepico-catchwire-0.1.6.tgz",
+        "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.7/usepico-catchwire-0.1.7.tgz",
         "@usepico/page-build": "workspace:*",
         "effect": "catalog:",
         "knip": "6.57.0",
@@ -2538,7 +2538,7 @@
 
     "@usepico/base": ["@usepico/base@workspace:plugins/base"],
 
-    "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.6/usepico-catchwire-0.1.6.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-UvQqgbr46IMQMCgZLHCQ/t/6F7CMuoBAIi61hZBbmT/+tRLP3vrRjM023bovw7lXDtlYNHm5q/g6o8wif7bHdw=="],
+    "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.7/usepico-catchwire-0.1.7.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-WuIppZwlr2Hw7/Df1cNyMNtepxtLtY1eJKaWrQm4kVcnT9Phvmg2qk7/1QWai21J8yUzKLBFVYt2h3KAsI1Siw=="],
 
     "@usepico/compaction": ["@usepico/compaction@workspace:plugins/compaction"],
 

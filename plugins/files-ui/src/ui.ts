@@ -9,6 +9,7 @@ import { claimFileMentions, claimPaths } from "./ui/links.ts";
 import { DirectoryView } from "./ui/directory.ts";
 import { ImageView } from "./ui/image.ts";
 import { basename } from "./ui/names.ts";
+import { isSvgName } from "./picture.ts";
 import { PageView } from "./ui/page.ts";
 import { TextView } from "./ui/text.ts";
 
@@ -36,7 +37,9 @@ export default UiPlugin.define(FilesUi, {
     }),
     FilesUi.offer(
       viewerTypes.image,
-      (file) => file.kind === "file" && file.content === "image",
+      (file) =>
+        file.kind === "file" &&
+        (file.content === "image" || (file.content === "text" && isSvgName(file.path))),
       order,
     ),
   ],

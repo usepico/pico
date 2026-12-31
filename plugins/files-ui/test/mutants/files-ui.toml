@@ -22,13 +22,6 @@ replace = 'false'
 catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "tells an image, a binary file, a folder, a link to a folder, a dangling link and a file it may not read" }
 
 [[mutant]]
-id = 'files-ui: an image signature does not make a file an image'
-file = 'plugins/files-ui/src/disk.ts'
-find = 'imageFormat(head.subarray(0, signatureLength)) !== undefined'
-replace = 'false'
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "tells an image, a binary file, a folder, a link to a folder, a dangling link and a file it may not read" }
-
-[[mutant]]
 id = "files-ui: a permission error has the system's wording"
 file = 'plugins/files-ui/src/disk.ts'
 find = 'return "permission denied";'
@@ -138,7 +131,7 @@ id = 'files-ui: an image is not offered the image view'
 file = 'plugins/files-ui/src/ui.ts'
 find = 'file.content === "image"'
 replace = 'false'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, and gives the object URL up with the page" }
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, typed by the bytes, and gives each object URL up when it is replaced" }
 
 [[mutant]]
 id = 'files-ui: a size under 10 kB keeps no decimal'
@@ -167,27 +160,6 @@ file = 'plugins/ui/src/tabs/shown.ts'
 find = 'element.checkVisibility({ visibilityProperty: true })'
 replace = 'true'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "stops following while its tab is hidden, and follows again when it shows" }
-
-[[mutant]]
-id = 'files-ui: an image over 20 MiB is read'
-file = 'plugins/files-ui/src/ui/image.ts'
-find = 'file.kind === "file" && file.size <= readLimit'
-replace = 'file.kind === "file"'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says an image over 20 MiB is not shown, and does not read it" }
-
-[[mutant]]
-id = 'files-ui: an image is given another type'
-file = 'plugins/files-ui/src/ui/image.ts'
-find = 'PNG: "image/png"'
-replace = 'PNG: "image/x"'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, and gives the object URL up with the page" }
-
-[[mutant]]
-id = 'files-ui: an image has no text'
-file = 'plugins/files-ui/src/ui/image.ts'
-find = '.attr("alt", basename(file.path))'
-replace = '.attr("alt", "")'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, and gives the object URL up with the page" }
 
 [[mutant]]
 id = 'files-ui: a read of a relative path is not refused'
@@ -424,10 +396,12 @@ id = 'files-ui: pico being away is not said'
 file = 'plugins/files-ui/src/viewer.ts'
 find = '''
 problem.offline
-              ? note(h, "status", "Available when connected to pico")'''
+              ? note(h, "status", "Available when connected to pico")
+              : note(h, "alert", `The file could not be read'''
 replace = '''
 problem.offline
-              ? note(h, "status", "")'''
+              ? note(h, "status", "")
+              : note(h, "alert", `The file could not be read'''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "says pico is away and asks again each second, and says why a read failed" }
 
 [[mutant]]
@@ -593,23 +567,9 @@ catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest
 [[mutant]]
 id = 'files-ui: a text is read again only when its size changes'
 file = 'plugins/files-ui/src/viewer.ts'
-find = '[file.path, file.version]'
-replace = '[file.path, file.size]'
+find = 'Subscription.make("text", [file.path, file.version]'
+replace = 'Subscription.make("text", [file.path, file.size]'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "reads a file again when only its version changes, not its size or mtime" }
-
-[[mutant]]
-id = 'files-ui: an image is read again only when its size changes'
-file = 'plugins/files-ui/src/ui/image.ts'
-find = '[file.path, file.version]'
-replace = '[file.path, file.size]'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the old image on screen while it reads a changed file" }
-
-[[mutant]]
-id = 'files-ui: an image goes blank while it reads a changed file'
-file = 'plugins/files-ui/src/ui/image.ts'
-find = 'last?.path === file.path ? last.url : undefined'
-replace = 'undefined'
-catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the old image on screen while it reads a changed file" }
 
 [[mutant]]
 id = 'files-ui: the far folders of a path stay in the bar'
@@ -1077,3 +1037,270 @@ file = 'plugins/files-ui/src/ui/links.ts'
 find = 'export const claimFileMentions = Links.on("final"'
 replace = 'export const claimFileMentions = Links.on("filter"'
 catcher = { test = 'plugins/files-ui/src/file-mentions.test.ts', title = "claims file mentions in the final stage, and leaves a link that has a target as it is" }
+
+id = 'files-ui: a picture signature does not make a file an image'
+file = 'plugins/files-ui/src/disk.ts'
+find = 'pictureType(head) !== undefined'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "tells an image, a binary file, a folder, a link to a folder, a dangling link and a file it may not read" }
+
+[[mutant]]
+id = 'files-ui: a PDF without a NUL byte is text'
+file = 'plugins/files-ui/src/disk.ts'
+find = 'isPdf(head) || head.includes(0)'
+replace = 'head.includes(0)'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "tells a PDF as binary also without a NUL byte, and a text that mentions %PDF- later as text" }
+
+[[mutant]]
+id = 'files-ui: an AVIF is told by its major brand only'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'for (let at = 16;'
+replace = 'for (let at = 1600;'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "tells AVIF, BMP and ICO files as images by their bytes, whatever their names" }
+
+[[mutant]]
+id = 'files-ui: an AVIF sequence is not an AVIF'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'brands.includes("avif") || brands.includes("avis")'
+replace = 'brands.includes("avif")'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "tells AVIF, BMP and ICO files as images by their bytes, whatever their names" }
+
+[[mutant]]
+id = 'files-ui: a HEIC or an MP4 is an AVIF'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'return brands.includes("avif") || brands.includes("avis");'
+replace = 'return true;'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: a box that is not ftyp is an AVIF'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'ascii(head, 4, 8) !== "ftyp" || size < 16'
+replace = 'size < 16'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an ftyp box too short for a brand is an AVIF'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'ascii(head, 4, 8) !== "ftyp" || size < 16'
+replace = 'ascii(head, 4, 8) !== "ftyp"'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: a BMP needs no BM'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''
+head[0] === 0x42 &&
+  head[1] === 0x4d &&'''
+replace = 'head[1] === 0x4d &&'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: a BMP needs no known header size'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'bmpHeaderSizes.has(u32(head, 14)) && u16(head, 26) === 1'
+replace = 'u16(head, 26) === 1'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: a BMP needs one plane'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'bmpHeaderSizes.has(u32(head, 14)) && u16(head, 26) === 1'
+replace = 'bmpHeaderSizes.has(u32(head, 14))'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an old BMP needs one plane'
+file = 'plugins/files-ui/src/picture.ts'
+find = '? u16(head, 22) === 1'
+replace = '? true'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an ICO needs the icon type'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'u32(head, 0) === 0x00010000 &&'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an ICO needs an entry'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'count >= 1 &&'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an ICO entry has a reserved byte of 0'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'head[9] === 0 &&'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an ICO entry has at most one plane'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'u16(head, 10) <= 1 &&'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an ICO entry has bytes'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'u32(head, 14) > 0 &&'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: an ICO entry starts after the directory'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'u32(head, 18) >= 6 + 16 * count'
+replace = 'true'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "does not take a HEIC file, an MP4 file, a file that only starts like a BMP or an ICO, or text that starts with BM for a picture" }
+
+[[mutant]]
+id = 'files-ui: a picture is given another type'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'PNG: "image/png"'
+replace = 'PNG: "image/x"'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, typed by the bytes, and gives each object URL up when it is replaced" }
+
+[[mutant]]
+id = 'files-ui: an ICO is given another type'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'return "image/x-icon";'
+replace = 'return "image/x";'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "types a BMP and an ICO by their bytes whatever the name, and an SVG by its name" }
+
+[[mutant]]
+id = 'files-ui: an SVG name is told by its case'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'path.toLowerCase().endsWith(".svg")'
+replace = 'path.endsWith(".svg")'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "types a BMP and an ICO by their bytes whatever the name, and an SVG by its name" }
+
+[[mutant]]
+id = 'files-ui: a text file named .svg is not offered the image view'
+file = 'plugins/files-ui/src/ui.ts'
+find = '(file.content === "text" && isSvgName(file.path))'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "offers a text file named .svg as an image first and as text second, and as text first at a line" }
+
+[[mutant]]
+id = 'files-ui: an image has no text'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = '.attr("alt", basename(h.props.file.path))'
+replace = '.attr("alt", "")'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "draws the file's bytes as an image with the file's name as its text, typed by the bytes, and gives each object URL up when it is replaced" }
+
+[[mutant]]
+id = 'files-ui: an image is drawn again only when its size changes'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = '[file.path, file.version]'
+replace = '[file.path, file.size]'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "keeps the old image on screen while it reads a changed file" }
+
+[[mutant]]
+id = 'files-ui: an SVG is judged like a raster picture'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = 'blob.type === svgType'
+replace = 'false'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "judges an SVG by whether the browser loads it" }
+
+[[mutant]]
+id = 'files-ui: a picture the browser cannot decode is drawn'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = '''
+} catch {
+    return false;'''
+replace = '''
+} catch {
+    return true;'''
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a picture cannot be shown when the browser cannot decode all of it, with no image left, and draws a good version that follows" }
+
+[[mutant]]
+id = 'files-ui: a good picture after a damaged one stays damaged'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = '$.evolve({ url: () => url, broken: () => false })'
+replace = '$.evolve({ url: () => url })'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a picture cannot be shown when the browser cannot decode all of it, with no image left, and draws a good version that follows" }
+
+[[mutant]]
+id = 'files-ui: a damaged picture is not said'
+file = 'plugins/files-ui/src/ui/image.ts'
+find = 'This image cannot be shown because it contains errors.'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a picture cannot be shown when the browser cannot decode all of it, with no image left, and draws a good version that follows" }
+
+[[mutant]]
+id = 'files-ui: bytes of a file over 20 MiB are read'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'file.kind === "file" && file.size <= readLimit'
+replace = 'file.kind === "file"'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
+
+[[mutant]]
+id = 'files-ui: bytes of a file over 20 MiB are shown'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'if (file.size > readLimit)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
+
+[[mutant]]
+id = 'files-ui: bytes say file whatever noun they are given'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'const noun = options?.noun ?? "file";'
+replace = 'const noun = "file";'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a file over 20 MiB is not shown with the noun it is given, and neither reads it nor calls the view" }
+
+[[mutant]]
+id = 'files-ui: bytes are read again only when the size changes'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'Subscription.make("bytes", [file.path, file.version]'
+replace = 'Subscription.make("bytes", [file.path, file.size]'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
+
+[[mutant]]
+id = 'files-ui: bytes go when the next version is read'
+file = 'plugins/files-ui/src/viewer.ts'
+find = '''
+Reading: ($) => $.evolve({ problem: () => null }),
+      Loaded: ($, { file, data })'''
+replace = '''
+Reading: ($) => $.evolve({ problem: () => null, last: () => null }),
+      Loaded: ($, { file, data })'''
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
+
+[[mutant]]
+id = 'files-ui: bytes are paired with the newest description'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'view(h, { file: last.file, data: last.data })'
+replace = 'view(h, { file, data: last.data })'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
+
+[[mutant]]
+id = 'files-ui: a failed read of bytes is not said'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'note(h, "alert", `The ${noun} could not be read: ${problem.message}`)'
+replace = 'note(h, "alert", "")'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says a read failed with the noun and the reason, keeps the bytes of the same path and shows none of another path" }
+
+[[mutant]]
+id = 'files-ui: pico being away is not said over bytes'
+file = 'plugins/files-ui/src/viewer.ts'
+find = '''
+problem.offline
+              ? note(h, "status", "Available when connected to pico")
+              : note(h, "alert", `The ${noun}'''
+replace = '''
+problem.offline
+              ? note(h, "status", "")
+              : note(h, "alert", `The ${noun}'''
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says pico is away over the last bytes of the same path, and reads again when it is back" }
+
+[[mutant]]
+id = 'files-ui: an empty file is read as bytes'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'if (length === 0) return'
+replace = 'if (false) return'
+catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "calls the view with no bytes for an empty file, and reads nothing" }

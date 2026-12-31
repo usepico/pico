@@ -1,80 +1,217 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
+import type { Element } from "happy-dom";
 import { readLimit } from "@usepico/files-ui/api";
-import { disk, settled, show } from "../test/page.ts";
+import { avif, bmp, browser, ico } from "../test/pictures.ts";
+import { checked, click, disk, labels, nth, settled, show } from "../test/page.ts";
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const cutPng = Uint8Array.from([...png, 0xff]);
 
-const image = (path: string, size: number, version = `${size}`) => ({
+const image = (
+  path: string,
+  size: number,
+  version = `${size}`,
+  content: "text" | "image" | "binary" = "image",
+) => ({
   _tag: "Found" as const,
-  file: {
-    kind: "file" as const,
-    path,
-    size,
-    mtime: 1,
-    version,
-    content: "image" as const,
-  },
+  file: { kind: "file" as const, path, size, mtime: 1, version, content },
 });
+
+const imgOf = (element: Element) => element.querySelector("img");
+const said = "This image cannot be shown because it contains errors.";
 
 describe("the image view", () => {
   it.effect(
-    "draws the file's bytes as an image with the file's name as its text, and gives the object URL up with the page",
+    "draws the file's bytes as an image with the file's name as its text, typed by the bytes, and gives each object URL up when it is replaced",
     () =>
       Effect.gen(function* () {
-        const live = new Map<string, Blob>();
-        const own = globalThis.URL;
-        let made = 0;
-        globalThis.URL = class extends own {
-          static override createObjectURL(blob: Blob) {
-            const url = `blob:test/${(made += 1)}` as const;
-            live.set(url, blob);
-            return url;
-          }
-          static override revokeObjectURL(url: string) {
-            live.delete(url);
-          }
-        };
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            globalThis.URL = own;
-          }),
-        );
+        const { live, revoked } = yield* browser;
         const world = yield* disk;
         yield* world.file("/w/dot.png", png);
-        yield* world.state("/w/dot.png", image("/w/dot.png", png.length));
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v1"));
         const { element } = yield* show({ path: "/w/dot.png" }, world);
-        yield* settled(() => element.querySelector("img") !== null);
-        const img = element.querySelector("img");
-        expect(img?.getAttribute("alt")).toBe("dot.png");
-        expect(live.get(img?.getAttribute("src") ?? "")?.type).toBe("image/png");
+        yield* settled(() => imgOf(element) !== null);
+        const first = imgOf(element)?.getAttribute("src") ?? "";
+        expect(imgOf(element)?.getAttribute("alt")).toBe("dot.png");
+        expect(live.get(first)?.type).toBe("image/png");
         expect(world.reads).toStrictEqual([{ path: "/w/dot.png", length: png.length }]);
+
+        yield* world.file("/w/dot.png", avif);
+        yield* world.state("/w/dot.png", image("/w/dot.png", avif.length, "v2"));
+        yield* settled(() => imgOf(element)?.getAttribute("src") !== first);
+        const second = imgOf(element)?.getAttribute("src") ?? "";
+        expect(live.get(second)?.type).toBe("image/avif");
+        expect(revoked).toStrictEqual([first]);
+        expect([...live.keys()]).toStrictEqual([second]);
       }),
+  );
+
+  it.effect("types a BMP and an ICO by their bytes whatever the name, and an SVG by its name", () =>
+    Effect.gen(function* () {
+      const { live } = yield* browser;
+      const world = yield* disk;
+      const types: Array<string> = [];
+      for (const [path, bytes, content] of [
+        ["/w/a.dat", bmp(), "image"],
+        ["/w/b.dat", ico(), "image"],
+        ["/w/c.SVG", new TextEncoder().encode("<svg/>"), "text"],
+        ["/w/d.svg", png, "image"],
+      ] as const) {
+        yield* world.file(path, bytes);
+        yield* world.state(path, image(path, bytes.length, "v1", content));
+        const { element } = yield* show({ path }, world);
+        yield* settled(() => imgOf(element) !== null);
+        types.push(live.get(imgOf(element)?.getAttribute("src") ?? "")?.type ?? "");
+      }
+      expect(types).toStrictEqual(["image/bmp", "image/x-icon", "image/svg+xml", "image/png"]);
+    }),
   );
 
   it.effect("keeps the old image on screen while it reads a changed file", () =>
     Effect.gen(function* () {
+      yield* browser;
       const world = yield* disk;
       yield* world.file("/w/dot.png", png);
       yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v1"));
       const { element } = yield* show({ path: "/w/dot.png" }, world);
-      yield* settled(() => element.querySelector("img") !== null);
-      const before = element.querySelector("img")?.getAttribute("src");
+      yield* settled(() => imgOf(element) !== null);
+      const before = imgOf(element)?.getAttribute("src");
       world.hold(true);
       yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v2"));
       yield* settled(() => world.held.length === 1);
-      expect(element.querySelector("img")?.getAttribute("src")).toBe(before);
+      expect(imgOf(element)?.getAttribute("src")).toBe(before);
+      yield* nth(world.held, 0).answer(Uint8Array.from([...png.slice(0, -1), 9]));
+      yield* settled(() => imgOf(element)?.getAttribute("src") !== before);
+      expect(imgOf(element)).not.toBe(null);
     }),
+  );
+
+  it.effect(
+    "says a picture cannot be shown when the browser cannot decode all of it, with no image left, and draws a good version that follows",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        yield* world.file("/w/dot.png", png);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v1"));
+        const { element } = yield* show({ path: "/w/dot.png" }, world);
+        yield* settled(() => imgOf(element) !== null);
+
+        yield* world.file("/w/dot.png", cutPng);
+        yield* world.state("/w/dot.png", image("/w/dot.png", cutPng.length, "v2"));
+        yield* settled(() => element.textContent?.includes(said) === true);
+        expect(imgOf(element)).toBe(null);
+        expect(element.querySelector('[role="alert"]')?.textContent).toBe(said);
+
+        yield* world.file("/w/dot.png", png);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v3"));
+        yield* settled(() => imgOf(element) !== null);
+        expect(element.textContent).not.toContain(said);
+      }),
+  );
+
+  it.effect("judges an SVG by whether the browser loads it", () =>
+    Effect.gen(function* () {
+      yield* browser;
+      const world = yield* disk;
+      const good = new TextEncoder().encode("<svg/>");
+      const broken = new TextEncoder().encode("<svg><broken");
+      yield* world.file("/w/a.svg", good);
+      yield* world.state("/w/a.svg", image("/w/a.svg", good.length, "v1", "text"));
+      yield* world.file("/w/b.svg", broken);
+      yield* world.state("/w/b.svg", image("/w/b.svg", broken.length, "v1", "text"));
+      const a = yield* show({ path: "/w/a.svg" }, world);
+      const b = yield* show({ path: "/w/b.svg" }, world);
+      yield* settled(() => imgOf(a.element) !== null);
+      yield* settled(() => b.element.textContent?.includes(said) === true);
+      expect(imgOf(b.element)).toBe(null);
+    }),
+  );
+
+  it.effect(
+    "says pico is away over the picture, loads it again when pico is back, and says why a read failed",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        yield* world.file("/w/dot.png", png);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v1"));
+        const { element } = yield* show({ path: "/w/dot.png" }, world);
+        yield* settled(() => imgOf(element) !== null);
+        const before = imgOf(element)?.getAttribute("src");
+
+        world.away(true);
+        yield* world.file("/w/dot.png", Uint8Array.from([...png, 5]));
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length + 1, "v2"));
+        yield* settled(
+          () => element.textContent?.includes("Available when connected to pico") === true,
+        );
+        expect(imgOf(element)?.getAttribute("src")).toBe(before);
+
+        world.away(false);
+        yield* TestClock.adjust("1 second");
+        yield* settled(() => imgOf(element)?.getAttribute("src") !== before);
+        expect(element.textContent).not.toContain("Available when connected to pico");
+
+        world.hold(true);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v3"));
+        yield* settled(() => world.held.length === 1);
+        yield* nth(world.held, 0).answer({ _tag: "Failed", message: "permission denied" });
+        yield* settled(
+          () =>
+            element.textContent?.includes("The image could not be read: permission denied") ===
+            true,
+        );
+      }),
   );
 
   it.effect("says an image over 20 MiB is not shown, and does not read it", () =>
     Effect.gen(function* () {
+      yield* browser;
       const world = yield* disk;
       yield* world.state("/w/huge.png", image("/w/huge.png", readLimit + 1));
       const { element } = yield* show({ path: "/w/huge.png" }, world);
       yield* settled(() => element.textContent?.includes("so it is not shown") === true);
+      expect(element.textContent).toContain(
+        "This image is 21 MB, more than 21 MB, so it is not shown.",
+      );
       expect(world.reads).toStrictEqual([]);
     }),
+  );
+
+  it.effect(
+    "offers a text file named .svg as an image first and as text second, and as text first at a line",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        const svg = new TextEncoder().encode("<svg>\n<g/>\n<g/>\n</svg>\n");
+        yield* world.file("/w/harbor.svg", svg);
+        yield* world.state("/w/harbor.svg", image("/w/harbor.svg", svg.length, "v1", "text"));
+        yield* world.file("/w/harbor.txt", svg);
+        yield* world.state("/w/harbor.txt", image("/w/harbor.txt", svg.length, "v1", "text"));
+
+        const plain = yield* show({ path: "/w/harbor.svg" }, world);
+        yield* settled(() => imgOf(plain.element) !== null);
+        expect(labels(plain.element)).toStrictEqual([
+          "pico/files-ui · image",
+          "pico/files-ui · text",
+        ]);
+        expect(checked(plain.element)).toBe("pico/files-ui · image");
+        click(plain.element.querySelector('[role="radio"][aria-checked="false"]'));
+        yield* settled(() => plain.element.querySelector("pre") !== null);
+        expect(plain.element.textContent).toContain("<g/>");
+
+        const aimed = yield* show({ path: "/w/harbor.svg", line: { from: 3, to: 3 } }, world);
+        yield* settled(() => aimed.element.querySelector("[data-lines]") !== null);
+        expect(checked(aimed.element)).toBe("pico/files-ui · text");
+
+        const other = yield* show({ path: "/w/harbor.txt" }, world);
+        yield* settled(() => other.element.querySelector("pre") !== null);
+        expect(labels(other.element)).toStrictEqual([]);
+      }),
   );
 });

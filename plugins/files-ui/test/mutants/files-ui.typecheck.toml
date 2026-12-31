@@ -17,3 +17,12 @@ replace = 'const directory = (view: ViewOf<DirectoryShown, never>) =>'
 catcher = { test = 'plugins/files-ui/test/types/viewer.type-test.ts', harness = 'typecheck', lines = [
   'export const directoryCarriesChart: Same<Needs<typeof drawnDirectory>, Daemon | Chart> = true;',
 ] }
+
+[[mutant]]
+id = 'files-ui types: FileViewer.bytes drops the Feature its view renders'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'const bytes = <R = never>(view: ViewOf<BytesShown, R>, options?: { readonly noun?: string }) =>'
+replace = 'const bytes = (view: ViewOf<BytesShown, never>, options?: { readonly noun?: string }) =>'
+catcher = { test = 'plugins/files-ui/test/types/viewer.type-test.ts', harness = 'typecheck', lines = [
+  'export const bytesCarriesChart: Same<Needs<typeof drawnBytes>, Daemon | Chart> = true;',
+] }

@@ -243,6 +243,156 @@ describe("the commands of tabs, Panels and the window", () => {
   );
 
   it.effect(
+    "put the focus back in the field of the tab they show when the person pressed a key before a frame takes the focus away",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* show;
+        const { container, run } = window;
+        yield* withTabs(window, "Ada", "Bob");
+        const field = [...container.querySelectorAll<HTMLElement>(".pico-tab")]
+          .find((tab) => tab.textContent?.includes("Hello Ada"))
+          ?.querySelector<HTMLElement>("[data-autofocus]");
+        const frames: Array<FrameRequestCallback> = [];
+        const real = globalThis.requestAnimationFrame;
+        globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            globalThis.requestAnimationFrame = real;
+          }),
+        );
+        const frame = Effect.gen(function* () {
+          for (const callback of frames.splice(0)) callback(0);
+          yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
+        });
+        requestAnimationFrame(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        });
+        run("pico/ui/go-to-tab-1");
+        expect(document.activeElement).toBe(field);
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+        yield* frame;
+        yield* frame;
+        expect(document.activeElement).toBe(field);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  describe("when a card takes the place of the field a shown tab's landing used, in the frame after the landing", () => {
+    const shownWithFrameHeld = Effect.gen(function* () {
+      const window = yield* show;
+      const { container, run } = window;
+      yield* withTabs(window, "Ada", "Bob");
+      const tab = [...container.querySelectorAll<HTMLElement>(".pico-tab")].find((each) =>
+        each.textContent?.includes("Hello Ada"),
+      );
+      const field = tab?.querySelector<HTMLElement>("[data-autofocus]");
+      const frames: Array<FrameRequestCallback> = [];
+      const real = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          globalThis.requestAnimationFrame = real;
+        }),
+      );
+      run("pico/ui/go-to-tab-1");
+      expect(document.activeElement).toBe(field);
+      const takePlace = (focusQuestion = true) => {
+        const answer = document.createElement("textarea");
+        answer.setAttribute("aria-label", "Answer");
+        answer.setAttribute("data-autofocus", "");
+        const question = document.createElement("h2");
+        question.tabIndex = -1;
+        question.setAttribute("aria-label", "Question");
+        tab?.prepend(answer);
+        tab?.append(question);
+        field?.remove();
+        if (focusQuestion) question.focus();
+      };
+      const cardFirst = () => {
+        const answer = document.createElement("textarea");
+        answer.setAttribute("aria-label", "Answer");
+        answer.setAttribute("data-autofocus", "");
+        const question = document.createElement("h2");
+        question.tabIndex = -1;
+        question.setAttribute("aria-label", "Question");
+        tab?.prepend(answer);
+        tab?.append(question);
+        question.focus();
+      };
+      const moveAway = () => {
+        const other = document.createElement("button");
+        other.setAttribute("aria-label", "Other");
+        tab?.append(other);
+        other.focus();
+      };
+      const frame = Effect.gen(function* () {
+        for (const callback of frames.splice(0)) callback(0);
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
+      });
+      return { takePlace, cardFirst, moveAway, removeField: () => field?.remove(), frame };
+    });
+
+    it.effect("ends in the answer field", () =>
+      Effect.gen(function* () {
+        const { takePlace, frame } = yield* shownWithFrameHeld;
+        takePlace();
+        yield* frame;
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+
+    it.effect("ends in the answer field when the field goes only after that frame", () =>
+      Effect.gen(function* () {
+        const { cardFirst, removeField, frame } = yield* shownWithFrameHeld;
+        cardFirst();
+        yield* frame;
+        removeField();
+        yield* frame;
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+
+    it.effect(
+      "ends in the answer field when the card comes after the frame that followed the landing",
+      () =>
+        Effect.gen(function* () {
+          const { takePlace, frame } = yield* shownWithFrameHeld;
+          yield* frame;
+          takePlace();
+          yield* frame;
+          expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer");
+        }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+
+    for (const card of [false, true])
+      it.effect(
+        `keeps a focus that something else moved to another control of the tab${card ? ", when the card takes the place of the field before the next frame" : ""}`,
+        () =>
+          Effect.gen(function* () {
+            const { takePlace, moveAway, frame } = yield* shownWithFrameHeld;
+            moveAway();
+            if (card) takePlace(false);
+            yield* frame;
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("Other");
+            yield* frame;
+            expect(document.activeElement?.getAttribute("aria-label")).toBe("Other");
+          }).pipe(Effect.provide(deviceStore), Effect.scoped),
+      );
+
+    it.effect(
+      "ends on the question when the person typed in that frame and the card comes later",
+      () =>
+        Effect.gen(function* () {
+          const { takePlace, frame } = yield* shownWithFrameHeld;
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+          yield* frame;
+          takePlace();
+          yield* frame;
+          expect(document.activeElement?.getAttribute("aria-label")).toBe("Question");
+        }).pipe(Effect.provide(deviceStore), Effect.scoped),
+    );
+  });
+
+  it.effect(
     "put the focus on the title of a tab whose content is still loading and then in its field, unless the person moved the focus or it is already inside",
     () =>
       Effect.gen(function* () {

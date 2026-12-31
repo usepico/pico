@@ -18,7 +18,7 @@ id = 'readme shots: a picture of another height counts as the same size'
 file = 'plugins/ui/desktop/test/shots/compare.ts'
 find = 'was.width !== now.width || was.height !== now.height'
 replace = 'was.width !== now.width'
-catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size, a missing picture and apart' }
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size and a missing picture apart' }
 
 [[mutant]]
 id = 'readme shots: the problem list leaves out missing pictures'

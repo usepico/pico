@@ -33,7 +33,7 @@ type Event =
   | { readonly _tag: "Closed"; readonly sessions: ReadonlyArray<SessionId> }
   | { readonly _tag: "Answers"; readonly answers: ReadonlyArray<Answer> };
 
-const confirmFrom = (saved: ReadonlyArray<SessionId> | undefined): Confirm => ({
+const confirmFrom = (saved: ReadonlyArray<SessionId>): Confirm => ({
   lists: null,
   placed: new Set(),
   shown: new Map(saved.map((id) => [id, { stale: true }])),

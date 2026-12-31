@@ -46,6 +46,7 @@ import { Changes } from "./ui/pins/changes.ts";
 import { pins } from "./ui/pins/pins.ts";
 import { pages } from "./ui/pages/pages.ts";
 import { Tree } from "./ui/tree.ts";
+import { withUnplaced } from "./ui/unplaced.ts";
 
 declare module "@usepico/ui/client" {
   interface PluginIcons {
@@ -137,11 +138,18 @@ const lists = Lists.toLayer(
             ),
         ),
       );
-      return Stream.zipLatestAll(
-        workspaces,
-        Stream.mapError(children, failedText),
-        Stream.mapError(titles, failedText),
-      ).pipe(Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })));
+      return Stream.unwrap(
+        Effect.map(Lists.peek({}), (saved) =>
+          Stream.zipLatestAll(
+            workspaces,
+            Stream.mapError(children, failedText),
+            Stream.mapError(titles, failedText),
+          ).pipe(
+            Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
+            withUnplaced(daemon, Option.getOrUndefined(AsyncResult.value(saved))?.unplaced),
+          ),
+        ),
+      );
     };
   }),
 );

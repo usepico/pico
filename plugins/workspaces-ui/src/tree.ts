@@ -12,6 +12,7 @@ export const SessionLists = Schema.Struct({
   ),
   children: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
   titles: TitlesApi.actions.list.output,
+  unplaced: Schema.optionalKey(Schema.Array(SessionId)),
 });
 export type SessionLists = typeof SessionLists.Type;
 
@@ -88,10 +89,14 @@ export const titlesMissingIn = (lists: SessionLists | null, titles: Titles): Dra
   );
 };
 
-const isListed = ({ workspaces, titles }: SessionLists, { id, workspace }: DraftNode) =>
+export const unplacedKey = "unplaced";
+
+const isListed = ({ workspaces, titles, unplaced }: SessionLists, { id, workspace }: DraftNode) =>
   titles.some(({ session }) => session === id) &&
   (workspaces.some((each) => each.sessions.includes(id)) ||
-    !workspaces.some((each) => each.workspace.id === workspace));
+    (workspace === null
+      ? unplaced?.includes(id) === true
+      : !workspaces.some((each) => each.workspace.id === workspace)));
 
 // The drafts to show as rows, newest first. One that moves to a workspace pico has just made stays where it
 // was until the next list of workspaces. One on its way loses its start and then its message before the
@@ -160,6 +165,7 @@ export const treeOf = (
   const titleOf = new Map(lists.titles.map(({ session, title }) => [session, title]));
   const draftTitleOf = new Map(titles.map(({ session, title }) => [session, title]));
   const isChild = new Set(children.map(({ child }) => child));
+  const inWorkspace = new Set(workspaces.flatMap(({ sessions }) => sessions));
   const unlisted = rows.filter((node) => !isListed(lists, node));
   const groups = workspaces.map(({ workspace, sessions: ids }): SessionGroup => ({
     key: workspace.id,
@@ -177,11 +183,17 @@ export const treeOf = (
       node.workspace !== null &&
       !workspaces.some(({ workspace }) => workspace.id === node.workspace),
   );
-  const unplaced = unlisted.filter((node) => node.workspace === null);
-  return [
-    ...(unplaced.length === 0
+  const unplacedDrafts = unlisted.filter((node) => node.workspace === null);
+  const unplaced = (lists.unplaced ?? []).flatMap((id) => {
+    const title = titleOf.get(id);
+    return title === undefined || isChild.has(id) || inWorkspace.has(id)
       ? []
-      : [{ key: "unplaced", name: "No workspace", drafts: unplaced, sessions: [] }]),
+      : [{ id, title: title ?? draftTitleOf.get(id) ?? untitled }];
+  });
+  return [
+    ...(unplacedDrafts.length === 0 && unplaced.length === 0
+      ? []
+      : [{ key: unplacedKey, name: "No workspace", drafts: unplacedDrafts, sessions: unplaced }]),
     ...groups,
     ...(homeless.length === 0
       ? []

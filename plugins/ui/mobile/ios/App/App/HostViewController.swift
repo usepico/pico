@@ -14,6 +14,7 @@ final class HostViewController: CAPBridgeViewController {
     private(set) weak var shell: ShellPlugin?
     private weak var screen: HostScreen?
     private var asks = Asks()
+    private var capture: CaptureDenial?
     private var closed = false
 
     // How long the app waits for a page to write what it keeps. The page gives up after three seconds.
@@ -44,6 +45,11 @@ final class HostViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(shell)
         bridge?.registerPluginInstance(NoWebViewPlugin())
         gateCalls(of: self, to: shell.jsName)
+        if let view = webView, let inner = view.uiDelegate {
+            let denial = CaptureDenial(inner)
+            capture = denial
+            view.uiDelegate = denial
+        }
         pageView.controller = self
         let id = pages.shownAtStart()
         pages.setShowing(id)
@@ -196,6 +202,41 @@ final class PageView {
     func stop() {
         trial?.invalidate()
         trial = nil
+    }
+}
+
+// Capacitor's delegate grants the camera and the microphone to any frame of the app's own origin, which every host's page
+// has. This one answers those two questions and the one about motion sensors with a refusal, and passes everything else
+// (alerts, confirm, prompt, window.open) on to Capacitor's. The scanner reads the camera natively, never through a page.
+final class CaptureDenial: NSObject, WKUIDelegate {
+    private let inner: WKUIDelegate
+    private(set) var denied = 0
+
+    init(_ inner: WKUIDelegate) { self.inner = inner }
+
+    func webView(
+        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        denied += 1
+        decisionHandler(.deny)
+    }
+
+    func webView(
+        _ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        denied += 1
+        decisionHandler(.deny)
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || inner.responds(to: selector)
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? {
+        inner.responds(to: selector) ? inner : nil
     }
 }
 

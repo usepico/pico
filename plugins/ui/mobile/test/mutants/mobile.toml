@@ -1323,3 +1323,17 @@ file = 'plugins/ui/mobile/src/app/service/hosts.ts'
 find = 'RemoveHost.toLayer(({ hostId }) => shell.remove(hostId)),'
 replace = 'RemoveHost.toLayer(({ hostId }) => Effect.ignore(shell.remove(hostId))),'
 catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "tells the screen why the app could not remove a host, which is a change that did not happen" }
+
+[[mutant]]
+id = "hosts page: buttons that share words are not told apart by name"
+file = 'plugins/ui/mobile/src/app/view/hosts-message.ts'
+find = '.attr("aria-label", named ?? label)'
+replace = '.attr("aria-label", label)'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "switches, removes and adds by a press on the host or on the list" }
+
+[[mutant]]
+id = "hosts page: a problem is not an alert"
+file = 'plugins/ui/mobile/src/app/view/hosts-message.ts'
+find = '.class("pico-problem").attr("role", "alert").children(problem)'
+replace = '.class("pico-problem").children(problem)'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says that nothing changed, with the reason, for a show and a remove that failed" }

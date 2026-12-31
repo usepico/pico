@@ -48,10 +48,13 @@ struct PairingText {
             (paired, hostName, token, relays) = (false, nil, nil, [])
         case "Paired":
             guard let name = object["hostName"] as? String, let token = object["token"] as? String,
-                  object["hostKey"] is String, object["deviceId"] is String,
+                  let key = object["hostKey"] as? String, Self.matches(key, #"[\w-]{43}"#), object["deviceId"] is String,
                   let routes = object["routes"] as? [[String: Any]] else { return nil }
             let relays = routes.compactMap { route in
-                route["_tag"] as? String == "Relay" && route["serverId"] is String ? route["relay"] as? String : nil
+                guard route["_tag"] as? String == "Relay", let id = route["serverId"] as? String,
+                      Self.matches(id, #"[\w-]{1,64}"#), let relay = route["relay"] as? String,
+                      Self.isRelayURL(relay) else { return nil as String? }
+                return relay
             }
             guard !relays.isEmpty else { return nil }
             (paired, hostName, self.token, self.relays) = (true, name, token, relays)
@@ -62,6 +65,18 @@ struct PairingText {
 }
 
 extension PairingText {
+    private static func matches(_ text: String, _ pattern: String) -> Bool {
+        text.range(of: "\\A\(pattern)\\z", options: .regularExpression) != nil
+    }
+
+    // What the page's RelayUrl accepts: wss://, or ws:// to this machine, then a host and a port, and nothing after.
+    private static func isRelayURL(_ text: String) -> Bool {
+        guard matches(text, #"(?i)wss?://[^\s\\/?#@]+/?"#), let parts = URLComponents(string: text),
+              let scheme = parts.scheme?.lowercased(), let host = parts.host?.lowercased() else { return false }
+        if let port = parts.port, !(0...65535).contains(port) { return false }
+        return scheme == "wss" || matches(host, #"localhost|127\.\d+\.\d+\.\d+|\[::1\]|::1"#)
+    }
+
     // Whether text says that pico no longer accepts the pairing of the host id. A page may say nothing else of the pairing.
     static func isUnpairing(_ text: String, host id: String) -> Bool {
         guard let said = PairingText(text) else { return false }

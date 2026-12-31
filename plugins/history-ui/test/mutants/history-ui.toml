@@ -378,21 +378,21 @@ id = 'history-ui: a list that failed is not asked again'
 file = 'plugins/history-ui/src/ui/data.ts'
 find = '''Stream.concat(Stream.fromEffect(left(failed)), again)'''
 replace = '''Stream.concat(Stream.fromEffect(left(failed)), Stream.never)'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "asks a list again that failed once, so that children stay out of the roots and the archived marks come back, and keeps the marks it had while the list fails" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks a list again that failed once, so that children stay out of the roots and the archived marks come back, and keeps the marks it had while the list fails" }
 
 [[mutant]]
 id = 'history-ui: a list that failed forgets what it held'
 file = 'plugins/history-ui/src/ui/data.ts'
 find = '''isMissing(failed) ? Effect.succeed(empty) : Ref.get(known)'''
 replace = '''Effect.succeed(empty)'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "asks a list again that failed once, so that children stay out of the roots and the archived marks come back, and keeps the marks it had while the list fails" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks a list again that failed once, so that children stay out of the roots and the archived marks come back, and keeps the marks it had while the list fails" }
 
 [[mutant]]
 id = 'history-ui: the list of sessions is not asked again after a failure'
 file = 'plugins/history-ui/src/ui/data.ts'
 find = '''.pipe(Stream.retry(Schedule.spaced(askAgainAfter)))'''
 replace = ''''''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "asks the list of sessions again when it fails, and lists them once it answers" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "asks the list of sessions again when it fails, and lists them once it answers" }
 
 [[mutant]]
 id = 'history-ui: a search of every 50 sessions asks for 500'
@@ -406,53 +406,53 @@ id = 'history-ui: a failed search is not asked again'
 file = 'plugins/history-ui/src/ui/data.ts'
 find = '''attempt(ids, researchAfter),'''
 replace = '''Stream.empty,'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "searches the messages again once pico is back after a search that failed while it was away, and says so until then" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "searches the messages again once pico is back after a search that failed while it was away, and says so until then" }
 
 [[mutant]]
 id = 'history-ui: a failed search drops the snippets shown'
 file = 'plugins/history-ui/src/ui/data.ts'
 find = '''Effect.map(Ref.get(shown), (found) =>'''
 replace = '''Effect.map(Effect.succeed<ReadonlyArray<Found>>([]), (found) =>'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "keeps the snippets it showed when a search repeated for a new message fails, and says that it failed" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps the snippets it showed when a search repeated for a new message fails, and says that it failed" }
 
 [[mutant]]
 id = 'history-ui: a failed search is told as no match'
 file = 'plugins/history-ui/src/ui/page.ts'
 find = '''failure === null &&'''
 replace = '''true &&'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "does not say that nothing matches when the message search failed and no title does" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "does not say that nothing matches when the message search failed and no title does" }
 
 [[mutant]]
 id = 'history-ui: an Unarchive of a session that is gone is counted done'
 file = 'plugins/history-ui/src/ui/commands.ts'
 find = '''answer._tag === "NoSession"'''
 replace = '''false'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "says that the session is gone when pico answers NoSession to an Unarchive, and counts Unchanged as done" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "says that the session is gone when pico answers NoSession to an Unarchive, and counts Unchanged as done" }
 
 [[mutant]]
 id = 'history-ui: the failure line of an Unarchive is out of the bar'
 file = 'plugins/history-ui/src/ui/bar.ts'
 find = '''problem !== null && h.p'''
 replace = '''false && h.p'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "keeps the line of a failed Unarchive and the line that the search is under way in the bar that stays on top of the list" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps the line of a failed Unarchive and the line that the search is under way in the bar that stays on top of the list" }
 
 [[mutant]]
 id = 'history-ui: the search status is out of the bar'
 file = 'plugins/history-ui/src/ui/bar.ts'
 find = '''waiting ? "Searching…" : ""'''
 replace = '''""'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "keeps the line of a failed Unarchive and the line that the search is under way in the bar that stays on top of the list" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps the line of a failed Unarchive and the line that the search is under way in the bar that stays on top of the list" }
 
 [[mutant]]
 id = 'history-ui: Mod+Enter opens nothing'
 file = 'plugins/history-ui/src/ui/row.ts'
 find = '''press.key === "Enter" && isMod(press)'''
 replace = '''false'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "opens a row beside with Mod+Enter on its focused button, in the place of the open conversation with Enter alone" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "opens a row beside with Mod+Enter on its focused button, in the place of the open conversation with Enter alone" }
 
 [[mutant]]
 id = 'history-ui: a chosen workspace is no longer offered once archived and empty'
 file = 'plugins/history-ui/src/ui/bar.ts'
 find = '''(choice._tag === "InWorkspace" && choice.id === id)'''
 replace = '''false'''
-catcher = { test = 'plugins/history-ui/src/page.test.ts', title = "keeps offering the workspace that is chosen after it is archived with no session left" }
+catcher = { test = 'plugins/history-ui/src/page-recovery.test.ts', title = "keeps offering the workspace that is chosen after it is archived with no session left" }

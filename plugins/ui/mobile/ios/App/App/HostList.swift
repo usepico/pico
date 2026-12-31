@@ -29,7 +29,8 @@ enum HostProblem: LocalizedError, Equatable {
     }
 }
 
-// What a pairing text says of the host it is for.
+// What a pairing text says of the host it is for. A text is whole only when it is what the page keeps: a Paired record has
+// every field of its type and at least one route of a kind the app knows, and an Unpaired one has its host id and nothing else.
 struct PairingText {
     let paired: Bool
     let hostId: String
@@ -39,13 +40,24 @@ struct PairingText {
 
     init?(_ text: String) {
         guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-              let tag = object["_tag"] as? String, let hostId = object["hostId"] as? String else { return nil }
-        paired = tag == "Paired"
+              let hostId = object["hostId"] as? String else { return nil }
         self.hostId = hostId
-        hostName = object["hostName"] as? String
-        token = object["token"] as? String
-        let routes = object["routes"] as? [[String: Any]] ?? []
-        relays = routes.compactMap { $0["relay"] as? String }
+        switch object["_tag"] as? String {
+        case "Unpaired":
+            guard object.count == 2 else { return nil }
+            (paired, hostName, token, relays) = (false, nil, nil, [])
+        case "Paired":
+            guard let name = object["hostName"] as? String, let token = object["token"] as? String,
+                  object["hostKey"] is String, object["deviceId"] is String,
+                  let routes = object["routes"] as? [[String: Any]] else { return nil }
+            let relays = routes.compactMap { route in
+                route["_tag"] as? String == "Relay" && route["serverId"] is String ? route["relay"] as? String : nil
+            }
+            guard !relays.isEmpty else { return nil }
+            (paired, hostName, self.token, self.relays) = (true, name, token, relays)
+        default:
+            return nil
+        }
     }
 }
 

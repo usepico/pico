@@ -133,14 +133,14 @@ id = "edit-ui: a removed row has a 14% tint"
 file = 'plugins/edit-ui/src/ui/edit.module.css'
 find = 'color-mix(in oklab, var(--destructive) 10%, transparent)'
 replace = 'color-mix(in oklab, var(--destructive) 14%, transparent)'
-catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface, and the sign, number and text of a changed row of an edit's diff on that row" }
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
 
 [[mutant]]
 id = "edit-ui: the sign of a removed row is the plain destructive color"
 file = 'plugins/edit-ui/src/ui/edit.module.css'
 find = 'color-mix(in oklab, var(--destructive) 60%, var(--foreground))'
 replace = 'var(--destructive)'
-catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface, and the sign, number and text of a changed row of an edit's diff on that row" }
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }
 
 [[mutant]]
 id = "edit-ui: the line number of a changed row is muted"
@@ -153,4 +153,4 @@ replace = '''
 .row[data-sign="-"] .number {
   color: var(--muted-foreground);
 }'''
-catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface, and the sign, number and text of a changed row of an edit's diff on that row" }
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the sign, line number and text of a changed row of an edit's diff at 4.5 to 1 or better on that row, in every theme and appearance" }

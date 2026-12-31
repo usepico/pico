@@ -85,7 +85,12 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
     props: FileViewProps,
     model: Schema.Struct({
       loaded: Schema.NullOr(
-        Schema.Struct({ path: Schema.String, text: Schema.String, cut: Schema.Boolean }),
+        Schema.Struct({
+          path: Schema.String,
+          whole: Schema.String,
+          clipped: Schema.String,
+          full: Schema.Boolean,
+        }),
       ),
       problem: Schema.NullOr(Schema.Struct({ offline: Schema.Boolean, message: Schema.String })),
       aimed: Schema.String,
@@ -96,13 +101,15 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
     update: {
       Reading: ($) => $.evolve({ problem: () => null }),
       Loaded: ($, { path, data }) => {
-        const cut =
-          data.length === textLimit &&
-          $.props.file.kind === "file" &&
-          $.props.file.size > textLimit;
+        const full = data.length === textLimit;
         const key = `${path}:${keyOf($.props.line)}`;
         const next = $.evolve({
-          loaded: () => ({ path, text: decoded(data, cut), cut }),
+          loaded: () => ({
+            path,
+            whole: decoded(data, false),
+            clipped: full ? decoded(data, true) : "",
+            full,
+          }),
           problem: () => null,
         });
         return $.props.line === undefined || $.model.aimed === key
@@ -130,7 +137,7 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
       if (file.kind !== "file") return h.div;
       const { problem } = model;
       const loaded = model.loaded?.path === file.path ? model.loaded : null;
-      const truncated = loaded !== null && loaded.cut && file.size > textLimit;
+      const truncated = loaded !== null && loaded.full && file.size > textLimit;
       return h.div
         .class(styles.viewer)
         .attr("aria-busy", loaded === null && problem === null ? "true" : "false")
@@ -147,7 +154,7 @@ const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?:
               .children(
                 view(h, {
                   file,
-                  text: loaded.text,
+                  text: truncated ? loaded.clipped : loaded.whole,
                   truncated,
                   line,
                   anchor: Anchor,

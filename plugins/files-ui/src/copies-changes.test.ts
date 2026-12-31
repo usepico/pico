@@ -100,6 +100,37 @@ describe("what a file page says and keeps as its file changes", () => {
     }),
   );
 
+  it.effect("keeps the description under the absolute path too, for a path opened as ~/x", () =>
+    Effect.gen(function* () {
+      const kept = device();
+      const world = yield* diskOver(kept);
+      yield* world.file("/home/me/a.txt", "hello");
+      yield* world.state("~/a.txt", found("/home/me/a.txt", 5));
+      const { element } = yield* show({ path: "~/a.txt" }, world);
+      yield* settled(() => body(element) === "hello");
+      yield* settled(() => kept.get("/home/me/a.txt")?.has("file") === true);
+      expect(kept.get("~/a.txt")?.has("file")).toBe(true);
+    }),
+  );
+
+  it.effect(
+    "says a file is cut when it grows past 1 MiB from exactly 1 MiB with the same start",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* diskOver(device());
+        const first = new Uint8Array(textLimit).fill(0x41);
+        yield* world.file("/w/big.txt", first);
+        yield* world.state("/w/big.txt", found("/w/big.txt", textLimit, 1, "v1"));
+        const { element } = yield* show({ path: "/w/big.txt" }, world);
+        yield* settled(() => (body(element)?.length ?? 0) === textLimit);
+        expect(text(element)).not.toContain("Showing the first");
+        const grown = new Uint8Array(textLimit + 1).fill(0x41);
+        yield* world.file("/w/big.txt", grown);
+        yield* world.state("/w/big.txt", found("/w/big.txt", textLimit + 1, 2, "v2"));
+        yield* settled(() => text(element).includes("Showing the first"));
+      }),
+  );
+
   it.effect(
     "asks pico whether it is there only while its tab is shown, and at once when it shows",
     () =>

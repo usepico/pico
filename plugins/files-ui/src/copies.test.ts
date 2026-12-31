@@ -329,7 +329,7 @@ describe("the copies a file page keeps on the device", () => {
   );
 
   it.effect(
-    "keeps showing the bytes with the file they were read from when pico confirms them after the file was touched",
+    "gives the view the current file with the same bytes and hash when pico confirms them after the file was touched",
     () =>
       Effect.gen(function* () {
         const sized = sizeUi();
@@ -343,9 +343,8 @@ describe("the copies a file page keeps on the device", () => {
         yield* settled(() => world.reads.length === 2);
         yield* quiet;
         expect(world.reads[1]).toHaveProperty("known");
-        expect(sized.calls.map(({ file }) => file.version)).toStrictEqual(
-          Array(sized.calls.length).fill("v1"),
-        );
+        expect(sized.calls.at(-1)?.file.version).toBe("v2");
+        expect(new Set(sized.calls.map(({ hash }) => hash)).size).toBe(1);
       }),
   );
 

@@ -47,7 +47,7 @@ describe("FileViewer.bytes", () => {
           length: readLimit,
           known: sha256Of(Uint8Array.of(7, 8, 9)),
         });
-        expect(text(element)).toContain("v1: 3 bytes from 7");
+        expect(text(element)).toContain("v2: 3 bytes from 7");
         yield* nth(world.held, 0).answer(Uint8Array.of(5, 6, 7, 8));
         yield* settled(() => text(element).includes("v2: 4 bytes from 5"));
 
@@ -60,7 +60,7 @@ describe("FileViewer.bytes", () => {
           "v2",
           "v3",
         ]);
-        expect(calls.every(({ file, data }) => data.length === file.size)).toBe(true);
+        expect(calls.find(({ file }) => file.version === "v2")?.data.length).toBe(3);
       }),
   );
 
@@ -119,7 +119,7 @@ describe("FileViewer.bytes", () => {
             "pico is not connected. This is the copy kept on this device and may not be the latest.",
           ),
         );
-        expect(text(element)).toContain("v1: 3 bytes from 7");
+        expect(text(element)).toContain("v2: 3 bytes from 7");
 
         world.away(false);
         yield* TestClock.adjust("1 second");
@@ -149,7 +149,7 @@ describe("FileViewer.bytes", () => {
             "This copy could not be checked: permission denied. It may not be the latest.",
           ),
         );
-        expect(text(element)).toContain("v1: 3 bytes from 7");
+        expect(text(element)).toContain("v2: 3 bytes from 7");
 
         change({ path: "/w/b.bin" });
         yield* settled(() => world.held.length === 2);

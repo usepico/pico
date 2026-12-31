@@ -84,7 +84,7 @@ export const bytes = <R = never>(
             (problem.offline
               ? note(h, "status", "Available when connected to pico")
               : note(h, "alert", `The ${noun} could not be read: ${problem.message}`)),
-          kept !== null && view(h, kept),
+          kept !== null && view(h, { file, data: kept.data, hash: kept.hash }),
           Content.render(h, {
             key: file.path,
             props: { file, reading: "bytes", over: true },

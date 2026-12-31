@@ -86,13 +86,11 @@ export const pageQueries = Layer.mergeAll(
                 return Stream.fromEffect(
                   Effect.gen(function* () {
                     const began = yield* copies.begin;
-                    yield* Effect.forkDetach(
-                      copies.put(path, described, {
-                        meta: "",
-                        data: encoder.encode(encodeDescription(file)),
-                        began,
-                      }),
-                    );
+                    const data = encoder.encode(encodeDescription(file));
+                    for (const key of new Set([file.path, path]))
+                      yield* Effect.forkDetach(
+                        copies.put(key, described, { meta: "", data, began }),
+                      );
                   }),
                 ).pipe(Stream.flatMap(() => seenOf(item)));
               }),

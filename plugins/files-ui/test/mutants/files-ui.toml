@@ -367,7 +367,7 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first
 [[mutant]]
 id = 'files-ui: a cut file is not said to be cut'
 file = 'plugins/files-ui/src/viewer.ts'
-find = "loaded !== null && loaded.cut && file.size > textLimit"
+find = "loaded !== null && loaded.full && file.size > textLimit"
 replace = "false"
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first 1 MiB of a larger file and says so" }
 
@@ -1249,13 +1249,6 @@ replace = "Reading: ($) => $.evolve({ last: () => null, problem: () => null }),"
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
 
 [[mutant]]
-id = 'files-ui: bytes are paired with the newest description'
-file = 'plugins/files-ui/src/bytes.ts'
-find = 'view(h, kept)'
-replace = 'view(h, { file, data: kept.data })'
-catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
-
-[[mutant]]
 id = 'files-ui: a failed read of bytes is not said'
 file = 'plugins/files-ui/src/bytes.ts'
 find = 'note(h, "alert", `The ${noun} could not be read: ${problem.message}`)'
@@ -1456,8 +1449,8 @@ catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "drops every c
 [[mutant]]
 id = 'files-ui: the description of a file is not kept'
 file = 'plugins/files-ui/src/ui/page-queries.ts'
-find = 'copies.put(path, described, {'
-replace = 'copies.put(path, "other", {'
+find = 'copies.put(key, described, {'
+replace = 'copies.put(key, "other", {'
 catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file from its kept description when pico has not described it, and keeps the content when the same bytes are confirmed" }
 [[mutant]]
 id = "files-ui: a copy kept on this device confirms old content on screen"
@@ -1581,8 +1574,8 @@ catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "clear
 [[mutant]]
 id = "files-ui: the text of exactly 1 MiB loses an incomplete last character"
 file = "plugins/files-ui/src/viewer.ts"
-find = "&&\n          $.props.file.size > textLimit;"
-replace = ";"
+find = "truncated ? loaded.clipped : loaded.whole"
+replace = "loaded.clipped"
 catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "shows an incomplete character at the end of a file of exactly 1 MiB" }
 
 [[mutant]]
@@ -1591,3 +1584,24 @@ file = "plugins/files-ui/src/ui/content.ts"
 find = "args: ({ model }) => (model.shown ? {} : undefined),"
 replace = "args: () => ({}),"
 catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "asks pico whether it is there only while its tab is shown, and at once when it shows" }
+
+[[mutant]]
+id = "files-ui: a file that grows past 1 MiB with the same first 1 MiB is not said to be cut"
+file = "plugins/files-ui/src/viewer.ts"
+find = "loaded !== null && loaded.full && file.size > textLimit"
+replace = "loaded !== null && loaded.full && file.size > textLimit && false"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "says a file is cut when it grows past 1 MiB from exactly 1 MiB with the same start" }
+
+[[mutant]]
+id = "files-ui: the description is not kept under the absolute path"
+file = "plugins/files-ui/src/ui/page-queries.ts"
+find = "new Set([file.path, path])"
+replace = "[path]"
+catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "keeps the description under the absolute path too, for a path opened as ~/x" }
+
+[[mutant]]
+id = "files-ui: a bytes view is given the file its bytes were read at"
+file = "plugins/files-ui/src/bytes.ts"
+find = "view(h, { file, data: kept.data, hash: kept.hash })"
+replace = "view(h, kept)"
+catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "gives the view the current file with the same bytes and hash when pico confirms them after the file was touched" }

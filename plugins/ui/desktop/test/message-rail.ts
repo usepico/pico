@@ -6,7 +6,7 @@ import type { TranscriptApi } from "@usepico/transcript/api";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "./electron.ts";
-import { panels, promise, settled } from "./layout-window.ts";
+import { panels, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { type Files, written } from "./user-plugins.ts";
 
@@ -152,8 +152,6 @@ export const railHome = (toml = "", plugins: Readonly<Record<string, Files>> = {
     yield* settled(panels(window), (shown) => shown.length === 1);
     return { home, script, window, page: window.page, project, daemon };
   });
-
-export { promise };
 
 const userPlugin = (name: string, ui: string): Files => ({
   "package.json": JSON.stringify({

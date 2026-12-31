@@ -169,7 +169,9 @@ describe("the sides of a conversation", () => {
         yield* settled(() => placeOf(element, "right").length === 1);
         const section = element.querySelector("section") as DomElement;
         const children = [...section.children];
-        const field = children.findIndex((child) => child.contains(messageField(element)));
+        const field = children.findIndex((child) =>
+          child.contains(messageField(element) as DomElement),
+        );
         expect(field).toBeGreaterThan(0);
         expect(children.at(-1)?.hasAttribute("data-sides")).toBe(true);
         expect(children.filter((child) => child.hasAttribute("data-sides"))).toHaveLength(1);
@@ -227,16 +229,17 @@ describe("the sides of a conversation", () => {
   );
 });
 
+const demo = Schema.decodeSync(Workspace)({
+  id: "01KDVDNA006WS0A7AS7VS1W0W1",
+  name: "demo",
+  projects: ["/tmp/demo"],
+  archived: false,
+});
+
 describe("the page of a session that is new", () => {
   it.effect("has no places for the sides", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;
-      const demo = Schema.decodeSync(Workspace)({
-        id: "01KDVDNA006WS0A7AS7VS1W0W1",
-        name: "demo",
-        projects: ["/tmp/demo"],
-        archived: false,
-      });
       const workspaces = yield* SubscriptionRef.make([demo]);
       const daemon = Daemon.of({
         ...double.daemon,
@@ -260,5 +263,79 @@ describe("the page of a session that is new", () => {
       yield* settled(() => false);
       expect(element.querySelector("[data-sides]")).toBeNull();
     }).pipe(Effect.scoped),
+  );
+});
+
+// The view of the conversation as the browser would lay it out, which happy-dom cannot: the view starts at
+// 100, each row starts at the given top, and the view is scrolled to scrollTop, which is 0 at the end.
+const laidOut = (element: DomElement, tops: ReadonlyArray<number>, scrollTop: number) => {
+  const scroller = element.querySelector('[aria-label="Conversation"]') as unknown as HTMLElement;
+  scroller.getBoundingClientRect = () => ({ top: 100, height: 400 }) as DOMRect;
+  scroller.scrollTop = scrollTop;
+  const rows = [...element.querySelectorAll('[aria-label="Conversation"] > div > ol > li')];
+  rows.forEach((row, index) => {
+    (row as unknown as HTMLElement).getBoundingClientRect = () =>
+      ({ top: tops[index] ?? 0, height: 40 }) as DOMRect;
+  });
+  scroller.dispatchEvent(new Event("scroll"));
+  return {
+    scroller,
+    seqs: rows.map((row) => Number(row.getAttribute("data-seqs")?.split(" ")[0])),
+  };
+};
+
+const readingOf = (element: DomElement) =>
+  Number(element.querySelector("[data-strip]")?.getAttribute("data-at"));
+
+describe("the reading position a strip gets as at", () => {
+  const four = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    yield* daemon.commit([
+      said("one", 1_000),
+      reply(1_500, [{ type: "text", text: "Hello" }]),
+      said("two", 2_000),
+      reply(2_500, [{ type: "text", text: "Hi" }]),
+    ]);
+    const shown = yield* show(daemon, s1, [stripOf("acme/a-ui")]);
+    yield* settled(() => shown.element.querySelectorAll("[data-seqs]").length >= 4);
+    yield* settled(() => shown.element.querySelector("[data-strip]") !== null);
+    return { daemon, ...shown };
+  });
+
+  it.effect("is the newest row whose top is at or above 24 px below the top of the view", () =>
+    Effect.gen(function* () {
+      const { element } = yield* four;
+      const { seqs } = laidOut(element, [-300, -100, 124, 400], -500);
+      yield* settled(() => readingOf(element) === seqs[2]);
+      laidOut(element, [-300, -100, 125, 400], -500);
+      yield* settled(() => readingOf(element) === seqs[1]);
+      laidOut(element, [500, 600, 700, 800], -500);
+      yield* settled(() => readingOf(element) === seqs[0]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is the last row within 80 px of the end, and no longer past it", () =>
+    Effect.gen(function* () {
+      const { element } = yield* four;
+      const tops = [-300, -100, 124, 400];
+      const { seqs } = laidOut(element, tops, -80);
+      yield* settled(() => readingOf(element) === seqs[3]);
+      laidOut(element, tops, -81);
+      yield* settled(() => readingOf(element) === seqs[2]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is the row a jump landed on while the conversation holds it, and then follows the scroll again",
+    () =>
+      Effect.gen(function* () {
+        const { element, arrive } = yield* four;
+        const { scroller, seqs } = laidOut(element, [-300, -100, 124, 400], 0);
+        yield* settled(() => readingOf(element) === seqs[3]);
+        yield* arrive({ seq: seqs[0], align: "start" });
+        yield* settled(() => readingOf(element) === seqs[0]);
+        scroller.dispatchEvent(new Event("wheel"));
+        yield* settled(() => readingOf(element) === seqs[3]);
+      }).pipe(Effect.scoped),
   );
 });

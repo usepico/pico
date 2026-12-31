@@ -5,56 +5,49 @@ id = 'message-rail-ui: a row that is not a user row gets a tick'
 file = 'plugins/message-rail-ui/src/ticks.ts'
 find = 'row.type === rowTypes.user ? decodeSaid(row.data) : Option.none()'
 replace = 'decodeSaid(row.data)'
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'are one for each user row, however many rows there are, and none for another row or one that is not a message' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has one tick for each user row among 1,500 rows, and none for another row, a row that is not a message or a row a handler dropped" }
 
 [[mutant]]
 id = 'message-rail-ui: a mention shows without its @'
 file = 'plugins/message-rail-ui/src/ticks.ts'
 find = 'shown += `${text.slice(from, start)}@${label}`;'
 replace = 'shown += `${text.slice(from, start)}${label}`;'
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the message as typed, with each mention as @ and its label' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "shows each message as typed with a mention as @ and its label, and a message of images only as how many" }
 
 [[mutant]]
 id = 'message-rail-ui: the text after the last mention is left out'
 file = 'plugins/message-rail-ui/src/ticks.ts'
 find = 'shown += text.slice(from);'
 replace = ''
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the message as typed, with each mention as @ and its label' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "shows each message as typed with a mention as @ and its label, and a message of images only as how many" }
 
 [[mutant]]
 id = 'message-rail-ui: a message with text and images shows its images'
 file = 'plugins/message-rail-ui/src/ticks.ts'
 find = 'if (shown.trim() !== "" || images.length === 0) return shown;'
 replace = 'if (images.length === 0) return shown;'
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is how many images a message has when it has no text' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "shows each message as typed with a mention as @ and its label, and a message of images only as how many" }
 
 [[mutant]]
 id = 'message-rail-ui: one image is counted as images'
 file = 'plugins/message-rail-ui/src/ticks.ts'
 find = 'return images.length === 1 ? "1 image" : `${images.length} images`;'
 replace = 'return `${images.length} images`;'
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is how many images a message has when it has no text' }
-
-[[mutant]]
-id = 'message-rail-ui: the ticks are made again at every drawing'
-file = 'plugins/message-rail-ui/src/ticks.ts'
-find = 'if (known !== undefined) return known;'
-replace = ''
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'are made once for the rows the rail is drawn again with' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "shows each message as typed with a mention as @ and its label, and a message of images only as how many" }
 
 [[mutant]]
 id = 'message-rail-ui: the current tick is the first when a row at the reading position is not found'
 file = 'plugins/message-rail-ui/src/ticks.ts'
 find = 'if (reading < 0) return 0;'
 replace = 'if (reading < 0) return ticks.length - 1;'
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the last user row at or before the row at the reading position, else the first' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "marks the tick of the last user message at or before the row at the reading position as current, else the first" }
 
 [[mutant]]
 id = 'message-rail-ui: the current tick stops before the reading row'
 file = 'plugins/message-rail-ui/src/ticks.ts'
 find = 'rows.slice(0, reading + 1)'
 replace = 'rows.slice(0, reading)'
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the last user row at or before the row at the reading position, else the first' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "marks the tick of the last user message at or before the row at the reading position as current, else the first" }
 
 [[mutant]]
 id = 'message-rail-ui: no tick is current before the first message'
@@ -64,7 +57,7 @@ find = '''  return Math.max(
     ticks.findLastIndex(({ seq }) => through.has(seq)),
   );'''
 replace = '  return ticks.findLastIndex(({ seq }) => through.has(seq));'
-catcher = { test = 'plugins/message-rail-ui/src/ticks.test.ts', title = 'is the last user row at or before the row at the reading position, else the first' }
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "marks the tick of the last user message at or before the row at the reading position as current, else the first" }
 
 [[mutant]]
 id = 'message-rail-ui: one message gets a rail'

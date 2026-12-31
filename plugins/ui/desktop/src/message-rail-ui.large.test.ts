@@ -524,16 +524,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                     ? scroller.right - rail.right
                     : Number.NaN,
                 top: each.querySelector('[aria-label="Conversation"]')?.scrollTop ?? 0,
-                scroller: JSON.stringify(scroller),
-                rail: JSON.stringify(rail),
               };
             }, nav),
           );
-        for (const session of [long, pair])
-          expect((yield* where(session)).gap, JSON.stringify(yield* where(session))).toBeCloseTo(
-            8,
-            0,
-          );
+        for (const session of [long, pair]) expect((yield* where(session)).gap).toBeCloseTo(8, 0);
         const before = yield* where(long);
         yield* promise(() =>
           section(pair).locator(`${nav} > div:first-child > button`).first().click(),

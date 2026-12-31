@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { writeMention } from "@usepico/mentions/api";
 import { reply, session, settled, show, user } from "../test/rail.ts";
+
+const image = { session, hash: "a".repeat(64), mime: "image/png", width: 4, height: 4 };
 
 const thirtyFive = Array.from({ length: 35 }, (_, index) =>
   user(10 + index * 20, `Message ${index + 1} about the harbor`),
@@ -12,9 +15,9 @@ describe("the rail", () => {
     "has a tick and a numbered list row for each user message, in order, named by its number and text, with the first row's text the oldest message's",
     () =>
       Effect.gen(function* () {
-        const { ticks, list, nav, element } = yield* show([
-          ...thirtyFive.flatMap((row) => [row, reply(row.seqs[0] + 1)]),
-        ]);
+        const { ticks, list, nav, element } = yield* show(
+          thirtyFive.flatMap((row) => [row, reply(Number(row.seqs[0]) + 1)]),
+        );
         yield* settled(() => ticks().length === 35);
         expect(nav()?.getAttribute("aria-label")).toBe("Your messages");
         expect(list()).toHaveLength(35);
@@ -83,7 +86,7 @@ describe("the rail", () => {
           at: { seq: 3, align: "start" },
         });
         yield* settled(() => nav()?.hasAttribute("data-dismissed") === true);
-        nav()?.dispatchEvent(new Event("pointerleave"));
+        (nav() as unknown as HTMLElement | null)?.dispatchEvent(new Event("pointerleave"));
         yield* settled(() => nav()?.hasAttribute("data-dismissed") === false);
         (list()[0] as unknown as HTMLElement).click();
         yield* settled(() => opened.length === 2);
@@ -98,5 +101,43 @@ describe("the rail", () => {
       yield* settled(() => ticks().length === 2);
       expect(ticks()[0]?.getAttribute("aria-label")).toBe(`Message 1: ${text.slice(0, 80)}`);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows each message as typed with a mention as @ and its label, and a message of images only as how many",
+    () =>
+      Effect.gen(function* () {
+        const mention = writeMention({ label: "harbor", type: "acme/notes-ui/note", id: "1" });
+        const { list } = yield* show([
+          user(1, `see ${mention}, then **bold** and *.ts`),
+          user(2, "", [image]),
+          user(3, " \n", [image, image]),
+          user(4, "look", [image]),
+        ]);
+        yield* settled(() => list().length === 4);
+        expect(list().map((row) => row.children[1]?.textContent)).toStrictEqual([
+          "see @harbor, then **bold** and *.ts",
+          "1 image",
+          "2 images",
+          "look",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "has one tick for each user row among 1,500 rows, and none for another row, a row that is not a message or a row a handler dropped",
+    () =>
+      Effect.gen(function* () {
+        const rows = Array.from({ length: 1_500 }, (_, index) =>
+          index % 40 === 0 ? user(index + 1, `m${index}`) : reply(index + 1),
+        );
+        const odd = { ...user(3_000, "x"), data: { nothing: true } as never };
+        const { ticks, list } = yield* show([...rows, odd]);
+        yield* settled(() => ticks().length === 38);
+        expect(list()[0]?.children[1]?.textContent).toBe("m0");
+        expect(list().at(-1)?.children[1]?.textContent).toBe("m1480");
+        const dropped = yield* show(rows.filter((row) => row.seqs[0] !== 1));
+        yield* settled(() => dropped.ticks().length === 37);
+      }).pipe(Effect.scoped),
   );
 });

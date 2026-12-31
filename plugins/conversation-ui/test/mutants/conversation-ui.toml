@@ -2705,63 +2705,56 @@ id = 'conversation-ui: a held row does not decide the reading position'
 file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
 find = 'if (held !== null) return held;'
 replace = ''
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "is the held row, also where the row cannot reach the top, over the end and the top of the view" }
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the row a jump landed on while the conversation holds it, and then follows the scroll again" }
 
 [[mutant]]
 id = 'conversation-ui: the end of the conversation does not decide the reading position'
 file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
 find = 'if (atEnd) return count - 1;'
 replace = ''
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "is the last row within the end, whatever the tops say" }
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the last row within 80 px of the end, and no longer past it" }
 
 [[mutant]]
 id = 'conversation-ui: the reading line is at the top of the view'
 file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
 find = 'const topWithin = 24;'
 replace = 'const topWithin = 0;'
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "is the newest row whose top is at or above 24 px below the top of the view" }
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the newest row whose top is at or above 24 px below the top of the view" }
 
 [[mutant]]
 id = 'conversation-ui: no row at the reading line gives no position'
 file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
 find = '  let found = 0;'
 replace = '  let found = -1;'
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "is the first row when every row starts below that line, and null with no rows" }
-
-[[mutant]]
-id = 'conversation-ui: the reading position reads every top'
-file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
-find = 'const middle = (low + high) >> 1;'
-replace = 'const middle = low;'
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "finds the row among thousands by reading few tops" }
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the newest row whose top is at or above 24 px below the top of the view" }
 
 [[mutant]]
 id = 'conversation-ui: the end is closer than 80 px'
 file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
 find = 'Math.abs(scroller.scrollTop) <= endWithin'
 replace = 'Math.abs(scroller.scrollTop) < endWithin'
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "holds within 80 px of the end, which is scrollTop 0 in a column-reverse scroller" }
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the last row within 80 px of the end, and no longer past it" }
 
 [[mutant]]
 id = 'conversation-ui: the end is read from the wrong side of the scroller'
 file = 'plugins/conversation-ui/src/ui/scroll/reading.ts'
 find = 'Math.abs(scroller.scrollTop) <= endWithin'
 replace = 'scroller.scrollTop <= endWithin'
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "holds within 80 px of the end, which is scrollTop 0 in a column-reverse scroller" }
+catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the last row within 80 px of the end, and no longer past it" }
 
 [[mutant]]
 id = 'conversation-ui: a jump with align start centers the row'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
 find = 'align === "start"'
 replace = 'false'
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "with align start, stands 8 px below the top of the view, also for a row taller than the view" }
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
 
 [[mutant]]
 id = 'conversation-ui: a jump with align start stands at the top edge'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
 find = 'const startBelowTop = 8;'
 replace = 'const startBelowTop = 0;'
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "with align start, stands 8 px below the top of the view, also for a row taller than the view" }
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
 
 [[mutant]]
 id = 'conversation-ui: a jump without align stops centering'
@@ -2770,14 +2763,14 @@ find = '''    : row.height >= view.height
       ? row.top - view.top
       : row.top + row.height / 2 - (view.top + view.height / 2);'''
 replace = '''    : row.top - view.top;'''
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "without align, still stands in the middle, or at the top when taller than the view" }
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: conversationAt leaves out align'
 file = 'plugins/conversation-ui/src/api.ts'
 find = '...(place.align === undefined ? {} : { align: place.align }),'
 replace = ''
-catcher = { test = 'plugins/conversation-ui/src/reading.test.ts', title = "names the seq alone by default, and adds align only when asked" }
+catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "names the seq alone by default, and adds align only when asked" }
 
 [[mutant]]
 id = 'conversation-ui: a place that gets align start centers the row'

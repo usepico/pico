@@ -5,8 +5,15 @@ import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import type { Element as DomElement } from "happy-dom";
 import { messageField, pressEnter, settled, typeInto } from "@usepico/composer-ui/testing";
-import { ConversationUi, RowList, rowAttributes, RowView } from "@usepico/conversation-ui/api";
+import {
+  ConversationUi,
+  conversationAt,
+  RowList,
+  rowAttributes,
+  RowView,
+} from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { Seq } from "@usepico/transcript/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, entry, idle, reply, said, show, view } from "../test/conversation.ts";
 
@@ -539,5 +546,15 @@ describe("a conversation that is given a place", () => {
           expect(daemon.reads.length).toBe(1);
         }).pipe(Effect.scoped),
     );
+  });
+});
+
+describe("conversationAt", () => {
+  it("names the seq alone by default, and adds align only when asked", () => {
+    expect(conversationAt({ session: s1, seq: Seq.make(7) }).at).toStrictEqual({ seq: 7 });
+    expect(conversationAt({ session: s1, seq: Seq.make(7), align: "start" }).at).toStrictEqual({
+      seq: 7,
+      align: "start",
+    });
   });
 });

@@ -19,7 +19,7 @@ const decodeSaid = Schema.decodeUnknownOption(Said);
 
 // The message as the person reads it: each mention is its label with an @, as its chip shows. A message
 // with images only is how many images it has.
-export const textOf = ({ text, images = [] }: typeof Said.Type): string => {
+const textOf = ({ text, images = [] }: typeof Said.Type): string => {
   let shown = "";
   let from = 0;
   for (const { start, end, label } of parseMentions(text)) {
@@ -31,21 +31,12 @@ export const textOf = ({ text, images = [] }: typeof Said.Type): string => {
   return images.length === 1 ? "1 image" : `${images.length} images`;
 };
 
-const made = new WeakMap<ReadonlyArray<Row>, ReadonlyArray<Tick>>();
-
-// Kept for the array of rows it was made from, as the rail draws again at every change of the reading
-// position and the rows stay the same.
-export const ticksOf = (rows: ReadonlyArray<Row>): ReadonlyArray<Tick> => {
-  const known = made.get(rows);
-  if (known !== undefined) return known;
-  const ticks = rows.flatMap((row) => {
+export const ticksOf = (rows: ReadonlyArray<Row>): ReadonlyArray<Tick> =>
+  rows.flatMap((row) => {
     const seq = row.seqs[0];
     const said = row.type === rowTypes.user ? decodeSaid(row.data) : Option.none();
     return seq === undefined || Option.isNone(said) ? [] : [{ seq, text: textOf(said.value) }];
   });
-  made.set(rows, ticks);
-  return ticks;
-};
 
 // The index of the current tick: the last user row at or before the row at `at` in the order of rows, else
 // the first.

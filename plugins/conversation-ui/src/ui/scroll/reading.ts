@@ -9,9 +9,9 @@ const endWithin = 80;
 const topWithin = 24;
 
 // Whether the view is within 80 px of the end of the conversation, whose end is the scroller's scrollTop 0.
-export const isAtEnd = (scroller: HTMLElement) => Math.abs(scroller.scrollTop) <= endWithin;
+const isAtEnd = (scroller: HTMLElement) => Math.abs(scroller.scrollTop) <= endWithin;
 
-export interface Reading {
+interface Reading {
   readonly count: number;
   readonly held: number | null;
   readonly atEnd: boolean;
@@ -21,7 +21,7 @@ export interface Reading {
 
 // The index of the row at the reading position: the held row, else the last row at the end, else the
 // newest row that starts at or above 24 px below the top of the view, else the first.
-export const readingIndex = ({ count, held, atEnd, topOf, viewTop }: Reading): number | null => {
+const readingIndex = ({ count, held, atEnd, topOf, viewTop }: Reading): number | null => {
   if (held !== null) return held;
   if (count === 0) return null;
   if (atEnd) return count - 1;

@@ -1,0 +1,144 @@
+select = ['packages/highlight/**', '!packages/highlight/test/mutants/**']
+
+[[mutant]]
+id = 'highlight: runs lose their syntax token'
+file = 'packages/highlight/src/highlight.ts'
+find = ': (syntaxOf.get(kind) ?? syntaxOf.get(kind.split("-", 1)[0] ?? kind)),'
+replace = ': undefined,'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives each run its syntax' }
+
+[[mutant]]
+id = 'highlight: keywords take the string syntax'
+file = 'packages/highlight/src/highlight.ts'
+find = '  ["keyword", "keyword"],'
+replace = '  ["keyword", "string"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives each run its syntax' }
+
+[[mutant]]
+id = 'highlight: the text between two tokens is dropped'
+file = 'packages/highlight/src/highlight.ts'
+find = 'if (token.offset > covered) runs.push([text.slice(covered, token.offset), undefined]);'
+replace = ''
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "keeps the text whole of an emoji, a lone surrogate, CRLF line ends, a NUL past 8 KB, tabs with no final newline, and nothing" }
+
+[[mutant]]
+id = 'highlight: the text after the last token is dropped'
+file = 'packages/highlight/src/highlight.ts'
+find = 'if (covered < text.length) runs.push([text.slice(covered), undefined]);'
+replace = ''
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "keeps the text whole of an emoji, a lone surrogate, CRLF line ends, a NUL past 8 KB, tabs with no final newline, and nothing" }
+
+[[mutant]]
+id = 'highlight: a file name is read in its case'
+file = 'packages/highlight/src/language.ts'
+find = '.toLowerCase()'
+replace = ''
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "reads a file name as its language by extension in any case, by name for Dockerfile and Makefile, and as none for plain text, no extension or an unknown one" }
+
+[[mutant]]
+id = 'highlight: a file of plain text gets a language'
+file = 'packages/highlight/src/language.ts'
+find = 'plain.has(language) || '
+replace = ''
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "reads a file name as its language by extension in any case, by name for Dockerfile and Makefile, and as none for plain text, no extension or an unknown one" }
+
+[[mutant]]
+id = 'highlight: a Dockerfile has no language'
+file = 'packages/highlight/src/language.ts'
+find = '''
+  dockerfile: "dockerfile",
+'''
+replace = '''
+'''
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "reads a file name as its language by extension in any case, by name for Dockerfile and Makefile, and as none for plain text, no extension or an unknown one" }
+
+[[mutant]]
+id = 'highlight: keywords get the string class'
+file = 'packages/highlight/src/index.ts'
+find = '  keyword: styles.keyword,'
+replace = '  keyword: styles.string,'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "colors code in the text view in the theme's colors, light and dark, leaves other files plain, keeps the text, its lines and the marked lines, and follows a change on disk" }
+
+[[mutant]]
+id = 'highlight: a markdown heading has no syntax'
+file = 'packages/highlight/src/highlight.ts'
+find = '["title", "function"],'
+replace = '["title", "variable"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: inline code has no syntax'
+file = 'packages/highlight/src/highlight.ts'
+find = '["text-literal", "string"],'
+replace = '["text-literal", "keyword"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: a tag is not told from its first word'
+file = 'packages/highlight/src/highlight.ts'
+find = 'syntaxOf.get(kind.split("-", 1)[0] ?? kind)'
+replace = 'undefined'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: the text between JSX tags takes the syntax of text'
+file = 'packages/highlight/src/highlight.ts'
+find = '["link", "string"],'
+replace = '["link", "string"],["text", "string"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: an attribute has no syntax'
+file = 'packages/highlight/src/highlight.ts'
+find = '["attribute", "number"],'
+replace = '["attribute", "variable"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: a selector has no syntax'
+file = 'packages/highlight/src/highlight.ts'
+find = '["selector", "type"],'
+replace = '["selector", "variable"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: a label has no syntax'
+file = 'packages/highlight/src/highlight.ts'
+find = '["label", "type"],'
+replace = '["label", "variable"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: a link has no syntax'
+file = 'packages/highlight/src/highlight.ts'
+find = '["link", "string"],'
+replace = '["link", "variable"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the heading and inline code of markdown, the tag and attribute of HTML, and leaves JSX text between tags plain' }
+
+[[mutant]]
+id = 'highlight: each slice starts with a new lexer'
+file = 'packages/highlight/src/highlight.ts'
+find = 'take(tokenizer.pushCode(text.slice(pushed, end)), runs);'
+replace = 'take(new StreamTokenizer({ lang: name, theme: cssVariables }).pushCode(text.slice(pushed, end)), runs);'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors a block comment and a template string that cross a slice edge as highlight does for the whole text' }
+
+[[mutant]]
+id = 'highlight: a line over the limit is tokenized'
+file = 'packages/highlight/src/highlight.ts'
+find = '    ...(longestLine === undefined ? {} : { tokenizeMaxLineLength: longestLine }),'
+replace = ''
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the lines around a line over the limit, and a comment holding it goes on after it' }
+
+[[mutant]]
+id = 'highlight: the line limit applies when none is given'
+file = 'packages/highlight/src/highlight.ts'
+find = 'text: string, longestLine?: number'
+replace = 'text: string, longestLine = 65536'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors a line of 65,539 characters when no limit is given' }
+
+[[mutant]]
+id = 'highlight: line ends are taken past what was pushed'
+file = 'packages/highlight/src/highlight.ts'
+find = 'while (next < pushed && (text[next]'
+replace = 'while ((text[next]'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives a CR at a slice edge once' }

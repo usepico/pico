@@ -11,7 +11,7 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
-    "@pierre/highlights": "catalog:",
+    "@usepico/highlight": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/mentions": "workspace:*",
@@ -22,6 +22,7 @@
     "marked": "catalog:"
   },
   "devDependencies": {
+    "@pierre/highlights": "catalog:",
     "@usepico/kernel": "workspace:*",
     "happy-dom": "catalog:"
   }

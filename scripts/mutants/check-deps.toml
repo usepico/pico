@@ -621,12 +621,10 @@ file = 'scripts/imports/layers.ts'
 find = '''
       "time-text",
       "ulid",
-      "device-channel",
-      "relay-channel",'''
+      "highlight",'''
 replace = '''
       "time-text",
-      "device-channel",
-      "relay-channel",'''
+      "highlight",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
@@ -659,11 +657,11 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import di
 id = 'layer table: plugins may not import device-channel'
 file = 'scripts/imports/layers.ts'
 find = '''
-      "ulid",
+      "highlight",
       "device-channel",
       "relay-channel",'''
 replace = '''
-      "ulid",
+      "highlight",
       "relay-channel",'''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
@@ -872,3 +870,20 @@ file = 'scripts/check-deps.ts'
 find = 'if (target.layer === "daemon" && own.layer === "plugin" && specifier !== `${target.name}/api`)'
 replace = 'if (false)'
 catcher = { test = 'scripts/check-deps-daemon.test.ts', title = 'fails a plugin importing the daemon by its name, which only its /api entry is open to' }
+
+[[mutant]]
+id = 'layer table: plugins may not import highlight'
+file = 'scripts/imports/layers.ts'
+find = '''
+      "ulid",
+      "highlight",'''
+replace = '''
+      "ulid",'''
+catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
+
+[[mutant]]
+id = 'layer table: highlight imports kernel-api'
+file = 'scripts/imports/layers.ts'
+find = 'highlight: { dir: "packages/highlight", imports: [] }'
+replace = 'highlight: { dir: "packages/highlight", imports: ["kernel-api"] }'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails highlight importing' }

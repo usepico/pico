@@ -158,20 +158,6 @@ replace = '() => Stream.succeed(Message.Ran({ blocks: [...props.blocks] }))'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too' }
 
 [[mutant]]
-id = 'markdown-ui: highlighted runs lose their syntax token'
-file = 'plugins/markdown-ui/src/highlight.ts'
-find = 'runs.push([token.content, kind === undefined ? undefined : syntaxOf.get(kind)]);'
-replace = 'runs.push([token.content, undefined]);'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'colors a fence of a language highlights knows and shows one it does not know as its text' }
-
-[[mutant]]
-id = 'markdown-ui: keywords take the string color'
-file = 'plugins/markdown-ui/src/highlight.ts'
-find = '  ["keyword", "keyword"],'
-replace = '  ["keyword", "string"],'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
-
-[[mutant]]
 id = 'markdown-ui: highlighted runs show uncolored'
 file = 'plugins/markdown-ui/src/ui/code.ts'
 find = 'syntax === undefined ? text : h.span.class(syntaxClass[syntax]).children(text),'

@@ -1,6 +1,6 @@
 import type * as Html from "effect/ui/html/Html";
 import type { BlockData } from "../api.ts";
-import { highlight } from "../highlight.ts";
+import { highlight, syntaxClass } from "@usepico/highlight";
 import { memo } from "../memo.ts";
 import styles from "./markdown.module.css";
 
@@ -13,17 +13,6 @@ const highlighted = memo(
   highlight,
   (lang, text) => `${lang}\0${text}`,
 );
-
-const syntaxClass = {
-  keyword: styles.keyword,
-  string: styles.string,
-  comment: styles.comment,
-  function: styles.function,
-  number: styles.number,
-  type: styles.type,
-  variable: styles.variable,
-  punctuation: styles.punctuation,
-} as const;
 
 export const codeElement = <M>(h: Html.H<M>, code: Code) => {
   const runs = highlighted(code.lang, code.text);

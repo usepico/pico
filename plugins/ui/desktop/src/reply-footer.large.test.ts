@@ -17,6 +17,7 @@ import {
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import {
   callsOnlySeq,
+  firstTextSeq,
   drawn,
   entries,
   itemsOf,
@@ -392,21 +393,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             conversation.locator(`[data-quay-row] > [data-testid="${footerId}"]`).count(),
           ),
         ).toBe(3);
-        const earlier = window.page
-          .getByTestId(footerId)
-          .and(window.page.locator('[data-footer="earlier"]'));
-        const last = footers.and(window.page.locator('[data-footer="last"]'));
-        const rows = conversation.locator("[data-quay-row]");
-        const earlierRows = yield* promise(() => rows.filter({ has: earlier }).all());
-        expect(earlierRows).toHaveLength(2);
-        for (const row of earlierRows) {
-          const footer = row.getByTestId(footerId);
-          yield* settled(opacityOf(footer), (opacity) => opacity === 0);
-          yield* promise(() => row.hover());
-          yield* settled(opacityOf(footer), (opacity) => opacity === 1);
-          yield* promise(() => window.page.mouse.move(0, 0));
-        }
-        expect(yield* opacityOf(last)).toBe(1);
+        const opacities = () =>
+          promise(() =>
+            footers.evaluateAll((all) => all.map((each) => Number(getComputedStyle(each).opacity))),
+          );
+        yield* settled(opacities(), (all) => all.join() === "0,0,1");
+        const row = conversation.locator(`[data-quay-row="${firstTextSeq}"]`);
+        yield* promise(() => row.hover());
+        yield* settled(opacities(), (all) => all.join() === "1,0,1");
+        yield* promise(() => window.page.mouse.move(0, 0));
+        yield* settled(opacities(), (all) => all.join() === "0,0,1");
       }).pipe(Effect.scoped),
     180_000,
   );

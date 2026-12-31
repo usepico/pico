@@ -144,11 +144,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.keyboard.press("ControlOrMeta+Enter");
         });
         yield* settled(
-          promise(() => opened(page).count()),
+          promise(() => opened(page).filter({ visible: true }).count()),
           (count) => count === 2,
           "30 seconds",
         );
-        expect(yield* promise(() => opened(page).count())).toBe(2);
+        expect(yield* promise(() => opened(page).filter({ visible: true }).count())).toBe(2);
 
         // The plugin's button copies the id and neither a click nor Enter on it opens the session.
         const before = yield* promise(() => opened(page).count());

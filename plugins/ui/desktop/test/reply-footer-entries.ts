@@ -55,6 +55,12 @@ export const callsOnlySeq =
     ({ kind, data }) => kind === "model-result" && JSON.stringify(data).includes('"c2"'),
   ) + 1;
 
+// The seq of the reply that holds the first text.
+export const firstTextSeq =
+  entries.findIndex(
+    ({ kind, data }) => kind === "model-result" && JSON.stringify(data).includes("First **text**"),
+  ) + 1;
+
 // The footer under the assistant text that holds this text, and the row of that text.
 export const rowOfText = (conversation: Locator, text: string) =>
   conversation
@@ -79,7 +85,7 @@ export const itemsOf = (footers: Locator) =>
                 ? "usage"
                 : item.matches("span:empty")
                   ? "empty"
-                  : item.matches(`[data-testid="${time}"]`)
+                  : item.matches(`time[data-testid="${time}"]`)
                     ? "time"
                     : (item.getAttribute("data-item") ?? item.tagName),
           ),

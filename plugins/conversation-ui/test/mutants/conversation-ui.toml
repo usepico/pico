@@ -3383,9 +3383,23 @@ catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harnes
 [[mutant]]
 id = 'conversation-ui: the pressed jump button keeps the wheel from the rows'
 file = 'plugins/conversation-ui/src/ui/conversation.module.css'
-find = '''.latest:not([data-away]),
-.scroller[data-gliding] ~ .latestPlace > .latest {
-  pointer-events: none;'''
-replace = '''.latest:not([data-away]) {
-  pointer-events: none;'''
+find = '''.scroller:not([data-gliding]) ~ .latestPlace > .latest[data-away] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;'''
+replace = '''.scroller ~ .latestPlace > .latest[data-away] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;'''
 catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "shows at more than 80 px from the end and not within it, takes no focus while hidden, and brings the view from the first message to the real end with the typed text and the focus where they were, while the wheel or a new jump during the glide wins" }
+
+[[mutant]]
+id = 'conversation-ui: the jump button stands above a hovered row footer'
+file = 'plugins/conversation-ui/src/ui/conversation.module.css'
+find = '''  z-index: 2;
+  flex: none;
+  height: 0;'''
+replace = '''  z-index: 0;
+  flex: none;
+  height: 0;'''
+catcher = { test = 'plugins/ui/desktop/src/jump-to-latest.large.test.ts', harness = 'vitest-large', title = "works without the message rail and in a Panel 500 px wide, by a jump from the search box, and shows nowhere on the page of a new session" }

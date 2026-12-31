@@ -251,10 +251,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.mouse.up();
           return page.evaluate(() => {
             const latest = document.querySelector("[data-latest]");
-            return latest === null ? null : getComputedStyle(latest).pointerEvents;
+            return latest === null
+              ? null
+              : `${getComputedStyle(latest).pointerEvents} ${getComputedStyle(latest).visibility}`;
           });
         });
-        expect(onButton).toBe("none");
+        expect(onButton).toMatch(/^none /);
+        yield* settled(view(page), (now) => now.visibility === "hidden");
         yield* promise(() => page.mouse.wheel(0, -400));
         const kept = yield* view(page);
         yield* Effect.sleep("1500 millis");
@@ -407,6 +410,46 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* wheel(page, -300);
         yield* settled(view(page), shown);
         yield* panelOf(window, 360);
+        yield* settled(view(page), shown);
+        const aimed = yield* promise(() =>
+          page.evaluate(() => {
+            const scroller = document.querySelector<HTMLElement>('[aria-label="Conversation"]');
+            const latest = document.querySelector("[data-latest]")?.getBoundingClientRect();
+            if (scroller === null || latest === undefined) return null;
+            const spot = { x: latest.left + 4, y: latest.top + latest.height / 2 };
+            const footers = [...document.querySelectorAll<HTMLElement>("[data-footer]")].filter(
+              (each) => {
+                const box = each.getBoundingClientRect();
+                return box.left < spot.x && box.right > spot.x && box.height > 0;
+              },
+            );
+            const off = (each: HTMLElement) => {
+              const box = each.getBoundingClientRect();
+              return box.top + box.height / 2 - spot.y;
+            };
+            const footer = footers.sort((one, two) => Math.abs(off(one)) - Math.abs(off(two)))[0];
+            if (footer === undefined) return null;
+            for (let step = 0; step < 5; step++) scroller.scrollTop += off(footer);
+            const now = footer.getBoundingClientRect();
+            const parent = footer.parentElement?.getBoundingClientRect();
+            return {
+              spot,
+              hover: { x: now.left + 2, y: now.top + now.height / 2 },
+              covers: now.top <= spot.y && now.bottom >= spot.y,
+              parentCovers: parent !== undefined && parent.top <= spot.y && parent.bottom >= spot.y,
+            };
+          }),
+        );
+        expect(aimed?.covers).toBe(true);
+        yield* promise(() => page.mouse.move(aimed?.hover.x ?? 0, aimed?.hover.y ?? 0));
+        yield* Effect.sleep("300 millis");
+        const atButton = yield* promise(() =>
+          page.evaluate(
+            (spot) => document.elementFromPoint(spot.x, spot.y)?.closest("[data-latest]") !== null,
+            aimed?.spot ?? { x: 0, y: 0 },
+          ),
+        );
+        expect(atButton).toBe(true);
         yield* settled(view(page), shown);
         yield* promise(() => page.getByRole("textbox", { name: "Message" }).click());
         yield* promise(() => page.keyboard.type("@"));

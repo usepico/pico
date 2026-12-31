@@ -66,23 +66,25 @@ export const row = (h: H, host: HostRow, current: boolean, renaming: Renaming | 
                   named: `Pair ${host.name} again`,
                   look: "filled",
                 }),
-              button(
-                h,
-                "Rename",
-                Message.PressedRename({ hostId: host.hostId, name: host.name }),
-                "rename",
-                {
-                  named: `Rename ${host.name}`,
-                },
-              ),
-              button(
-                h,
-                "Remove",
-                Message.PressedRemove({ hostId: host.hostId, name: host.name }),
-                "remove",
-                {
-                  named: `Remove ${host.name}`,
-                },
+              h.div.class("pico-quiet-actions").children(
+                button(
+                  h,
+                  "Rename",
+                  Message.PressedRename({ hostId: host.hostId, name: host.name }),
+                  "rename",
+                  {
+                    named: `Rename ${host.name}`,
+                  },
+                ),
+                button(
+                  h,
+                  "Remove",
+                  Message.PressedRemove({ hostId: host.hostId, name: host.name }),
+                  "remove",
+                  {
+                    named: `Remove ${host.name}`,
+                  },
+                ),
               ),
             ]
           : [
@@ -92,7 +94,9 @@ export const row = (h: H, host: HostRow, current: boolean, renaming: Renaming | 
                 .attr("form", form)
                 .class("pico-button pico-filled")
                 .children("Save"),
-              button(h, "Cancel", Message.CancelledRename(), "cancel"),
+              h.div
+                .class("pico-quiet-actions")
+                .children(button(h, "Cancel", Message.CancelledRename(), "cancel")),
             ]),
       ),
     );

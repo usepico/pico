@@ -26,7 +26,7 @@ export const styles = `
   .pico-bar-button[hidden] { display: none; }
   .pico-bar-button:active { opacity: 0.4; }
   .pico-bar-button svg { display: block; width: 24px; height: 24px; }${iconStyles}
-  .pico-bar-text { padding: 0; }
+  .pico-bar-text { width: auto; min-width: 44px; padding: 0 10px; }
   .pico-bar-title:has(+ [hidden]) { margin-right: 44px; }
   .pico-bar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; }
   .pico-bar-dot { display: none; }

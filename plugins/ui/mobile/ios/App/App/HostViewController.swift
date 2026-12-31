@@ -187,6 +187,7 @@ final class PageView {
 
     // The web view's process ended, and the web view is about to load the same page again.
     func processEnded() -> Bool {
+        (controller as? HostViewController)?.pageChanged()
         guard store.shownStopped("the web view ended while it started") else { return false }
         show()
         return true
@@ -205,7 +206,8 @@ final class ShellWebView: WKWebView {
     override var inputAccessoryView: UIView? { nil }
 
     // Capacitor reloads the page when the web view's process ends, and nothing tells the app that it did. A page
-    // on trial that ended it is refused, and the page before it loads in place of that reload.
+    // on trial that ended it is refused, and the page before it loads in place of that reload. The page that starts
+    // from nothing has heard none of the events its host asked of the page before it.
     override func reload() -> WKNavigation? {
         (pageView?.processEnded() ?? false) ? nil : super.reload()
     }

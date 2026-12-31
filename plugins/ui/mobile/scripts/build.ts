@@ -50,8 +50,8 @@ const hosts = `
   .pico-tag { margin-left: 4px; padding: 1px 8px; border-radius: 10px; background: var(--accent); font-size: 12.5px; font-weight: 600; color: var(--primary); vertical-align: 2px; }
   .pico-line { margin: 2px 0 0; color: var(--muted-foreground); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
   .pico-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 10px; }
-  .pico-actions .pico-quiet:first-child { margin-left: -12px; }
-  .pico-actions .pico-filled { max-width: 100%; overflow-wrap: anywhere; }
+  .pico-actions .pico-filled { max-width: 100%; margin-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pico-quiet-actions { display: flex; margin-left: -12px; }
   .pico-name { display: block; }
   .pico-name input { display: block; box-sizing: border-box; width: 100%; height: 36px; margin: 0; padding: 0 10px; border: 0; border-radius: 9px; outline: 0; background: var(--card, var(--background)); box-shadow: inset 0 0 0 1.5px var(--ring); color: var(--foreground); font: inherit; font-size: 18px; font-weight: 600; }
   .pico-add { display: block; width: 100%; margin-top: 12px; background: var(--accent); }

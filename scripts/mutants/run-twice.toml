@@ -1,0 +1,48 @@
+[[mutant]]
+id = 'run twice: the second attempt runs every file'
+file = 'scripts/run-twice/run-twice.ts'
+find = 'args: [...run, ...files]'
+replace = 'args: [...run]'
+catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns only the failed file, and passes with a warning when it passes the second time' }
+
+[[mutant]]
+id = 'run twice: the reporter names every file as failed'
+file = 'scripts/run-twice/failed-files-reporter.ts'
+find = 'testModules.filter((module) => !module.ok())'
+replace = 'testModules.filter(() => true)'
+catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns only the failed file, and passes with a warning when it passes the second time' }
+
+[[mutant]]
+id = 'run twice: an unhandled error does not force a full rerun'
+file = 'scripts/run-twice/failed-files-reporter.ts'
+find = ' || unhandledErrors.length > 0'
+replace = ''
+catcher = { test = 'scripts/run-twice.test.ts', title = 'reruns every file when a file fails and an unhandled error comes from a passing file' }
+
+[[mutant]]
+id = 'run twice: a command writes its result where an earlier command left one'
+file = 'scripts/run-twice/run-twice.ts'
+find = 'RUN_TWICE_FAILED_FILES: path }'
+replace = 'RUN_TWICE_FAILED_FILES: join(tmpdir(), "run-twice-shared.json") }'
+catcher = { test = 'scripts/run-twice.test.ts', title = "takes the second attempt of each command from that command's own first attempt" }
+
+[[mutant]]
+id = 'run twice: the first attempt drops the default reporter'
+file = 'scripts/run-twice/run-twice.ts'
+find = '? ["--reporter=default", "--reporter=github-actions"]'
+replace = '? ["--reporter=github-actions"]'
+catcher = { test = 'scripts/run-twice.test.ts', title = "keeps the github-actions reporter's annotations on the first attempt, and leaves them out of a run off Actions" }
+
+[[mutant]]
+id = 'run twice: the first attempt drops the github-actions reporter'
+file = 'scripts/run-twice/run-twice.ts'
+find = '? ["--reporter=default", "--reporter=github-actions"]'
+replace = '? ["--reporter=default"]'
+catcher = { test = 'scripts/run-twice.test.ts', title = "keeps the github-actions reporter's annotations on the first attempt, and leaves them out of a run off Actions" }
+
+[[mutant]]
+id = 'run twice: a line that is no Vitest command runs only once'
+file = 'scripts/run-twice/run-twice.ts'
+find = ': { program: "bash", args: ["-c", command] };'
+replace = ': undefined;'
+catcher = { test = 'scripts/run-twice.test.ts', title = 'runs a line that is no Vitest command again in full, and still runs the lines after a failing one' }

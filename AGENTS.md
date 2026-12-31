@@ -85,7 +85,8 @@ awk 'FNR==1||FNR==3' packages/*/README.md plugins/*/README.md plugins/ui/desktop
 Read the README of each plugin you will call or hook into. A README is for a person who wants to
 understand the plugin at a glance, and a model reads the same file. Then read the descriptions in
 the plugin's `src/api.ts` and the docs its README links, since the README does not list the rules
-of use. At most 300 words, and 40 in a paragraph, list item or table row. In this order:
+of use. At most 300 words in all, code and headings included, and 40 in a paragraph, list item or
+table row. In this order:
 
     # @usepico/<dir>
 
@@ -106,9 +107,9 @@ off, since nobody could see the card." A plugin where several plugins act in tur
 job, such as loop, gets one small mermaid flowchart of that flow. Plain code dependencies stay out:
 `requires` in `src/index.ts` states them.
 
-Where a rule goes: about one action or hook, its description in `src/api.ts`; across several,
-`docs/<topic>.md` of the plugin, linked from the README; a trap, Watch out. Every example runs
-and shows what it printed.
+Where a rule goes: about one action or hook, its description in `src/api.ts`, even when it can trip
+people up; across several, `docs/<topic>.md` of the plugin, linked from the README; a trap that
+people meet when they first use the plugin, Watch out. Every example runs and shows what it printed.
 
 When a PR touches a README: a PR that makes a README's claim, example or output untrue corrects it
 in the same PR. A new behavior earns a README line only when a person needs it to understand the

@@ -2,7 +2,7 @@
 
 Lets the model run shell commands. A command that is still running after 30 seconds moves to the background, and the model carries on.
 
-A short command answers at once:
+The model calls `bash`, followed by its input. A short command answers at once:
 
 ```
 bash  echo 'lint: 2 errors'; exit 1
@@ -26,12 +26,12 @@ bash  sleep 33; echo '412 tests passed'
 
 ## How it behaves
 
-- The tool is `bash`, or `powershell` on Windows. It is in the tool group `shell`.
+- The tool is `bash`, or `powershell` on Windows.
 - Each command starts fresh in the session's directory. `cd` and variables do not carry over.
-- A command is killed after 5 minutes, or after the time the model gives it, at most an hour.
-- The model sees the last 30,000 characters. The whole output stays in a file, named in the result.
+- A command is killed after 5 minutes by default, or after the time the model gives it, at most an hour.
+- The model sees the last 30,000 characters. When output was cut, or the command became a job, the result names the file that holds all of it.
 - A command in the background is a job of [pico/jobs](../jobs/README.md), which lists it and stops it.
-- Each command's files are described in [the data directory](docs/data-directory.md).
+- Each command's files, and the tool group it is in, are described in [the data directory](docs/data-directory.md).
 
 ## Watch out
 

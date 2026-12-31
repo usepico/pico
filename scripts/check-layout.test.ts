@@ -342,10 +342,10 @@ describe("READMEs", () => {
         "plugins/rewind/src/index.ts": "export const a = 1;\n",
         "plugins/rewind/README.md": named(
           [
-            `\`\`\`\n${words(100)}\n\`\`\``,
+            `\`\`\`ts\n${words(100)}\n\`\`\``,
             `| a | b |\n| --- | --- |\n| ${words(20)} | ${words(10)} |`,
             `- ${words(10)}`,
-            prose(total - 147),
+            prose(total - 148),
           ].join("\n\n"),
         ),
       });
@@ -370,17 +370,20 @@ describe("READMEs", () => {
       check40(`\`\`\`\n${words(80)}\n\`\`\``),
       check40(`- ${words(30)}\n- ${words(30)}\n\n${words(30)}\n\n${words(30)}`),
       check40(`1. ${words(30)}\n2. ${words(30)}`),
-    ]).toEqual([[], [], [], [], [], [], []]);
+      check40(`- ${words(20)}\n\n  ${words(20)}\n\n${words(30)}`),
+    ]).toEqual([[], [], [], [], [], [], [], []]);
     expect([
       check40(wrapped(41)),
       check40(`- ${wrapped(41)}`),
       check40(`- one\n  - ${wrapped(41)}`),
       check40(`| a | b |\n| --- | --- |\n| ${words(20)} | ${words(21)} |`),
+      check40(`- ${words(25)}\n\n  ${words(25)}`),
     ]).toEqual([
       ["plugins/rewind/README.md:5 has a paragraph of 41 words; cut it to 40."],
       ["plugins/rewind/README.md:5 has a list item of 41 words; cut it to 40."],
       ["plugins/rewind/README.md:6 has a list item of 41 words; cut it to 40."],
       ["plugins/rewind/README.md:7 has a table row of 41 words; cut it to 40."],
+      ["plugins/rewind/README.md:5 has a list item of 50 words; cut it to 40."],
     ]);
   });
 

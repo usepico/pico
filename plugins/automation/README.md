@@ -13,15 +13,19 @@ const Report = Workflow.make("acme/shop/report", {
 const countOrders = Activity.make({
   name: "count orders",
   success: Schema.Int,
-  execute: Effect.succeed(12),
+  execute: Effect.succeed(12), // your work goes here
 });
 
-Automation.define(Report, ({ day }) => Effect.map(countOrders, (n) => `${day}: ${n} orders`), {
-  description: "Counts the orders of a day.",
-  crons: () =>
-    Effect.succeed([
-      { expression: "0 3 * * *", payload: (at) => ({ day: at.toISOString().slice(0, 10) }) },
-    ]),
+export default Plugin.define(Plugin.api("acme/shop", {}), {
+  requires: [AutomationApi],
+  setup: () =>
+    Automation.define(Report, ({ day }) => Effect.map(countOrders, (n) => `${day}: ${n} orders`), {
+      description: "Counts the orders of a day.",
+      crons: () =>
+        Effect.succeed([
+          { expression: "0 3 * * *", payload: (at) => ({ day: at.toISOString().slice(0, 10) }) },
+        ]),
+    }),
 });
 ```
 
@@ -35,14 +39,13 @@ steps:  [{ name: "count orders", attempt: 1, status: "succeeded", result: 12 }]
 
 ## How it behaves
 
-- After a restart the body starts from the top. A finished step answers its saved result and does not run again.
-- The user can switch the schedule of each automation off. A start by hand still works.
-- Work that must not run in many executions at once goes in `Automation.slot`.
-- [automation-ui](../automation-ui/README.md) shows the automations and their executions.
+- The function you give `Automation.define` is the body. After a restart it starts from the top. A finished step, which is an `Activity`, answers its saved result and does not run again.
+- Work that must not run in many executions at once goes in `Automation.slot`. Executions wait their turn.
+- In [automation-ui](../automation-ui/README.md) the user sees executions, switches a schedule off and starts one by hand. A start by hand works with the schedule off.
 - More for plugin authors: [using pico/automation](docs/using.md).
 
 ## Watch out
 
-- Do every effect inside an `Activity`. Code outside one runs again after a restart.
+- Whatever changes something outside, such as writing a file or calling an action, goes inside an `Activity`. Code outside one runs again after a restart.
 - An `Activity` cut by a crash runs again from its start.
 - Old executions stay until something calls `pico/automation/prune`, as [pico/retention](../retention/README.md) does.

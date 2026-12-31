@@ -302,10 +302,10 @@ replace = 'total >= totalLimit'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'counts every word of a new-format README.md toward 300, code and tables included, and names the file, the count and the limit' }
 
 [[mutant]]
-id = 'READMEs: fenced code counts nothing toward 300'
+id = 'READMEs: the words of a fence line count nothing toward 300'
 file = 'scripts/layout/readme-size.ts'
-find = 'else code += wordsIn(line);'
-replace = 'else code += 0;'
+find = 'const total = wordsIn(text);'
+replace = 'const total = units.reduce((sum, unit) => sum + unit.words, 0);'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'counts every word of a new-format README.md toward 300, code and tables included, and names the file, the count and the limit' }
 
 [[mutant]]
@@ -339,8 +339,8 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, 
 [[mutant]]
 id = 'READMEs: a blank line does not end a paragraph'
 file = 'scripts/layout/readme-size.ts'
-find = '} else if (line.trim() === "") flush();'
-replace = '} else if (line.trim() === "") void 0;'
+find = 'else flush();'
+replace = 'else void 0;'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
 
 [[mutant]]
@@ -479,3 +479,17 @@ file = 'scripts/check-layout.ts'
 find = 'package[ \t]*\][ \t]*(?:#.*)?$/u'
 replace = 'package/u'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a Cargo.toml whose version keys sit outside its [package] table' }
+
+[[mutant]]
+id = 'READMEs: a blank line ends a list item'
+file = 'scripts/layout/readme-size.ts'
+find = 'if (open?.kind === "list item") gap = true;'
+replace = 'if (false) gap = true;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }
+
+[[mutant]]
+id = 'READMEs: an unindented line after a list item joins it'
+file = 'scripts/layout/readme-size.ts'
+find = 'if (wasGap && !/^\s/u.test(line) && line.trim() !== "") flush();'
+replace = 'if (false) flush();'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'limits a paragraph, a list item, a nested list item and a table row of a new-format README.md to 40 words, and a fenced block to none' }

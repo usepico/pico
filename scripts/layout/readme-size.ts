@@ -20,8 +20,8 @@ interface Unit {
 
 const unitsOf = (text: string) => {
   const units: Unit[] = [];
-  let code = 0;
   let fenced = false;
+  let gap = false;
   let open: { kind: Unit["kind"]; line: number; text: string } | undefined;
   const flush = () => {
     if (open !== undefined)
@@ -30,14 +30,18 @@ const unitsOf = (text: string) => {
   };
   for (const [at, line] of text.split("\n").entries()) {
     const number = at + 1;
+    const wasGap: boolean = gap;
+    gap = false;
+    if (wasGap && !/^\s/u.test(line) && line.trim() !== "") flush();
     if (fenced) {
       if (fence.test(line)) fenced = false;
-      else code += wordsIn(line);
     } else if (fence.test(line)) {
       flush();
       fenced = true;
-    } else if (line.trim() === "") flush();
-    else if (tableRow.test(line)) {
+    } else if (line.trim() === "") {
+      if (open?.kind === "list item") gap = true;
+      else flush();
+    } else if (tableRow.test(line)) {
       flush();
       units.push({ kind: "table row", line: number, words: wordsIn(line) });
     } else if (listItem.test(line)) {
@@ -47,7 +51,7 @@ const unitsOf = (text: string) => {
     else open.text += ` ${line}`;
   }
   flush();
-  return { units, code };
+  return units;
 };
 
 export const readmeSizeProblems = (path: string, text: string): ReadonlyArray<string> => {
@@ -60,8 +64,8 @@ export const readmeSizeProblems = (path: string, text: string): ReadonlyArray<st
         ]
       : [];
   }
-  const { units, code } = unitsOf(text);
-  const total = code + units.reduce((sum, unit) => sum + unit.words, 0);
+  const units = unitsOf(text);
+  const total = wordsIn(text);
   return [
     ...(total > totalLimit
       ? [`${path} has ${total} words; cut it to ${totalLimit}: ${readmeFormat}.`]

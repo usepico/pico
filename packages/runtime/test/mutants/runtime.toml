@@ -875,3 +875,10 @@ file = 'packages/runtime/src/main.ts'
 find = 'Command.make("pair", {}, () => Home.use(run.pair)).pipe('
 replace = 'Command.make("pair2", {}, () => Home.use(run.pair)).pipe('
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = "prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }
+
+[[mutant]]
+id = 'pair: the clock time is the time of the run, not of the expiry'
+file = 'packages/runtime/src/pair/text.ts'
+find = 'at ${clockTime(expiresAt)}.'
+replace = 'at ${clockTime(now)}.'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "prints a code that decodes to the link beside it, with the host's name and when the link expires, exits 0, and each run's link replaces the one before" }

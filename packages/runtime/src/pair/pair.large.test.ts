@@ -63,7 +63,9 @@ describe("pico pair", () => {
         const relay = yield* serve({});
         const { pico, home } = yield* picoWith(relayOn, relay.url);
         expect((yield* pico("start")).code).toBe(0);
+        const before = Date.now();
         const first = yield* pico("pair");
+        const after = Date.now();
         expect(first.code).toBe(0);
         expect(first.stderr).toBe("");
         const shown = parts(first.stdout);
@@ -72,7 +74,15 @@ describe("pico pair", () => {
         );
         expect(shown.blanks).toEqual(["", "", ""]);
         expect(decoded(shown.code)).toBe(shown.link);
-        expect(shown.after[0]).toMatch(/^The link expires in 10 minutes, at \d\d:\d\d UTC\.$/u);
+        const printed = /^The link expires in 10 minutes, at (\d\d):(\d\d) UTC\.$/u.exec(
+          shown.after[0] ?? "",
+        );
+        expect(printed).not.toBeNull();
+        const minuteOfDay = (millis: number) => Math.floor(millis / 60_000) % 1440;
+        const earliest = minuteOfDay(before + 600_000);
+        const span = (minuteOfDay(after + 600_000) - earliest + 1440) % 1440;
+        const offset = (Number(printed?.[1]) * 60 + Number(printed?.[2]) - earliest + 1440) % 1440;
+        expect(offset).toBeLessThanOrEqual(span);
         expect(shown.after[1]).toBe(
           "Anyone with the link can control this pico: treat it like a password.",
         );

@@ -35,6 +35,7 @@ import {
 } from "./menu/menu-actions.ts";
 import { icon } from "@usepico/ui/client";
 import { groupList } from "./group-list.ts";
+import { GroupingMenu } from "./grouping/grouping-menu.ts";
 import { opener } from "./rows.ts";
 import { noticeView, TreeRoot, undoable } from "./notice.ts";
 import { initial, Target, TreeMessage, TreeModel } from "./tree-model.ts";
@@ -124,7 +125,7 @@ export const Tree = Html.component({
       const { target } = $.model.menu;
       if (target === null) return $.model;
       const lists = AsyncResult.getOrElse($.queries.lists, () => null);
-      const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
+      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
       if (target._tag === "Workspace") {
         const workspace = lists?.workspaces.find(
           (each) => each.workspace.id === target.id,
@@ -143,7 +144,7 @@ export const Tree = Html.component({
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
     ClickedArchive: ($, { session }) => {
-      const groups = AsyncResult.getOrElse($.queries.groups, () => ({ groups: [] })).groups;
+      const groups = AsyncResult.getOrElse($.queries.groups, () => noGroups).groups;
       return $.evolve({ notice: null }).run(askToArchive(groups, session));
     },
     GroupsChanged: ($, { groups, drafts }) => {
@@ -170,10 +171,10 @@ export const Tree = Html.component({
     Hovered: ($, { over }) => {
       if (!over) return $.evolve({ held: null });
       if ($.model.held !== null) return $.model;
-      const { groups } = AsyncResult.getOrElse($.queries.groups, () => noGroups);
+      const value = AsyncResult.getOrElse($.queries.groups, () => noGroups);
       const { more } = AsyncResult.getOrElse($.queries.folds, () => noFolds);
       return $.evolve({
-        held: entered(groups, new Set(more), seenOf($.queries.current, $.model.focus)),
+        held: entered(value, new Set(more), seenOf($.queries.current, $.model.focus)),
       });
     },
     ClickedHeading: ($, { group }) =>
@@ -208,11 +209,8 @@ export const Tree = Html.component({
     const expanded = new Set(folds.more);
     const seen = seenOf(h.queries.current, focus);
     const groups = AsyncResult.value(h.queries.groups);
-    const draftOf = new Map(
-      Option.getOrElse(groups, () => ({ drafts: [] })).drafts.map(
-        (node) => [node.id, node] as const,
-      ),
-    );
+    const value = Option.getOrElse(groups, () => noGroups);
+    const draftOf = new Map(value.drafts.map((node) => [node.id, node] as const));
     // The groups wait until pico/loop has told the archived sessions apart from the others.
     const lists =
       AsyncResult.isSuccess(h.queries.lists) && Option.isNone(groups)
@@ -234,10 +232,16 @@ export const Tree = Html.component({
               .children("The sessions could not be loaded."),
           ],
           onSuccess: () => [
-            opener(h, TreeMessage.ClickedNew)
-              .key("new")
-              .class(styles.new)
-              .children(icon(h, "square-pen", styles.icon), "New session"),
+            h.header
+              .key("top")
+              .class(styles.top)
+              .children(
+                opener(h, TreeMessage.ClickedNew)
+                  .key("new")
+                  .class(styles.new)
+                  .children(icon(h, "square-pen", styles.icon), "New session"),
+                GroupingMenu(h, { key: "grouping", props: {} }),
+              ),
             ContextMenu.ContextMenu(h, {
               key: "menu",
               props: { open: menu.open, items: itemsOf(menu.target) },
@@ -255,11 +259,8 @@ export const Tree = Html.component({
               },
               view: (parts) =>
                 groupList(h, parts, {
-                  shown: withHeld(
-                    Option.getOrElse(groups, () => noGroups).groups,
-                    held,
-                    bringOf(h.queries.current),
-                  ),
+                  shown: withHeld(value, held, bringOf(h.queries.current)),
+                  grouping: value.grouping,
                   collapsed,
                   expanded,
                   seen,

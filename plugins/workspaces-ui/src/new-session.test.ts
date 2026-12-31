@@ -45,7 +45,7 @@ describe("New in the session tree", () => {
   }) =>
     Effect.gen(function* () {
       opened.length = 0;
-      click(element, "nav > button");
+      click(element, "nav > header > button");
       yield* settled(() => opened.length > 0);
       expect(opened).toMatchObject([
         { feature: "pico/conversation-ui/conversation", where: "reuse" },
@@ -90,7 +90,7 @@ describe("New in the session tree", () => {
         yield* drafts.begin(s2, demo.id);
         yield* drafts.update(s2, typed("hello"));
         yield* settled(() => treeOf(element)[0]?.length === 3);
-        for (const selector of ["nav > button", "nav li > div > button"]) {
+        for (const selector of ["nav > header > button", "nav li > div > button"]) {
           opened.length = 0;
           send(element, selector, "click", { ctrlKey: true });
           yield* idle;
@@ -233,7 +233,7 @@ describe("New in the session tree", () => {
         yield* settled(() => treeOf(element).length === 1);
         yield* before.set.holdWorkspaces(true);
         yield* idle;
-        click(element, "nav > button");
+        click(element, "nav > header > button");
         yield* settled(() => before.opened.length > 0);
         expect((yield* before.drafts.of(sessionIn(before.opened[0]?.props))).start?.workspace).toBe(
           demo.id,

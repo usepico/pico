@@ -70,10 +70,29 @@ export type Trigger = (
   opens?: ReturnType<typeof rowOpens>,
 ) => ReturnType<H["div"]["attr"]>;
 
-const slotOf = <Msg>(h: Html.H<Msg>, { mark, lastMessage }: Session, now: number | null) =>
-  mark === null ? (now === null ? "" : ageLabel(lastMessage, now)) : shapeOf(h, mark);
+const slotOf = <Msg>(
+  h: Html.H<Msg>,
+  { mark, lastMessage, workspace }: Session,
+  now: number | null,
+  showsWorkspace: boolean,
+) =>
+  showsWorkspace
+    ? [
+        mark !== null && shapeOf(h, mark),
+        workspace !== null && h.span.class(styles.workspace).children(workspace.name),
+      ]
+    : mark === null
+      ? now === null
+        ? ""
+        : ageLabel(lastMessage, now)
+      : shapeOf(h, mark);
 
-const ownContent = <Msg>(h: Html.H<Msg>, session: Session, now: number | null) => {
+const ownContent = <Msg>(
+  h: Html.H<Msg>,
+  session: Session,
+  now: number | null,
+  showsWorkspace: boolean,
+) => {
   const { id, title, mark } = session;
   return h.div
     .class(styles.own)
@@ -82,9 +101,9 @@ const ownContent = <Msg>(h: Html.H<Msg>, session: Session, now: number | null) =
       h.span.class(styles.name).attr("aria-hidden", "true").children(title),
       h.span.class(styles.slot).children(
         h.span
-          .class(styles.shown)
+          .class(styles.shown, showsWorkspace && styles.named)
           .attr("aria-hidden", "true")
-          .children(slotOf(h, session, now)),
+          .children(slotOf(h, session, now, showsWorkspace)),
         mark !== "running" &&
           mark !== "needs you" &&
           h.button
@@ -103,14 +122,19 @@ const ownContent = <Msg>(h: Html.H<Msg>, session: Session, now: number | null) =
 const stateLine = (session: Session, now: number | null) =>
   session.mark !== null ? markWords[session.mark] : now === null ? null : sinceLine(session, now);
 
+const workspaceName = ({ workspace }: Pick<Session, "workspace">, showsWorkspace: boolean) =>
+  showsWorkspace && workspace !== null ? workspace.name : null;
+
 const sessionItem = (
   h: H,
   trigger: Trigger,
   session: Session,
   current: boolean,
   now: number | null,
+  showsWorkspace: boolean,
 ) => {
   const { id, title, mark } = session;
+  const where = workspaceName(session, showsWorkspace);
   return h.li
     .key(id)
     .class(styles.listed)
@@ -120,13 +144,18 @@ const sessionItem = (
       trigger({ _tag: "Session", id })
         .attr(
           "title",
-          [title, stateLine(session, now), id].filter((line) => line !== null).join("\n"),
+          [title, where, stateLine(session, now), id].filter((line) => line !== null).join("\n"),
         )
         .children(
           openerOf(h, id, current)
             .attr(
               "aria-description",
-              mark === null ? (stateLine(session, now) ?? undefined) : undefined,
+              [
+                mark === null ? stateLine(session, now) : null,
+                where === null ? null : `Workspace ${where}`,
+              ]
+                .filter((line) => line !== null)
+                .join(", ") || undefined,
             )
             .class(styles.opener)
             .attr("data-mark", mark ?? undefined)
@@ -138,8 +167,8 @@ const sessionItem = (
           h.div.class(styles.content).children(
             SessionRow.render(h, {
               key: id,
-              props: { session, current },
-              fallback: () => ownContent(h, session, now),
+              props: { session, current, showsWorkspace },
+              fallback: () => ownContent(h, session, now, showsWorkspace),
             }),
           ),
         ),
@@ -150,22 +179,32 @@ const draftItem = (
   h: H,
   trigger: Trigger,
   { id, name, sending }: DraftNode,
+  workspace: Session["workspace"],
   restored: boolean,
   current: boolean,
+  showsWorkspace: boolean,
 ) => {
+  const where = workspaceName({ workspace }, showsWorkspace);
   const row = openerOf(h, id, current)
     .class(styles.session, styles.draft)
+    .attr("aria-description", where === null ? undefined : `Workspace ${where}`)
     .children(
       h.span.class(styles.name).children(name),
       " ",
-      h.span.class(styles.mark).children(sending ? "Sending" : "Draft"),
+      h.span
+        .class(styles.mark, where !== null && styles.named)
+        .children(
+          sending ? "Sending" : "Draft",
+          where !== null &&
+            h.span.class(styles.workspace).attr("aria-hidden", "true").children(where),
+        ),
     );
   return h.li
     .key(id)
     .class(styles.listed, styles.draftItem)
     .children(
       trigger({ _tag: "Draft", id }, rowOpens(id))
-        .attr("title", `${name}\n${id}`)
+        .attr("title", [name, where, id].filter((line) => line !== null).join("\n"))
         .children(
           restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
         ),
@@ -192,10 +231,11 @@ export const groupSection = (
     readonly focused: SessionId | null;
     readonly drafts: ReadonlyMap<SessionId, DraftNode>;
     readonly now: number | null;
+    readonly showsWorkspace: boolean;
   },
 ) => {
   const { id, title, sessions } = group;
-  const { collapsed, restored, current, focused, drafts, now } = options;
+  const { collapsed, restored, current, focused, drafts, now, showsWorkspace } = options;
   return h.section
     .key(id)
     .class(styles.group)
@@ -211,11 +251,26 @@ export const groupSection = (
           : h.ul.class(styles.sessions).children(
               ...rows.map((session) => {
                 if (!session.draft)
-                  return sessionItem(h, trigger, session, session.id === current, now);
+                  return sessionItem(
+                    h,
+                    trigger,
+                    session,
+                    session.id === current,
+                    now,
+                    showsWorkspace,
+                  );
                 const node = drafts.get(session.id);
                 return (
                   node !== undefined &&
-                  draftItem(h, trigger, node, node.id === restored, node.id === current)
+                  draftItem(
+                    h,
+                    trigger,
+                    node,
+                    session.workspace,
+                    node.id === restored,
+                    node.id === current,
+                    showsWorkspace,
+                  )
                 );
               }),
               button !== null &&
@@ -244,6 +299,6 @@ export const OwnRow = Html.component({
   update: ($) => $.model,
   view: (h) => {
     const now = AsyncResult.getOrElse(h.queries.now, () => null);
-    return ownContent(h, h.props.session, now);
+    return ownContent(h, h.props.session, now, h.props.showsWorkspace);
   },
 });

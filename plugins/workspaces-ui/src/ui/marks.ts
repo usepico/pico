@@ -9,4 +9,5 @@ export type Marked = typeof MarkList.Type;
 export class Marks extends Query.StreamService<Marks>()("pico/workspaces-ui/Marks", {
   success: MarkList,
   error: Schema.String,
+  persist: true,
 }) {}

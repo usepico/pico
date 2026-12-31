@@ -54,6 +54,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => tree.getByRole("button", { name: "New session" }).waitFor());
         expect(yield* promise(() => tree.getByRole("button").allInnerTexts())).toStrictEqual([
           "New session",
+          "",
         ]);
         yield* promise(() => tree.getByText("No sessions yet").waitFor());
         yield* pressNew(window);

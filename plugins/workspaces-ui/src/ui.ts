@@ -14,7 +14,7 @@ import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { UnreadApi } from "@usepico/unread/api";
 import { KeysUi } from "@usepico/keys-ui/api";
 import { PaletteUi } from "@usepico/palette-ui/api";
-import { Daemon, type DaemonFailed, Drafts, FirstOpen, UiPlugin } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, Drafts, FirstOpen, Icons, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { MentionsUi } from "@usepico/mentions-ui/api";
 import {
@@ -40,7 +40,14 @@ import { paletteSources } from "./ui/palette.ts";
 import { used } from "./ui/mention/session-lookup.ts";
 import { OwnRow } from "./ui/rows.ts";
 import { folds } from "./ui/folds/folds.ts";
+import { grouping } from "./ui/grouping/grouping-state.ts";
 import { Tree } from "./ui/tree.ts";
+
+declare module "@usepico/ui/client" {
+  interface PluginIcons {
+    "pico-workspaces-ui-grouping": true;
+  }
+}
 
 const searchGroups = [
   { type: ActionName.make(sessionsType), title: "Sessions" },
@@ -139,18 +146,27 @@ const lists = Lists.toLayer(
 
 // pico/unread gives the marks. Without it the tree marks only the sessions that wait for the user or run,
 // from pico/loop/states, which it reads for marks only then, as it sends every session at each change. Any
-// other failure leaves the tree without marks. A subscription ends at its first failure, so after
+// other failure leaves the marks known so far. A subscription ends at its first failure, so after
 // one the list of sessions, which comes anew at each connection, asks again.
 const marks = Marks.toLayer(
   Daemon.useSync((daemon) => () => {
     const marked = daemon
       .subscribe(UnreadApi.actions.list, {})
       .pipe(Stream.map((rows) => rows.map(({ session, mark }) => ({ session, mark }))));
+    const known = Stream.concat(
+      Stream.fromEffect(
+        Effect.map(Marks.peek({}), (marks) => AsyncResult.getOrElse(marks, (): Marked => [])),
+      ),
+      Stream.never,
+    );
     const ask = marked.pipe(
       Stream.catch((failed) =>
         isMissing(failed)
-          ? daemon.subscribe(LoopApi.actions.states, {}).pipe(Stream.map(statesAsMarks))
-          : Stream.concat(Stream.succeed<Marked>([]), Stream.never),
+          ? daemon.subscribe(LoopApi.actions.states, {}).pipe(
+              Stream.map(statesAsMarks),
+              Stream.catch(() => known),
+            )
+          : known,
       ),
     );
     const asked = marked.pipe(
@@ -195,7 +211,12 @@ const chat = UiPlugin.preset({
   }).pipe(Effect.provide(members)),
 });
 
-const treeSources = Layer.mergeAll(marks, sessionStates, Layer.provideMerge(lists, members));
+const treeSources = Layer.mergeAll(
+  marks,
+  sessionStates,
+  grouping,
+  Layer.provideMerge(lists, members),
+);
 
 const searchable = Layer.mergeAll(draftRows, used, sessionStates).pipe(
   Layer.provideMerge(Layer.provideMerge(lists, members)),
@@ -222,6 +243,13 @@ export default UiPlugin.define(WorkspacesUi, {
   commands: [starting],
   presets: [chat],
   hooks: [
+    Icons.on("init", (icons) => ({
+      ...icons,
+      "pico-workspaces-ui-grouping": {
+        paint: "stroke",
+        paths: ["M3 6h18", "M7 12h10", "M10 18h4"],
+      },
+    })),
     FirstOpen.on("extend", () => chat.id),
     KeysUi.hooks.bindings.on("extend", (all) => [
       ...all,

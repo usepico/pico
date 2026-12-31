@@ -2,7 +2,7 @@ import * as Html from "effect/ui/html/Html";
 import type { SessionId } from "@usepico/transcript/api";
 import { icon, isMod } from "@usepico/ui/client";
 import { markCounts } from "../fold.ts";
-import type { Group } from "../groups.ts";
+import { needsYouGroup, type Group, totalled } from "../groups.ts";
 import { markWords, shapeOf } from "./mark-shapes.ts";
 import { TreeMessage } from "./tree-model.ts";
 import styles from "./tree.module.css";
@@ -33,6 +33,7 @@ export const heading = (
       })
       .on("click", folds(TreeMessage.ClickedHeading({ group: id })))
       .children(
+        id === needsYouGroup && h.span.class(styles.asks).attr("aria-hidden", "true").children("?"),
         h.span.class(styles.headingName).children(title),
         icon(h, "chevron-down", styles.chevron),
         collapsed &&
@@ -47,6 +48,15 @@ export const heading = (
               ),
             ),
           ),
+        totalled(id) &&
+          h.span
+            .class(styles.total)
+            .children(
+              h.span.attr("aria-hidden", "true").children(String(sessions.length)),
+              h.span
+                .class(styles.visuallyHidden)
+                .children(`, ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`),
+            ),
       ),
   );
 

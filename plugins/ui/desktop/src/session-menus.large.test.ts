@@ -146,7 +146,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         const heading = (name: string) => treeOf(window).getByRole("heading", { name });
         const chat = newPage(window).section;
-        yield* promise(() => treeOf(window).locator(":scope > button").click());
+        yield* promise(() => treeOf(window).locator("header > button").click());
         yield* promise(() => chat.getByRole("button", { name: "Workspace: harbor" }).waitFor());
         yield* promise(() => heading("harbor").click({ button: "right" }));
         expect(yield* menuItems(window)).toStrictEqual(["Rename", "Change folder…", "Archive"]);

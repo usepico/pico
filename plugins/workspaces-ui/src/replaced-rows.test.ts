@@ -113,12 +113,12 @@ describe("the buttons of pico other than a session's", () => {
         expect(send(element, draft, "keydown", { key: "Enter", ctrlKey: true })).toBe("taken");
         yield* settled(() => opened.length > 0);
         expect(opened).toStrictEqual([conversation(s3, "beside")]);
-        expect(send(element, "nav > button", "keydown", { key: "c", ctrlKey: true })).toBe(
+        expect(send(element, "nav > header > button", "keydown", { key: "c", ctrlKey: true })).toBe(
           "left to the browser",
         );
-        expect(send(element, "nav > button", "keydown", { key: "Enter", ctrlKey: true })).toBe(
-          "taken",
-        );
+        expect(
+          send(element, "nav > header > button", "keydown", { key: "Enter", ctrlKey: true }),
+        ).toBe("taken");
       }).pipe(Effect.scoped),
   );
 });

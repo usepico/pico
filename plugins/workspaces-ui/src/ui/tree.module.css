@@ -23,13 +23,21 @@
   height: 14px;
 }
 
-.new {
+.top {
   display: flex;
   flex: none;
+  gap: 4px;
+  margin: 0 max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+}
+
+.new {
+  display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   height: 32px;
-  margin: 0 max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+  margin: 0;
   padding: 0 9px;
   border: 0;
   border-radius: 8px;
@@ -46,6 +54,44 @@
 .new:hover {
   background: var(--hover);
   color: var(--foreground);
+}
+
+.by {
+  flex: none;
+}
+
+.byButton {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s;
+}
+
+.byButton:is(:hover, [data-pressed]) {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.byButton:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
 }
 
 .groups {
@@ -267,10 +313,27 @@
 .slot {
   position: relative;
   display: grid;
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 45%;
   place-items: center end;
   align-self: stretch;
   min-width: 26px;
+}
+
+.shown.named,
+.mark.named {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.workspace {
+  min-width: 0;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shown {
@@ -484,8 +547,13 @@
     min-height: 44px;
   }
 
-  .new {
+  .new,
+  .byButton {
     height: 40px;
+  }
+
+  .byButton {
+    width: 40px;
   }
 
   .discard {
@@ -665,6 +733,19 @@
   gap: 4px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.heading > .fold > .asks {
+  margin-inline-end: 3px;
+}
+
+.total {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.counts + .total {
+  margin-inline-start: 8px;
 }
 
 .more {

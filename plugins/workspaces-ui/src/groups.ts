@@ -25,7 +25,12 @@ export const Group = Schema.Struct({
 });
 export type Group = typeof Group.Type;
 
+export const Grouping = Schema.Literals(["workspace", "needs-you"]);
+export type Grouping = typeof Grouping.Type;
+
 const ownPrefix = "pico/workspaces-ui/";
+export const needsYouGroup = `${ownPrefix}needs-you`;
+export const recentGroup = `${ownPrefix}recent`;
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -36,6 +41,8 @@ export const createdOf = (id: SessionId) => {
 };
 
 const isWorkspace = Schema.is(WorkspaceId);
+
+const newestFirst = (a: Listed, b: Listed) => b.lastMessage - a.lastMessage;
 
 type Workspaces = ReadonlyArray<{
   readonly workspace: { readonly id: string; readonly name: string };
@@ -78,10 +85,34 @@ export const valueOf = (
             workspace: own,
             draft: false,
           }))
-          .toSorted((a, b) => b.lastMessage - a.lastMessage),
+          .toSorted(newestFirst),
       ],
     };
   });
+
+const statusOf = (session: Listed) =>
+  session.mark === "needs you" || session.mark === "failed" ? needsYouGroup : recentGroup;
+
+export const byStatus = (groups: ReadonlyArray<Group>): ReadonlyArray<Group> => {
+  const all = groups.flatMap(({ sessions }) => sessions);
+  const needs = all.filter((session) => statusOf(session) === needsYouGroup);
+  const rest = all.filter((session) => statusOf(session) === recentGroup);
+  return [
+    { id: needsYouGroup, title: "Needs you", sessions: needs.toSorted(newestFirst) },
+    {
+      id: recentGroup,
+      title: "Recent",
+      sessions: [
+        ...rest.filter(({ draft }) => draft).toSorted(newestFirst),
+        ...rest.filter(({ draft }) => !draft).toSorted(newestFirst),
+      ],
+    },
+  ].filter(({ sessions }) => sessions.length > 0);
+};
+
+export const namesWorkspace = (grouping: Grouping, _group: string) => grouping === "needs-you";
+
+export const totalled = (group: string) => group === needsYouGroup || group === recentGroup;
 
 const same = (a: Listed, b: Listed) =>
   a.id === b.id &&

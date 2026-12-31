@@ -271,7 +271,7 @@ describe("the menu of a session row", () => {
       rightClick(element, rowOf(0));
       yield* settled(() => menuLabels(element).length > 0);
       pick(element, "Archive");
-      yield* settled(() => status(element) === "Archived Title 0");
+      yield* settled(() => status(element) === "Archived Title 0" && rows(element).length === 1);
       daemon.answer("pico/loop/archive", () => Effect.fail(offline));
       click(element, "nav > div > button");
       yield* settled(() => alert(element) !== undefined);
@@ -639,7 +639,7 @@ describe("a menu", () => {
           keyOn(element, row, init);
           yield* settled(() => isOpen(element));
           expect(menuLabels(element)).toStrictEqual(["Open to the side", "Copy ID", "Archive"]);
-          keyOn(element, '[role="menu"]', { key: "Escape" });
+          keyOn(element, 'nav > div [role="menu"]', { key: "Escape" });
           yield* settled(() => !isOpen(element));
           yield* settled(() => dom.document.activeElement === element.querySelector(row));
           expect(dom.document.activeElement).toBe(element.querySelector(row));

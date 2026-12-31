@@ -1,4 +1,6 @@
 import * as Feature from "effect/ui/Feature";
+import { fileMention, isFileMentionId } from "@usepico/files-tools/api";
+import { readMention } from "@usepico/mentions/api";
 import { Links } from "@usepico/ui/client";
 import { FilePage } from "../api.ts";
 import type { Line } from "../schemas.ts";
@@ -52,4 +54,13 @@ export const claimPaths = Links.on("final", (link) => {
   return props === undefined
     ? link
     : { ...link, target: { feature: FilePage[Feature.TypeId].name, props } };
+});
+
+// The id of a file mention is the path as it is: `:12`, `#` and `?` are part of the name.
+export const claimFileMentions = Links.on("final", (link) => {
+  if (link.target !== null) return link;
+  const mention = readMention(link.href);
+  return mention?.type === fileMention && isFileMentionId(mention.id)
+    ? { ...link, target: { feature: FilePage[Feature.TypeId].name, props: { path: mention.id } } }
+    : link;
 });

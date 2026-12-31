@@ -9,7 +9,9 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
+    "@usepico/files-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/mentions": "workspace:*",
     "@usepico/mentions-ui": "workspace:*",
     "@usepico/palette-ui": "workspace:*",
     "@usepico/skills": "workspace:*",
@@ -19,7 +21,6 @@
   "devDependencies": {
     "@usepico/composer-ui": "workspace:*",
     "@usepico/kernel": "workspace:*",
-    "@usepico/mentions": "workspace:*",
     "@usepico/transcript": "workspace:*"
   }
 }

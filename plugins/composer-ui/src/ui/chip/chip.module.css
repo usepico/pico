@@ -16,3 +16,19 @@
   user-select: none;
   -webkit-user-select: none;
 }
+
+.opens {
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.opens:hover {
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.opens:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}

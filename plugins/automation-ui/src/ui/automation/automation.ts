@@ -157,6 +157,12 @@ export const AutomationView = Html.component({
                   .children(icon(h, "play", styles.icon), "Start"),
               ),
           ),
+          isConnected(link) &&
+            registered._tag === "None" &&
+            h.p
+              .class(styles.muted)
+              .attr("role", "status")
+              .children("No such automation is registered. Its plugin may be off, or it is gone."),
           Option.isSome(registered) &&
             Option.isSome(overview) &&
             schedule(h, {

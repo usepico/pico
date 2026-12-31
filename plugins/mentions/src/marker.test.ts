@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import { parseMentions, writeMention } from "./api.ts";
+import { parseMentions, readMention, writeMention } from "./api.ts";
 
 const type = "pico/files-tools/file";
+
+const hrefOf = (marker: string) => marker.slice(marker.indexOf("](") + 2, -1);
 
 describe("the mention marker", () => {
   it("writes the documented form and parses it back with its positions", () => {
@@ -17,6 +19,7 @@ describe("the mention marker", () => {
         label: "login.ts",
         type,
         id: "/Users/me/harbor/src/login.ts",
+        href: "mention:pico/files-tools/file?id=%2FUsers%2Fme%2Fharbor%2Fsrc%2Flogin.ts",
       },
     ]);
   });
@@ -35,7 +38,7 @@ describe("the mention marker", () => {
     const marker = writeMention({ label, type, id });
     const text = `before ${marker} after`;
     expect(parseMentions(text)).toStrictEqual([
-      { start: 7, end: 7 + marker.length, label, type, id },
+      { start: 7, end: 7 + marker.length, label, type, id, href: hrefOf(marker) },
     ]);
   });
 
@@ -46,7 +49,7 @@ describe("the mention marker", () => {
       "[@a\\nb\\r\\nc\u2028d\\\\n](mention:pico/files-tools/file?id=%2Fx%2Fa%0Ab)",
     );
     expect(parseMentions(marker)).toStrictEqual([
-      { start: 0, end: marker.length, label, type, id: "/x/a\nb" },
+      { start: 0, end: marker.length, label, type, id: "/x/a\nb", href: hrefOf(marker) },
     ]);
   });
 
@@ -104,5 +107,44 @@ describe("the mention marker", () => {
     const started = performance.now();
     parseMentions(text);
     expect(performance.now() - started).toBeLessThan(30_000);
+  });
+
+  describe("reading a mention href", () => {
+    it.each([
+      ["spaces", "my notes 2.md", "/Users/me/harbor/my notes 2.md"],
+      ["Chinese", "登录.ts", "/Users/me/港口/登录.ts"],
+      ["parentheses", "f(1).ts", "/x/f(1).ts"],
+      ["a question mark, a hash and an ampersand", "a?b#c&d", "/x/a?b#c&d=1"],
+      ["a percent sign", "100%", "/x/100%25%zz"],
+      ["a line number", "notes:12", "/x/notes:12"],
+    ])("gives the type and the decoded id that the marker holds, with %s", (_name, label, id) => {
+      const [found] = parseMentions(writeMention({ label, type, id }));
+      expect(found?.href.startsWith("mention:")).toBe(true);
+      expect(readMention(found?.href ?? "")).toStrictEqual({ type, id });
+    });
+
+    it.each([
+      ["a web link", "https://example.com/a?id=1"],
+      ["no scheme", "pico/files-tools/file?id=%2Fa"],
+      ["another scheme", "mentions:pico/files-tools/file?id=%2Fa"],
+      ["a scheme in capitals", "MENTION:pico/files-tools/file?id=%2Fa"],
+      ["a type of two parts", "mention:pico/file?id=%2Fa"],
+      ["a type with capitals", "mention:Pico/files-tools/file?id=%2Fa"],
+      ["no id", "mention:pico/files-tools/file"],
+      ["an empty id", "mention:pico/files-tools/file?id="],
+      ["a bad percent escape", "mention:pico/files-tools/file?id=%E0%A4%A"],
+      ["invalid UTF-8", "mention:pico/files-tools/file?id=%ED%A0%80"],
+      ["a raw space in the id", "mention:pico/files-tools/file?id=a b"],
+      ["a raw slash in the id", "mention:pico/files-tools/file?id=/a"],
+      ["a second parameter", "mention:pico/files-tools/file?id=%2Fa&x=1"],
+      ["a fragment", "mention:pico/files-tools/file?id=%2Fa#top"],
+      ["a closing parenthesis", "mention:pico/files-tools/file?id=%2Fa)"],
+      ["a marker around it", "[@a](mention:pico/files-tools/file?id=%2Fa)"],
+      ["text before it", " mention:pico/files-tools/file?id=%2Fa"],
+      ["two mentions", "mention:pico/files-tools/file?id=%2Famention:pico/files-tools/file?id=%2Fb"],
+      ["an empty href", ""],
+    ])("gives undefined for %s", (_name, href) => {
+      expect(readMention(href)).toBeUndefined();
+    });
   });
 });

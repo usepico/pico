@@ -13,6 +13,8 @@ export { Reader, ReaderAnswer, ReaderInput } from "./reader.ts";
 
 export const fileMention = "pico/files-tools/file";
 
+export const isFileMentionId = (id: string) => id.startsWith("/");
+
 const Where = {
   cwd: Schema.optionalKey(Schema.String),
   session: Schema.optionalKey(

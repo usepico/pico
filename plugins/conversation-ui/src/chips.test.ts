@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { settled } from "@usepico/composer-ui/testing";
+import { sessionId, settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { writeMention } from "@usepico/mentions/api";
+import { sessionMention } from "@usepico/transcript/api";
 import type { Window } from "happy-dom";
 import { daemonDouble, entry, reply, show } from "../test/conversation.ts";
 
@@ -77,5 +78,75 @@ it.effect("leaves a marker in a reply as text", () =>
     const { element } = yield* show(double, s1);
     yield* settled(() => element.textContent?.includes(harbor) === true);
     expect(element.querySelector("[data-mention]")).toBeNull();
+  }),
+);
+
+const other = sessionId(2);
+const sessionChip = writeMention({ label: "Fix login redirect", type: sessionMention, id: other });
+const stranger = writeMention({ label: "harbor", type: "acme/words/word", id: "harbor" });
+const badSession = writeMention({ label: "gone", type: sessionMention, id: "not-a-session" });
+
+const shownChips = Effect.gen(function* () {
+  const double = yield* daemonDouble;
+  yield* double.commit([
+    entry(
+      s1,
+      "input",
+      { from: "pico/server", text: `as in ${sessionChip}, ${stranger} and ${badSession}` },
+      "01KDVDNAZ9GMVY4WD7SY5WV002",
+    ),
+  ]);
+  const { element, opened } = yield* show(double, s1);
+  const chips = () => [...element.querySelectorAll('[aria-label="User"] [data-mention]')];
+  yield* settled(() => chips().length === 3);
+  yield* settled(() => chips()[0]?.getAttribute("role") === "link");
+  return { chips: chips(), opened };
+});
+
+it.effect(
+  "makes the chip of a session mention a link that opens the conversation with reveal, and leaves the chips no plugin claims gray, inert and out of the tab order",
+  () =>
+    Effect.gen(function* () {
+      dom.getSelection().removeAllRanges();
+      const { chips, opened } = yield* shownChips;
+      expect(
+        chips.map((chip) => [
+          chip.getAttribute("role"),
+          chip.getAttribute("tabindex"),
+          chip.getAttribute("aria-label"),
+          chip.hasAttribute("data-marker"),
+        ]),
+      ).toStrictEqual([
+        ["link", "0", "Fix login redirect", true],
+        ["img", null, "harbor", true],
+        ["img", null, "gone", true],
+      ]);
+      for (const chip of chips)
+        chip.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, button: 0 }));
+      yield* settled(() => opened.length > 0);
+      yield* settled(() => opened.length > 1);
+      expect(opened).toStrictEqual([
+        { feature: "pico/conversation-ui/conversation", props: { session: other }, where: "reveal" },
+      ]);
+    }),
+);
+
+it.effect("opens the chip beside with Enter and Mod, and does not open from a selection", () =>
+  Effect.gen(function* () {
+    const { chips, opened } = yield* shownChips;
+    const chip = chips[0];
+    const text = chip?.firstChild;
+    if (chip == null || text == null) throw new Error("no chip");
+    dom.getSelection().setBaseAndExtent(text, 0, text, 3);
+    chip.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, button: 0 }));
+    yield* settled(() => opened.length > 0);
+    expect(opened).toStrictEqual([]);
+    dom.getSelection().removeAllRanges();
+    chip.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    chip.dispatchEvent(
+      new dom.KeyboardEvent("keydown", { key: "Enter", bubbles: true, ctrlKey: true }),
+    );
+    yield* settled(() => opened.length > 1);
+    expect(opened.map(({ where }) => where)).toStrictEqual(["reveal", "beside"]);
   }),
 );

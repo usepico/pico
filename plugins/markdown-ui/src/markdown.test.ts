@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
 import { type Block, BlockView, EmbedView, MarkdownUi } from "@usepico/markdown-ui/api";
+import { readMention } from "@usepico/mentions/api";
 import { Layout, Links, UiPlugin } from "@usepico/ui/client";
 import type { Element, HTMLInputElement } from "happy-dom";
 import { settled, show, showChanging, shownAs } from "@usepico/markdown-ui/testing";
@@ -101,6 +102,23 @@ const notesUi = UiPlugin.define(UiPlugin.api("acme/notes-ui", {}), {
             target: {
               feature: "acme/notes-ui/note-page",
               props: { href: link.href, base: link.base },
+            },
+          }
+        : link,
+    ),
+  ],
+});
+
+// Claims every link for acme/harbor-ui's page, with the mention it reads from the href, if any, as its props.
+const harborUi = UiPlugin.define(UiPlugin.api("acme/harbor-ui", {}), {
+  hooks: [
+    Links.on("final", (link) =>
+      link.target === null
+        ? {
+            ...link,
+            target: {
+              feature: "acme/harbor-ui/page",
+              props: { mention: readMention(link.href) ?? null },
             },
           }
         : link,
@@ -465,5 +483,68 @@ describe("Markdown", () => {
           expect(opened.map(({ where }) => where)).toStrictEqual(["beside", "reuse"]);
         }),
     );
+
+    describe("a mention in a reply", () => {
+      const harbor = "mention:acme/harbor/note?id=%2Fa%20b";
+      const shownLinks = Effect.gen(function* () {
+        const opened: Array<Parameters<typeof Layout.make>[0]> = [];
+        const element = yield* show(`[@harbor](${harbor}) and [site](site.md)`, [harborUi], [], opened);
+        yield* settled(() => element.querySelectorAll('a[role="link"]').length === 2);
+        const [mention, plain] = [...element.querySelectorAll("a")] as unknown as Array<EventTarget>;
+        const fire = (link: EventTarget | undefined, event: Event) =>
+          Effect.gen(function* () {
+            const before = opened.length;
+            link?.dispatchEvent(event);
+            yield* settled(() => opened.length > before);
+            return opened.at(-1);
+          });
+        return { mention, plain, fire, opened };
+      });
+
+      it.effect(
+        "opens a click on it with reveal, so that a session it names never takes the place of the conversation, and a click on another link with reuse",
+        () =>
+          Effect.gen(function* () {
+            const { mention, plain, fire } = yield* shownLinks;
+            expect(yield* fire(mention, mouse())).toStrictEqual({
+              feature: "acme/harbor-ui/page",
+              props: { mention: { type: "acme/harbor/note", id: "/a b" } },
+              where: "reveal",
+            });
+            expect((yield* fire(plain, mouse()))?.where).toBe("reuse");
+            expect((yield* fire(mention, key("Enter")))?.where).toBe("reveal");
+          }),
+      );
+
+      it.effect("opens it beside with Mod", () =>
+        Effect.gen(function* () {
+          yield* onPlatform("Win32");
+          const { mention, fire } = yield* shownLinks;
+          expect((yield* fire(mention, mouse({ ctrlKey: true })))?.where).toBe("beside");
+          expect((yield* fire(mention, key("Enter", { ctrlKey: true })))?.where).toBe("beside");
+        }),
+      );
+    });
+
+    describe("a click that ends a selection", () => {
+      const selectText = (link: EventTarget) => {
+        const text = (link as unknown as { firstChild: Node }).firstChild;
+        document.getSelection()?.setBaseAndExtent(text, 0, text, 1);
+      };
+
+      it.effect("opens nothing, while Enter still opens", () =>
+        Effect.gen(function* () {
+          const { link, fire, opened } = yield* shownLink;
+          selectText(link);
+          yield* fire(mouse(), 0);
+          expect(opened).toStrictEqual([]);
+          yield* fire(key("Enter"), 1);
+          expect(opened).toHaveLength(1);
+          document.getSelection()?.removeAllRanges();
+          yield* fire(mouse(), 2);
+          expect(opened).toHaveLength(2);
+        }),
+      );
+    });
   });
 });

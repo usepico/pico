@@ -25,6 +25,7 @@ export { Layout, Where } from "./tabs/layout.ts";
 export { NewTab, type NewTabRequest, NewTabRequests } from "./tabs/new-tab.ts";
 export { PanelId } from "./tabs/panel.ts";
 export { Links } from "./links.ts";
+export { OpenLink } from "./open-link.ts";
 export { isMod } from "./mod.ts";
 export { type ShownTab, type ShownTabs, Tabs } from "./tabs/tabs.ts";
 export { type Drawing, Icons } from "./icons/icons.ts";

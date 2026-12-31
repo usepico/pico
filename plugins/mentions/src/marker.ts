@@ -4,13 +4,15 @@ export interface Mention {
   readonly label: string;
   readonly type: string;
   readonly id: string;
+  readonly href: string;
 }
 
 const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const typePattern = new RegExp(`^${kebab}/${kebab}/${kebab}$`, "u");
 const typeChars = /[a-z0-9/-]/u;
 const idChars = /[A-Za-z0-9%._~!*'-]/u;
-const prefix = "](mention:";
+const scheme = "mention:";
+const prefix = `](${scheme}`;
 const idKey = "?id=";
 
 const breaks: Readonly<Record<string, string>> = { "\n": "n", "\r": "r" };
@@ -49,14 +51,34 @@ const decoded = (raw: string) => {
   }
 };
 
+const targetAt = (text: string, typeStart: number) => {
+  const typeEnd = runEnd(text, typeStart, typeChars);
+  if (!text.startsWith(idKey, typeEnd)) return undefined;
+  const type = text.slice(typeStart, typeEnd);
+  if (!typePattern.test(type)) return undefined;
+  const idStart = typeEnd + idKey.length;
+  const end = runEnd(text, idStart, idChars);
+  if (end === idStart) return undefined;
+  const id = decoded(text.slice(idStart, end));
+  return id === undefined ? undefined : { type, id, end };
+};
+
+// The type and id of a link destination that is exactly one mention, as parseMentions gives it in
+// `href`, or undefined for any other destination.
+export const readMention = (href: string) => {
+  if (!href.startsWith(scheme)) return undefined;
+  const found = targetAt(href, scheme.length);
+  return found?.end === href.length ? { type: found.type, id: found.id } : undefined;
+};
+
 // Scans left to right and resumes where a failed candidate stopped, so hostile input such as
 // "[@" repeated costs one pass.
 export const parseMentions = (text: string): ReadonlyArray<Mention> => {
-  const found: Array<Mention> = [];
+  const result: Array<Mention> = [];
   let from = 0;
   for (;;) {
     const start = text.indexOf("[@", from);
-    if (start === -1) return found;
+    if (start === -1) return result;
     let label = "";
     let at = start + 2;
     let closed = false;
@@ -79,22 +101,16 @@ export const parseMentions = (text: string): ReadonlyArray<Mention> => {
     }
     from = at + 1;
     if (!text.startsWith(prefix, at)) continue;
-    const typeStart = at + prefix.length;
-    const typeEnd = runEnd(text, typeStart, typeChars);
-    if (!text.startsWith(idKey, typeEnd)) continue;
-    const type = text.slice(typeStart, typeEnd);
-    if (!typePattern.test(type)) continue;
-    const idStart = typeEnd + idKey.length;
-    const idEnd = runEnd(text, idStart, idChars);
-    if (idEnd === idStart || text[idEnd] !== ")") continue;
-    const id = decoded(text.slice(idStart, idEnd));
-    if (id === undefined) continue;
-    found.push({
+    const found = targetAt(text, at + prefix.length);
+    if (found === undefined || text[found.end] !== ")") continue;
+    const { type, id, end: idEnd } = found;
+    result.push({
       start,
       end: idEnd + 1,
       label,
       type,
       id,
+      href: text.slice(at + 2, idEnd),
     });
     from = idEnd + 1;
   }

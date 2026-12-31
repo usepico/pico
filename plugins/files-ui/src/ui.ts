@@ -5,7 +5,7 @@ import { MentionsUi } from "@usepico/mentions-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import { builtInOrder, FilePage, FileView, FilesUi, filesSourceType, viewerTypes } from "./api.ts";
 import { filesSource } from "./mentions.ts";
-import { claimPaths } from "./ui/links.ts";
+import { claimFileMentions, claimPaths } from "./ui/links.ts";
 import { DirectoryView } from "./ui/directory.ts";
 import { ImageView } from "./ui/image.ts";
 import { basename } from "./ui/names.ts";
@@ -24,6 +24,7 @@ export default UiPlugin.define(FilesUi, {
   ),
   hooks: [
     claimPaths,
+    claimFileMentions,
     MentionsUi.hooks.sources.on("extend", (all) => [
       ...all,
       { type: ActionName.make(filesSourceType), title: "Files", order: 2 },

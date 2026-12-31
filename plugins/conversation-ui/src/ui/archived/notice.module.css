@@ -26,8 +26,8 @@
 
 .button {
   flex: none;
-  min-height: 44px;
-  padding: 0 14px;
+  min-height: 30px;
+  padding: 0 12px;
   border: 0;
   border-radius: 9px;
   background: var(--accent);
@@ -35,6 +35,12 @@
   font: inherit;
   font-weight: 500;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .button {
+    min-height: 44px;
+  }
 }
 
 .button:focus-visible {

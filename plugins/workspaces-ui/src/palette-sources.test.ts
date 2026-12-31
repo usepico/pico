@@ -381,6 +381,47 @@ describe("the archived sessions in the Sessions source of the search box", () =>
   );
 
   it.effect(
+    "matches an archived session on its title and a real workspace name, not on the words it shows",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        const { set } = double;
+        const [a, b] = ids(2) as [ReturnType<typeof sessionId>, ReturnType<typeof sessionId>];
+        yield* set.workspaces([harbor]);
+        yield* set.members(harbor.id, [a]);
+        yield* set.titles([a, b].map(titled));
+        yield* set.states([row(a, 1), { ...row(b, 2), archived: true }]);
+        expect(labels(yield* latest(double, "workspace"))).toStrictEqual([]);
+        expect(labels(yield* latest(double, "no workspace"))).toStrictEqual([]);
+        expect(labels(yield* latest(double, "title 2"))).toStrictEqual(["Title 2"]);
+      }),
+  );
+
+  it.effect("reads the archived workspaces once while the next letters are typed", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      const { set } = double;
+      const [a, b] = ids(2) as [ReturnType<typeof sessionId>, ReturnType<typeof sessionId>];
+      yield* set.workspaces([harbor, closed]);
+      yield* set.members(harbor.id, [a]);
+      yield* set.members(closed.id, [b]);
+      yield* set.titles([a, b].map(titled));
+      yield* set.states([row(a, 1), { ...row(b, 2), archived: true }]);
+      const reads = () =>
+        double.subscribed.filter((name) => name === "pico/workspaces/sessions").length;
+      expect(labels(yield* latest(double, "titl"))).toStrictEqual(["Title 1", "Title 2"]);
+      const first = reads();
+      for (const query of ["title", "title ", "title 2"]) yield* latest(double, query);
+      expect(reads()).toBe(first);
+      expect(labels(yield* latest(double, "title 2"))).toStrictEqual(["Title 2"]);
+      expect(labels(yield* double.searched(sessionsType, "title"))).toStrictEqual([
+        "Title 1",
+        "Title 2",
+      ]);
+    }),
+  );
+
+  it.effect(
     "finds an archived session of an archived workspace and one in no workspace by its title, not a child",
     () =>
       Effect.gen(function* () {

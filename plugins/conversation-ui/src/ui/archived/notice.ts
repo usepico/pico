@@ -3,7 +3,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
+import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { PanelEvent } from "@usepico/composer-ui/api";
@@ -18,6 +20,7 @@ const Message = UiSchema.TaggedEnum({
   Pressed: {},
   Unarchived: { focus: Schema.Boolean },
   Failed: { line: Schema.String },
+  Cleared: {},
 });
 
 const Model = Schema.Struct({ problem: Schema.NullOr(Schema.String) });
@@ -36,15 +39,22 @@ const focused = () =>
   ).document;
 
 // The notice goes when the answer comes, and takes the focus with it, which then rests on the page. The
-// message field takes it back only from the notice or from the page, so that typing elsewhere is never moved.
-const focusIsFree = () => {
+// message field takes it back only from this session's notice or from the page, so that typing elsewhere, or
+// in the notice of another conversation beside this one, is never moved.
+const focusIsFree = (session: SessionId) => {
   const { activeElement, body } = focused();
   return (
     activeElement === null ||
     activeElement === body ||
-    activeElement.closest(`[${noticeAttribute}]`) != null
+    activeElement.closest(`[${noticeAttribute}="${session}"]`) != null
   );
 };
+
+// A restored list that pico has not confirmed shows no notice.
+const archivedIn = (result: AsyncResult.AsyncResult<ReadonlyArray<SessionId>, unknown>) =>
+  AsyncResult.isWaiting(result)
+    ? []
+    : Option.getOrElse(AsyncResult.value(result), (): ReadonlyArray<SessionId> => []);
 
 const viewOver = (daemon: typeof Daemon.Service) => {
   const Unarchive = Command.make(
@@ -53,7 +63,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
     ({ session }) =>
       daemon.call(LoopApi.actions.archive, { session, archived: false }).pipe(
         Effect.match({
-          onSuccess: () => Message.Unarchived({ focus: focusIsFree() }),
+          onSuccess: () => Message.Unarchived({ focus: focusIsFree(session) }),
           onFailure: (failed) =>
             Message.Failed({
               line:
@@ -78,18 +88,20 @@ const viewOver = (daemon: typeof Daemon.Service) => {
       Pressed: ($) => $.set({ problem: null }).run(Unarchive.make({ session: $.props.session })),
       Unarchived: ($, { focus }) => $.set({ problem: null }).emit(PanelEvent.Gives({ focus })),
       Failed: ($, { line }) => $.set({ problem: line }),
+      Cleared: ($) => $.set({ problem: null }),
     },
+    subscriptions: ({ props, model, queries }) => [
+      model.problem !== null &&
+        !archivedIn(queries.archived).includes(props.session) &&
+        Subscription.make("clear", Stream.make(Message.Cleared())),
+    ],
     view: (h, { problem }) => {
-      const archived = Option.getOrElse(
-        AsyncResult.value(h.queries.archived),
-        (): ReadonlyArray<SessionId> => [],
-      );
       const root = h.div.class(styles.root);
-      if (!archived.includes(h.props.session)) return root;
+      if (!archivedIn(h.queries.archived).includes(h.props.session)) return root;
       return root.children(
         h.section
           .class(styles.notice)
-          .attrs({ [noticeAttribute]: "", "aria-label": "Archived session" })
+          .attrs({ [noticeAttribute]: h.props.session, "aria-label": "Archived session" })
           .children(
             h.p.class(styles.text).children("Archived. Sending a message unarchives it."),
             h.button

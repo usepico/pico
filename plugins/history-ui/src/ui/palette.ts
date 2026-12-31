@@ -124,8 +124,11 @@ const source = PaletteSource(messagesType).toLayer<
                 ...(children.length === 0 ? {} : { exceptSessions: children }),
               })
               .pipe(Effect.mapError(failedWith));
-            const listed = yield* firstOf(Titles.changes({}));
-            const archived = new Set((yield* firstOf(Archived.changes({}))) ?? []);
+            const [listed, archivedIds] = yield* Effect.all(
+              [firstOf(Titles.changes({})), firstOf(Archived.changes({}))],
+              { concurrency: 2 },
+            );
+            const archived = new Set(archivedIds ?? []);
             const titles = new Map(listed?.map(({ session, title }) => [session, title] as const));
             return found.hits.map(({ session, seq, snippet, matches }) => ({
               id: String(seq),

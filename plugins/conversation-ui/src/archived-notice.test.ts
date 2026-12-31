@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Layer from "effect/Layer";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
+import * as TestClock from "effect/testing/TestClock";
 import { messageField, settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { SessionId } from "@usepico/transcript/api";
@@ -135,6 +139,106 @@ describe("the notice of an archived session", () => {
         yield* double.failArchive(null);
         click(unarchive(element));
         yield* settled(() => noticeOf(element) === null);
+      }),
+  );
+
+  it.effect(
+    "drops a failure line once the session is unarchived by another route, so that a later archive shows the notice without it",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        yield* double.archived([s1]);
+        const { element } = yield* show(double, s1);
+        yield* settled(() => noticeOf(element) !== null);
+        yield* double.failArchive({ _tag: "Offline", reason: "lost the connection" });
+        click(unarchive(element));
+        yield* settled(() => noticeOf(element)?.querySelector("[role='alert']") != null);
+        yield* double.archived([]);
+        yield* settled(() => noticeOf(element) === null);
+        expect(noticeOf(element)).toBeNull();
+        yield* double.archived([s1]);
+        yield* settled(() => noticeOf(element) !== null);
+        expect(noticeOf(element)).not.toBeNull();
+        expect(noticeOf(element)?.querySelector("[role='alert']")).toBeNull();
+      }),
+  );
+
+  it.effect(
+    "keeps following pico/loop/states after one answer failed, asking again at each new list of sessions, and shows nothing archived when pico/loop is off",
+    () =>
+      Effect.gen(function* () {
+        const double = yield* daemonDouble;
+        yield* double.archived([s1]);
+        const { element } = yield* show(double, s1);
+        yield* settled(() => noticeOf(element) !== null);
+        yield* double.failStates({ _tag: "Failed", message: "busy" });
+        yield* settled(
+          () => double.subscribed.filter((name) => name === "pico/transcript/sessions").length > 2,
+        );
+        expect(noticeOf(element)).not.toBeNull();
+        yield* double.failStates(null);
+        yield* double.archived([]);
+        yield* double.connect;
+        yield* settled(() => noticeOf(element) === null);
+        expect(noticeOf(element)).toBeNull();
+        yield* double.archived([s1]);
+        yield* settled(() => noticeOf(element) !== null);
+        expect(noticeOf(element)).not.toBeNull();
+        yield* double.failStates({ _tag: "Failed", message: "no pico/loop", invalid: true });
+        yield* settled(() => noticeOf(element) === null);
+        expect(noticeOf(element)).toBeNull();
+      }),
+  );
+
+  it.effect("moves the focus only from the notice of its own conversation", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      yield* double.archived([s1, s2]);
+      const first = yield* show(double, s1);
+      const second = yield* show(double, s2);
+      yield* settled(() => noticeOf(first.element) !== null && noticeOf(second.element) !== null);
+      expect(noticeOf(second.element)).not.toBeNull();
+      yield* double.failArchive(null);
+      (unarchive(second.element) as unknown as { focus: () => void }).focus();
+      click(unarchive(first.element));
+      yield* settled(() => noticeOf(first.element) === null);
+      expect(noticeOf(first.element)).toBeNull();
+      yield* idle;
+      expect(dom.document.activeElement).toBe(unarchive(second.element));
+    }),
+  );
+
+  it.effect(
+    "shows no notice for an id the window saved until pico has confirmed it, so a session unarchived while the window was closed shows none",
+    () =>
+      Effect.gen(function* () {
+        const saved = yield* Layer.build(KeyValueStore.layerMemory);
+        const kept = Layer.provide(
+          QueryPersistence.layerKvs({ prefix: "device", maxAge: "1 day" }),
+          Layer.succeedContext(saved),
+        );
+        const before = yield* daemonDouble;
+        yield* before.archived([s1]);
+        const first = yield* show(before, s1, [], [], undefined, null, kept);
+        yield* settled(() => noticeOf(first.element) !== null);
+        yield* Effect.andThen(TestClock.adjust("5 seconds"), idle);
+
+        const after = yield* daemonDouble;
+        yield* after.states.close;
+        const second = yield* show(after, s1, [], [], undefined, null, kept);
+        yield* settled(() => messageField(second.element) !== null);
+        yield* idle;
+        expect(noticeOf(second.element)).toBeNull();
+        yield* after.states.open;
+        yield* settled(() => false);
+        expect(noticeOf(second.element)).toBeNull();
+
+        const away = yield* daemonDouble;
+        yield* away.states.close;
+        yield* away.away(true);
+        const third = yield* show(away, s1, [], [], undefined, null, kept);
+        yield* settled(() => noticeOf(third.element) !== null);
+        expect(noticeOf(third.element)).not.toBeNull();
       }),
   );
 });

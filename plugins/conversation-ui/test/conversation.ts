@@ -219,8 +219,10 @@ export const daemonDouble = Effect.gen(function* () {
   const subscribed: Array<string> = [];
   const archived = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
   const states = yield* Latch.make(true);
+  const statesFailure = yield* SubscriptionRef.make<DaemonFailed | null>(null);
   const archives: Array<{ readonly session: string; readonly archived: boolean }> = [];
   let archiveFailure: DaemonFailed | null = null;
+  let away = false;
   const daemon = Daemon.of({
     call: ((action: { readonly name: string }, input: never) => {
       if (action.name === "pico/models/list") return list(input);
@@ -234,6 +236,8 @@ export const daemonDouble = Effect.gen(function* () {
             ...(asked.archived ? [asked.session] : []),
           ]).pipe(Effect.as({ _tag: "Archived", seq: 1 }));
         });
+      if (action.name === "pico/workspaces/list" && away)
+        return Effect.fail({ _tag: "Offline", reason: "pico/server stopped" });
       if (action.name === "pico/unread/read")
         return Effect.suspend(() => {
           const asked = input as UnreadInput;
@@ -254,16 +258,22 @@ export const daemonDouble = Effect.gen(function* () {
         return Stream.unwrap(
           states.whenOpen(
             Effect.succeed(
-              SubscriptionRef.changes(archived).pipe(
-                Stream.map((ids) =>
-                  ids.map((session) => ({
-                    session,
-                    running: false,
-                    needsUser: false,
-                    end: null,
-                    lastMessage: null,
-                    archived: true,
-                  })),
+              SubscriptionRef.changes(statesFailure).pipe(
+                Stream.switchMap((failure) =>
+                  failure === null
+                    ? SubscriptionRef.changes(archived).pipe(
+                        Stream.map((ids) =>
+                          ids.map((session) => ({
+                            session,
+                            running: false,
+                            needsUser: false,
+                            end: null,
+                            lastMessage: null,
+                            archived: true,
+                          })),
+                        ),
+                      )
+                    : Stream.fail(failure),
                 ),
               ),
             ),
@@ -318,8 +328,12 @@ export const daemonDouble = Effect.gen(function* () {
     // What pico/loop/archive fails with, or null while it answers.
     failArchive: (failure: DaemonFailed | null) =>
       Effect.sync(() => void (archiveFailure = failure)),
+    // Whether a call to pico/workspaces/list fails with Offline, as any call does while pico is away.
+    away: (now: boolean) => Effect.sync(() => void (away = now)),
     // pico/loop/states sends its first list once the latch is open.
     states,
+    // What the open subscription to pico/loop/states and each later one fail with, or null while it answers.
+    failStates: (failure: DaemonFailed | null) => SubscriptionRef.set(statesFailure, failure),
     // Commits the entries, which the device then holds as the outline sends them.
     commit: (committed: ReadonlyArray<Entry>) =>
       Effect.andThen(
@@ -380,13 +394,14 @@ export const show = (
   without: ReadonlyArray<{ readonly key: string }> = [],
   drafts: Layer.Layer<Drafts> = memoryDrafts(),
   dialog: FolderDialog | null = null,
+  saved: Layer.Layer<never> = Layer.empty,
 ) =>
   Effect.gen(function* () {
     const all = [...others, conversationUi, composerUi];
     const opened: Array<Parameters<typeof Layout.make>[0]> = [];
     const loaded = yield* SubscriptionRef.make(contributionsOf(all));
     const services = Layer.mergeAll(
-      Query.layer(),
+      Query.layer().pipe(Layer.provide(saved)),
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       drafts,

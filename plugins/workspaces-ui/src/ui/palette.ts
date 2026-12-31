@@ -8,7 +8,7 @@ import type { Daemon, Drafts } from "@usepico/ui/client";
 import { Tabs } from "@usepico/ui/client";
 import { sessionsType, workspacesType } from "../api.ts";
 import { conversationOf, currentOf, Members, newSession } from "../new-session.ts";
-import { recentCount, searchedCount } from "../palette.ts";
+import { archivedDetail, recentCount, searchedCount } from "../palette.ts";
 import {
   archivedSessions,
   awayWithout,
@@ -20,7 +20,7 @@ const sessions = PaletteSource(sessionsType).toLayer({
   search: (query, asker) =>
     Stream.unwrap(
       Effect.map(Tabs, (tabs) =>
-        Stream.zipLatestAll(listedSessions, Stream.prepend(archivedSessions, [[]])).pipe(
+        Stream.zipLatestAll(listedSessions, archivedSessions).pipe(
           Stream.mapEffect(([rows, archived]) =>
             Effect.gen(function* () {
               const shown = yield* Stream.runHead(tabs.all);
@@ -28,6 +28,7 @@ const sessions = PaletteSource(sessionsType).toLayer({
                 onNone: () => null,
                 onSome: ({ panel }) => currentOf((asker?.tabs ?? panel).slice(0, 1)),
               });
+              const listed = new Set(rows.map(({ id }) => id));
               const items = (found: typeof rows) =>
                 found.map(({ id, label, detail }) => ({
                   id,
@@ -42,10 +43,9 @@ const sessions = PaletteSource(sessionsType).toLayer({
                   )
                 : [
                     ...matchItems(query, items(rows)),
-                    ...matchItems(query, items(archived)).map((item) => ({
-                      ...item,
-                      detail: `${item.detail} · Archived`,
-                    })),
+                    ...matchItems(query, items(archived.filter(({ id }) => !listed.has(id)))).map(
+                      (item) => ({ ...item, detail: archivedDetail(item.detail ?? "") }),
+                    ),
                   ].slice(0, searchedCount);
             }),
           ),

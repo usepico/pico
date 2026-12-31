@@ -23,6 +23,7 @@ import { throughAttribute } from "../places.ts";
 import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
+import { Sides } from "./sides.ts";
 
 class Restore extends Command.Service<Restore>()("pico/conversation-ui/Restore", {
   args: { session: SessionId },
@@ -299,6 +300,11 @@ export const ConversationView = Html.component({
             },
             fallback: () => status("The form for a new workspace is not available"),
           }),
+
+        // After the message field, so that Tab from the conversation to the field passes no strip.
+        page._tag === "Session" &&
+          AsyncResult.isSuccess(rows) &&
+          Sides(h, { key: "sides", props: { session, rows: rows.value.rows } }),
       );
   },
 });

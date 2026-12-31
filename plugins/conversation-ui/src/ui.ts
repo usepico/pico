@@ -16,6 +16,7 @@ import { claimSessionMentions } from "./ui/mention-link.ts";
 import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
 import { RowListView } from "./ui/row-list.ts";
+import { sideList } from "./ui/sides.ts";
 import { seen } from "./seen/ui.ts";
 import { rowViews } from "./ui/row-views.ts";
 import { conversationTitle } from "./ui/title.ts";
@@ -27,7 +28,7 @@ export default UiPlugin.define(ConversationUi, {
     RowList.toLayer(RowListView),
     Layer.mergeAll(
       Conversation.toLayer(ConversationView).pipe(
-        Layer.provide([pages, restore, choose, workspaces]),
+        Layer.provide([pages, restore, choose, workspaces, sideList]),
         Layer.provide(seen),
       ),
       ...rowViews,

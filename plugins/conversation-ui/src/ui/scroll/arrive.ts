@@ -5,8 +5,15 @@ import * as Stream from "effect/Stream";
 import { SessionId } from "@usepico/transcript/api";
 import { Arrivals, arrivingAttribute, Drafts, headOf } from "@usepico/ui/client";
 import { Place, rowTypes } from "../../api.ts";
-import { throughAttribute } from "../../places.ts";
-import { markedFor, outcomeOf, scrollToShow, scrollsWith, waitsFor } from "./arrival.ts";
+import { holdingAttribute, throughAttribute } from "../../places.ts";
+import {
+  type Align,
+  markedFor,
+  outcomeOf,
+  scrollToShow,
+  scrollsWith,
+  waitsFor,
+} from "./arrival.ts";
 
 const boxOf = (element: Element) => {
   const { top, height } = element.getBoundingClientRect();
@@ -42,15 +49,15 @@ export const arrive = (scroller: HTMLElement, session: SessionId) =>
   Effect.gen(function* () {
     const arrivals = yield* Arrivals;
     const drafts = yield* Drafts;
-    let wanted: number | null = null;
-    let held: HTMLElement | null = null;
+    let wanted: { readonly seq: number; readonly align: Align } | null = null;
+    let held: { readonly row: HTMLElement; readonly align: Align } | null = null;
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
     let watched: Element | null = null;
 
-    const stand = (row: HTMLElement) => {
-      const delta = scrollToShow(boxOf(row), boxOf(scroller));
+    const stand = (row: HTMLElement, align: Align) => {
+      const delta = scrollToShow(boxOf(row), boxOf(scroller), align);
       if (Math.abs(delta) >= 1) scroller.scrollBy({ top: delta, behavior: "instant" });
     };
     const unmark = () => {
@@ -70,8 +77,14 @@ export const arrive = (scroller: HTMLElement, session: SessionId) =>
       if (wanted !== null) scroller.setAttribute(arrivingAttribute, "");
       else scroller.removeAttribute(arrivingAttribute);
     };
+    const hold = (next: typeof held) => {
+      held = next;
+      const first = next?.row.dataset["seqs"]?.split(" ")[0];
+      if (first === undefined) scroller.removeAttribute(holdingAttribute);
+      else scroller.setAttribute(holdingAttribute, first);
+    };
     const release = () => {
-      held = null;
+      hold(null);
       wanted = null;
       stopWaiting?.();
       stopWaiting = null;
@@ -86,27 +99,28 @@ export const arrive = (scroller: HTMLElement, session: SessionId) =>
         if (column !== null) sizes.observe(column);
       }
       if (wanted !== null) {
-        const row = rowOf(scroller, wanted);
+        const row = rowOf(scroller, wanted.seq);
         const through = scroller
           .querySelector(`[${throughAttribute}]`)
           ?.getAttribute(throughAttribute);
         const outcome = outcomeOf({
           found: row !== null,
           through: through ? Number(through) : null,
-          seq: wanted,
+          seq: wanted.seq,
         });
         if (outcome === "land" && row !== null) {
           stopWaiting?.();
           stopWaiting = null;
+          const { align } = wanted;
           wanted = null;
-          held = row;
-          stand(row);
+          hold({ row, align });
+          stand(row, align);
           arriving();
           mark(row);
         } else if (outcome === "drop") release();
       } else if (held !== null) {
-        if (held.isConnected) stand(held);
-        else held = null;
+        if (held.row.isConnected) stand(held.row, held.align);
+        else hold(null);
       }
     };
 
@@ -169,12 +183,12 @@ export const arrive = (scroller: HTMLElement, session: SessionId) =>
         const place = Schema.decodeUnknownOption(Place)(at);
         if (place._tag === "None") return;
         release();
-        const { seq } = place.value;
+        const { seq, align } = place.value;
         const mine = after(waitsFor, () => {
           if (stopWaiting === mine) release();
         });
         stopWaiting = mine;
-        wanted = seq;
+        wanted = { seq, align };
         arriving();
         look();
       }),

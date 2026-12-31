@@ -69,6 +69,34 @@ describe("a conversation that is given a place", () => {
   );
 
   it.effect(
+    "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const target = said("one");
+        yield* daemon.commit([target]);
+        const { element, arrive } = yield* show(daemon, s1);
+        yield* settled(() => rowOf(element, target.seq) !== null);
+        const { scroller, scrolled } = scrollerOf(element);
+        const row = rowOf(element, target.seq) as HTMLElement;
+        expect(scroller.hasAttribute("data-holding")).toBe(false);
+        standAt(row, 1_000);
+        yield* arrive({ seq: target.seq, align: "start" });
+        yield* settled(() => scrolled.length === 1);
+        expect(scrolled[0]).toStrictEqual({ top: 892, behavior: "instant" });
+        expect(scroller.getAttribute("data-holding")).toBe(String(target.seq));
+
+        standAt(row, 400);
+        yield* daemon.commit([said("below")]);
+        yield* settled(() => scrolled.length === 2);
+        expect(scrolled[1]).toStrictEqual({ top: 292, behavior: "instant" });
+
+        scroller.dispatchEvent(new Event("wheel"));
+        expect(scroller.hasAttribute("data-holding")).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "waits for a row that is not drawn yet and goes to it once it is, from the same place",
     () =>
       Effect.gen(function* () {

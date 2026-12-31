@@ -145,7 +145,12 @@ const lists = Lists.toLayer(
             Stream.mapError(children, failedText),
             Stream.mapError(titles, failedText),
           ).pipe(
-            Stream.map(([workspaces, children, titles]) => ({ workspaces, children, titles })),
+            Stream.map(([workspaces, children, titles]) => ({
+              workspaces,
+              children,
+              titles,
+              unplaced: [],
+            })),
             withUnplaced(daemon, Option.getOrUndefined(AsyncResult.value(saved))?.unplaced),
           ),
         ),

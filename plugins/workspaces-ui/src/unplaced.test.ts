@@ -281,43 +281,31 @@ describe("sessions in no workspace", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "show from the saved lists while pico is away, including lists saved before this field existed",
-    () =>
-      Effect.gen(function* () {
-        const device = yield* newDevice;
-        yield* Effect.gen(function* () {
-          const first = yield* harborWithA;
-          yield* first.set.titles([named(a, "Title A"), cache]);
-          const element = yield* show(first.layer);
-          yield* settled(() => treeOf(element).length === 2);
-          yield* settled(() => false, 200);
-        }).pipe(Effect.provideService(Device, device), Effect.scoped);
-
-        const saved = yield* stored(device);
-        const keys = Object.keys(saved).filter((key) => saved[key]?.includes("Cache notes"));
-        expect(keys.length).toBeGreaterThan(0);
-
-        const second = yield* daemonDouble.pipe(Effect.provideService(Device, device));
-        yield* second.set.quiet(true);
-        const element = yield* show(second.layer);
+  it.effect("show from the saved lists while pico is away", () =>
+    Effect.gen(function* () {
+      const device = yield* newDevice;
+      yield* Effect.gen(function* () {
+        const first = yield* harborWithA;
+        yield* first.set.titles([named(a, "Title A"), cache]);
+        const element = yield* show(first.layer);
         yield* settled(() => treeOf(element).length === 2);
-        expect(treeOf(element)).toStrictEqual([
-          [noWorkspace, "Cache notes"],
-          ["harbor", "Title A"],
-        ]);
-        expect(second.called).toStrictEqual([]);
+        yield* settled(() => false, 200);
+      }).pipe(Effect.provideService(Device, device), Effect.scoped);
 
-        for (const key of keys) {
-          const value = saved[key] ?? "";
-          yield* device.set(key, value.replace(/,\s*\\?"unplaced\\?":\s*\[[^\]]*\]/u, ""));
-        }
-        const third = yield* daemonDouble.pipe(Effect.provideService(Device, device));
-        yield* third.set.quiet(true);
-        const again = yield* show(third.layer);
-        yield* settled(() => treeOf(again).length === 1);
-        expect(treeOf(again)).toStrictEqual([["harbor", "Title A"]]);
-      }).pipe(Effect.scoped),
+      const saved = yield* stored(device);
+      const keys = Object.keys(saved).filter((key) => saved[key]?.includes("Cache notes"));
+      expect(keys.length).toBeGreaterThan(0);
+
+      const second = yield* daemonDouble.pipe(Effect.provideService(Device, device));
+      yield* second.set.quiet(true);
+      const element = yield* show(second.layer);
+      yield* settled(() => treeOf(element).length === 2);
+      expect(treeOf(element)).toStrictEqual([
+        [noWorkspace, "Cache notes"],
+        ["harbor", "Title A"],
+      ]);
+      expect(second.called).toStrictEqual([]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

@@ -73,7 +73,8 @@ const withShown = (lists: SessionLists, shown: Confirm["shown"]): SessionLists =
 });
 
 // One step of the confirmation: the asks to start and the lists to show, when they changed. Nothing is shown
-// for a session until pico has answered for it, and no answer is final for a session without a title.
+// for a session until pico has answered for it, and no answer is final for a session without a title. After
+// every event, each candidate that is due and not being asked is asked.
 const confirmStep = (
   state: Confirm,
   event: Event,
@@ -82,6 +83,23 @@ const confirmStep = (
   readonly asks: ReadonlyArray<Ask>;
   readonly value: SessionLists | null;
 } => {
+  const moved = (next: Confirm, value: SessionLists | null) => {
+    const candidates =
+      next.lists === null ? new Map<SessionId, string | null>() : candidatesOf(next.lists);
+    const asks = [...candidates].flatMap(([session, title]): ReadonlyArray<Ask> => {
+      const held = next.shown.get(session);
+      const due =
+        held === undefined
+          ? !next.placed.has(session)
+          : !held.fresh || (!held.titled && title !== null);
+      return due && !next.asking.has(session) ? [{ session, titled: title !== null }] : [];
+    });
+    return {
+      state: { ...next, asking: new Set([...next.asking, ...asks.map(({ session }) => session)]) },
+      asks,
+      value,
+    };
+  };
   if (event._tag === "Lists") {
     const candidates = candidatesOf(event.lists);
     const open = event.lists.workspaces.map(({ workspace }) => workspace.id).join();
@@ -91,37 +109,19 @@ const confirmStep = (
         candidates.has(id) ? [[id, reopened ? { ...held, fresh: false } : held] as const] : [],
       ),
     );
-    const asks = [...candidates].flatMap(([session, title]): ReadonlyArray<Ask> => {
-      const held = shown.get(session);
-      const due =
-        held === undefined
-          ? !state.placed.has(session)
-          : !held.fresh || (!held.titled && title !== null);
-      return due && !state.asking.has(session) ? [{ session, titled: title !== null }] : [];
-    });
-    return {
-      state: {
-        ...state,
-        lists: event.lists,
-        shown,
-        open,
-        asking: new Set([...state.asking, ...asks.map(({ session }) => session)]),
-      },
-      asks,
-      value: withShown(event.lists, shown),
-    };
+    return moved({ ...state, lists: event.lists, shown, open }, withShown(event.lists, shown));
   }
   if (event._tag === "Closed") {
     const shown = new Map(state.shown);
     for (const session of event.sessions) shown.delete(session);
     const changed = shown.size !== state.shown.size;
-    return {
-      state: { ...state, placed: new Set([...state.placed, ...event.sessions]), shown },
-      asks: [],
-      value: state.lists === null || !changed ? null : withShown(state.lists, shown),
-    };
+    return moved(
+      { ...state, placed: new Set([...state.placed, ...event.sessions]), shown },
+      state.lists === null || !changed ? null : withShown(state.lists, shown),
+    );
   }
-  const candidates = state.lists === null ? new Map() : candidatesOf(state.lists);
+  const candidates =
+    state.lists === null ? new Map<SessionId, string | null>() : candidatesOf(state.lists);
   const placed = new Set(state.placed);
   const shown = new Map(state.shown);
   const asking = new Set(state.asking);
@@ -130,17 +130,21 @@ const confirmStep = (
     if (verdict === "placed") {
       placed.add(session);
       shown.delete(session);
-    } else if (verdict === "unplaced" && candidates.has(session) && !placed.has(session)) {
+    } else if (
+      verdict === "unplaced" &&
+      candidates.has(session) &&
+      !placed.has(session) &&
+      (titled || candidates.get(session) === null)
+    ) {
       shown.set(session, { titled, fresh: true });
     }
   }
   const changed =
     shown.size !== state.shown.size || [...shown.keys()].some((id) => !state.shown.has(id));
-  return {
-    state: { ...state, placed, shown, asking },
-    asks: [],
-    value: state.lists === null || !changed ? null : withShown(state.lists, shown),
-  };
+  return moved(
+    { ...state, placed, shown, asking },
+    state.lists === null || !changed ? null : withShown(state.lists, shown),
+  );
 };
 
 // A session that has no title yet may be a child that pico/sessions is still spawning: pico lists it before it
@@ -192,35 +196,19 @@ export const withUnplaced =
                 ),
           ),
         );
-        const wanted = yield* Ref.make<ReadonlySet<SessionId>>(new Set());
         const verdict = (session: SessionId) => permits.withPermits(1)(verdictOf(daemon, session));
-        const stillAsked = (session: SessionId) =>
-          Effect.zipWith(
-            Ref.get(wanted),
-            Ref.get(closed),
-            (asked, done) => asked.has(session) && !done.has(session),
-          );
-        // The wait holds a permit, so a failing pico is retried at most `askedAtOnce` sessions a second.
-        const retry = (session: SessionId) =>
-          permits.withPermits(1)(
-            Effect.andThen(
-              Effect.sleep(graceMillis),
-              Effect.flatMap(stillAsked(session), (asked) =>
-                asked ? verdictOf(daemon, session) : Effect.succeed<Verdict>("unknown"),
-              ),
-            ),
-          );
         const ask = ({ session, titled }: Ask) =>
           Effect.gen(function* () {
             yield* Effect.timeoutOption(Deferred.await(closedKnown), closedWithin);
             if ((yield* Ref.get(closed)).has(session)) return;
             const first = yield* verdict(session);
-            let final =
+            const final =
               first === "unplaced" && !titled
                 ? yield* Effect.andThen(Effect.sleep(graceMillis), verdict(session))
                 : first;
-            while (final === "unknown" && (yield* stillAsked(session)))
-              final = yield* retry(session);
+            // A failed question is answered after the wait, and the next step asks it again if the session is
+            // still a candidate.
+            if (final === "unknown") yield* Effect.sleep(graceMillis);
             yield* Queue.offer(queue, { session, verdict: final, titled });
           });
         const events = Stream.mergeAll(
@@ -240,14 +228,9 @@ export const withUnplaced =
             (state, event) => {
               const next = confirmStep(state, event);
               return Effect.as(
-                Effect.andThen(
-                  next.state.lists === null
-                    ? Effect.void
-                    : Ref.set(wanted, new Set(candidatesOf(next.state.lists).keys())),
-                  Effect.forEach(next.asks, (each) => Effect.forkIn(ask(each), scope), {
-                    discard: true,
-                  }),
-                ),
+                Effect.forEach(next.asks, (each) => Effect.forkIn(ask(each), scope), {
+                  discard: true,
+                }),
                 [next.state, next.value === null ? [] : [next.value]] as const,
               );
             },

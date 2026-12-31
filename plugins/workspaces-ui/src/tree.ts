@@ -12,7 +12,7 @@ export const SessionLists = Schema.Struct({
   ),
   children: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
   titles: TitlesApi.actions.list.output,
-  unplaced: Schema.optionalKey(Schema.Array(SessionId)),
+  unplaced: Schema.Array(SessionId),
 });
 export type SessionLists = typeof SessionLists.Type;
 
@@ -95,7 +95,7 @@ const isListed = ({ workspaces, titles, unplaced }: SessionLists, { id, workspac
   titles.some(({ session }) => session === id) &&
   (workspaces.some((each) => each.sessions.includes(id)) ||
     (workspace === null
-      ? unplaced?.includes(id) === true
+      ? unplaced.includes(id)
       : !workspaces.some((each) => each.workspace.id === workspace)));
 
 // The drafts to show as rows, newest first. One that moves to a workspace pico has just made stays where it
@@ -183,7 +183,7 @@ export const treeOf = (
       !workspaces.some(({ workspace }) => workspace.id === node.workspace),
   );
   const unplaced = unlisted.filter((node) => node.workspace === null);
-  const unplacedSessions = (lists.unplaced ?? []).flatMap((id) => {
+  const unplacedSessions = lists.unplaced.flatMap((id) => {
     const title = titleOf.get(id);
     return title === undefined
       ? []

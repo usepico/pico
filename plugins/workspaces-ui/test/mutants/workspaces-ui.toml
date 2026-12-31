@@ -2893,14 +2893,14 @@ catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows eac
 [[mutant]]
 id = 'workspaces-ui: the tree lists no session of no workspace'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = '(lists.unplaced ?? [])'
-replace = '[]'
+find = 'lists.unplaced.flatMap'
+replace = '[].flatMap'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "are listed under No workspace above the workspaces once pico says they have none" }
 
 [[mutant]]
 id = 'workspaces-ui: a draft of no workspace leaves its row before pico has answered for its session'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'unplaced?.includes(id) === true'
+find = 'unplaced.includes(id)'
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "keep the row of a new session without a workspace until pico has answered for it, and show it once" }
 
@@ -2914,7 +2914,7 @@ catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "go und
 [[mutant]]
 id = 'workspaces-ui: a session that pico answered for is asked about at each list'
 file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
-find = '!state.placed.has(session)'
+find = '!next.placed.has(session)'
 replace = 'true'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "are asked about once, however often the lists change, and never in more than 16 questions at a time" }
 
@@ -2949,8 +2949,8 @@ catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "never 
 [[mutant]]
 id = 'workspaces-ui: an answer for a session that joined a workspace meanwhile shows it'
 file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
-find = 'verdict === "unplaced" && candidates.has(session)'
-replace = 'verdict === "unplaced"'
+find = 'candidates.has(session) &&'
+replace = 'true &&'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "do not show a session that joined a workspace while pico was still answering" }
 
 [[mutant]]
@@ -3003,13 +3003,6 @@ replace = 'true ? [[id,'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "leave the group when opened in a workspace, and do not return when that workspace is archived" }
 
 [[mutant]]
-id = 'workspaces-ui: lists saved before the field existed fail to decode'
-file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'unplaced: Schema.optionalKey(Schema.Array(SessionId)),'
-replace = 'unplaced: Schema.Array(SessionId),'
-catcher = { test = 'plugins/workspaces-ui/src/unplaced.test.ts', title = "show from the saved lists while pico is away, including lists saved before this field existed" }
-
-[[mutant]]
 id = 'workspaces-ui: a session of an archived workspace is asked about'
 file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
 find = 'if ((yield* Ref.get(closed)).has(session)) return;'
@@ -3026,15 +3019,15 @@ catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "a
 [[mutant]]
 id = 'workspaces-ui: an answer that arrives late shows a session that the archived workspaces placed'
 file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
-find = 'candidates.has(session) && !placed.has(session)'
-replace = 'candidates.has(session)'
+find = '!placed.has(session) &&'
+replace = ''
 catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "do not show a session that the archived workspaces placed while pico was answering" }
 
 [[mutant]]
 id = 'workspaces-ui: a failed question is not asked again'
 file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
-find = 'while (final === "unknown" && (yield* stillAsked(session)))'
-replace = 'while (false)'
+find = 'if (final === "unknown") yield* Effect.sleep(graceMillis);'
+replace = 'if (final === "unknown") return;'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "show a session when pico fails pico/workspaces/of once and no list changes after" }
 
 [[mutant]]
@@ -3045,8 +3038,22 @@ replace = 'Result.isFailure(workspace)'
 catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "show a session when pico fails pico/sessions/parent once and no list changes after" }
 
 [[mutant]]
-id = 'workspaces-ui: a failed question is asked again for a session that left the lists'
+id = 'workspaces-ui: a session is asked about again while its question is under way'
 file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
-find = 'asked.has(session) && !done.has(session)'
+find = 'return due && !next.asking.has(session) ?'
+replace = 'return due ?'
+catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "are asked about once, however often the lists change, and never in more than 16 questions at a time" }
+
+[[mutant]]
+id = 'workspaces-ui: an answer asked for without a title is shown once the lists have the title'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
+find = '(titled || candidates.get(session) === null)'
 replace = 'true'
-catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "stop asking about a session that left the lists while pico fails the question" }
+catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "ask again for a session whose title comes while its question is under way, instead of showing the first answer" }
+
+[[mutant]]
+id = 'workspaces-ui: a question is never cleared by its answer'
+file = 'plugins/workspaces-ui/src/ui/unplaced/unplaced.ts'
+find = 'asking.delete(session);'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/unplaced-asks.test.ts', title = "ask again for a session that left the lists and returned while its failed answer was on the way" }

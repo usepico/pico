@@ -30,13 +30,12 @@ interface GuardedEvent {
 
 export const sendStateAttribute = "data-send-state";
 
-// The window's views hear events from one listener on their root in the capture phase, so an element around the
-// item cannot get before them. The document's capture listener does: the element's views never hear a held Enter,
-// nor the second click of a double click while the element's data-send-state says the run is open.
 export const Guard = Mount.makeStream("pico/composer-ui/Guard", { args: {} }, (node: Guarded) =>
   Stream.callback<never>(() =>
     Effect.acquireRelease(
       Effect.sync(() => {
+        // The window delivers events to views from one capture listener on its root, so only a listener on the document
+        // runs before a view's handler.
         const listener = (event: GuardedEvent) => {
           const doubled =
             event.detail !== undefined &&

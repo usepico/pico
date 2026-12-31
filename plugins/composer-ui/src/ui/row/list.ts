@@ -22,7 +22,6 @@ const ownItems: ReadonlyArray<RowItem> = [
 
 const lastRow = Atom.make<ReadonlyArray<RowItem>>(ownItems).pipe(Atom.keepAlive);
 
-// The list the hook answered last, which a composer opened later draws until the hook answers for it.
 export const LastRow = UiAtom.share(lastRow, { name: "LastRow" });
 
 export const row = RowList.toLayer(

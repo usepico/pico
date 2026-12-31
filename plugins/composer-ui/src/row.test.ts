@@ -31,6 +31,7 @@ import {
   rowIs,
   mark,
   names,
+  blankSend,
 } from "../test/row.ts";
 
 describe("the items of the row", () => {
@@ -191,6 +192,27 @@ describe("a row without a send item", () => {
         expect(daemon.interrupted).toStrictEqual([s1]);
         yield* mark(daemon, "run-end");
         yield* until(() => names(element).length === 2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stops a run from pico's own Stop button when a plugin replaced the send view with one that draws nothing",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { element, field } = yield* show(daemon, s1, ownPicker, [
+          blankSend,
+          arranging("acme/zed", (items) => items.filter(({ type }) => type !== send)),
+        ]);
+        typeInto(field, "hello");
+        yield* settled(() => fieldText(field) === "hello");
+        pressEnter(field, {});
+        yield* until(() => daemon.sent.length === 1);
+        yield* mark(daemon, "run-start");
+        yield* until(() => element.querySelector("button[data-stop]") !== null);
+        press(element, "button[data-stop]");
+        yield* until(() => daemon.interrupted.length === 1);
+        expect(daemon.interrupted).toStrictEqual([s1]);
       }).pipe(Effect.scoped),
   );
 

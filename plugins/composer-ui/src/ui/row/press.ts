@@ -2,8 +2,6 @@ import type { Seq, SessionId } from "@usepico/transcript/api";
 import type { Draft } from "@usepico/ui/client";
 import { buttonOf } from "../run.ts";
 
-// What a press of the send button does now, from the composer's own state: null does nothing. A press of Stopping
-// stops a run already being stopped, which StopRun answers by doing nothing.
 export const pressOf = ($: {
   readonly props: { readonly session: SessionId };
   readonly model: {

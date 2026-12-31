@@ -14,9 +14,6 @@ import styles from "../composer.module.css";
 import { attachMarkup, sendMarkup } from "./markup.ts";
 import { Guard, sendStateAttribute } from "./pressing.ts";
 
-// The left and the right group of the row. Pico's send button shows in a row that lists none for as long as a run
-// can be stopped, and the send and attach views are drawn again for another session so that a press or a file
-// they emit late cannot reach it.
 export const rowGroups = <M>(
   h: Html.H<M>,
   {
@@ -37,8 +34,9 @@ export const rowGroups = <M>(
     readonly reported: (problem: string | null) => M;
   },
 ) => {
+  const listed = items.some(({ type }) => type === itemTypes.send);
   const shown =
-    button === "Send" || items.some(({ type }) => type === itemTypes.send)
+    button === "Send" || listed
       ? items
       : [...items, { type: itemTypes.send, side: "right" as const }];
   const view = ({ type }: RowItem) => {
@@ -56,6 +54,7 @@ export const rowGroups = <M>(
         onEmit: ({ problem }) => reported(problem),
         fallback: () => h.span(),
       });
+    if (type === itemTypes.send && !listed) return sendMarkup(h, sendProps, pressed);
     if (type === itemTypes.send)
       return SendButton.render(h, {
         key: `${type}/${session}`,

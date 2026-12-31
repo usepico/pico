@@ -12,8 +12,10 @@ import {
   SendEvent,
 } from "@usepico/composer-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
+import styles from "./attach.module.css";
 
 const Branch = ItemView("acme/row-ui/branch");
+
 const branchType = ActionName.make("acme/row-ui/branch");
 
 const text = {
@@ -57,10 +59,16 @@ const AttachText = Html.component({
   init: () => ({}),
   update: { Chosen: ($, { files }) => $.emit(AttachEvent.Chosen({ files })) },
   view: (h) =>
-    h.label.style({ cursor: "pointer", padding: "4px 8px" }).children(
+    h.label.class(styles.attach).children(
       "Attach",
       h.input
-        .attrs({ type: "file", accept: h.props.accept, multiple: "", hidden: "" })
+        .class(styles.hidden)
+        .attrs({
+          type: "file",
+          accept: h.props.accept,
+          multiple: "",
+          "aria-label": "Attach images",
+        })
         .value("")
         .on("change", ({ files }) => AttachEvent.Chosen({ files })),
     ),

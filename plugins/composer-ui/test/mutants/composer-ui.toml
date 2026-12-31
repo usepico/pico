@@ -1623,7 +1623,7 @@ catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "drops a fil
 [[mutant]]
 id = "composer-ui: a row without a send item shows no Stop button"
 file = 'plugins/composer-ui/src/ui/row/groups.ts'
-find = 'button === "Send" || items.some(({ type }) => type === itemTypes.send)'
+find = 'button === "Send" || listed'
 replace = 'true'
 catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "still sends on Enter, and shows the Stop button at the right end while a run is open" }
 
@@ -1649,7 +1649,7 @@ replace = '.attr(sendStateAttribute, "Send")'
 catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "keeps the second click of a double click from the view while Stop is shown, and lets it through while Send is shown" }
 
 [[mutant]]
-id = "composer-ui: the second click is let through while Send is shown only by chance"
+id = "composer-ui: the second click of a double click on Send is kept from the view"
 file = 'plugins/composer-ui/src/ui/row/pressing.ts'
 find = 'node.getAttribute(sendStateAttribute) !== "Send"'
 replace = 'true'
@@ -1731,3 +1731,39 @@ file = 'plugins/composer-ui/src/ui/row/groups.ts'
 find = 'fallback: () => sendMarkup(h, sendProps, pressed),'
 replace = 'fallback: () => h.span(),'
 catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "stops from pico's own button when the plugin's send view throws at start" }
+
+[[mutant]]
+id = "composer-ui: a row too narrow for its items scrolls sideways"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''
+.row {
+  display: flex;
+  flex-wrap: wrap;
+'''
+replace = '''
+.row {
+  display: flex;
+  flex-wrap: nowrap;
+'''
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "keeps six unshrinkable items on the left inside the composer at 320 px with a long model name, with nothing cut off or scrolled" }
+
+[[mutant]]
+id = "composer-ui: a plugin's send view that draws nothing leaves no way to stop when the list has no send item"
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = 'if (type === itemTypes.send && !listed) return sendMarkup(h, sendProps, pressed);'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "stops a run from pico's own Stop button when a plugin replaced the send view with one that draws nothing" }
+
+[[mutant]]
+id = "composer-ui: an item whose root is an element with no children takes no room"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '.item > span:empty {'
+replace = '.item > :empty {'
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "shows an item whose root is a button or an input with no children" }
+
+[[mutant]]
+id = "composer-ui: a right side whose items have no children takes no room"
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '.right:not(:has(> .item > :not(span:empty))) {'
+replace = '.right:not(:has(> .item > :not(:empty))) {'
+catcher = { test = 'plugins/ui/desktop/src/composer-row.large.test.ts', harness = 'vitest-large', title = "shows an item whose root is a button or an input with no children" }

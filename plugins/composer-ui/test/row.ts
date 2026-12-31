@@ -122,6 +122,22 @@ export const ownSend = ({ emits = 1, untyped = false, latch }: OwnSendOptions = 
   return { ...plugin, emitted: () => emitted };
 };
 
+export const blankSend = UiPlugin.define(UiPlugin.api("acme/blank-send", {}), {
+  features: SendButton.toLayer(
+    Html.component({
+      name: "BlankSend",
+      props: SendButton.props,
+      model: Schema.Struct({}),
+      message: Schema.Never,
+      events: SendEvent,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) => h.span,
+    }),
+  ),
+});
+
 const Choosing = UiSchema.TaggedEnum({ Click: {}, Late: {} });
 
 // A plugin's own attach button: a click chooses the files, and a click on its [data-late] span does after the

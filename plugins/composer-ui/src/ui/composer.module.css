@@ -86,7 +86,7 @@
   margin-left: auto;
 }
 
-.right:not(:has(> .item > :not(:empty))) {
+.right:not(:has(> .item > :not(span:empty))) {
   display: none;
 }
 
@@ -94,7 +94,7 @@
   display: contents;
 }
 
-.item > :empty {
+.item > span:empty {
   display: none;
 }
 

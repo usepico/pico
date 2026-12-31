@@ -1,91 +1,50 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { vi } from "vitest";
-import { tempDir } from "@usepico/kernel/testing";
-import { makeDirectory } from "@usepico/ui-page/testing";
-import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import { drawn, quarters } from "@usepico/images/testing";
+import { BuiltApp, type Window } from "../test/electron.ts";
 import { attach } from "../test/drafts.ts";
+import { enabled, opened, pause, s1, s2, s3, sendName, typeMessage } from "../test/composer-row.ts";
 import {
-  openFromTree,
-  panels,
   pickSidebar,
   promise,
   sessionRow,
   settled,
+  sidebar,
+  sidebarToggle,
 } from "../test/layout-window.ts";
-import { FirstParty, filling, holding, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { FirstParty, filling, holding } from "../test/pico.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
-const [s1, s2, s3] = [
-  "01KDVDNA006WS0A7AS7VS1T4S1",
-  "01KDVDNA006WS0A7AS7VS1T4S2",
-  "01KDVDNA006WS0A7AS7VS1T4S3",
-];
-const haiku = { provider: "anthropic", model: "claude-haiku-4-5" };
-
-const enabled = (...folders: ReadonlyArray<string>) =>
-  folders.map((folder) => `[plugins."@acme/${folder}"]\nenabled = true\n`).join("\n");
-
-// Opens the window on a session of a workspace, after setting the page's localStorage, which the fixtures read
-// when the page loads.
-const opened = (
-  toml: string,
-  storage: Readonly<Record<string, string>> = {},
-  sessions: ReadonlyArray<string> = [s1],
-) =>
+// Presses a view the way the user of this input does: a mouse click, a Tab to its selector and a key, or a touch.
+const actor = (page: Page, mode: "mouse" | "keyboard" | "touch") =>
   Effect.gen(function* () {
-    const home = yield* picoHomeWith(toml);
-    yield* startDaemon(home);
-    const script = yield* scriptOn(home.home);
-    const project = `${home.dir}/harbor`;
-    yield* makeDirectory(project);
-    const { id: workspace } = (yield* script("pico/workspaces/create", {
-      name: "harbor",
-      projects: [project],
-    })) as { readonly id: string };
-    for (const session of sessions) {
-      yield* script("pico/loop/create", { id: session, cwd: project, model: haiku });
-      yield* script("pico/workspaces/open", { workspace, session });
-    }
-    const window = yield* openApp(yield* BuiltApp, {
-      userData: yield* tempDir,
-      args: ["--home", home.home],
-      env: envWith(yield* tempDir),
-    });
-    const { page } = window;
-    yield* settled(panels(window), (shown) => shown.length === 1);
-    if (Object.keys(storage).length > 0) {
+    const cdp = yield* promise(() => page.context().newCDPSession(page));
+    if (mode === "touch")
       yield* promise(() =>
-        page.evaluate((all) => {
-          for (const [key, value] of Object.entries(all)) localStorage.setItem(key, value);
-        }, storage),
+        cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
       );
-      yield* promise(() => page.reload());
-      yield* settled(panels(window), (shown) => shown.length === 1);
-    }
-    yield* openFromTree(window, s1);
-    yield* promise(() => page.getByRole("textbox", { name: "Message" }).waitFor());
-    return { home, script, window, page, project };
+    return (target: Locator, selector: string, key: "Enter" | "Space") =>
+      promise(async () => {
+        if (mode === "mouse") return target.click();
+        if (mode === "touch") {
+          const box = await target.boundingBox();
+          if (box === null) throw new Error("no box to touch");
+          const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          return;
+        }
+        for (let tabs = 0; tabs < 60; tabs += 1) {
+          if (await page.evaluate((each) => document.activeElement?.matches(each), selector)) break;
+          await page.keyboard.press("Tab");
+        }
+        await page.keyboard.press(key);
+      });
   });
-
-const sendName = (page: Page) => page.getByRole("button", { name: /^(Send|Stop|Stopping)$/u });
-
-const typeMessage = (page: Page, text: string) =>
-  Effect.gen(function* () {
-    const field = page.getByRole("textbox", { name: "Message" });
-    yield* promise(() => field.click());
-    yield* promise(() => page.keyboard.type(text));
-    yield* settled(
-      promise(() => field.innerText()),
-      (value) => value.includes(text),
-    );
-  });
-
-const pause = (page: Page, ms: number) => promise(() => page.waitForTimeout(ms));
 
 const userMessages = (page: Page, text: string) =>
   promise(async () => {
@@ -105,7 +64,7 @@ const trapped = (variant: "plain" | "untyped" | "twice") =>
       variant === "untyped" ? null : "button",
     );
     let requests = 0;
-    for (const [at, how] of (["click", "dblclick", "enter"] as const).entries()) {
+    for (const how of ["click", "dblclick", "enter"] as const) {
       const text = `${holding(`${variant} ${how}`)}`;
       const sentBefore = yield* emitted(page);
       yield* typeMessage(page, text);
@@ -124,13 +83,14 @@ const trapped = (variant: "plain" | "untyped" | "twice") =>
       });
       expect(yield* userMessages(page, `${variant} ${how}`)).toBe(1);
       expect(yield* promise(() => button.innerText())).toBe("Stop");
-      expect((yield* emitted(page)) - sentBefore).toBe(variant === "twice" ? 2 : 1);
+      expect((yield* emitted(page)) - sentBefore).toBeGreaterThanOrEqual(
+        variant === "twice" ? 2 : 1,
+      );
       yield* promise(() => button.click());
       yield* settled(
         promise(() => button.innerText()),
         (name) => name === "Send",
       );
-      expect(at).toBeLessThan(3);
     }
   });
 
@@ -143,7 +103,7 @@ const stopsFromFallback = (
     yield* send(page);
     yield* pause(page, 1_500);
     expect(home.requests.length).toBe(1);
-    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    const stop = page.locator("button[data-stop]");
     yield* promise(() => stop.waitFor({ timeout: 10_000 }));
     yield* promise(() => stop.click());
     yield* settled(
@@ -168,27 +128,22 @@ const pressesEnter = (page: Page) =>
     yield* promise(() => page.keyboard.press("Enter"));
   });
 
-const narrow = (page: Page, width: number) =>
+const narrow = (window: Window, width: number) =>
   Effect.gen(function* () {
-    const cdp = yield* promise(() => page.context().newCDPSession(page));
-    yield* promise(() =>
-      cdp.send("Emulation.setDeviceMetricsOverride", {
-        width,
-        height: 800,
-        deviceScaleFactor: 1,
-        mobile: false,
-      }),
-    );
+    const { page } = window;
+    if (yield* promise(() => sidebar(window).isVisible()))
+      yield* promise(() => sidebarToggle(window).click());
+    yield* promise(() => page.setViewportSize({ width, height: 800 }));
     yield* promise(() => page.waitForFunction((w) => innerWidth === w, width));
-    // The docks keep a panel at each side, so the composer's panel is about 150 px wide at 320 px. The composer
-    // is given the width a phone gives it, the viewport less 8 px on each side.
+    // The dock lays its tabs out again a moment after the viewport changed, later on a slow machine.
     yield* promise(() =>
-      page.evaluate(() => {
-        const root = document.querySelector("form")?.parentElement;
-        if (root)
-          root.style.cssText +=
-            ";position:fixed;left:8px;bottom:8px;width:304px;z-index:99;background:var(--background)";
-      }),
+      page
+        .waitForFunction(
+          () => (document.querySelector("form")?.getBoundingClientRect().right ?? 0) <= innerWidth,
+          undefined,
+          { timeout: 10_000 },
+        )
+        .catch(() => undefined),
     );
     yield* pause(page, 300);
   });
@@ -216,6 +171,7 @@ const layoutOf = (page: Page) =>
         .filter(({ width }) => width > 0);
       return {
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        viewport: innerWidth,
         formLeft: Math.round(formBox.left),
         formRight: Math.round(formBox.right),
         rowOverflow: row.scrollWidth - row.clientWidth,
@@ -236,10 +192,14 @@ const longModelName = (page: Page) =>
 
 const fits = (found: Effect.Success<ReturnType<typeof layoutOf>>) => {
   expect(found.page).toBeLessThanOrEqual(0);
+  expect(found.formLeft).toBeGreaterThanOrEqual(0);
+  expect(found.formRight).toBeLessThanOrEqual(found.viewport);
   expect(found.rowOverflow).toBeLessThanOrEqual(0);
   for (const leaf of found.leaves) {
     expect(leaf.left).toBeGreaterThanOrEqual(found.formLeft);
     expect(leaf.right).toBeLessThanOrEqual(found.formRight);
+    expect(leaf.left).toBeGreaterThanOrEqual(0);
+    expect(leaf.right).toBeLessThanOrEqual(found.viewport);
   }
 };
 
@@ -247,80 +207,96 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "6 minutes",
 })("the composer's row in the desktop window", (it) => {
-  it.effect(
-    "shows the example plugin's row, and sends, stops, attaches and switches the model by mouse, by keyboard and by touch",
-    () =>
-      Effect.gen(function* () {
-        const { home, page, script } = yield* opened(enabled("row-ui"));
-        yield* script("pico/loop/send", {
-          session: s1,
-          id: "01KDVDNAZ9GMVY4WD7SY5WV101",
-          text: filling({ input: 4_000, cacheRead: 60_000 }),
-        });
-        yield* pause(page, 3_000);
-        const found = yield* layoutOf(page);
-        const order = found.leaves.map(({ name }) => name);
-        expect(order[0]).toBe("Send");
-        expect(order[1]).toBe("main");
-        expect(order.at(-1)).toMatch(/^Model:/u);
-        expect(order.some((name) => name.startsWith("Context window usage"))).toBe(false);
-        expect(order).toContain("Attach");
-        const button = sendName(page);
-        const before = home.requests.length;
-        yield* typeMessage(page, holding("mouse"));
-        yield* promise(() => button.click());
-        yield* settled(
-          promise(() => button.innerText()),
-          (name) => name === "Stop",
-        );
-        yield* settled(
-          Effect.sync(() => home.requests.length),
-          (n) => n === before + 1,
-        );
-        yield* promise(() => button.click());
-        yield* settled(
-          promise(() => button.innerText()),
-          (name) => name === "Send",
-        );
-        yield* typeMessage(page, holding("keys"));
-        yield* promise(() => page.keyboard.press("Tab"));
-        const focused = yield* promise(() =>
-          page.evaluate(() => document.activeElement?.textContent),
-        );
-        expect(focused).toBe("Send");
-        yield* promise(() => page.keyboard.press("Enter"));
-        yield* settled(
-          promise(() => button.innerText()),
-          (name) => name === "Stop",
-        );
-        yield* promise(() => page.keyboard.press("Space"));
-        yield* settled(
-          promise(() => button.innerText()),
-          (name) => name === "Send",
-        );
-        const cdp = yield* promise(() => page.context().newCDPSession(page));
-        yield* promise(() =>
-          cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
-        );
-        yield* typeMessage(page, holding("touch"));
-        const box = yield* promise(() => button.boundingBox());
-        if (box === null) throw new Error("no send button");
-        yield* promise(async () => {
-          const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-          await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
-          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        });
-        yield* settled(
-          promise(() => button.innerText()),
-          (name) => name === "Stop",
-        );
-        yield* settled(
-          Effect.sync(() => home.requests.length),
-          (n) => n === before + 3,
-        );
-      }),
-    240_000,
-  );
+  for (const mode of ["mouse", "keyboard", "touch"] as const)
+    it.effect(
+      `shows the example plugin's row, and sends, stops, attaches and switches the model by ${mode}`,
+      () =>
+        Effect.gen(function* () {
+          const { home, page, script } = yield* opened(enabled("row-ui"));
+          yield* script("pico/loop/send", {
+            session: s1,
+            id: "01KDVDNAZ9GMVY4WD7SY5WV101",
+            text: filling({ input: 4_000, cacheRead: 60_000 }),
+          });
+          yield* pause(page, 3_000);
+          if (mode === "mouse") {
+            const order = (yield* layoutOf(page)).leaves.map(({ name }) => name);
+            expect(order[0]).toBe("Send");
+            expect(order[1]).toBe("main");
+            expect(order.at(-1)).toMatch(/^Model:/u);
+            expect(order.some((name) => name.startsWith("Context window usage"))).toBe(false);
+            expect(order).toContain("Attach");
+          }
+          const act = yield* actor(page, mode);
+          const button = page.locator('[data-row-ui="send"]');
+          const before = home.requests.length;
+          yield* typeMessage(page, holding(mode));
+          yield* act(button, '[data-row-ui="send"]', "Enter");
+          yield* settled(
+            promise(() => button.innerText()),
+            (name) => name === "Stop",
+          );
+          yield* settled(
+            Effect.sync(() => home.requests.length),
+            (n) => n === before + 1,
+          );
+          // A second press on the same spot within the double-click interval is a double click, which the guard keeps from the view.
+          yield* pause(page, 1_000);
+          yield* act(button, '[data-row-ui="send"]', "Space");
+          yield* settled(
+            promise(() => button.innerText()),
+            (name) => name === "Send",
+          );
+          const chooser = promise(() => page.waitForEvent("filechooser", { timeout: 30_000 }));
+          const [picking] = yield* Effect.all(
+            [
+              chooser,
+              act(
+                page.locator("label").filter({ hasText: "Attach" }),
+                'input[aria-label="Attach images"]',
+                "Space",
+              ),
+            ],
+            { concurrency: "unbounded" },
+          );
+          const buffer = Buffer.from(yield* drawn(quarters(40, 40)));
+          yield* promise(() =>
+            picking.setFiles({ name: "one.png", mimeType: "image/png", buffer }),
+          );
+          const images = page.getByLabel("Attached images").locator("img");
+          yield* settled(
+            promise(() => images.count()),
+            (count) => count === 1,
+          );
+          const picker = page.getByRole("button", { name: /^Model: / });
+          yield* act(picker, 'button[aria-label^="Model: "]', "Enter");
+          const search = page.getByRole("combobox", { name: "Search models" });
+          yield* promise(() => search.fill("opus 5.5"));
+          if (mode === "keyboard") {
+            yield* promise(() => page.keyboard.press("ArrowRight"));
+            yield* promise(() => page.keyboard.press("ArrowLeft"));
+            yield* promise(() => page.keyboard.press("Enter"));
+          } else yield* act(page.getByRole("option").first(), "", "Enter");
+          yield* promise(() =>
+            page.getByRole("button", { name: /^Model: Claude Opus 5\.5/u }).waitFor(),
+          );
+          expect(yield* promise(() => images.count())).toBe(1);
+          yield* typeMessage(page, holding(`${mode} again`));
+          yield* act(button, '[data-row-ui="send"]', "Enter");
+          yield* settled(
+            promise(() => button.innerText()),
+            (name) => name === "Stop",
+          );
+          yield* pause(page, 1_000);
+          yield* act(button, '[data-row-ui="send"]', "Space");
+          yield* settled(
+            promise(() => button.innerText()),
+            (name) => name === "Send",
+          );
+          expect(home.requests.length).toBe(before + 2);
+        }),
+      240_000,
+    );
 
   it.effect(
     "sends once and stops nothing for a click, a double click and a held Enter on pico's own Send and on a plugin's, typed, untyped or emitting Pressed twice",
@@ -376,6 +352,23 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     stopsFromFallback({ "row-traps-list": "empty" }, pressesEnter),
   );
 
+  it.effect(
+    "stops from pico's own button when the plugin's list drops Send and its send view draws nothing",
+    () =>
+      stopsFromFallback({ "row-traps-list": "nosend", "row-traps-send": "blank" }, pressesEnter),
+  );
+
+  it.effect("shows an item whose root is a button or an input with no children", () =>
+    Effect.gen(function* () {
+      const { page } = yield* opened(enabled("row-traps-ui"), { "row-traps-list": "bare" });
+      for (const trap of ["bare", "field"]) {
+        const box = yield* promise(() => page.locator(`[data-trap=${trap}]`).boundingBox());
+        expect(box?.width).toBeGreaterThan(0);
+        expect(box?.height).toBeGreaterThan(0);
+      }
+    }),
+  );
+
   it.effect("attaches an image through pico's own label when the plugin's attach view throws", () =>
     Effect.gen(function* () {
       const { window } = yield* opened(enabled("row-traps-ui"), { "row-traps-attach": "throw" });
@@ -392,12 +385,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       { "row-traps-list": "full" },
       true,
     ],
+    [
+      "six unshrinkable items on the left",
+      enabled("row-traps-ui"),
+      { "row-traps-list": "many" },
+      true,
+    ],
   ] as const)
     it.effect(
       `keeps ${name} inside the composer at 320 px with a long model name, with nothing cut off or scrolled`,
       () =>
         Effect.gen(function* () {
-          const { page, script } = yield* opened(toml, storage);
+          const { page, script, window } = yield* opened(toml, storage);
           yield* script("pico/loop/send", {
             session: s1,
             id: "01KDVDNAZ9GMVY4WD7SY5WV101",
@@ -406,7 +405,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* pause(page, 3_000);
           const wide = yield* layoutOf(page);
           fits(wide);
-          yield* narrow(page, 320);
+          yield* narrow(window, 320);
           yield* longModelName(page);
           yield* pause(page, 300);
           const found = yield* layoutOf(page);

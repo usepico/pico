@@ -7,6 +7,7 @@ import {
   AttachEvent,
   ComposerUi,
   ItemView,
+  itemTypes,
   SendButton,
   SendEvent,
 } from "@usepico/composer-ui/api";
@@ -14,6 +15,10 @@ import { UiPlugin } from "@usepico/ui/client";
 
 const Note = ItemView("acme/row-traps-ui/note");
 const noteType = ActionName.make("acme/row-traps-ui/note");
+const Bare = ItemView("acme/row-traps-ui/bare");
+const bareType = ActionName.make("acme/row-traps-ui/bare");
+const Field = ItemView("acme/row-traps-ui/field");
+const fieldType = ActionName.make("acme/row-traps-ui/field");
 
 const sending = localStorage.getItem("row-traps-send");
 const list = localStorage.getItem("row-traps-list");
@@ -42,6 +47,7 @@ const SendTrap = Html.component({
     },
   },
   view: (h) => {
+    if (sending === "blank") return h.span;
     if (sending === "throw" || (sending === "throw-later" && h.props.state !== "Send"))
       throw new Error("the send view crashed");
     return h.button
@@ -89,19 +95,81 @@ const NoteText = Html.component({
     h.span.attr("data-trap", "note").children("a long note that takes a good part of the row"),
 });
 
-// Replaces the send view as "row-traps-send" says (plain, untyped, twice, throw, throw-later) and the attach view
-// to one that throws when "row-traps-attach" is set, and arranges the row as "row-traps-list" says: "empty" lists nothing, "full"
-// adds a long note on the left. "row-traps-emitted" counts the presses the send view emitted.
-export default UiPlugin.define(UiPlugin.api("acme/row-traps-ui", { features: [Note] }), {
-  features: Note.toLayer(NoteText),
-  replaces: Layer.mergeAll(SendButton.toLayer(SendTrap), AttachButton.toLayer(AttachTrap)),
-  hooks: [
-    ComposerUi.hooks.row.on("filter", (items) =>
-      list === "empty"
-        ? []
-        : list === "full"
-          ? [{ type: noteType, side: "left" }, ...items]
-          : items,
-    ),
-  ],
+const BareText = Html.component({
+  name: "BareButton",
+  props: Bare.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.button.attrs({ type: "button", "data-trap": "bare", "aria-label": "Bare" }).style({
+      width: "24px",
+      height: "24px",
+    }),
 });
+
+const FieldText = Html.component({
+  name: "FieldText",
+  props: Field.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.input.attrs({ type: "text", "data-trap": "field", "aria-label": "Field" }),
+});
+
+const manyTypes = [0, 1, 2, 3, 4, 5].map((at) => ActionName.make(`acme/row-traps-ui/many-${at}`));
+const Many = [0, 1, 2, 3, 4, 5].map((at) => ItemView(`acme/row-traps-ui/many-${at}`));
+const manyLayers = Many.map((View, at) =>
+  View.toLayer(
+    Html.component({
+      name: `Many${at}`,
+      props: View.props,
+      model: Schema.Struct({}),
+      message: Schema.Never,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        h.span
+          .attr("data-trap", "many")
+          .style({ display: "inline-block", width: "90px", flex: "none" })
+          .children(`item ${at}`),
+    }),
+  ),
+);
+
+export default UiPlugin.define(
+  UiPlugin.api("acme/row-traps-ui", { features: [Note, Bare, Field, ...Many] }),
+  {
+    features: Layer.mergeAll(
+      Note.toLayer(NoteText),
+      Bare.toLayer(BareText),
+      Field.toLayer(FieldText),
+      ...manyLayers,
+    ),
+    replaces: Layer.mergeAll(SendButton.toLayer(SendTrap), AttachButton.toLayer(AttachTrap)),
+    hooks: [
+      ComposerUi.hooks.row.on("filter", (items) =>
+        list === "empty"
+          ? []
+          : list === "nosend"
+            ? items.filter(({ type }) => type !== itemTypes.send)
+            : list === "many"
+              ? [...items, ...manyTypes.map((type) => ({ type, side: "left" as const }))]
+              : list === "bare"
+                ? [
+                    { type: bareType, side: "left" },
+                    ...items.filter(({ type }) => type !== itemTypes.send),
+                    { type: fieldType, side: "right" },
+                  ]
+                : list === "full"
+                  ? [{ type: noteType, side: "left" }, ...items]
+                  : items,
+      ),
+    ],
+  },
+);

@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -19,52 +20,49 @@ const awayAfter = "100 millis";
 
 const isMissing = (failed: DaemonFailed) => failed._tag === "Failed" && failed.invalid === true;
 
-// A restored value is `waiting` until pico sends the first list, and the notice does not show a waiting one: the
-// session may have been unarchived while the window was closed. A window that starts while pico is away gets no
-// list, so a call that fails with Offline, made when the list has not come after a moment, sends the restored
-// value again, which settles it.
-const settledWhileAway = (daemon: typeof Daemon.Service) =>
+// Whether pico is known to be away. A restored list is `waiting` until pico sends the first list, and a window
+// that starts while pico is away gets none, so a call that fails with Offline, made when the list has not come
+// after a moment, says so. The saved list then shows, and it is never sent again through the list itself.
+export class PicoAway extends Query.StreamService<PicoAway>()("pico/conversation-ui/PicoAway", {
+  success: Schema.Boolean,
+}) {}
+
+const away = (daemon: typeof Daemon.Service) =>
   Stream.unwrap(
     Effect.gen(function* () {
       yield* Effect.sleep(awayAfter);
-      const stale = (held: AsyncResult.AsyncResult<ReadonlyArray<SessionId>, never>) =>
-        AsyncResult.isWaiting(held) && Option.isSome(AsyncResult.value(held));
-      if (!stale(yield* ArchivedIds.peek({}))) return Stream.empty;
-      const probe = yield* Effect.result(daemon.call(WorkspacesApi.actions.list, {}));
-      if (probe._tag === "Success" || probe.failure._tag !== "Offline") return Stream.empty;
       const held = yield* ArchivedIds.peek({});
-      return stale(held)
-        ? Stream.fromIterable(Option.toArray(AsyncResult.value(held)))
-        : Stream.empty;
+      if (!AsyncResult.isWaiting(held) || Option.isNone(AsyncResult.value(held)))
+        return Stream.never;
+      const probe = yield* Effect.result(daemon.call(WorkspacesApi.actions.list, {}));
+      return probe._tag === "Failure" && probe.failure._tag === "Offline"
+        ? Stream.concat(Stream.succeed(true), Stream.never)
+        : Stream.never;
     }),
   );
 
 // A subscription ends at its first failure, so each new list of sessions, which comes anew at each connection,
-// asks again. Until then a failure shows nothing archived when pico/loop is off, and else what is known so far.
-export const archivedIds = ArchivedIds.toLayer(
-  Daemon.useSync((daemon) => () => {
-    const ids = daemon.subscribe(LoopApi.actions.states, {}).pipe(
-      Stream.map((states) =>
-        states.filter(({ archived }) => archived).map(({ session }) => session),
-      ),
-      Stream.changes,
-    );
-    const shown = (failed: DaemonFailed) =>
-      Stream.concat(
-        Stream.fromEffect(
-          isMissing(failed)
-            ? Effect.succeed<ReadonlyArray<SessionId>>([])
-            : Effect.map(ArchivedIds.peek({}), (known) =>
-                AsyncResult.getOrElse(known, (): ReadonlyArray<SessionId> => []),
-              ),
+// asks again. A failure shows nothing archived when pico/loop is off, and else leaves the list as it is.
+export const archivedIds = Layer.merge(
+  PicoAway.toLayer(Daemon.useSync((daemon) => () => away(daemon))),
+  ArchivedIds.toLayer(
+    Daemon.useSync((daemon) => () => {
+      const ids = daemon.subscribe(LoopApi.actions.states, {}).pipe(
+        Stream.map((states) =>
+          states.filter(({ archived }) => archived).map(({ session }) => session),
         ),
-        Stream.never,
+        Stream.changes,
       );
-    const ask = ids.pipe(Stream.catch(shown));
-    const retry = daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
-      Stream.switchMap(() => ask),
-      Stream.catch(() => Stream.never),
-    );
-    return Stream.merge(ids.pipe(Stream.catch(() => retry)), settledWhileAway(daemon));
-  }),
+      const shown = (failed: DaemonFailed) =>
+        isMissing(failed)
+          ? Stream.concat(Stream.succeed<ReadonlyArray<SessionId>>([]), Stream.never)
+          : Stream.never;
+      const ask = ids.pipe(Stream.catch(shown));
+      const retry = daemon.subscribe(TranscriptApi.actions.sessions, {}).pipe(
+        Stream.switchMap(() => ask),
+        Stream.catch(() => Stream.never),
+      );
+      return ids.pipe(Stream.catch(() => retry));
+    }),
+  ),
 );

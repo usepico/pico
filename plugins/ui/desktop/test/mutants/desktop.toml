@@ -3122,8 +3122,16 @@ replace = '''{ success: Schema.Array(SessionId) }'''
 catcher = { test = 'plugins/ui/desktop/src/archived-notice.large.test.ts', harness = 'vitest-large', title = "keeps the notice while pico is away, says pico is not connected and changes nothing at Unarchive, in the window that was open and in one started while pico is away, and shows no notice for a session unarchived while the window was closed" }
 
 [[mutant]]
-id = 'conversation-ui: a window started while pico is away never settles its saved ids'
+id = 'conversation-ui: a window started while pico is away never learns it is away, in the window'
 file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
-find = '''settledWhileAway(daemon));'''
-replace = '''Stream.never);'''
+find = '''Stream.concat(Stream.succeed(true), Stream.never)'''
+replace = '''Stream.never'''
 catcher = { test = 'plugins/ui/desktop/src/archived-notice.large.test.ts', harness = 'vitest-large', title = "keeps the notice while pico is away, says pico is not connected and changes nothing at Unarchive, in the window that was open and in one started while pico is away, and shows no notice for a session unarchived while the window was closed" }
+
+[[mutant]]
+id = 'workspaces-ui: the search box is built without the archived sessions'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''const searchable = archived.pipe(
+  Layer.provideMerge(Layer.mergeAll(draftRows, used, sessionStates)),'''
+replace = '''const searchable = Layer.mergeAll(draftRows, used, sessionStates).pipe('''
+catcher = { test = 'plugins/ui/desktop/src/archived-notice.large.test.ts', harness = 'vitest-large', title = "is found by title after the others, opens with a notice above the message field without unarchiving, and Unarchive by keyboard removes the notice and lists it in the sidebar" }

@@ -122,26 +122,37 @@ class Archived extends Query.StreamService<Archived>()("pico/workspaces-ui/Archi
   idleTimeToLive: "2 seconds",
 }) {}
 
+// Null while pico fails the list, which is asked again after a second, as the search box does for a source that
+// fails.
+const closedWorkspaces = (
+  daemon: typeof Daemon.Service,
+): Stream.Stream<ReadonlyArray<ClosedWorkspace> | null> =>
+  daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }).pipe(
+    Stream.switchMap((each) =>
+      each.length === 0
+        ? Stream.succeed<ReadonlyArray<ClosedWorkspace>>([])
+        : Stream.zipLatestAll(
+            ...each.map(({ id, name }) =>
+              daemon
+                .subscribe(WorkspacesApi.actions.sessions, { workspace: id })
+                .pipe(Stream.map((sessions) => ({ name, sessions }))),
+            ),
+          ),
+    ),
+    Stream.map((each): ReadonlyArray<ClosedWorkspace> | null => each),
+    Stream.catch(() =>
+      Stream.concat(
+        Stream.succeed(null),
+        Stream.unwrap(Effect.as(Effect.sleep("1 second"), closedWorkspaces(daemon))),
+      ),
+    ),
+  );
+
 // The archived root sessions, newest used first, with the name of their workspace, as Mod+K lists them after
 // the others. They come once pico has listed the archived workspaces. A failure of that list leaves out the
 // sessions it would place, and a list that has not come holds back only these sessions.
 export const archived = Archived.toLayer(
   Daemon.useSync((daemon) => () => {
-    const closed = daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }).pipe(
-      Stream.switchMap((each) =>
-        each.length === 0
-          ? Stream.succeed<ReadonlyArray<ClosedWorkspace>>([])
-          : Stream.zipLatestAll(
-              ...each.map(({ id, name }) =>
-                daemon
-                  .subscribe(WorkspacesApi.actions.sessions, { workspace: id })
-                  .pipe(Stream.map((sessions) => ({ name, sessions }))),
-              ),
-            ),
-      ),
-      Stream.map((each): ReadonlyArray<ClosedWorkspace> | null => each),
-      Stream.catch(() => Stream.concat(Stream.succeed(null), Stream.never)),
-    );
     return Stream.zipLatestAll(
       Lists.changes({}).pipe(Stream.flatMap(valueOf)),
       States.changes({}).pipe(
@@ -149,7 +160,7 @@ export const archived = Archived.toLayer(
         Stream.map(({ archived }) => new Set(archived)),
       ),
       Used.changes({}).pipe(Stream.flatMap(valueOf)),
-      closed,
+      closedWorkspaces(daemon),
     ).pipe(
       Stream.map(([lists, ids, uses, workspaces]) =>
         sessionRows(archivedGroups(ids, lists, workspaces), uses),

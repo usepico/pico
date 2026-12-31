@@ -229,16 +229,40 @@ describe("the notice of an archived session", () => {
         yield* settled(() => messageField(second.element) !== null);
         yield* idle;
         expect(noticeOf(second.element)).toBeNull();
-        yield* after.states.open;
-        yield* settled(() => false);
-        expect(noticeOf(second.element)).toBeNull();
-
         const away = yield* daemonDouble;
         yield* away.states.close;
         yield* away.away(true);
         const third = yield* show(away, s1, [], [], undefined, null, kept);
         yield* settled(() => noticeOf(third.element) !== null);
         expect(noticeOf(third.element)).not.toBeNull();
+
+        yield* after.states.open;
+        yield* settled(() => false);
+        expect(noticeOf(second.element)).toBeNull();
+      }),
+  );
+
+  it.effect(
+    "shows no notice for a saved id when the first answer of pico/loop/states fails, as pico has not confirmed it",
+    () =>
+      Effect.gen(function* () {
+        const saved = yield* Layer.build(KeyValueStore.layerMemory);
+        const kept = Layer.provide(
+          QueryPersistence.layerKvs({ prefix: "device", maxAge: "1 day" }),
+          Layer.succeedContext(saved),
+        );
+        const before = yield* daemonDouble;
+        yield* before.archived([s1]);
+        const first = yield* show(before, s1, [], [], undefined, null, kept);
+        yield* settled(() => noticeOf(first.element) !== null);
+        yield* Effect.andThen(TestClock.adjust("5 seconds"), idle);
+
+        const after = yield* daemonDouble;
+        yield* after.failStates({ _tag: "Failed", message: "busy" });
+        const second = yield* show(after, s1, [], [], undefined, null, kept);
+        yield* settled(() => messageField(second.element) !== null);
+        yield* Effect.andThen(TestClock.adjust("1 second"), idle);
+        expect(noticeOf(second.element)).toBeNull();
       }),
   );
 });

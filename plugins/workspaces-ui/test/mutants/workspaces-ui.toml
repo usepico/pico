@@ -2404,7 +2404,7 @@ id = 'workspaces-ui: a failed list of archived workspaces labels their sessions 
 file = 'plugins/workspaces-ui/src/palette.ts'
 find = '''closed === null ? [] : [...archived]'''
 replace = '''[...archived]'''
-catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail" }
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them" }
 
 [[mutant]]
 id = 'workspaces-ui: the archived workspaces are not asked for'
@@ -2416,9 +2416,9 @@ catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = 
 [[mutant]]
 id = 'workspaces-ui: a failed list of archived workspaces holds the archived sessions back for good'
 file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
-find = '''Stream.catch(() => Stream.concat(Stream.succeed(null), Stream.never)),'''
-replace = '''Stream.catch(() => Stream.never),'''
-catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail" }
+find = '''Stream.succeed(null),'''
+replace = '''Stream.never,'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them" }
 
 [[mutant]]
 id = 'workspaces-ui: the sessions of an archived workspace are not read'
@@ -2449,3 +2449,10 @@ file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
 find = '''AsyncResult.getOrElse(known, (): typeof ArchivedList.Type => []),'''
 replace = '''[],'''
 catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "reads the archived workspaces once while the next letters are typed" }
+
+[[mutant]]
+id = 'workspaces-ui: the archived workspaces are not asked again after they failed'
+file = 'plugins/workspaces-ui/src/ui/mention/session-lookup.ts'
+find = '''Stream.unwrap(Effect.as(Effect.sleep("1 second"), closedWorkspaces(daemon)))'''
+replace = '''Stream.never'''
+catcher = { test = 'plugins/workspaces-ui/src/palette-sources.test.ts', title = "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them" }

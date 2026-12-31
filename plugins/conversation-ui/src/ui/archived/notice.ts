@@ -13,7 +13,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon } from "@usepico/ui/client";
 import { ArchivedNotice } from "../../api.ts";
-import { ArchivedIds, archivedIds } from "./archived-ids.ts";
+import { ArchivedIds, archivedIds, PicoAway } from "./archived-ids.ts";
 import styles from "./notice.module.css";
 
 const Message = UiSchema.TaggedEnum({
@@ -50,9 +50,12 @@ const focusIsFree = (session: SessionId) => {
   );
 };
 
-// A restored list that pico has not confirmed shows no notice.
-const archivedIn = (result: AsyncResult.AsyncResult<ReadonlyArray<SessionId>, unknown>) =>
-  AsyncResult.isWaiting(result)
+// A restored list that pico has not confirmed shows no notice, unless pico is known to be away.
+const archivedIn = (
+  result: AsyncResult.AsyncResult<ReadonlyArray<SessionId>, unknown>,
+  away: AsyncResult.AsyncResult<boolean, unknown>,
+) =>
+  AsyncResult.isWaiting(result) && !Option.getOrElse(AsyncResult.value(away), () => false)
     ? []
     : Option.getOrElse(AsyncResult.value(result), (): ReadonlyArray<SessionId> => []);
 
@@ -81,7 +84,10 @@ const viewOver = (daemon: typeof Daemon.Service) => {
     model: Model,
     message: Message,
     events: PanelEvent,
-    queries: { archived: { query: ArchivedIds, args: () => ({}) } },
+    queries: {
+      archived: { query: ArchivedIds, args: () => ({}) },
+      away: { query: PicoAway, args: () => ({}) },
+    },
   }).make({
     init: () => ({ problem: null }),
     update: {
@@ -92,12 +98,12 @@ const viewOver = (daemon: typeof Daemon.Service) => {
     },
     subscriptions: ({ props, model, queries }) => [
       model.problem !== null &&
-        !archivedIn(queries.archived).includes(props.session) &&
+        !archivedIn(queries.archived, queries.away).includes(props.session) &&
         Subscription.make("clear", Stream.make(Message.Cleared())),
     ],
     view: (h, { problem }) => {
       const root = h.div.class(styles.root);
-      if (!archivedIn(h.queries.archived).includes(h.props.session)) return root;
+      if (!archivedIn(h.queries.archived, h.queries.away).includes(h.props.session)) return root;
       return root.children(
         h.section
           .class(styles.notice)

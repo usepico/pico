@@ -489,7 +489,7 @@ describe("the archived sessions in the Sessions source of the search box", () =>
   );
 
   it.effect(
-    "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail",
+    "lists the archived sessions of open workspaces, and the others no more, when the archived workspaces fail, and the others too once a second later pico lists them",
     () =>
       Effect.gen(function* () {
         const double = yield* daemonDouble;
@@ -516,6 +516,15 @@ describe("the archived sessions in the Sessions source of the search box", () =>
         ).toStrictEqual([
           ["Title 1", "harbor"],
           ["Title 2", "harbor · Archived"],
+        ]);
+        yield* set.closedWorkspaces("listed");
+        yield* TestClock.adjust("1 second");
+        yield* settled(() => false, 60);
+        expect(labels(yield* latest(double, "title"))).toStrictEqual([
+          "Title 1",
+          "Title 4",
+          "Title 3",
+          "Title 2",
         ]);
       }),
   );

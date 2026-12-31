@@ -2703,7 +2703,7 @@ catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "makes t
 [[mutant]]
 id = 'conversation-ui: the notice shows for every session'
 file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
-find = '''!archivedIn(h.queries.archived).includes(h.props.session)'''
+find = '''!archivedIn(h.queries.archived, h.queries.away).includes(h.props.session)'''
 replace = '''false'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows above the message field, with an Unarchive button, only while pico/loop/states says the session is archived" }
 
@@ -2774,7 +2774,7 @@ catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title 
 [[mutant]]
 id = 'conversation-ui: a failure line outlives the notice'
 file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
-find = '''!archivedIn(queries.archived).includes(props.session) &&'''
+find = '''!archivedIn(queries.archived, queries.away).includes(props.session) &&'''
 replace = '''false &&'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "drops a failure line once the session is unarchived by another route, so that a later archive shows the notice without it" }
 
@@ -2793,19 +2793,12 @@ replace = '''Stream.catch(() => Stream.never)'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps following pico/loop/states after one answer failed, asking again at each new list of sessions, and shows nothing archived when pico/loop is off" }
 
 [[mutant]]
-id = 'conversation-ui: a failed answer of pico/loop/states keeps no archived id'
-file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
-find = '''AsyncResult.getOrElse(known, (): ReadonlyArray<SessionId> => [])'''
-replace = '''[]'''
-catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps following pico/loop/states after one answer failed, asking again at each new list of sessions, and shows nothing archived when pico/loop is off" }
-
-[[mutant]]
 id = 'conversation-ui: pico/loop being off keeps the archived ids'
 file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
 find = '''isMissing(failed)
-            ? Effect.succeed'''
+          ? Stream.concat'''
 replace = '''false
-            ? Effect.succeed'''
+          ? Stream.concat'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "keeps following pico/loop/states after one answer failed, asking again at each new list of sessions, and shows nothing archived when pico/loop is off" }
 
 [[mutant]]
@@ -2816,8 +2809,28 @@ replace = '''export const ArchivedNotice = PanelView("pico/conversation-ui/other
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows above the message field, with an Unarchive button, only while pico/loop/states says the session is archived" }
 
 [[mutant]]
-id = 'conversation-ui: a window started while pico is away never settles its saved ids in the unit test'
+id = 'conversation-ui: a window started while pico is away never learns it is away'
 file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
-find = '''settledWhileAway(daemon));'''
-replace = '''Stream.never);'''
+find = '''Stream.concat(Stream.succeed(true), Stream.never)'''
+replace = '''Stream.never'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for an id the window saved until pico has confirmed it, so a session unarchived while the window was closed shows none" }
+
+[[mutant]]
+id = 'conversation-ui: a saved id shows before pico has confirmed it'
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''AsyncResult.isWaiting(result) &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for an id the window saved until pico has confirmed it, so a session unarchived while the window was closed shows none" }
+
+[[mutant]]
+id = 'conversation-ui: a failed first answer of pico/loop/states confirms the saved ids'
+file = 'plugins/conversation-ui/src/ui/archived/archived-ids.ts'
+find = '''          : Stream.never;
+      const ask'''
+replace = '''          : Stream.fromEffect(
+              Effect.map(ArchivedIds.peek({}), (known) =>
+                AsyncResult.getOrElse(known, (): ReadonlyArray<SessionId> => []),
+              ),
+            );
+      const ask'''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "shows no notice for a saved id when the first answer of pico/loop/states fails, as pico has not confirmed it" }

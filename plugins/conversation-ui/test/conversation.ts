@@ -238,6 +238,7 @@ export const daemonDouble = Effect.gen(function* () {
         });
       if (action.name === "pico/workspaces/list" && away)
         return Effect.fail({ _tag: "Offline", reason: "pico/server stopped" });
+      if (action.name === "pico/workspaces/list") return Effect.succeed([]);
       if (action.name === "pico/unread/read")
         return Effect.suspend(() => {
           const asked = input as UnreadInput;

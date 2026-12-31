@@ -180,3 +180,52 @@ file = 'plugins/context-window-ui/src/ui/meter.module.css'
 find = '0 12px 36px -8px var(--shadow)'
 replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = "context-window-ui: the cost line does not say it is an estimate"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'Session cost (est.) '
+replace = 'Session cost '
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only" }
+
+[[mutant]]
+id = "context-window-ui: the cost is asked for no session"
+file = 'plugins/context-window-ui/src/ui/usage.ts'
+find = 'daemon.call(StatsApi.actions.report, { session, by: [] })'
+replace = 'daemon.call(StatsApi.actions.report, { by: [] } as never)'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "adds the estimated cost of the session as the last line when the tooltip opens, and asks pico/stats for this session only" }
+
+[[mutant]]
+id = "context-window-ui: an answer of an earlier open shows"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'amount !== null && asked === $.model.asked'
+replace = 'amount !== null'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "drops the late answer of an earlier open and of another session" }
+
+[[mutant]]
+id = "context-window-ui: the cost of another session shows"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'cost?.session === h.props.session'
+replace = 'cost !== null'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "drops the late answer of an earlier open and of another session" }
+
+[[mutant]]
+id = "context-window-ui: the cost of the earlier open stays while a new open loads"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = 'open: true, asked, cost: null'
+replace = 'open: true, asked'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "asks again at each open and shows nothing of the earlier open while it loads" }
+
+[[mutant]]
+id = "context-window-ui: a failed call shows a cost of 0"
+file = 'plugins/context-window-ui/src/ui/usage.ts'
+find = 'Effect.orElseSucceed(() => null)'
+replace = 'Effect.orElseSucceed(() => 0)'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "shows no cost line when the row has no cost, when there is no row, and when the call fails" }
+
+[[mutant]]
+id = "context-window-ui: an amount under a cent reads as $0.00"
+file = 'plugins/context-window-ui/src/words.ts'
+find = 'Math.min(1 - Math.floor(Math.log10(amount)), 20)'
+replace = '2'
+catcher = { test = 'plugins/context-window-ui/src/cost.test.ts', title = "writes a cost under a cent with its first two significant digits" }

@@ -57,8 +57,14 @@ export const daemonDouble = Effect.gen(function* () {
   let cut = yield* Deferred.make<void>();
   let away = false;
   const subscribed: Array<SessionId> = [];
+  const asked: Array<SessionId> = [];
+  let report: (session: SessionId) => Effect.Effect<unknown, DaemonFailed> = () =>
+    Effect.fail({ _tag: "Failed", message: "no plugin provides pico/stats/report", invalid: true });
   const daemon = Daemon.of({
-    call: () => Effect.die("pico/context-window-ui calls no action"),
+    call: ((_action: unknown, input: { session: SessionId }) => {
+      asked.push(input.session);
+      return report(input.session);
+    }) as never,
     subscribe: ((_action: unknown, { session }: { session: SessionId }) =>
       Stream.unwrap(
         Effect.gen(function* () {
@@ -80,6 +86,10 @@ export const daemonDouble = Effect.gen(function* () {
   return {
     daemon,
     subscribed,
+    asked,
+    answerReports: (answer: typeof report) => {
+      report = answer;
+    },
     send: (session: SessionId, item: Item) =>
       Effect.andThen(feedOf(session), (feed) => SubscriptionRef.set(feed, item)),
     cutLink: Effect.suspend(() => {
@@ -130,6 +140,10 @@ export const show = (double: Effect.Success<typeof daemonDouble>, session: Sessi
       element,
       switchTo: (to: SessionId) => root.setProps({ session: to }),
       trigger: () => element.querySelector("button"),
+      description: () => {
+        const id = element.querySelector("button")?.getAttribute("aria-describedby");
+        return id == null ? null : (dom.document.getElementById(id)?.textContent ?? null);
+      },
       popup: () => element.querySelector("[role='tooltip']")?.textContent ?? null,
     };
   });

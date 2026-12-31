@@ -173,6 +173,8 @@ export const pluginsWith = (
       );
     return {
       plugins,
+      // Ends once the window is connected to pico/server, or at once if it already is.
+      connected: linked("Connected"),
       // Ends when the plugins have loaded and their Streams of handlers have given a first list.
       handlersSettled,
       // What commands of the plugins asked the window to open.

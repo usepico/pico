@@ -45,11 +45,11 @@
 }
 
 .row[data-sign="+"] {
-  background: color-mix(in oklab, var(--syntax-string) 14%, transparent);
+  background: color-mix(in oklab, var(--syntax-string) 10%, transparent);
 }
 
 .row[data-sign="-"] {
-  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
 
 .number {
@@ -66,12 +66,17 @@
   width: 2ch;
 }
 
+.row[data-sign="+"] .number,
+.row[data-sign="-"] .number {
+  color: inherit;
+}
+
 .row[data-sign="+"] .sign {
-  color: var(--syntax-string);
+  color: color-mix(in oklab, var(--syntax-string) 60%, var(--foreground));
 }
 
 .row[data-sign="-"] .sign {
-  color: var(--destructive);
+  color: color-mix(in oklab, var(--destructive) 60%, var(--foreground));
 }
 
 .gap {

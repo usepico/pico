@@ -1,0 +1,203 @@
+import { ThemeName } from "@usepico/theme-ui/api";
+import { themes } from "@usepico/theme-ui/themes";
+
+type Rgb = readonly [number, number, number];
+
+const plugins = `${import.meta.dirname}/../../..`;
+const editCss = await Bun.file(`${plugins}/edit-ui/src/ui/edit.module.css`).text();
+const conversationCss = await Bun.file(
+  `${plugins}/conversation-ui/src/ui/conversation.module.css`,
+).text();
+
+const parse = (hex: string): Rgb => {
+  const found = /^#([0-9a-f]{6})$/iu.exec(hex)?.[1];
+  if (found === undefined) throw new Error(`cannot read the color ${hex}`);
+  return [0, 2, 4].map((at) => Number.parseInt(found.slice(at, at + 2), 16)) as unknown as Rgb;
+};
+
+const linear = (channel: number) => {
+  const unit = channel / 255;
+  return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+};
+
+const ratio = (a: Rgb, b: Rgb) => {
+  const light = ([r, g, blue]: Rgb) =>
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(blue);
+  const [high = 0, low = 0] = [light(a), light(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+};
+
+const toOklab = ([r, g, b]: Rgb): ReadonlyArray<number> => {
+  const [lr, lg, lb] = [linear(r), linear(g), linear(b)] as const;
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+};
+
+const fromOklab = ([lightness = 0, a = 0, b = 0]: ReadonlyArray<number>): Rgb => {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const [r = 0, g = 0, blue = 0] = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((unit) => {
+    const clamped = Math.min(1, Math.max(0, unit));
+    const encoded = clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * clamped ** (1 / 2.4) - 0.055;
+    return Math.round(encoded * 255);
+  });
+  return [r, g, blue];
+};
+
+// color-mix(in oklab, first share%, second) of two opaque colors.
+const mixOklab = (first: Rgb, share: number, second: Rgb): Rgb => {
+  const [a, b] = [toOklab(first), toOklab(second)];
+  return fromOklab(a.map((channel, at) => (channel * share + (b[at] ?? 0) * (100 - share)) / 100));
+};
+
+// color-mix(in oklab, color share%, transparent) is the color at alpha share%, which the row then
+// blends with what is under it in sRGB.
+const over = (top: Rgb, alpha: number, under: Rgb): Rgb =>
+  top.map((channel, at) => channel * alpha + (under[at] ?? 0) * (1 - alpha)) as unknown as Rgb;
+
+const only = (css: string, pattern: RegExp, what: string) => {
+  const found = [...css.matchAll(pattern)];
+  if (found.length !== 1) throw new Error(`expected one ${what} in the CSS, found ${found.length}`);
+  return found[0] ?? [];
+};
+
+const style = () => {
+  const text2 = Number(
+    only(
+      conversationCss,
+      /--text2: color-mix\(in oklab, var\(--foreground\) (\d+)%, var\(--muted-foreground\)\);/gu,
+      "--text2",
+    )[1],
+  );
+  only(
+    editCss,
+    /\.diff \{[^}]*\n  background: var\(--muted\);[^}]*\n  color: var\(--text2\);/gu,
+    ".diff on --muted with --text2",
+  );
+  only(
+    editCss,
+    /\.row\[data-sign="\+"\] \.number,\n\.row\[data-sign="-"\] \.number \{\n  color: inherit;\n\}/gu,
+    "number color of the changed rows",
+  );
+  return (["+", "-"] as const).map((sign) => {
+    const row = `\\.row\\[data-sign="${sign === "+" ? "\\+" : sign}"\\]`;
+    const [, token, tint] = only(
+      editCss,
+      new RegExp(
+        `${row} \\{\\n  background: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, transparent\\);\\n\\}`,
+        "gu",
+      ),
+      `row tint of ${sign}`,
+    );
+    const [, signToken, signShare] = only(
+      editCss,
+      new RegExp(
+        `${row} \\.sign \\{\\n  color: color-mix\\(in oklab, var\\(--([a-z-]+)\\) (\\d+)%, var\\(--foreground\\)\\);\\n\\}`,
+        "gu",
+      ),
+      `sign color of ${sign}`,
+    );
+    if (token !== signToken)
+      throw new Error(`the tint and the sign of ${sign} use different tokens`);
+    return {
+      sign,
+      token: token ?? "",
+      tint: Number(tint),
+      signShare: Number(signShare),
+      text2,
+    };
+  });
+};
+
+export interface Row {
+  readonly theme: ThemeName;
+  readonly appearance: "light" | "dark";
+  readonly pair: string;
+  readonly ratio: number;
+}
+
+// The sign, line number and text of each changed row of an edit's diff on that row, as the CSS of
+// pico/edit-ui draws them: the row is its token at a share of alpha over muted.
+export const rows = (): ReadonlyArray<Row> => {
+  const styles = style();
+  return ThemeName.literals.flatMap((theme) =>
+    (["light", "dark"] as const).flatMap((appearance) => {
+      const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
+      const text = mixOklab(color("foreground"), styles[0]?.text2 ?? 0, color("muted-foreground"));
+      return styles.flatMap(({ sign, token, tint, signShare }) => {
+        const row = over(color(token), tint / 100, color("muted"));
+        const signColor = mixOklab(color(token), signShare, color("foreground"));
+        return (
+          [
+            ["sign", signColor],
+            ["line number", text],
+            ["text", text],
+          ] as const
+        ).map(([part, found]) => ({
+          theme,
+          appearance,
+          pair: `${part} of a ${sign} row`,
+          ratio: ratio(found, row),
+        }));
+      });
+    }),
+  );
+};
+
+export interface Distance {
+  readonly theme: ThemeName;
+  readonly appearance: "light" | "dark";
+  readonly distance: number;
+}
+
+// How far apart the colors of the + sign and the - sign of an edit's diff are in the a/b plane of
+// OKLab, the hue and chroma, in each theme and appearance. Tint and sign share a token, so the
+// signs stand for the rows.
+export const signDistances = (): ReadonlyArray<Distance> => {
+  const styles = style();
+  return ThemeName.literals.flatMap((theme) =>
+    (["light", "dark"] as const).map((appearance) => {
+      const color = (name: string) => parse(themes[theme][name]?.[appearance] ?? "");
+      const [added = [], removed = []] = styles.map(({ token, signShare }) =>
+        toOklab(mixOklab(color(token), signShare, color("foreground"))),
+      );
+      return {
+        theme,
+        appearance,
+        distance: Math.hypot(
+          (added[1] ?? 0) - (removed[1] ?? 0),
+          (added[2] ?? 0) - (removed[2] ?? 0),
+        ),
+      };
+    }),
+  );
+};
+
+if (import.meta.main) {
+  const all = rows();
+  const lines = all.map(
+    (row) =>
+      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio
+        .toFixed(2)
+        .padStart(6)}  ${row.pair}`,
+  );
+  const failing = all.filter(({ ratio: found }) => found < 4.5);
+  for (const { theme, appearance, distance } of signDistances())
+    lines.push(
+      `${theme.padEnd(10)} ${appearance.padEnd(5)} ${distance.toFixed(3)}  distance of the signs`,
+    );
+  lines.push(`${all.length} pairs, ${failing.length} under 4.5:1`);
+  process.stdout.write(`${lines.join("\n")}\n`);
+  if (failing.length > 0) process.exit(1);
+}

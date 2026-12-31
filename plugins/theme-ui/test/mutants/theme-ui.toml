@@ -85,7 +85,7 @@ id = 'theme-ui: muted text of Solarized light is under 4.5 to 1'
 file = 'plugins/theme-ui/src/themes.ts'
 find = '"muted-foreground": { light: "#576c74", dark: "#8a9c9e" }'
 replace = '"muted-foreground": { light: "#93a1a1", dark: "#8a9c9e" }'
-catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, and each syntax color on muted" }
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface" }
 
 [[mutant]]
 id = 'theme-ui: Solarized dark has no box for code'
@@ -107,3 +107,17 @@ file = 'plugins/theme-ui/src/themes.ts'
 find = '"muted-foreground": same("#8d9fd3"),'
 replace = '"muted-foreground": same("#f8f8f2"),'
 catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "keep each theme's look: eight different syntax colors, a muted surface other than the background, and muted-foreground quieter than foreground" }
+
+[[mutant]]
+id = 'theme-ui: destructive of Solarized is under 4.5 to 1'
+file = 'plugins/theme-ui/src/themes.ts'
+find = 'destructive: { light: "#cd1e21", dark: "#ff665b" },'
+replace = 'destructive: same("#dc322f"),'
+catcher = { test = 'plugins/theme-ui/src/themes.test.ts', title = "read at 4.5 to 1 or better: foreground and muted-foreground on every surface, each foreground on its color, each syntax color on muted, destructive on every surface" }
+
+[[mutant]]
+id = "theme-ui: the added and removed signs of Dracula are alike"
+file = 'plugins/theme-ui/src/themes.ts'
+find = '"syntax-string": same("#f1fa8c"),'
+replace = '"syntax-string": same("#ff7571"),'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "draws the + sign and the - sign of an edit's diff at least 0.1 apart in the a/b plane of OKLab, in every theme and appearance" }

@@ -16,7 +16,7 @@ find = '''
 replace = '''
               order: "desc",
               before: Seq.make(seq),'''
-catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "answers a final text's own usage and the exact sum of a question's three replies, and the first reply's own usage twice" }
+catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "answers the exact sum of a question's three replies with the number of requests and the model time, and the first reply alone twice" }
 
 [[mutant]]
 id = 'usage-ui: the sum reaches past the reply asked about'
@@ -25,7 +25,7 @@ find = '''
                 before: Seq.make(seq + 1),
                 ...(after'''
 replace = '                ...(after'
-catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "answers a final text's own usage and the exact sum of a question's three replies, and the first reply's own usage twice" }
+catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "answers the exact sum of a question's three replies with the number of requests and the model time, and the first reply alone twice" }
 
 [[mutant]]
 id = 'usage-ui: the sum starts at the start of the session'
@@ -63,13 +63,6 @@ replace = 'if (Option.isNone(own))'
 catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "sums a run of more than one page of replies, and answers NotFound for a seq that is not a stored reply and for a session that does not exist" }
 
 [[mutant]]
-id = 'usage-ui: a failed reply adds to the sum'
-file = 'plugins/usage-ui/src/index.ts'
-find = 'if (Option.isSome(result) && result.value._tag === "Reply")'
-replace = 'if (Option.isSome(result))'
-catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "leaves compaction summaries, failed replies and other sessions out of the sum, and counts from the session's start when no message came before" }
-
-[[mutant]]
 id = 'usage-ui: the reply names a model of its own'
 file = 'plugins/usage-ui/src/index.ts'
 find = 'model: own.value.model,'
@@ -81,21 +74,7 @@ id = 'usage-ui: the item has another type'
 file = 'plugins/usage-ui/src/api.ts'
 find = 'export const usageType = "pico/usage-ui/usage";'
 replace = 'export const usageType = "pico/usage-ui/tokens";'
-catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item after the items other plugins listed" }
-
-[[mutant]]
-id = 'usage-ui: the plugin lists no item'
-file = 'plugins/usage-ui/src/ui.ts'
-find = '{ type: ActionName.make(usageType) },'
-replace = ''
-catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item after the items other plugins listed" }
-
-[[mutant]]
-id = 'usage-ui: the plugin drops the items of other plugins'
-file = 'plugins/usage-ui/src/ui.ts'
-find = '...items,'
-replace = ''
-catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item after the items other plugins listed" }
+catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item just before the time, and at the end when there is no time" }
 
 [[mutant]]
 id = 'usage-ui: the plugin stays on without pico/conversation-ui'
@@ -110,13 +89,6 @@ file = 'plugins/usage-ui/src/index.ts'
 find = 'requires: [UiApi, ConversationUiApi, TranscriptApi],'
 replace = 'requires: [UiApi, ConversationUiApi],'
 catcher = { test = 'plugins/usage-ui/src/requires.test.ts', title = "is on beside pico/conversation-ui, pico/transcript and pico/ui, and off without any, so no footer item calls an action nobody runs" }
-
-[[mutant]]
-id = 'usage-ui: a token count has no separators'
-file = 'plugins/usage-ui/src/words.ts'
-find = 'Math.round(count).toLocaleString("en-US")'
-replace = 'String(Math.round(count))'
-catcher = { test = 'plugins/usage-ui/src/words.test.ts', title = "writes token counts as whole numbers with group separators" }
 
 [[mutant]]
 id = 'usage-ui: a free reply reads as a fraction of a cent'
@@ -161,24 +133,6 @@ replace = '"aria-label": "Stats", "aria-haspopup": "dialog"'
 catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
 
 [[mutant]]
-id = 'usage-ui: a reply without a cost shows a cost row'
-file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = '''
-usage.cost === undefined
-                  ? undefined'''
-replace = '''
-false
-                  ? undefined'''
-catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "leaves the cost row out for a reply without a cost, and shows the reply's own cost with an empty sum when one reply in the sum has none" }
-
-[[mutant]]
-id = 'usage-ui: a sum with a gap shows an amount'
-file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = 'since.cost === undefined ? "" : dollars(since.cost)'
-replace = 'dollars(since.cost ?? 0)'
-catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "shows the reply's own cost and no amount for a sum that has a gap" }
-
-[[mutant]]
 id = 'usage-ui: the offline text names no cause'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = 'The usage could not be read: pico is not reachable'
@@ -200,27 +154,11 @@ replace = '""'
 catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "says why the usage could not be read when pico answers with a failure, and that a reply with no stored usage has none" }
 
 [[mutant]]
-id = 'usage-ui: the rows leave out the cache write'
-file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = '''
-["Cache write", "cacheWrite"],
-'''
-replace = ''
-catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
-
-[[mutant]]
-id = 'usage-ui: the columns are not column headers'
-file = 'plugins/usage-ui/src/ui/usage-item.ts'
-find = 'h.th.attr("scope", "col").children("This message")'
-replace = 'h.td.children("This message")'
-catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open" }
-
-[[mutant]]
 id = 'usage-ui: the open item has another name'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '.attrs({ type: "button", "aria-label": "Usage" })'
 replace = '.attrs({ type: "button", "aria-label": "Stats" })'
-catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the reply's own numbers and the sum since the question, one stored cost per reply, closes on Escape and on a click outside with the focus back on the button, and keeps its footer shown while open" }
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "shows the cost and the numbers behind it for the question up to the last text, and no button under an earlier text, closes on Escape and on a click outside with the focus back on the button" }
 
 [[mutant]]
 id = 'usage-ui: a closed panel goes back to the plain button'
@@ -265,7 +203,7 @@ id = 'usage-ui: the panel leaves the conversation for the top layer'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '''topLayer: false,'''
 replace = '''topLayer: true,'''
-catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "keeps the panel within a conversation too narrow for 360 px, beside the sidebar" }
+catcher = { test = 'plugins/ui/desktop/src/usage-ui.large.test.ts', harness = 'vitest-large', title = "keeps the panel within a conversation too narrow for 264 px, beside the sidebar" }
 
 [[mutant]]
 id = 'usage-ui: the opened button does not take the focus'
@@ -308,3 +246,163 @@ file = 'plugins/usage-ui/src/ui/usage.module.css'
 find = '0 8px 24px -12px var(--shadow)'
 replace = '0 8px 24px -12px color-mix(in oklab, var(--foreground) 35%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "gives every blurred shadow and every backdrop that the window's stylesheets declare a color that is black in the dark appearance" }
+
+[[mutant]]
+id = 'usage-ui: a failed reply adds to the sum'
+file = 'plugins/usage-ui/src/index.ts'
+find = '''if (Option.isNone(result) || result.value._tag !== "Reply") continue;'''
+replace = '''if (Option.isNone(result)) continue;'''
+catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "leaves compaction summaries, failed replies and other sessions out of the sum, and counts from the session's start when no message came before" }
+
+[[mutant]]
+id = 'usage-ui: the sum counts no requests'
+file = 'plugins/usage-ui/src/index.ts'
+find = '''requests += 1;'''
+replace = '''requests = 1;'''
+catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "answers the exact sum of a question's three replies with the number of requests and the model time, and the first reply alone twice" }
+
+[[mutant]]
+id = 'usage-ui: the model time ends at the start of the reply'
+file = 'plugins/usage-ui/src/index.ts'
+find = '''modelMs + (at - startedAt)'''
+replace = '''modelMs + at'''
+catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "answers the exact sum of a question's three replies with the number of requests and the model time, and the first reply alone twice" }
+
+[[mutant]]
+id = 'usage-ui: a reply without a start time counts as no time'
+file = 'plugins/usage-ui/src/index.ts'
+find = '''modelMs === undefined || startedAt === undefined
+                    ? undefined'''
+replace = '''modelMs === undefined
+                    ? undefined'''
+catcher = { test = 'plugins/usage-ui/src/usage.test.ts', title = "leaves the model time out of a sum with one reply that has no start time" }
+
+[[mutant]]
+id = 'usage-ui: the item goes after the time'
+file = 'plugins/usage-ui/src/ui.ts'
+find = '''[...items.slice(0, at), item, ...items.slice(at)]'''
+replace = '''[...items.slice(0, at + 1), item, ...items.slice(at + 1)]'''
+catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item just before the time, and at the end when there is no time" }
+
+[[mutant]]
+id = 'usage-ui: the item drops what came before the time'
+file = 'plugins/usage-ui/src/ui.ts'
+find = '''[...items.slice(0, at), item, ...items.slice(at)]'''
+replace = '''[item, ...items.slice(at)]'''
+catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item just before the time, and at the end when there is no time" }
+
+[[mutant]]
+id = 'usage-ui: the item is left out when there is no time'
+file = 'plugins/usage-ui/src/ui.ts'
+find = '''at < 0 ? [...items, item]'''
+replace = '''at < 0 ? items'''
+catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item just before the time, and at the end when there is no time" }
+
+[[mutant]]
+id = 'usage-ui: the item goes first when there is no time'
+file = 'plugins/usage-ui/src/ui.ts'
+find = '''at < 0 ? [...items, item]'''
+replace = '''at < 0 ? [item, ...items]'''
+catcher = { test = 'plugins/usage-ui/src/plugin.test.ts', title = "lists its item just before the time, and at the end when there is no time" }
+
+[[mutant]]
+id = 'usage-ui: an earlier text has the button'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''if (!h.props.last) return h.span;'''
+replace = ''''''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "shows no button when the text is not the last of its run" }
+
+[[mutant]]
+id = 'usage-ui: the cost row shows without a cost'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''usage.cost === undefined
+                  ? undefined'''
+replace = '''false
+                  ? undefined'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "leaves the cost row out of a sum without a cost and keeps the other rows" }
+
+[[mutant]]
+id = 'usage-ui: the input leaves out what the cache served'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''const sent = input + cacheRead + cacheWrite;'''
+replace = '''const sent = input;'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
+
+[[mutant]]
+id = 'usage-ui: the cached share is of the fresh input'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''(100 * cacheRead) / sent'''
+replace = '''(100 * cacheRead) / input'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
+
+[[mutant]]
+id = 'usage-ui: no cache reads show a share'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''note: cacheRead > 0 ?'''
+replace = '''note: true ?'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "leaves out the words after the dot that nothing read from the cache cannot back" }
+
+[[mutant]]
+id = 'usage-ui: the speed has no tilde'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''`~${speed} tok/s`'''
+replace = '''`${speed} tok/s`'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
+
+[[mutant]]
+id = 'usage-ui: the speed is per millisecond'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''output / (modelMs / 1000)'''
+replace = '''output / modelMs'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
+
+[[mutant]]
+id = 'usage-ui: a sum of no time shows a speed'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''modelMs <= 0'''
+replace = '''modelMs < 0'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "leaves out the words after the dot that a sum of no time cannot back" }
+
+[[mutant]]
+id = 'usage-ui: a speed that rounds to nothing shows'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''note: speed > 0 ?'''
+replace = '''note: true ?'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "leaves out the words after the dot that a speed below one token a second cannot back" }
+
+[[mutant]]
+id = 'usage-ui: the panel has no request count'
+file = 'plugins/usage-ui/src/ui/usage-item.ts'
+find = '''row("Model requests", `${requests}`)'''
+replace = '''undefined'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
+
+[[mutant]]
+id = 'usage-ui: a thousand reads in full'
+file = 'plugins/usage-ui/src/words.ts'
+find = '''if (count < 1_000) return `${count}`;'''
+replace = '''if (count < 10_000) return `${count}`;'''
+catcher = { test = 'plugins/usage-ui/src/words.test.ts', title = "writes token counts short, with one decimal below 10k and whole thousands up to 999k" }
+
+[[mutant]]
+id = 'usage-ui: a count below 10k has no decimal'
+file = 'plugins/usage-ui/src/words.ts'
+find = '''Number((count / 1_000).toFixed(1))}k`;
+  if (count < 999_500)'''
+replace = '''Math.round(count / 1_000)}k`;
+  if (count < 999_500)'''
+catcher = { test = 'plugins/usage-ui/src/words.test.ts', title = "writes token counts short, with one decimal below 10k and whole thousands up to 999k" }
+
+[[mutant]]
+id = 'usage-ui: a count just below a million reads 1000k'
+file = 'plugins/usage-ui/src/words.ts'
+find = '''if (count < 999_500)'''
+replace = '''if (count < 1_000_000)'''
+catcher = { test = 'plugins/usage-ui/src/words.test.ts', title = "writes token counts short, with one decimal below 10k and whole thousands up to 999k" }
+
+[[mutant]]
+id = 'usage-ui: a million has no unit'
+file = 'plugins/usage-ui/src/words.ts'
+find = '''return `${Number((count / 1_000_000).toFixed(1))}M`;'''
+replace = '''return `${Math.round(count)}`;'''
+catcher = { test = 'plugins/usage-ui/src/words.test.ts', title = "writes token counts short, with one decimal below 10k and whole thousands up to 999k" }

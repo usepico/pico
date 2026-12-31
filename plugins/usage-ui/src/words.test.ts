@@ -2,14 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { dollars, tokens } from "@usepico/usage-ui/words";
 
 describe("the words of the usage panel", () => {
-  it("writes token counts as whole numbers with group separators", () => {
-    expect([0, 640, 3100, 181000, 1234567].map(tokens)).toStrictEqual([
-      "0",
-      "640",
-      "3,100",
-      "181,000",
-      "1,234,567",
-    ]);
+  it("writes token counts short, with one decimal below 10k and whole thousands up to 999k", () => {
+    expect(
+      [0, 640, 999, 1000, 2350, 9949, 10_000, 195_400, 999_499, 999_500, 1_234_567].map(tokens),
+    ).toStrictEqual(["0", "640", "999", "1k", "2.4k", "9.9k", "10k", "195k", "999k", "1M", "1.2M"]);
   });
 
   it("writes two decimals from one cent up, and two significant digits below it, and never a bare $0.00 for a fraction of a cent", () => {

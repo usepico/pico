@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { built, leftRunning, pico, withoutPids } from "../test/lifecycle-process.ts";
+import { built, ownsHome, pico, withoutPids } from "../test/lifecycle-process.ts";
 import { runtimeOf, sharedRelease } from "../test/release.ts";
 import { exists, removed, spawned, tempDir } from "../test/runtime-process.ts";
 import { bare, type Folder } from "../test/user-plugins.ts";
@@ -22,9 +22,9 @@ const home = Effect.gen(function* () {
   const root = yield* tempDir;
   const binaries = yield* built;
   const home = `${root}/home`;
+  yield* ownsHome(home);
   const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release(root)]);
   if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
-  yield* Effect.addFinalizer(() => leftRunning(binaries, home));
   const status = () =>
     JSON.parse(Bun.spawnSync([binaries.launcher, "status", "--home", home]).stdout.toString()) as {
       readonly launcher: {

@@ -1,7 +1,7 @@
 {
   "name": "@usepico/usage-ui",
   "private": true,
-  "description": "Adds a Usage button to the footer under each assistant text that shows the reply's tokens and cost.",
+  "description": "Adds a Usage button to the footer under the last text of a run that shows the cost since the user's last message and the tokens, speed and requests behind it.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

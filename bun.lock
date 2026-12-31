@@ -1502,6 +1502,15 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/lull-ui": {
+      "name": "@acme/lull-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/mark-ui": {
       "name": "@acme/mark-ui",
       "dependencies": {
@@ -1912,6 +1921,8 @@
     "@acme/icon-thief-ui": ["@acme/icon-thief-ui@workspace:plugins/ui/test/fixtures/icon-thief-ui"],
 
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
+
+    "@acme/lull-ui": ["@acme/lull-ui@workspace:plugins/ui/test/fixtures/lull-ui"],
 
     "@acme/mark-ui": ["@acme/mark-ui@workspace:plugins/ui/test/fixtures/mark-ui"],
 

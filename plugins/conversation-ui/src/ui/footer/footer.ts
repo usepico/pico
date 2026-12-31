@@ -56,7 +56,7 @@ export const RowFooterView = Html.component({
         items.map(({ type }) =>
           FooterView(type).render(h, {
             key: type,
-            props: { session, seq, text: source, at },
+            props: { session, seq, text: source, at, last },
             fallback: () => h.span,
           }),
         ),

@@ -15,7 +15,10 @@
     "packages/kernel": { "entry": ["demo/{boot,call}.ts", "test/copied.ts"] },
     "packages/page-build": { "entry": ["src/child.ts"] },
     "packages/runtime": {
-      "entry": ["src/main.ts", "test/{daemon-fails-to-load,demo-shell,record-outgoing}.ts"]
+      "entry": [
+        "src/main.ts",
+        "test/{daemon-fails-to-load,demo-shell,leak-owner,record-outgoing}.ts"
+      ]
     },
     "plugins/*": { "entry": [] },
     "plugins/automation": { "entry": ["test/host.ts"] },

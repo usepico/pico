@@ -37,26 +37,26 @@ export const NearRows = Mount.make("pico/conversation-ui/NearRows", {}, (list: H
           { root: scrollerOf(list), rootMargin: "100% 0px" },
         );
         const rows = new MutationObserver((changes) => {
-          for (const { addedNodes, removedNodes } of changes) {
-            for (const node of removedNodes) if (node instanceof Element) marks.unobserve(node);
-            for (const node of addedNodes) if (node instanceof Element) marks.observe(node);
+          const touched = new Set<HTMLElement>();
+          for (const { target, addedNodes, removedNodes } of changes) {
+            if (target === list) {
+              for (const node of removedNodes) if (node instanceof Element) marks.unobserve(node);
+              for (const node of addedNodes) if (node instanceof Element) marks.observe(node);
+            } else {
+              const row = rowOf(list, target);
+              if (row !== null) touched.add(row);
+            }
           }
-        });
-        const expanded = new MutationObserver((changes) => {
-          for (const { target } of changes) {
-            const row = rowOf(list, target);
-            if (row !== null) markOpen(row);
-          }
+          for (const row of touched) markOpen(row);
         });
         for (const row of list.children) marks.observe(row);
-        rows.observe(list, { childList: true });
-        expanded.observe(list, {
+        rows.observe(list, {
+          childList: true,
+          subtree: true,
           attributes: true,
           attributeFilter: ["aria-expanded"],
-          subtree: true,
         });
         return () => {
-          expanded.disconnect();
           rows.disconnect();
           marks.disconnect();
         };

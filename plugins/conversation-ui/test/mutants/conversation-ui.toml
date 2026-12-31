@@ -2661,3 +2661,19 @@ file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
 find = 'if (each.parentNode === list && each instanceof HTMLElement) return each;'
 replace = 'if (each instanceof HTMLElement && each.tagName === "LI") return each;'
 catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open while a row that left the near zone holds an expanded item, wherever its footer is drawn, and lose it when none is expanded any more" }
+
+[[mutant]]
+id = 'conversation-ui: an expanded item inserted into a far row is not seen'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = '''childList: true,
+          subtree: true,'''
+replace = '''childList: true,
+          subtree: false,'''
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "follow an expanded item that is inserted into, or removed from, a row that is already far" }
+
+[[mutant]]
+id = 'conversation-ui: a far row keeps its open mark after its expanded item is removed'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'for (const row of touched) markOpen(row);'
+replace = 'for (const row of touched) if (!row.hasAttribute(openAttribute)) markOpen(row);'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "follow an expanded item that is inserted into, or removed from, a row that is already far" }

@@ -97,6 +97,32 @@ describe("the rows of a conversation near the view", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "follow an expanded item that is inserted into, or removed from, a row that is already far",
+    () =>
+      Effect.gen(function* () {
+        yield* withMarks;
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([said("one")]);
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => element.querySelectorAll("li").length === 1);
+        const marks = MarksDouble.all.find((each) => each.observed.size === 1);
+        const row = element.querySelector("li") as unknown as HTMLElement;
+        marks?.run([{ target: row as unknown as Element, isIntersecting: false }]);
+        expect(row.hasAttribute("data-open")).toBe(false);
+
+        const item = row.ownerDocument.createElement("button");
+        item.setAttribute("aria-expanded", "true");
+        row.append(item);
+        yield* settled(() => row.hasAttribute("data-open"));
+        expect(row.hasAttribute("data-open")).toBe(true);
+
+        item.remove();
+        yield* settled(() => !row.hasAttribute("data-open"));
+        expect(row.hasAttribute("data-open")).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("are marked with data-open as they leave the near zone holding an expanded item", () =>
     Effect.gen(function* () {
       yield* withMarks;

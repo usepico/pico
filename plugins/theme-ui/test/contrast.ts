@@ -86,7 +86,7 @@ if (import.meta.main) {
   const all = rows();
   const lines = all.map(
     (row) =>
-      `${row.theme.padEnd(10)} ${row.appearance.padEnd(5)} ${row.ratio
+      `${row.theme.padEnd(20)} ${row.appearance.padEnd(5)} ${row.ratio
         .toFixed(2)
         .padStart(6)}  ${row.pair}`,
   );

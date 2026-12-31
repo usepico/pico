@@ -27,11 +27,22 @@ import { panel, written } from "../test/user-plugins.ts";
 // The background each theme's official base color gives, in the light and the dark appearance.
 const background = {
   Default: { light: "#ffffff", dark: "#131316" },
-  Solarized: { light: "#fdf6e3", dark: "#002b36" },
+  Arctic: { light: "#fafbfc", dark: "#1a1f2b" },
   Catppuccin: { light: "#eff1f5", dark: "#1e1e2e" },
-  GitHub: { light: "#ffffff", dark: "#0d1117" },
+  "Catppuccin Frappé": { light: "#eff1f5", dark: "#303446" },
+  "Catppuccin Macchiato": { light: "#eff1f5", dark: "#24273a" },
   Dracula: { light: "#282a36", dark: "#282a36" },
+  GitHub: { light: "#ffffff", dark: "#0d1117" },
+  Gruvbox: { light: "#fbf1c7", dark: "#282828" },
+  Monokai: { light: "#272822", dark: "#272822" },
+  One: { light: "#fafafa", dark: "#282c34" },
+  "Rosé Pine": { light: "#fffaf3", dark: "#1f1d2e" },
+  Solarized: { light: "#fdf6e3", dark: "#002b36" },
+  Synthwave: { light: "#fef6ff", dark: "#1a0e2e" },
+  "Tokyo Night": { light: "#e1e2e7", dark: "#1a1b26" },
 } as const;
+
+const oneSided = new Set(["Dracula", "Monokai"]);
 
 const mine = panel("mine", {
   contributes: `hooks: [Theme.on("filter", (tokens) => ({ ...tokens, primary: { light: "#00aa77", dark: "#00aa77" } }))],`,
@@ -42,7 +53,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "12 minutes",
 })("the theme setting in the desktop window", (it) => {
   it.effect(
-    "offers the five names on Default with every token as before, recolors the open window within a second of each Save in either appearance, and goes over by a plugin of the user's only for what it sets",
+    "offers the names on Default with every token as before, recolors the open window within a second of each Save in either appearance, and goes over by a plugin of the user's only for what it sets",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith(paletteOff);
@@ -74,13 +85,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openFromMenu(window, 0, "Settings");
         const field = page.locator('[data-field="pico/theme-ui/theme"]').first();
         yield* promise(() => field.waitFor());
-        expect(yield* promise(() => field.locator("option").allInnerTexts())).toStrictEqual([
-          "Default",
-          "Solarized",
-          "Catppuccin",
-          "GitHub",
-          "Dracula",
-        ]);
+        expect(yield* promise(() => field.locator("option").allInnerTexts())).toStrictEqual(
+          Object.keys(background),
+        );
         expect(yield* promise(() => field.inputValue())).toBe('"Default"');
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
@@ -108,11 +115,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* choose(name);
           yield* saveWithinASecond(name, "light", colors.light);
           yield* tokenIs(window, "primary", "#00aa77");
-          expect(yield* rootScheme(window)).toBe(name === "Dracula" ? "dark" : "light dark");
+          expect(yield* rootScheme(window)).toBe(oneSided.has(name) ? "dark" : "light dark");
           yield* appearance(window, "dark");
           yield* tokenIs(window, "background", colors.dark);
           yield* tokenIs(window, "primary", "#00aa77");
-          expect(yield* rootScheme(window)).toBe(name === "Dracula" ? "dark" : "light dark");
+          expect(yield* rootScheme(window)).toBe(oneSided.has(name) ? "dark" : "light dark");
         }
         yield* appearance(window, "light");
         yield* choose("Default");
@@ -147,7 +154,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "draws Dracula the same under a light and a dark system with the automation page open, and Solarized differently",
+    "draws Dracula and Monokai the same under a light and a dark system with the automation page open, and Solarized differently",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith(paletteOff);
@@ -179,9 +186,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             });
             yield* promise(() => page.waitForTimeout(800));
           });
-        yield* saveAs("Dracula");
-        const [light, dark] = [yield* shot("light"), yield* shot("dark")];
-        expect(light.equals(dark)).toBe(true);
+        for (const name of oneSided) {
+          yield* saveAs(name);
+          const [light, dark] = [yield* shot("light"), yield* shot("dark")];
+          expect(light.equals(dark), name).toBe(true);
+        }
         yield* saveAs("Solarized");
         const [solarizedLight, solarizedDark] = [yield* shot("light"), yield* shot("dark")];
         expect(solarizedLight.equals(solarizedDark)).toBe(false);

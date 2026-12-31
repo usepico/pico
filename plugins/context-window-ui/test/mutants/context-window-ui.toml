@@ -128,16 +128,23 @@ catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "keeps
 [[mutant]]
 id = "context-window-ui: the plugin lists no meter"
 file = 'plugins/context-window-ui/src/ui.ts'
-find = '{ type: ActionName.make(meterType) },'
+find = '{ type: ActionName.make(meterType), side: "left" },'
 replace = ''
-catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter on the left after the row items other plugins listed" }
 
 [[mutant]]
-id = "context-window-ui: the plugin drops the controls of other plugins"
+id = "context-window-ui: the meter lists on the right"
 file = 'plugins/context-window-ui/src/ui.ts'
-find = '...controls,'
+find = 'side: "left"'
+replace = 'side: "right"'
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter on the left after the row items other plugins listed" }
+
+[[mutant]]
+id = "context-window-ui: the plugin drops the row items of other plugins"
+file = 'plugins/context-window-ui/src/ui.ts'
+find = '...items,'
 replace = ''
-catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter on the left after the row items other plugins listed" }
 
 [[mutant]]
 id = "context-window-ui: the warning color is not in the theme"
@@ -158,7 +165,7 @@ id = "context-window-ui: the meter has another type"
 file = 'plugins/context-window-ui/src/api.ts'
 find = 'export const meterType = "pico/context-window-ui/meter";'
 replace = 'export const meterType = "pico/context-window-ui/gauge";'
-catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter after the controls other plugins listed" }
+catcher = { test = 'plugins/context-window-ui/src/plugin.test.ts', title = "lists the meter on the left after the row items other plugins listed" }
 
 [[mutant]]
 id = "context-window-ui: a press on the meter closes its tooltip"

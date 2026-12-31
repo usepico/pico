@@ -6,10 +6,9 @@ import * as Mount from "effect/ui/Mount";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
-import { ModelPicker } from "@usepico/models-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Composer, ComposerEvent, PanelView } from "../api.ts";
-import { accept, PastedFiles } from "./attaching.ts";
+import { PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
 import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
 import { asksForWorkspace, needsModel } from "./draft.ts";
@@ -25,9 +24,12 @@ import {
   SessionRefusals,
 } from "./drafts.ts";
 import { unsentMessages } from "./unsent.ts";
-import { Absent, ControlList, controlViews, PanelList } from "./panels.ts";
+import { Absent, PanelList } from "./panels.ts";
+import { LastRow, RowList } from "./row/list.ts";
+import { rowGroups } from "./row/groups.ts";
+import { pressOf } from "./row/press.ts";
 import { buttonOf } from "./run.ts";
-import { StopClicks, StopRun, WatchLink, WatchRun } from "./stopping.ts";
+import { StopRun, WatchLink, WatchRun } from "./stopping.ts";
 
 const Field = Html.ref("Field", "div");
 
@@ -48,13 +50,14 @@ export const ComposerView = Html.component({
   }),
   queries: {
     panels: { query: PanelList, args: () => ({}) },
-    controls: { query: ControlList, args: () => ({}) },
+    row: { query: RowList, args: () => ({}) },
   },
   message: ComposerMessage,
   events: ComposerEvent,
   reads: {
     draft: { provider: SessionDraft, select: (_model, { session }) => session },
     refusals: { provider: SessionRefusals, select: (_model, { session }) => session },
+    lastRow: { provider: LastRow },
     stop: {
       provider: RunStop,
       select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
@@ -69,7 +72,20 @@ export const ComposerView = Html.component({
     away: false,
     seen: 0,
   }),
-  update: ($, message) => {
+  update: ($, input) => {
+    const pressed = input._tag === "Pressed" ? pressOf($) : null;
+    if (input._tag === "Pressed" && pressed === null) return $.model;
+    if (pressed === "Stop") {
+      const { open } = $.model;
+      return open === null
+        ? $.model
+        : $.run(
+            StopRun.make({ session: open.session, run: open.run }).pipe(
+              Command.map(() => Component.noop),
+            ),
+          );
+    }
+    const message = input._tag === "Pressed" ? ComposerMessage.Submitted() : input;
     if (message._tag === "ModelReported") return $.evolve({ modelProblem: message.problem });
     if (message._tag === "PanelTook")
       return $.evolve({
@@ -81,7 +97,7 @@ export const ComposerView = Html.component({
         ? given.run(HtmlCommand.focus(Field, () => Component.noop))
         : given;
     }
-    if (message._tag === "HeldEnter") return $.model;
+    if (message._tag === "Ignored") return $.model;
     if (message._tag === "Written") return $.evolve({ seen: Math.max($.model.seen, message.n) });
     if (message._tag === "Typed")
       return $.run(
@@ -106,12 +122,6 @@ export const ComposerView = Html.component({
         open: message.run === null ? null : { watched: message.watched, ...message.run },
       });
     if (message._tag === "LinkChanged") return $.evolve({ away: message.away });
-    if (message._tag === "StopClicked")
-      return $.run(
-        StopRun.make({ session: message.session, run: message.run }).pipe(
-          Command.map(() => Component.noop),
-        ),
-      );
     const changed = $.run(ChangeDraft.make({ session: $.props.session, change: message }));
     return message._tag === "Removed"
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
@@ -120,7 +130,7 @@ export const ComposerView = Html.component({
   view: (h, { asking, modelProblem, taking, open, away, seen }) => {
     const { draft, refusals, stop } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
-    const controls = AsyncResult.getOrElse(h.queries.controls, () => []);
+    const items = AsyncResult.getOrElse(h.queries.row, () => h.reads.lastRow);
     const takenOver = listed.some(({ type }) => taking.includes(type));
     const { session, answer } = h.props;
     const started = draft.start !== null ? "" : undefined;
@@ -139,6 +149,13 @@ export const ComposerView = Html.component({
         ),
       );
     const noModel = needsModel(draft) ? h.id("no-model") : undefined;
+    const sendProps = {
+      session,
+      state: button,
+      empty: draft.text.trim() === "" && draft.images.length === 0,
+      disabled: unavailable || (button === "Send" && noModel !== undefined),
+      ...(noModel === undefined ? {} : { describedBy: noModel }),
+    };
     return FileDrop.FileDrop(h, {
       key: "drop",
       props: { multiple: true },
@@ -186,7 +203,7 @@ export const ComposerView = Html.component({
           !takenOver &&
             h.form
               .class(styles.composer)
-              .on("submit", ComposerMessage.Submitted())
+              .on("submit", ComposerMessage.Ignored(), { preventDefault: true })
               .onMount(
                 PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))),
               )
@@ -229,33 +246,19 @@ export const ComposerView = Html.component({
                     ComposerMessage.Typed({ session, text, n }),
                   )
                   .on("entered", ({ held }) =>
-                    held ? ComposerMessage.HeldEnter() : ComposerMessage.Submitted(),
+                    held ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
                   )
                   .onMount(MessageEditor({ session, text: draft.text, seen })),
                 h.div.class(styles.row).children(
-                  h.label
-                    .class(styles.attach)
-                    .attr("title", "Attach images")
-                    .children(
-                      icon(h, "plus", styles.icon),
-                      h.input
-                        .class(styles.hidden)
-                        .attrs({
-                          type: "file",
-                          accept,
-                          multiple: "",
-                          "aria-label": "Attach images",
-                        })
-                        .value("")
-                        .on("change", ({ files }) => ComposerMessage.Attached({ files })),
-                    ),
-                  ModelPicker.render(h, {
-                    key: "model",
-                    props: { session },
-                    onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
-                    fallback: () => h.span(),
+                  ...rowGroups(h, {
+                    items,
+                    session,
+                    button,
+                    sendProps,
+                    pressed: ComposerMessage.Pressed(),
+                    attached: (files) => ComposerMessage.Attached({ files }),
+                    reported: (problem) => ComposerMessage.ModelReported({ problem }),
                   }),
-                  ...controlViews(h, session, controls),
                   button !== "Send" &&
                     h.span
                       .key(session)
@@ -265,30 +268,6 @@ export const ComposerView = Html.component({
                           Mount.map((gone) => ComposerMessage.LinkChanged({ away: gone })),
                         ),
                       ),
-                  h.button
-                    .class(styles.send)
-                    .attrs({
-                      type: button === "Send" ? "submit" : "button",
-                      disabled: button === "Send" && noModel !== undefined ? "" : undefined,
-                      "aria-disabled": unavailable ? "true" : undefined,
-                      "aria-describedby": noModel,
-                      "data-stop": button === "Send" ? undefined : "",
-                    })
-                    .on(
-                      "keydown",
-                      ({ key, repeat }) =>
-                        key !== "Enter" || !repeat ? undefined : ComposerMessage.HeldEnter(),
-                      { preventDefault: true },
-                    )
-                    .onMount(
-                      StopClicks({
-                        open: button === "Stop" && !unavailable && open !== null ? open : null,
-                      }).pipe(Mount.map((clicked) => ComposerMessage.StopClicked(clicked))),
-                    )
-                    .children(
-                      icon(h, button === "Send" ? "arrow-up" : "stop", styles.icon),
-                      h.span.class(styles.hidden).children(button),
-                    ),
                 ),
                 noModel !== undefined &&
                   h.p

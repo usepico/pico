@@ -25,15 +25,52 @@ export class MessageText extends Feature.Service<MessageText>()("pico/composer-u
   props: Schema.Struct({ text: Schema.String }),
 }) {}
 
-// A panel's or control's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
+// A panel's or row item's type is named like an action, <scope>/<plugin>/<name>, and belongs to that plugin.
 export const Panel = Schema.Struct({ type: ActionName });
 export type Panel = typeof Panel.Type;
 
 export const Popup = Schema.Struct({ type: ActionName });
 export type Popup = typeof Popup.Type;
 
-export const Control = Schema.Struct({ type: ActionName });
-export type Control = typeof Control.Type;
+export const itemTypes = {
+  attach: ActionName.make("pico/composer-ui/attach"),
+  model: ActionName.make("pico/composer-ui/model"),
+  send: ActionName.make("pico/composer-ui/send"),
+};
+
+export const RowItem = Schema.Struct({
+  type: ActionName,
+  side: Schema.Literals(["left", "right"]),
+});
+export type RowItem = typeof RowItem.Type;
+
+export const SendState = Schema.Literals(["Send", "Stop", "Stopping"]);
+export type SendState = typeof SendState.Type;
+
+export const SendEvent = UiSchema.TaggedEnum({ Pressed: {} });
+
+export class SendButton extends Feature.Service<SendButton>()("pico/composer-ui/send-button", {
+  props: Schema.Struct({
+    session: SessionId,
+    state: SendState,
+    empty: Schema.Boolean,
+    disabled: Schema.Boolean,
+    describedBy: Schema.optionalKey(Schema.String),
+  }),
+  events: SendEvent,
+}) {}
+
+export const AttachEvent = UiSchema.TaggedEnum({
+  Chosen: { files: Schema.Array(Schema.instanceOf(File)) },
+});
+
+export class AttachButton extends Feature.Service<AttachButton>()(
+  "pico/composer-ui/attach-button",
+  {
+    props: Schema.Struct({ session: SessionId, accept: Schema.String }),
+    events: AttachEvent,
+  },
+) {}
 
 const outsideOwnTypes =
   (noun: string) =>
@@ -62,12 +99,12 @@ export const Popups = UiHook.define({
   check: outsideOwnTypes("popup"),
 });
 
-export const Controls = UiHook.define({
+export const RowItems = UiHook.define({
   description:
-    "The controls a composer shows in the row under its message field, after the model picker and before the send button, in order. The value starts empty. A handler may keep, reorder or drop any control, and adds controls only of types under its own plugin name, such as acme/notes-ui/count for acme/notes-ui; a handler that adds a control of another plugin's type, lists a type twice, throws or returns controls the schema rejects is skipped. Each control shows by the ControlView of its type, which renders nothing, and takes no room in the row, while it has nothing to show.",
-  value: Schema.Array(Control),
+    "The items of the row under a composer's message field, each as { type, side }: side is left or right, and the items of a side show in list order, the left ones from the left edge and the right ones to the right edge. The value starts with pico's own items, attach and model on the left and send on the right, in the ids of `itemTypes`. A handler may keep, reorder, move to the other side or drop any item, and adds items only of types under its own plugin name, such as acme/notes-ui/count for acme/notes-ui; a handler that adds an item of another plugin's type, lists a type twice, throws or returns items the schema rejects is skipped. An item shows by the ItemView of its type, except pico's own, which show by the Features AttachButton, the model picker of pico/models-ui and SendButton; a plugin restyles one by replacing its Feature. A row without a send item keeps Enter in the field as the way to send, and shows pico's send button at the right end while a run can be stopped. An ItemView that has nothing to show renders an empty span, and takes no room; any other element, even an empty one, counts as an item. An item that changes side is drawn again and loses the focus it had. In a row too narrow for its items, a model picker on the left shortens its name to about 4rem and then items of the left move to a further line. The right side moves to a further line as a whole, at the right edge, before a model picker in it shortens its name, and breaks into lines only when it alone is too wide. The row gives an item at most the composer's width. A view whose content cannot shrink to that width sticks out of the composer, so a view lets its text wrap or end in an ellipsis and sets no wider min-width. A composer opened after the hook answered draws the last answer until the hook answers for it.",
+  value: Schema.Array(RowItem),
   onFailure: "skip",
-  check: outsideOwnTypes("control"),
+  check: outsideOwnTypes("row item"),
 });
 
 // Takes: the panel is shown in place of the message field, which stays away until every panel that
@@ -101,30 +138,28 @@ export const PanelView = <const T extends string>(type: T): ReturnType<typeof pa
   return view;
 };
 
-declare const ControlViewType: unique symbol;
-export interface ControlViewOf<T extends string> {
-  readonly [ControlViewType]: T;
-  readonly key: `feature/${T}/control-view`;
+declare const ItemViewType: unique symbol;
+export interface ItemViewOf<T extends string> {
+  readonly [ItemViewType]: T;
+  readonly key: `feature/${T}/item-view`;
 }
 
-const controlViewOf = <T extends string>(type: T) =>
-  Feature.Service<ControlViewOf<T>>()(`${type}/control-view`, {
+const itemViewOf = <T extends string>(type: T) =>
+  Feature.Service<ItemViewOf<T>>()(`${type}/item-view`, {
     props: Schema.Struct({ session: SessionId }),
   });
 
-const controlViews = new Map<string, unknown>();
+const itemViews = new Map<string, unknown>();
 
-export const ControlView = <const T extends string>(
-  type: T,
-): ReturnType<typeof controlViewOf<T>> => {
-  const known = controlViews.get(type);
-  if (known !== undefined) return known as ReturnType<typeof controlViewOf<T>>;
-  const view = controlViewOf(type);
-  controlViews.set(type, view);
+export const ItemView = <const T extends string>(type: T): ReturnType<typeof itemViewOf<T>> => {
+  const known = itemViews.get(type);
+  if (known !== undefined) return known as ReturnType<typeof itemViewOf<T>>;
+  const view = itemViewOf(type);
+  itemViews.set(type, view);
   return view;
 };
 
 export const ComposerUi = UiPlugin.api("pico/composer-ui", {
-  features: [Composer, MessageText],
-  hooks: { panels: Panels, controls: Controls, popups: Popups },
+  features: [Composer, MessageText, SendButton, AttachButton],
+  hooks: { panels: Panels, row: RowItems, popups: Popups },
 });

@@ -67,13 +67,45 @@
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 6px 8px 8px;
 }
 
-.row > :empty {
+.left {
+  display: contents;
+}
+
+.right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.right:not(:has(> .item > :not(span:empty))) {
   display: none;
+}
+
+.item {
+  display: contents;
+}
+
+.item > span:empty {
+  display: none;
+}
+
+.item > * {
+  max-width: 100%;
+}
+
+.model > * {
+  flex: 1 1 4rem;
+  min-width: 0;
+  max-width: max-content;
 }
 
 .images {
@@ -225,7 +257,6 @@
   flex: none;
   width: 32px;
   height: 32px;
-  margin-left: auto;
   padding: 0;
   border-radius: 50%;
   background: var(--primary);

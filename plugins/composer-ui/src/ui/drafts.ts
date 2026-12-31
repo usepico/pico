@@ -42,7 +42,7 @@ export const ComposerMessage = UiSchema.TaggedEnum({
   // A change of the text that an editor made while it showed `session`, with its number.
   Typed: { session: SessionId, text: Schema.String, n: Schema.Finite },
   Written: { n: Schema.Finite },
-  HeldEnter: {},
+  Ignored: {},
   Answered: { outcome: Schema.Literals(["chosen", "withdrawn"]) },
   ModelReported: { problem: Schema.NullOr(Schema.String) },
   PanelTook: { type: Schema.String },
@@ -53,7 +53,7 @@ export const ComposerMessage = UiSchema.TaggedEnum({
     run: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
   },
   LinkChanged: { away: Schema.Boolean },
-  StopClicked: { session: SessionId, run: Seq },
+  Pressed: {},
 });
 
 export class ChangeDraft extends Command.Service<ChangeDraft>()("pico/composer-ui/ChangeDraft", {

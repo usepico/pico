@@ -9,9 +9,9 @@ import { usage } from "./ui/usage.ts";
 export default UiPlugin.define(ContextWindowUi, {
   features: Meter.toLayer(MeterView).pipe(Layer.provide(usage)),
   hooks: [
-    ComposerUi.hooks.controls.on("extend", (controls) => [
-      ...controls,
-      { type: ActionName.make(meterType) },
+    ComposerUi.hooks.row.on("extend", (items) => [
+      ...items,
+      { type: ActionName.make(meterType), side: "left" },
     ]),
     Theme.on("extend", (tokens) => ({
       ...tokens,

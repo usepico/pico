@@ -1392,3 +1392,108 @@ find = '''
 replace = '''
   return () => {'''
 catcher = { test = 'plugins/ui/desktop/src/files-ui-slices.large.test.ts', harness = 'vitest-large', title = "colors the last lines of a file the highlighter needs many slices for" }
+
+[[mutant]]
+id = 'files-ui: read sends the data again when known is the hash of the bytes'
+file = 'plugins/files-ui/src/index.ts'
+find = 'return hash === known ? { hash } : { hash, data };'
+replace = 'return { hash, data };'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, and no data when known is the hash of those bytes" }
+
+[[mutant]]
+id = 'files-ui: read hashes the whole file and not the bytes it returns'
+file = 'plugins/files-ui/src/index.ts'
+find = 'return hash === known ? { hash } : { hash, data };'
+replace = 'return hash === known ? { hash } : { hash: known ?? hash, data };'
+catcher = { test = 'plugins/files-ui/src/read.test.ts', title = "answers the SHA-256 of the bytes it reads, and no data when known is the hash of those bytes" }
+
+[[mutant]]
+id = 'files-ui: a view does not ask with the hash of its copy'
+file = 'plugins/files-ui/src/viewer-kit.ts'
+find = '...(known === undefined ? {} : { known }),'
+replace = '...{},'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file opened before at once, while pico has not answered, and asks with the hash of the copy" }
+
+[[mutant]]
+id = 'files-ui: a copy whose bytes do not match its hash is shown'
+file = 'plugins/files-ui/src/viewer-kit.ts'
+find = 'kept !== null && (yield* sha256(kept.data)) === kept.meta ? hashOf(kept.meta) : undefined;'
+replace = 'kept !== null ? hashOf(kept.meta) : undefined;'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "treats a copy whose bytes do not match its hash as absent" }
+
+[[mutant]]
+id = 'files-ui: the bytes a view got are not kept'
+file = 'plugins/files-ui/src/viewer-kit.ts'
+find = 'yield* Effect.forkDetach(copies.put(file.path, reading, { meta, data: answer.data, readAt }));'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "replaces a copy with the new content of the same size, at once and kept" }
+
+[[mutant]]
+id = 'files-ui: the bytes view keeps its copy under the text view part'
+file = 'plugins/files-ui/src/bytes.ts'
+find = 'reads(file, file.size, "bytes")'
+replace = 'reads(file, file.size, "text")'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "keeps the text view's copy and the picture view's copy of one path apart" }
+
+[[mutant]]
+id = 'files-ui: the view says it is checking at once'
+file = 'plugins/files-ui/src/viewer-kit.ts'
+find = 'export const slowAfter = Stream.fromEffect(Effect.sleep("1 second"));'
+replace = 'export const slowAfter = Stream.fromEffect(Effect.sleep("1 millis"));'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says nothing in the first second, then that it is checking, until pico answers" }
+
+[[mutant]]
+id = 'files-ui: a view says it is checking while the copy is confirmed'
+file = 'plugins/files-ui/src/viewer-kit.ts'
+find = '      return { ...status, confirmed: true, problem: null };'
+replace = '      return { ...status, problem: null };'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says nothing in the first second, then that it is checking, until pico answers" }
+
+[[mutant]]
+id = 'files-ui: the bytes view draws a copy again over the same path'
+file = 'plugins/files-ui/src/bytes.ts'
+find = 'kept && $.model.last?.file.path === file.path'
+replace = 'false && $.model.last?.file.path === file.path'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "keeps showing the bytes with the file they were read from when pico confirms them after the file was touched" }
+
+[[mutant]]
+id = 'files-ui: the text view shows the text of another path'
+file = 'plugins/files-ui/src/viewer.ts'
+find = 'const loaded = model.loaded?.path === file.path ? model.loaded : null;'
+replace = 'const loaded = model.loaded;'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "never shows the text of one path under the name of another" }
+
+[[mutant]]
+id = 'files-ui: the page says nothing about a failed check under the copy'
+file = 'plugins/files-ui/src/viewer-kit.ts'
+find = '`This copy could not be checked: ${problem.message}. It may not be the latest.`'
+replace = '`The file could not be read: ${problem.message}`'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says why a check failed, with the copy still shown" }
+
+[[mutant]]
+id = 'files-ui: a page that is offline hides the kept description'
+file = 'plugins/files-ui/src/ui/page-queries.ts'
+find = 'if (item._tag === "Offline" && shownCopy) return;'
+replace = 'if (false) return;'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "says pico is not connected over the copy of a file that was viewed, and not over one that never was, and drops the line when pico is back" }
+
+[[mutant]]
+id = 'files-ui: the kept description shows after pico described the file'
+file = 'plugins/files-ui/src/ui/page-queries.ts'
+find = '                    if (heard) return;'
+replace = '                    if (false) return;'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows the kept description only until pico describes the file" }
+
+[[mutant]]
+id = 'files-ui: a file that is gone keeps its copies'
+file = 'plugins/files-ui/src/ui/page-queries.ts'
+find = 'return Stream.fromEffect(copies.delete(path)).pipe('
+replace = 'return Stream.fromEffect(Effect.void).pipe('
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "drops every copy of a file that is gone or that cannot be read" }
+
+[[mutant]]
+id = 'files-ui: the description of a file is not kept'
+file = 'plugins/files-ui/src/ui/page-queries.ts'
+find = 'copies.put(path, described, {'
+replace = 'copies.put(path, "other", {'
+catcher = { test = 'plugins/files-ui/src/copies.test.ts', title = "shows a file from its kept description when pico has not described it, and keeps the content when the same bytes are confirmed" }

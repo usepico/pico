@@ -12,6 +12,7 @@ import * as TodoUi from "@acme/todo/ui";
 import { UiPlugin } from "@usepico/ui/client";
 import {
   Connection,
+  CopyStore,
   DaemonLive,
   LayoutLive,
   OpenRequestsLive,
@@ -26,7 +27,13 @@ import {
   PluginSource,
   Plugins,
 } from "@usepico/ui-page/front-end";
-import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
+import {
+  type Kept,
+  memoryCopiesOver,
+  memoryDrafts,
+  memoryTabs,
+  noEntries,
+} from "@usepico/ui/testing";
 import { retryNow, serverFileIn } from "./source.ts";
 
 export const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -143,12 +150,31 @@ export const uiModule = (
   }),
 });
 
+// The copies each plugin keeps, by plugin name and key, in a CopyStore with no database.
+export const copiesByPlugin = () => {
+  const held = new Map<string, Map<string, Map<string, Kept>>>();
+  return {
+    held,
+    layer: Layer.succeed(
+      CopyStore,
+      CopyStore.of({
+        of: (plugin) => {
+          const own = held.get(plugin) ?? new Map<string, Map<string, Kept>>();
+          held.set(plugin, own);
+          return memoryCopiesOver(own);
+        },
+      }),
+    ),
+  };
+};
+
 // The window's Plugins over serverDir's pico/server for its connection, store as its device store, its keys
 // under serverDir, and source for its plugins.
 export const pluginsWith = (
   serverDir: string,
   store: Context.Context<KeyValueStore.KeyValueStore>,
   source: Layer.Layer<PluginSource>,
+  copies: Layer.Layer<CopyStore> = copiesByPlugin().layer,
 ) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
@@ -156,7 +182,7 @@ export const pluginsWith = (
       Plugins.layer(`${serverDir}/`).pipe(
         Layer.provide(source),
         Layer.provide(DaemonLive),
-        Layer.provide([noEntries, memoryDrafts(), memoryTabs()]),
+        Layer.provide([noEntries, memoryDrafts(), memoryTabs(), copies]),
         Layer.provide(Layer.merge(LayoutLive(requests), OpenRequestsLive(requests))),
         Layer.provideMerge(ShellCommandsLive),
         Layer.provideMerge(ShellOpenersLive),

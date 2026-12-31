@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { type BytesShown, FileView, FileViewer, FilesUi } from "@usepico/files-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { Copies, UiPlugin } from "@usepico/ui/client";
+import { memoryCopiesOver } from "@usepico/ui/testing";
 import type { Element } from "happy-dom";
 import { diskOver, found, nth, quiet, settled, sha256Of, show } from "../test/page.ts";
 
@@ -308,6 +311,63 @@ describe("the copies a file page keeps on the device", () => {
       expect(text(element)).not.toContain("alpha");
       yield* nth(world.held, 0).answer(new TextEncoder().encode("beta"));
       yield* settled(() => body(element) === "beta");
+    }),
+  );
+
+  it.effect(
+    "keeps showing the bytes with the file they were read from when pico confirms them after the file was touched",
+    () =>
+      Effect.gen(function* () {
+        const sized = sizeUi();
+        const world = yield* diskOver(device());
+        yield* world.file("/w/a.txt", "hello");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 5, 1, "v1"));
+        yield* show({ path: "/w/a.txt" }, world, [sized.plugin]);
+        yield* settled(() => sized.calls.length === 1);
+        yield* settled(() => world.kept.get("/w/a.txt")?.size === 2);
+        yield* world.state("/w/a.txt", found("/w/a.txt", 5, 2, "v2"));
+        yield* settled(() => world.reads.length === 2);
+        yield* quiet;
+        expect(world.reads[1]).toHaveProperty("known");
+        expect(sized.calls.map(({ file }) => file.version)).toStrictEqual(
+          Array(sized.calls.length).fill("v1"),
+        );
+      }),
+  );
+
+  it.effect("shows the kept description only until pico describes the file", () =>
+    Effect.gen(function* () {
+      const kept = device();
+      const first = yield* diskOver(kept);
+      yield* first.file("/w/a.txt", "old text");
+      yield* first.state("/w/a.txt", found("/w/a.txt", 8, 1, "old"));
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* show({ path: "/w/a.txt" }, first);
+          yield* settled(() => kept.get("/w/a.txt")?.get("text") !== undefined);
+        }),
+      );
+
+      const second = yield* diskOver(kept);
+      yield* second.file("/w/a.txt", "new");
+      yield* second.state("/w/a.txt", found("/w/a.txt", 3, 2, "new"));
+      const gate = yield* Deferred.make<void>();
+      const slow = Layer.succeed(
+        Copies,
+        Copies.of({
+          ...memoryCopiesOver(kept),
+          get: (key, part) =>
+            part === "file"
+              ? Effect.andThen(Deferred.await(gate), memoryCopiesOver(kept).get(key, part))
+              : memoryCopiesOver(kept).get(key, part),
+        }),
+      );
+      const { element } = yield* show({ path: "/w/a.txt" }, second, [], slow);
+      yield* settled(() => body(element) === "new");
+      yield* Deferred.succeed(gate, undefined);
+      yield* quiet;
+      expect(body(element)).toBe("new");
+      expect(second.reads.every(({ length }) => length === 3)).toBe(true);
     }),
   );
 });

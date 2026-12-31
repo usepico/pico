@@ -66,11 +66,8 @@ export const reads = (file: FileOf, length: number, reading: Reading) =>
         );
       if (answer.data === undefined) return yield* Queue.offer(queue, { _tag: "Checked" });
       yield* Queue.offer(queue, { _tag: "Got", data: answer.data, kept: false });
-      const hash = yield* sha256(answer.data);
-      if (hash === answer.hash)
-        yield* Effect.forkDetach(
-          copies.put(file.path, reading, { meta: hash, data: answer.data, readAt }),
-        );
+      const meta = yield* sha256(answer.data);
+      yield* Effect.forkDetach(copies.put(file.path, reading, { meta, data: answer.data, readAt }));
     }).pipe(Effect.ignore),
   );
 

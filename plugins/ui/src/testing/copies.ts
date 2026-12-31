@@ -9,21 +9,21 @@ export interface Kept {
 }
 
 // The copies of a device with no size limit and no database, as parts by key in the map given.
+export const memoryCopiesOver = (held: Map<string, Map<string, Kept>>) =>
+  Copies.of({
+    get: (key, part) =>
+      Effect.sync(() => {
+        const kept = held.get(key)?.get(part);
+        return kept === undefined ? null : { meta: kept.meta, data: kept.data };
+      }),
+    put: (key, part, copy) =>
+      Effect.sync(() => {
+        const parts = held.get(key) ?? new Map<string, Kept>();
+        if ((parts.get(part)?.readAt ?? 0) <= copy.readAt) parts.set(part, copy);
+        held.set(key, parts);
+      }),
+    delete: (key) => Effect.sync(() => void held.delete(key)),
+  });
+
 export const memoryCopies = (held: Map<string, Map<string, Kept>> = new Map()) =>
-  Layer.succeed(
-    Copies,
-    Copies.of({
-      get: (key, part) =>
-        Effect.sync(() => {
-          const kept = held.get(key)?.get(part);
-          return kept === undefined ? null : { meta: kept.meta, data: kept.data };
-        }),
-      put: (key, part, copy) =>
-        Effect.sync(() => {
-          const parts = held.get(key) ?? new Map<string, Kept>();
-          if ((parts.get(part)?.readAt ?? 0) <= copy.readAt) parts.set(part, copy);
-          held.set(key, parts);
-        }),
-      delete: (key) => Effect.sync(() => void held.delete(key)),
-    }),
-  );
+  Layer.succeed(Copies, memoryCopiesOver(held));

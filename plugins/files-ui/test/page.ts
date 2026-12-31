@@ -21,7 +21,7 @@ import {
   type Listing,
 } from "@usepico/files-ui/api";
 import { filesUi } from "@usepico/files-ui/testing";
-import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import { Copies, Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import { type Kept, memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
 import type { Element as DomElementType, HTMLElement as HTMLElementType, Window } from "happy-dom";
 
@@ -192,6 +192,7 @@ export const show = (
   props: { readonly path: string; readonly line?: Line; readonly also?: string },
   world: Disk,
   others: ReadonlyArray<UiPlugin.Defined> = [],
+  copies: Layer.Layer<Copies> = memoryCopies(world.kept),
 ) =>
   Effect.gen(function* () {
     const all = [filesUi, ...others];
@@ -212,7 +213,7 @@ export const show = (
       }),
       noEntries,
       memoryDrafts(),
-      memoryCopies(world.kept),
+      copies,
       memoryTabs(),
       Layout.toLayer((open) => Effect.sync(() => void opened.push(open))),
     );

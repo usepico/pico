@@ -15,7 +15,7 @@ const serverJsonIn = (home: string) => `${home}/data/@usepico/server/server.json
 
 // Proxies the pico/server running on home, and answers with a home whose window connects through
 // the proxy. holdAnswers keeps what pico/server sends from the window until drop, and holdRequests
-// what the window sends from pico/server; drop closes every connection and lets the next ones through; cut closes them and refuses new ones until restore.
+// what the window sends from pico/server; slow delays both ways; drop closes every connection and lets the next ones through; cut closes them and refuses new ones until restore.
 export const droppingProxy = (home: string) =>
   Effect.gen(function* () {
     const running = yield* Effect.promise(() => Bun.file(serverJsonIn(home)).text());
@@ -24,6 +24,12 @@ export const droppingProxy = (home: string) =>
     let holding = false;
     let holdingRequests = false;
     let refusing = false;
+    let delay = 0;
+    const traffic = { fromPico: 0, toPico: 0 };
+    const later = (send: () => void) => {
+      if (delay === 0) send();
+      else setTimeout(send, delay);
+    };
     const destroyAll = () => {
       for (const socket of sockets) socket.destroy();
     };
@@ -37,10 +43,16 @@ export const droppingProxy = (home: string) =>
           }
           const upstream = net.connect(port, "127.0.0.1");
           client.on("data", (bytes) => {
-            if (!holdingRequests) upstream.write(bytes);
+            traffic.toPico += bytes.length;
+            later(() => {
+              if (!holdingRequests) upstream.write(bytes);
+            });
           });
           upstream.on("data", (bytes) => {
-            if (!holding) client.write(bytes);
+            traffic.fromPico += bytes.length;
+            later(() => {
+              if (!holding) client.write(bytes);
+            });
           });
           for (const [socket, other] of [
             [client, upstream],
@@ -80,6 +92,17 @@ export const droppingProxy = (home: string) =>
       holdRequests: Effect.sync(() => {
         holdingRequests = true;
       }),
+      // The bytes each way since the last reset, and a reset to zero.
+      traffic: Effect.sync(() => ({ ...traffic })),
+      resetTraffic: Effect.sync(() => {
+        traffic.fromPico = 0;
+        traffic.toPico = 0;
+      }),
+      // Delays every message by ms each way from now on, as a slow connection does.
+      slow: (ms: number) =>
+        Effect.sync(() => {
+          delay = ms;
+        }),
       cut: Effect.sync(() => {
         refusing = true;
         destroyAll();

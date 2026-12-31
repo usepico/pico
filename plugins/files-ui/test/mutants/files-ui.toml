@@ -368,13 +368,13 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first
 id = 'files-ui: a cut file is not said to be cut'
 file = 'plugins/files-ui/src/viewer.ts'
 find = '''
-model.truncated &&
+loaded.truncated &&
             options?.foot !== false &&
-            h.p'''
+            foot('''
 replace = '''
 false &&
             options?.foot !== false &&
-            h.p'''
+            foot('''
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "shows the first 1 MiB of a larger file and says so" }
 
 [[mutant]]
@@ -425,7 +425,7 @@ id = 'files-ui: the page does not scroll to lines it is moved to'
 file = 'plugins/files-ui/src/viewer.ts'
 find = '''
 Aimed: ($) =>
-        $.model.text === null'''
+        $.model.loaded === null'''
 replace = '''
 Aimed: ($) =>
         true'''
@@ -1265,11 +1265,10 @@ catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view
 id = 'files-ui: bytes go when the next version is read'
 file = 'plugins/files-ui/src/bytes.ts'
 find = '''
-Reading: ($) => $.evolve({ problem: () => null }),
-      Loaded: ($, { file, data })'''
+Reading: ($) => $.evolve({ status: (status) => statusAfter(status, { _tag: "Reading" }) }),'''
 replace = '''
-Reading: ($) => $.evolve({ problem: () => null, last: () => null }),
-      Loaded: ($, { file, data })'''
+Reading: ($) =>
+        $.evolve({ last: () => null, status: (status) => statusAfter(status, { _tag: "Reading" }) }),'''
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "gives the view the bytes with the description they were read from, and keeps them until the next version is read" }
 
 [[mutant]]
@@ -1302,8 +1301,8 @@ catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "says pico is a
 [[mutant]]
 id = 'files-ui: an empty file is read as bytes'
 file = 'plugins/files-ui/src/viewer-kit.ts'
-find = 'if (length === 0) return'
-replace = 'if (false) return'
+find = 'if (length === 0)'
+replace = 'if (false)'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "calls the view with no bytes for an empty file, and reads nothing" }
 
 [[mutant]]

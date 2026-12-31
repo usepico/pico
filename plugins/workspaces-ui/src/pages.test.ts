@@ -236,6 +236,7 @@ describe("the session tree with pages", () => {
       yield* settled(() => status(element) === "Archived Title 0");
       click(element, "nav > ul > li > button");
       yield* settled(() => status(element) === "");
+      expect(status(element)).toBe("");
       expect(daemon.opened.map(({ feature }) => feature)).toStrictEqual([history]);
     }).pipe(Effect.scoped),
   );

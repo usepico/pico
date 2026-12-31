@@ -2846,3 +2846,25 @@ file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = 'listedPages.length > 0 && pageButtons(h, listedPages),'
 replace = 'listedPages.length > 0 && AsyncResult.isSuccess(lists) && pageButtons(h, listedPages),'
 catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = 'shows the entry, and opens its page, while the list says Loading… and when it could not be loaded' }
+
+[[mutant]]
+id = 'workspaces-ui: the tree is not given the pages'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''      folds,
+      pages,'''
+replace = '''      folds,'''
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree reads no pages'
+file = 'plugins/workspaces-ui/src/ui/tree-queries.ts'
+find = 'pages: { query: PagesQuery, args: () => ({}) },'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }
+
+[[mutant]]
+id = 'workspaces-ui: a click on a page is not a message of the tree'
+file = 'plugins/workspaces-ui/src/ui/tree-model.ts'
+find = 'ClickedPage: { feature: Schema.String, props: Schema.Unknown, where: Where },'
+replace = 'ClickedPages: { feature: Schema.String, props: Schema.Unknown, where: Where },'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "opens the page's tab with its props where it shows, beside at Mod+click and Mod+Enter, and nothing at Control+click on a Mac" }

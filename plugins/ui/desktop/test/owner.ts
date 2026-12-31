@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
 
-// Playwright makes Electron its own group leader and vitest SIGKILLs a worker 500 ms after SIGTERM, so only a thread inside Electron ends it; Windows has no negative pids.
+// No finalizer runs after a SIGKILL of the test process, so a child ends itself. Playwright makes Electron its own group leader and vitest SIGKILLs a worker 500 ms after SIGTERM, so only a thread inside Electron ends it; Windows has no negative pids.
 const ownerVariable = "PICO_TEST_OWNER";
 
 export const ownedBy = (pid: number) => ({ [ownerVariable]: String(pid) });

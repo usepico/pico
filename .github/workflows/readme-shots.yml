@@ -1,0 +1,74 @@
+name: readme shots
+
+on:
+  schedule:
+    # Evening on purpose, like the daily run, which this one runs beside.
+    - cron: "47 18 * * *"
+      timezone: America/Vancouver
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The job names must differ from the pull request jobs: a run dispatched on a branch must not satisfy
+# that branch's required checks. A run on a branch other than the default one only uploads the pictures
+# and never opens an issue.
+jobs:
+  pictures:
+    name: readme pictures
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          display: true
+      - run: bun run readme-shots --check --out "$RUNNER_TEMP/pictures" --report "$RUNNER_TEMP/report.md"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readme-shots
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readme-shots-report
+          path: ${{ runner.temp }}/report.md
+          if-no-files-found: ignore
+
+  report:
+    name: readme pictures report
+    needs: pictures
+    # A job that hits its timeout ends as cancelled, which failure() does not see.
+    if: ${{ !cancelled() && needs.pictures.result != 'success' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: readme-shots-report
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: readme-shots-report
+          path: ${{ runner.temp }}/report
+      - id: text
+        run: |
+          {
+            echo "text<<END_OF_REPORT"
+            cat "$RUNNER_TEMP/report/report.md" 2>/dev/null || echo "The job ended without a report."
+            echo "END_OF_REPORT"
+          } >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/report-failure
+        with:
+          label: stale-readme-pictures
+          title: README pictures need retaking
+          text: ${{ steps.text.outputs.text }}

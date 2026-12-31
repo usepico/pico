@@ -7,6 +7,9 @@ inputs:
   title:
     description: The title of a new issue.
     required: true
+  text:
+    description: Added to the body after the failed jobs.
+    default: ""
 runs:
   using: composite
   steps:
@@ -16,6 +19,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         LABEL: ${{ inputs.label }}
         TITLE: ${{ inputs.title }}
+        TEXT: ${{ inputs.text }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         jobs=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[]
@@ -23,7 +27,9 @@ runs:
           | "- [\(.name)](\(.url)): " + if .steps == [] then "never started, GitHub had no runner for it" else .conclusion end')
         body="[${GITHUB_WORKFLOW^} run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
 
-        $jobs"
+        $jobs${TEXT:+
+
+        $TEXT}"
         gh label create "$LABEL" --force --color B60205 --description "The $GITHUB_WORKFLOW run failed"
         issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
         if [ -n "$issue" ]; then

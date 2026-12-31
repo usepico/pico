@@ -1013,9 +1013,16 @@ catcher = { test = 'plugins/shell/src/stop.large.test.ts', harness = 'vitest-lar
 [[mutant]]
 id = 'shell: a restart forgets a running command whose directory is gone'
 file = 'plugins/shell/src/keeper.ts'
-find = 'if (Option.isNone(left) || left.value === undefined) return yield* forget(id);'
+find = 'if (Option.isNone(left)) return yield* forget(id);'
 replace = 'return yield* forget(id);'
 catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'stops a running command whose directory was deleted before the restart, and ends its job' }
+
+[[mutant]]
+id = 'shell: a restart forgets the job of a gone command whose process has ended'
+file = 'plugins/shell/src/keeper.ts'
+find = 'return yield* abandoned(left.value ?? { id, dir }, session);'
+replace = 'return left.value === undefined ? yield* forget(id) : yield* abandoned(left.value, session);'
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'ends the job of a command whose directory was deleted and whose process ended before the restart' }
 
 [[mutant]]
 id = 'shell: a stop that cannot record its reason logs no warning'

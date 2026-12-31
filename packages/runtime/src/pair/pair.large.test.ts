@@ -1,13 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hostname } from "node:os";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as JsQr from "jsqr";
+import { OfferLink } from "@usepico/devices/api";
 import { serve } from "@usepico/relay-service/local";
 import { seedSettings } from "@usepico/settings/testing";
 import { built, homeWith, pathWithServiceManagers } from "../../test/lifecycle-process.ts";
 import { pairedWith } from "../../test/phone.ts";
 import { escape, imageOf } from "../../test/qr-image.ts";
-import { removed, serverFile, writeFile } from "../../test/runtime-process.ts";
+import { clientOf, fileText, removed, serverFile, writeFile } from "../../test/runtime-process.ts";
 
 const relayOn = '[plugins."@usepico/relay"]\nenabled = true\n';
 
@@ -183,8 +185,164 @@ describe("pico pair", () => {
         expect(run.code).toBe(1);
         expect(run.stdout).toBe("");
         expect(run.stderr.trimEnd().split("\n")).toHaveLength(1);
+        expect(run.stderr).toContain("`pico pair --relay wss://relay.example`");
         expect(run.stderr).toContain('enabled = true under [plugins."@usepico/relay"]');
         expect(run.stderr).toContain("pico/relay/url");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});
+
+const savedAddress = (home: string) =>
+  Effect.flatMap(clientOf(home), (client) =>
+    client.call("pico/settings/get", { key: "pico/relay/url" }),
+  ).pipe(
+    Effect.map((outcome) => (outcome as { output: unknown }).output),
+    Effect.scoped,
+  );
+
+const relayTable = '[plugins."@usepico/relay"]\nenabled = true\n';
+
+const routeOf = (link: string) =>
+  Effect.map(Effect.orDie(Schema.decodeEffect(OfferLink)(link)), ({ routes }) => routes[0]?.relay);
+
+describe("pico pair --relay", () => {
+  it.live(
+    "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing",
+    () =>
+      Effect.gen(function* () {
+        const relay = yield* serve({});
+        const mine = '# mine\n[plugins."@usepico/titles"]\nenabled = true\n';
+        const { pico, home, status } = yield* picoWith(mine, "");
+        expect((yield* pico("start")).code).toBe(0);
+        const before = status().launcher?.daemon?.pid;
+        const first = yield* pico("pair", "--relay", relay.url);
+        expect(first.code).toBe(0);
+        expect(first.stderr).toContain("restarting pico to turn on pico/relay");
+        expect(status().launcher?.daemon?.pid).not.toBe(before);
+        const shown = parts(first.stdout);
+        expect(decoded(shown.code)).toBe(shown.link);
+        expect(yield* pairedWith(shown.link)).toMatchObject({ _tag: "Paired" });
+        const toml = yield* fileText(`${home}/user/pico.toml`);
+        expect(toml.startsWith(mine)).toBe(true);
+        expect(toml).toContain(relayTable);
+        expect(yield* savedAddress(home)).toBe(relay.url);
+
+        const running = status().launcher?.daemon?.pid;
+        const again = yield* pico("pair", "--relay", relay.url);
+        expect(again.code).toBe(0);
+        expect(again.stderr).toBe("");
+        expect(status().launcher?.daemon?.pid).toBe(running);
+        expect(yield* pairedWith(parts(again.stdout).link)).toMatchObject({ _tag: "Paired" });
+
+        const spelled = yield* pico("pair", "--relay", `${relay.url.toUpperCase()}/`);
+        expect(spelled.stderr).toBe("");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.live(
+    "saves a changed address without a restart, offers a link through it, and says that phones paired through the old one have to pair again",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* serve({});
+        const second = yield* serve({});
+        const { pico, status } = yield* picoWith(relayOn, first.url);
+        expect((yield* pico("start")).code).toBe(0);
+        const running = status().launcher?.daemon?.pid;
+        const run = yield* pico("pair", "--relay", second.url);
+        expect(run.code).toBe(0);
+        expect(status().launcher?.daemon?.pid).toBe(running);
+        expect(run.stderr).toBe(
+          `pico: phones paired through ${first.url} hold that address and have to pair again\n`,
+        );
+        const { link } = parts(run.stdout);
+        expect(yield* routeOf(link)).toBe(second.url);
+        expect(yield* pairedWith(link)).toMatchObject({ _tag: "Paired" });
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.live(
+    "finishes the work when pico.toml turned the relay on and pico was not restarted since, and names the address saved before it",
+    () =>
+      Effect.gen(function* () {
+        const old = yield* serve({});
+        const relay = yield* serve({});
+        const { pico, home, status } = yield* picoWith("", old.url);
+        expect((yield* pico("start")).code).toBe(0);
+        yield* writeFile(`${home}/user/pico.toml`, relayOn);
+        const before = status().launcher?.daemon?.pid;
+        const run = yield* pico("pair", "--relay", relay.url);
+        expect(run.code).toBe(0);
+        expect(status().launcher?.daemon?.pid).not.toBe(before);
+        expect(run.stderr).toContain("restarting pico to turn on pico/relay");
+        expect(run.stderr).toContain(`phones paired through ${old.url} hold that address`);
+        expect(yield* pairedWith(parts(run.stdout).link)).toMatchObject({ _tag: "Paired" });
+        expect(yield* savedAddress(home)).toBe(relay.url);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.live.each([["http://x"], [""], ["wss://relay.example/path"]])(
+    "exits 64 with the form of an address for %j and changes nothing",
+    ([address]) =>
+      Effect.gen(function* () {
+        const { pico, home, status } = yield* picoWith("", "");
+        expect((yield* pico("start")).code).toBe(0);
+        const running = status().launcher?.daemon?.pid;
+        const run = yield* pico("pair", "--relay", address);
+        expect(run.code).toBe(64);
+        expect(run.stdout).toBe("");
+        expect(run.stderr).toContain("wss://relay.example");
+        expect(yield* fileText(`${home}/user/pico.toml`)).toBe("");
+        expect(status().launcher?.daemon?.pid).toBe(running);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "exits 64 for --relay without a value, before it asks pico anything, also when pico does not run",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* picoWith("", "");
+        const run = yield* pico("pair", "--relay");
+        expect(run.code).toBe(64);
+        expect(run.stderr).toContain("Missing value for flag --relay");
+        expect(run.stdout).toContain("wss://relay.example");
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "exits 3 with nothing on stdout and pico.toml unchanged when pico does not run",
+    () =>
+      Effect.gen(function* () {
+        const { pico, home } = yield* picoWith("", "");
+        const run = yield* pico("pair", "--relay", "ws://127.0.0.1:9");
+        expect(run).toEqual({
+          code: 3,
+          stdout: "",
+          stderr: `pico: pico is not running for ${home}; start it with \`pico start\`\n`,
+        });
+        expect(yield* fileText(`${home}/user/pico.toml`)).toBe("");
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "exits 1 with the reason pico gives when pico.toml sets the relay in a form that cannot be switched, and pico keeps running",
+    () =>
+      Effect.gen(function* () {
+        const inline = '[plugins]\n"@usepico/relay" = { enabled = false }\n';
+        const { pico, status } = yield* picoWith(inline, "");
+        expect((yield* pico("start")).code).toBe(0);
+        const running = status().launcher?.daemon?.pid;
+        const run = yield* pico("pair", "--relay", "ws://127.0.0.1:9");
+        expect(run.code).toBe(1);
+        expect(run.stdout).toBe("");
+        expect(run.stderr).toContain('cannot change enabled for "@usepico/relay"');
+        expect(status().launcher?.daemon?.pid).toBe(running);
       }).pipe(Effect.scoped),
     180_000,
   );

@@ -642,3 +642,10 @@ file = 'plugins/devices/src/api.ts'
 find = 'timeout: Duration.seconds(10),'
 replace = ''
 catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "answers with the hostname after 5 seconds when scutil hangs, and not a timeout" }
+
+[[mutant]]
+id = "devices: the no-route failure does not name pico pair --relay"
+file = "plugins/devices/src/index.ts"
+find = "run `pico pair --relay wss://relay.example` to turn on pico/relay and save the relay's address, or turn on"
+replace = "turn on"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 1 with one line that says what to turn on and prints nothing when pico/relay relay is off" }

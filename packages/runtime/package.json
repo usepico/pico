@@ -7,6 +7,7 @@
     "@usepico/daemon": "workspace:*",
     "@usepico/devices": "workspace:*",
     "@usepico/server": "workspace:*",
+    "@usepico/settings": "workspace:*",
     "effect": "catalog:",
     "lean-qr": "catalog:"
   },
@@ -16,7 +17,6 @@
     "@usepico/pi-providers": "workspace:*",
     "@usepico/relay-channel": "workspace:*",
     "@usepico/relay-service": "workspace:*",
-    "@usepico/settings": "workspace:*",
     "jsqr": "catalog:"
   }
 }

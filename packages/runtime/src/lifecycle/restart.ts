@@ -11,7 +11,7 @@ export const handedOverFlag = "handed-over";
 
 export const stopThenStart = (target: Target) => Effect.andThen(stop(target), start(target));
 
-const helperCommand = (target: Target) =>
+const helperCommand = (target: Target, progress: "stdout" | "stderr") =>
   ChildProcess.make(
     process.execPath,
     [
@@ -27,7 +27,7 @@ const helperCommand = (target: Target) =>
       detached: true,
       windowsHide: true,
       stdin: "ignore",
-      stdout: "inherit",
+      stdout: progress === "stderr" ? 2 : "inherit",
       stderr: "inherit",
     },
   );
@@ -35,12 +35,15 @@ const helperCommand = (target: Target) =>
 // The helper leads its own process group and session, so whatever ends this caller (the daemon's
 // exit taking a repl cell's group, Ctrl-C, a closed terminal) leaves it running. Unref'ing it
 // stops the scope from killing it when this wait is interrupted.
-export const restart = (target: Target) =>
+export const restart = (
+  target: Target,
+  { progress }: { readonly progress: "stdout" | "stderr" } = { progress: "stdout" },
+) =>
   Effect.scoped(
     Effect.gen(function* () {
       yield* refuseBadConfig(target, { verb: "restarted" });
       const handle = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-        spawner.spawn(helperCommand(target)),
+        spawner.spawn(helperCommand(target, progress)),
       );
       yield* Effect.asVoid(handle.unref);
       const code = Number(yield* handle.exitCode);

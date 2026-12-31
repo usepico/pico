@@ -11,6 +11,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Param from "effect/cli/Param";
 import * as Path from "effect/Path";
 import type * as Runtime from "effect/Runtime";
@@ -50,6 +51,14 @@ const restricted = Flag.Boolean("restricted").pipe(
   ),
 );
 
+const relay = Flag.optional(
+  Flag.String("relay").pipe(
+    Flag.withDescription(
+      "Turn on pico/relay and save its address first, such as wss://relay.example; restarts pico when the relay was not running yet",
+    ),
+  ),
+);
+
 const handedOver = Param.withHidden(Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false)));
 
 const commands = <A, C, E, R>(
@@ -61,7 +70,7 @@ const commands = <A, C, E, R>(
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
     readonly handedOver: (home: A) => Effect.Effect<void, E, R>;
     readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
-    readonly pair: (home: A) => Effect.Effect<void, E, R>;
+    readonly pair: (home: A, relay: Option.Option<string>) => Effect.Effect<void, E, R>;
     readonly plugins: {
       readonly check: (home: A) => Effect.Effect<void, E, R>;
       readonly install: (home: A) => Effect.Effect<void, E, R>;
@@ -92,7 +101,9 @@ const commands = <A, C, E, R>(
           "Build pico from a checkout, stage it, and restart pico for the home if it runs",
         ),
       ),
-      Command.make("pair", {}, () => Home.use(run.pair)).pipe(
+      Command.make("pair", { relay }, ({ relay }) =>
+        Home.use((home) => run.pair(home, relay)),
+      ).pipe(
         Command.withDescription(
           "Print the QR code and link that pair a phone with the pico that runs for the home",
         ),
@@ -127,10 +138,10 @@ const daemon = (home: string, restricted: boolean) =>
     ),
   );
 
-const pair = (home: string) =>
+const pair = (home: string, relay: Option.Option<string>) =>
   Effect.flatMap(
     Effect.promise(() => import("./pair/pair.ts")),
-    (Pair) => Pair.pair(home),
+    (Pair) => Pair.pair(home, relay),
   );
 
 const runtime = commands(Home, checkoutFlag, {

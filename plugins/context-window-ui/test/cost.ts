@@ -22,7 +22,7 @@ const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
 type Write = (typeof TranscriptApi.actions.write.input.Type)["entries"];
 export type NewEntry = Write[number];
 
-export const usage = (cost?: number): Usage => ({
+const usage = (cost?: number): Usage => ({
   input: 100,
   output: 10,
   cacheRead: 0,

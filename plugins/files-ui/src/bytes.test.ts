@@ -182,7 +182,7 @@ describe("FileViewer.bytes", () => {
         world.hold(true);
         change({ path: "/w/b.bin" });
         yield* settled(() => world.held.length === 1);
-        expect(text(element)).not.toContain("v1:");
+        expect(text(element)).not.toContain("bytes from 7");
         yield* nth(world.held, 0).answer(Uint8Array.of(4, 4));
         yield* settled(() => text(element).includes("w1: 2 bytes from 4"));
       }),

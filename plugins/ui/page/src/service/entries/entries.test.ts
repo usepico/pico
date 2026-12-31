@@ -7,7 +7,6 @@ import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as Stream from "effect/Stream";
 import { tempDir } from "@usepico/kernel/testing";
 import { s1, s1Entries } from "@usepico/conversation-ui/testing";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";

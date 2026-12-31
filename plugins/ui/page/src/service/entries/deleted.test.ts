@@ -2,16 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
-import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import { tempDir } from "@usepico/kernel/testing";
-import { s1, s1Entries } from "@usepico/conversation-ui/testing";
-import { Entry, Seq, SessionId } from "@usepico/transcript/api";
-import { EntriesFailed } from "@usepico/ui/client";
+import { s1 } from "@usepico/conversation-ui/testing";
+import type { Entry } from "@usepico/transcript/api";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import {
   firstBatch,

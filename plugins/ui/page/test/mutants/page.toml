@@ -3148,4 +3148,4 @@ id = 'page entries: a window waits for the answers one at a time when a connecti
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'const askedAtOnce = 64;'
 replace = 'const askedAtOnce = 1;'
-catcher = { test = 'plugins/ui/page/src/service/entries/many.test.ts', title = 'tells an open tab within two seconds when 300 deleted sessions are each answered after 100 ms' }
+catcher = { test = 'plugins/ui/page/src/service/entries/many.large.test.ts', harness = 'vitest-large', title = 'tells an open tab within two seconds when 300 deleted sessions are each answered after 100 ms' }

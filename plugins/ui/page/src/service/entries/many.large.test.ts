@@ -30,9 +30,10 @@ describe("one connection reporting many deleted sessions", () => {
         yield* first.close;
         yield* Effect.forEach(sessions, (id) => pico.remove(id), { concurrency: 16 });
 
+        const open = SessionId.make(sessions.at(0) ?? "");
         const window = yield* openWindow(pico, file);
         window.delayWasDeleted(100);
-        const tab = yield* window.read(window.entries.of(sessions[0]!));
+        const tab = yield* window.read(window.entries.of(open));
         const started = Date.now();
         yield* Effect.sleep(5).pipe(Effect.repeat({ until: () => tab.ended.length > 0 }));
         expect(Date.now() - started).toBeLessThan(2000);

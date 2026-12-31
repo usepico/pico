@@ -143,7 +143,7 @@ export const focusedName = ({ page }: Window) =>
   );
 
 // The button above the groups, as a session without a title is New session too.
-export const newButton = (window: Window) => sessionTree(window).locator("> button");
+export const newButton = (window: Window) => sessionTree(window).locator("header > button");
 
 export const pressNew = (window: Window) =>
   promise(async () => {

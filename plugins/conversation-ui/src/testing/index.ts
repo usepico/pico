@@ -74,3 +74,5 @@ export const s1Stored: ReadonlyArray<Entry> = s1Entries.map(({ kind, key, data }
     data,
   }),
 );
+
+export { holding } from "../ui/scroll/hold.ts";

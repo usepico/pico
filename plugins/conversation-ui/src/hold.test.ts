@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { type Hold, holding } from "./ui/scroll/hold.ts";
+import { holding } from "@usepico/conversation-ui/testing";
 
 const viewTop = 100;
 const viewHeight = 600;
@@ -131,7 +131,7 @@ const mounted = (rows: ReadonlyArray<ReadonlyArray<number>>, does = false) =>
     const hold = yield* holding(room.scroller);
     room.observe();
     yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
-    return { ...room, hold: hold as Hold };
+    return { ...room, hold };
   });
 
 const tall: ReadonlyArray<ReadonlyArray<number>> = [

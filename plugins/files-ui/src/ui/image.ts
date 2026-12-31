@@ -13,8 +13,8 @@ import styles from "./files.module.css";
 
 const Message = UiSchema.TaggedEnum({ Drawn: { url: Schema.String }, Broken: {} });
 
-// Chromium draws part of a cut raster picture and fires load, and only createImageBitmap, which decodes the
-// whole file, refuses it. It refuses an SVG as well, so an SVG is judged by the load and error of an image.
+// Chromium draws part of a cut raster picture and fires load, and only createImageBitmap, which decodes
+// the whole picture (an animation's first frame), refuses it. It refuses an SVG as well, so an SVG is judged by the load and error of an image.
 const drawable = async (blob: Blob, url: string) => {
   if (blob.type === svgType)
     return new Promise<boolean>((resolve) => {

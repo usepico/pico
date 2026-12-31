@@ -58,8 +58,8 @@ const merged = (runs: ReadonlyArray<Run>) => {
   return out;
 };
 
-const sliced = (lang: string, text: string, size: number) => {
-  const source = slices(lang, text);
+const sliced = (lang: string, text: string, size: number, longestLine?: number) => {
+  const source = slices(lang, text, longestLine);
   const runs: Array<Run> = [];
   let steps = 0;
   while (source !== undefined && !source.done) {
@@ -121,13 +121,20 @@ describe("slices", () => {
   it("colors the lines around a line over the limit, and a comment holding it goes on after it", () => {
     const dock = 'const dock = "north"; // berth';
     const long = "x".repeat(65537);
-    const around = sliced("ts", `${dock}\n${long}\nconst b = 2;\n`, 16384).runs;
+    const around = sliced("ts", `${dock}\n${long}\nconst b = 2;\n`, 16384, 65536).runs;
     expect(around.find(([part]) => part.startsWith("const"))?.[1]).toBe("keyword");
     expect(around.find(([part]) => part.includes("xxx"))?.[1]).toBeUndefined();
     expect(around.findLast(([part]) => part.startsWith("const"))?.[1]).toBe("keyword");
-    const comment = sliced("ts", `/*\n${long}\nstill */ const c = 3;\n`, 16384).runs;
+    const comment = sliced("ts", `/*\n${long}\nstill */ const c = 3;\n`, 16384, 65536).runs;
     expect(comment.find(([part]) => part.includes("still"))?.[1]).toBe("comment");
     expect(comment.map(([part]) => part).join("")).toBe(`/*\n${long}\nstill */ const c = 3;\n`);
+  });
+
+  it("colors a line of 65,539 characters when no limit is given", () => {
+    const text = `const ${"x".repeat(65533)} = 1;`;
+    expect(highlight("ts", text)?.[0]).toEqual(["const ", "keyword"]);
+    expect(sliced("ts", text, 16384).runs[0]).toEqual(["const ", "keyword"]);
+    expect(sliced("ts", text, 16384, 65536).runs[0]?.[1]).toBeUndefined();
   });
 
   it("answers undefined for a language it does not know", () => {

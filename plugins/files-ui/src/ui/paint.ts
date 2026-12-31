@@ -95,8 +95,10 @@ const rewrite = (element: HTMLElement, children: Array<Node | string>) => {
     selection.setBaseAndExtent(from[0], from[1], to[0], to[1]);
 };
 
+const longestLine = 65536;
+
 const show = (pre: HTMLPreElement, lang: string, text: string) => {
-  const source = slices(lang, text);
+  const source = slices(lang, text, longestLine);
   if (source === undefined) return () => {};
   const placed: Array<Placed> = [];
   let at = 0;

@@ -45,8 +45,6 @@ const aliases: Readonly<Record<string, string>> = {
   python3: "python",
 };
 
-const longestLine = 65536;
-
 export interface Slices {
   readonly covered: number;
   readonly done: boolean;
@@ -54,13 +52,13 @@ export interface Slices {
   dispose: () => void;
 }
 
-export const slices = (lang: string, text: string): Slices | undefined => {
+export const slices = (lang: string, text: string, longestLine?: number): Slices | undefined => {
   const name = aliases[lang.toLowerCase()] ?? lang.toLowerCase();
   if (name === "ansi" || !isSupportedLanguage(name)) return undefined;
   const tokenizer = new StreamTokenizer({
     lang: name,
     theme: cssVariables,
-    tokenizeMaxLineLength: longestLine,
+    ...(longestLine === undefined ? {} : { tokenizeMaxLineLength: longestLine }),
   });
   let pushed = 0;
   let covered = 0;

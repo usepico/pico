@@ -119,15 +119,22 @@ catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors t
 id = 'highlight: each slice starts with a new lexer'
 file = 'packages/highlight/src/highlight.ts'
 find = 'take(tokenizer.pushCode(text.slice(pushed, end)), runs);'
-replace = 'take(open().pushCode(text.slice(pushed, end)), runs);'
+replace = 'take(new StreamTokenizer({ lang: name, theme: cssVariables }).pushCode(text.slice(pushed, end)), runs);'
 catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors a block comment and a template string that cross a slice edge as highlight does for the whole text' }
 
 [[mutant]]
 id = 'highlight: a line over the limit is tokenized'
 file = 'packages/highlight/src/highlight.ts'
-find = '    tokenizeMaxLineLength: longestLine,'
+find = '    ...(longestLine === undefined ? {} : { tokenizeMaxLineLength: longestLine }),'
 replace = ''
 catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors the lines around a line over the limit, and a comment holding it goes on after it' }
+
+[[mutant]]
+id = 'highlight: the line limit applies when none is given'
+file = 'packages/highlight/src/highlight.ts'
+find = 'text: string, longestLine?: number'
+replace = 'text: string, longestLine = 65536'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'colors a line of 65,539 characters when no limit is given' }
 
 [[mutant]]
 id = 'highlight: line ends are taken past what was pushed'

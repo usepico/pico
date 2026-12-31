@@ -166,7 +166,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "show a new version at the place last reported when the old page is too busy to answer at all",
+    "show a new version at the place last reported when the old page is too busy to answer for the next 25 seconds",
     () =>
       Effect.gen(function* () {
         const { project, window, open, frame } = yield* setup();
@@ -187,7 +187,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           long.locator("#tall").evaluate(() => {
             // @effect-diagnostics-next-line globalTimers:off -- runs in the page
             setTimeout(() => {
-              for (;;);
+              for (const until = performance.now() + 25_000; performance.now() < until;);
             }, 0);
           }),
         );

@@ -351,14 +351,14 @@ id = "html-ui: a new version waits for ever for an old page that does not answer
 file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'setTimeout(() => swap(slot), answerWithin);'
 replace = 'undefined;'
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version at the place last reported when the old page is too busy to answer at all" }
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version at the place last reported when the old page is too busy to answer for the next 25 seconds" }
 
 [[mutant]]
 id = "html-ui: a new version replaces a page that does not answer at the top"
 file = 'plugins/html-ui/src/ui/frame.ts'
 find = '} else if (report.kind === "scroll" && slot === shown) scroll = report.top;'
 replace = '} else if (report.kind === "scroll" && slot === shown) scroll = 0;'
-catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version at the place last reported when the old page is too busy to answer at all" }
+catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "show a new version at the place last reported when the old page is too busy to answer for the next 25 seconds" }
 
 [[mutant]]
 id = "html-ui: a frame that has no size when it is given a place never takes it"

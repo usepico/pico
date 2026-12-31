@@ -2349,16 +2349,16 @@ catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the 
 [[mutant]]
 id = 'loop: a tool that asks does not make the run wait'
 file = 'plugins/loop/src/turn.ts'
-find = 'return { ...turn, asked: true };'
+find = 'return { ...turn, asked: true, about: entry.data.about ?? null };'
 replace = 'return turn;'
 catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after a question and the run that ended on it" }
 
 [[mutant]]
 id = 'loop: a wait does not stay until the answer'
 file = 'plugins/loop/src/turn.ts'
-find = '''        ? { asked: true, waiting: entry.seq }
+find = '''        ? { ...turn, waiting: entry.seq }
         : turn;'''
-replace = '''        ? { asked: true, waiting: entry.seq }
+replace = '''        ? { ...turn, waiting: entry.seq }
         : noTurn;'''
 catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is waiting for the user, by the seq of the run-end, after a notice that runs and ends Done" }
 
@@ -2379,8 +2379,9 @@ catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives each sessio
 [[mutant]]
 id = 'loop: states ignores the question of a session it reads from storage'
 file = 'plugins/loop/src/states.ts'
-find = 'const turn = mine?.has("wait-for-user") === true ? yield* turnOf(session, head) : noTurn;'
-replace = 'const turn = noTurn;'
+find = '''const waiting =
+            mine?.has("wait-for-user") === true ? yield* waitingFrom(session, head) : noWait;'''
+replace = 'const waiting = noWait;'
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives each session its own row, and the same rows after a restart from the stored entries" }
 
 [[mutant]]
@@ -2752,3 +2753,136 @@ file = 'plugins/loop/src/api.ts'
 find = '  lastMessage: Schema.NullOr(Schema.Int),'
 replace = ''
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives lastMessage from the stored entries after a restart: the newest that counts, however many notices and stopped runs come after it, and null when none counts" }
+
+[[mutant]]
+id = 'loop: wait-for-user stores no about'
+file = 'plugins/loop/src/index.ts'
+find = 'newEntry.waitForUser(line === "" ? null : line)'
+replace = 'newEntry.waitForUser(null)'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = "keeps what the user has to decide in the entry as one trimmed line of at most 200 characters, cut between characters, and writes none for a call without it or a blank one" }
+
+[[mutant]]
+id = 'loop: wait-for-user stores a blank about'
+file = 'plugins/loop/src/index.ts'
+find = 'newEntry.waitForUser(line === "" ? null : line)'
+replace = 'newEntry.waitForUser(line)'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = "keeps what the user has to decide in the entry as one trimmed line of at most 200 characters, cut between characters, and writes none for a call without it or a blank one" }
+
+[[mutant]]
+id = 'loop: wait-for-user stores an about of any length'
+file = 'plugins/loop/src/index.ts'
+find = 'const aboutLength = 200;'
+replace = 'const aboutLength = 2_000;'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = "keeps what the user has to decide in the entry as one trimmed line of at most 200 characters, cut between characters, and writes none for a call without it or a blank one" }
+
+[[mutant]]
+id = 'loop: wait-for-user stores about without bounding it'
+file = 'plugins/loop/src/index.ts'
+find = 'boundedLine(about ?? "", aboutLength)'
+replace = '(about ?? "").trim()'
+catcher = { test = 'plugins/loop/src/run/wait-for-user.test.ts', title = "keeps what the user has to decide in the entry as one trimmed line of at most 200 characters, cut between characters, and writes none for a call without it or a blank one" }
+
+[[mutant]]
+id = 'loop: a second question does not change what the wait says'
+file = 'plugins/loop/src/turn.ts'
+find = 'return { ...turn, asked: true, about: entry.data.about ?? null };'
+replace = 'return { ...turn, asked: true, about: turn.about ?? entry.data.about ?? null };'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is what the newest question says after a second question while its run is open" }
+
+[[mutant]]
+id = 'loop: a question without about keeps the one before'
+file = 'plugins/loop/src/turn.ts'
+find = 'return { ...turn, asked: true, about: entry.data.about ?? null };'
+replace = 'return { ...turn, asked: true, about: entry.data.about ?? turn.about };'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is what the newest question says after a second question without one" }
+
+[[mutant]]
+id = 'loop: an answer leaves what the wait says'
+file = 'plugins/loop/src/turn.ts'
+find = 'return entry.data.notice === true ? turn : noTurn;'
+replace = 'return entry.data.notice === true ? turn : { ...noTurn, about: turn.about };'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is what the newest question says after an answer" }
+
+[[mutant]]
+id = 'loop: a wait loses what it says when its run ends'
+file = 'plugins/loop/src/turn.ts'
+find = '? { ...turn, waiting: entry.seq }'
+replace = '? { ...turn, waiting: entry.seq, about: null }'
+catcher = { test = 'plugins/loop/src/turn.test.ts', title = "is what the newest question says after a question" }
+
+[[mutant]]
+id = 'loop: a notice moves the time a session waits since'
+file = 'plugins/loop/src/states.ts'
+find = 'since: turn.waiting === held.turn.waiting ? held.since : at,'
+replace = 'since: at,'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+
+[[mutant]]
+id = 'loop: states leave out what a wait says'
+file = 'plugins/loop/src/states.ts'
+find = 'wait: { since, about: turn.about }'
+replace = 'wait: { since, about: null }'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+
+[[mutant]]
+id = 'loop: states keep wait after the answer'
+file = 'plugins/loop/src/states.ts'
+find = 'const { wait: _, ...kept } = held.state;'
+replace = 'const kept = held.state;'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+
+[[mutant]]
+id = 'loop: states give a session read from storage no time it waits since'
+file = 'plugins/loop/src/states.ts'
+find = 'waitAfter(held, own, at), noWait)'
+replace = 'waitAfter(held, own, 0), noWait)'
+catcher = { test = 'plugins/loop/src/states.test.ts', title = "gives wait the time of the run-end that left the session waiting and what its newest question says, keeps both through a notice, changes about when a run asks again and since when that run ends, drops wait at the answer, and gives the same after a restart" }
+
+[[mutant]]
+id = 'loop: a bounded line has no bound'
+file = 'plugins/loop/src/bounded.ts'
+find = 'if (line.length <= limit) return line;'
+replace = 'if (line.length > 0) return line;'
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "cuts at the limit" }
+
+[[mutant]]
+id = 'loop: a bounded line is cut inside a character'
+file = 'plugins/loop/src/bounded.ts'
+find = 'characters.segment(line).containing(limit)?.index || limit'
+replace = 'limit'
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "cuts between graphemes" }
+
+[[mutant]]
+id = 'loop: a bounded line ends in half a character'
+file = 'plugins/loop/src/bounded.ts'
+find = '.replace(/\p{Surrogate}$/u, "")'
+replace = ''
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "leaves no half a surrogate" }
+
+[[mutant]]
+id = 'loop: a bounded line keeps the space around its text'
+file = 'plugins/loop/src/bounded.ts'
+find = 'text.trim().replace(lineBreaks, " ")'
+replace = 'text.replace(lineBreaks, " ")'
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "trims and joins lines with one space" }
+
+[[mutant]]
+id = 'loop: a bounded line keeps its line breaks'
+file = 'plugins/loop/src/bounded.ts'
+find = 'text.trim().replace(lineBreaks, " ")'
+replace = 'text.trim()'
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "trims and joins lines with one space" }
+
+[[mutant]]
+id = 'loop: a bounded line keeps a Unicode line separator'
+file = 'plugins/loop/src/bounded.ts'
+find = 'const lineBreaks = /\s*(?:\r\n|[\n\r\u2028\u2029])\s*/gu;'
+replace = 'const lineBreaks = /\s*(?:\r\n|[\n\r])\s*/gu;'
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "trims and joins lines with one space" }
+
+[[mutant]]
+id = 'loop: a bounded line ends in the space a cut leaves'
+file = 'plugins/loop/src/bounded.ts'
+find = 'bounded(text.trim().replace(lineBreaks, " "), limit).trimEnd()'
+replace = 'bounded(text.trim().replace(lineBreaks, " "), limit)'
+catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "drops the space the cut leaves at the end" }

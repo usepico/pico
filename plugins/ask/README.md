@@ -8,3 +8,4 @@ Rules for other plugins:
 
 - A run that asks ends WaitingForUser before the user answers, and the answer starts a new run, maybe hours later. A plugin that reacts to a run's end must expect that.
 - The plugin requires `pico/conversation-ui` and `pico/composer-ui` and is off while either is, so that the model never asks what nobody can see.
+- The first question of an ask is the `about` of the wait it starts, which `pico/sessions/attention` shows for the session.

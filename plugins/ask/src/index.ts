@@ -156,7 +156,10 @@ export const ask = Plugin.define(AskApi, {
               // A repeat after a restart finds its ask already answered or replaced: waiting now
               // would end the run that reads the answer.
               if (stored !== undefined && openAsk(entries)?.seq !== stored.seq) return result;
-              yield* Actions.call(LoopApi.actions["wait-for-user"], { session });
+              yield* Actions.call(LoopApi.actions["wait-for-user"], {
+                session,
+                ...(questions[0] === undefined ? {} : { about: questions[0].question }),
+              });
               return result;
             }),
         },

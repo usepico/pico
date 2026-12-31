@@ -86,7 +86,10 @@ catcher = { test = 'plugins/ask/src/ask.test.ts', title = "replaces the open ask
 [[mutant]]
 id = 'ask: the run does not wait for the user'
 file = 'plugins/ask/src/index.ts'
-find = 'yield* Actions.call(LoopApi.actions["wait-for-user"], { session });'
+find = '''yield* Actions.call(LoopApi.actions["wait-for-user"], {
+                session,
+                ...(questions[0] === undefined ? {} : { about: questions[0].question }),
+              });'''
 replace = ''
 catcher = { test = 'plugins/ask/src/ask.test.ts', title = "stores the questions as one entry, ends the run WaitingForUser after one model request, and tells the model the answer comes as the user's next message" }
 
@@ -433,3 +436,10 @@ replace = '''  (id === undefined
     ? h.h2.attrs({ "data-autofocus": autofocus ? "" : undefined })
 '''
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "asks for the focus in the one place to answer: the own answer field of a question, the heading of the review, and nothing on a page that is not shown" }
+
+[[mutant]]
+id = 'ask: the wait says nothing about what the user decides'
+file = 'plugins/ask/src/index.ts'
+find = '...(questions[0] === undefined ? {} : { about: questions[0].question }),'
+replace = ''
+catcher = { test = 'plugins/ask/src/ask.test.ts', title = "stores the questions as one entry, ends the run WaitingForUser after one model request, and tells the model the answer comes as the user's next message" }

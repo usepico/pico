@@ -6,6 +6,16 @@
   list-style: none;
 }
 
+.row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+.row[data-near],
+.row[data-open] {
+  content-visibility: visible;
+}
+
 /* A row of one turn sits 16 px under the one before it, and each turn 34 px under the last. The work
    inside a steps row has no gaps, its steps are lines of their own. */
 .row + .row {

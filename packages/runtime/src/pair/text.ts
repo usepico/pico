@@ -17,8 +17,11 @@ const clockTime = (millis: number) =>
 
 export const pairingLines = ({ link, expiresAt, hostName }: Offer, now: number) => [
   `Scan with pico on your phone to pair with ${hostName}:`,
+  "",
   ...terminalCode(link),
+  "",
   link,
+  "",
   `The link expires in ${Math.max(0, Math.round((expiresAt - now) / 60_000))} minutes, at ${clockTime(expiresAt)}.`,
   "Anyone with the link can control this pico: treat it like a password.",
 ];

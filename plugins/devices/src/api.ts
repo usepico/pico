@@ -29,7 +29,7 @@ export const DevicesApi = Plugin.api("pico/devices", {
   actions: {
     offer: Action.define({
       description:
-        "Make a link that pairs one device with this pico: the first device to use it before expiresAt can call every action until it is revoked, so show it only to the user. A new link replaces the one before it, and a restart of pico voids it. Fails when no transport offers a route, as when pico/relay is off or has no address. Waits up to 10 seconds, because it reads the computer's name before it makes the link, so a call that fails or runs out of time leaves the last link valid.",
+        "Make a link that pairs one device with this pico: the first device to use it before expiresAt can call every action until it is revoked, so show it only to the user. A new link replaces the one before it, and a restart of pico voids it. Fails when no transport offers a route, as when pico/relay is off or has no address. Waits up to 10 seconds. A call that fails or runs out of time leaves the last link valid.",
       timeout: Duration.seconds(10),
       output: Schema.Struct({
         link: Schema.String,

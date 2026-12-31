@@ -7,7 +7,8 @@ import { sourceFile, testFile } from "./test-import-rules.ts";
 
 // pico-runtime and its daemon import every plugin at run time, so their modules reach no plugin,
 // not even through another module, except the entries listed here: pico pair uses the client of the
-// pico that runs and the shape of pico/devices/offer. Their tests may use a plugin's client.
+// pico that runs and the shape of pico/devices/offer. What those entries import is
+// not followed. Their tests may use a plugin's client.
 const pluginFreeDirs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "packages/runtime/": ["@usepico/server/client", "@usepico/devices/api"],
   "packages/daemon/": [],

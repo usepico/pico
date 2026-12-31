@@ -1,5 +1,5 @@
 const esc = String.fromCharCode(27);
-const token = new RegExp(`${esc}\\[38;5;(\\d+);48;5;(\\d+)m|(▀)|${esc}\\[0m`, "gu");
+const token = new RegExp(`${esc}\\[38;5;(\\d+);48;5;(\\d+)m|(▄)|${esc}\\[0m`, "gu");
 
 export const escape = esc;
 
@@ -11,10 +11,10 @@ export const imageOf = (lines: ReadonlyArray<string>, scale = 4) => {
     let bottom = 231;
     const pairs: Array<[number, number]> = [];
     for (const [, fg, bg, block] of cells) {
-      if (fg !== undefined && bg !== undefined) [top, bottom] = [Number(fg), Number(bg)];
+      if (fg !== undefined && bg !== undefined) [top, bottom] = [Number(bg), Number(fg)];
       if (block !== undefined) pairs.push([top, bottom]);
     }
-    return [pairs.map(([fg]) => fg), pairs.map(([, bg]) => bg)];
+    return [pairs.map(([upper]) => upper), pairs.map(([, lower]) => lower)];
   });
   const width = (rows[0]?.length ?? 0) * scale;
   const data = new Uint8ClampedArray(width * rows.length * scale * 4);

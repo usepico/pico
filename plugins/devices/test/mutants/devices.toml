@@ -640,5 +640,5 @@ catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "answers the n
 id = 'devices: offer has the default 5 seconds'
 file = 'plugins/devices/src/api.ts'
 find = 'timeout: Duration.seconds(10),'
-replace = 'timeout: Duration.seconds(1),'
+replace = ''
 catcher = { test = 'plugins/devices/src/pairing.test.ts', title = "answers with the hostname after 5 seconds when scutil hangs, and not a timeout" }

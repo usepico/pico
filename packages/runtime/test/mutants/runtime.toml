@@ -786,6 +786,48 @@ replace = 'return dark && code.get(column, row) ? white : black;'
 catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "draws the code of a relay address of 20 characters in 80 columns or fewer, in explicit black on white" }
 
 [[mutant]]
+id = 'pair: the half block is the upper one'
+file = 'packages/runtime/src/pair/qr.ts'
+find = '(next === previous ? "" : next) + "▄"'
+replace = '(next === previous ? "" : next) + "▀"'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "draws the code of a relay address of 20 characters in 80 columns or fewer, in explicit black on white" }
+
+[[mutant]]
+id = 'pair: the top module is the foreground'
+file = 'packages/runtime/src/pair/qr.ts'
+find = '`\u001b[38;5;${bottom};48;5;${top}m`'
+replace = '`\u001b[38;5;${top};48;5;${bottom}m`'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "draws the code of a relay address of 20 characters in 80 columns or fewer, in explicit black on white" }
+
+[[mutant]]
+id = 'pair: the header runs into the code'
+file = 'packages/runtime/src/pair/text.ts'
+find = "\"\",\n  ...terminalCode(link),"
+replace = "...terminalCode(link),"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "prints a code that decodes to the link beside it, with the host's name and when the link expires, exits 0, and each run's link replaces the one before" }
+
+[[mutant]]
+id = 'pair: the code runs into the link'
+file = 'packages/runtime/src/pair/text.ts'
+find = "...terminalCode(link),\n  \"\",\n  link,"
+replace = "...terminalCode(link),\n  link,"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "prints a code that decodes to the link beside it, with the host's name and when the link expires, exits 0, and each run's link replaces the one before" }
+
+[[mutant]]
+id = 'pair: the link runs into the expiry'
+file = 'packages/runtime/src/pair/text.ts'
+find = "link,\n  \"\",\n  `The"
+replace = "link,\n  `The"
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "prints a code that decodes to the link beside it, with the host's name and when the link expires, exits 0, and each run's link replaces the one before" }
+
+[[mutant]]
+id = 'pair: a running pico that cannot be reached exits 3'
+file = 'packages/runtime/src/pair/pair.ts'
+find = 'NotRunning: (error) => failWith(ExitCode.failure, error.message),'
+replace = 'NotRunning: (error) => failWith(ExitCode.notRunning, error.message),'
+catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "exits 1 with one line that gives the reason and does not name `pico start` when the launcher runs but pico cannot be reached" }
+
+[[mutant]]
 id = 'pair: a code line is not reset'
 file = 'packages/runtime/src/pair/qr.ts'
 find = 'return drawn + reset;'

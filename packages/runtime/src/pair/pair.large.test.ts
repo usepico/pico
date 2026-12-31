@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { hostname } from "node:os";
 import * as Effect from "effect/Effect";
 import * as JsQr from "jsqr";
 import { serve } from "@usepico/relay-service/local";
@@ -6,12 +7,12 @@ import { seedSettings } from "@usepico/settings/testing";
 import { built, homeWith, pathWithServiceManagers } from "../../test/lifecycle-process.ts";
 import { pairedWith } from "../../test/phone.ts";
 import { escape, imageOf } from "../../test/qr-image.ts";
-import { writeFile } from "../../test/runtime-process.ts";
+import { removed, serverFile, writeFile } from "../../test/runtime-process.ts";
 
 const relayOn = '[plugins."@usepico/relay"]\nenabled = true\n';
 
 const sgr = new RegExp(`${escape}\\[[\\d;]*m`, "gu");
-const markup = new RegExp(`${escape}\\[38;5;(?:16|231);48;5;(?:16|231)m|▀|${escape}\\[0m`, "gu");
+const markup = new RegExp(`${escape}\\[38;5;(?:16|231);48;5;(?:16|231)m|▄|${escape}\\[0m`, "gu");
 const visible = (line: string) => line.replace(sgr, "");
 
 // The printed output cut into its parts: the lines before the code, the code, the link, and what follows it.
@@ -20,9 +21,10 @@ const parts = (stdout: string) => {
   const at = lines.findIndex((line) => line.startsWith("usepico://"));
   return {
     header: lines[0],
-    code: lines.slice(1, at),
+    code: lines.slice(2, at - 1),
     link: lines[at] ?? "",
-    after: lines.slice(at + 1),
+    after: lines.slice(at + 2),
+    blanks: [lines[1], lines[at - 1], lines[at + 1]],
   };
 };
 
@@ -33,14 +35,17 @@ const decoded = (code: ReadonlyArray<string>) => {
   return jsQR(data, width, height)?.data;
 };
 
-const picoWith = (toml: string, relay: string, computer = "Harbor") =>
+// pico asks scutil for the computer's name on macOS only, and uses the hostname on every other platform.
+const computerName = process.platform === "darwin" ? "Harbor" : hostname();
+
+const picoWith = (toml: string, relay: string) =>
   Effect.gen(function* () {
     const picoHome = yield* homeWith(built);
     const { root, home, run } = picoHome;
     yield* writeFile(`${home}/user/pico.toml`, toml);
     if (relay !== "")
       yield* seedSettings(`${home}/data/@usepico/settings`, { "pico/relay/url": relay });
-    yield* writeFile(`${root}/fake-bin/scutil`, `#!/bin/sh\necho ${computer}\n`);
+    yield* writeFile(`${root}/fake-bin/scutil`, `#!/bin/sh\necho Harbor\n`);
     Bun.spawnSync(["chmod", "+x", `${root}/fake-bin/scutil`]);
     const env = { PATH: `${root}/fake-bin:${yield* pathWithServiceManagers(root)}`, TZ: "UTC" };
     return {
@@ -63,8 +68,9 @@ describe("pico pair", () => {
         expect(first.stderr).toBe("");
         const shown = parts(first.stdout);
         expect(shown.header).toBe(
-          `Scan with pico on your phone to pair with Harbor/${home.split("/").pop()}:`,
+          `Scan with pico on your phone to pair with ${computerName}/${home.split("/").pop()}:`,
         );
+        expect(shown.blanks).toEqual(["", "", ""]);
         expect(decoded(shown.code)).toBe(shown.link);
         expect(shown.after[0]).toMatch(/^The link expires in 10 minutes, at \d\d:\d\d UTC\.$/u);
         expect(shown.after[1]).toBe(
@@ -98,7 +104,7 @@ describe("pico pair", () => {
         expect(decoded(code)).toBe(link);
         expect(code.slice(0, 2).join("")).not.toContain(";16");
         for (const line of code) {
-          expect(line.startsWith(`${escape}[38;5;231;48;5;231m▀▀▀▀`)).toBe(true);
+          expect(line.startsWith(`${escape}[38;5;231;48;5;231m▄▄▄▄`)).toBe(true);
           expect(visible(line).length).toBeLessThanOrEqual(80);
           expect(line.endsWith(`${escape}[0m`)).toBe(true);
           expect(line.replace(markup, "")).toBe("");
@@ -118,6 +124,24 @@ describe("pico pair", () => {
         const tokyo = parts((yield* picoIn("Asia/Tokyo", "pair")).stdout).after[0];
         expect(utc).toMatch(/at \d\d:\d\d UTC\.$/u);
         expect(tokyo).toMatch(/at \d\d:\d\d GMT\+9\.$/u);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "exits 1 with one line that gives the reason and does not name `pico start` when the launcher runs but pico cannot be reached",
+    () =>
+      Effect.gen(function* () {
+        const relay = yield* serve({});
+        const { pico, home } = yield* picoWith(relayOn, relay.url);
+        expect((yield* pico("start")).code).toBe(0);
+        yield* removed(serverFile(home));
+        const run = yield* pico("pair");
+        expect(run.code).toBe(1);
+        expect(run.stdout).toBe("");
+        expect(run.stderr.trimEnd().split("\n")).toHaveLength(1);
+        expect(run.stderr).toContain("pico/server is not running");
+        expect(run.stderr).not.toContain("pico start");
       }).pipe(Effect.scoped),
     180_000,
   );

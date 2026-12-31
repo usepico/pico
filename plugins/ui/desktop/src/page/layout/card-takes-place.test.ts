@@ -35,7 +35,7 @@ describe("when a card takes the place of the field the window put the focus in",
     greeting()?.remove();
     if (order === "removed first") question.focus();
   };
-  const landed = Effect.gen(function* () {
+  const landedWindow = Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
     const { requests, close } = yield* show;
     activation(true);
@@ -44,8 +44,9 @@ describe("when a card takes the place of the field the window put the focus in",
     yield* settled(() => greeting() !== null);
     yield* looked;
     expect(focused()).toBe("Greeting");
-    return close;
+    return { close };
   });
+  const landed = Effect.asVoid(landedWindow);
 
   const landedWithFrameHeld = Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
@@ -187,7 +188,7 @@ describe("when a card takes the place of the field the window put the focus in",
           document.addEventListener = real;
         }),
       );
-      const close = yield* landed;
+      const { close } = yield* landedWindow;
       yield* close;
       yield* looked;
       expect(signals.length).toBeGreaterThan(0);

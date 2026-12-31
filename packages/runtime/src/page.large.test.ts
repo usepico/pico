@@ -28,7 +28,12 @@ const copied = (home: string, name: string) =>
     for (const path of ["package.json", ...source.map((file) => `src/${file}`)]) {
       if (!/\.(?:tsx?|css|json|md)$/u.test(path)) continue;
       const text = yield* fs.readFileString(`${from}/${path}`);
-      const mine = text.replaceAll(`@usepico/${name}`, `@me/${name}`);
+      // The embed type's id is a constant of pico/images, so the copy gets its own id as a literal.
+      const mine = text
+        .replaceAll(`@usepico/${name}`, `@me/${name}`)
+        .replace(/import \{ imageEmbedType \} from "@usepico\/images\/api";\n/u, "")
+        .replace(/, imageEmbedType \}/u, " }")
+        .replaceAll("imageEmbedType", `"pico/${name}/image"`);
       yield* writeFile(`${to}/${path}`, mine.replaceAll(`pico/${name}`, `me/${name}`));
     }
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);

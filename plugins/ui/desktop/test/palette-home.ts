@@ -3,7 +3,7 @@
 import * as Effect from "effect/Effect";
 import type { Window } from "./electron.ts";
 import { promise } from "./layout-window.ts";
-import { homeWithAutomations, launchWithKeys } from "./keys-home.ts";
+import { homeWithAutomations, launchWithKeys, leftToBrowser } from "./keys-home.ts";
 import { scriptOn } from "./pico.ts";
 import type { Files } from "./user-plugins.ts";
 
@@ -82,25 +82,15 @@ export const homeWithSessions = (plugins: Readonly<Record<string, Files>> = {}) 
 export const boxOf = ({ page }: Window) => page.getByRole("dialog", { name: "Search" });
 
 // Launches the window and waits until Mod+K opens the box: the plugins load a moment after the bar, and a key
-// pressed before is left to the page.
+// pressed before is left to the page. Mod+K toggles the box, so each probe is a key that opens it when a handler
+// takes it, and the helper presses no second key but waits for that one to open the box.
 export const launchWithBox = (home: string, userData: string) =>
   Effect.tap(launchWithKeys(home, userData), (window) =>
     Effect.gen(function* () {
-      for (let tries = 0; tries < 60; tries++) {
-        yield* promise(() => window.page.keyboard.press("ControlOrMeta+k"));
-        const opened = yield* promise(() =>
-          boxOf(window)
-            .waitFor({ timeout: 500 })
-            .then(
-              () => true,
-              () => false,
-            ),
-        );
-        if (opened) {
-          yield* promise(() => window.page.keyboard.press("Escape"));
-          return yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
-        }
-      }
+      while (yield* leftToBrowser(window, "k")) yield* Effect.sleep("100 millis");
+      yield* promise(() => boxOf(window).waitFor());
+      yield* promise(() => window.page.keyboard.press("Escape"));
+      return yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
     }),
   );
 

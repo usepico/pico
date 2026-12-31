@@ -160,6 +160,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(0);
 
         const [first, second, third] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
+        const lefts = yield* promise(() =>
+          third.evaluate((footer) => {
+            const at = (selector: string) =>
+              footer.querySelector(selector)?.getBoundingClientRect().left ?? NaN;
+            return [at('button[aria-label="Copy"]'), at('button[aria-label="Usage"]'), at("time")];
+          }),
+        );
+        expect(lefts.every(Number.isFinite)).toBe(true);
+        expect(lefts).toStrictEqual([...lefts].sort((a, b) => a - b));
         const gapBeforeTime = yield* promise(() =>
           first.evaluate((footer) => {
             const [copy, , time] = [...footer.children].map((item) => item.getBoundingClientRect());

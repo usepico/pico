@@ -24,6 +24,7 @@ import { betweenPico } from "../test/new-session.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import {
   entries,
+  many,
   model,
   type NewEntry,
   reply,
@@ -374,20 +375,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 });
 
-const many: ReadonlyArray<NewEntry> = [
-  { kind: "model", key: "model", data: { model } },
-  {
-    kind: "input",
-    key: "01KDVDNAZ9GMVY4WD7SY5WW002",
-    data: { from: "pico/server", text: "question" },
-  },
-  { kind: "run-start", data: {} },
-  ...Array.from({ length: 10 }, (_, at) =>
-    reply([text(`Reply ${at}: ${"text ".repeat(90)}`)], tokens(100, 0.01)),
-  ),
-  { kind: "run-end", data: { _tag: "Done" } },
-];
-
 const geometry = ({ page }: Window) =>
   promise(() =>
     page.evaluate(() => {
@@ -443,7 +430,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window, footers, usage } = yield* openedWith(many, 10);
         yield* resize(window, 1000, 700);
-        const button = usage(footers.nth(9));
+        const button = usage(footers.nth(6));
         const scroller = window.page.locator('[aria-label="Conversation"]');
         yield* promise(() => button.scrollIntoViewIfNeeded());
         yield* stillScroll(scroller);
@@ -506,6 +493,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(resized.panel.bottom).toBeLessThanOrEqual(resized.scroller.bottom + 1);
         expect(resized.panel.top).toBeGreaterThanOrEqual(resized.scroller.top - 1);
         yield* closeByEscape(window);
+
+        yield* promise(() =>
+          scroller.evaluate((each) => {
+            each.scrollTop = -each.scrollHeight;
+          }),
+        );
+        yield* stillScroll(scroller, true);
+        const first = usage(footers.nth(0));
+        yield* promise(() => first.focus());
+        yield* watch(first, () => window.page.keyboard.press("Enter"));
+        wholeAndStill("top", yield* shown(window));
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -561,7 +559,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const cdp = yield* promise(() => window.page.context().newCDPSession(window.page));
         for (const rate of [1, 6]) {
           yield* promise(() => cdp.send("Emulation.setCPUThrottlingRate", { rate }));
-          const last = usage(footers.nth(9));
+          const last = usage(footers.nth(8));
           yield* promise(() =>
             last.evaluate((each) => {
               const scroller = document.querySelector('[aria-label="Conversation"]');

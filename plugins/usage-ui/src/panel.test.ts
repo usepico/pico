@@ -110,10 +110,7 @@ describe("the usage item in the footer", () => {
     () =>
       Effect.gen(function* () {
         const double = yield* daemonDouble;
-        yield* double.answerWith({
-          _tag: "Offline",
-          reason: "connection closed",
-        });
+        yield* double.answerWith({ _tag: "Offline", reason: "connection closed" });
         const { button, panel, cells } = yield* show(double);
         yield* settled(() => button() !== null);
         button()?.click();
@@ -190,10 +187,7 @@ describe("the usage item in the footer", () => {
     () =>
       Effect.gen(function* () {
         const double = yield* daemonDouble;
-        yield* double.answerWith({
-          _tag: "Failed",
-          message: "the session is locked",
-        });
+        yield* double.answerWith({ _tag: "Failed", message: "the session is locked" });
         const { button, panel } = yield* show(double);
         yield* settled(() => button() !== null);
         button()?.click();

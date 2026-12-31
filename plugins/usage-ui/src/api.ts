@@ -27,6 +27,4 @@ export const UsageUiApi = Plugin.api("pico/usage-ui", {
 export const usageType = "pico/usage-ui/usage";
 export const UsageFooter = FooterView(usageType);
 
-export const UsageUi = UiPlugin.api("pico/usage-ui", {
-  features: [UsageFooter],
-});
+export const UsageUi = UiPlugin.api("pico/usage-ui", { features: [UsageFooter] });

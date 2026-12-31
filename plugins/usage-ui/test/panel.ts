@@ -82,10 +82,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, last = true) =
             sidebars: [],
             tabs: [],
           }),
-          (loaded) => ({
-            changes: SubscriptionRef.changes(loaded),
-            openers: Stream.never,
-          }),
+          (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
         ),
       ),
     );

@@ -31,27 +31,15 @@ describe("pico/usage-ui/usage", () => {
           const seqs = yield* written(S1, [
             message("fix login"),
             tookMs(used(1, 1, 0.01), 10_000),
-            {
-              kind: "tool-result",
-              data: { call: "c1", failed: false, text: "ok" },
-            },
+            { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
             tookMs(used(2, 2, 0.02), 15_000),
-            {
-              kind: "tool-result",
-              data: { call: "c2", failed: false, text: "ok" },
-            },
+            { kind: "tool-result", data: { call: "c2", failed: false, text: "ok" } },
             tookMs(used(4, 4, 0.04), 24_000),
           ]);
           expect(yield* usageOf(S1, seqAt(seqs, 5))).toStrictEqual({
             _tag: "Found",
             model: fable,
-            usage: {
-              input: 7,
-              output: 7,
-              cacheRead: 70,
-              cacheWrite: 14,
-              cost: 0.07,
-            },
+            usage: { input: 7, output: 7, cacheRead: 70, cacheWrite: 14, cost: 0.07 },
             requests: 3,
             modelMs: 49_000,
           });
@@ -86,14 +74,8 @@ describe("pico/usage-ui/usage", () => {
             replyOf(used(20, 20, 0.2)),
           ]);
           const sumAt = (at: number) => usageOf(S1, seqAt(seqs, at));
-          expect(yield* sumAt(3)).toMatchObject({
-            usage: { input: 3 },
-            requests: 2,
-          });
-          expect(yield* sumAt(6)).toMatchObject({
-            usage: { input: 30 },
-            requests: 2,
-          });
+          expect(yield* sumAt(3)).toMatchObject({ usage: { input: 3 }, requests: 2 });
+          expect(yield* sumAt(6)).toMatchObject({ usage: { input: 30 }, requests: 2 });
         }),
       ),
   );
@@ -132,8 +114,12 @@ describe("pico/usage-ui/usage", () => {
             replyOf(used(2, 2, 0.02)),
           ]);
           const gap = yield* usageOf(S1, seqAt(seqs, 3));
-          expect(gap).toMatchObject({ usage: { input: 4 }, requests: 3 });
-          expect(gap._tag === "Found" && "cost" in gap.usage).toBe(false);
+          expect(gap).toStrictEqual({
+            _tag: "Found",
+            model: fable,
+            usage: { input: 4, output: 4, cacheRead: 40, cacheWrite: 8 },
+            requests: 3,
+          });
           const before = yield* usageOf(S1, seqAt(seqs, 1));
           expect(before._tag === "Found" && before.usage.cost).toBe(0.01);
         }),
@@ -151,11 +137,13 @@ describe("pico/usage-ui/usage", () => {
           tookMs(used(2, 2, 0.02), 24_000),
         ]);
         const gap = yield* usageOf(S1, seqAt(seqs, 3));
-        expect(gap).toMatchObject({ requests: 3 });
-        expect(gap._tag === "Found" && "modelMs" in gap).toBe(false);
-        expect(yield* usageOf(S1, seqAt(seqs, 1))).toMatchObject({
-          modelMs: 10_000,
+        expect(gap).toStrictEqual({
+          _tag: "Found",
+          model: fable,
+          usage: { input: 4, output: 4, cacheRead: 40, cacheWrite: 8, cost: 0.04 },
+          requests: 3,
         });
+        expect(yield* usageOf(S1, seqAt(seqs, 1))).toMatchObject({ modelMs: 10_000 });
       }),
     ),
   );
@@ -169,12 +157,8 @@ describe("pico/usage-ui/usage", () => {
           { kind: "model", data: { model: harbor } },
           replyOf(used(2, 2, 0.02), harbor),
         ]);
-        expect(yield* usageOf(S1, seqAt(seqs, 1))).toMatchObject({
-          model: fable,
-        });
-        expect(yield* usageOf(S1, seqAt(seqs, 3))).toMatchObject({
-          model: harbor,
-        });
+        expect(yield* usageOf(S1, seqAt(seqs, 1))).toMatchObject({ model: fable });
+        expect(yield* usageOf(S1, seqAt(seqs, 3))).toMatchObject({ model: harbor });
       }),
     ),
   );
@@ -190,34 +174,17 @@ describe("pico/usage-ui/usage", () => {
             message("long"),
             ...Array.from({ length: 120 }, (_, at) => notice(`build ${at}`)),
             ...Array.from({ length: 250 }, () => replyOf(used(1, 1, 0.01))),
-            {
-              kind: "tool-result",
-              data: { call: "c0", failed: false, text: "ok" },
-            },
+            { kind: "tool-result", data: { call: "c0", failed: false, text: "ok" } },
             failedReply(),
-            {
-              kind: "tool-result",
-              data: { call: "c1", failed: false, text: "ok" },
-            },
+            { kind: "tool-result", data: { call: "c1", failed: false, text: "ok" } },
           ]);
           const last = seqAt(seqs, 372);
           const answer = yield* usageOf(S1, last);
-          expect(answer).toMatchObject({
-            usage: { input: 250, output: 250 },
-            requests: 250,
-          });
-          expect(yield* usageOf(S1, seqAt(seqs, 0))).toStrictEqual({
-            _tag: "NotFound",
-          });
-          expect(yield* usageOf(S1, seqAt(seqs, 373))).toStrictEqual({
-            _tag: "NotFound",
-          });
-          expect(yield* usageOf(S1, seqAt(seqs, 374))).toStrictEqual({
-            _tag: "NotFound",
-          });
-          expect(yield* usageOf(S1, seqAt(seqs, 375))).toStrictEqual({
-            _tag: "NotFound",
-          });
+          expect(answer).toMatchObject({ usage: { input: 250, output: 250 }, requests: 250 });
+          expect(yield* usageOf(S1, seqAt(seqs, 0))).toStrictEqual({ _tag: "NotFound" });
+          expect(yield* usageOf(S1, seqAt(seqs, 373))).toStrictEqual({ _tag: "NotFound" });
+          expect(yield* usageOf(S1, seqAt(seqs, 374))).toStrictEqual({ _tag: "NotFound" });
+          expect(yield* usageOf(S1, seqAt(seqs, 375))).toStrictEqual({ _tag: "NotFound" });
           expect(yield* usageOf(S2, last)).toStrictEqual({ _tag: "NotFound" });
         }),
       ),

@@ -48,8 +48,7 @@ const statesOf = (
     }),
   );
 
-// The words after the dot of an Input or Output value, muted. The speed carries "~" because the time
-// includes the wait for the first token.
+// The speed carries "~" because the time includes the wait for the first token.
 const inputOf = ({ input, cacheRead, cacheWrite }: Usage) => {
   const sent = input + cacheRead + cacheWrite;
   return {
@@ -76,10 +75,7 @@ const UsageBody = Html.component({
       query: ModelName,
       args: ({ model }) =>
         model.state._tag === "Read"
-          ? {
-              provider: model.state.found.model.provider,
-              model: model.state.found.model.model,
-            }
+          ? { provider: model.state.found.model.provider, model: model.state.found.model.model }
           : undefined,
     },
   },
@@ -198,11 +194,7 @@ export const UsageItem = Html.component({
     if (phase === "Idle")
       return h.button
         .class(styles.button)
-        .attrs({
-          type: "button",
-          "aria-label": "Usage",
-          "aria-haspopup": "dialog",
-        })
+        .attrs({ type: "button", "aria-label": "Usage", "aria-haspopup": "dialog" })
         .on("click", ItemMessage.Opened())
         .children(glyph);
     const anchor = h.id("anchor");

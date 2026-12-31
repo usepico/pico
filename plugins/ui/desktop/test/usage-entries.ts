@@ -81,3 +81,18 @@ export const entries: ReadonlyArray<Step> = [
   reply([text("Old text")], tokens(500)),
   { kind: "run-end", data: { _tag: "Done" } },
 ];
+
+// Ten questions, each answered by one long text.
+export const many: ReadonlyArray<NewEntry> = [
+  { kind: "model", key: "model", data: { model } },
+  ...Array.from({ length: 10 }, (_, at): ReadonlyArray<NewEntry> => [
+    {
+      kind: "input",
+      key: `01KDVDNAZ9GMVY4WD7SY5WW${100 + at}`,
+      data: { from: "pico/server", text: `question ${at}` },
+    },
+    { kind: "run-start", data: {} },
+    reply([text(`Reply ${at}: ${"text ".repeat(90)}`)], tokens(100, 0.01)),
+    { kind: "run-end", data: { _tag: "Done" } },
+  ]).flat(),
+];

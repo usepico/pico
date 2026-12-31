@@ -13,15 +13,8 @@ import { UsageUiApi } from "@usepico/usage-ui/api";
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 
-export const fable: ModelRef = {
-  provider: "anthropic",
-  model: "claude-fable-5",
-};
-export const harbor: ModelRef = {
-  provider: "acme",
-  model: "harbor-2",
-  effort: "high",
-};
+export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
+export const harbor: ModelRef = { provider: "acme", model: "harbor-2", effort: "high" };
 
 type Write = (typeof TranscriptApi.actions.write.input.Type)["entries"];
 type NewEntry = Write[number];
@@ -100,10 +93,7 @@ export const inSession = <A, E>(
       ["usage-ui", usageUi],
     ],
     script((session, entries) =>
-      Actions.call(TranscriptApi.actions.create, {
-        id: session,
-        cwd: "/tmp/harbor",
-      }).pipe(
+      Actions.call(TranscriptApi.actions.create, { id: session, cwd: "/tmp/harbor" }).pipe(
         Effect.andThen(Actions.call(TranscriptApi.actions.write, { session, entries })),
         Effect.flatMap((answer) =>
           answer._tag === "Written" ? Effect.succeed(answer.seqs) : Effect.die(answer),

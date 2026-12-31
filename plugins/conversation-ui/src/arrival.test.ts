@@ -338,7 +338,7 @@ describe("a conversation that is given a place", () => {
         yield* settled(() => scrolled.length === 2);
 
         const field = messageField(element) as NonNullable<ReturnType<typeof messageField>>;
-        field.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        field.dispatchEvent(new Event("pointerdown", { bubbles: true }) as never);
         typeInto(field, "and now?");
         yield* idle;
         expect(scroller.hasAttribute("data-gliding")).toBe(false);
@@ -347,7 +347,8 @@ describe("a conversation that is given a place", () => {
         yield* settled(() => scrolled.length === 3);
         pressEnter(field, {});
         yield* settled(() => scroller.hasAttribute("data-gliding"));
-        yield* Effect.promise(() => new Promise((done) => setTimeout(done, 700)));
+        expect(scroller.hasAttribute("data-holding")).toBe(false);
+        scroller.dispatchEvent(new Event("wheel") as never);
         expect(scroller.hasAttribute("data-gliding")).toBe(false);
         const landed = scrolled.length;
         standAt(row, 600);
@@ -419,14 +420,14 @@ describe("a conversation that is given a place", () => {
         const later = said("later");
         yield* arrive({ seq: later.seq });
         yield* idle;
-        row.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        row.dispatchEvent(new Event("pointerdown", { bubbles: true }) as never);
         yield* daemon.commit([later]);
         yield* settled(() => rowOf(element, later.seq) !== null);
         const target = rowOf(element, later.seq) as HTMLElement;
         standAt(target, 900);
         yield* settled(() => scrolled.length === 1);
 
-        row.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        row.dispatchEvent(new Event("pointerdown", { bubbles: true }) as never);
         standAt(target, 1_000);
         yield* daemon.commit([said("below")]);
         yield* settled(() => false);

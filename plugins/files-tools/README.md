@@ -1,9 +1,34 @@
 # @usepico/files-tools
 
-Reads text files, and through readers other plugins register anything else, and edits and writes text files, for a session's model, and keeps per session the file versions it has read, so an edit or a rewrite applies only to the text the model saw. It also finds files and folders by name for a person typing @.
+Lets the model read, edit and write files, and lets a person find a file by name after typing @.
 
-Owns: the `files` tool group, the hook `pico/files-tools/readers` and the term reader: an action that turns a path `read` was given into another path or an image.
+The model reads a file, edits it with the tag the read showed (`PUT 1.=1:` replaces line 1), and is refused when it edits again with the old tag:
 
-Rules for other plugins:
+```
+read  todo.txt
+→ [todo.txt#367A]
+   1:buy milk
+   2:call Ana
 
-- `find` is for a person's @ list and is not a tool for the model. Call it for each change of the typed text and interrupt the older call, which stops its ranking.
+edit  [todo.txt#367A]
+      PUT 1.=1:
+      +buy milk (done)
+→ [todo.txt#DD02]
+   1:buy milk (done)
+   2:call Ana
+
+the same edit again
+→ edit (pico/files-tools/edit) failed: todo.txt has changed on disk …
+```
+
+## How it behaves
+
+- `read`, `edit` and `write` are in every model request.
+- A path is absolute, relative to the session's working directory, or starts with `~/`.
+- `write` replaces an existing file only after the session has read all of it.
+- A reader is an action another plugin registers to turn a path `read` was given into another path or an image. [fetch](../fetch/README.md) reads URLs and [images](../images/README.md) reads pictures this way.
+- `find` lists files and folders by name for the @ list. It is not a tool.
+
+## Watch out
+
+- An edit is refused when the file changed since the model read it, also when the model changed it itself.

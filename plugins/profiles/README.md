@@ -1,7 +1,37 @@
 # @usepico/profiles
 
-Limits the tools a session's model sees to those the session's profile allows, and turns the plugins in the profile's `off` off for the session: they add nothing to its requests, replies and tools and read no files for it, while their handlers of pico/loop's `archived` and `deleted` hooks still run.
+Limits what a session may use. A profile names the tools its model sees and the plugins that are off for it, and it also limits every session that session starts.
 
-A profile limits its session and every session it starts: a child may use only the tools its own profile and every profile above it allow, and the plugins any of them turns off are off for it. Which profiles limit the child is fixed when it is made; their rules are the definitions current at the time, so a profile that changes after a restart changes its children too.
+A plugin defines a profile with the `define` hook, and a session is assigned to it:
 
-Owns: the hook `pico/profiles/define`, the only source of profiles, and the term profile. Each profile is a name with `allow` and `deny` patterns and `off` plugin names.
+```ts
+export default Plugin.define(Plugin.api("acme/reviewer", {}), {
+  requires: [ProfilesApi],
+  setup: () =>
+    Hooks.on(
+      ProfilesApi.hooks.define,
+      (profiles) =>
+        Effect.succeed([...profiles, { name: "acme/reviewer", allow: ["pico/files-tools/read"] }]),
+      { stage: "extend" },
+    ),
+});
+```
+
+```
+before assign, the model's tools: edit, read, write
+assign → {"_tag":"Assigned"}
+after assign, the model's tools:  read
+assign unknown → {"_tag":"ProfileNotFound","profile":"acme/nope","known":["acme/reviewer"]}
+```
+
+## How it behaves
+
+- A profile is a name with `allow` and `deny` patterns, and `off`, a list of plugin names. A pattern is an action name, or a plugin name and `/*`.
+- A plugin in `off` adds nothing to the session's requests, replies and tools, and its readers do not run for it, so with `fetch` in `off` the session's `read` takes no URL. Its handlers of `archived` and `deleted` still run.
+- A child session may use only what its own profile and every profile above it allow. A plugin that any of them turns off is off for the child.
+- Profiles are read at the first use after pico starts, and stay until pico restarts. Nothing adds or changes one while pico runs.
+
+## Watch out
+
+- A session whose profile is not defined sees no tools.
+- A child keeps the profile names it inherited, but their rules are looked up in the profiles pico has. An edited profile limits existing children after a restart. The child's own profile can still be assigned later.

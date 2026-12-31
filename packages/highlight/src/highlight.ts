@@ -9,7 +9,9 @@ export type Syntax =
   | "number"
   | "type"
   | "variable"
-  | "punctuation";
+  | "punctuation"
+  | "inserted"
+  | "deleted";
 
 export type Run = readonly [text: string, syntax: Syntax | undefined];
 
@@ -35,6 +37,8 @@ const syntaxOf = new Map<string, Syntax>([
   ["label", "type"],
   ["link", "string"],
   ["text-literal", "string"],
+  ["diff-plus", "inserted"],
+  ["diff-minus", "deleted"],
 ]);
 
 const variable = /^var\(--hls-([a-z-]+)\)$/u;

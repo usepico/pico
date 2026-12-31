@@ -54,7 +54,7 @@ catcher = { test = 'packages/highlight/src/highlight.test.ts', title = "reads a 
 
 [[mutant]]
 id = 'highlight: keywords get the string class'
-file = 'packages/highlight/src/index.ts'
+file = 'packages/highlight/src/syntax.ts'
 find = '  keyword: styles.keyword,'
 replace = '  keyword: styles.string,'
 catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "colors code in the text view in the theme's colors, light and dark, leaves other files plain, keeps the text, its lines and the marked lines, and follows a change on disk" }
@@ -142,3 +142,90 @@ file = 'packages/highlight/src/highlight.ts'
 find = 'while (next < pushed && (text[next]'
 replace = 'while ((text[next]'
 catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives a CR at a slice edge once' }
+
+[[mutant]]
+id = 'highlight: coloring a chunk keeps no selection'
+file = 'packages/highlight/src/paint.ts'
+find = 'if (selection === null || (anchor.kept === undefined && focus.kept === undefined)) return;'
+replace = 'return;'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'highlight: a chunk far from the view is colored too'
+file = 'packages/highlight/src/paint.ts'
+find = 'rootMargin: "100% 0px"'
+replace = 'rootMargin: "100000% 0px"'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'highlight: a chunk that leaves the view keeps its spans'
+file = 'packages/highlight/src/paint.ts'
+find = 'if (state.colored) release(state);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'highlight: a chunk comes into view uncolored for a frame'
+file = 'packages/highlight/src/paint.ts'
+find = 'rootMargin: "100% 0px"'
+replace = 'rootMargin: "0px"'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'highlight: colored runs take no syntax class'
+file = 'packages/highlight/src/paint.ts'
+find = 'span.className = (classes ?? syntaxClass)[each.syntax] ?? "";'
+replace = 'span.className = "";'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "colors code in the text view in the theme's colors, light and dark, leaves other files plain, keeps the text, its lines and the marked lines, and follows a change on disk" }
+
+[[mutant]]
+id = 'highlight: a run that crosses a chunk is kept whole in both chunks'
+file = 'packages/highlight/src/paint.ts'
+find = 'Math.min(end, each.end)'
+replace = 'each.end'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'highlight: no text is tokenized before the first paint'
+file = 'packages/highlight/src/paint.ts'
+find = '  advanceOne(first, firstBudget);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
+id = 'highlight: the slices after the first are not run'
+file = 'packages/highlight/src/paint.ts'
+find = '''
+  timer = window.setTimeout(go, 0);
+  return () => {'''
+replace = '''
+  return () => {'''
+catcher = { test = 'plugins/ui/desktop/src/files-ui-slices.large.test.ts', harness = 'vitest-large', title = "colors the last lines of a file the highlighter needs many slices for" }
+
+[[mutant]]
+id = 'highlight: the text of a removed line is not deleted'
+file = 'packages/highlight/src/highlight.ts'
+find = '  ["diff-minus", "deleted"],'
+replace = '  ["diff-minus", "inserted"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives the text of a removed line of a diff the deleted syntax and the text of an added line the inserted one, and the sign neither' }
+
+[[mutant]]
+id = 'highlight: the text of an added line is not inserted'
+file = 'packages/highlight/src/highlight.ts'
+find = '  ["diff-plus", "inserted"],'
+replace = '  ["diff-plus", "deleted"],'
+catcher = { test = 'packages/highlight/src/highlight.test.ts', title = 'gives the text of a removed line of a diff the deleted syntax and the text of an added line the inserted one, and the sign neither' }
+
+[[mutant]]
+id = "highlight: the added text of a diff is not mixed toward the text color"
+file = 'packages/highlight/src/syntax.module.css'
+find = 'color-mix(in oklab, var(--success) 60%, var(--foreground))'
+replace = 'color-mix(in oklab, var(--success) 100%, var(--foreground))'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the added and the removed text of a diff's source at 4.5 to 1 or better in the text view and in a fence, in every theme and appearance" }
+
+[[mutant]]
+id = "highlight: the removed text of a diff is not mixed toward the text color"
+file = 'packages/highlight/src/syntax.module.css'
+find = 'color-mix(in oklab, var(--destructive) 60%, var(--foreground))'
+replace = 'color-mix(in oklab, var(--destructive) 100%, var(--foreground))'
+catcher = { test = 'plugins/ui/desktop/src/edit-diff-contrast.test.ts', title = "reads the added and the removed text of a diff's source at 4.5 to 1 or better in the text view and in a fence, in every theme and appearance" }

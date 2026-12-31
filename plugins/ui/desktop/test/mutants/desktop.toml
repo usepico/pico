@@ -3414,3 +3414,16 @@ file = 'plugins/ui/desktop/src/main/runs.ts'
 find = 'iso img vhd vhdx'
 replace = 'vhd vhdx'
 catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+id = 'desktop shell: a Space that is not shown loses its boxes, and with them the scroll places in it'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space-dock[hidden] { display: block; }'''
+replace = '''.pico-space-dock[hidden] { display: none; }'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'keeps a conversation scrolled up where it was, for a Space made after the scroll and for one that existed' }
+
+[[mutant]]
+id = 'desktop shell: an element of a Space that is not shown can set itself visible'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space-dock[hidden], .pico-space-dock[hidden] * { visibility: hidden !important; }'''
+replace = '''.pico-space-dock[hidden] { visibility: hidden; }'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'takes no click for its tabs and reports them hidden, whatever its elements set as their visibility' }

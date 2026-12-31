@@ -3,7 +3,7 @@ import { SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
 import type { UiHook } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
-import type { SessionGroup } from "./tree.ts";
+import { type SessionGroup, unplacedKey } from "./tree.ts";
 
 export const Session = Schema.Struct({
   id: SessionId,
@@ -32,6 +32,7 @@ const ownPrefix = "pico/workspaces-ui/";
 export const needsYouGroup = `${ownPrefix}needs-you`;
 export const recentGroup = `${ownPrefix}recent`;
 export const pinnedGroup = `${ownPrefix}pinned`;
+const unplacedGroup = `${ownPrefix}${unplacedKey}`;
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -114,10 +115,12 @@ export const pinnedFirst = (
   const taken = new Set(pinned.map(({ id }) => id));
   return [
     ...pinnedGroupOf(pinned),
-    ...groups.map((group) => ({
-      ...group,
-      sessions: group.sessions.filter(({ id }) => !taken.has(id)),
-    })),
+    ...groups
+      .map((group) => ({
+        ...group,
+        sessions: group.sessions.filter(({ id }) => !taken.has(id)),
+      }))
+      .filter(({ id, sessions }) => id !== unplacedGroup || sessions.length > 0),
   ];
 };
 

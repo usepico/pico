@@ -167,6 +167,19 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
         return pinned ? (list.includes(id) ? list : [...list, id]) : without;
       }).pipe(Effect.as({ _tag: "Changed" })),
     );
+    // Every workspace the double was given, and the first workspace each session was put in: pico answers for
+    // a session with the workspace it opened in, also when that is archived or gone from the lists.
+    const known = new Map<string, Workspace>();
+    const openedIn = new Map<string, string>();
+    answers.set("pico/workspaces/of", ({ session }) =>
+      Effect.sync(() => known.get(openedIn.get(String(session)) ?? "") ?? null),
+    );
+    answers.set("pico/sessions/parent", ({ session }) =>
+      Effect.map(
+        SubscriptionRef.get(children),
+        (pairs) => pairs.find(({ child }) => child === session)?.parent ?? null,
+      ),
+    );
     const sessionsHeld = yield* SubscriptionRef.make(false);
     const workspacesHeld = yield* SubscriptionRef.make(false);
     const closedAnswer = yield* SubscriptionRef.make<"listed" | "held" | "failed">("listed");
@@ -338,9 +351,13 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
       set: {
         workspaces: (list: ReadonlyArray<Workspace>) =>
           Effect.andThen(
-            SubscriptionRef.set(
-              open,
-              list.filter((each) => !each.archived),
+            Effect.sync(() => list.forEach((each) => known.set(each.id, each))).pipe(
+              Effect.andThen(
+                SubscriptionRef.set(
+                  open,
+                  list.filter((each) => !each.archived),
+                ),
+              ),
             ),
             SubscriptionRef.set(
               archived,
@@ -348,7 +365,9 @@ export const daemonDoubleWith = (dialog: FolderDialog | null) =>
             ),
           ),
         members: (id: string, ids: ReadonlyArray<SessionId>) =>
-          SubscriptionRef.set(membersOf(id), ids),
+          Effect.sync(() =>
+            ids.forEach((each) => openedIn.set(each, openedIn.get(each) ?? id)),
+          ).pipe(Effect.andThen(SubscriptionRef.set(membersOf(id), ids))),
         children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
         // What each new subscription to pico/sessions/children fails with, or null while it does not. One that is
         // under way is not touched.

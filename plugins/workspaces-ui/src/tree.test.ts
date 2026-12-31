@@ -43,7 +43,7 @@ const oneSession = Effect.gen(function* () {
 
 describe("the session tree", () => {
   it.effect(
-    "groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes",
+    "groups each workspace that is not archived with its sessions in the order they opened there, groups the sessions in no workspace under No workspace, leaves out sessions that no longer exist, and follows each list as it changes",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -55,23 +55,33 @@ describe("the session tree", () => {
         yield* daemon.set.members(old.id, [s9]);
         yield* daemon.set.titles([titled(s0), titled(s1), titled(s2), titled(s9)]);
         const element = yield* show(daemon.layer);
-        yield* settled(() => treeOf(element).length > 0);
-        expect(treeOf(element)).toStrictEqual([["demo", "Title 2", "Title 1"], ["empty"]]);
+        yield* settled(() => treeOf(element).length === 3);
+        expect(treeOf(element)).toStrictEqual([
+          ["No workspace", "Title 0"],
+          ["demo", "Title 2", "Title 1"],
+          ["empty"],
+        ]);
         expect(element.querySelector('section[aria-label="empty"]')?.textContent).toBe(
           "emptyNo sessions",
         );
 
         yield* daemon.set.titles([titled(s0), titled(s1), titled(s2), titled(s3), titled(s9)]);
         yield* daemon.set.members(demo.id, [s2, s1, s3]);
-        yield* settled(() => treeOf(element)[0]?.length === 4);
+        yield* settled(() => treeOf(element)[1]?.length === 4);
         expect(treeOf(element)).toStrictEqual([
+          ["No workspace", "Title 0"],
           ["demo", "Title 2", "Title 1", "Title 3"],
           ["empty"],
         ]);
 
         yield* daemon.set.workspaces([demo, old, empty, workspace(4, "later")]);
         yield* daemon.set.titles([titled(s0), titled(s2), titled(s3)]);
-        const expected = [["demo", "Title 2", "Title 3"], ["empty"], ["later"]];
+        const expected = [
+          ["No workspace", "Title 0"],
+          ["demo", "Title 2", "Title 3"],
+          ["empty"],
+          ["later"],
+        ];
         yield* settled(() => JSON.stringify(treeOf(element)) === JSON.stringify(expected));
         expect(treeOf(element)).toStrictEqual(expected);
       }).pipe(Effect.scoped),

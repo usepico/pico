@@ -120,21 +120,56 @@ export const processesOf = (home: string) =>
     .split("\n")
     .filter((line) => line.includes(home));
 
-// Stops what a test left running for the home, the launcher first so it does not restart its daemon.
-// A process listed a moment ago may have exited since, so ESRCH is no failure.
-export const leftRunning = (binaries: Built, home: string) =>
-  Effect.sync(() => {
-    const killed = (pid: number) => {
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch (error) {
-        if ((error as { code?: unknown }).code !== "ESRCH") throw error;
-      }
-    };
-    const launcher = launcherStatus(binaries, home).launcher;
-    if (launcher !== null) killed(launcher.pid);
-    for (const line of processesOf(home)) killed(Number.parseInt(line, 10));
-  });
+export const killProcessesOf = (home: string) => {
+  for (const line of processesOf(home)) {
+    try {
+      process.kill(Number(line.trim().split(/\s+/u)[0]), "SIGKILL");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
+};
+
+// `pico start` detaches the launcher, so no parent pid ties it to the test. A detached sh holds the read end of a
+// pipe only the test process holds, so EOF means the test process is gone however it went. It kills the launcher
+// first so it cannot restart its daemon, and keeps looking for 1 s after EOF for a start still on its way. The
+// home goes in by environment so processesOf(home) does not list the sh.
+const ownerScript = `IFS= read -r mode
+need=5
+[ "$mode" = end ] && need=1
+quiet=0
+tries=0
+while [ $quiet -lt $need ] && [ $tries -lt 100 ]; do
+  pids=$(ps -axww -o pid=,command= | awk 'index($0, ENVIRON["TEST_HOME"]) { if ($0 ~ /pico-launcher/) first = first " " $1; else rest = rest " " $1 } END { print first rest }')
+  if [ -n "$pids" ]; then kill -9 $pids 2>/dev/null; quiet=0; else quiet=$((quiet + 1)); fi
+  [ "$mode" = end ] || sleep 0.2
+  tries=$((tries + 1))
+done
+`;
+
+export const ownsHome = (home: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const child = Bun.spawn(["/bin/sh", "-c", ownerScript], {
+        detached: true,
+        stdin: "pipe",
+        stdout: "ignore",
+        stderr: "ignore",
+        env: { PATH: Bun.env.PATH ?? "", TEST_HOME: home },
+      });
+      let ended: Promise<unknown> | undefined;
+      const end = Effect.promise(() => {
+        ended ??= (async () => {
+          await child.stdin.write("end\n");
+          await child.stdin.end();
+          await child.exited;
+        })();
+        return ended;
+      });
+      return { end };
+    }),
+    ({ end }) => end,
+  );
 
 export const withoutPids = (text: string, home: string) =>
   text.replaceAll(home, "<home>").replaceAll(/pid \d+/gu, "pid <pid>");
@@ -143,8 +178,8 @@ export const homeWith = (build: Effect.Effect<Built>, daemon: Daemon = "plain", 
   Effect.gen(function* () {
     const root = yield* tempDir;
     const binaries = yield* build;
+    yield* ownsHome(`${root}/home`);
     const home = yield* installed(root, binaries, daemon, release);
-    yield* Effect.addFinalizer(() => leftRunning(binaries, home));
     return {
       root,
       home,

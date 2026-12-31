@@ -13,6 +13,15 @@ const scrollerOf = (list: HTMLElement) => {
   return null;
 };
 
+const rowOf = (list: HTMLElement, target: Node) => {
+  for (let each: Node | null = target; each !== null; each = each.parentNode)
+    if (each.parentNode === list && each instanceof HTMLElement) return each;
+  return null;
+};
+
+const markOpen = (row: HTMLElement) =>
+  row.toggleAttribute(openAttribute, row.querySelector('[aria-expanded="true"]') !== null);
+
 // Chromium draws a skipped row within half a view height of the view, contained, so the margin stays above 50%.
 export const NearRows = Mount.make("pico/conversation-ui/NearRows", {}, (list: HTMLElement) =>
   Effect.gen(function* () {
@@ -22,11 +31,7 @@ export const NearRows = Mount.make("pico/conversation-ui/NearRows", {}, (list: H
           (entries) => {
             for (const { target, isIntersecting } of entries) {
               target.toggleAttribute(nearAttribute, isIntersecting);
-              if (!isIntersecting)
-                target.toggleAttribute(
-                  openAttribute,
-                  target.querySelector('[aria-expanded="true"]') !== null,
-                );
+              if (!isIntersecting && target instanceof HTMLElement) markOpen(target);
             }
           },
           { root: scrollerOf(list), rootMargin: "100% 0px" },
@@ -37,9 +42,21 @@ export const NearRows = Mount.make("pico/conversation-ui/NearRows", {}, (list: H
             for (const node of addedNodes) if (node instanceof Element) marks.observe(node);
           }
         });
+        const expanded = new MutationObserver((changes) => {
+          for (const { target } of changes) {
+            const row = rowOf(list, target);
+            if (row !== null) markOpen(row);
+          }
+        });
         for (const row of list.children) marks.observe(row);
         rows.observe(list, { childList: true });
+        expanded.observe(list, {
+          attributes: true,
+          attributeFilter: ["aria-expanded"],
+          subtree: true,
+        });
         return () => {
+          expanded.disconnect();
           rows.disconnect();
           marks.disconnect();
         };

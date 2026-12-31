@@ -169,7 +169,8 @@ const panelHits = (page: Page) =>
       const view = (
         document.querySelector('[aria-label="Conversation"]') as HTMLElement
       ).getBoundingClientRect();
-      const box = (document.querySelector("[data-panel]") as HTMLElement).getBoundingClientRect();
+      const panel = document.querySelector("[data-panel]") as HTMLElement;
+      const box = panel.getBoundingClientRect();
       let hits = 0;
       let points = 0;
       for (
@@ -178,7 +179,8 @@ const panelHits = (page: Page) =>
         y += 20
       ) {
         points++;
-        if (document.elementFromPoint(box.left + 20, y)?.closest("[data-panel]") !== null) hits++;
+        const hit = document.elementFromPoint(box.left + 20, y);
+        if (hit !== null && panel.contains(hit)) hits++;
       }
       return { hits, points };
     }),
@@ -297,6 +299,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const far = yield* panelHits(page);
         expect(far.points).toBeGreaterThan(0);
         expect(far.hits).toBe(far.points);
+
+        const drawn = () =>
+          promise(() => row.evaluate((each) => getComputedStyle(each).contentVisibility));
+        const toggle = promise(() =>
+          row.evaluate((each) => each.querySelector<HTMLElement>("[aria-expanded]")?.click()),
+        );
+        yield* toggle;
+        yield* settled(drawn(), (visibility) => visibility === "auto");
+        yield* toggle;
+        yield* settled(drawn(), (visibility) => visibility === "visible");
       }).pipe(Effect.scoped),
     240_000,
   );

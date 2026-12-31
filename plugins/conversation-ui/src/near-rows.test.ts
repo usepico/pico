@@ -64,7 +64,7 @@ describe("the rows of a conversation near the view", () => {
   );
 
   it.effect(
-    "are marked with data-open when they leave the near zone holding an expanded item anywhere, wherever the footer is drawn, and lose it when none is expanded",
+    "are marked with data-open while a row that left the near zone holds an expanded item, wherever its footer is drawn, and lose it when none is expanded any more",
     () =>
       Effect.gen(function* () {
         yield* withMarks;
@@ -74,37 +74,44 @@ describe("the rows of a conversation near the view", () => {
         yield* settled(() => element.querySelectorAll("li").length === 1);
         const marks = MarksDouble.all.find((each) => each.observed.size === 1);
         const row = element.querySelector("li") as unknown as HTMLElement;
-        const leave = () =>
-          marks?.run([{ target: row as unknown as Element, isIntersecting: false }]);
         const doc = row.ownerDocument;
-        const footer = doc.createElement("div");
-        const inner = doc.createElement("li");
         const item = doc.createElement("button");
         item.setAttribute("aria-expanded", "false");
+        const inner = doc.createElement("li");
         inner.append(item);
         const list = doc.createElement("ul");
         list.append(inner);
+        const footer = doc.createElement("div");
         footer.append(list);
         row.append(footer);
 
-        leave();
-        expect(row.hasAttribute("data-open")).toBe(false);
-        item.setAttribute("aria-expanded", "true");
-        leave();
-        expect(row.hasAttribute("data-open")).toBe(true);
-        item.setAttribute("aria-expanded", "false");
-        leave();
+        marks?.run([{ target: row as unknown as Element, isIntersecting: false }]);
         expect(row.hasAttribute("data-open")).toBe(false);
 
-        const inserted = doc.createElement("button");
-        inserted.setAttribute("aria-expanded", "true");
-        footer.append(inserted);
-        leave();
+        item.setAttribute("aria-expanded", "true");
+        yield* settled(() => row.hasAttribute("data-open"));
         expect(row.hasAttribute("data-open")).toBe(true);
-        inserted.remove();
-        leave();
+        item.setAttribute("aria-expanded", "false");
+        yield* settled(() => !row.hasAttribute("data-open"));
         expect(row.hasAttribute("data-open")).toBe(false);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("are marked with data-open as they leave the near zone holding an expanded item", () =>
+    Effect.gen(function* () {
+      yield* withMarks;
+      const daemon = yield* daemonDouble;
+      yield* daemon.commit([said("one")]);
+      const { element } = yield* show(daemon, s1);
+      yield* settled(() => element.querySelectorAll("li").length === 1);
+      const marks = MarksDouble.all.find((each) => each.observed.size === 1);
+      const row = element.querySelector("li") as unknown as HTMLElement;
+      const item = row.ownerDocument.createElement("button");
+      row.append(item);
+      item.setAttribute("aria-expanded", "true");
+      marks?.run([{ target: row as unknown as Element, isIntersecting: false }]);
+      expect(row.hasAttribute("data-open")).toBe(true);
+    }).pipe(Effect.scoped),
   );
 });
 

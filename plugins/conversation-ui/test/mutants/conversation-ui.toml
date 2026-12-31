@@ -2630,16 +2630,16 @@ catcher = { test = 'plugins/ui/desktop/src/offscreen-rows.large.test.ts', harnes
 [[mutant]]
 id = 'conversation-ui: a row that leaves the near zone is never marked open'
 file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
-find = '''target.querySelector('[aria-expanded="true"]') !== null,'''
-replace = 'false,'
-catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open when they leave the near zone holding an expanded item anywhere, wherever the footer is drawn, and lose it when none is expanded" }
+find = '''row.querySelector('[aria-expanded="true"]') !== null)'''
+replace = '''false)'''
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open as they leave the near zone holding an expanded item" }
 
 [[mutant]]
 id = 'conversation-ui: a row is checked for an expanded item as it enters the near zone, not as it leaves'
 file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
-find = 'if (!isIntersecting)'
-replace = 'if (isIntersecting)'
-catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open when they leave the near zone holding an expanded item anywhere, wherever the footer is drawn, and lose it when none is expanded" }
+find = '''if (!isIntersecting && target instanceof HTMLElement)'''
+replace = '''if (isIntersecting && target instanceof HTMLElement)'''
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open as they leave the near zone holding an expanded item" }
 
 [[mutant]]
 id = 'conversation-ui: far rows are skipped in a browser that has no scroll anchoring'
@@ -2647,3 +2647,17 @@ file = 'plugins/conversation-ui/src/ui/row-list.module.css'
 find = '@supports (overflow-anchor: auto) {'
 replace = '@media all {'
 catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = 'applies only where the browser keeps the scroll in place itself' }
+
+[[mutant]]
+id = 'conversation-ui: a panel opened in a row that is already far is cut'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'attributeFilter: ["aria-expanded"],'
+replace = 'attributeFilter: ["aria-never"],'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open while a row that left the near zone holds an expanded item, wherever its footer is drawn, and lose it when none is expanded any more" }
+
+[[mutant]]
+id = 'conversation-ui: the row of an expanded item is the nearest list item around it'
+file = 'plugins/conversation-ui/src/ui/scroll/near-rows.ts'
+find = 'if (each.parentNode === list && each instanceof HTMLElement) return each;'
+replace = 'if (each instanceof HTMLElement && each.tagName === "LI") return each;'
+catcher = { test = 'plugins/conversation-ui/src/near-rows.test.ts', title = "are marked with data-open while a row that left the near zone holds an expanded item, wherever its footer is drawn, and lose it when none is expanded any more" }

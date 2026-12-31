@@ -9,6 +9,7 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
+  position: relative;
   /* The window pads its tab, and the prototype's column, gutters and scrollbar are the Panel's own. */
   height: calc(100% + var(--pad-top) + var(--pad-bottom));
   margin: calc(-1 * var(--pad-top)) calc(-1 * var(--pad-right)) calc(-1 * var(--pad-bottom))
@@ -16,6 +17,7 @@
 }
 
 .scroller {
+  anchor-name: --conversation-scroller;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column-reverse;
@@ -61,6 +63,20 @@
   from,
   to {
     background-color: color-mix(in oklab, var(--primary) 13%, transparent);
+  }
+}
+
+/* The text gives up at most 28 px on a side that shows a strip, less as the free room beside the column
+   grows: none once that room is 28 px. A strip that is an empty span shows nothing. */
+@media not (pointer: coarse) {
+  @container (min-width: 480px) {
+    .conversation:has(> [data-sides] > [data-side="left"] > :not(span:empty)) .column {
+      padding-left: calc(24px + max(0px, 28px - max(0px, (100cqw - 768px) / 2)));
+    }
+
+    .conversation:has(> [data-sides] > [data-side="right"] > :not(span:empty)) .column {
+      padding-right: calc(24px + max(0px, 28px - max(0px, (100cqw - 768px) / 2)));
+    }
   }
 }
 

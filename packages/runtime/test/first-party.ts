@@ -42,6 +42,7 @@ const plugins = [
   "mentions",
   "mentions-ui",
   "mermaid-ui",
+  "message-rail-ui",
   "models",
   "models-ui",
   "palette-ui",

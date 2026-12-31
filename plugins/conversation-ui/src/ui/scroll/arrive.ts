@@ -4,9 +4,9 @@ import * as Stream from "effect/Stream";
 import { SessionId } from "@usepico/transcript/api";
 import { Arrivals, arrivingAttribute, Drafts, headOf } from "@usepico/ui/client";
 import { Place, rowTypes } from "../../api.ts";
-import { throughAttribute } from "../../places.ts";
+import { holdingAttribute, throughAttribute } from "../../places.ts";
 import { after } from "./after.ts";
-import { markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
+import { type Align, markedFor, outcomeOf, scrollsWith, waitsFor } from "./arrival.ts";
 import type { Hold } from "./hold.ts";
 
 // The row of the message itself, the user's or the assistant's, and else the first row that lists the
@@ -33,7 +33,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
   Effect.gen(function* () {
     const arrivals = yield* Arrivals;
     const drafts = yield* Drafts;
-    let wanted: number | null = null;
+    let wanted: { readonly seq: number; readonly align: Align } | null = null;
     let held: HTMLElement | null = null;
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
@@ -56,9 +56,15 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       if (wanted !== null) scroller.setAttribute(arrivingAttribute, "");
       else scroller.removeAttribute(arrivingAttribute);
     };
+    const placeRow = (row: HTMLElement | null, align?: Align) => {
+      held = row;
+      hold.place(row, align);
+      const first = row?.dataset["seqs"]?.split(" ")[0];
+      if (first === undefined) scroller.removeAttribute(holdingAttribute);
+      else scroller.setAttribute(holdingAttribute, first);
+    };
     const release = () => {
-      held = null;
-      hold.place(null);
+      placeRow(null);
       wanted = null;
       stopWaiting?.();
       stopWaiting = null;
@@ -67,30 +73,27 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
 
     const look = () => {
       if (wanted !== null) {
-        const row = rowOf(scroller, wanted);
+        const row = rowOf(scroller, wanted.seq);
         const through = scroller
           .querySelector(`[${throughAttribute}]`)
           ?.getAttribute(throughAttribute);
         const outcome = outcomeOf({
           found: row !== null,
           through: through ? Number(through) : null,
-          seq: wanted,
+          seq: wanted.seq,
         });
         if (outcome === "land" && row !== null) {
           stopWaiting?.();
           stopWaiting = null;
+          const { align } = wanted;
           wanted = null;
-          held = row;
-          hold.place(row);
+          placeRow(row, align);
           arriving();
           mark(row);
         } else if (outcome === "drop") release();
       } else if (held !== null) {
         if (held.isConnected) hold.correct();
-        else {
-          held = null;
-          hold.place(null);
-        }
+        else placeRow(null);
       }
     };
 
@@ -150,12 +153,12 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         const place = Schema.decodeUnknownOption(Place)(at);
         if (place._tag === "None") return;
         release();
-        const { seq } = place.value;
+        const { seq, align } = place.value;
         const mine = after(waitsFor, () => {
           if (stopWaiting === mine) release();
         });
         stopWaiting = mine;
-        wanted = seq;
+        wanted = { seq, align };
         arriving();
         look();
       }),

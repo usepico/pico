@@ -17,7 +17,6 @@ import {
   create,
   fileExists,
   groupEnded,
-  groupKilledAtEnd,
   groupPids,
   killedAtEnd,
   polled,
@@ -27,6 +26,7 @@ import {
   type ScriptedModels,
   started,
   tempDir,
+  warningsRecorded,
 } from "../test/shell.ts";
 
 const { archive } = LoopApi.actions;
@@ -291,27 +291,35 @@ describe("deleting a session", () => {
       const cwd = yield* tempDir;
       yield* killedAtEnd(dir);
       const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          yield* create(S1, cwd);
-          const ours = yield* running(cwd, S1);
-          const [found] = yield* commandsOf(dir, S1, 1);
-          yield* polled(
-            Effect.map(groupPids(found?.pgid ?? 0), (pids) =>
-              pids.length >= 3 ? true : undefined,
-            ),
-          );
-          yield* onDisk((fs) => fs.makeDirectory(`${found?.path}/stop`));
-          yield* Actions.call(archive, { session: S1, archived: true });
-          const deleted = yield* Actions.call(remove, { session: S1 });
-          const left = yield* groupPids(found?.pgid ?? 0);
-          yield* Fiber.interrupt(ours);
-          return { deleted, left: left.length };
-        }),
+      const { warnings, layer } = warningsRecorded();
+      const seen = yield* Effect.provide(
+        asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1, cwd);
+            const ours = yield* running(cwd, S1);
+            const [found] = yield* commandsOf(dir, S1, 1);
+            yield* polled(
+              Effect.map(groupPids(found?.pgid ?? 0), (pids) =>
+                pids.length >= 3 ? true : undefined,
+              ),
+            );
+            yield* onDisk((fs) => fs.makeDirectory(`${found?.path}/stop`));
+            yield* Actions.call(archive, { session: S1, archived: true });
+            const deleted = yield* Actions.call(remove, { session: S1 });
+            const left = yield* groupPids(found?.pgid ?? 0);
+            yield* Fiber.interrupt(ours);
+            return { deleted, left: left.length, job: found?.path.split("/").at(-1) };
+          }),
+        ),
+        layer,
       );
-      expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, left: 0 });
+      expect(seen).toMatchObject({ deleted: { _tag: "Deleted" }, left: 0 });
+      expect(warnings).toContainEqual({
+        text: "pico/shell could not record why a command was stopped",
+        job: seen.job,
+      });
     }).pipe(Effect.scoped),
   );
 
@@ -329,7 +337,6 @@ describe("deleting a session", () => {
           const ours = yield* running(cwd, S1);
           const [found] = yield* commandsOf(dir, S1, 1);
           if (found === undefined) throw new Error("no command directory was found");
-          yield* groupKilledAtEnd(found.pgid);
           yield* polled(
             Effect.map(groupPids(found.pgid), (pids) => (pids.length >= 3 ? true : undefined)),
           );

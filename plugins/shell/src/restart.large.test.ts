@@ -24,7 +24,6 @@ import {
   gated,
   hangingStart,
   groupEnded,
-  groupKilledAtEnd,
   groupPids,
   I2,
   killedAtEnd,
@@ -409,7 +408,6 @@ describe("a daemon restart", () => {
             return { job: JobId.make(command.path.split("/").at(-1) ?? ""), pgid: command.pgid };
           }),
         );
-        yield* groupKilledAtEnd(first.pgid);
         const seen = yield* asUi(
           dir,
           models,

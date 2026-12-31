@@ -1,8 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Logger from "effect/Logger";
-import * as References from "effect/References";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
@@ -12,13 +10,13 @@ import {
   commandDirs,
   create,
   groupEnded,
-  groupKilledAtEnd,
   groupPids,
   killedAtEnd,
   polled,
   S1,
   scriptedModels,
   tempDir,
+  warningsRecorded,
 } from "../test/shell.ts";
 
 describe("pico/shell/stop", () => {
@@ -30,14 +28,7 @@ describe("pico/shell/stop", () => {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
         yield* killedAtEnd(dir);
-        const warnings: Array<{ readonly text: string; readonly job: unknown }> = [];
-        const logger = Logger.make<unknown, void>(({ fiber, logLevel, message }) => {
-          if (logLevel === "Warn")
-            warnings.push({
-              text: String(Array.isArray(message) ? message[0] : message),
-              job: fiber.getRef(References.CurrentLogAnnotations)["job"],
-            });
-        });
+        const { warnings, layer } = warningsRecorded();
         const seen = yield* Effect.provide(
           asUi(
             dir,
@@ -53,7 +44,6 @@ describe("pico/shell/stop", () => {
               const [command] = yield* commandDirs(dir);
               if (command === undefined) throw new Error("no command directory was found");
               const pgid = command.pgid;
-              yield* groupKilledAtEnd(pgid);
               yield* polled(
                 Effect.map(groupPids(pgid), (pids) => (pids.length >= 3 ? true : undefined)),
               );
@@ -72,7 +62,7 @@ describe("pico/shell/stop", () => {
               };
             }),
           ),
-          Logger.layer([logger]),
+          layer,
         );
         expect(seen.unknown).toMatchObject({ _tag: "Failure", code: "failed" });
         expect(seen.stop).toStrictEqual({ _tag: "Stopped" });

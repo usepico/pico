@@ -1016,3 +1016,10 @@ file = 'plugins/shell/src/keeper.ts'
 find = 'if (Option.isNone(left) || left.value === undefined) return yield* forget(id);'
 replace = 'return yield* forget(id);'
 catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'stops a running command whose directory was deleted before the restart, and ends its job' }
+
+[[mutant]]
+id = 'shell: a stop that cannot record its reason logs no warning'
+file = 'plugins/shell/src/keeper.ts'
+find = 'Effect.logWarning("pico/shell could not record why a command was stopped", error).pipe('
+replace = 'Effect.void.pipe('
+catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command even when the reason for stopping it cannot be written' }

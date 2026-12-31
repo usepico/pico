@@ -5,7 +5,9 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
@@ -242,14 +244,17 @@ export const killedAtEnd = (marker: string) =>
     }),
   );
 
-// Kills the process group pgid when the test's scope closes, for a test whose command has lost its
-// directory, so that the marker killedAtEnd looks for may no longer tell which processes are its.
-export const groupKilledAtEnd = (pgid: number) =>
-  Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      if (!Number.isInteger(pgid) || pgid <= 1) return;
-      try {
-        process.kill(-pgid, "SIGKILL");
-      } catch {}
+// A layer that records each warning's text and its job annotation in `warnings`.
+export const warningsRecorded = () => {
+  const warnings: Array<{ readonly text: string; readonly job: unknown }> = [];
+  const layer = Logger.layer([
+    Logger.make<unknown, void>(({ fiber, logLevel, message }) => {
+      if (logLevel === "Warn")
+        warnings.push({
+          text: String(Array.isArray(message) ? message[0] : message),
+          job: fiber.getRef(References.CurrentLogAnnotations)["job"],
+        });
     }),
-  );
+  ]);
+  return { warnings, layer };
+};

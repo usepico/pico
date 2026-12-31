@@ -36,6 +36,13 @@ replace = 'false'
 catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
 
 [[mutant]]
+id = 'html: a page with a NUL byte is copied'
+file = 'plugins/html/src/index.ts'
+find = 'data.includes(0) || '
+replace = ''
+catcher = { test = 'plugins/html/src/copies.test.ts', title = "show for a name with a space, a relative path, ~/, capitals and .htm, and stay links for what is no page" }
+
+[[mutant]]
 id = 'html: a copy is read without checking its bytes'
 file = 'plugins/html/src/index.ts'
 find = 'if (hashOf(data) !== ref.hash) return yield* Effect.fail("damaged");'
@@ -64,11 +71,19 @@ replace = 'fs.remove(root, { recursive: true, force: true })'
 catcher = { test = 'plugins/html/src/copies.test.ts', title = "keep the copies of another session when one session is deleted" }
 
 [[mutant]]
-id = 'html: a delete leaves the copy of a reply that was being finished'
+id = 'html: a delete does not wait for a copy that is being stored'
 file = 'plugins/html/src/index.ts'
-find = 'fs.remove(folderOf(deleted.session), { recursive: true, force: true })'
-replace = 'Effect.void'
-catcher = { test = 'plugins/html/src/gone.test.ts', title = "leaves no copy behind, though the copy was made before the delete" }
+find = '''          writes.withPermit(
+            Effect.as(
+              fs.remove(folderOf(deleted.session), { recursive: true, force: true }),
+              deleted,
+            ),
+          ),'''
+replace = '''          Effect.as(
+            fs.remove(folderOf(deleted.session), { recursive: true, force: true }),
+            deleted,
+          ),'''
+catcher = { test = 'plugins/html/src/gone.test.ts', title = "is deleted once the copy is complete, and leaves no copy behind" }
 
 [[mutant]]
 id = 'html: the temporary file is named after the page'
@@ -125,13 +140,6 @@ file = 'plugins/html/src/ui/page.ts'
 find = '{ preventDefault: true }'
 replace = '{ preventDefault: false }'
 catcher = { test = 'plugins/html/src/page.test.ts', title = "does not follow the link it stands in when Open is clicked" }
-
-[[mutant]]
-id = 'html: a page with no alt text has no name'
-file = 'plugins/html/src/ui/page.ts'
-find = 'alt === "" ? ref.name : alt'
-replace = 'alt'
-catcher = { test = 'plugins/html/src/page.test.ts', title = "names the file when the alt text is empty" }
 
 [[mutant]]
 id = 'html: a page that waits for pico says nothing'

@@ -68,16 +68,14 @@ export const PageEmbed = Html.component({
     }),
   view: (h, { state }) => {
     const { data, alt } = h.props;
-    const ref = Option.getOrUndefined(refOf(data));
-    if (ref === undefined) return h.span.children(alt);
-    const title = alt === "" ? ref.name : alt;
+    if (Option.isNone(refOf(data))) return h.span.children(alt);
     const row = (open?: string) =>
       h.span.class(styles.row).children(
-        h.span.class(styles.title).children(title),
+        h.span.class(styles.title).children(alt),
         open !== undefined &&
           h.button
             .class(styles.open)
-            .attrs({ type: "button", "aria-label": `Open ${title}` })
+            .attrs({ type: "button", "aria-label": `Open ${alt}` })
             .on("click", () => Message.Opened({ path: open }), { preventDefault: true })
             .children("Open"),
       );
@@ -104,8 +102,8 @@ export const PageEmbed = Html.component({
         state._tag === "Loaded" &&
           HtmlView.render(h, {
             key: "html",
-            props: { html: state.text, title },
-            fallback: () => h.span.children(title),
+            props: { html: state.text, title: alt },
+            fallback: () => h.span.children(alt),
           }),
       );
   },

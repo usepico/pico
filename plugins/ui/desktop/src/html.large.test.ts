@@ -24,6 +24,8 @@ const late = (pad: number, after: number) => `<!doctype html>
 <h1>Late page</h1><div id="pad"></div>
 <script>setTimeout(() => { document.getElementById("pad").style.height = "${pad}px"; }, ${after});</script>`;
 
+const growable = `<!doctype html><h1>Growable page</h1><div id="pad"></div>`;
+
 const tides = (heading: string) => `<!doctype html>
 <h1>${heading}</h1><p id="out">idle</p><button id="go">Count</button>
 <script>
@@ -279,8 +281,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { home, project, say } = yield* session();
         yield* promise(() => writeFile(`${project}/last.html`, late(600, 1500)));
-        yield* promise(() => writeFile(`${project}/above.html`, late(500, 12_000)));
-        yield* promise(() => writeFile(`${project}/below.html`, late(500, 24_000)));
+        yield* promise(() => writeFile(`${project}/above.html`, growable));
+        yield* promise(() => writeFile(`${project}/below.html`, growable));
         const filler = (n: number) =>
           `Filler ${n}\n\n${Array.from({ length: 12 }, (_, i) => `Line ${i}`).join("\n\n")}`;
         yield* say("Above\n\n![Above](above.html)");
@@ -306,15 +308,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => scroller.evaluate((el) => Math.abs(el.scrollTop))),
         ).toBeLessThan(1);
 
+        const grow = (title: string) =>
+          promise(() =>
+            window.page
+              .locator(`iframe[title="${title}"]:not([inert])`)
+              .contentFrame()
+              .locator("#pad")
+              .evaluate((pad) => {
+                pad.style.height = "500px";
+              }),
+          );
         const reading = window.page.getByText("Reader line", { exact: true }).last();
         yield* promise(() => reading.scrollIntoViewIfNeeded());
         const offset = () => reading.evaluate((el) => el.getBoundingClientRect().top);
         const before = yield* promise(offset);
         expect(yield* heightOf("Above")).toBeLessThan(300);
         expect(yield* heightOf("Below")).toBeLessThan(300);
-        yield* settled(heightOf("Above"), (height) => height >= 500, "60 seconds");
+        yield* grow("Above");
+        yield* settled(heightOf("Above"), (height) => height >= 500, "20 seconds");
         expect(Math.abs((yield* promise(offset)) - before)).toBeLessThan(1);
-        yield* settled(heightOf("Below"), (height) => height >= 500, "60 seconds");
+        yield* grow("Below");
+        yield* settled(heightOf("Below"), (height) => height >= 500, "20 seconds");
         const afterAll = yield* promise(offset);
         expect(Math.abs(afterAll - before)).toBeLessThan(1);
       }).pipe(Effect.scoped),

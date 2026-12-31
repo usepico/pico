@@ -50,15 +50,6 @@ describe("PageEmbed", () => {
       }),
   );
 
-  it.effect("names the file when the alt text is empty", () =>
-    Effect.gen(function* () {
-      const { element, answer } = yield* show(ref, "");
-      yield* answer(page);
-      yield* settled(() => element.querySelector("button") !== null);
-      expect(element.querySelector("button")?.getAttribute("aria-label")).toBe("Open tides.html");
-    }),
-  );
-
   it.effect("does not follow the link it stands in when Open is clicked", () =>
     Effect.gen(function* () {
       const { element, answer } = yield* show(ref, "Tides", true);

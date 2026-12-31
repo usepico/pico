@@ -85,7 +85,7 @@ export const html = Plugin.define(HtmlApi, {
             );
             return bytes.length > pageLimit ? undefined : bytes;
           }).pipe(Effect.orElseSucceed(() => undefined));
-          if (data === undefined || !isUtf8(data)) return undefined;
+          if (data === undefined || data.includes(0) || !isUtf8(data)) return undefined;
           const ref = { session, hash: hashOf(data), name };
           if (!isRef(ref)) return undefined;
           yield* writes.withPermit(Effect.uninterruptible(store(ref, data)));

@@ -71,6 +71,7 @@ describe("the HTML pages of a reply", () => {
         yield* write(`${dir}/cwd/sub/s#1?.htm`, page("s"));
         yield* write(`${dir}/cwd/notes.txt`, page("t"));
         yield* write(`${dir}/cwd/latin.html`, new Uint8Array([0x3c, 0x70, 0x3e, 0xe9, 0x3c]));
+        yield* write(`${dir}/cwd/nul.html`, new Uint8Array([0x3c, 0x70, 0x3e, 0x00, 0x3c]));
         yield* write(`${dir}/cwd/limit.html`, "a".repeat(1024 * 1024));
         yield* write(`${dir}/cwd/over.html`, "a".repeat(1024 * 1024 + 1));
         const said = [
@@ -81,6 +82,7 @@ describe("the HTML pages of a reply", () => {
           "![s](sub/s%231%3F.htm)",
           "![t](notes.txt)",
           "![l](latin.html)",
+          "![z](nul.html)",
           "![m](limit.html)",
           "![o](over.html)",
           "![f](x.html)",

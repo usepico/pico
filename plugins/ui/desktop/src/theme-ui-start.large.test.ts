@@ -43,12 +43,13 @@ const solarizedAfterSave = (window: Window) =>
 
 const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
 
-// The screen may round a color a little, so a color counts as another within 3 in each channel.
-const near = (a: string, b: string) =>
-  channels(a).every((value, at) => Math.abs(value - (channels(b)[at] ?? 0)) <= 3);
+// The screen may round a color a little, so a color counts as another within 3 in each channel, and a sample at
+// the edge of a Panel blends it with its shadow, which 10 covers and the white of a blank frame does not.
+const near = (a: string, b: string, within = 3) =>
+  channels(a).every((value, at) => Math.abs(value - (channels(b)[at] ?? 0)) <= within);
 
-const among = (color: string, colors: ReadonlyArray<string>) =>
-  colors.some((each) => near(color, each));
+const among = (color: string, colors: ReadonlyArray<string>, within = 3) =>
+  colors.some((each) => near(color, each, within));
 
 const seen = (frames: ReadonlyArray<ReadonlyArray<string>>) => [...new Set(frames.flat())];
 
@@ -111,7 +112,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             solarized.canvasLight,
             solarized.canvasDark,
           ];
-          expect(colors.filter((color) => !among(color, allowed))).toStrictEqual([]);
+          expect(colors.filter((color) => !among(color, allowed, 10))).toStrictEqual([]);
         }),
       300_000,
     );

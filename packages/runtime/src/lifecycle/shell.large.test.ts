@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { seedSettings } from "@usepico/settings/testing";
 import * as Host from "@usepico/host";
 import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/pi-providers/testing";
-import { built, leftRunning, pico } from "../../test/lifecycle-process.ts";
+import { built, ownsHome, pico } from "../../test/lifecycle-process.ts";
 import { builtRelease } from "../../test/release.ts";
 import { clientOf, created, tempDir, writeFile } from "../../test/runtime-process.ts";
 
@@ -75,9 +75,9 @@ describe("pico/shell in a release under pico start, restart and stop", () => {
         yield* builtRelease(root, release);
         const home = `${root}/home`;
         yield* Effect.gen(function* () {
+          const owner = yield* ownsHome(home);
           const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release]);
           expect(stage.exitCode).toBe(0);
-          yield* Effect.addFinalizer(() => leftRunning(binaries, home));
           const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
           yield* seedSettings(`${home}/data/@usepico/settings`, {
             "pico/pi-providers/authFile": auth,
@@ -122,11 +122,11 @@ describe("pico/shell in a release under pico start, restart and stop", () => {
               return { id, path: `${dir}/${id}`, pgid };
             }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
           const cwd = `${root}/work`;
-          // The commands name no home, so leftRunning cannot find them. Once pico is stopped and can
+          // The commands name no home, so the owner of the home cannot find them. Once pico is stopped and can
           // start no more of them, a failed test kills every process working under its root.
           yield* Effect.addFinalizer(() =>
             Effect.andThen(
-              leftRunning(binaries, home),
+              owner.end,
               Effect.sync(() => {
                 const cwds = Bun.spawnSync(["lsof", "-d", "cwd", "-Fpn"]).stdout.toString();
                 const pids = [...cwds.matchAll(/^p(\d+)\nfcwd\nn(.*)$/gmu)]

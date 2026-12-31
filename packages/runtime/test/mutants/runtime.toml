@@ -959,3 +959,24 @@ file = "packages/runtime/src/lifecycle/restart.ts"
 find = 'stdout: progress === "stderr" ? 2 : "inherit",'
 replace = 'stdout: "inherit",'
 catcher = { test = 'packages/runtime/src/pair/pair.large.test.ts', harness = 'vitest-large', title = "turns the relay on with one restart, saves the address, prints what pico pair prints, and a second run restarts nothing" }
+
+[[mutant]]
+id = "test helpers: the process that waits for the test process kills nothing"
+file = "packages/runtime/test/lifecycle-process.ts"
+find = 'kill -9 $pids 2>/dev/null'
+replace = 'kill -0 $pids 2>/dev/null'
+catcher = { test = 'packages/runtime/src/lifecycle/owner.large.test.ts', harness = 'vitest-large', title = "the launcher and the daemon that a test process started are gone within 10 s of that process being killed" }
+
+[[mutant]]
+id = "test helpers: a home is not watched by a process that outlives the test process"
+file = "packages/runtime/test/lifecycle-process.ts"
+find = "yield* ownsHome(`${root}/home`);"
+replace = ""
+catcher = { test = 'packages/runtime/src/lifecycle/owner.large.test.ts', harness = 'vitest-large', title = "the launcher and the daemon that a test process started are gone within 10 s of that process being killed" }
+
+[[mutant]]
+id = "test helpers: the end of a scope does not end what is left for the home"
+file = "packages/runtime/test/lifecycle-process.ts"
+find = "({ end }) => end,"
+replace = "() => Effect.void,"
+catcher = { test = 'packages/runtime/src/lifecycle/owner.large.test.ts', harness = 'vitest-large', title = "nothing of a home is left once the scope of a test that started pico ends, while the test process runs on" }

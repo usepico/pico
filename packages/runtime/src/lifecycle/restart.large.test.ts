@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { seedSettings } from "@usepico/settings/testing";
 import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi-providers/testing";
-import { built, homeWith, leftRunning, pico, processesOf } from "../../test/lifecycle-process.ts";
+import { built, homeWith, ownsHome, pico, processesOf } from "../../test/lifecycle-process.ts";
 import { builtRelease } from "../../test/release.ts";
 import { clientOf, created, spawned, tempDir, writeFile } from "../../test/runtime-process.ts";
 
@@ -52,10 +52,10 @@ describe("pico restart in a release, called from a tool of a session", () => {
         const release = `${root}/release`;
         yield* builtRelease(root, release);
         const home = `${root}/home`;
+        yield* ownsHome(home);
         expect(Bun.spawnSync([binaries.launcher, "stage", "--home", home, release]).exitCode).toBe(
           0,
         );
-        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
         yield* seedSettings(`${home}/data/@usepico/settings`, {
           "pico/pi-providers/authFile": auth,

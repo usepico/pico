@@ -7,6 +7,7 @@ import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 import { tempDir } from "@usepico/kernel/testing";
 import { s1, s1Entries } from "@usepico/conversation-ui/testing";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
@@ -365,6 +366,93 @@ describe("a deleted session", () => {
         yield* pico.start;
         const next = yield* openWindow(pico, file);
         yield* until("gone", () => next.received("gone").length > 0);
+        yield* quiet;
+        yield* next.close;
+
+        const last = yield* openWindow({ serverDir: "/nonexistent" }, file);
+        const marked = yield* last.read(last.entries.of(s1));
+        yield* until("the end", () => marked.ended.length > 0);
+        expect(marked).toMatchObject({ seen: [], ended: isDeleted });
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "is not told to a reader before pico says it was deleted, and once it is the device already holds the mark and none of its rows",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* makePico;
+        yield* pico.start;
+        yield* withSessions(pico, s1);
+        const database = yield* Layer.build(deviceDbAt());
+        const sql = Context.get(database, SqlClient.SqlClient);
+        const device = Effect.gen(function* () {
+          const rows = yield* sql<{
+            readonly n: number;
+          }>`SELECT count(*) AS n FROM device_sessions`;
+          const marks = yield* sql<{
+            readonly session: string;
+          }>`SELECT session FROM device_deleted`;
+          return { rows: rows[0]?.n, marked: marks.map(({ session }) => session) };
+        });
+        const first = yield* openWindow(pico, Layer.succeedContext(database));
+        const stored = yield* first.read(first.entries.of(s1));
+        yield* until("S1", () => stored.seen.length > 0);
+        yield* first.close;
+        yield* pico.remove(s1);
+
+        const window = yield* openWindow(pico, Layer.succeedContext(database));
+        window.gates.wasDeleted.closeUnsafe();
+        const seenAtEnd: Array<unknown> = [];
+        const one = yield* window.read(
+          window.entries
+            .of(s1)
+            .pipe(
+              Stream.ensuring(
+                Effect.flatMap(Effect.orDie(device), (state) =>
+                  Effect.sync(() => void seenAtEnd.push(state)),
+                ),
+              ),
+            ),
+        );
+        yield* until("the question", () => window.asked("pico/transcript/was-deleted").length > 0);
+        yield* quiet;
+        expect(one.ended).toStrictEqual([]);
+        expect(yield* device).toStrictEqual({ rows: 1, marked: [] });
+
+        window.gates.wasDeleted.openUnsafe();
+        yield* until("the end", () => one.ended.length > 0);
+        expect(one.ended).toStrictEqual(isDeleted);
+        expect(seenAtEnd).toStrictEqual([{ rows: 0, marked: [s1] }]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "is not told, and stays on the device, when the window closes before pico says whether it was deleted, and the next window that is connected says so",
+    () =>
+      Effect.gen(function* () {
+        const { pico, file } = yield* seenBefore;
+        yield* pico.remove(s1);
+        const window = yield* openWindow(pico, file);
+        window.gates.wasDeleted.closeUnsafe();
+        const one = yield* window.read(window.entries.of(s1));
+        yield* until("the question", () => window.asked("pico/transcript/was-deleted").length > 0);
+        yield* quiet;
+        expect(one.ended).toStrictEqual([]);
+        yield* window.close;
+
+        const offline = yield* openWindow({ serverDir: "/nonexistent" }, file);
+        const held = yield* offline.read(offline.entries.of(s1));
+        yield* until("the stored session", () => held.seen.length > 0);
+        yield* quiet;
+        expect(held.ended).toStrictEqual([]);
+        yield* offline.close;
+
+        const next = yield* openWindow(pico, file);
+        const again = yield* next.read(next.entries.of(s1));
+        yield* until("the end", () => again.ended.length > 0);
+        expect(again.ended).toStrictEqual(isDeleted);
         yield* quiet;
         yield* next.close;
 

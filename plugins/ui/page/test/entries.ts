@@ -2,6 +2,7 @@
 // a device database in a file, so that a test can stop either and open them again. It records what
 // the window asks pico/server for and what a stream gives its reader.
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Latch from "effect/Latch";
@@ -119,6 +120,7 @@ export const openWindow = (
     const answered: Array<string> = [];
     let open = 0;
     let garbled = false;
+    let answerDelay = Duration.zero;
     // While one is closed, the answers of its action stay on their way to the window.
     const gates = {
       details: yield* Latch.make(true),
@@ -138,7 +140,10 @@ export const openWindow = (
                   action === "pico/transcript/was-deleted"
                     ? Effect.andThen(
                         gates.wasDeleted.await,
-                        link.client.call(action, input, options),
+                        Effect.andThen(
+                          Effect.sleep(answerDelay),
+                          link.client.call(action, input, options),
+                        ),
                       )
                     : link.client.call(action, input, options);
                 return action === "pico/conversation-ui/details"
@@ -218,6 +223,10 @@ export const openWindow = (
       answered: (name: string) =>
         answered.filter((action) => action === `pico/conversation-ui/${name}`).length,
       // Whether each outline that starts from now on answers what its schema rejects.
+      // Time added to each answer to was-deleted; needs a live clock.
+      delayWasDeleted: (millis: number) => {
+        answerDelay = Duration.millis(millis);
+      },
       garbleOutlines: (on: boolean) => {
         garbled = on;
       },

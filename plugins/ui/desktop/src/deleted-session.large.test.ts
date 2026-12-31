@@ -140,6 +140,8 @@ const dump = (window: Window, except: string) =>
 const title = "Violet lantern title";
 const message = "violet lantern message";
 const typed = "amber compass draft";
+// The first title pico/workspaces-ui keeps is the session's first message.
+const texts = [title, message, typed, `in ${deleted}`];
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
@@ -251,7 +253,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             // The device holds the title, the message and the unsent draft before the deletion.
             yield* settled(
               dump(window, "device_deleted"),
-              (text) => [title, message, typed].every((each) => text.includes(each)),
+              (text) => texts.every((each) => text.includes(each)),
               "30 seconds",
             );
             yield* remove(script, deleted);
@@ -262,12 +264,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
               window.page.evaluate(() => (globalThis as Page).hooks.storedLayout()),
             );
             yield* settled(saved, (layout) => layout?.includes("Deleted session") === true);
-            const kept = yield* settled(
+            yield* settled(
               dump(window, "device_deleted"),
-              (text) => [title, message, typed].every((each) => !text.includes(each)),
+              (text) => texts.every((each) => !text.includes(each)),
               "30 seconds",
             );
-            expect(kept).not.toContain(`in ${deleted}`);
             yield* quit(window);
           }),
         );
@@ -290,8 +291,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           "This session was deleted. | fields 0",
         ]);
         const left = yield* dump(again, "device_deleted");
-        for (const text of [title, message, typed, `in ${deleted}`])
-          expect(left).not.toContain(text);
+        for (const text of texts) expect(left).not.toContain(text);
       }).pipe(Effect.scoped),
     180_000,
   );

@@ -44,8 +44,8 @@ interface Row {
   readonly text: string;
 }
 
-const columns =
-  "messages.seq, messages.session, messages.at, messages.role, messages.sender, messages.text";
+const names = ["seq", "session", "at", "role", "sender", "text"];
+const columns = names.map((name) => `messages.${name}`).join(", ");
 
 const messageOf = ({ sender, ...row }: Row): Message =>
   sender === null ? row : { ...row, from: sender };
@@ -157,35 +157,66 @@ const store = (sql: SqlClient.SqlClient) => {
       ),
     // words.rowid is the message's seq, and FTS5 reads matches in rowid order, so newest stops
     // after limit matches; bm25 scores every match. Without a filter, only words is counted.
+    // With onePerSession each session answers its first match in the order, and total counts sessions.
     search: (
       match: string,
       scope: Scope,
-      { order, limit, offset }: { order: "relevance" | "newest"; limit: number; offset: number },
+      {
+        order,
+        limit,
+        offset,
+        onePerSession,
+      }: {
+        order: "relevance" | "newest";
+        limit: number;
+        offset: number;
+        onePerSession: boolean;
+      },
     ) => {
       const filters = conditions(sql, scope);
+      const slice = sql`LIMIT ${limit} OFFSET ${offset}`;
+      const ranking = sql.literal(order === "relevance" ? "rank, " : "");
+      const matches = sql.literal(
+        order === "relevance" ? `${columns}, bm25(words) AS rank` : columns,
+      );
+      const rows = onePerSession
+        ? sql<Row>`
+            WITH matches AS (
+              SELECT ${matches} FROM words JOIN messages ON messages.seq = words.rowid
+              WHERE words MATCH ${match} AND ${sql.and(filters)}
+            ), firsts AS (
+              SELECT *, row_number() OVER (PARTITION BY session ORDER BY ${ranking}seq DESC) AS n
+              FROM matches
+            )
+            SELECT ${sql.literal(names.join(", "))} FROM firsts WHERE n = 1
+            ORDER BY ${ranking}seq DESC
+            ${slice}
+          `
+        : sql<Row>`
+            SELECT ${sql.literal(columns)} FROM words JOIN messages ON messages.seq = words.rowid
+            WHERE words MATCH ${match} AND ${sql.and(filters)}
+            ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}words.rowid DESC
+            ${slice}
+          `;
+      const counted = onePerSession
+        ? sql<{ readonly total: number }>`
+            SELECT count(DISTINCT messages.session) AS total
+            FROM words JOIN messages ON messages.seq = words.rowid
+            WHERE words MATCH ${match} AND ${sql.and(filters)}
+          `
+        : filters.length === 0
+          ? sql<{ readonly total: number }>`
+              SELECT count(*) AS total FROM words WHERE words MATCH ${match}
+            `
+          : sql<{ readonly total: number }>`
+              SELECT count(*) AS total FROM words JOIN messages ON messages.seq = words.rowid
+              WHERE words MATCH ${match} AND ${sql.and(filters)}
+            `;
       return Effect.orDie(
         sql.withTransaction(
           Effect.all({
-            rows: Effect.map(
-              sql<Row>`
-              SELECT ${sql.literal(columns)} FROM words JOIN messages ON messages.seq = words.rowid
-              WHERE words MATCH ${match} AND ${sql.and(filters)}
-              ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}words.rowid DESC
-              LIMIT ${limit} OFFSET ${offset}
-            `,
-              (rows) => rows.map(messageOf),
-            ),
-            total: Effect.map(
-              filters.length === 0
-                ? sql<{ readonly total: number }>`
-                  SELECT count(*) AS total FROM words WHERE words MATCH ${match}
-                `
-                : sql<{ readonly total: number }>`
-                  SELECT count(*) AS total FROM words JOIN messages ON messages.seq = words.rowid
-                  WHERE words MATCH ${match} AND ${sql.and(filters)}
-                `,
-              ([row]) => row?.total ?? 0,
-            ),
+            rows: Effect.map(rows, (found) => found.map(messageOf)),
+            total: Effect.map(counted, ([row]) => row?.total ?? 0),
           }),
         ),
       );

@@ -203,8 +203,8 @@ catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the mat
 [[mutant]]
 id = 'history: search skips no matches for offset'
 file = 'plugins/history/src/store.ts'
-find = 'LIMIT ${limit} OFFSET ${offset}'
-replace = 'LIMIT ${limit}'
+find = 'sql`LIMIT ${limit} OFFSET ${offset}`'
+replace = 'sql`LIMIT ${limit}`'
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
 
 [[mutant]]
@@ -759,3 +759,69 @@ file = 'plugins/history/src/read.ts'
 find = 'readText(messages, more, how, indexing, zone)'
 replace = 'readText(shown.map((message) => ({ ...message, at: Date.parse(message.at) })), more, how, indexing, zone)'
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "search and read headings show the second of a message's own instant in a time zone whose offset then had seconds" }
+
+[[mutant]]
+id = 'history: onePerSession is ignored'
+file = 'plugins/history/src/search.ts'
+find = '''const onePerSession = input.onePerSession ?? false;'''
+replace = '''const onePerSession = false;'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers each session once with its newest match under order newest, and counts sessions in total, more, offset and limit" }
+
+[[mutant]]
+id = 'history: onePerSession is on by default'
+file = 'plugins/history/src/search.ts'
+find = '''const onePerSession = input.onePerSession ?? false;'''
+replace = '''const onePerSession = input.onePerSession ?? true;'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "leaves the answer as it was without the input or with false, several hits for one session included, and honors sessions and exceptSessions" }
+
+[[mutant]]
+id = 'history: a session is counted once for each of its matches'
+file = 'plugins/history/src/store.ts'
+find = '''count(DISTINCT messages.session) AS total'''
+replace = '''count(*) AS total'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers each session once with its newest match under order newest, and counts sessions in total, more, offset and limit" }
+
+[[mutant]]
+id = 'history: a session answers its first match in rowid order, not in the order asked'
+file = 'plugins/history/src/store.ts'
+find = '''PARTITION BY session ORDER BY ${ranking}seq DESC'''
+replace = '''PARTITION BY session ORDER BY seq ASC'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers each session once with its newest match under order newest, and counts sessions in total, more, offset and limit" }
+
+[[mutant]]
+id = 'history: the best match of a session is not the one with the best score'
+file = 'plugins/history/src/store.ts'
+find = '''PARTITION BY session ORDER BY ${ranking}seq DESC'''
+replace = '''PARTITION BY session ORDER BY seq DESC'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers the best match of each session under order relevance, ordering the sessions by it" }
+
+[[mutant]]
+id = 'history: sessions are not ordered by the score of their hit'
+file = 'plugins/history/src/store.ts'
+find = '''WHERE n = 1
+            ORDER BY ${ranking}seq DESC'''
+replace = '''WHERE n = 1
+            ORDER BY seq DESC'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers the best match of each session under order relevance, ordering the sessions by it" }
+
+[[mutant]]
+id = 'history: the text counts matches when it answers sessions'
+file = 'plugins/history/src/model-text.ts'
+find = '''? `Sessions ${offset + 1}-${next} of ${total}'''
+replace = '''? `Matches ${offset + 1}-${next} of ${total}'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers each session once with its newest match under order newest, and counts sessions in total, more, offset and limit" }
+
+[[mutant]]
+id = 'history: the text of an answer past the last session counts matches'
+file = 'plugins/history/src/model-text.ts'
+find = '''? `No session after the first'''
+replace = '''? `No match after the first'''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers each session once with its newest match under order newest, and counts sessions in total, more, offset and limit" }
+
+[[mutant]]
+id = 'history: search takes no onePerSession input'
+file = 'plugins/history/src/api.ts'
+find = '''        onePerSession: Schema.optionalKey(Schema.Boolean),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/one-per-session.test.ts', title = "answers each session once with its newest match under order newest, and counts sessions in total, more, offset and limit" }

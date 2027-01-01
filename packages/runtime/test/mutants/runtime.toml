@@ -197,7 +197,7 @@ id = "runtime: the background launcher's output is lost"
 file = 'packages/runtime/src/lifecycle/launcher.ts'
 find = '["--home", target.home, "--log-file", log]'
 replace = '["--home", target.home]'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, and leaves nothing running" }
 
 [[mutant]]
 id = "runtime: start returns before the daemon is ready"
@@ -232,7 +232,7 @@ id = "runtime: start prints the whole log on failure"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'const from = Math.max(offset, size - tailBytes);'
 replace = 'const from = Math.max(0, size - tailBytes);'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, and leaves nothing running" }
 
 [[mutant]]
 id = "runtime: stop sends no signal"
@@ -321,7 +321,7 @@ id = 'lifecycle: a failed start reads the whole launcher.log'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'const from = Math.max(offset, size - tailBytes);'
 replace = 'const from = 0;'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, and leaves nothing running" }
 
 [[mutant]]
 id = "lifecycle: the background launcher's stderr is discarded before it opens its log"
@@ -335,14 +335,14 @@ id = 'lifecycle: a failed start drops a log line the tail cut'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'first === "" ? rest : [`…${first}`, ...rest]'
 replace = 'rest'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start marks a line of launcher.log that is longer than the end it reads as cut" }
 
 [[mutant]]
 id = 'lifecycle: a failed start prints a cut log line unmarked'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = '[`…${first}`, ...rest]'
 replace = '[first, ...rest]'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start marks a line of launcher.log that is longer than the end it reads as cut" }
 
 [[mutant]]
 id = 'runtime: a dirty tree is not marked'

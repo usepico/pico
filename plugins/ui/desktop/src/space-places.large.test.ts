@@ -147,7 +147,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 const plain = document.createElement("div");
                 plain.id = "plain";
                 dock.append(plain);
-                const modal = make("modal", "dialog");
+                const modal = make("modal", "dialog") as HTMLDialogElement;
                 if (modals) {
                   dock.append(modal);
                   modal.showModal();

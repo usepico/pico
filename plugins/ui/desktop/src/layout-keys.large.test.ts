@@ -28,6 +28,7 @@ import {
   openFromMenu,
   panels,
   promise,
+  sessionRow,
   settled,
   sidebarToggle,
   spaces,
@@ -495,12 +496,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launchWithKeys(home.home, yield* tempDir, { hidden: true });
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        yield* promise(() =>
-          window.page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
-            .click(),
-        );
+        yield* promise(() => sessionRow(window, session).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* openFromMenu(window, "acme/todo/list", undefined, panelWithout(window, "Sessions"));
         yield* settled(

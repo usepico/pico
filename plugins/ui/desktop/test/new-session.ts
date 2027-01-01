@@ -83,7 +83,9 @@ export const showSidebarTree = (window: Window) =>
 // Waits for the tree of a window that has just started, for as long as a slow computer takes.
 export const treeShown = (window: Window) =>
   settled(
-    promise(() => sessionTree(window).getByTestId("workspaces-ui/group").count()),
+    promise(() =>
+      sessionTree(window).getByTestId("workspaces-ui/group").filter({ visible: true }).count(),
+    ),
     (groups) => groups > 0,
     "30 seconds",
   );
@@ -162,14 +164,21 @@ export const openDraft = (window: Window, name: string) =>
       .click(),
   );
 
+// Waits until the model list shows an option.
+export const modelOptionShown = ({ page }: Window) =>
+  page.waitForFunction(() =>
+    [...document.querySelectorAll('[data-testid="models-ui/option"]')].some(
+      (option) =>
+        option.getClientRects().length > 0 && getComputedStyle(option).visibility !== "hidden",
+    ),
+  );
+
 // Chooses the first model the search finds, with the effort the draft has or else the lowest, and ends
 // with the key that does.
 export const pickModel = (window: Window, search: string) =>
   promise(async () => {
     await newPage(window).model.click();
-    await window.page.waitForFunction(
-      () => document.querySelector('[data-testid="models-ui/option"]') !== null,
-    );
+    await modelOptionShown(window);
     await window.page.getByRole("combobox", { name: "Search models" }).fill(search);
     await window.page.keyboard.press("ArrowRight");
     await window.page.keyboard.press("ArrowLeft");

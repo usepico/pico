@@ -20,6 +20,7 @@ import {
 } from "../test/layout-window.ts";
 import {
   focusedName,
+  modelOptionShown,
   newPage,
   newButton,
   rowsOf,
@@ -215,11 +216,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => page.locator("button", { hasText: /^Select model$/u }).waitFor());
         yield* tabTo(window, /^Select model$/u);
         yield* press(window, "Enter");
-        yield* promise(() =>
-          page.waitForFunction(
-            () => document.querySelector('[data-testid="models-ui/option"]') !== null,
-          ),
-        );
+        yield* promise(() => modelOptionShown(window));
         yield* promise(() => page.keyboard.type("claude-fable-5"));
         yield* press(window, "ArrowRight", "Enter");
         yield* settled(focusedName(window), (name) => name.startsWith("Model: Claude Fable 5"));

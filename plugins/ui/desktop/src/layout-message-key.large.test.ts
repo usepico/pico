@@ -16,7 +16,15 @@ import {
   show,
   tabHeader,
 } from "../test/keys-home.ts";
-import { fieldValue, newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
+import {
+  fieldValue,
+  newSpace,
+  panels,
+  promise,
+  sessionRow,
+  settled,
+  spaces,
+} from "../test/layout-window.ts";
 import { emptyPanel, panelWith } from "../test/panel-with.ts";
 import { FirstParty, saying } from "../test/pico.ts";
 
@@ -49,12 +57,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        yield* promise(() =>
-          page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
-            .click(),
-        );
+        yield* promise(() => sessionRow(window, session).click());
         yield* settled(
           promise(() => message(window).isVisible()),
           (is) => is,
@@ -151,10 +154,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        const row = (id: string) =>
-          page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${id}"]`);
+        const row = (id: string) => sessionRow(window, id);
         yield* promise(() => row(ids[0]).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
@@ -201,10 +201,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        const row = (id: string) =>
-          page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${id}"]`);
+        const row = (id: string) => sessionRow(window, id);
         yield* promise(() => row(ids[0]).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
@@ -279,12 +276,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        yield* promise(() =>
-          page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
-            .click(),
-        );
+        yield* promise(() => sessionRow(window, session).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         const count = Effect.map(
           script("pico/transcript/list", {}),

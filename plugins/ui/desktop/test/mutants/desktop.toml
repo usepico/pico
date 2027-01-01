@@ -3424,3 +3424,56 @@ file = 'plugins/ui/desktop/src/main/kept-preload.ts'
 find = 'await stat(path).then('
 replace = 'await stat(`${path}x`).then('
 catcher = { test = 'plugins/ui/desktop/src/main/kept-preload.test.ts', title = "keeps a copy of the script per content, leaves the copy of another window code in place, and does not write a copy that is there" }
+
+[[mutant]]
+id = 'desktop loader: the copy of the window code is looked for in another folder'
+file = 'plugins/ui/desktop/src/main/loader.ts'
+find = '"window"'
+replace = '"windows"'
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds a loader that runs the copy of the window code beside it, in a home with no page" }
+
+[[mutant]]
+id = 'desktop shell: the page does not bring the window code'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '    ...(await windowCode()),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
+
+[[mutant]]
+id = 'desktop window code: the main file is named otherwise'
+file = 'plugins/ui/desktop/src/window-files.ts'
+find = '"main.js"'
+replace = '"main.mjs"'
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
+
+[[mutant]]
+id = 'desktop window code: the preload file is named otherwise'
+file = 'plugins/ui/desktop/src/window-files.ts'
+find = '"preload.cjs"'
+replace = '"preload.js"'
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
+
+[[mutant]]
+id = 'desktop window code: the name of the code leaves out the preload script'
+file = 'plugins/ui/desktop/src/main/code.ts'
+find = '${sha256(await readFile(join(dir, preloadFile)))}'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
+
+[[mutant]]
+id = 'desktop main: the window code ignores the page that failed'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'export default ({ dir, failed }: WindowContext) =>'
+replace = 'export default ({ dir }: WindowContext) =>'
+catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
+  '    { argv: process.argv, env: process.env, dir, failed, platform: process.platform },',
+] }
+
+[[mutant]]
+id = 'desktop window context: the folder of the window code is named otherwise'
+file = 'plugins/ui/desktop/src/window-context.ts'
+find = 'readonly dir: string;'
+replace = 'readonly folder: string;'
+catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
+  'export default ({ dir, failed }: WindowContext) =>',
+] }

@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "@usepico/ui-desktop/build";
@@ -23,6 +24,23 @@ it("builds the app as a loader with a copy of the window code, which the page of
       main: "main.js",
       type: "module",
     });
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+it("builds a loader that runs the copy of the window code beside it, in a home with no page", async () => {
+  const out = realpathSync(mkdtempSync(join(tmpdir(), "desktop-loader-")));
+  try {
+    await build(out);
+    writeFileSync(
+      join(out, "window", "main.js"),
+      "export default (context) => console.log(JSON.stringify(context));\n",
+    );
+    const run = spawnSync(process.execPath, [join(out, "main.js"), "--home", join(out, "home")], {
+      encoding: "utf8",
+    });
+    expect(JSON.parse(run.stdout)).toStrictEqual({ dir: join(out, "window") });
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

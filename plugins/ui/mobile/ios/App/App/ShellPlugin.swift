@@ -99,6 +99,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         switch call.getString("eventName") {
         case "leaving": DispatchQueue.main.async { [weak host] in host?.listens() }
         case "host": DispatchQueue.main.async { [weak host] in host?.tellName(force: true) }
+        case "openSession": DispatchQueue.main.async { [weak host] in host?.listensForOpen() }
         default: break
         }
     }

@@ -18,6 +18,9 @@ final class HostViewController: CAPBridgeViewController {
     // retirement clear it, and so does the name that was told.
     private(set) var root = PageRoot.loading
     private var told: String?
+    // Whether the page of this web view asked to hear openSession. The page says so after its stack is there and before it
+    // says where it is, so that a page that did not ask by then is one from before.
+    private(set) var listensOpen = false
     // Until when the host's icon and name stand over the page while the page has said nothing.
     private var quietUntil = Date.distantPast
     // When the page first said something after it loaded, since its first list is not drawn yet when it says it.
@@ -114,6 +117,8 @@ final class HostViewController: CAPBridgeViewController {
 
     // The web view loads another page, or the same one again.
     func pageChanged() {
+        if root != .loading { screen?.dropOpen(for: hostId) }
+        listensOpen = false
         asks.pageChanged().forEach { $0() }
         root.changed()
         awaitPage()
@@ -140,12 +145,14 @@ final class HostViewController: CAPBridgeViewController {
     }
 
     func said(root now: Bool) {
+        if !listensOpen { screen?.dropOpen(for: hostId) }
         spoke()
         root.said(root: now)
         screen?.refresh()
     }
 
     func started() {
+        if !listensOpen { screen?.dropOpen(for: hostId) }
         spoke()
         root.started()
         screen?.refresh()
@@ -157,12 +164,25 @@ final class HostViewController: CAPBridgeViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.draw + 0.05) { [weak screen] in screen?.refresh() }
     }
 
+    func listensForOpen() {
+        listensOpen = true
+        if let session = screen?.takeOpen(for: hostId) { deliver(session: session) }
+    }
+
+    func deliver(session: String) {
+        shell?.notifyListeners("openSession", data: ["session": session])
+    }
+
     // Tells the page what the user calls this host, and its id, when that is not what it was told last. force is for a page
     // that has just asked to hear it. Never another host's: the name comes from this host's entry of the list.
     func tellName(force: Bool = false) {
-        guard !closed, let name = screen?.name(of: hostId), force || name != told else { return }
-        told = name
-        shell?.notifyListeners("host", data: ["name": name, "hostId": hostId])
+        guard !closed, let screen, let name = screen.name(of: hostId) else { return }
+        // The one number that a host's page hears of the others: how many sessions wait on them.
+        let others = screen.othersNeedYou(hostId)
+        let said = "\(name)\u{0}\(others)"
+        guard force || said != told else { return }
+        told = said
+        shell?.notifyListeners("host", data: ["name": name, "hostId": hostId, "othersNeedYou": others])
     }
 
     // Takes the web view apart, so that nothing of it stays: not its page, its timers or its process.

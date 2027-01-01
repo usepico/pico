@@ -20,6 +20,10 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(closeForm)),
         CAPPluginMethod(#selector(sheet)),
         CAPPluginMethod(#selector(marks)),
+        CAPPluginMethod(#selector(pairings)),
+        CAPPluginMethod(#selector(unpair)),
+        CAPPluginMethod(#selector(counts)),
+        CAPPluginMethod(#selector(openSession)),
         CAPPluginMethod(#selector(readAgain)),
         CAPPluginMethod(#selector(startOver)),
         CAPPluginMethod(#selector(scan)),
@@ -72,6 +76,58 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
                 state["form"] = screen.cover == .form
                 return state
             }
+        }
+    }
+
+    // The pairings of every host, tokens included, for the connections that count. Only this page has the call. The clock is how
+    // a time shows on this phone.
+    @objc func pairings(_ call: CAPPluginCall) {
+        onMain(call) { screen in
+            let template = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? ""
+            return [
+                "front": screen.isInFront,
+                "clock": [
+                    "locale": Locale.current.identifier(.bcp47),
+                    "hour12": template.contains("a"),
+                    "timeZone": TimeZone.current.identifier
+                ],
+                "pairings": screen.pairings()
+            ]
+        }
+    }
+
+    // Records that pico no longer accepts the pairing with this token.
+    @objc func unpair(_ call: CAPPluginCall) {
+        guard let id = call.getString("hostId"), let token = call.getString("token") else {
+            return call.reject("unpair needs a host and a token")
+        }
+        onMain(call) { screen in
+            try screen.unpair(id, token: token)
+            return nil
+        }
+    }
+
+    // How many sessions wait on each host that is connected.
+    @objc func counts(_ call: CAPPluginCall) {
+        guard let given = call.getObject("waiting") else { return call.reject("counts needs waiting") }
+        var waiting: [String: Int] = [:]
+        for (id, value) in given {
+            if let number = value as? NSNumber { waiting[id] = min(max(number.intValue, 0), 9999) }
+        }
+        onMain(call) { screen in
+            screen.setWaiting(waiting)
+            return nil
+        }
+    }
+
+    // Switches to a host and opens a session on its page.
+    @objc func openSession(_ call: CAPPluginCall) {
+        guard let id = call.getString("hostId"), let session = call.getString("session") else {
+            return call.reject("openSession needs a host and a session")
+        }
+        onMain(call) { screen in
+            screen.openSession(id, session)
+            return nil
         }
     }
 

@@ -1954,3 +1954,10 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'earlier: draft.earlier ?? [],'
 replace = 'earlier: [],'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }
+
+[[mutant]]
+id = "composer field: a field that another session replaces keeps its text and undo"
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'const moved = shown.earlier.includes(session);'
+replace = 'const moved = true;'
+catcher = { test = 'plugins/ui/desktop/src/unread-marks.large.test.ts', harness = 'vitest-large', title = "shows nothing of the text, caret, undo, scroll or open list of a session in the session that replaces it in the same tab" }

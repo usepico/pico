@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type * as Electron from "electron";
 import type { start } from "@usepico/ui-desktop/main";
 
-export type Parts = Parameters<typeof start>[0];
+type Parts = Parameters<typeof start>[0];
 
 // The folder of the window code that runs, and the user data folder of the app.
 export const appDir = mkdtempSync(join(realpathSync(tmpdir()), "start-app-"));

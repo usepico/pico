@@ -1,13 +1,10 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "@effect/vitest";
-import * as Effect from "effect/Effect";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { start } from "@usepico/ui-desktop/main";
 import { appDir, fakeElectron } from "../../test/fake-electron.ts";
-
-const sleep = (millis: number) => Effect.runPromise(Effect.sleep(`${millis} millis`));
 
 describe("the desktop app's main process with window code in the page", () => {
   const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -170,15 +167,17 @@ describe("the desktop app's main process with window code in the page", () => {
       const home = homeWith(id, code, own.preload);
       try {
         const electron = fakeElectron([]);
-        electron.load.next = () => sleep(50).then(() => Promise.reject(new Error("aborted")));
+        let end: (error: Error) => void = () => {};
+        electron.load.next = () => new Promise<void>((_, reject) => (end = reject));
         const started = start(electron.parts, {
           argv: [],
           env: { PICO_HOME: home },
           dir: appDir,
           platform: "linux",
         });
-        await sleep(10);
-        await electron.fetch("/index.html");
+        // The window asks for its page once the start has registered its scheme.
+        while ((await electron.fetch("/index.html")) === undefined) await Promise.resolve();
+        end(new Error("aborted"));
         results.push(
           await started.then(
             () => "ends quietly",

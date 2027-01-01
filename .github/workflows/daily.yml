@@ -12,7 +12,8 @@ permissions:
 
 # The job names must differ from the pull request jobs: a run dispatched on a branch must not satisfy
 # that branch's required checks. The org runs 20 jobs at once, 5 of them on macOS. The 8 suite jobs, 3 of
-# them on macOS, and a max-parallel of 4 leave 8 for pull requests and pushes to main.
+# them on macOS, and a max-parallel of 4 leave 8 for pull requests and pushes to main. A push to main
+# starts 6 jobs at once: its slow tests run on Ubuntu, so macOS stays here.
 jobs:
   suite:
     name: daily ${{ matrix.suite }} (${{ matrix.system }})

@@ -8,11 +8,13 @@ import {
   hasOverlayTitleBar,
   openFileChannel,
 } from "../bridge.ts";
-import { pageUrl, pageWritten, scheme, writeLimit } from "../launch.ts";
+import { pageUrl, pageWritten, preloadFile, scheme, writeLimit } from "../launch.ts";
 import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { templateOf } from "./menu.ts";
 import { openFile } from "./open-file.ts";
-import { respond } from "./routes.ts";
+import { codeIn } from "./code.ts";
+import { keptPreload } from "./kept-preload.ts";
+import { pageCode, respond } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
 export interface ElectronParts<W extends AppWindow> {
@@ -21,6 +23,8 @@ export interface ElectronParts<W extends AppWindow> {
     readonly setActivationPolicy: (policy: "accessory") => void;
     readonly whenReady: () => Promise<void>;
     readonly on: (event: "window-all-closed", listener: () => void) => void;
+    readonly getPath: (name: "userData") => string;
+    readonly relaunch: () => void;
     readonly quit: () => void;
   };
   readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged" | "handle">;
@@ -83,6 +87,8 @@ export interface Process {
   readonly argv: ReadonlyArray<string>;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly dir: string;
+  // The page whose window code did not load, when this is the app's copy.
+  readonly failed?: string | undefined;
   readonly platform: NodeJS.Platform;
 }
 
@@ -135,7 +141,7 @@ export const start = <W extends AppWindow>(
     openWindow,
     showOpenDialog,
   }: ElectronParts<W>,
-  { argv, env, dir, platform }: Process,
+  { argv, env, dir, failed, platform }: Process,
 ) => {
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
   // need; file:// pages have none.
@@ -148,8 +154,31 @@ export const start = <W extends AppWindow>(
   const background = app.commandLine.hasSwitch("background");
   if (background && platform === "darwin") app.setActivationPolicy("accessory");
   app.on("window-all-closed", () => app.quit());
-  return app.whenReady().then(() => {
-    protocol.handle(scheme, (request) => respond(request, home));
+  return app.whenReady().then(async () => {
+    const own = await codeIn(dir);
+    const preload = await keptPreload(
+      join(dir, preloadFile),
+      join(app.getPath("userData"), "preload"),
+    );
+    let relaunching = false;
+    // A page with other window code than this runs has the app start again, as the window code cannot
+    // replace itself. The page that failed to load here is not tried again, or the app would start over
+    // and over.
+    protocol.handle(scheme, async (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/" || pathname === "/index.html") {
+        const page = await pageCode(home);
+        if (page !== undefined && page.name !== own && page.page !== failed) {
+          if (!relaunching) {
+            relaunching = true;
+            app.relaunch();
+            app.quit();
+          }
+          return new Promise<Response>(() => {});
+        }
+      }
+      return respond(request, home);
+    });
     const window = openWindow({
       show: false,
       width: 1024,
@@ -162,7 +191,7 @@ export const start = <W extends AppWindow>(
         : {}),
       // Electron's spellchecker downloads its dictionaries from Google on Windows and Linux.
       webPreferences: {
-        preload: join(dir, "preload.cjs"),
+        preload,
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,

@@ -3,6 +3,7 @@ import { wasm, worker } from "@usepico/ui-page/device-db-files";
 import { iconStyles } from "@usepico/ui-page/icon-styles";
 import { frameFile } from "@usepico/ui/frame";
 import { scheme } from "./launch.ts";
+import { windowCode } from "./window-code.ts";
 
 const contentSecurityPolicy = (id: string) =>
   [
@@ -239,6 +240,7 @@ export default {
     "onest-LICENSE.txt": onestLicence,
     "geist-mono.woff2": geistMono,
     "geist-mono-LICENSE.txt": geistMonoLicence,
+    ...(await windowCode()),
   },
   html: async (content) => `<!doctype html>
 <html>

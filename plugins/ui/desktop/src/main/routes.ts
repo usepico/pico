@@ -4,7 +4,8 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Current, Page } from "@usepico/page-build/page";
 import { type Home, launchOf } from "@usepico/ui-page/home";
-import { currentRoute, serverJsonRoute, type Waiting } from "../launch.ts";
+import { currentRoute, mainFile, preloadFile, serverJsonRoute, type Waiting } from "../launch.ts";
+import { codeName } from "./code.ts";
 import { neverStarted, unreadable, waitingPage } from "./waiting.ts";
 
 const html = "text/html; charset=utf-8";
@@ -87,7 +88,9 @@ const pageFile = async (home: Home, pathname: string): Promise<Response> => {
   if (home._tag === "NoHome" || id === undefined || path === undefined) return notFound();
   try {
     const page = await pageOf(home.dir, id);
-    const file = Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path);
+    const file = [mainFile, preloadFile].includes(path)
+      ? undefined
+      : Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path);
     return file === undefined
       ? notFound()
       : new Response(await readFile(`${desktopOf(home.dir, id)}/${file.path}`), {
@@ -95,6 +98,27 @@ const pageFile = async (home: Home, pathname: string): Promise<Response> => {
         });
   } catch {
     return notFound();
+  }
+};
+
+// The window code the home's current page brings: the page's id and the name of its code, or none when the
+// home has no page or the page brings none.
+export const pageCode = async (home: Home) => {
+  if (home._tag === "NoHome") return undefined;
+  try {
+    const current = Schema.decodeOption(Current)(
+      await readFile(`${home.dir}/page/current.json`, "utf8"),
+    );
+    if (Option.isNone(current)) return undefined;
+    const page = Option.getOrUndefined(await pageOf(home.dir, current.value.page));
+    const hashes = Object.fromEntries(
+      (page?.shells.desktop ?? []).map((file) => [file.path, file.sha256]),
+    );
+    return hashes[mainFile] === undefined || hashes[preloadFile] === undefined
+      ? undefined
+      : { page: current.value.page, name: codeName(hashes) };
+  } catch {
+    return undefined;
   }
 };
 

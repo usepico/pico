@@ -1,11 +1,23 @@
-import { describe, expect, it } from "@effect/vitest";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "@effect/vitest";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type * as Electron from "electron";
 import { start } from "@usepico/ui-desktop/main";
 
 type Parts = Parameters<typeof start>[0];
+
+// The folder of the window code that runs, and the user data folder of the app.
+const appDir = mkdtempSync(join(realpathSync(tmpdir()), "start-app-"));
+writeFileSync(join(appDir, "main.js"), "// the window code");
+writeFileSync(join(appDir, "preload.cjs"), "// the preload script");
+const userData = mkdtempSync(join(realpathSync(tmpdir()), "start-data-"));
+afterAll(() => {
+  rmSync(appDir, { recursive: true, force: true });
+  rmSync(userData, { recursive: true, force: true });
+});
 
 // Electron's app, protocol and BrowserWindow as far as the main process uses them, recording what
 // the app was told in order, with "ready" where whenReady resolved, and each window's options.
@@ -73,15 +85,21 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
     >[0]
   > = [];
   const mainFrame = {};
+  const handlers: Array<(request: Request) => Response | Promise<Response>> = [];
   const parts: Parts = {
     app: {
       commandLine: { hasSwitch: (name) => switches.includes(name) },
       setActivationPolicy: (policy) => void events.push(`policy ${policy}`),
       whenReady: () => Promise.resolve().then(() => void events.push("ready")),
       on: () => {},
-      quit: () => {},
+      getPath: () => userData,
+      relaunch: () => void events.push("relaunch"),
+      quit: () => void events.push("quit"),
     },
-    protocol: { registerSchemesAsPrivileged: () => {}, handle: () => {} },
+    protocol: {
+      registerSchemesAsPrivileged: () => {},
+      handle: (_scheme, handler) => void handlers.push(handler),
+    },
     menu: {
       current: () => menu,
       install: (template) => void installed.push(template),
@@ -124,6 +142,8 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
   };
   return {
     parts,
+    // Asks the app's scheme for a path, as the window does.
+    fetch: (path: string) => handlers[0]?.(new Request(`app://pico${path}`)),
     // Tells that the window's page is ready to show.
     ready: () => readyListeners.forEach((listener) => listener()),
     events,
@@ -159,7 +179,7 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
 
 const launched = async (switches: ReadonlyArray<string>, platform: NodeJS.Platform) => {
   const electron = fakeElectron(switches);
-  await start(electron.parts, { argv: [], env: { PICO_HOME: "/homes/a" }, dir: "/app", platform });
+  await start(electron.parts, { argv: [], env: { PICO_HOME: "/homes/a" }, dir: appDir, platform });
   electron.ready();
   return { events: electron.events, show: electron.windows.map((options) => options.show) };
 };
@@ -187,7 +207,7 @@ describe("the desktop app's main process", () => {
       await start(electron.parts, {
         argv: [],
         env: { PICO_HOME: "/homes/a" },
-        dir: "/app",
+        dir: appDir,
         platform,
       });
       const [{ titleBarStyle, titleBarOverlay, trafficLightPosition } = {}] = electron.windows;
@@ -220,7 +240,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     expect([electron.permission(true), electron.permission(false)]).toStrictEqual([
@@ -234,7 +254,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const [page = ""] = electron.loaded;
@@ -257,7 +277,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const urls = [
@@ -284,7 +304,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const { promise: first, resolve } = Promise.withResolvers<{
@@ -315,7 +335,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     expect(electron.installed).toStrictEqual([
@@ -373,7 +393,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const [[{ submenu = [] } = {}] = []] = electron.installed;
@@ -398,7 +418,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     const [[file] = []] = electron.installed;
@@ -412,7 +432,7 @@ describe("the desktop app's main process", () => {
     await start(electron.parts, {
       argv: [],
       env: { PICO_HOME: "/homes/a" },
-      dir: "/app",
+      dir: appDir,
       platform: "darwin",
     });
     await electron.askClose();
@@ -430,7 +450,7 @@ describe("the desktop app's main process", () => {
       await start(electron.parts, {
         argv: [],
         env: { PICO_HOME: "/homes/a" },
-        dir: "/app",
+        dir: appDir,
         platform: "linux",
       });
       await expect(electron.askOpen(pdf, {})).rejects.toThrow();
@@ -446,5 +466,123 @@ describe("the desktop app's main process", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("when the page of the home brings window code", () => {
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+    // A home whose current page has the id and the given window code.
+    const homeWith = (id: string, main: string, preload: string) => {
+      const home = mkdtempSync(join(realpathSync(tmpdir()), "start-home-"));
+      const desktop = join(home, "page", id, "desktop");
+      mkdirSync(desktop, { recursive: true });
+      writeFileSync(join(desktop, "index.html"), "<p>the page</p>");
+      const file = (path: string, text: string) => ({
+        path,
+        sha256: sha(text),
+        size: text.length,
+        type: "text/plain",
+      });
+      writeFileSync(
+        join(home, "page", id, "page.json"),
+        JSON.stringify({
+          id,
+          version: "1",
+          shells: {
+            desktop: [
+              file("index.html", "<p>the page</p>"),
+              file("main.js", main),
+              file("preload.cjs", preload),
+            ],
+            phone: [],
+          },
+        }),
+      );
+      writeFileSync(
+        join(home, "page", "current.json"),
+        JSON.stringify({ page: id, plugins: [], previous: null, pid: 1 }),
+      );
+      return home;
+    };
+
+    const opened = async (home: string, failed?: string) => {
+      const electron = fakeElectron([]);
+      await start(electron.parts, {
+        argv: [],
+        env: { PICO_HOME: home },
+        dir: appDir,
+        failed,
+        platform: "linux",
+      });
+      const answer = electron.fetch("/index.html");
+      const text = await Promise.race([
+        Promise.resolve(answer).then((response) => response?.text()),
+        new Promise<string>((done) => setTimeout(() => done("no answer"), 200)),
+      ]);
+      return { text, events: electron.events };
+    };
+
+    const id = "0123456789ab";
+    const own = { main: "// the window code", preload: "// the preload script" };
+
+    it("serves the page, and starts nothing again, when its window code is the code that runs", async () => {
+      const home = homeWith(id, own.main, own.preload);
+      try {
+        expect(await opened(home)).toStrictEqual({ text: "<p>the page</p>", events: ["ready"] });
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+
+    it("starts the app again, once, when the page's window code differs, and answers the page nothing meanwhile", async () => {
+      for (const changed of [
+        { main: "// another window code", preload: own.preload },
+        { main: own.main, preload: "// another preload script" },
+      ]) {
+        const home = homeWith(id, changed.main, changed.preload);
+        try {
+          expect(await opened(home)).toStrictEqual({
+            text: "no answer",
+            events: ["ready", "relaunch", "quit"],
+          });
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      }
+    });
+
+    it("does not start the app again for a page whose window code did not load", async () => {
+      const home = homeWith(id, "// another window code", own.preload);
+      try {
+        expect(await opened(home, id)).toStrictEqual({
+          text: "<p>the page</p>",
+          events: ["ready"],
+        });
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+
+    it("starts the app again for a newer page after one whose window code did not load", async () => {
+      const home = homeWith("ba9876543210", "// another window code", own.preload);
+      try {
+        expect((await opened(home, id)).events).toStrictEqual(["ready", "relaunch", "quit"]);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+
+    it("runs the preload script from a copy that the removal of the page does not take", async () => {
+      const electron = fakeElectron([]);
+      await start(electron.parts, {
+        argv: [],
+        env: { PICO_HOME: "/homes/a" },
+        dir: appDir,
+        platform: "linux",
+      });
+      const [{ webPreferences: { preload = "" } = {} } = {}] = electron.windows;
+      expect(preload.startsWith(appDir)).toBe(false);
+      expect(readFileSync(preload, "utf8")).toBe(own.preload);
+    });
   });
 });

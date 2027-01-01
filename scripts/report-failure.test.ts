@@ -63,7 +63,9 @@ it("opens an issue under its own label that lists the failed jobs and the extra 
     "label create stale-readme-pictures --force --color B60205 --description The readme shots run failed",
   );
   const create = calls.find((call) => call.startsWith("issue create"));
-  expect(create).toContain("--body [Readme shots run 7](https://example.test/run/42) failed on `main` at abc123:");
+  expect(create).toContain(
+    "--body [Readme shots run 7](https://example.test/run/42) failed on `main` at abc123:",
+  );
   expect(create).toContain("--label stale-readme-pictures --title README pictures check failed");
   expect(create).toContain("- [readme pictures](https://example.test/job/1): failure");
   expect(create).toContain("- plugins/ask/docs/card.png: 12 of 651984 pixels differ");

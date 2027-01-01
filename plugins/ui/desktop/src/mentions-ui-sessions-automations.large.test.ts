@@ -2,6 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { writeMention } from "@usepico/mentions/api";
+import { optionLabeled } from "../test/mention-options.ts";
 import { a, b, inputsOf, open } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
 import { launch, promise, settled, statusOf, textsInRows } from "../test/layout-window.ts";
@@ -111,12 +112,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               yield* promise(() => page.keyboard.type(query));
               yield* settled(listOf(window), (list) => list.options.includes(label));
               const heading = page.getByTestId("composer-ui/option-group").filter({
-                has: page.getByTestId("composer-ui/option").filter({ hasText: label }),
+                has: optionLabeled(page, label),
               });
               expect(yield* promise(() => heading.getAttribute("aria-label"))).toBe(group);
-              yield* promise(() =>
-                page.getByTestId("composer-ui/option").filter({ hasText: label }).click(),
-              );
+              yield* promise(() => optionLabeled(page, label).click());
             }),
           );
         yield* pick("@tide", "Harbor tide log", "Sessions");
@@ -267,9 +266,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             Effect.gen(function* () {
               yield* promise(() => page.keyboard.type(`@${word}`));
               yield* settled(listOf(window), (list) => list.options.includes(label));
-              yield* promise(() =>
-                page.getByTestId("composer-ui/option").filter({ hasText: label }).click(),
-              );
+              yield* promise(() => optionLabeled(page, label).click());
             }),
           );
           expectedMarkers.push(writeMention({ label, type: sessionType, id: ids[at] as string }));

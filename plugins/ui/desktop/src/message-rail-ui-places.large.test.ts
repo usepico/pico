@@ -33,7 +33,7 @@ import {
   twice,
 } from "../test/message-rail.ts";
 import { FirstParty } from "../test/pico.ts";
-import { panelGroup } from "../test/window-tabs.ts";
+import { panelWith } from "../test/panel-with.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
@@ -306,9 +306,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* resizedTo(window, 2400, 560);
         yield* promise(() => sessionRow(window, pair).click({ button: "right" }));
         yield* promise(() => page.getByText("Open to the side").click());
-        const beside = page
-          .locator(`.pico-space-dock:not([hidden]) ${panelGroup}`)
-          .filter({ has: page.locator(`section[aria-label="Session ${pair}"]`) });
+        const beside = panelWith(window, said(4));
         const right = yield* boxOf(beside.locator(".dv-content-container"));
         yield* drag(window, beside.getByRole("tab"), {
           x: right.x + right.width - 20,

@@ -162,7 +162,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => sessionRow(first, s2).click());
         const pictures = (window: Window) => conversationOf(window, s2).locator("img");
         yield* click(batchesOf(conversationOf(first, s2)), /^Worked for/u);
-        yield* click(conversationOf(first, s2), "read");
+        yield* click(batchesOf(conversationOf(first, s2)), "read");
         yield* picturesShown(pictures(first), 3);
         // A click in the tree of this Space would put s1 in the place of s2.
         yield* moveToNewSpace(first, 0, "Sessions");
@@ -231,7 +231,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shows(two, "Here:");
         yield* shows(two, "why is it crooked?");
         yield* click(batchesOf(two), /^Worked for/u);
-        yield* click(two, "read");
+        yield* click(batchesOf(two), "read");
         const waiting = two.getByText("Image available when connected to pico");
         yield* promise(() =>
           expect.poll(() => waiting.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(3),

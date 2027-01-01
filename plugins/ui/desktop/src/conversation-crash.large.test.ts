@@ -308,7 +308,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => lists.count())).toBe(1);
 
         yield* promise(() =>
-          rowWithSeq(conversation, 5)
+          rowWithSeq(conversation, 15)
             .getByRole("button", { name: /^Worked for/u })
             .click(),
         );
@@ -332,7 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(yield* promise(() => conversation.getByText(/^harbor notice /u).count())).toBe(2);
         yield* promise(() =>
-          rowWithSeq(conversation, 5)
+          rowWithSeq(conversation, 15)
             .getByRole("button", { name: /^Worked for/u })
             .click(),
         );

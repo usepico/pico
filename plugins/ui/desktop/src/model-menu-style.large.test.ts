@@ -179,7 +179,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const chip = chatWindow.page.getByRole("button", { name: /^Model: / });
         const field = settingsWindow.page
           .locator('[data-field="pico/titles/model"]')
-          .getByTestId("models-ui/chip");
+          .getByTestId("models-ui/select");
         yield* promise(() => chip.waitFor());
         yield* promise(() => field.waitFor());
         const gapBelowHint = (locator: ReturnType<Page["locator"]>) =>

@@ -774,3 +774,10 @@ file = 'plugins/models-ui/src/ui/popup.ts'
 find = '''"aria-label": efforts.length === 0 ? title : `${title}, ${effortText}`,'''
 replace = '''"aria-label": title,'''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it" }
+
+[[mutant]]
+id = 'models-ui: a select of a setting is not marked invalid'
+file = 'plugins/models-ui/src/ui/model-select.ts'
+find = '''"aria-invalid": h.props.invalid ? "true" : "false",'''
+replace = '''"aria-invalid": "false",'''
+catcher = { test = 'plugins/models-ui/src/model-select.test.ts', title = "is named by the setting's name and its current value, described by the hint and error, and says when it is invalid" }

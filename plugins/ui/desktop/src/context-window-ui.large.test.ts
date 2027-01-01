@@ -61,7 +61,9 @@ const rowOf = ({ page }: Window) => page.getByTestId("composer-ui/row");
 const rowItems = (window: Window) =>
   promise(() =>
     rowOf(window).evaluate((row) => {
-      const leaves = [...row.querySelectorAll('[data-testid="composer-ui/item"]')];
+      const leaves = [...row.querySelectorAll('[data-testid="composer-ui/item"]')].flatMap(
+        (item) => [...item.children],
+      );
       return {
         edges: leaves.flatMap((child) => {
           const box = child.getBoundingClientRect();

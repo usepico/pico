@@ -1,12 +1,14 @@
 // A home with the workspace harbor, three sessions in it, a session made with only pico/loop/create, and one in
 // the archived workspace attic, all with "cache" in the titles of the last two; and a window on it.
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
 import { pickSidebar, promise, settled } from "./layout-window.ts";
 import { homeWithSessions } from "./palette-home.ts";
 import { pointerAway, treeOf } from "./session-menus.ts";
 import { idAt, input } from "./session-folding.ts";
+import { groupDrawn } from "./session-tree.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
@@ -43,18 +45,9 @@ export const openedOn = (home: string, frames = false, userData?: string) =>
       args: ["--home", home],
       env: { ...envWith(yield* tempDir), ...(frames ? { PICO_TEST_FRAMES: "1" } : {}) },
     });
-    const there = yield* promise(() =>
-      treeOf(window)
-        .locator("section")
-        .first()
-        .waitFor({ timeout: 5000 })
-        .then(
-          () => true,
-          () => false,
-        ),
-    );
-    if (!there) yield* pickSidebar(window, "Sessions");
-    yield* promise(() => treeOf(window).locator("section").first().waitFor());
+    const there = yield* Effect.exit(groupDrawn(window, "5 seconds"));
+    if (!Exit.isSuccess(there)) yield* pickSidebar(window, "Sessions");
+    yield* groupDrawn(window);
     yield* pointerAway(window, treeOf(window));
     return window;
   });

@@ -3147,3 +3147,31 @@ file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = 'notice.label === "Undo" && menuIsOf'
 replace = 'menuIsOf'
 catcher = { test = 'plugins/workspaces-ui/src/archive-focus.test.ts', title = "leaves open the menu of a row whose Undo fails" }
+
+[[mutant]]
+id = 'workspaces-ui: a row button does not say its mark'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = '.attr("data-mark", mark ?? undefined)'
+replace = '.attr("data-mark", undefined)'
+catcher = { test = 'plugins/workspaces-ui/src/grouping.test.ts', title = 'names the workspace of a row in place of its time, and in its tooltip' }
+
+[[mutant]]
+id = 'workspaces-ui: a heading button does not say its group'
+file = 'plugins/workspaces-ui/src/ui/group-heading.ts'
+find = '"data-group": id,'
+replace = '"data-group": "",'
+catcher = { test = 'plugins/workspaces-ui/src/pins.test.ts', title = 'shows its total when collapsed with no mark by workspace, its marks instead when it has any, and its total always in Needs you first' }
+
+[[mutant]]
+id = 'workspaces-ui: pages are listed in the reverse of the hook order'
+file = 'plugins/workspaces-ui/src/ui/pages/pages.ts'
+find = 'listed.map(({ feature, props, icon: name, title }) =>'
+replace = '[...listed].reverse().map(({ feature, props, icon: name, title }) =>'
+catcher = { test = 'plugins/workspaces-ui/src/pages.test.ts', title = "shows each page with its tab's title, in the order of the hook's value, after the notice" }
+
+[[mutant]]
+id = 'workspaces-ui: New session draws a plus instead of the pen'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'icon(h, "square-pen", styles.icon)'
+replace = 'icon(h, "plus", styles.icon)'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a pen in New session and an archive icon in the row of a session, all hidden from assistive technology' }

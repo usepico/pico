@@ -24,6 +24,7 @@ import {
 import { boxOf, launchWithBox, rowsOf } from "../test/palette-home.ts";
 import { FirstParty, scriptOn, startDaemon } from "../test/pico.ts";
 import { statesOf, treeOf } from "../test/session-menus.ts";
+import { rowOf } from "../test/session-tree.ts";
 import { typeInBox } from "../test/history-home.ts";
 
 // The rows of the box once three reads, 100 ms apart, agree.
@@ -70,7 +71,11 @@ const openFromBox = (window: Window, query: string, words: string) =>
     yield* promise(() => boxOf(window).waitFor());
     yield* typeInBox(window, query);
     yield* promise(() =>
-      boxOf(window).getByRole("option").filter({ hasText: words }).first().click(),
+      boxOf(window)
+        .getByRole("group", { name: "Sessions", exact: true })
+        .getByRole("option")
+        .filter({ hasText: words })
+        .click(),
     );
   });
 
@@ -175,7 +180,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(statesOf(home.home), (all) => all[warm[0]]?.archived === false);
         expect(yield* noticeSeen(window)).toBe(false);
 
-        const row = treeOf(window).locator(`[title$="${warm[0]}"]`);
+        const row = rowOf(treeOf(window), warm[0]);
         yield* promise(async () => {
           await row.hover();
           await row.getByRole("button", { name: /^Archive/u }).click();
@@ -245,10 +250,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           window.page.evaluate(() => {
             const held = globalThis as unknown as { counts: Array<[number, number]> };
             held.counts = [];
-            const sessions = () =>
-              [...document.querySelectorAll("[role=listbox] > *")]
-                .filter((each) => each.firstElementChild?.textContent === "Sessions")
-                .flatMap((each) => [...each.querySelectorAll("[role=option]")]);
+            const sessions = () => [
+              ...document.querySelectorAll(
+                '[role=listbox] [role=group][aria-label="Sessions"] [role=option]',
+              ),
+            ];
             new MutationObserver(() => {
               const rows = sessions();
               const archived = rows.filter((row) => row.textContent?.includes("· Archived"));

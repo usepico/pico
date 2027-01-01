@@ -6,7 +6,15 @@ import type { CDPSession, Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../test/electron.ts";
-import { openFromMenu, panel, promise, sessionRow, sidebarToggle } from "../test/layout-window.ts";
+import {
+  openFromMenu,
+  panels,
+  promise,
+  sessionRow,
+  sidebarToggle,
+  spaces,
+  tabIn,
+} from "../test/layout-window.ts";
 import {
   asking,
   failing,
@@ -16,6 +24,7 @@ import {
   scriptOn,
   startDaemon,
 } from "../test/pico.ts";
+import { openerOf, rowOf } from "../test/session-tree.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const ids = [1, 2, 3, 4, 5, 6].map((n) => `01KDVDNA006WS0A7AS7VS1T4M${n}`);
@@ -67,14 +76,20 @@ const eventually = <A>(read: Effect.Effect<A>, check: (value: A) => boolean) =>
     }),
   );
 
+// The mark that every drawn row of the session shows: the tree is drawn in the sidebar, in a Sessions tab and
+// in the sidebar of each Space. Any other answer names the marks found, so that a test never matches it.
+// By CSS, which also finds a row in a Space that is not shown, where a role would find none.
 const markOf = (window: Window, session: string) =>
-  // By CSS, which also finds a row in a Space that is not shown, where a role would find none.
-  promise(() =>
-    window.page
-      .locator(`nav[aria-label="Sessions"] [title$="${session}"] > button`)
-      .first()
-      .getAttribute("data-mark"),
-  );
+  promise(async () => {
+    const marks = await openerOf(
+      window.page.locator('nav[aria-label="Sessions"]'),
+      session,
+    ).evaluateAll((openers) => openers.map((opener) => opener.getAttribute("data-mark")));
+    const [mark, ...rest] = marks;
+    return marks.length > 0 && rest.every((other) => other === mark)
+      ? mark
+      : `${marks.length} rows: ${marks.join()}`;
+  });
 
 const marksAre = (
   window: Window,
@@ -136,7 +151,7 @@ const recordMarks = (window: Window) =>
           const row = target as Element;
           log.push({
             at: performance.now(),
-            session: row.parentElement?.getAttribute("title")?.split("\n").at(-1) ?? "",
+            session: row.getAttribute("data-session") ?? "",
             mark: row.getAttribute("data-mark"),
           });
         }
@@ -220,9 +235,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const titleX = () =>
           promise(() =>
             Promise.all(
-              rows.map(
-                async (row) =>
-                  (await row.locator(":scope > span:not([aria-hidden])").first().boundingBox())?.x,
+              five.map(
+                async (session) =>
+                  (
+                    await rowOf(window.page.locator('nav[aria-label="Sessions"]'), session)
+                      .getByTestId("workspaces-ui/own-row-title")
+                      .boundingBox()
+                  )?.x,
               ),
             ),
           );
@@ -283,16 +302,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send(live, "say: hidden");
         yield* markIs(window, live, "unread");
         yield* stays(window, live, "unread");
-        yield* promise(() =>
-          panel(window, 0).locator('.dv-tab:not([aria-label="Sessions"])').first().click(),
-        );
+        const [tabs = []] = yield* panels(window);
+        const others = tabs
+          .map((tab) => tab.replace(/ \*$/u, ""))
+          .filter((tab) => tab !== "Sessions");
+        expect(others).toHaveLength(1);
+        yield* promise(() => tabIn(window, 0, others[0] ?? "").click());
         yield* markIs(window, live, null);
 
         yield* press(window.page.getByRole("button", { name: "New Space", exact: true }));
         yield* send(live, "say: elsewhere");
         yield* markIs(window, live, "unread");
         yield* stays(window, live, "unread");
-        yield* promise(() => window.page.locator(".pico-space-title").first().click());
+        const [space = ""] = yield* spaces(window);
+        yield* promise(() =>
+          window.page
+            .getByRole("button", { name: space.replace(/ \*$/u, ""), exact: true })
+            .click(),
+        );
         yield* markIs(window, live, null);
       }).pipe(Effect.scoped),
     300_000,

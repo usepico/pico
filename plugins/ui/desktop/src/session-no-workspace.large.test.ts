@@ -18,9 +18,10 @@ import { historyOf } from "../test/history-page-home.ts";
 import { newButton, newPage, rowsOf as groupsOf } from "../test/new-session.ts";
 import { boxOf, rowsOf } from "../test/palette-home.ts";
 import { asking, FirstParty, replyTo } from "../test/pico.ts";
-import { idle, question } from "../test/session-folding.ts";
+import { heading, idle, question } from "../test/session-folding.ts";
 import { pointerAway, treeOf } from "../test/session-menus.ts";
 import { choose, pickFromMenu, sections, sessionsPinned } from "../test/session-pins.ts";
+import { openerOf, openerTestId, rowOf } from "../test/session-tree.ts";
 
 const harborSessions = [
   "01KDVDNA006WS0A7AS7VS1T4S1",
@@ -61,7 +62,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (now) => now[0]?.rows.join() === [tide[0], cache[0]].join(),
         );
 
-        yield* promise(() => window.page.getByText(cache[1], { exact: true }).first().click());
+        yield* promise(() => openerOf(treeOf(window), cache[0]).click());
         const field = window.page
           .locator(`section[aria-label="Session ${cache[0]}"]`)
           .getByRole("textbox", { name: "Message" });
@@ -191,9 +192,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               .textContent(),
           ),
         ).toBe("Show 3 more");
-        yield* promise(() =>
-          treeOf(window).locator('section[aria-label="No workspace"] h2 button').click(),
-        );
+        yield* promise(() => heading(window, "No workspace").click());
         yield* settled(sections(window), (now) => now[0]?.rows.length === 0);
         yield* pointerAway(window, treeOf(window));
         yield* quit(window);
@@ -225,7 +224,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* settledGroups(window, ["No workspace", "harbor"]);
         const seen = yield* promise(() =>
-          treeOf(window).evaluate((nav) => {
+          treeOf(window).evaluate((nav, opener) => {
             const rect = (element: Element | null) => element?.getBoundingClientRect();
             const group = nav.querySelector('section[aria-label="No workspace"]');
             const other = nav.querySelector('section[aria-label="harbor"]');
@@ -233,20 +232,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               coarse: matchMedia("(pointer: coarse)").matches,
               fits: [group, other].map((each) => (rect(each)?.right ?? 999) <= innerWidth),
               heights: [group, other].map(
-                (each) => rect(each?.querySelector("button[data-session]") ?? null)?.height,
+                (each) => rect(each?.querySelector(`[data-testid="${opener}"]`) ?? null)?.height,
               ),
               headings: [group, other].map(
                 (each) => rect(each?.querySelector("h2") ?? null)?.height,
               ),
               archive: group?.querySelector("button[aria-label^='Archive ']") === null,
             };
-          }),
+          }, openerTestId),
         );
         expect(seen.coarse).toBe(true);
         expect(seen.fits).toStrictEqual([true, true]);
         expect(seen.heights[0]).toBe(seen.heights[1]);
         expect(seen.headings[0]).toBe(seen.headings[1]);
-        yield* promise(() => page.getByText(cache[1], { exact: true }).first().click());
+        yield* promise(() => openerOf(treeOf(window), cache[0]).click());
         yield* promise(() =>
           page.locator(`section[aria-label="Session ${cache[0]}"]`).waitFor({ timeout: 30_000 }),
         );
@@ -278,7 +277,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(both[0]?.slice(2)).toStrictEqual([tide[1], cache[1]]);
         yield* pointerAway(window, treeOf(window));
 
-        const row = treeOf(window).locator(`li:has(button[data-session="${cache[0]}"])`).first();
+        const row = rowOf(treeOf(window), cache[0]);
         yield* promise(() => row.hover());
         yield* promise(() => row.locator("button[aria-label^='Archive ']").click());
         yield* settled(

@@ -32,10 +32,17 @@ replace = '''          links: true,
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "leaves no img or link in a diagram whose label holds an img tag and whose node has a click directive, and runs none of it" }
 
 [[mutant]]
-id = 'mermaid-ui: diagram nodes keep a color of their own'
+id = 'mermaid-ui: diagram nodes are filled with a tint of the primary color'
 file = 'plugins/mermaid-ui/src/ui/diagram.module.css'
-find = '  --pele-surface: var(--muted);'
-replace = ''
+find = '  --pele-surface: color-mix(in srgb, var(--primary) 14%, var(--card));'
+replace = '  --pele-surface: var(--card);'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'mermaid-ui: diagram nodes are outlined with a stronger tint of the primary color'
+file = 'plugins/mermaid-ui/src/ui/diagram.module.css'
+find = '  --pele-border: color-mix(in srgb, var(--primary) 55%, var(--card));'
+replace = '  --pele-border: var(--border);'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
 
 [[mutant]]

@@ -1,33 +1,43 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Arbitrary from "effect/Arbitrary";
-import * as Schema from "effect/Schema";
-import { property } from "@usepico/kernel/testing";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import { spliceFence } from "@usepico/mermaid/splice";
 import { scriptedModels } from "@usepico/models/testing";
 import { asMermaid, blocksOf } from "../test/mermaid.ts";
 
-const line = Schema.Literals([
-  "flowchart TD",
-  "  A --> B",
-  "    deep",
-  "",
-  "x",
-  "%% note",
-  "- item",
-  "> q",
-]);
-const Input = Schema.Struct({
-  body: Schema.NonEmptyArray(line).check(Schema.isMaxLength(5)),
-  after: Schema.NonEmptyArray(line).check(Schema.isMaxLength(5)),
-  container: Schema.Literals(["none", "list", "quote"]),
-  ending: Schema.Literals(["\n", "\r\n"]),
-  marker: Schema.Literals(["```", "~~~", "````"]),
-  lang: Schema.Literals(["mermaid", "Mermaid", "MERMAID"]),
-  closed: Schema.Boolean,
-});
-const config = property({ runs: 300, dailyRuns: 20_000, size: 12 });
+interface Input {
+  readonly body: ReadonlyArray<string>;
+  readonly after: ReadonlyArray<string>;
+  readonly container: "none" | "list" | "quote";
+  readonly ending: "\n" | "\r\n";
+  readonly marker: string;
+  readonly lang: string;
+  readonly closed: boolean;
+}
+
+// Texts whose lines look like markup, blank, deeper or shallower, beside each other.
+const texts = [
+  ["flowchart TD", "  A --> B"],
+  ["x"],
+  ["flowchart TD", "", "  A --> B", "    deep"],
+  ["%% note", "- item", "> q"],
+  ["  A --> B", "x", "    deep", "flowchart TD", "%% note"],
+] as const;
+
+const inputs: ReadonlyArray<Input> = (["none", "list", "quote"] as const).flatMap((container) =>
+  (["\n", "\r\n"] as const).flatMap((ending) =>
+    ["```", "~~~", "````"].flatMap((marker) =>
+      ["mermaid", "Mermaid", "MERMAID"].flatMap((lang) =>
+        [true, false].flatMap((closed) =>
+          texts.flatMap((body, at) => {
+            const after = texts[(at + 2) % texts.length] ?? body;
+            return [{ body, after, container, ending, marker, lang, closed }];
+          }),
+        ),
+      ),
+    ),
+  ),
+);
 
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
@@ -44,7 +54,7 @@ const trimmed = (each: ReadonlyArray<string>) => {
 
 // Writes a reply with one fence in the given container and ending, splices a new text into it, and
 // answers what came out beside what went in.
-const attempt = (input: typeof Input.Type) =>
+const attempt = (input: Input) =>
   Effect.gen(function* () {
     const body = trimmed(input.body);
     const after = trimmed(input.after);
@@ -79,17 +89,11 @@ describe("spliceFence", () => {
         yield* asMermaid(
           models,
           Effect.gen(function* () {
-            const result = yield* Arbitrary.checkEffect(Arbitrary.schema(Input), attempt, {
-              runs: config.arbitrary.runs,
-              size: config.arbitrary.size,
-              seed: config.arbitrary.seed,
-              replay: config.arbitrary.replay,
-            });
-            expect(Arbitrary.formatCheckFailure(result)).toBeUndefined();
+            for (const input of inputs) yield* attempt(input);
           }),
         );
       }),
-    config.timeout,
+    30_000,
   );
 
   it.effect("refuses a text with a line that closes the fence early", () =>

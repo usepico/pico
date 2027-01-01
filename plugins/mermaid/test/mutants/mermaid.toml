@@ -153,7 +153,7 @@ id = 'mermaid: a spliced text is written without reading it back'
 file = 'plugins/mermaid/src/splice.ts'
 find = 'if (yield* reads(spliced)) return spliced;'
 replace = 'return spliced;'
-catcher = { test = 'plugins/mermaid/src/splice.property.test.ts', title = 'refuses a text with a line that closes the fence early' }
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'refuses a text with a line that closes the fence early' }
 
 [[mutant]]
 id = 'mermaid: the prefix of a fence in a list item is not written'
@@ -174,7 +174,7 @@ id = 'mermaid: the second of two identical fences is not found'
 file = 'plugins/mermaid/src/splice.ts'
 find = 'if (yield* reads(spliced)) return spliced;'
 replace = 'return (yield* reads(spliced)) ? spliced : undefined;'
-catcher = { test = 'plugins/mermaid/src/splice.property.test.ts', title = 'changes the second of two identical fences when only that one is asked for' }
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'changes the second of two identical fences when only that one is asked for' }
 
 [[mutant]]
 id = 'mermaid: the warning holds the diagram'

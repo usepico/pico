@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { respond } from "@usepico/ui-desktop/routes";
+import { pageCode, respond } from "@usepico/ui-desktop/routes";
 
 type Home = Parameters<typeof respond>[1];
 
@@ -106,6 +106,44 @@ describe("respond", () => {
     expect(await Promise.all(refused.map((path) => answer(home, path)))).toStrictEqual(
       refused.map(() => none),
     );
+  });
+
+  it("does not serve the window code that a page brings, and names it by the hashes of its two files", async () => {
+    const dir = tempHome();
+    const home = at(dir);
+    const id = "0123456789ab";
+    const files = ["index.html", "main.js", "preload.cjs"];
+    mkdirSync(join(dir, "page", id, "desktop"), { recursive: true });
+    for (const name of files) writeFileSync(join(dir, "page", id, "desktop", name), name);
+    const list = (names: ReadonlyArray<string>) =>
+      writeFileSync(
+        join(dir, "page", id, "page.json"),
+        JSON.stringify({
+          id,
+          version: "v1",
+          shells: {
+            desktop: names.map((path) => ({
+              path,
+              type: "text/plain",
+              sha256: `hash-of-${path}`,
+              size: 1,
+            })),
+            phone: [],
+          },
+        }),
+      );
+    writeCurrent(dir, id);
+    list(files);
+    expect(await answer(home, `/${id}/index.html`)).toMatchObject({ status: 200 });
+    expect(await answer(home, `/${id}/main.js`)).toStrictEqual(none);
+    expect(await answer(home, `/${id}/preload.cjs`)).toStrictEqual(none);
+    expect(await pageCode(home)).toStrictEqual({
+      page: id,
+      name: "hash-of-main.js:hash-of-preload.cjs",
+    });
+    list(["index.html", "main.js"]);
+    expect(await pageCode(home)).toBeUndefined();
+    expect(await pageCode({ _tag: "NoHome", problem: "none" })).toBeUndefined();
   });
 
   it("answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run", async () => {

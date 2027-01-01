@@ -4,7 +4,8 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Current, Page } from "@usepico/page-build/page";
 import { type Home, launchOf } from "@usepico/ui-page/home";
-import { currentRoute, mainFile, preloadFile, serverJsonRoute, type Waiting } from "../launch.ts";
+import { currentRoute, serverJsonRoute, type Waiting } from "../launch.ts";
+import { mainFile, preloadFile } from "../window-files.ts";
 import { codeName } from "./code.ts";
 import { neverStarted, unreadable, waitingPage } from "./waiting.ts";
 

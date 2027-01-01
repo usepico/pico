@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { homeFrom } from "@usepico/ui-page/home";
-import { mainFile } from "../launch.ts";
+import { mainFile } from "../window-files.ts";
 import type { WindowContext } from "../window-context.ts";
 
 interface WindowCode {

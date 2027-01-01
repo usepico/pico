@@ -21,5 +21,6 @@ The desktop app for pico. It connects to a running pico and shows its plugins' s
 
 - The window binds no shortcut itself. `pico/keys-ui` turns keys into commands, so with it off Command+W closes nothing: [Keys and the menu](docs/keys-and-menu.md).
 - The window runs the page that pico built at its start. When pico has another page, the window opens that one in its place. If the home lacks it, the window stays and says so.
+- The window's own code comes with the page. An update that changes it starts the app again once, and the window comes back where it was: [Where the window's code comes from](docs/page-and-main-process.md).
 - A theme plugin restyles the window through tokens, named colors and sizes: [The look](docs/look.md).
 - What the main process allows a page to do: [The page and the main process](docs/page-and-main-process.md).

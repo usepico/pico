@@ -8,6 +8,16 @@ The app holds no page. The main process serves the one that `page/current.json` 
 - Without pico, the window runs the plugins that `page/current.json` says were on.
 - The window finds pico/server through the `server.json` of its home, which the main process serves by a route of the app's scheme. What it stores for each home goes under that home's keys in the device database.
 
+## Where the window's code comes from
+
+The code of the window, its `main.js` and the `preload.cjs` of its page, is part of the page: each start of pico writes both to `page/<id>/desktop/`, and the main process never serves them to the page. `pico.app` holds only a loader and a copy of the same two files in `window/`.
+
+- The loader runs `page/<id>/desktop/main.js` for the page `page/current.json` names, as the home of `--home` or `PICO_HOME` has it. It accepts only a page id there. It runs the copy when the home has no page, and when the page's `main.js` is missing, does not load, or throws when called.
+- A `main.js` exports one function. The loader calls it with `{ dir, failed? }`: the folder of the `main.js`, and for the copy, the id of the page whose code did not load. It does not wait for what the function returns, since Electron is ready only after the loader has finished.
+- The loader writes each failure to `<home>/logs/window.log` as time, page id and reason, and to stderr. A log that cannot be written does not stop the window. Window code that fails after it was called is not replaced.
+- A window that loads or reloads its page finds out whether the page's window code is the one running, by the hashes of its two files in `page.json`. If not, it quits and the app starts again with the same arguments, and the window keeps its place, tabs and drafts as at any quit. The page whose code did not load is not tried again by the copy, so the app does not start over and over.
+- The window runs its preload script from a copy in its user data folder, named by the script's hash, since a window reads it again at each reload and the page folder is removed two starts later.
+
 ## What a page may ask of the main process
 
 - Except the page's files and the routes of the app's scheme, such as `server.json` and `current.json`, everything goes through `src/main/preload.ts`, which no frame in the page gets.

@@ -7,10 +7,6 @@ const launchParam = "launch";
 
 export const scheme = "app";
 
-// The files of a page's desktop folder that are the window's code, and which its page cannot load.
-export const mainFile = "main.js";
-export const preloadFile = "preload.cjs";
-
 export const serverJsonRoute = "/server.json";
 
 // The page of the last start that became ready and what that start made of each plugin, or 404 with a Waiting

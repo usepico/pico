@@ -8,7 +8,8 @@ import {
   hasOverlayTitleBar,
   openFileChannel,
 } from "../bridge.ts";
-import { pageUrl, pageWritten, preloadFile, scheme, writeLimit } from "../launch.ts";
+import { pageUrl, pageWritten, scheme, writeLimit } from "../launch.ts";
+import { preloadFile } from "../window-files.ts";
 import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { templateOf } from "./menu.ts";
 import { openFile } from "./open-file.ts";

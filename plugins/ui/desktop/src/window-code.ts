@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { mainFile, preloadFile } from "./launch.ts";
+import { mainFile, preloadFile } from "./window-files.ts";
 
 const here = import.meta.dirname;
 

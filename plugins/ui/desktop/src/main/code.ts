@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { mainFile, preloadFile } from "../launch.ts";
+import { mainFile, preloadFile } from "../window-files.ts";
 
 // Names window code by the hashes of its two files, as page/<id>/page.json lists them.
 export const codeName = (hashes: Readonly<Record<string, string>>) =>

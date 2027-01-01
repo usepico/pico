@@ -30,7 +30,13 @@ describe("the skill write-plugin in a release", () => {
       const dir = skillIn(shared());
       const skill = yield* fileText(`${dir}/SKILL.md`);
       const paths = [...new Set(skill.match(/(?:\.\.\/)+[^\s`"')]+/gu))];
-      expect(paths).toContain("../../../../packages/host/README.md");
+      expect(paths).toEqual(
+        expect.arrayContaining([
+          "../../../../packages/kernel-api/docs/hook-stages.md",
+          "../../../../packages/host/docs/user-plugins.md",
+          "../../../../packages/host/docs/pico-toml.md",
+        ]),
+      );
       expect(paths.filter((path) => shell(`ls -d ${path}`, dir).code !== 0)).toEqual([]);
     }),
   );

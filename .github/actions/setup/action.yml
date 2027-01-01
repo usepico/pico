@@ -41,7 +41,8 @@ runs:
       run: |
         # Ubuntu 24.04 keeps an unprivileged Chromium from making its sandbox.
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-        Xvfb :99 -screen 0 1920x1080x24 &
+        # Without -noreset, Xvfb resets when its last client disconnects and can refuse a client that connects then.
+        Xvfb :99 -noreset -screen 0 1920x1080x24 &
         echo "DISPLAY=:99" >> "$GITHUB_ENV"
     - if: inputs.webkit == 'true'
       shell: bash

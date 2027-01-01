@@ -131,4 +131,26 @@ describe("a picture in a text whose file changes", () => {
         expect(imgs(element).length).toBe(0);
       }),
   );
+  it.effect(
+    "revokes the picture of a file that is no picture, or gone, once the 3 seconds it keeps it have passed",
+    () =>
+      Effect.gen(function* () {
+        const { screen, live, world } = yield* withDock;
+        const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        yield* world.state(dock, picture(dock, 0, "v2", undefined, "text"));
+        yield* TestClock.adjust("2 seconds");
+        yield* quiet;
+        expect(live.size).toBe(1);
+        yield* TestClock.adjust("2 seconds");
+        yield* settled(() => live.size === 0);
+        yield* world.state(dock, picture(dock, png.length, "v3"));
+        yield* settled(() => imgs(element).length === 1);
+        yield* world.state(dock, { _tag: "Missing" } as never);
+        yield* TestClock.adjust("4 seconds");
+        yield* settled(() => live.size === 0);
+      }),
+  );
 });

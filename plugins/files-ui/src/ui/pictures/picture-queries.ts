@@ -117,6 +117,12 @@ const pixelsOf = (
             ),
           );
         });
+      const release = Effect.suspend(() => {
+        const old = held;
+        held = undefined;
+        screen = null;
+        return old === undefined ? Effect.void : Scope.close(old, Exit.void);
+      });
       const read = (file: Whole) =>
         reading(file.path, "bytes", screen).pipe(
           Stream.runForEach((message) => {
@@ -139,15 +145,26 @@ const pixelsOf = (
         Stream.runForEach(
           describing(daemon, copies, path, (state) => Stream.succeed(state)).pipe(
             Stream.flatMap((state) =>
-              state._tag === "Found" &&
-              state.file.kind === "file" &&
-              isPicture(state.file) &&
-              state.file.size <= readLimit
-                ? Stream.succeed(state.file)
-                : Stream.empty,
+              state._tag === "Found"
+                ? Stream.succeed(
+                    state.file.kind === "file" &&
+                      isPicture(state.file) &&
+                      state.file.size <= readLimit
+                      ? { file: state.file }
+                      : ("release" as const),
+                  )
+                : state._tag === "Missing"
+                  ? Stream.succeed("release" as const)
+                  : Stream.empty,
             ),
-            Stream.changesWith((a, b) => a.version === b.version),
-            Stream.switchMap((file) => Stream.fromEffect(read(file))),
+            Stream.changesWith((a, b) =>
+              a === "release" || b === "release" ? a === b : a.file.version === b.file.version,
+            ),
+            Stream.switchMap((step) =>
+              step === "release"
+                ? Stream.fromEffect(Effect.sleep(patience).pipe(Effect.andThen(release)))
+                : Stream.fromEffect(read(step.file)),
+            ),
           ),
           () => Effect.void,
         ).pipe(Effect.catch((message) => Queue.fail(queue, message))),

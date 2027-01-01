@@ -2189,3 +2189,24 @@ file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = '.attr("role", url === undefined && alt !== "" ? "img" : undefined)'
 replace = '.attr("role", url === undefined ? "img" : undefined)'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "names the box of a picture that waits or is far by its alt text, and an empty alt gives no name" }
+
+[[mutant]]
+id = 'files-ui: a picture of a file that is no picture is never released'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'Stream.fromEffect(Effect.sleep(patience).pipe(Effect.andThen(release)))'
+replace = 'Stream.empty'
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "revokes the picture of a file that is no picture, or gone, once the 3 seconds it keeps it have passed" }
+
+[[mutant]]
+id = 'files-ui: a picture of a file that is gone is kept'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'state._tag === "Missing"'
+replace = 'state._tag === "Gone"'
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "revokes the picture of a file that is no picture, or gone, once the 3 seconds it keeps it have passed" }
+
+[[mutant]]
+id = 'files-ui: a picture of a file that is no picture is released at once'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'Stream.fromEffect(Effect.sleep(patience).pipe(Effect.andThen(release)))'
+replace = 'Stream.fromEffect(release)'
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "revokes the picture of a file that is no picture, or gone, once the 3 seconds it keeps it have passed" }

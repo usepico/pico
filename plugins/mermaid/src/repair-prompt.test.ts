@@ -1,0 +1,76 @@
+import { describe, expect, it } from "@effect/vitest";
+import { render } from "pele";
+import { repairSystem } from "./repair-prompt.ts";
+
+const draws = (text: string) => {
+  try {
+    render(text, { links: false, images: false });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Each rule of the prompt: the snippet it shows, a diagram that uses it and draws, and the same diagram
+// written without the rule, which pele refuses.
+const rules = [
+  {
+    snippet: 'A["send (retry)"]',
+    good: 'flowchart TD\n  A["send (retry)"] --> B',
+    bad: "flowchart TD\n  A[send (retry)] --> B",
+  },
+  {
+    snippet: 'A -->|"no (404)"| B',
+    good: 'flowchart TD\n  A -->|"no (404)"| B',
+    bad: "flowchart TD\n  A -->|no (404)| B",
+  },
+  {
+    snippet: 'C{"a|b"}',
+    good: 'flowchart TD\n  A --> C{"a|b"}',
+    bad: "flowchart TD\n  A --> C{a|b}",
+  },
+  {
+    snippet: 'endNode["end"]',
+    good: 'flowchart TD\n  A -->|yes| endNode["end"]\n  endNode --> A',
+    bad: "flowchart TD\n  A -->|yes| end\n  end --> A",
+  },
+  {
+    snippet: "A->>B: merge #35;12",
+    good: "sequenceDiagram\n  A->>B: merge #35;12 and #59; more",
+    bad: "sequenceDiagram\n  A->>B: one; more\n  garbage here",
+  },
+  {
+    snippet: 'state "Waiting for user" as waiting_for_user',
+    good: 'stateDiagram-v2\n  state "Waiting for user" as waiting_for_user\n  [*] --> waiting_for_user\n  waiting_for_user --> Running: user answers',
+    bad: "stateDiagram-v2\n  [*] --> Waiting-for-user",
+  },
+  {
+    snippet: "merge",
+    good: 'gitGraph\n  commit\n  branch feature\n  commit\n  checkout main\n  merge feature',
+    bad: "gitGraph\n  commit\n  merge feature",
+  },
+  {
+    snippet: "2027-01-20",
+    good: "gantt\n  dateFormat YYYY-MM-DD\n  section A\n  Task :a1, 2027-01-20, 5d",
+    bad: "gantt\n  dateFormat YYYY-MM-DD\n  section A\n  Task :a1, 2027-13-45, 5d",
+  },
+  {
+    snippet: 'curve a["Team A"]{4, 3, 5}',
+    good: 'radar-beta\n  axis x["S"], y["C"], z["R"]\n  curve a["Team A"]{4, 3, 5}',
+    bad: 'radar-beta\n  axis x["S"], y["C"], z["R"]\n  curve a["Team A"]{4, 3, high}',
+  },
+  {
+    snippet: '"core": 30',
+    good: 'treemap-beta\n"Repo"\n    "src"\n        "core": 30',
+    bad: 'treemap-beta\n"Repo"\n    "src":\n        "core": 30',
+  },
+];
+
+describe("the repair prompt", () => {
+  for (const rule of rules)
+    it(`has its ${JSON.stringify(rule.snippet)} rule draw with pele and the text without it fail`, () => {
+      expect(repairSystem).toContain(rule.snippet.replaceAll("`", "\\`"));
+      expect(draws(rule.good)).toBe(true);
+      expect(draws(rule.bad)).toBe(false);
+    });
+});

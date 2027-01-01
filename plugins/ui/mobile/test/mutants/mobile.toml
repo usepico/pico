@@ -2173,11 +2173,11 @@ replace = 'Queue.offerUnsafe(sessions, "")'
 catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "hears each session the app asks it to open, and asks the app to say so by listening" }
 
 [[mutant]]
-id = "phone page api: a session to open is a number"
+id = "phone page api: a pasted link is pasted in capitals"
 file = 'plugins/ui/mobile/src/page/api.ts'
-find = 'args: { hostId: Schema.String, session: Schema.String },'
-replace = 'args: { hostId: Schema.String, session: Schema.Finite },'
-catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "asks the app to switch to a host and open the session of it that the user tapped" }
+find = '(link.trim())'
+replace = '(link.trim().toUpperCase())'
+catcher = { test = 'plugins/ui/mobile/src/app/pair-page.test.ts', title = "pairs with a pasted link under the phone's name after a press on Pair, shows the relay's host before that, and closes once pico has paired" }
 
 [[mutant]]
 id = "which pico: a damaged pairing's message quotes its token"

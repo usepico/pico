@@ -96,7 +96,9 @@ describe("what the bar says of the other hosts", () => {
           1: connected([asked("old", 9), asked("new", 1)]),
           2: connected([]),
         });
-        scene.click(button("gpu-box. 2 need you")).resolve(OpenSession, Component.noop);
+        scene
+          .click(button("gpu-box. 2 need you"))
+          .resolve(OpenSession.make({ hostId: id(1), session: "old" }), Component.noop);
         const plain = yield* shows(3, { 0: connected([]), 1: connected([]), 2: connected([]) });
         plain.click(button("lab. Nothing running")).resolve(SwitchHost, Component.noop);
       }),
@@ -131,7 +133,7 @@ describe("what the bar says of the other hosts", () => {
         scene
           .click(button("Waiting for your answer. lab, waiting 1 min"))
           .resolve(Release, Message.Untouched())
-          .resolve(OpenSession, Component.noop);
+          .resolve(OpenSession.make({ hostId: id(2), session: "l" }), Component.noop);
       }),
   );
 

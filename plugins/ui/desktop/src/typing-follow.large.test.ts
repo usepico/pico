@@ -67,9 +67,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             );
             yield* Effect.sleep("300 millis");
             expect(
-              yield* promise(() =>
-                textIn(started(window).getByRole("textbox", { name: "Message" })),
-              ),
+              yield* promise(() => textIn(started(window).getByTestId("composer-ui/field"))),
             ).toBe(letters);
           }
         }).pipe(Effect.scoped),

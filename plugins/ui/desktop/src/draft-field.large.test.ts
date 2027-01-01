@@ -53,7 +53,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* pico.hold("pico/workspaces/open");
         yield* promise(async () => {
           await window.page.evaluate(() => {
-            Object.assign(globalThis, { field: document.querySelector("[data-message-field]") });
+            Object.assign(globalThis, {
+              field: document.querySelector('[data-testid="composer-ui/field"]'),
+            });
           });
           await newPage(window).field.press("Enter");
           await window.page.keyboard.type("one two");
@@ -61,12 +63,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         });
         yield* pico.release;
         yield* promise(() => started(window).getByText(replyTo("second")).waitFor());
-        const field = started(window).getByRole("textbox", { name: "Message" });
+        const field = started(window).getByTestId("composer-ui/field");
         const same = yield* promise(() =>
           window.page.evaluate(
             () =>
               (globalThis as unknown as { field: Element }).field ===
-              document.querySelector("[data-message-field]"),
+              document.querySelector('[data-testid="composer-ui/field"]'),
           ),
         );
         yield* promise(() => window.page.keyboard.type("X"));

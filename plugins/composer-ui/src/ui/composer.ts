@@ -243,6 +243,7 @@ export const ComposerView = Html.component({
                     "aria-placeholder": "Message pico",
                     "aria-describedby": noModel,
                     "data-message-field": "",
+                    "data-testid": "composer-ui/field",
                     "data-autofocus": "",
                   })
                   .on("typed", ({ session, text, n }) =>

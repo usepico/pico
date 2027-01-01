@@ -3582,3 +3582,10 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'const gone = sessions.filter((session) => held.get(idOf(session))?.draft.session === session);'
 replace = 'const gone: typeof sessions = [];'
 catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 'forgetting the session a draft is at removes it, here and on the device' }
+
+[[mutant]]
+id = "page roots: a tab that another session replaces keeps the root of the first"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'show: (id: string, tab: Tab) => showTab(id, tab, false),'
+replace = 'show: (id: string, tab: Tab) => showTab(id, tab, true),'
+catcher = { test = 'plugins/ui/desktop/src/unread-marks.large.test.ts', harness = 'vitest-large', title = "shows nothing of the text, caret, undo, scroll or open list of a session in the session that replaces it in the same tab" }

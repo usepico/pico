@@ -14,6 +14,7 @@ import {
   sidebarToggle,
   spaces,
   tabIn,
+  textIn,
 } from "../test/layout-window.ts";
 import {
   asking,
@@ -24,6 +25,7 @@ import {
   scriptOn,
   startDaemon,
 } from "../test/pico.ts";
+import { mod, press as pressKey } from "../test/keys-home.ts";
 import { openerOf, rowOf } from "../test/session-tree.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -406,6 +408,99 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => conversationOf(window, done).waitFor());
         expect((yield* panels(window)).flat()).toHaveLength(1);
         yield* markIs(window, done, null);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "clears the news of an older session opened by the search box after a newer one",
+    () =>
+      Effect.gen(function* () {
+        const { home, make, send } = yield* start;
+        for (const session of [done, seen]) yield* make(session);
+        yield* send(done, "say: older");
+        yield* Effect.sleep("2 seconds");
+        yield* send(seen, "say: newer");
+        const window = yield* openWindow(home);
+        yield* pickTree(window);
+        yield* marksAre(window, [done, seen], ["unread", "unread"]);
+        yield* press(sessionRow(window, seen));
+        yield* markIs(window, seen, null);
+        yield* pressKey(window, mod("k"));
+        yield* promise(() => window.page.getByRole("dialog", { name: "Search" }).waitFor());
+        yield* promise(() => window.page.keyboard.type("older"));
+        yield* promise(() =>
+          window.page
+            .getByTestId("palette-ui/option")
+            .filter({ hasText: "older" })
+            .first()
+            .waitFor(),
+        );
+        yield* pressKey(window, "Enter");
+        yield* promise(() => conversationOf(window, done).waitFor());
+        yield* markIs(window, done, null);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "shows nothing of the text, caret, undo, scroll or open list of a session in the session that replaces it in the same tab",
+    () =>
+      Effect.gen(function* () {
+        const { home, make, send } = yield* start;
+        for (const session of [done, seen]) yield* make(session);
+        yield* send(done, tall);
+        yield* send(seen, tall);
+        const window = yield* openWindow(home);
+        yield* pickTree(window);
+        yield* press(sessionRow(window, done));
+        yield* promise(() => conversationOf(window, done).waitFor());
+        const fieldOf = (session: string) =>
+          conversationOf(window, session).getByTestId("composer-ui/field");
+        const options = window.page.getByTestId("composer-ui/option");
+        const scrollOf = (session: string) =>
+          promise(() =>
+            scrollerOf(window, session).evaluate((element) => ({
+              top: Math.round(element.scrollTop),
+              long: element.scrollHeight > element.clientHeight * 2,
+            })),
+          );
+        const settledTop = (session: string) =>
+          Effect.gen(function* () {
+            yield* eventually(scrollOf(session), ({ long }) => long);
+            yield* Effect.sleep("1 second");
+            return (yield* scrollOf(session)).top;
+          });
+        const opened = yield* settledTop(done);
+        yield* promise(async () => {
+          await fieldOf(done).click();
+          await window.page.keyboard.type("abcd");
+          await window.page.keyboard.press("ArrowLeft");
+          await window.page.keyboard.press("ArrowLeft");
+          await window.page.keyboard.type(" @");
+          await options.first().waitFor();
+          const box = await scrollerOf(window, done).boundingBox();
+          await window.page.mouse.move((box?.x ?? 0) + 20, (box?.y ?? 0) + 40);
+          await window.page.mouse.wheel(0, -1500);
+          await window.page.waitForTimeout(500);
+        });
+        expect(Math.abs((yield* scrollOf(done)).top - opened)).toBeGreaterThan(50);
+        expect(yield* promise(() => textIn(fieldOf(done)))).toBe("ab @cd");
+
+        yield* press(sessionRow(window, seen));
+        yield* promise(() => conversationOf(window, seen).waitFor());
+        expect((yield* panels(window)).flat()).toHaveLength(1);
+        expect(yield* promise(() => conversationOf(window, done).count())).toBe(0);
+        expect(Math.abs((yield* settledTop(seen)) - opened)).toBeLessThan(3);
+        expect(yield* promise(() => options.count())).toBe(0);
+        expect(yield* promise(() => textIn(fieldOf(seen)))).toBe("");
+        yield* promise(async () => {
+          await fieldOf(seen).click();
+          await window.page.keyboard.type("Z");
+          await window.page.keyboard.press("ControlOrMeta+z");
+          await window.page.keyboard.press("ControlOrMeta+z");
+        });
+        expect(yield* promise(() => textIn(fieldOf(seen)))).toBe("");
       }).pipe(Effect.scoped),
     240_000,
   );

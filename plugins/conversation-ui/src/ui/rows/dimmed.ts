@@ -1,3 +1,5 @@
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
@@ -36,3 +38,6 @@ export const dimmed = DimmedFrom.toLayer(
         ),
   ),
 );
+
+export const dimmedOf = (result: AsyncResult.AsyncResult<Seq | null, unknown>) =>
+  Option.getOrUndefined(Option.flatMap(AsyncResult.value(result), Option.fromNullishOr));

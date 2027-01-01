@@ -3585,8 +3585,8 @@ catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title =
 [[mutant]]
 id = 'conversation-ui: the conversation dims nothing'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'AsyncResult.getOrElse(h.queries.dimmed, () => null) ?? undefined'
-replace = 'undefined'
+find = 'value.rows, dimmedOf(h.queries.dimmed)'
+replace = 'value.rows'
 catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
 
 [[mutant]]
@@ -3595,3 +3595,38 @@ file = 'plugins/conversation-ui/src/rows.ts'
 find = 'Struct.pick(entry.data, ["from", "text", "start"])'
 replace = 'Struct.pick(entry.data, ["from", "text"])'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }
+
+[[mutant]]
+id = 'conversation-ui: the conversation never learns of an edit'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'Stream.changes,'
+replace = 'Stream.take(0),'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: a list of rows takes no seq to dim from'
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'dimFrom: Schema.optionalKey(Seq),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: a footer item cannot ask for the place under a message'
+file = 'plugins/conversation-ui/src/footer.ts'
+find = 'under: Schema.optionalKey(Schema.Literal("message")),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "shows the items that say under message under each message of the user, with its seq, time and text, and under no notice or reply" }
+
+[[mutant]]
+id = 'conversation-ui: the query of the dimmed rows is not provided'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'Layer.provide(dimmed),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: Undo restores nothing'
+file = 'plugins/conversation-ui/src/ui/new-page/restore.ts'
+find = 'drafts.restore(session),'
+replace = 'undefined as never,'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "says that the draft was discarded, without a message field, and Undo brings the page back and asks the window to go to its message field" }

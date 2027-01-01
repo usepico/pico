@@ -174,3 +174,10 @@ file = 'plugins/rewind-ui/src/ui.ts'
 find = '{ type: ActionName.make(editType), under: "message" },'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once" }
+
+[[mutant]]
+id = 'rewind-ui: a take-back of a session that does not exist is answered TakenBack'
+file = 'plugins/rewind-ui/src/api.ts'
+find = 'Schema.Union([TakenBack, NotAnInput, NoSession])'
+replace = 'Schema.Union([TakenBack, NotAnInput])'
+catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAnInput for a seq that holds no input and NoSession for an unknown session, writing nothing" }

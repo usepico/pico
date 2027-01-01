@@ -8,10 +8,12 @@ import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
-import { Drafts, icon, Layout } from "@usepico/ui/client";
+import { icon, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, NewWorkspace } from "../api.ts";
-import { lookedAt, lookOf } from "../seen/look.ts";
+import { DimmedFrom, dimmedOf } from "./rows/dimmed.ts";
+import { Restore } from "./new-page/restore.ts";
+import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
 import { Rows } from "./rows/rows-query.ts";
 import { Ask, answerOf, askOf, decided, endedAs } from "./new-page/ask.ts";
@@ -22,22 +24,9 @@ import { SlideOnSend } from "./motion.ts";
 import { throughAttribute } from "../places.ts";
 import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
-import { DimmedFrom } from "./rows/dimmed.ts";
 import { rowsOf } from "./row-list.ts";
 import { latestAttribute, WatchAway } from "./scroll/latest.ts";
 import { Sides } from "./sides.ts";
-
-class Restore extends Command.Service<Restore>()("pico/conversation-ui/Restore", {
-  args: { session: SessionId },
-}) {}
-
-export const restore = Restore.toLayer(
-  Drafts.useSync(
-    (drafts) =>
-      ({ session }) =>
-        drafts.restore(session),
-  ),
-);
 
 const ConversationMessage = UiSchema.TaggedEnum({
   ClickedUndo: {},
@@ -65,6 +54,24 @@ const readOf = (session: SessionId, through: Seq) =>
   Read.make({ session, through }).pipe(
     Command.map((answered) => ConversationMessage.Answered({ through, answered })),
   );
+
+// The column of rows is drawn, so its mount keeps saying what the user sees, only for a Session page with
+// rows. The mount stops saying anything when the column goes, so what it said last does not stand then.
+const lookOf = ({
+  model,
+  queries,
+}: {
+  readonly model: Omit<Look, "column">;
+  readonly queries: {
+    readonly rows: AsyncResult.AsyncResult<unknown, unknown>;
+    readonly page: AsyncResult.AsyncResult<Page, unknown>;
+  };
+}): Look => ({
+  ...model,
+  column:
+    AsyncResult.isSuccess(queries.rows) &&
+    AsyncResult.getOrElse(queries.page, () => Page.Session())._tag === "Session",
+});
 
 export const ConversationView = Html.component({
   name: "Conversation",
@@ -230,15 +237,7 @@ export const ConversationView = Html.component({
               .class(styles.column)
               .attr(throughAttribute, value.through === null ? "" : String(value.through))
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(
-                rowsOf(
-                  h,
-                  "rows",
-                  session,
-                  value.rows,
-                  AsyncResult.getOrElse(h.queries.dimmed, () => null) ?? undefined,
-                ),
-              ),
+              .children(rowsOf(h, "rows", session, value.rows, dimmedOf(h.queries.dimmed))),
         }),
     });
     return h.section

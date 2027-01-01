@@ -1233,7 +1233,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 [[mutant]]
 id = 'page drafts: an image without bytes comes back after a restart'
 file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
-find = 'images.filter(({ id }) => stored.includes(id))'
+find = 'images.filter(({ id, sent }) => sent !== undefined || stored.includes(id))'
 replace = 'images'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }
 
@@ -1703,9 +1703,10 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "
 
 [[mutant]]
 id = "page drafts: a draft with only a start is not kept"
-file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
-find = 'start === null && text === ""'
-replace = 'text === ""'
+file = 'plugins/ui/src/drafts.ts'
+find = '''  start === null &&
+  text === "" &&'''
+replace = '  text === "" &&'
 catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
 
 [[mutant]]

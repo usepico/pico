@@ -5,7 +5,6 @@ import {
   type DraftImageId,
   type DraftMessage,
   DraftMessageState,
-  isEmpty,
 } from "@usepico/ui/client";
 
 export interface FailedSend {

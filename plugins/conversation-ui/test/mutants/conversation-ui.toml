@@ -17,8 +17,8 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an
 [[mutant]]
 id = 'conversation-ui: a notice row leaves out the sending plugin'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'Struct.pick(entry.data, ["from", "text"])'
-replace = 'Struct.pick(entry.data, ["text"])'
+find = 'Struct.pick(entry.data, ["from", "text", "start"])'
+replace = 'Struct.pick(entry.data, ["text", "start"])'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }
 
 [[mutant]]
@@ -38,9 +38,9 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a
 [[mutant]]
 id = 'conversation-ui: an input does not end the steps before it'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '''          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
+find = '''            }),
         at,'''
-replace = '''          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
+replace = '''            }),
         undefined,'''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does' }
 
@@ -1643,14 +1643,14 @@ catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: the lists of rows ignore the RowList a plugin replaced'
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = '  RowList.render(h, {'
-replace = '  RowListView(h, {'
+find = '  return RowList.render(h, {'
+replace = '  return RowListView(h, {'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
 
 [[mutant]]
 id = 'conversation-ui: a list of rows that fails leaves nothing in its place'
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'fallback: () => RowListView(h, { key: `${key} fallback`, props: { session, rows } }),'
+find = 'fallback: () => RowListView(h, { key: `${key} fallback`, props }),'
 replace = 'fallback: () => h.p("none"),'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
 
@@ -2098,8 +2098,14 @@ catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a
 [[mutant]]
 id = 'conversation-ui: a footer is under a row of any type'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = 'row.type === rowTypes.assistant ? decodeText(row.data) : Option.none()'
-replace = 'decodeText(row.data)'
+find = '''  return Option.none();
+};
+
+export const RowFooterView'''
+replace = '''  return Option.map(decodeText(row.data), (data) => ({ ...data, under: undefined }));
+};
+
+export const RowFooterView'''
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "draws no footer under a row of another plugin's type whose data has a text and a time" }
 
 [[mutant]]
@@ -2233,9 +2239,11 @@ catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "
 [[mutant]]
 id = 'conversation-ui: an earlier footer is always shown'
 file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
-find = '''.footer[data-footer="earlier"] {
+find = '''.footer[data-footer="earlier"],
+.footer[data-footer="message"] {
   opacity: 0;'''
-replace = '''.footer[data-footer="earlier"] {
+replace = '''.footer[data-footer="earlier"],
+.footer[data-footer="message"] {
   opacity: 1;'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
 
@@ -2387,8 +2395,8 @@ catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness 
 [[mutant]]
 id = 'conversation-ui: a footer is never pending'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = '''AsyncResult.isInitial(h.queries.items) ? "" : undefined'''
-replace = '''undefined'''
+find = '''const pending = AsyncResult.isInitial(h.queries.items);'''
+replace = '''const pending = false;'''
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "marks a footer as pending until the hook's list has arrived, so that it is never there without items and without the mark" }
 
 [[mutant]]
@@ -2461,15 +2469,15 @@ catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends
 [[mutant]]
 id = 'conversation-ui: a notice row cut by the outline has no first line'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'Struct.pick(entry.data, ["from", "firstLine"])'
-replace = 'Struct.pick(entry.data, ["from"])'
+find = 'Struct.pick(entry.data, ["from", "firstLine", "start"])'
+replace = 'Struct.pick(entry.data, ["from", "start"])'
 catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "is made from a notice the outline cut with the sending plugin and the first line only, and from a user's message that looks like one as a user row" }
 
 [[mutant]]
 id = 'conversation-ui: a notice row cut by the outline is read as one with its whole text'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '? Struct.pick(entry.data, ["from", "firstLine"])'
-replace = '? Struct.pick(entry.data, ["from", "text"])'
+find = '? Struct.pick(entry.data, ["from", "firstLine", "start"])'
+replace = '? Struct.pick(entry.data, ["from", "text", "start"])'
 catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "is made from a notice the outline cut with the sending plugin and the first line only, and from a user's message that looks like one as a user row" }
 
 [[mutant]]
@@ -3514,7 +3522,7 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "goes 
 [[mutant]]
 id = 'conversation-ui: a footer is never marked pending'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = '"data-pending": AsyncResult.isInitial(h.queries.items) ? "" : undefined,'
+find = '"data-pending": pending ? "" : undefined,'
 replace = '"data-pending": undefined,'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "marks a footer as pending until the hook's list has arrived, so that it is never there without items and without the mark" }
 
@@ -3586,4 +3594,4 @@ id = 'conversation-ui: a notice row leaves out the start of its work'
 file = 'plugins/conversation-ui/src/rows.ts'
 find = 'Struct.pick(entry.data, ["from", "text", "start"])'
 replace = 'Struct.pick(entry.data, ["from", "text"])'
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin, the text as sent and the start of its work, between the rows around it and without the id or the time" }
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }

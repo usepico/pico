@@ -27,7 +27,7 @@ const isHidden = (session: SessionId, input: Seq) =>
 export const rewindUi = Plugin.define(RewindUiApi, {
   requires: [UiApi, ComposerUiApi, ConversationUiApi, LoopApi, RewindApi, TranscriptApi],
   setup: () =>
-    Effect.gen(function* () {
+    Effect.sync(() => {
       const locks = new Map<SessionId, Semaphore.Semaphore>();
       const lockOf = (session: SessionId) =>
         Effect.gen(function* () {

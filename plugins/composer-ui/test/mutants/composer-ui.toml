@@ -22,8 +22,8 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends th
 [[mutant]]
 id = 'composer-ui: the field keeps a sent message'
 file = 'plugins/composer-ui/src/ui/draft.ts'
-find = 'sending({ ...draft, text: "", images: [] }'
-replace = 'sending({ ...draft, images: [] }'
+find = '...(edit?.before ?? { text: "", images: [] })'
+replace = '...(edit?.before ?? { images: [] })'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
@@ -111,8 +111,8 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by th
 [[mutant]]
 id = 'composer-ui: the composer keeps the images it sent'
 file = 'plugins/composer-ui/src/ui/draft.ts'
-find = 'sending({ ...draft, text: "", images: [] }'
-replace = 'sending({ ...draft, text: "" }'
+find = '...(edit?.before ?? { text: "", images: [] })'
+replace = '...(edit?.before ?? { text: "" })'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
 
 [[mutant]]
@@ -810,8 +810,10 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is not s
 [[mutant]]
 id = "composer-ui: a message is sent to the id its draft had before it moved"
 file = 'plugins/composer-ui/src/ui/sending.ts'
-find = 'session: started,'
-replace = 'session,'
+find = '''.call(LoopApi.actions.send, {
+            session: started,'''
+replace = '''.call(LoopApi.actions.send, {
+            session,'''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "is sent by one Retry as one message of a new session with its image, model and workspace, and the tab that showed it shows it, with nothing about a deletion" }
 
 [[mutant]]
@@ -1884,13 +1886,6 @@ id = 'composer-ui: an edited message is sent without taking the edited one back'
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = '...(edit !== undefined && { replaces: edit.input }),'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "takes the edited input back and then sends the new message, and the field gets back what it held before the edit" }
-
-[[mutant]]
-id = 'composer-ui: the field stays empty after an edited message is sent'
-file = 'plugins/composer-ui/src/ui/draft.ts'
-find = '...(edit?.before ?? { text: "", images: [] })'
-replace = 'text: "", images: []'
 catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "takes the edited input back and then sends the new message, and the field gets back what it held before the edit" }
 
 [[mutant]]

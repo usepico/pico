@@ -9,10 +9,10 @@ import { openFromTree, panels, promise, settled } from "./layout-window.ts";
 import { endingCommands } from "./jobs.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
-export const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
+const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
-export interface Entry {
+interface Entry {
   readonly seq: number;
   readonly kind: string;
   readonly key: string | null;
@@ -71,7 +71,7 @@ export const openSession = (window: Window) => openFromTree(window, s1);
 
 export const conversationOf = ({ page }: Window) => page.locator('[aria-label="Conversation"]');
 
-export const rowsIn = (conversation: Locator) => conversation.getByTestId("conversation-ui/row");
+const rowsIn = (conversation: Locator) => conversation.getByTestId("conversation-ui/row");
 
 export const userRow = (conversation: Locator, text: string) =>
   rowsIn(conversation)
@@ -103,7 +103,7 @@ export const shownRows = (conversation: Locator) =>
 
 // The last request the fake model got, as the role and text of each message.
 export const lastRequest = (requests: ReadonlyArray<{ readonly body?: unknown }>) => {
-  const { messages } = requests.at(-1)?.body as {
+  const { messages } = (requests.at(-1) as { readonly body: unknown }).body as {
     readonly messages: ReadonlyArray<{ readonly role: string; readonly content: unknown }>;
   };
   return messages.map(({ role, content }) => [

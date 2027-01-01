@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { type Row, rowTypes } from "@usepico/conversation-ui/api";
 import { Seq } from "@usepico/transcript/api";
-import { hideRewound } from "./ui/rows.ts";
+import { hideRewound } from "@usepico/rewind-ui/testing";
 
 const row = (type: string, seq: number, data: unknown): Row =>
   ({ key: String(seq), type, seqs: [Seq.make(seq)], data }) as Row;

@@ -7,7 +7,7 @@ import { type Draft, Drafts, headOf } from "@usepico/ui/client";
 // The seq from which the conversation shows dimmed: the message being edited, or the lowest message a
 // send has yet to take back, which keeps the rows dimmed between the send and the rewind. A message that
 // failed or was interrupted took nothing back.
-export const dimmedFrom = (draft: Draft): Seq | null => {
+const dimmedFrom = (draft: Draft): Seq | null => {
   const seqs = [
     ...(draft.edit === undefined ? [] : [draft.edit.input]),
     ...draft.messages.flatMap(({ state, replaces }) =>

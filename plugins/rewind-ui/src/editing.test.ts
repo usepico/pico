@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { Job } from "@usepico/jobs/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { startedAfter } from "./ui/editing.ts";
+import { startedAfter } from "@usepico/rewind-ui/testing";
 
 const job = (id: string, start: number, state: Job["state"] = "running"): Job =>
   ({

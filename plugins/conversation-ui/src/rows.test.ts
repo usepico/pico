@@ -321,7 +321,7 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
-  it("gives an input with a notice a notice row with the sending plugin, the text as sent and the start of its work, between the rows around it and without the id or the time", () => {
+  it("gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time", () => {
     const text = '\n"bun test" failed (acme/worker, job J)\n* 1 <b>\n\n  indented\n';
     expect(
       folded([

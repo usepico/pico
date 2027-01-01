@@ -7,8 +7,7 @@ import { ImageHash } from "@usepico/images/api";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { Drafts, Entries } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
-import { beginEdit } from "./ui/begin.ts";
-import { newestMessage } from "./ui/command.ts";
+import { beginEdit, newestMessage } from "@usepico/rewind-ui/testing";
 
 const s1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
 const picture = {

@@ -25,15 +25,8 @@ import { type Seq, SessionId } from "@usepico/transcript/api";
 import { ui } from "@usepico/ui";
 
 export { readAll } from "@usepico/loop/testing";
-export { user } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
-
-export const said = (words: string) => ({
-  role: "assistant",
-  model: fable,
-  parts: [{ type: "text", text: words }],
-});
 
 export interface Session {
   readonly next: Effect.Effect<HeldRequest>;

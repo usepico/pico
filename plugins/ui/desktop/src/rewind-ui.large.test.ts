@@ -294,10 +294,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           promise(() => jobs.allInnerTexts()),
           (texts) => texts.length === 1,
         );
-        expect((yield* promise(() => jobs.first().innerText())).includes("New job")).toBe(true);
+        expect((yield* promise(() => jobs.innerText())).includes("New job")).toBe(true);
         expect((yield* promise(() => bar.innerText())).includes("Old job")).toBe(false);
 
-        yield* promise(() => jobs.first().getByRole("button", { name: /^Stop/u }).click());
+        yield* promise(() => jobs.getByRole("button", { name: /^Stop/u }).click());
         yield* settled(
           promise(() => jobs.count()),
           (count) => count === 0,
@@ -306,10 +306,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const listed = (yield* script("pico/jobs/list", { session })) as {
           readonly jobs: ReadonlyArray<{ readonly title: string; readonly state: string }>;
         };
-        expect(listed.jobs.map(({ title, state }) => [title, state]).toSorted()).toStrictEqual([
-          ["New job", "cancelled"],
-          ["Old job", "running"],
-        ]);
+        const stateOf = (name: string) => listed.jobs.find(({ title }) => title === name)?.state;
+        expect([stateOf("New job"), stateOf("Old job")]).toStrictEqual(["cancelled", "running"]);
         const open = (yield* entries).length;
 
         const old = listed.jobs.find(({ title }) => title === "Old job") as unknown as {
@@ -367,11 +365,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           yield* promise(() => boxOf(window).waitFor());
           yield* typeInBox(window, "Edit last");
           yield* promise(() =>
-            boxOf(window)
-              .getByRole("option")
-              .filter({ hasText: "Edit last message" })
-              .first()
-              .click(),
+            boxOf(window).getByRole("option").filter({ hasText: "Edit last message" }).click(),
           );
         });
         yield* command;

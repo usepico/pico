@@ -493,7 +493,7 @@ const planted = (
     const started = (yield* Clock.currentTimeMillis) - (options.startedAgo ?? 0);
     yield* fs.writeFileString(
       `${path}/meta.json`,
-      `{"command":"${command}","cwd":"${cwd}","timeout":300,"session":"${S1}","started":${started}}`,
+      `{"command":"${command}","cwd":"${cwd}","timeout":300,"session":"${S1}","start":0,"started":${started}}`,
     );
     if (options.pid !== undefined) yield* fs.writeFileString(`${path}/pid`, `${options.pid}\n`);
     if (options.exit !== undefined) yield* fs.writeFileString(`${path}/exit`, options.exit);

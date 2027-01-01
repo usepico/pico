@@ -559,3 +559,10 @@ find = '''
 replace = '''
                     (yield* ActionFailed.failed(startText.beyond(start, newest)))'''
 catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq the plugin gives, which may be behind the session's newest entry; a seq beyond the newest entry fails and records no job, except that a session that is gone answers NoSession and an id already recorded answers Duplicate with its first seq" }
+
+[[mutant]]
+id = 'jobs: a start beyond the newest entry is refused without naming the newest entry'
+file = 'plugins/jobs/src/model-text.ts'
+find = "is beyond the session's newest entry ${newest};"
+replace = "is beyond the session's end;"
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq the plugin gives, which may be behind the session's newest entry; a seq beyond the newest entry fails and records no job, except that a session that is gone answers NoSession and an id already recorded answers Duplicate with its first seq" }

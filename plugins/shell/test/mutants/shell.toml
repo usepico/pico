@@ -1050,3 +1050,10 @@ file = 'plugins/shell/src/index.ts'
 find = '.last ?? Seq.make(0));'
 replace = '.last ? 0 : 0);'
 catcher = { test = 'plugins/shell/src/rewind.large.test.ts', harness = 'vitest-large', title = "never: starts before the message, and its report stays in the model's request" }
+
+[[mutant]]
+id = "shell: a command's meta holds no place"
+file = 'plugins/shell/src/commands.ts'
+find = '  start: Schema.NullOr(Seq),'
+replace = '  start: Schema.Null,'
+catcher = { test = 'plugins/shell/src/rewind.large.test.ts', harness = 'vitest-large', title = "never: starts before the message, and its report stays in the model's request" }

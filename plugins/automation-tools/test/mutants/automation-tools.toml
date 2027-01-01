@@ -422,3 +422,20 @@ file = 'plugins/automation-tools/src/keeper.ts'
 find = 'start: start.start,'
 replace = 'start: 0 as never,'
 catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = "gives the job the place the session was at when the tool was called, not the place of a message sent before the job is recorded, also when recording is retried" }
+
+[[mutant]]
+id = 'automation-tools: a start table without a place'
+file = 'plugins/automation-tools/src/migrations/0001-starts.ts'
+find = '''
+  start INTEGER NOT NULL,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = "gives the job the place the session was at when the tool was called, not the place of a message sent before the job is recorded, also when recording is retried" }
+
+[[mutant]]
+id = 'automation-tools: a restart forgets the place of the starts it finds'
+file = 'plugins/automation-tools/src/store.ts'
+find = 'SELECT id, session, automation, payload, start FROM starts ORDER BY id'
+replace = 'SELECT id, session, automation, payload, 0 AS start FROM starts ORDER BY id'
+catcher = { test = 'plugins/automation-tools/src/restart.test.ts', title = "at any point from the start of an execution to its report, the execution runs once, its job is done and one notice arrives" }

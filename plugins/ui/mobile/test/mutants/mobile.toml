@@ -1802,6 +1802,7 @@ find = '''    yield* keepFocus;
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "gives the message field the focus when a control that hands the focus over is pressed and goes, as a card's close button does, though a tap focuses no button" }
 
+[[mutant]]
 id = "phone attention: `about` is not cut"
 file = 'plugins/ui/mobile/src/app/service/attention.ts'
 find = 'if (kept === MAX_ABOUT) break;'

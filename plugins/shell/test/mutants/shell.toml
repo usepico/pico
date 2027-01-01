@@ -1030,3 +1030,10 @@ file = 'plugins/shell/src/keeper.ts'
 find = 'Effect.logWarning("pico/shell could not record why a command was stopped", error).pipe('
 replace = 'Effect.void.pipe('
 catcher = { test = 'plugins/shell/src/delete.test.ts', title = 'stops a command even when the reason for stopping it cannot be written' }
+
+[[mutant]]
+id = 'shell: a deleted session leaves the output of its commands in the home'
+file = 'plugins/shell/src/index.ts'
+find = 'yield* commands.removeSession(value.session);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }

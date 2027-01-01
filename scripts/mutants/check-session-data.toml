@@ -29,8 +29,8 @@ catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin
 [[mutant]]
 id = 'session data: storage without a SessionId needs a handler'
 file = 'scripts/check-session-data.ts'
-find = 'const stores = facts.storage !== undefined && facts.sessionId;'
-replace = 'const stores = facts.storage !== undefined;'
+find = 'const storesSessionData = (facts: Facts) => facts.storage !== undefined && facts.sessionId;'
+replace = 'const storesSessionData = (facts: Facts) => facts.storage !== undefined;'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'passes a plugin that stores nothing, and one that stores data for no session' }
 
 [[mutant]]
@@ -147,3 +147,17 @@ file = 'scripts/check-session-data.ts'
 find = 'facts.handler = true;'
 replace = 'facts.handler = false;'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'passes the same plugin once any of its files registers a handler' }
+
+[[mutant]]
+id = 'session data: a plugin that stores data without a SessionId is listed as storing session data'
+file = 'scripts/check-session-data.ts'
+find = '.filter(([, facts]) => storesSessionData(facts))'
+replace = '.filter(([, facts]) => facts.storage !== undefined)'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'lists the plugins that store data and use SessionId, sorted, whether or not they register a handler' }
+
+[[mutant]]
+id = 'session data: --storing lists no plugin'
+file = 'scripts/check-session-data.ts'
+find = 'console.log(JSON.stringify(storingPlugins(root, files)));'
+replace = 'console.log("[]");'
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }

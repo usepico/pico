@@ -91,11 +91,7 @@ const factsOf = (path: string, text: string, facts: Facts) => {
 
 const fix = "scripts/check-session-data.ts";
 
-export const checkSessionData = (
-  root: string,
-  files: ReadonlyArray<string>,
-  exemptions: Readonly<Record<string, string>> = exempt,
-): ReadonlyArray<string> => {
+const factsOfPlugins = (root: string, files: ReadonlyArray<string>) => {
   const plugins = new Map<string, Facts>();
   for (const path of files) {
     const dir = pluginSource.exec(path)?.[1];
@@ -104,9 +100,27 @@ export const checkSessionData = (
     plugins.set(dir, facts);
     factsOf(path, readFileSync(join(root, path), "utf8"), facts);
   }
+  return plugins;
+};
+
+const storesSessionData = (facts: Facts) => facts.storage !== undefined && facts.sessionId;
+
+// The folder names of the plugins that keep data for a session, the exempt ones included.
+export const storingPlugins = (root: string, files: ReadonlyArray<string>) =>
+  [...factsOfPlugins(root, files)]
+    .filter(([, facts]) => storesSessionData(facts))
+    .map(([dir]) => dir)
+    .sort((a, b) => a.localeCompare(b));
+
+export const checkSessionData = (
+  root: string,
+  files: ReadonlyArray<string>,
+  exemptions: Readonly<Record<string, string>> = exempt,
+): ReadonlyArray<string> => {
+  const plugins = factsOfPlugins(root, files);
   const problems: string[] = [];
   for (const [dir, facts] of [...plugins].sort(([a], [b]) => a.localeCompare(b))) {
-    const stores = facts.storage !== undefined && facts.sessionId;
+    const stores = storesSessionData(facts);
     if (Object.hasOwn(exemptions, dir)) {
       if (facts.handler)
         problems.push(
@@ -143,6 +157,10 @@ if (import.meta.main) {
   const files = listed.stdout
     .split("\0")
     .filter((path) => path !== "" && existsSync(join(root, path)));
+  if (process.argv.includes("--storing")) {
+    console.log(JSON.stringify(storingPlugins(root, files)));
+    process.exit(0);
+  }
   const problems = checkSessionData(root, files);
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);

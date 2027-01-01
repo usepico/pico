@@ -1316,6 +1316,13 @@ replace = 'deleting: { kind: "archive", data: { archived: true } },'
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 [[mutant]]
+id = 'loop: a session whose gate has users left loses the gate'
+file = 'plugins/loop/src/session-gate.ts'
+find = '          if (gate.users === 0) gates.delete(session);'
+replace = '          gates.delete(session);'
+catcher = { test = 'plugins/loop/src/session-gate.property.test.ts', title = 'runs the calls of one session one at a time, in the order they came' }
+
+[[mutant]]
 id = 'loop: a session alone with its sends and archives takes no turns'
 file = 'plugins/loop/src/session-gate.ts'
 find = '    alone: gated,'

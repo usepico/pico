@@ -46,11 +46,46 @@ describe("the mention marker", () => {
     const label = "a\nb\r\nc\u2028d\\n";
     const marker = writeMention({ label, type, id: "/x/a\nb" });
     expect(marker).toBe(
-      "[@a\\nb\\r\\nc\u2028d\\\\n](mention:pico/files-tools/file?id=%2Fx%2Fa%0Ab)",
+      "[@a%0Ab%0D%0Ac\u2028d%5Cn](mention:pico/files-tools/file?id=%2Fx%2Fa%0Ab)",
     );
     expect(parseMentions(marker)).toStrictEqual([
       { start: 0, end: marker.length, label, type, id: "/x/a\nb", href: hrefOf(marker) },
     ]);
+  });
+
+  it.each([
+    ["a bracket pair", "[id].tsx", "%5Bid%5D.tsx"],
+    ["a percent sign", "100%.md", "100%25.md"],
+    ["backslashes", "a\\b\\", "a%5Cb%5C"],
+    ["a line feed", "a\nb", "a%0Ab"],
+    ["a carriage return", "a\rb", "a%0Db"],
+    ["an encoded look-alike", "%5B", "%255B"],
+    ["a bracket after text", "a [@notes.md", "a %5B@notes.md"],
+    ["Chinese, a digit and a space", "登录 2.ts", "登录 2.ts"],
+    ["parentheses", "f(1).ts", "f(1).ts"],
+    ["an emoji", "登😀", "登😀"],
+  ])("writes the label with %s and reads it back", (_name, label, written) => {
+    const marker = writeMention({ label, type, id: "/w/x" });
+    expect(marker).toBe(`[@${written}](mention:pico/files-tools/file?id=%2Fw%2Fx)`);
+    expect(parseMentions(marker)[0]?.label).toBe(label);
+  });
+
+  it.each([
+    ["a percent sign", "[@100%.md]", "100%.md"],
+    ["lowercase hex", "[@a%5bb]", "a%5bb"],
+    ["a space code", "[@a%20b]", "a%20b"],
+    ["a bad code", "[@a%zzb%]", "a%zzb%"],
+    ["a coded percent before a code", "[@%255B%5B]", "%5B["],
+  ])("reads a label written by hand with %s as it stands", (_name, open, label) => {
+    const [found] = parseMentions(`${open}(mention:pico/files-tools/file?id=%2Fa)`);
+    expect(found?.label).toBe(label);
+  });
+
+  it("reads a marker after an open marker and a trailing backslash as one mention", () => {
+    const marker = writeMention({ label: "notes.md", type, id: "/w/notes.md" });
+    const [found, ...rest] = parseMentions(`see [@a \\${marker}`);
+    expect(rest).toStrictEqual([]);
+    expect(found).toMatchObject({ start: 9, label: "notes.md", id: "/w/notes.md" });
   });
 
   it("writes a lone surrogate in an id as U+FFFD instead of throwing", () => {
@@ -99,7 +134,8 @@ describe("the mention marker", () => {
   it.each([
     ["[@ repeated", "[@".repeat(500_000)],
     ["unclosed labels", "[@a".repeat(350_000)],
-    ["escaped openers in one label", `[@${"\\[@".repeat(30_000)}]`],
+    ["coded openers in one label", `[@${"%5B@".repeat(30_000)}]`],
+    ["backslashes before openers", `[@a ${"\\[@".repeat(30_000)}]`],
     ["labels without a link", "[@a]".repeat(250_000)],
     ["types without an id", "[@a](mention:a/b/c".repeat(55_000)],
     ["a long id without a close", `[@a](mention:a/b/c?id=${"%2F".repeat(300_000)}`],

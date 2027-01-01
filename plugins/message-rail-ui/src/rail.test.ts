@@ -125,18 +125,23 @@ describe("the rail", () => {
     () =>
       Effect.gen(function* () {
         const mention = writeMention({ label: "harbor", type: "acme/notes-ui/note", id: "1" });
+        const named = ["[id].tsx", "100%.md"].map((label) =>
+          writeMention({ label, type: "acme/notes-ui/note", id: label }),
+        );
         const { list } = yield* show([
           user(1, `see ${mention}, then **bold** and *.ts`),
           user(2, "", [image]),
           user(3, " \n", [image, image]),
           user(4, "look", [image]),
+          user(5, named.join(" and ")),
         ]);
-        yield* holds(() => list().length === 4);
+        yield* holds(() => list().length === 5);
         expect(list().map((row) => row.children[1]?.textContent)).toStrictEqual([
           "see @harbor, then **bold** and *.ts",
           "1 image",
           "2 images",
           "look",
+          "@[id].tsx and @100%.md",
         ]);
       }).pipe(Effect.scoped),
   );

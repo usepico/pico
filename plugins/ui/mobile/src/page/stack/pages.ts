@@ -42,13 +42,21 @@ export const showStack = (
     hosts,
     atRoot,
     host,
+    openSession,
   }: {
     readonly bar: HTMLElement;
     readonly pages: HTMLElement;
     readonly hosts: () => void;
     // Says whether the page is at the bottom of its stack, and answers whether the app has a bar for this host.
     readonly atRoot: (root: boolean) => Effect.Effect<boolean, string>;
-    readonly host: Stream.Stream<{ readonly name: string; readonly hostId: string }>;
+    readonly host: Stream.Stream<{
+      readonly name: string;
+      readonly hostId: string;
+      readonly othersNeedYou?: number;
+    }>;
+    // The sessions to open from the app's bar, already known to exist. Listening is the page's answer that it can open one,
+    // so it starts once the stack is there and before the page says where it is.
+    readonly openSession: Stream.Stream<string>;
   },
   requests: Queue.Dequeue<OpenRequest>,
   shown: PubSub.PubSub<ShownTabs>,
@@ -257,6 +265,19 @@ export const showStack = (
       yield* roots.show(page.id, page.tab);
       tabTitles.show(page.id, page.tab);
     }
+    yield* Effect.forkScoped(
+      Stream.runForEach(openSession, (session) =>
+        Effect.sync(() =>
+          open({
+            feature: "pico/conversation-ui/conversation",
+            props: { session },
+            where: "tab",
+            caller: null,
+          }),
+        ),
+      ),
+      { startImmediately: true },
+    );
     showBar();
     giveTouchesToTop(stack);
     settle();

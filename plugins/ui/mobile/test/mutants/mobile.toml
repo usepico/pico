@@ -1801,3 +1801,177 @@ find = '''    yield* keepFocus;
 '''
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "gives the message field the focus when a control that hands the focus over is pressed and goes, as a card's close button does, though a tap focuses no button" }
+
+id = "phone attention: `about` is not cut"
+file = 'plugins/ui/mobile/src/app/service/attention.ts'
+find = 'if (kept === MAX_ABOUT) break;'
+replace = 'if (false) break;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "cuts `about` to 200 characters and never inside one, an emoji made of several code points included" }
+
+[[mutant]]
+id = "phone attention: `about` is cut inside a character"
+file = 'plugins/ui/mobile/src/app/service/attention.ts'
+find = 'for (const { segment } of segmenter.segment(line)) {'
+replace = 'for (const segment of line) {'
+catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "cuts `about` to 200 characters and never inside one, an emoji made of several code points included" }
+
+[[mutant]]
+id = "phone attention: `about` keeps its line breaks"
+file = 'plugins/ui/mobile/src/app/service/attention.ts'
+find = '.replace(UNWANTED, " ")'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "makes `about` one line, and leaves text that reads right to left and HTML as it is, for the view to draw as text" }
+
+[[mutant]]
+id = "phone attention: bidi overrides stay in `about`"
+file = 'plugins/ui/mobile/src/app/service/attention.ts'
+find = '\u202a-\u202e'
+replace = '\u202a-\u202a'
+catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "takes out the characters that reorder the text around `about`" }
+
+[[mutant]]
+id = "phone attention: every row is kept"
+file = 'plugins/ui/mobile/src/app/service/attention.ts'
+find = 'waiting.slice(0, MAX_WAITING)'
+replace = 'waiting'
+catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "keeps at most 100 rows, the oldest first, and bounds the numbers" }
+
+[[mutant]]
+id = "phone attention: running is not bounded"
+file = 'plugins/ui/mobile/src/app/service/attention.ts'
+find = 'bounded(decoded.value.running, MAX_RUNNING)'
+replace = 'decoded.value.running'
+catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "keeps at most 100 rows, the oldest first, and bounds the numbers" }
+
+[[mutant]]
+id = "phone attention: a session id with a space is kept"
+file = 'plugins/ui/mobile/src/app/service/attention.ts'
+find = '&& !HAS_UNWANTED.test(id)'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "has no attention for something that is not one, and drops a row whose session id cannot go back to its host as it is" }
+
+[[mutant]]
+id = "phone counts: the second try comes after 1 second"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = '[1, 2, 4, 8, 16, 30]'
+replace = '[1, 1, 4, 8, 16, 30]'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries again after 1, 2, 4, 8, 16 and then 30 seconds when a host cannot be reached, and starts over when the phone is online again" }
+
+[[mutant]]
+id = "phone counts: the backoff does not start over when the phone is online"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (woke) failures = 0;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries again after 1, 2, 4, 8, 16 and then 30 seconds when a host cannot be reached, and starts over when the phone is online again" }
+
+[[mutant]]
+id = "phone counts: a connection that ended goes offline at once"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'export const KEPT_LOOK = Duration.seconds(3);'
+replace = 'export const KEPT_LOOK = Duration.seconds(0);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps a host's look for 3 seconds after its connection ended, then says when it ended, and shows it again once it answers" }
+
+[[mutant]]
+id = "phone counts: a refusal is not saved"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'yield* Effect.ignore(shell.unpair(hostId, paired.token));'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "saves that the phone is no longer paired with the token it was refused with, and never dials that pairing again" }
+
+[[mutant]]
+id = "phone counts: the connections stay open in the background"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (paired !== undefined && read.front)'
+replace = 'if (paired !== undefined)'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "closes every connection when the app leaves the front and keeps each host's look, and opens one for each host again when it is back" }
+
+[[mutant]]
+id = "phone counts: a look from before the background is kept for ever"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'export const FIRST_ANSWER = Duration.seconds(5);'
+replace = 'export const FIRST_ANSWER = Duration.seconds(5000);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Offline, with no time, for a look that was kept from before the app left the front when the host does not answer within 5 seconds" }
+
+[[mutant]]
+id = "phone counts: a pico from before the stream is asked again"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = '() => Effect.andThen(answered(null), Effect.never)'
+replace = '() => answered(null)'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "connects to a pico from before the stream with no count and no error, and does not ask it again" }
+
+[[mutant]]
+id = "phone counts: a removed host keeps its line"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'yield* SubscriptionRef.update(lines, ({ [hostId]: _gone, ...rest }) => rest);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "gives each host one connection, ends a removed host's and opens another for a pairing that replaces it only after that one closed, and a host that does not answer delays no other" }
+
+[[mutant]]
+id = "phone say: 99+ is written as the number"
+file = 'plugins/ui/mobile/src/app/view/say.ts'
+find = 'count > 99 ? "99+" : String(count)'
+replace = 'String(count)'
+catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "writes 99+ above 99" }
+
+[[mutant]]
+id = "phone say: the oldest wait is not first"
+file = 'plugins/ui/mobile/src/app/view/say.ts'
+find = '.toSorted((a, b) => a.since - b.since)'
+replace = '.toSorted((a, b) => b.since - a.since)'
+catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "lists the waiting sessions of the other hosts, the oldest first, and counts an offline host, a refused one and the shown one nowhere" }
+
+[[mutant]]
+id = "phone say: the shown host is in Needs you"
+file = 'plugins/ui/mobile/src/app/view/say.ts'
+find = 'host.hostId !== shown && host.paired'
+replace = 'host.paired'
+catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "lists the waiting sessions of the other hosts, the oldest first, and counts an offline host, a refused one and the shown one nowhere" }
+
+[[mutant]]
+id = "phone say: a host that runs something shows idle"
+file = 'plugins/ui/mobile/src/app/view/say.ts'
+find = 'const mark = running > 0 ? "running" : "idle";'
+replace = 'const mark = "idle";'
+catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "says each state in its words, with the icon that goes with it" }
+
+[[mutant]]
+id = "phone say: a wait can be negative"
+file = 'plugins/ui/mobile/src/app/view/say.ts'
+find = 'Math.max(0, now - since)'
+replace = 'now - since'
+catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "writes how long a session waits, and never a negative time" }
+
+[[mutant]]
+id = "phone bar: a tap on a badge only switches"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'Message.PressedWaiting({ hostId: host.hostId, session: oldest.session })'
+replace = 'Message.PressedHost({ hostId: host.hostId })'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "opens the session that waits longest on a tap on a host with a badge, and only switches on one without" }
+
+[[mutant]]
+id = "phone bar: the +N badge counts one for each host"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'sum + waitingOf(counts.lines[host.hostId]).length'
+replace = 'sum + 1'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "writes 99+ above 99, and carries the sum of the hosts behind +N" }
+
+[[mutant]]
+id = "phone back count: 99+ is not written"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'others > 99 ? "99+" : String(others)'
+replace = 'String(others)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/bar.test.ts', title = "writes 99+ above 99, and keeps a number that is not sane out" }
+
+[[mutant]]
+id = "phone back count: a negative number shows"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'Math.max(Math.trunc(self?.othersNeedYou ?? 0), 0)'
+replace = 'Math.trunc(self?.othersNeedYou ?? 0)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/bar.test.ts', title = "writes 99+ above 99, and keeps a number that is not sane out" }
+
+[[mutant]]
+id = "phone back count: VoiceOver is not told"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = '`Back. ${others === 1'
+replace = '`Back ${others === 1'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/bar.test.ts', title = "says how many sessions wait on the user's other hosts, to the eye and to VoiceOver, and names no host" }

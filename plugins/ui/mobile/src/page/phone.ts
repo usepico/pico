@@ -20,7 +20,9 @@ import { writeIcons } from "@usepico/ui-page/icons";
 import { showIcons } from "@usepico/ui-page/show-icons";
 import { registerColors, rememberedTokens, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { OpenHosts, type UpdateState, UpdateStatus, WhichPicoStatus } from "./api.ts";
+import { Connection } from "@usepico/ui-page/front-end";
 import { connectionOf, FrontEnd, type ShownPico } from "./service/front-end.ts";
+import { existing } from "./service/existing.ts";
 import { browserHandover } from "./service/handover.ts";
 import type { Pages } from "./service/pages.ts";
 import { StackStore } from "./service/stack-store.ts";
@@ -197,6 +199,7 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
       Layer.unwrap(
         Effect.gen(function* () {
           const { keyPrefix } = yield* connectionOf(pico, shell);
+          const connection = yield* Connection;
           const written = writeTokens(document.documentElement, rememberedTokens(keyPrefix), first);
           keepShown(keyPrefix);
           const drafts = yield* DraftStore;
@@ -228,6 +231,7 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
                     hosts: () => runFork(leave(true)),
                     atRoot: shell.pages.atRoot,
                     host: shell.host,
+                    openSession: existing(shell.openSession, connection),
                   },
                   requests,
                   tabs,

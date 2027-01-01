@@ -35,8 +35,13 @@ const Native = registerPlugin<{
     (event: "leaving", listener: () => void): Promise<unknown>;
     (
       event: "host",
-      listener: (self: { readonly name: string; readonly hostId: string }) => void,
+      listener: (self: {
+        readonly name: string;
+        readonly hostId: string;
+        readonly othersNeedYou?: number;
+      }) => void,
     ): Promise<unknown>;
+    (event: "openSession", listener: (opened: { readonly session: string }) => void): Promise<unknown>;
   };
 }>("Shell");
 
@@ -78,8 +83,17 @@ export const nativeShell: Shell = {
       Native.addListener("leaving", () => Queue.offerUnsafe(leaving, undefined)),
     ),
   ),
-  host: Stream.callback<{ readonly name: string; readonly hostId: string }>((hosts) =>
+  host: Stream.callback<{
+    readonly name: string;
+    readonly hostId: string;
+    readonly othersNeedYou?: number;
+  }>((hosts) =>
     Effect.promise(() => Native.addListener("host", (self) => Queue.offerUnsafe(hosts, self))),
+  ),
+  openSession: Stream.callback<string>((sessions) =>
+    Effect.promise(() =>
+      Native.addListener("openSession", ({ session }) => Queue.offerUnsafe(sessions, session)),
+    ),
   ),
   pages,
 };

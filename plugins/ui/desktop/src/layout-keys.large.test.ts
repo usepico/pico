@@ -498,7 +498,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           window.page
             .getByRole("navigation", { name: "Sessions" })
-            .locator(`[title$="${session}"] > button`)
+            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
             .click(),
         );
         yield* settled(panels(window), (shown) => shown.length === 2);

@@ -326,7 +326,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         const row = page
           .getByRole("region", { name: "Sidebar" })
-          .locator(`[title$="${s1}"] > button`);
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${s1}"]`);
         yield* promise(() => row.focus());
         yield* script("pico/loop/send", {
           session: s1,
@@ -380,7 +380,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         const row = page
           .getByRole("region", { name: "Sidebar" })
-          .locator(`[title$="${s1}"] > button`);
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${s1}"]`);
         yield* promise(() => row.focus());
         yield* script("pico/loop/send", {
           session: s1,
@@ -432,7 +432,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pickSidebar(window, "Sessions");
         const row = page
           .getByRole("region", { name: "Sidebar" })
-          .locator(`[title$="${s1}"] > button`);
+          .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${s1}"]`);
         yield* promise(() => row.focus());
         yield* answered(yield* newestAsk(script));
         yield* promise(() => card.waitFor({ state: "detached", timeout: 20_000 }));

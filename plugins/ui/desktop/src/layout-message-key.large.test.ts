@@ -52,7 +52,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page
             .getByRole("navigation", { name: "Sessions" })
-            .locator(`[title$="${session}"] > button`)
+            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
             .click(),
         );
         yield* settled(
@@ -152,7 +152,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
         const row = (id: string) =>
-          page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${id}"] > button`);
+          page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${id}"]`);
         yield* promise(() => row(ids[0]).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
@@ -200,7 +202,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
         const row = (id: string) =>
-          page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${id}"] > button`);
+          page
+            .getByRole("navigation", { name: "Sessions" })
+            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${id}"]`);
         yield* promise(() => row(ids[0]).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
@@ -278,7 +282,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page
             .getByRole("navigation", { name: "Sessions" })
-            .locator(`[title$="${session}"] > button`)
+            .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`)
             .click(),
         );
         yield* settled(panels(window), (shown) => shown.length === 2);

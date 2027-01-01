@@ -50,7 +50,9 @@ export const panels = (window: Window) =>
 
 // The row of a session in the session tree, whose tooltip ends with the session's id.
 export const sessionRow = ({ page }: Window, session: string) =>
-  page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${session}"] > button`);
+  page
+    .getByRole("navigation", { name: "Sessions" })
+    .locator(`[data-testid="workspaces-ui/session-opener"][data-session="${session}"]`);
 
 // A row of what the + of a Panel offers: of the New tab box, or of the dropdown while palette-ui is off. The
 // box adds "Go to open tab" to the name of a row whose tab is open. Pass "command" for an entry that an open

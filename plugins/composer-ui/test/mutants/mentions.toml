@@ -475,3 +475,10 @@ file = 'plugins/composer-ui/src/ui/field/popup.ts'
 find = 'if (!shown || !current.rows.some(isChoice)) return false;'
 replace = 'if (!shown) return false;'
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "leaves Up, Down and Enter to the field when the list holds only lines of information, so Enter sends the text" }
+
+[[mutant]]
+id = 'composer-ui: a group of the list does not name itself'
+file = 'plugins/composer-ui/src/ui/field/popup-list.ts'
+find = '''section.setAttribute("aria-label", group);'''
+replace = '''section.setAttribute("aria-label", "");'''
+catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "lists the rows with their group headings, takes Up, Down and Enter, and picks the row as a chip that the draft holds as its marker" }

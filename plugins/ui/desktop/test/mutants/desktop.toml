@@ -3305,3 +3305,17 @@ replace = '''      sidebars: sidebars.commands,
       focusShown: () => undefined,
 '''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab of a Space that a key reopens" }
+
+[[mutant]]
+id = 'desktop layout: a click on the title of a Space renames it instead of showing it'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '''title.addEventListener("click", () => actions.switchTo(space.id));'''
+replace = '''title.addEventListener("click", () => actions.rename(space.id));'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
+
+[[mutant]]
+id = 'desktop layout: the page of a blank Space is not the one the first-open test finds'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''const root = element("div", "pico-empty");'''
+replace = '''const root = element("div", "pico-emptied");'''
+catcher = { test = 'plugins/ui/desktop/src/first-open.large.test.ts', harness = 'vitest-large', title = "ends at the first letter typed in the Space's name while a plugin still loads, and keeps the text and the focus when the plugin has loaded" }

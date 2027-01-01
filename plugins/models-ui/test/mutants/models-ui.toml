@@ -760,3 +760,17 @@ file = 'plugins/models-ui/src/ui/model-picker.module.css'
 find = '0 12px 36px -8px var(--shadow)'
 replace = '0 12px 36px -8px color-mix(in oklab, var(--foreground) 24%, transparent)'
 catcher = { test = 'plugins/ui/desktop/src/shadows.large.test.ts', harness = 'vitest-large', title = "draws a black shadow under each floating layer and darkens the window behind the search box in each appearance, from the shadow and overlay tokens" }
+
+[[mutant]]
+id = "models-ui: the chip shows the model's id in place of its name"
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '''current.model === null ? label : current.name,'''
+replace = '''current.model === null ? label : current.model.model,'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }
+
+[[mutant]]
+id = 'models-ui: an option says nothing of its effort'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = '''"aria-label": efforts.length === 0 ? title : `${title}, ${effortText}`,'''
+replace = '''"aria-label": title,'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it" }

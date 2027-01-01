@@ -2025,7 +2025,7 @@ catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a PNG wit
 id = "files-ui: a JPEG is whole when any end marker is found, a thumbnail's included"
 file = 'plugins/files-ui/src/ui/pictures/object-url.ts'
 find = 'let at = 2;'
-replace = 'if (data.some((byte, at) => byte === 0xff && data[at + 1] === 0xd9)) return true;\n  let at = 2;'
+replace = 'if (data.some((byte, at) => byte === 0xff && data[at + 1] === 0xd9)) return true; let at = 2;'
 catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "judges a PNG and a JPEG by their structure: bytes after the end are fine, a cut one or one whose thumbnail is whole is not" }
 
 [[mutant]]

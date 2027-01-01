@@ -13,6 +13,8 @@
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
+  /* As it is while a mouse selects, so that the window does not style every span again when that begins. */
+  user-select: none;
 }
 
 .scroller:not(:empty) {
@@ -178,17 +180,23 @@
   background: transparent;
 }
 
-/* Fills the gaps between the spans while text is selected, so that the selection does not jump to the end there. */
-.end {
-  position: absolute;
-  inset: 100% 0 0;
-  cursor: default;
+.selecting {
   user-select: none;
-  -webkit-user-select: none;
 }
 
-.layers:active .end {
-  top: 0;
+/* Covers the page under the spans of every part, also where its own part has no text. */
+.gap {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.text:has(> .gap) {
+  z-index: 0;
+  clip-path: none !important;
 }
 
 .overLink .layers,

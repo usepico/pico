@@ -544,3 +544,52 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
+
+[[mutant]]
+id = "pdf-ui: a selection that goes past the end of a line stops before its last letters"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'if (goal !== null) selection.extend(goal.letters, goal.offset);'
+replace = 'void goal;'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "selects a line to its end when the mouse goes on past it, to the side, below it and out of the window, a short last line that the mouse never was on, and a line that it comes to from the space before it" }
+
+[[mutant]]
+id = "pdf-ui: what is beside the text takes the end of a selection"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'root.classList.add(styles.selecting ?? "");'
+replace = 'root.classList.add("none");'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "selects a line to its end when the mouse goes on past it, to the side, below it and out of the window, a short last line that the mouse never was on, and a line that it comes to from the space before it" }
+
+[[mutant]]
+id = "pdf-ui: a selection that goes to where no text is stops before the last letters of its line"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = '? focusOffset >= anchorOffset'
+replace = '? focusOffset < anchorOffset'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "selects a line to its end when the mouse goes on past it, to the side, below it and out of the window, a short last line that the mouse never was on, and a line that it comes to from the space before it" }
+
+[[mutant]]
+id = "pdf-ui: a selection past the end of a line takes the start of the text on its right"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'if (right === null) return left === null ? null : endOf(left.letters);'
+replace = 'if (right === null) return null;'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "selects a line to its end when the mouse goes on past it, to the side, below it and out of the window, a short last line that the mouse never was on, and a line that it comes to from the space before it" }
+
+[[mutant]]
+id = "pdf-ui: a press beside a line selects nothing"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'getSelection()?.collapse(start?.letters ?? null, start?.offset);'
+replace = 'getSelection()?.collapse(null);'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "selects a line to its end when the mouse goes on past it, to the side, below it and out of the window, a short last line that the mouse never was on, and a line that it comes to from the space before it" }
+
+[[mutant]]
+id = "pdf-ui: a handle that a finger drags past a line goes away from it"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'if (!node.contains(end)) return gap.remove();'
+replace = 'return gap.remove();'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "has the handle of a selection that a finger drags past a line stand at the end of that line, and before it at its start" }
+
+[[mutant]]
+id = "pdf-ui: the start handle of a selection takes its end along"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'const backward = meets(Range.END_TO_END) || meets(Range.START_TO_END);'
+replace = 'const backward = false;'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-selection.large.test.ts', harness = 'vitest-large', title = "has the handle of a selection that a finger drags past a line stand at the end of that line, and before it at its start" }

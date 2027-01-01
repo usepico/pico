@@ -3,7 +3,7 @@ import { type Opening, type Pdf, type Refusal, Refused } from "./document.ts";
 import { followed } from "./pages/links.ts";
 import { Pages } from "./pages/pages.ts";
 import type { Place } from "./pages/rows.ts";
-import { wakesText } from "./pages/selection.ts";
+import { dragsOverText, handlesOverText, wakesText } from "./pages/selection.ts";
 import type { Lack, Standing } from "./standing.ts";
 import { isWhole } from "./whole.ts";
 
@@ -87,6 +87,8 @@ export class Viewer {
     );
     followed(scroller, signal);
     wakesText(scroller, signal);
+    dragsOverText(scroller, signal);
+    handlesOverText(scroller, signal);
     this.#sizes.observe(scroller);
     this.#watchRatio();
   }

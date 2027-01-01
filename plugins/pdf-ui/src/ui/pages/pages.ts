@@ -285,9 +285,6 @@ export class Pages {
     };
     await this.#pdf.text(page.at, part, ends.signal).catch(() => undefined);
     if (ends.signal.aborted) return;
-    const end = document.createElement("div");
-    end.className = styles.end ?? "";
-    layers.append(end);
     this.#layering = null;
     this.#work();
   }

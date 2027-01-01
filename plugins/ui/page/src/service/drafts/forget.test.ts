@@ -33,7 +33,10 @@ for (const sent of [false, true])
       yield* store.forget([s1]);
       expect((yield* drafts.of(s2)).text).toBe("unsent words");
       const next = yield* open(file);
+      yield* next.store.forget([s1]);
       expect((yield* next.drafts.of(s2)).text).toBe("unsent words");
+      yield* next.store.written;
+      expect((yield* (yield* open(file)).drafts.of(s2)).text).toBe("unsent words");
     }).pipe(Effect.scoped),
   );
 

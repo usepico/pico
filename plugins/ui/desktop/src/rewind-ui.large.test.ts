@@ -22,6 +22,7 @@ import {
   conversationOf,
   fieldIsFocused,
   fieldOf,
+  gapUnder,
   hasLoaded,
   holdingSend,
   lastRequest,
@@ -589,21 +590,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     () =>
       Effect.gen(function* () {
         const { window, turn } = yield* startRewindHome();
-        const { page } = window;
         yield* turn("tool: echo hi");
         yield* openSession(window);
         const conversation = conversationOf(window);
         const message = userRow(conversation, "tool: echo hi");
         const steps = conversation.locator('[data-type="pico/conversation-ui/steps"]');
         yield* promise(() => steps.waitFor());
-        const gap = promise(async () => {
-          const bubble = await message.locator("p").last().boundingBox();
-          const next = await steps.boundingBox();
-          return (next?.y ?? 0) - ((bubble?.y ?? 0) + (bubble?.height ?? 0));
-        });
+        const gap = gapUnder(message, steps);
         expect(yield* gap).toBeCloseTo(17, 1);
 
-        const toggle = steps.locator("button[aria-expanded]").first();
+        const toggle = steps.getByRole("button", { name: /Worked for/u });
         const edit = message.getByTestId("rewind-ui/edit");
         for (const open of [false, true]) {
           yield* promise(() => message.hover());
@@ -617,7 +613,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         }
         yield* promise(() => message.hover());
         yield* promise(() => edit.click());
-        yield* promise(() => page.getByTestId("rewind-ui/editing").waitFor());
+        yield* promise(() => window.page.getByTestId("rewind-ui/editing").waitFor());
       }).pipe(Effect.scoped),
     300_000,
   );

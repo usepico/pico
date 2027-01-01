@@ -118,6 +118,14 @@ export const userRow = (conversation: Locator, text: string) =>
     .and(conversation.page().locator('[data-type="pico/conversation-ui/user"]'))
     .filter({ hasText: text });
 
+// The space between the bottom of a message's bubble and the top of the row after it.
+export const gapUnder = (message: Locator, next: Locator) =>
+  promise(async () => {
+    const bubble = await message.locator("p").boundingBox();
+    const below = await next.boundingBox();
+    return (below?.y ?? 0) - ((bubble?.y ?? 0) + (bubble?.height ?? 0));
+  });
+
 export const fieldOf = ({ page }: Window) => page.locator("[data-message-field]");
 
 export const fieldIsFocused = ({ page }: Window) =>

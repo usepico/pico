@@ -443,3 +443,10 @@ file = 'plugins/ask/src/index.ts'
 find = 'about: questions[0]?.question ?? "",'
 replace = 'about: "",'
 catcher = { test = 'plugins/ask/src/ask.test.ts', title = "stores the questions as one entry, ends the run WaitingForUser after one model request, and tells the model the answer comes as the user's next message" }
+
+[[mutant]]
+id = 'ask: the line that reopens the questions has no test id'
+file = 'plugins/ask/src/ui/pages.ts'
+find = '.attr("data-testid", "ask/reopen")'
+replace = '.attr("data-testid", "")'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "closes on the close button without sending, brings the message field back with its draft and one line that opens the card again with the answers kept, also in a window that opens later" }

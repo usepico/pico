@@ -1,12 +1,16 @@
 # @usepico/images-ui
 
-Draws an image from its reference in the desktop window, at its own size or as wide as the space it is in.
+Shows the images of a reply, and any image that pico holds, in the desktop window.
 
-Owns: the Feature `pico/images-ui/image`, and the embed type `pico/images-ui/image` with its EmbedView `pico/images-ui/image/embed-view`, which draws the pictures in replies through `Image`.
+![A reply with an image](docs/reply.png)
 
-Rules for other plugins:
+## How it behaves
 
-- Front-end code that shows an image of `pico/images` renders `Image` with the image's reference and never reads the bytes itself.
-- `Image` is phrasing content, so it may stand inside a paragraph. It reads the image when it is mounted, so code that hides an image leaves it out of the view.
-- Code that shows an image gives `Image.render` a `fallback` that says the image is missing, for when `pico/images-ui` is off.
-- A daemon plugin whose UI plugin replaces `Image` requires `ImagesUiApi`.
+- An image keeps its own size, and shrinks to the width of the space it is in.
+- An image that has not loaded yet, while pico is not connected, says "Image available when connected to pico" and tries again every second. A loaded image stays.
+- An image that cannot be read says "The image could not be loaded" and the reason.
+- In a reply, `![alt](address)` shows the image in place when the address is a file path or an `http` or `https` address of a PNG, JPEG, GIF or WebP picture that pico can read. A `file://` address stays a link.
+
+## Watch out
+
+- Code that shows an image renders `Image` with the image's reference: [Show an image](docs/show-an-image.md).

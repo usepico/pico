@@ -129,6 +129,7 @@ describe("the items of the row", () => {
       const { element } = yield* show(daemon, s2, undefined, [one.plugin]);
       yield* until(() => element.querySelector("[data-item]") !== null);
       expect(element.querySelector("[data-item]")?.textContent).toBe(`one ${s2}`);
+      expect(element.querySelector('[data-testid="composer-ui/row"] [data-item]')).not.toBeNull();
     }).pipe(Effect.scoped),
   );
 });

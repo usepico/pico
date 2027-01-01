@@ -255,26 +255,29 @@ export const ComposerView = Html.component({
                     held ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
                   )
                   .onMount(MessageEditor({ session, text: draft.text, seen })),
-                h.div.class(styles.row).children(
-                  ...rowGroups(h, {
-                    items,
-                    session,
-                    button,
-                    sendProps,
-                    pressed: ComposerMessage.Pressed(),
-                    attached: (files) => ComposerMessage.Attached({ files }),
-                    reported: (problem) => ComposerMessage.ModelReported({ problem }),
-                  }),
-                  button !== "Send" &&
-                    h.span
-                      .key(session)
-                      .class(styles.hidden)
-                      .onMount(
-                        WatchLink({ session }).pipe(
-                          Mount.map((gone) => ComposerMessage.LinkChanged({ away: gone })),
+                h.div
+                  .class(styles.row)
+                  .attr("data-testid", "composer-ui/row")
+                  .children(
+                    ...rowGroups(h, {
+                      items,
+                      session,
+                      button,
+                      sendProps,
+                      pressed: ComposerMessage.Pressed(),
+                      attached: (files) => ComposerMessage.Attached({ files }),
+                      reported: (problem) => ComposerMessage.ModelReported({ problem }),
+                    }),
+                    button !== "Send" &&
+                      h.span
+                        .key(session)
+                        .class(styles.hidden)
+                        .onMount(
+                          WatchLink({ session }).pipe(
+                            Mount.map((gone) => ComposerMessage.LinkChanged({ away: gone })),
+                          ),
                         ),
-                      ),
-                ),
+                  ),
                 noModel !== undefined &&
                   h.p
                     .class(styles.note)

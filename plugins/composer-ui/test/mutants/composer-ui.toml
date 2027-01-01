@@ -1873,3 +1873,10 @@ file = 'plugins/composer-ui/src/ui/starting.ts'
 find = 'workspace: workspace === noWorkspace ? null : workspace,'
 replace = 'workspace,'
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = 'goes to no workspace when the draft chose none: pico/workspaces/open gets null, and a Retry after any lost answer sends it once, to one session' }
+
+[[mutant]]
+id = 'composer-ui: the bottom row has no test id'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '.attr("data-testid", "composer-ui/row")'
+replace = '.attr("data-testid", "")'
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "gives an item the session of its composer" }

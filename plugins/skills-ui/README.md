@@ -1,10 +1,14 @@
 # @usepico/skills-ui
 
-Offers the user's skills as a group of the list that typing @ in the message field opens.
+Lists your skills in the `@` list of the message field, and opens a skill's file when you click its chip in a sent message.
 
-Owns: the source `pico/skills-ui/skills`, titled Skills, the Feature `pico/skills-ui/skill-page` with props `{ path }`, which draws `FilePage` of pico/files-ui for the path and is named by the skill's folder, and the claim of skill mentions through `pico/ui/links`.
+The group is titled Skills. The picture in the [`mentions-ui`](../mentions-ui/README.md) README shows it.
 
-Rules for other plugins:
+## How it behaves
 
-- The skill page says that the file page is not available while pico/files-ui is off. pico/skills-ui does not require pico/files-ui, which would take the Skills group out of the list.
-- The group lists what `pico/skills/list` answers for the session, ranked by `matchItems` of `pico/palette-ui`, so that a skill whose name matches the query comes before one whose description does.
+- The group lists the skills of the session. A skill whose name matches what you typed comes before one that only its description matches.
+- A skill chip in a sent message opens the skill's `SKILL.md` in a tab named after the skill's folder.
+
+## Watch out
+
+- The skill's tab needs [`files-ui`](../files-ui/README.md). While it is off, the tab says "The file page is not available". skills-ui does not require files-ui, because that would take the Skills group out of the list too.

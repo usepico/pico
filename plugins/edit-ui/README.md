@@ -1,10 +1,16 @@
 # @usepico/edit-ui
 
-Shows each call of the model's `edit` tool in the conversation as a diff of the file, drawn by `pico/diff-ui`: the path, then the lines that changed with the line numbers and signs `pico/files-tools` stores.
+Shows the model's `edit` calls in the conversation as a diff.
 
-Owns: the tool view type `pico/edit-ui/edit` and its ToolView.
+![An opened edit call: the path and one line replaced](docs/edit.png)
 
-Rules for other plugins:
+## How it behaves
 
-- It draws only a call that succeeded with the action `pico/files-tools/edit` and a readable diff; every other call of `edit` shows as `pico/conversation-ui` draws it. A plugin that draws `edit` differently drops this plugin's entry from the `pico/conversation-ui/tools` hook in a later stage, or lists its own entry after it, which shows instead with a warning.
-- It requires `DiffUiApi`, so with `pico/diff-ui` off, which `pico/files-ui` off causes, it is off too and `pico/conversation-ui` draws every `edit` call.
+- Open the edit call in the folded work row to see the path, then the changed lines with the line numbers and signs that `pico/files-tools` stored.
+- The diff is drawn by [`diff-ui`](../diff-ui/README.md).
+- It draws only an `edit` call that `files-tools` carried out, that succeeded and that has a readable diff. Every other call of `edit` shows as [`conversation-ui`](../conversation-ui/README.md) draws a tool call: its name, input and result as text.
+
+## Watch out
+
+- edit-ui is off while `diff-ui` is off, which `files-ui` being off causes. Every `edit` call then shows as text.
+- A plugin that draws `edit` differently drops this plugin's entry from the `tools` hook. The hook's description in [src/api.ts of conversation-ui](../conversation-ui/src/api.ts) says how.

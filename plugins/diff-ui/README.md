@@ -1,13 +1,17 @@
 # @usepico/diff-ui
 
-Draws a diff of a file, and shows a `.patch` or `.diff` file as diffs in the file page.
+Draws the diff of a file, and shows a `.patch` or `.diff` file as diffs in the file page.
 
-Owns: the Feature `DiffView`, which other plugins render, and the view `pico/diff-ui/patch`, offered for text files whose name ends in `.patch` or `.diff`, in any case.
+![A patch file in the file page, drawn as one diff with two added lines and one removed](docs/patch.png)
 
-Rules for other plugins:
+## How it behaves
 
-- `DiffView` draws one file: its path, the label of its `change`, the hunks you pass and your `notes` below them. It owns the line numbers, signs, row colors and syntax colors, so a plugin draws no diff of its own. The syntax is the language of `path`, tokenized for each hunk as its old side (context and removed lines) and its new side (context and added lines), so a color can be wrong inside a comment or string that began before the hunk.
-- A hunk is a list of rows with a sign and the line number to show; the gap between two hunks is drawn, and nothing else is.
-- With `height: "capped"` the diff is at most 220 px high and scrolls inside; with `"content"` it is as high as its rows and the page scrolls.
-- A copy of a selection holds each row's sign and text and no line number.
-- A plugin that offers the diff of a file requires `DiffUiApi`, so that it is off when this plugin is.
+- The file page offers the diff view for text files whose name ends in `.patch` or `.diff`, in any case.
+- Each file of the patch is drawn with its path and the kind of change, its hunks and the line numbers.
+- An empty file says "This file is empty." A file with no diff in it, such as a combined git patch, shows as text with a note. Text between the diffs of a patch shows as text too.
+- [`edit-ui`](../edit-ui/README.md) uses the same diff for the model's edits.
+
+## Watch out
+
+- The syntax color of a line comes from its own hunk, so it can be wrong inside a comment or string that began before the hunk.
+- Code that draws a diff uses `DiffView`: [Draw a diff](docs/draw-a-diff.md).

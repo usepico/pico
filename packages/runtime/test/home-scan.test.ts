@@ -12,6 +12,7 @@ import {
   scanHome,
   unexplained,
   unreached,
+  unseen,
 } from "./home-scan.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4TR";
@@ -42,9 +43,9 @@ describe("scanHome", () => {
     symlinkSync(`/elsewhere/${session.toLowerCase()}`, join(home, "link"));
     expect(places(scanHome(home, needles))).toEqual([
       ["its word", "note", undefined, undefined],
+      ["the id of the session", "link", undefined, undefined],
       ["the id of the session", `data/${session}`, undefined, undefined],
       ["the id of the session", `data/${session}/out.txt`, undefined, undefined],
-      ["the id of the session", "link", undefined, undefined],
     ]);
   });
 
@@ -74,6 +75,7 @@ describe("scanHome", () => {
   it("does not count a deleted row that stays in the file's free pages or in a write-ahead log", () => {
     const home = newHome();
     const journaled = new Database(join(home, "journaled.db"));
+    journaled.run("PRAGMA secure_delete = OFF");
     journaled.run("CREATE TABLE notes (body TEXT)");
     journaled.run("INSERT INTO notes VALUES (?)", [`xqquokka ${"x".repeat(200)}`]);
     journaled.run("DELETE FROM notes");
@@ -106,6 +108,50 @@ describe("scanHome", () => {
     expect(scanHome(home, needles)).toEqual([]);
   });
 
+  it("gives a different scan when a file under the folder of a session changes, and when it is emptied", () => {
+    const home = newHome();
+    mkdirSync(join(home, "data", session), { recursive: true });
+    const file = join(home, "data", session, "pic.png");
+    writeFileSync(file, "picture");
+    const before = scanHome(home, needles);
+    writeFileSync(file, "another picture");
+    const changed = scanHome(home, needles);
+    writeFileSync(file, "");
+    const emptied = scanHome(home, needles);
+    expect(changed).not.toEqual(before);
+    expect(emptied).not.toEqual(changed);
+    expect(scanHome(home, needles)).toEqual(emptied);
+  });
+
+  it("reads a file that only looks like a sidecar", () => {
+    const home = newHome();
+    writeFileSync(join(home, "notes"), "plain");
+    writeFileSync(join(home, "notes-wal"), "said xqquokka");
+    expect(places(scanHome(home, needles))).toEqual([
+      ["its word", "notes-wal", undefined, undefined],
+    ]);
+  });
+
+  it("finds a hit in a generated column", () => {
+    const home = newHome();
+    const database = new Database(join(home, "gen.db"));
+    database.run("CREATE TABLE t (a TEXT, b TEXT GENERATED ALWAYS AS (upper(a)) VIRTUAL)");
+    database.run("INSERT INTO t (a) VALUES ('xqquokka')");
+    database.close();
+    expect(places(scanHome(home, needles))).toEqual([
+      ["its word", "gen.db", "t", "a"],
+      ["its word", "gen.db", "t", "b"],
+    ]);
+  });
+
+  it("throws for an fts5 index with a trigram tokenizer, which cuts words", () => {
+    const home = newHome();
+    const database = new Database(join(home, "tri.db"));
+    database.run("CREATE VIRTUAL TABLE words USING fts5(text, tokenize = 'trigram')");
+    database.close();
+    expect(() => scanHome(home, needles)).toThrow(/^cannot read tri\.db: .*trigram/u);
+  });
+
   it("throws, naming the file, for a database it cannot read", () => {
     const home = newHome();
     writeFileSync(
@@ -117,15 +163,24 @@ describe("scanHome", () => {
 });
 
 const allowed: ReadonlyArray<Allowed> = [
-  { database: /\/marks\.db$/u, table: "deleted", column: "id", reason: "kept on purpose" },
-  { path: /^data\/workspaces\/[^/]+\/[0-9A-Z]+$/u, reason: "folder of a session" },
+  {
+    database: /\/marks\.db$/u,
+    table: "deleted",
+    column: "id",
+    reason: "kept on purpose",
+  },
+  {
+    path: /^data\/workspaces\/[^/]+\/[0-9A-Z]+$/u,
+    reason: "folder of a session",
+  },
 ];
 
 const hit = (where: string, table?: string, column?: string): Hit => ({
   needle: "the id of the session",
+  kind: table === undefined ? "name" : "cell",
   where,
   ...(table === undefined ? {} : { table, column: column ?? "" }),
-  value: table === undefined ? "name" : "v",
+  value: "v",
 });
 
 describe("unexplained", () => {
@@ -152,26 +207,17 @@ describe("unreached", () => {
   const storing = new Map([
     ["pins", "@usepico/pins"],
     ["made-up", "@usepico/made-up"],
-    ["profiles", "@usepico/profiles"],
   ]);
 
-  it("names a plugin that stores session data and has no hit in its own folder of the home, unless it is excused", () => {
+  it("names a plugin that stores session data and has no hit in its own folder of the home", () => {
     const found = [hit("data/@usepico/pins/pins.db", "pins", "session")];
-    expect(unreached(storing, found, { profiles: "it cannot be seeded" })).toEqual({
-      missing: [["made-up", "@usepico/made-up"]],
-      stale: [],
-    });
+    expect(unreached(storing, found)).toEqual([["made-up", "@usepico/made-up"]]);
+    expect(unreached(storing, [...found, hit("data/@usepico/made-up/x", "t", "c")])).toEqual([]);
   });
+});
 
-  it("names an excuse for a plugin that has a hit now, or stores nothing", () => {
-    const found = [
-      hit("data/@usepico/pins/pins.db", "pins", "session"),
-      hit("data/@usepico/made-up/made-up.db", "made_up", "session"),
-      hit("data/@usepico/profiles/profiles.db", "assignments", "session"),
-    ];
-    expect(unreached(storing, found, { profiles: "x", gone: "y" })).toEqual({
-      missing: [],
-      stale: ["profiles", "gone"],
-    });
+describe("unseen", () => {
+  it("names each needle that no hit carries, by label", () => {
+    expect(unseen(needles, [hit("a", "t", "c")])).toEqual([needles[1]]);
   });
 });

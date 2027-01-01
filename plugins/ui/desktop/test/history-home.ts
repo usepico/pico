@@ -1,6 +1,7 @@
 // A home with the workspace harbor and sessions whose messages hold known words, and what a person sees of the
 // search box's Messages group and of the conversation it opens.
 import * as Effect from "effect/Effect";
+import { arrivingAttribute } from "@usepico/ui/client";
 import type { Window } from "./electron.ts";
 import { promise } from "./layout-window.ts";
 import { homeWithSessions, sessions } from "./palette-home.ts";
@@ -182,4 +183,60 @@ export const pickRow = ({ page }: Window, words: string) =>
       .getByRole("option")
       .filter({ hasText: words })
       .evaluate((row) => (row as HTMLElement).click()),
+  );
+
+export interface ArrivingLog {
+  readonly set: ReadonlyArray<number>;
+  readonly removed: ReadonlyArray<number>;
+  readonly shown: number | null;
+}
+
+// Records from now on, in performance.now() milliseconds, when the conversation of the session gets and loses
+// its data-arriving attribute, and when a row of it first holds the words. Each change is a record of its own,
+// so a set and a removal in one task count twice. Call it before the pick that is to be checked.
+export const watchArriving = ({ page }: Window, session: string, words: string) =>
+  promise(() =>
+    page.evaluate(
+      ({ session, words, name }) => {
+        const log = { set: [] as number[], removed: [] as number[], shown: null as number | null };
+        (globalThis as unknown as { __arriving: typeof log }).__arriving = log;
+        const sectionOf = () => document.querySelector(`section[aria-label="Session ${session}"]`);
+        new MutationObserver((changes) => {
+          const now = performance.now();
+          const mine = changes.filter(
+            ({ type, target }) =>
+              type === "attributes" &&
+              target instanceof Element &&
+              target.closest(`section[aria-label="Session ${session}"]`) !== null,
+          );
+          mine.forEach(({ oldValue, target }, at) => {
+            if (oldValue === null) log.set.push(now);
+            else {
+              const next = mine.slice(at + 1).find((each) => each.target === target);
+              const removed =
+                next === undefined
+                  ? !(target as Element).hasAttribute(name)
+                  : next.oldValue === null;
+              if (removed) log.removed.push(now);
+            }
+          });
+          if (log.shown === null) {
+            const rows = [...(sectionOf()?.querySelectorAll("li[data-seqs]") ?? [])];
+            if (rows.some((row) => row.textContent?.includes(words))) log.shown = now;
+          }
+        }).observe(document, {
+          attributes: true,
+          attributeFilter: [name],
+          attributeOldValue: true,
+          subtree: true,
+          childList: true,
+        });
+      },
+      { session, words, name: arrivingAttribute },
+    ),
+  );
+
+export const arrivingLog = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => (globalThis as unknown as { __arriving: ArrivingLog }).__arriving),
   );

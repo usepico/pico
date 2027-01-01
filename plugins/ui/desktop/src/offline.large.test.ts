@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import type { Locator } from "playwright";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import { s1, s1Entries } from "@usepico/conversation-ui/testing";
+import { s1, s1EntriesShown } from "@usepico/conversation-ui/testing";
 import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
@@ -122,7 +122,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           projects: [project],
         })) as { readonly id: string };
         yield* script("pico/transcript/create", { id: s1, cwd: project });
-        yield* script("pico/transcript/write", { session: s1, entries: s1Entries });
+        yield* script("pico/transcript/write", { session: s1, entries: s1EntriesShown });
         yield* script("pico/loop/create", { id: s2, cwd: project, model: fable });
         const attached = (yield* script("pico/images/add", {
           session: s2,

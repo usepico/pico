@@ -45,6 +45,9 @@ describe("the bash tool", () => {
           Effect.gen(function* () {
             yield* started(cwd);
             const first = yield* answer(models, calls("bash", { command: "sleep 35; echo done" }));
+            const called = yield* until(S1, (all) =>
+              all.some(({ kind }) => kind === "model-result"),
+            );
             const from = yield* Clock.currentTimeMillis;
             const second = yield* nextRequest(models);
             const millis = (yield* Clock.currentTimeMillis) - from;
@@ -55,7 +58,7 @@ describe("the bash tool", () => {
             yield* reply(third, text("好"));
             yield* until(S1, runEnds(1));
             yield* Effect.sleep("2 seconds");
-            return { first, millis, woke, listed, entries: yield* until(S1, runEnds(1)) };
+            return { first, called, millis, woke, listed, entries: yield* until(S1, runEnds(1)) };
           }),
         );
         const [command] = yield* commandDirs(dir);
@@ -99,6 +102,7 @@ describe("the bash tool", () => {
           {
             from: "pico/jobs",
             notice: true,
+            start: seen.called.at(-1)?.seq,
             text: `"sleep 35; echo done" done (pico/shell, job ${job})\ndone\n[exit code 0]\n[output: ${log}]`,
           },
         ]);

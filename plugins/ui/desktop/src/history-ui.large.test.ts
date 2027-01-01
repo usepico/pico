@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import {
+  arrivingLog,
   endedRun,
   homeWithMessages,
   longSession,
@@ -12,6 +13,7 @@ import {
   standing,
   typeInBox,
   unreadSession,
+  watchArriving,
   watchMarks,
 } from "../test/history-home.ts";
 import { mod, press } from "../test/keys-home.ts";
@@ -485,18 +487,41 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: layoutId,
           input: entries.entries[0]?.seq,
         } as never);
+        const after = "Did the rewind go through?";
+        yield* script("pico/transcript/write", {
+          session: layoutId,
+          entries: [
+            {
+              kind: "input",
+              key: "01KDVDNAZ9GMVY4WD7SYAFTER1",
+              data: { from: "pico/server", text: after },
+            },
+          ],
+        } as never);
         yield* messagesFor(window, "stale", 1);
+        yield* watchArriving(window, layoutId, after);
         yield* press(window, "Enter");
         const section = page.locator(`section[aria-label="Session ${layoutId}"]`);
         yield* promise(() => section.waitFor());
-        yield* Effect.sleep("2 seconds");
-        const shown = yield* promise(() => section.innerText());
-        expect(shown).not.toContain("Loading");
-        const hidden = yield* settled(
-          standing(window, layoutId, "stale"),
-          (now) => now?.everMarked === true,
+        // The message sent after the rewind shows only once the page has its entries and has hidden the
+        // taken-back ones, so a check made before that cannot pass.
+        yield* settled(
+          standing(window, layoutId, after),
+          (now) => now?.visible === true,
+          "30 seconds",
         );
-        expect(hidden?.visible).toBe(true);
+        // The conversation waits for the place of the taken-back message and must give that up by itself,
+        // not at its 10 s limit: the wait ended no later than 2 s after the new message showed.
+        const log = yield* settled(
+          arrivingLog(window),
+          ({ removed, shown }) => removed.length > 0 && shown !== null,
+          "20 seconds",
+        );
+        expect(log.set.length).toBeGreaterThan(0);
+        expect((log.removed[0] ?? Infinity) - (log.shown ?? 0)).toBeLessThan(2_000);
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(() => section.innerText())).not.toContain("Loading");
+        expect(yield* standing(window, layoutId, "stale")).toBeNull();
         expect(
           yield* promise(() => section.getByRole("textbox", { name: "Message" }).count()),
         ).toBe(1);

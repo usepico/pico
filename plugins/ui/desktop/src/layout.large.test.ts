@@ -30,6 +30,7 @@ import {
   onlyPluginData,
 } from "../test/layout-window.ts";
 import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
+import { tabStopsInHiddenSpace } from "../test/hidden-space.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
@@ -416,6 +417,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           expect(Math.abs(width - (widths(before)[at] ?? 0))).toBeLessThanOrEqual(1),
         );
         yield* waitFor((yield* shownIn(window, 1)).getByText("buy milk", { exact: true }));
+
+        // Space 2 came back without being shown: a button in it that sets itself visible takes no Tab stop.
+        expect(yield* tabStopsInHiddenSpace(window)).toEqual([]);
       }).pipe(Effect.scoped),
     120_000,
   );

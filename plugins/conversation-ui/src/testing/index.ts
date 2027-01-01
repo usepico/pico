@@ -63,6 +63,12 @@ export const s1Entries: ReadonlyArray<NewEntry> = [
   { kind: "run-end", data: { _tag: "Done" } },
 ];
 
+// s1Entries for a window with pico/rewind-ui, which hides every row a rewind took back: the rewind is
+// swapped for another plugin's entry, so that the first batch stays shown and the seqs stay the same.
+export const s1EntriesShown: ReadonlyArray<NewEntry> = s1Entries.map((entry) =>
+  entry.kind === "rewind" ? { kind: "acme/todo", data: { items: ["b"] } } : entry,
+);
+
 // The entries as the transcript holds them when they are its first: seqs 1 to 17, a second apart.
 export const s1Stored: ReadonlyArray<Entry> = s1Entries.map(({ kind, key, data }, index) =>
   Schema.decodeSync(Entry)({

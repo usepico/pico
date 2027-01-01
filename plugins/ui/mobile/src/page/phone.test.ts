@@ -30,9 +30,6 @@ beforeEach(() => {
   HTMLElement.prototype.hidePopover = () => {};
   // The stand-in for CSS in phoneDocument has no escape, which the dialog kit calls.
   Object.assign(CSS, { escape: (text: string) => text });
-  // A page that opens slides in over 400 ms, and happy-dom rejects the second animation's finished promise when the first
-  // one's end cancels it, long after the test. With Reduce Motion a page opens without a slide.
-  window.matchMedia = () => ({ matches: true }) as MediaQueryList;
 });
 
 type Phone = Effect.Success<ReturnType<typeof phoneShell>>;

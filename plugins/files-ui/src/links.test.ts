@@ -71,6 +71,12 @@ describe("the path a link names", () => {
 });
 
 describe("the handler of the links hook", () => {
+  it("names the line as the place a click goes to, and no place for a link without a line", () => {
+    const at = (href: string) => claimPaths.run({ href, base, target: null }).target;
+    expect(at("src/app.ts:62-72")).toMatchObject({ at: { line: { from: 62, to: 72 } } });
+    expect(at("src/app.ts")).not.toHaveProperty("at");
+  });
+
   it("claims a path for the file page in the final stage, and leaves a link another plugin claimed with that plugin", () => {
     expect(claimPaths.stage).toBe("final");
     expect(claimPaths.run({ href: "src/app.ts:12", base, target: null })).toStrictEqual({
@@ -79,6 +85,7 @@ describe("the handler of the links hook", () => {
       target: {
         feature: "pico/files-ui/file-page",
         props: { path: "/tmp/w/src/app.ts", line: { from: 12, to: 12 } },
+        at: { line: { from: 12, to: 12 } },
       },
     });
     const claimed = {

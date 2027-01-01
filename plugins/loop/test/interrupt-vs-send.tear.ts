@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
@@ -24,7 +25,7 @@ type Snapshot = { readonly runs: ReadonlyArray<string> };
 
 // The first request of the first run gets no answer, so only the interrupt can end that run. Every
 // later request gets one.
-const interruptWhileSending = (dir: string) =>
+const interruptWhileSending = (dir: string, logs: Array<string>) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
     return yield* asUi(
@@ -54,20 +55,39 @@ const interruptWhileSending = (dir: string) =>
       }),
       { dir },
     );
-  }).pipe(Effect.scoped, Effect.provide(Logger.layer([])));
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      Logger.layer([
+        Logger.make(({ logLevel, message, cause }) => {
+          if (logLevel === "Info" || logLevel === "Debug" || logLevel === "Trace") return;
+          logs.push(
+            `${logLevel} ${String(message)} ${cause.reasons.length === 0 ? "" : Cause.pretty(cause)}`,
+          );
+        }),
+      ]),
+    ),
+  );
 
 class Trial {
   readonly scheduler = new EffectHostScheduler();
   readonly dir = mkdtempSync(join(tmpdir(), "pico-tear-"));
+  readonly logs: Array<string> = [];
   snapshot: Snapshot = { runs: [] };
 }
 
 const loop = host<Trial, "interrupt-while-sending", void, Snapshot>({
   open: () => new Trial(),
   act: async (trial) => {
-    trial.snapshot = await trial.scheduler.run(
-      interruptWhileSending(trial.dir) as Effect.Effect<Snapshot>,
-    );
+    try {
+      trial.snapshot = await trial.scheduler.run(
+        interruptWhileSending(trial.dir, trial.logs) as Effect.Effect<Snapshot>,
+      );
+    } catch (error) {
+      throw new Error(`${String(error)}\nLogged during the trial:\n${trial.logs.join("\n")}`, {
+        cause: error,
+      });
+    }
   },
   observe: (trial) => trial.snapshot,
   scheduler: (trial) => trial.scheduler,

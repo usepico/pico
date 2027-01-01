@@ -231,7 +231,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         const words: Words = { place: "beacon", fix: "polishing", reading: "Tide" };
         const beam = beamOf(words);
         yield* longTalk(made, longSession, words);
-        yield* addSessions(made, [[tideId, "Check the quay tables"]]);
+        yield* addSessions(made, [[tideId, "Check Tuesday's tables"]]);
         yield* tideTalk(made, tideId, "quay", false);
         yield* script("pico/sessions/spawn", {
           prompt: "the quay chart for the child",
@@ -335,9 +335,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         const made = yield* Harbor.home;
         const { script } = made;
         const unreadSession = newSessionId();
-        yield* unreadTalk(made, unreadSession, "mooring", "Saturday mooring");
+        yield* unreadTalk(made, unreadSession, "mooring", "Saturday berths 4");
         const shortSession = newSessionId();
-        yield* shortTalk(made, shortSession, "tugboat", "Noon tugboat");
+        yield* shortTalk(made, shortSession, "tugboat", "Noon schedule 4");
         const window = yield* launched(made.home.home, yield* tempDir);
         yield* emulateFocus(window, true);
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -379,7 +379,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         const made = yield* Harbor.home;
         const { script } = made;
         const unreadSession = newSessionId();
-        yield* unreadTalk(made, unreadSession, "anchorage", "Saturday anchorage");
+        yield* unreadTalk(made, unreadSession, "anchorage", "Saturday berths 5");
         const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -429,7 +429,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         const made = yield* Harbor.home;
         const { script } = made;
         const unreadSession = newSessionId();
-        yield* unreadTalk(made, unreadSession, "wharf", "Saturday wharf");
+        yield* unreadTalk(made, unreadSession, "wharf", "Saturday berths 6");
         const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -474,7 +474,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
       Effect.gen(function* () {
         const made = yield* Harbor.home;
         const [shortSession, longSession] = [newSessionId(), newSessionId()];
-        yield* shortTalk(made, shortSession, "ferry", "Noon ferry");
+        yield* shortTalk(made, shortSession, "ferry", "Noon schedule 7");
         yield* longTalk(made, longSession, { place: "buoy", fix: "painting", reading: "Gauge" });
         const window = yield* launched(made.home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -507,8 +507,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         const { script } = made;
         const [layoutId, tideId] = [newSessionId(), newSessionId()];
         yield* addSessions(made, [
-          [layoutId, "Fix stale dredge chart"],
-          [tideId, "Check the dredge tables"],
+          [layoutId, "Fix the harbor dashboard"],
+          [tideId, "Check Monday's tables"],
         ]);
         yield* layoutTalk(
           made,

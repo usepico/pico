@@ -1,0 +1,163 @@
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  background: var(--muted);
+}
+
+.scroller:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.notice {
+  flex: none;
+  margin: 0;
+  padding: 6px 18px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* The page of a file puts its own line over the end of a view. */
+.view:has(+ [role="status"]) .notice:last-child {
+  padding-bottom: 32px;
+}
+
+.pages {
+  position: relative;
+}
+
+.page {
+  position: absolute;
+  left: 12px;
+  overflow: clip;
+  contain: layout style;
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.broken {
+  margin: 0;
+  padding: 24px;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.layers {
+  position: absolute;
+  inset: 0;
+}
+
+.links {
+  position: absolute;
+  inset: 0;
+}
+
+.link {
+  position: absolute;
+  display: block;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+/* From pdf.js's own stylesheet: TextLayer places each span in percent and gives it its size, its width and its angle
+   through these properties. */
+.text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  transform-origin: 0 0;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+/* A span with no role only marks what its spans belong to. */
+.text span:not([role]) {
+  display: contents;
+}
+
+.text [role="presentation"] {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.text span[role="presentation"] {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.text ::selection {
+  color: transparent;
+  background: color-mix(in oklab, var(--primary) 35%, transparent);
+}
+
+.text br::selection {
+  background: transparent;
+}
+
+/* Fills the gaps between the spans while text is selected, so that the selection does not jump to the end there. */
+.end {
+  position: absolute;
+  inset: 100% 0 0;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.text:active .end {
+  top: 0;
+}
+
+.overLink .text,
+.overLink .text [role="presentation"] {
+  cursor: pointer;
+}

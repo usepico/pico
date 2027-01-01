@@ -23,6 +23,9 @@ import { rewindUi } from "./rewind-ui.ts";
 import { settingsUi } from "./settings-ui.ts";
 import { themeUi } from "./theme-ui.ts";
 import { treeUi } from "./tree-ui.ts";
+import { ui } from "./ui.ts";
+import { uiDesktop } from "./ui-desktop.ts";
+import { uiMobile } from "./ui-mobile.ts";
 import { usageUi } from "./usage-ui.ts";
 import { workspacesUi } from "./workspaces-ui.ts";
 import type { PluginShots } from "./define.ts";
@@ -54,6 +57,9 @@ export const known: ReadonlyArray<PluginShots> = [
   settingsUi,
   themeUi,
   treeUi,
+  ui,
+  uiDesktop,
+  uiMobile,
   usageUi,
   workspacesUi,
 ];

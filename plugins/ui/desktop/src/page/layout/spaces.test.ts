@@ -73,6 +73,21 @@ const unreadables = [
 ];
 
 describe("the window's layout", () => {
+  it.effect("marks the strip of Spaces and a sidebar with test ids", () =>
+    Effect.gen(function* () {
+      const { container } = yield* show;
+      yield* settled(() => !toggleIn(container).hidden);
+      toggleIn(container).click();
+      pick(container, hello);
+      yield* settled(() => sidebarIn(container)?.[1] === "Hello anonymous");
+      const count = (selector: string) => container.querySelectorAll(selector).length;
+      expect([
+        count('[data-testid="ui-desktop/space-strip"]'),
+        count('[data-testid="ui-desktop/sidebar"]'),
+      ]).toStrictEqual([1, 1]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again",
     () =>

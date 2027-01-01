@@ -49,7 +49,6 @@ The vendored v4 source outranks Effect v3 documentation and model memory; confir
   rule. If one of those can hold it, write no comment.
 - A comment survives only for a fact about something we cannot change, such as a third-party type
   that lies or a runtime quirk. State it concretely in one line.
-- No doc comments on exports. Find callers with LSP references, not prose.
 - Every `TODO` names the condition that makes it actionable.
 
 ## Messages
@@ -117,15 +116,10 @@ in the same PR. A new behavior earns a README line only when a person needs it t
 plugin at a glance; otherwise it goes where the rule above says, so a new edge-case rule of one hook
 goes in that hook's description, not the README.
 
-Until every README is converted, a new package or plugin and a README a PR rewrites use this
-format. A README in the old format (it has a line starting `Owns:`, and the check keeps its 20-line
-limit) may stay old when a PR only corrects it. A new README with an `Owns:` line passes the check
-but breaks this rule. Delete this paragraph and the old-format branch of
-`scripts/layout/readme-size.ts` together once the last README is converted.
-
 ### README pictures
 
-A picture in a README is a real screenshot of the desktop app, never drawn by hand. One definition in
+A picture in a README is a real screenshot of the desktop app, never drawn by hand. The phone app's page
+is shot in a desktop window of a phone's size, with `phone: true` in its definition. One definition in
 `plugins/ui/desktop/test/shots/<plugin>.ts`, listed in `index.ts` beside it, says what data to prepare,
 what to wait for, what to shoot and which numbered marks to draw. The picture is written to
 `plugins/<dir>/docs/<name>.png`.

@@ -15,6 +15,7 @@ import {
   makeGate,
   gatedJobs,
   R1,
+  reply,
   runningJob,
   scriptedModels,
   sendDirectly,
@@ -149,45 +150,50 @@ describe("the start of a child's job", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models = yield* scriptedModels;
-        const finish = yield* makeGate;
-        const seen = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* started(R1, dir);
-            const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
-            if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
-            const child = spawned.session;
-            const spawnedJob = yield* runningJob(R1, child);
-            yield* answer(models, R1, text("等着"));
-            yield* answer(models, child, text("ok"));
-            yield* Deferred.await(finish.reached);
-            yield* until(R1, runEnds(1));
-            const place = yield* newest(R1);
-            yield* Actions.call(LoopApi.actions.send, {
-              session: child,
-              id: I2,
-              text: "Once more",
-            });
-            yield* models.next(child);
-            const b = yield* sendB;
-            yield* Deferred.succeed(finish.release, undefined);
-            yield* settle;
-            const listed = yield* jobsOf(R1);
-            return { place, b, spawnedJob, jobs: listed.jobs };
-          }),
-          { jobs: gatedJobs("pico/sessions", finish) },
-        );
-        expect(seen.place).toBeLessThan(seen.b);
-        expect(
-          seen.jobs.filter(({ id }) => id !== seen.spawnedJob).map(({ start }) => start),
-        ).toStrictEqual([seen.place]);
-      }).pipe(Effect.scoped),
-  );
+  for (const ended of [false, true])
+    it.effect(
+      `is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, ${ended ? "the run ended" : "the run open"}`,
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* tempDir;
+          const models = yield* scriptedModels;
+          const finish = yield* makeGate;
+          const seen = yield* asUi(
+            dir,
+            models,
+            Effect.gen(function* () {
+              yield* started(R1, dir);
+              const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+              if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+              const child = spawned.session;
+              const spawnedJob = yield* runningJob(R1, child);
+              yield* answer(models, R1, text("等着"));
+              yield* answer(models, child, text("ok"));
+              yield* Deferred.await(finish.reached);
+              yield* until(R1, runEnds(1));
+              const place = yield* newest(R1);
+              yield* Actions.call(LoopApi.actions.send, {
+                session: child,
+                id: I2,
+                text: "Once more",
+              });
+              const run = yield* models.next(child);
+              if (ended) {
+                yield* reply(run, text("done"));
+                yield* until(child, runEnds(2));
+              }
+              const b = yield* sendB;
+              yield* Deferred.succeed(finish.release, undefined);
+              yield* settle;
+              const listed = yield* jobsOf(R1);
+              return { place, b, spawnedJob, jobs: listed.jobs };
+            }),
+            { jobs: gatedJobs("pico/sessions", finish) },
+          );
+          expect(seen.place).toBeLessThan(seen.b);
+          expect(
+            seen.jobs.filter(({ id }) => id !== seen.spawnedJob).map(({ start }) => start),
+          ).toStrictEqual([seen.place]);
+        }).pipe(Effect.scoped),
+    );
 });

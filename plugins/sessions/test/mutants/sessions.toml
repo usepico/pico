@@ -1347,7 +1347,7 @@ id = "sessions: a run the child started by itself starts its job at the parent's
 file = 'plugins/sessions/src/index.ts'
 find = 'yield* newestBefore(row.parent, period.began),'
 replace = 'yield* newestEntry(row.parent),'
-catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on" }
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, the run ended" }
 
 [[mutant]]
 id = "sessions: a child's job is started at no place"
@@ -1367,7 +1367,7 @@ id = 'sessions: the place before a run is the oldest entry of the parent'
 file = 'plugins/sessions/src/marks.ts'
 find = '{ session, before, order: "desc", limit: 1 }'
 replace = '{ session, before, order: "asc", limit: 1 }'
-catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on" }
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, the run ended" }
 
 [[mutant]]
 id = 'sessions: a table of open children without a place'
@@ -1378,3 +1378,10 @@ find = '''
 replace = '''
 '''
 catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's place at the spawn call, also when the job is recorded after a restart and the parent has moved on" }
+
+[[mutant]]
+id = "sessions: a run the child is still in starts its job at the parent's newest entry when it is reported"
+file = 'plugins/sessions/src/index.ts'
+find = 'yield* newestBefore(row.parent, open.began),'
+replace = 'yield* newestEntry(row.parent),'
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, the run open" }

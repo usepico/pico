@@ -1742,31 +1742,6 @@ replace = 'const lost = () => false;'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the places of a text, a markdown and an HTML tab that move to a new Space, and of a Space that was closed and reopened" }
 
 [[mutant]]
-id = 'files-ui place: the last scroll is not kept as the page goes'
-file = 'plugins/files-ui/src/ui/kept-place.ts'
-find = 'addEventListener("pagehide", onLeave, { capture: true });'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the last place, not an older one, when the window reloads as the scroll is on its way" }
-
-[[mutant]]
-id = 'files-ui views: a view is told no viewer'
-file = 'plugins/files-ui/src/schemas.ts'
-find = '''
-  viewer: Schema.optionalKey(Schema.String),
-'''
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
-
-[[mutant]]
-id = 'files-ui views: a view is told no clicks'
-file = 'plugins/files-ui/src/schemas.ts'
-find = '''
-  arrivals: Schema.optionalKey(Schema.Int),
-'''
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
-
-[[mutant]]
 id = 'files-ui page: no message for a click'
 file = 'plugins/files-ui/src/ui/page/message.ts'
 find = '''

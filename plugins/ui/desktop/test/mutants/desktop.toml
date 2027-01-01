@@ -3288,6 +3288,7 @@ find = '...(hidden ? { PICO_TEST_HIDDEN: "1" } : {}), '
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/window-shown.large.test.ts', harness = 'vitest-large', title = 'stays hidden once ready to show when it is opened with the hidden option' }
 
+[[mutant]]
 id = "desktop focus: an opened tab ignores the time its command began"
 file = 'plugins/ui/desktop/src/page/layout/opening.ts'
 find = 'focusTab(id, request.focus === true || request.where === "reveal", request.asked);'

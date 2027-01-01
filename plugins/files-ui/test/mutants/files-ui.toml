@@ -1579,11 +1579,11 @@ catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the s
 id = 'files-ui: a picture inside a link is a link too'
 file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = '''inLink
-        ? label
-        : OpenLink('''
+          ? label
+          : OpenLink('''
 replace = '''false
-        ? label
-        : OpenLink('''
+          ? label
+          : OpenLink('''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "shows the alt text as a link to the file's page, and as plain text inside a link" }
 
 [[mutant]]

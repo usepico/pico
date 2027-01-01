@@ -18,11 +18,10 @@ import { type Entry, SessionId } from "@usepico/transcript/api";
 import { mermaid } from "../src/index.ts";
 
 export { readAll, runEnds, until } from "@usepico/loop/testing";
-export { tempDir } from "@usepico/kernel/testing";
 export { answer, fable, nextRequest, reply, scriptedModels, text } from "@usepico/models/testing";
 
 export const R1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
-export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QT");
 

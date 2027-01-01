@@ -1,6 +1,5 @@
-import { isDeepStrictEqual } from "node:util";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
-import { parse } from "@usepico/markdown-ui/parse";
+import { parse } from "@usepico/markdown-ui/api";
 
 interface Line {
   readonly content: string;
@@ -37,10 +36,10 @@ export const spliceFence = (source: string, index: number, after: string): strin
     const fences = diagramFences(parse(spliced));
     return (
       JSON.stringify(blanked(spliced)) === shape &&
-      isDeepStrictEqual(
-        fences,
-        diagramFences(parse(source)).map((each, at) => (at === index ? after : each)),
-      )
+      JSON.stringify(fences) ===
+        JSON.stringify(
+          diagramFences(parse(source)).map((each, at) => (at === index ? after : each)),
+        )
     );
   };
   for (const [open, opening] of lines.entries()) {

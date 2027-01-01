@@ -4,8 +4,6 @@ import * as TestClock from "effect/testing/TestClock";
 import { warningsInto } from "@usepico/kernel/testing";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { parse } from "@usepico/markdown-ui/parse";
-import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import type { ReplyOutput } from "@usepico/models/testing";
 import {
   answer,

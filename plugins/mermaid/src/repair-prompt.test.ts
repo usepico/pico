@@ -1,6 +1,33 @@
 import { describe, expect, it } from "@effect/vitest";
 import { render } from "pele";
-import { repairSystem } from "./repair-prompt.ts";
+import * as Effect from "effect/Effect";
+import {
+  answer,
+  asMermaid,
+  nextRequest,
+  R1,
+  runEnds,
+  scriptedModels,
+  start,
+  text,
+  until,
+} from "../test/mermaid.ts";
+
+// The system text of the request a repair sends.
+const repairSystem = Effect.gen(function* () {
+  const models = yield* scriptedModels;
+  const request = yield* asMermaid(
+    models,
+    Effect.gen(function* () {
+      yield* start();
+      yield* answer(models, text("```mermaid\nflowchart TD\n  A[send (retry)] --> B\n```"));
+      const sent = yield* nextRequest(models);
+      yield* Effect.forkChild(until(R1, runEnds(1)));
+      return sent;
+    }),
+  );
+  return (request.input.system ?? []).join("\n");
+}).pipe(Effect.scoped);
 
 const draws = (text: string) => {
   try {
@@ -68,9 +95,13 @@ const rules = [
 
 describe("the repair prompt", () => {
   for (const rule of rules)
-    it(`has its ${JSON.stringify(rule.snippet)} rule draw with pele and the text without it fail`, () => {
-      expect(repairSystem).toContain(rule.snippet.replaceAll("`", "\\`"));
-      expect(draws(rule.good)).toBe(true);
-      expect(draws(rule.bad)).toBe(false);
-    });
+    it.effect(
+      `has its ${JSON.stringify(rule.snippet)} rule draw with pele and the text without it fail`,
+      () =>
+        Effect.gen(function* () {
+          expect(yield* repairSystem).toContain(rule.snippet);
+          expect(draws(rule.good)).toBe(true);
+          expect(draws(rule.bad)).toBe(false);
+        }),
+    );
 });

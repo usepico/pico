@@ -4,7 +4,8 @@
   "description": "Tells the model of a root session which mermaid diagrams it can draw, and has a model fix a diagram that cannot be drawn before the reply is stored.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./splice": "./src/splice.ts"
   },
   "dependencies": {
     "@usepico/completion": "workspace:*",

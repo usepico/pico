@@ -25,8 +25,8 @@ catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diag
 [[mutant]]
 id = 'mermaid: a child session gets the text'
 file = 'plugins/mermaid/src/root.ts'
-find = 'return found === null'
-replace = 'return true'
+find = '(found) => found === null'
+replace = '(found) => found !== null'
 catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the diagrams text once in a root session's request, the same in two requests, and in no request of its child or grandchild" }
 
 [[mutant]]
@@ -182,3 +182,10 @@ file = 'plugins/mermaid/src/reply.ts'
 find = 'pico/mermaid kept a diagram as written (${failing.where})'
 replace = 'pico/mermaid kept ${failing.text} as written (${failing.where})'
 catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = "keeps the reply as written with one warning that holds none of the diagram's words after 3 answers that do not draw" }
+
+[[mutant]]
+id = 'mermaid: the treemap rule of the repair prompt shows a leaf without its value'
+file = 'plugins/mermaid/src/repair-prompt.ts'
+find = 'A leaf is \\`"core": 30\\`.'
+replace = 'A leaf is \\`"core"\\`.'
+catcher = { test = 'plugins/mermaid/src/repair-prompt.test.ts', title = 'has its "\"core\": 30" rule draw with pele and the text without it fail' }

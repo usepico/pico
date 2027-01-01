@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import { property, withRerunHint } from "@usepico/kernel/testing";
-import { parse } from "@usepico/markdown-ui/parse";
+import { parse } from "@usepico/markdown-ui/api";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
-import { spliceFence } from "./splice.ts";
+import { spliceFence } from "@usepico/mermaid/splice";
 
 const line = Schema.Literals([
   "flowchart TD",

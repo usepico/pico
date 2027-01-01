@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { warningsInto } from "@usepico/kernel/testing";
-import { parse } from "@usepico/markdown-ui/parse";
+import { parse } from "@usepico/markdown-ui/api";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import {

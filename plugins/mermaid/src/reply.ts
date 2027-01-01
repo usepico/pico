@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { CompletionApi } from "@usepico/completion/api";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { parse } from "@usepico/markdown-ui/parse";
+import { parse } from "@usepico/markdown-ui/api";
 import { diagramFences } from "@usepico/mermaid-ui/api";
 import { type Message, type ModelRef, textOf } from "@usepico/models/api";
 import { Setting } from "@usepico/settings/api";
@@ -17,7 +17,7 @@ import { spliceFence } from "./splice.ts";
 
 type Reply = typeof LoopApi.hooks.reply.value.Type;
 
-export const repairBudget = Duration.seconds(20);
+const repairBudget = Duration.seconds(20);
 export const repairTimeout = Duration.seconds(30);
 const maxCalls = 3;
 

@@ -26,7 +26,7 @@ const s1 = sessionId(1);
 
 const PanelMessage = UiSchema.TaggedEnum({
   Takes: {},
-  Gives: { focus: Schema.Boolean },
+  Gives: {},
   Break: {},
 });
 
@@ -43,7 +43,7 @@ const panel = (plugin: string, typeOf = `${plugin}/card`) => {
     init: () => ({ broken: false }),
     update: {
       Takes: ($) => $.emit(PanelEvent.Takes()),
-      Gives: ($, { focus }) => $.emit(PanelEvent.Gives({ focus })),
+      Gives: ($) => $.emit(PanelEvent.Gives()),
       Break: ($) => $.evolve({ broken: true }),
     },
     view: (h, { broken }) => {
@@ -58,8 +58,7 @@ const panel = (plugin: string, typeOf = `${plugin}/card`) => {
         .attr("aria-label", plugin)
         .children(
           button("takes", PanelMessage.Takes()),
-          button("gives", PanelMessage.Gives({ focus: false })),
-          button("gives focus", PanelMessage.Gives({ focus: true })),
+          button("gives", PanelMessage.Gives()),
           button("breaks", PanelMessage.Break()),
         );
     },
@@ -126,24 +125,6 @@ describe("panels", () => {
         yield* drafts.update(s1, ({ edit: _gone, ...draft }) => draft);
         yield* settled(() => taken(element));
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("gives the focus to the message field only when the panel says so", () =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      const { element } = yield* show(daemon, s1, undefined, [panel("acme/one")]);
-      yield* settled(() => element.querySelector('[aria-label="acme/one"]') !== null);
-      press(element, "acme/one", "takes");
-      yield* settled(() => taken(element));
-      press(element, "acme/one", "gives");
-      yield* settled(() => !taken(element));
-      expect(document.activeElement).not.toBe(messageField(element));
-      press(element, "acme/one", "takes");
-      yield* settled(() => taken(element));
-      press(element, "acme/one", "gives focus");
-      yield* settled(() => document.activeElement === messageField(element));
-      expect(document.activeElement).toBe(messageField(element));
-    }).pipe(Effect.scoped),
   );
 
   it.effect(

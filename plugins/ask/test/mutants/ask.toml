@@ -205,26 +205,6 @@ replace = 'if (false)'
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "pages through three questions with answers kept: pick, skip, write, back to change a pick, review, tap one, send" }
 
 [[mutant]]
-id = 'ask: the card takes the focus although the message field had none'
-file = 'plugins/ask/src/ui/card.ts'
-find = '''
-            ? $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
-            : $.set(next).emit(PanelEvent.Takes())
-'''
-replace = '''
-            ? $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
-            : $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
-'''
-catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card" }
-
-[[mutant]]
-id = 'ask: closing the card gives the focus to nothing'
-file = 'plugins/ask/src/ui/card.ts'
-find = '.emit(PanelEvent.Gives({ focus: true }))'
-replace = '.emit(PanelEvent.Gives({ focus: false }))'
-catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card" }
-
-[[mutant]]
 id = 'ask: opening the card again leaves the message field in place'
 file = 'plugins/ask/src/ui/card.ts'
 find = '''
@@ -350,20 +330,6 @@ replace = 'key: type,'
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "shows each session its own ask and message field when the composer moves to another session" }
 
 [[mutant]]
-id = 'ask: the focus stays in the field of the replaced question'
-file = 'plugins/ask/src/ui/card.ts'
-find = 'return wants && inside ? $.set(next).run(focusQuestion()) : $.set(next);'
-replace = 'return $.set(next);'
-catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the new question when a newer ask replaces the one the user writes in" }
-
-[[mutant]]
-id = 'ask: a replaced ask takes the focus from where it was'
-file = 'plugins/ask/src/ui/card.ts'
-find = 'return wants && inside ? $.set(next).run(focusQuestion()) : $.set(next);'
-replace = 'return wants ? $.set(next).run(focusQuestion()) : $.set(next);'
-catcher = { test = 'plugins/ask/src/card.test.ts', title = "leaves the focus alone when a newer ask replaces the open one and it was elsewhere" }
-
-[[mutant]]
 id = 'ask: a page that is not shown stays in reach of the keyboard'
 file = 'plugins/ask/src/ui/pages.ts'
 find = '      inert: shown ? undefined : "",'
@@ -450,3 +416,26 @@ file = 'plugins/ask/src/ui/pages.ts'
 find = '.attr("data-testid", "ask/reopen")'
 replace = '.attr("data-testid", "")'
 catcher = { test = 'plugins/ask/src/card.test.ts', title = "closes on the close button without sending, brings the message field back with its draft and one line that opens the card again with the answers kept, also in a window that opens later" }
+
+[[mutant]]
+id = "ask: the heading is not the heir of the focus"
+file = 'plugins/ask/src/ui/pages.ts'
+find = '''        "data-focus-heir": "",
+'''
+replace = ''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "declares its heading as the heir of the focus and its close button as a handover, and moves no focus itself when it takes the place of the message field" }
+
+[[mutant]]
+id = "ask: the close button is not a handover of the focus"
+file = 'plugins/ask/src/ui/pages.ts'
+find = '}).attr("data-focus-handover", ""),'
+replace = '}),'
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "declares its heading as the heir of the focus and its close button as a handover, and moves no focus itself when it takes the place of the message field" }
+
+[[mutant]]
+id = "ask: a newer ask keeps the form of the older one"
+file = 'plugins/ask/src/ui/card.ts'
+find = '''          .key(`${ask.seq}`)
+'''
+replace = ''
+catcher = { test = 'plugins/ask/src/card.test.ts', title = "draws the form of a newer ask as a new element, so that the window sees the old one go" }

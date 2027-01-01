@@ -265,3 +265,23 @@ it.effect("opens on the session list when the host saved a stack before, also an
     ]).toStrictEqual(["Sessions", null, true]);
   }).pipe(Effect.provide(store), Effect.scoped),
 );
+
+it.effect(
+  "gives the message field the focus when a control that hands the focus over is pressed and goes, as a card's close button does, though a tap focuses no button",
+  () =>
+    Effect.gen(function* () {
+      const { press, pages } = yield* phone;
+      const field = () => pages.querySelector<HTMLElement>("[data-message-field]");
+      yield* press("New session");
+      yield* settled(() => field() !== null);
+      const page = field()?.closest<HTMLElement>(".pico-tab");
+      if (page === null || page === undefined) return yield* Effect.die("no page");
+      const close = document.createElement("button");
+      close.setAttribute("data-focus-handover", "");
+      page.append(close);
+      close.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      close.remove();
+      yield* settled(() => document.activeElement === field());
+      expect(document.activeElement).toBe(field());
+    }).pipe(Effect.provide(store), Effect.scoped),
+);

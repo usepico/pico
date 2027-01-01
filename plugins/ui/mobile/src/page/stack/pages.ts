@@ -7,6 +7,7 @@ import * as Feature from "effect/ui/Feature";
 import { Drafts, type ShownTabs } from "@usepico/ui/client";
 import { type OpenRequest, type Plugin, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
+import { keepFocus } from "@usepico/ui-page/focus";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import { followed } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
@@ -54,6 +55,7 @@ export const showStack = (
 ) =>
   Effect.gen(function* () {
     const roots = yield* makeTabRoots;
+    yield* keepFocus;
     const store = yield* StackStore;
     const drafts = yield* Drafts;
     const { plugins } = yield* Plugins;

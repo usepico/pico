@@ -253,9 +253,6 @@ export const MessageEditor = Mount.make(
       // ProseMirror writes "true", which makes the accessibility tree call the field rich text.
       view.dom.setAttribute("contenteditable", "plaintext-only");
 
-      // The element takes the focus before it has any text, and the browser puts its caret at the start.
-      if (node.ownerDocument.activeElement === node) view.focus();
-
       // A textarea gives a copy, a cut and a drag out of it the text and nothing else, and ProseMirror adds its own HTML.
       // This listener comes after ProseMirror's, which the view added when it was made.
       const plain = (event: Event) => {

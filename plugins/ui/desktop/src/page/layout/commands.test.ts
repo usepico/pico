@@ -242,40 +242,6 @@ describe("the commands of tabs, Panels and the window", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect(
-    "put the focus back in the field of the tab they show when the person pressed a key before a frame takes the focus away",
-    () =>
-      Effect.gen(function* () {
-        const window = yield* show;
-        const { container, run } = window;
-        yield* withTabs(window, "Ada", "Bob");
-        const field = [...container.querySelectorAll<HTMLElement>(".pico-tab")]
-          .find((tab) => tab.textContent?.includes("Hello Ada"))
-          ?.querySelector<HTMLElement>("[data-autofocus]");
-        const frames: Array<FrameRequestCallback> = [];
-        const real = globalThis.requestAnimationFrame;
-        globalThis.requestAnimationFrame = (callback) => frames.push(callback);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            globalThis.requestAnimationFrame = real;
-          }),
-        );
-        const frame = Effect.gen(function* () {
-          for (const callback of frames.splice(0)) callback(0);
-          yield* Effect.yieldNow.pipe(Effect.repeat({ times: 20 }));
-        });
-        requestAnimationFrame(() => {
-          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        });
-        run("pico/ui/go-to-tab-1");
-        expect(document.activeElement).toBe(field);
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
-        yield* frame;
-        yield* frame;
-        expect(document.activeElement).toBe(field);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
   describe("when a card takes the place of the field a shown tab's landing used, in the frame after the landing", () => {
     const shownWithFrameHeld = Effect.gen(function* () {
       const window = yield* show;
@@ -295,17 +261,17 @@ describe("the commands of tabs, Panels and the window", () => {
       );
       run("pico/ui/go-to-tab-1");
       expect(document.activeElement).toBe(field);
-      const takePlace = (focusQuestion = true) => {
+      const takePlace = () => {
         const answer = document.createElement("textarea");
         answer.setAttribute("aria-label", "Answer");
         answer.setAttribute("data-autofocus", "");
         const question = document.createElement("h2");
         question.tabIndex = -1;
         question.setAttribute("aria-label", "Question");
+        question.setAttribute("data-focus-heir", "");
         tab?.prepend(answer);
         tab?.append(question);
         field?.remove();
-        if (focusQuestion) question.focus();
       };
       const cardFirst = () => {
         const answer = document.createElement("textarea");
@@ -314,9 +280,9 @@ describe("the commands of tabs, Panels and the window", () => {
         const question = document.createElement("h2");
         question.tabIndex = -1;
         question.setAttribute("aria-label", "Question");
+        question.setAttribute("data-focus-heir", "");
         tab?.prepend(answer);
         tab?.append(question);
-        question.focus();
       };
       const moveAway = () => {
         const other = document.createElement("button");
@@ -370,7 +336,7 @@ describe("the commands of tabs, Panels and the window", () => {
           Effect.gen(function* () {
             const { takePlace, moveAway, frame } = yield* shownWithFrameHeld;
             moveAway();
-            if (card) takePlace(false);
+            if (card) takePlace();
             yield* frame;
             expect(document.activeElement?.getAttribute("aria-label")).toBe("Other");
             yield* frame;

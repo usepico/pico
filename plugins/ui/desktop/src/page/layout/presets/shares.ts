@@ -55,9 +55,20 @@ const settleShares = (space: Space) => {
 };
 
 // Lays a Space out at the size of its element, which is what it has once it is shown, and sets its shares.
-export const fitSpace = (space: Space) => {
+const fitSpace = (space: Space) => {
   space.api.layout(space.element.clientWidth, space.element.clientHeight, true);
   settleShares(space);
+};
+
+// Shows the Space with the id current and hides the others, and lays out the one it shows.
+export const showOnly = (spaces: ReadonlyArray<Space>, current: string) => {
+  for (const space of spaces) {
+    const shown = space.id === current;
+    if (space.element.hidden !== shown) continue;
+    space.element.hidden = !shown;
+    space.element.inert = !shown;
+    if (shown) fitSpace(space);
+  }
 };
 
 // Keeps the shares of a Space: they are set again after each change of size, and a sash the user drags

@@ -745,13 +745,6 @@ replace = 'if (message._tag === "PanelGave") {'
 catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "gives the field back when the panel that took its place fails, and leaves the other panel as it was" }
 
 [[mutant]]
-id = 'composer-ui: the message field never gets the focus back'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'return message._tag === "PanelGave" && message.focus'
-replace = 'return message._tag === "PanelGave" && false'
-catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "gives the focus to the message field only when the panel says so" }
-
-[[mutant]]
 id = 'composer-ui: the field returns when the first panel gives it back'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'taking: [...$.model.taking.filter((type) => type !== message.type), message.type],'
@@ -763,7 +756,7 @@ id = 'composer-ui: the message field cannot be found by a panel'
 file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '"data-message-field": "",'
 replace = ''
-catcher = { test = 'plugins/ask/src/card.test.ts', title = "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card" }
+catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
 
 [[mutant]]
 id = 'composer-ui: a handler may add a panel of another plugin'
@@ -1539,20 +1532,6 @@ file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'if (editor.composing) return false;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/message-editor.large.test.ts', harness = 'vitest-large', title = "leaves a paste during a composition to the browser, so that the composed text stays whole" }
-
-[[mutant]]
-id = 'composer-ui: the message field is not focusable before the editor is made'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'contenteditable: "plaintext-only",'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
-
-[[mutant]]
-id = 'composer-ui: a field that has the focus before the editor is made keeps its caret at the start'
-file = 'plugins/composer-ui/src/ui/field/editor.ts'
-find = 'if (node.ownerDocument.activeElement === node) view.focus();'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
 
 [[mutant]]
 id = 'composer-ui: a tap inside a word stays inside it'

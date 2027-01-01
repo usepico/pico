@@ -304,7 +304,7 @@ describe("the card", () => {
   );
 
   it.effect(
-    "moves the focus to the question when it takes the place of a message field that had it, takes none otherwise, and gives it to the field when the user closes the card",
+    "declares its heading as the heir of the focus and its close button as a handover, and moves no focus itself when it takes the place of the message field",
     () =>
       Effect.gen(function* () {
         const double = yield* daemonDouble;
@@ -313,24 +313,19 @@ describe("the card", () => {
         (messageField(element) as unknown as HTMLElement).focus();
         yield* double.commit([asking(one)]);
         yield* settled(() => cardOf(element) !== null);
-        yield* settled(() => dom.document.activeElement?.tagName === "H2");
-        expect(dom.document.activeElement?.textContent).toBe("Which model reviews commands?");
+        yield* settled(() => messageField(element) === null);
+        const heading = element.querySelector("[data-focus-heir]");
+        expect(heading?.tagName).toBe("H2");
+        expect(heading?.textContent).toBe("Which model reviews commands?");
+        expect(dom.document.activeElement).not.toBe(heading);
+        const close = [...element.querySelectorAll("button")].find(
+          (button) => button.getAttribute("aria-label") === "Close the questions",
+        );
+        expect(close?.hasAttribute("data-focus-handover")).toBe(true);
 
         press(element, "Close the questions");
-        yield* settled(() => dom.document.activeElement === messageField(element));
-        expect(dom.document.activeElement).toBe(messageField(element));
-
-        const elsewhere = dom.document.createElement("input");
-        dom.document.body.append(elsewhere);
-        elsewhere.focus();
-        const other = yield* show(double);
-        yield* settled(() => other.textContent?.includes("waiting for you") === true);
-        elsewhere.focus();
-        yield* double.commit([asking([{ question: "Third?" }])]);
-        yield* settled(() => questionText(other) === "Third?");
-        yield* settled(() => false);
-        expect(dom.document.activeElement).toBe(elsewhere);
-        elsewhere.remove();
+        yield* settled(() => messageField(element) !== null);
+        expect(cardOf(element)).toBeNull();
       }).pipe(Effect.scoped),
   );
 
@@ -495,38 +490,20 @@ describe("the card", () => {
   );
 
   it.effect(
-    "moves the focus to the new question when a newer ask replaces the one the user writes in",
+    "draws the form of a newer ask as a new element, so that the window sees the old one go",
     () =>
       Effect.gen(function* () {
         const double = yield* daemonDouble;
         const element = yield* show(double);
         yield* double.commit([asking(one)]);
         yield* settled(() => cardOf(element) !== null);
-        const field = element.querySelector('input[aria-label="Your own answer"]');
-        (field as unknown as HTMLElement).focus();
+        const before = element.querySelector("form");
         yield* double.commit([asking([three[1] as never], true)]);
         yield* settled(() => questionText(element) === "Show refused commands?");
-        yield* settled(() => dom.document.activeElement?.tagName === "H2");
-        expect(dom.document.activeElement?.textContent).toBe("Show refused commands?");
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "leaves the focus alone when a newer ask replaces the open one and it was elsewhere",
-    () =>
-      Effect.gen(function* () {
-        const double = yield* daemonDouble;
-        const element = yield* show(double);
-        yield* double.commit([asking(one)]);
-        yield* settled(() => cardOf(element) !== null);
-        const elsewhere = dom.document.createElement("button");
-        dom.document.body.append(elsewhere);
-        elsewhere.focus();
-        yield* double.commit([asking([three[1] as never], true)]);
-        yield* settled(() => questionText(element) === "Show refused commands?");
-        yield* settled(() => false);
-        expect(dom.document.activeElement).toBe(elsewhere);
-        elsewhere.remove();
+        const after = element.querySelector("form");
+        expect(after).not.toBeNull();
+        expect(after).not.toBe(before);
+        expect(before?.isConnected).toBe(false);
       }).pipe(Effect.scoped),
   );
 

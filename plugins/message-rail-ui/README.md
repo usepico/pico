@@ -1,11 +1,17 @@
 # @usepico/message-rail-ui
 
-Shows a column of ticks on the right of a conversation, one for each message the user sent, that opens into a list of them when the pointer is on it and jumps to a message on a click.
+Shows a column of ticks beside a conversation, one for each message you sent. Click a tick to jump to that message.
 
-Owns: the side item `pico/message-rail-ui/rail` that it adds to `pico/conversation-ui`'s sides hook on the right, and its SideView.
+![The list of three messages that opens when the pointer is on the rail](docs/rail.png)
 
-Rules for other plugins:
+## How it behaves
 
-- A tick exists for each row of type `pico/conversation-ui/user` that the rows hook leaves, so a plugin that drops a user row drops its tick. A row whose data another plugin changed still has its tick, reading "No text". The ticks come from the rows, never from the page, so every message of the session has its tick, however old.
-- The current tick is the last user row at or before the row at the reading position that `pico/conversation-ui` gives as `at`, or the first user row when none comes before it. With fewer than 2 user rows the rail shows nothing and takes no room.
-- A click jumps with `conversationAt` of `pico/conversation-ui` and its `align` of `start`, which puts the row just under the top of the view. A plugin that moves the item to the left puts the rail there.
+- The pointer on the rail opens a list of your messages. A click on a tick or a row scrolls that message to just under the top of the view.
+- The dark tick is the last message of yours at or above the row you are reading, or your first message when none is.
+- With fewer than two messages the rail shows nothing and takes no room.
+- It stands on the right. Like every strip beside the text, it does not show on touch devices or in a Panel narrower than 480 px.
+
+## Watch out
+
+- Ticks come from the conversation's rows, so a plugin that drops a user row from the `rows` hook drops its tick. A row whose data another plugin changed keeps its tick, reading "No text".
+- A plugin that moves the item to the left in the `sides` hook puts the rail there.

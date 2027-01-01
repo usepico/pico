@@ -57,6 +57,7 @@ export const Rail = Html.component({
     return h.nav
       .class(styles.rail)
       .attr("aria-label", "Your messages")
+      .attr("data-testid", "message-rail-ui/rail")
       .attr("data-side", side)
       .style({ "--count": String(ticks.length) })
       .attr("data-dismissed", dismissed ? "" : undefined)
@@ -78,6 +79,7 @@ export const Rail = Html.component({
         h.div
           .class(styles.list)
           .attr("aria-hidden", "true")
+          .attr("data-testid", "message-rail-ui/list")
           .children(
             h.p.class(styles.label).children("Your messages"),
             ticks.map(({ seq, text }, index) =>

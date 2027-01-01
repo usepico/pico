@@ -57,7 +57,7 @@ const unmarked = (page: Page) =>
     for (const mark of document.querySelectorAll("[data-readme-mark]")) mark.remove();
   });
 
-const regionOf = (page: Page, selectors: ReadonlyArray<string>) =>
+const regionOf = (page: Page, selectors: ReadonlyArray<string>, space: number) =>
   page.evaluate(
     ({ each, space }) => {
       const boxes = each.map((selector) => {
@@ -71,7 +71,7 @@ const regionOf = (page: Page, selectors: ReadonlyArray<string>) =>
       const bottom = Math.min(innerHeight, Math.max(...boxes.map((box) => box.bottom)) + space);
       return { x: left, y: top, width: right - left, height: bottom - top };
     },
-    { each: selectors, space: margin },
+    { each: selectors, space },
   );
 
 const firstLine = (error: unknown) =>
@@ -109,9 +109,10 @@ const shoot = (window: Window, plugin: string, shot: Shot) =>
       page.waitForSelector(shot.wait, { state: "visible", timeout: patience }),
     );
     const png = yield* step("taking the picture", async () => {
-      await page.mouse.move(0, 0);
+      if (shot.hover === undefined) await page.mouse.move(0, 0);
+      else await page.hover(shot.hover);
       if (shot.marks !== undefined) await markOver(page, shot.marks);
-      const clip = await regionOf(page, shot.shoot);
+      const clip = await regionOf(page, shot.shoot, shot.space ?? margin);
       return new Uint8Array(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
     });
     return { path, png } satisfies Outcome;
@@ -141,6 +142,13 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
         return Effect.andThen(
           makeDirectory(folder === "" ? project : `${project}/${folder}`),
           writeFile(`${project}/${relative}`, text),
+        );
+      },
+      bytes: (relative, data) => {
+        const folder = relative.slice(0, Math.max(0, relative.lastIndexOf("/")));
+        return Effect.andThen(
+          makeDirectory(folder === "" ? project : `${project}/${folder}`),
+          Effect.promise(() => Bun.write(`${project}/${relative}`, data)),
         );
       },
       chat: (session, message) =>

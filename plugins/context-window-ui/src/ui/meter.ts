@@ -68,6 +68,7 @@ const Tip = Html.component({
               type: "button",
               "aria-label": words.name,
               "data-warning": words.warning ? "" : undefined,
+              "data-testid": "context-window-ui/meter",
             })
             .children(words.ring === null ? undefined : ring(h, words.ring), words.label),
           tooltip

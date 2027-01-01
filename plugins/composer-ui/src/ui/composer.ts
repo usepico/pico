@@ -184,18 +184,23 @@ export const ComposerView = Html.component({
           typeof stop === "string" &&
             h.p.class(styles.alert, styles.refusals).attr("role", "alert").children(stop),
           ...listed.map(({ type }) =>
-            PanelView(type).render(h, {
-              key: `${session}/${type}`,
-              props: { session },
-              onEmit: {
-                Takes: () => ComposerMessage.PanelTook({ type }),
-                Gives: ({ focus }) => ComposerMessage.PanelGave({ type, focus }),
-              },
-              fallback: () =>
-                h.span.onMount(
-                  Absent({ type }).pipe(Mount.map(() => ComposerMessage.PanelFailed({ type }))),
-                ),
-            }),
+            h.div
+              .key(`${session}/${type}`)
+              .attr("data-testid", "composer-ui/panel")
+              .children(
+                PanelView(type).render(h, {
+                  key: `${session}/${type}`,
+                  props: { session },
+                  onEmit: {
+                    Takes: () => ComposerMessage.PanelTook({ type }),
+                    Gives: ({ focus }) => ComposerMessage.PanelGave({ type, focus }),
+                  },
+                  fallback: () =>
+                    h.span.onMount(
+                      Absent({ type }).pipe(Mount.map(() => ComposerMessage.PanelFailed({ type }))),
+                    ),
+                }),
+              ),
           ),
           answer !== undefined &&
             answer.ask === waitingIn(asking, session) &&
@@ -255,26 +260,29 @@ export const ComposerView = Html.component({
                     held ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
                   )
                   .onMount(MessageEditor({ session, text: draft.text, seen })),
-                h.div.class(styles.row).children(
-                  ...rowGroups(h, {
-                    items,
-                    session,
-                    button,
-                    sendProps,
-                    pressed: ComposerMessage.Pressed(),
-                    attached: (files) => ComposerMessage.Attached({ files }),
-                    reported: (problem) => ComposerMessage.ModelReported({ problem }),
-                  }),
-                  button !== "Send" &&
-                    h.span
-                      .key(session)
-                      .class(styles.hidden)
-                      .onMount(
-                        WatchLink({ session }).pipe(
-                          Mount.map((gone) => ComposerMessage.LinkChanged({ away: gone })),
+                h.div
+                  .class(styles.row)
+                  .attr("data-testid", "composer-ui/row")
+                  .children(
+                    ...rowGroups(h, {
+                      items,
+                      session,
+                      button,
+                      sendProps,
+                      pressed: ComposerMessage.Pressed(),
+                      attached: (files) => ComposerMessage.Attached({ files }),
+                      reported: (problem) => ComposerMessage.ModelReported({ problem }),
+                    }),
+                    button !== "Send" &&
+                      h.span
+                        .key(session)
+                        .class(styles.hidden)
+                        .onMount(
+                          WatchLink({ session }).pipe(
+                            Mount.map((gone) => ComposerMessage.LinkChanged({ away: gone })),
+                          ),
                         ),
-                      ),
-                ),
+                  ),
                 noModel !== undefined &&
                   h.p
                     .class(styles.note)

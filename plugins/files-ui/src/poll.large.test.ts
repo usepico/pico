@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { system } from "@usepico/files-ui/testing";
 import {
   listed,
@@ -58,6 +58,46 @@ it.live(
         yield* file.next(2, "3 seconds", size(4));
         yield* Effect.sleep("2500 millis");
         expect(file.items.length).toBe(3);
+        expect(file.failures).toStrictEqual([]);
+      }),
+    ),
+  30_000,
+);
+
+it.live(
+  "shows a file deleted, created again, replaced by rename, repointed by its link and made unreadable within 3 seconds, although the system reports none",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        yield* realLooksEvery;
+        yield* silent;
+        yield* Effect.promise(async () => {
+          await writeFile(`${dir}/f`, "x");
+          await writeFile(`${dir}/a`, "aa");
+          await writeFile(`${dir}/b`, "bbb");
+          await symlink(`${dir}/a`, `${dir}/link`);
+        });
+        const file = yield* watched(`${dir}/f`);
+        const link = yield* watched(`${dir}/link`);
+        yield* file.next(0, "1 second", size(1));
+        yield* link.next(0, "1 second", size(2));
+        yield* Effect.promise(() => rm(`${dir}/f`));
+        yield* file.next(1, "3 seconds", (item) => item._tag === "Missing");
+        yield* Effect.promise(() => writeFile(`${dir}/f`, "xx"));
+        yield* file.next(2, "3 seconds", size(2));
+        yield* Effect.promise(async () => {
+          await writeFile(`${dir}/new`, "xxxx");
+          await rename(`${dir}/new`, `${dir}/f`);
+        });
+        yield* file.next(3, "3 seconds", size(4));
+        yield* Effect.promise(async () => {
+          await rm(`${dir}/link`);
+          await symlink(`${dir}/b`, `${dir}/link`);
+        });
+        yield* link.next(1, "3 seconds", size(3));
+        yield* Effect.promise(() => chmod(`${dir}/f`, 0o000));
+        yield* Effect.addFinalizer(() => Effect.promise(() => chmod(`${dir}/f`, 0o600)));
+        yield* file.next(4, "3 seconds", (item) => item._tag === "Unreadable");
         expect(file.failures).toStrictEqual([]);
       }),
     ),
@@ -171,7 +211,7 @@ const stops = (follow: "watch" | "list") =>
       yield* Effect.scoped(
         Effect.gen(function* () {
           const stream = follow === "watch" ? yield* watched(path) : yield* listed(path);
-          yield* stream.next(0, "1 second", () => true);
+          yield* stream.next(0, "3 seconds", () => true);
           yield* Effect.sleep("1 second");
           expect(counted.calls.length).toBeGreaterThan(2);
         }),

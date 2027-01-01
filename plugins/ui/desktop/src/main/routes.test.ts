@@ -108,40 +108,36 @@ describe("respond", () => {
     );
   });
 
-  it("does not serve the window code that a page brings, and names it by the hashes of its two files", async () => {
+  it("does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists", async () => {
     const dir = tempHome();
     const home = at(dir);
     const id = "0123456789ab";
     const files = ["index.html", "main.js", "preload.cjs"];
-    mkdirSync(join(dir, "page", id, "desktop"), { recursive: true });
-    for (const name of files) writeFileSync(join(dir, "page", id, "desktop", name), name);
-    const list = (names: ReadonlyArray<string>) =>
-      writeFileSync(
-        join(dir, "page", id, "page.json"),
-        JSON.stringify({
-          id,
-          version: "v1",
-          shells: {
-            desktop: names.map((path) => ({
-              path,
-              type: "text/plain",
-              sha256: `hash-of-${path}`,
-              size: 1,
-            })),
-            phone: [],
-          },
-        }),
-      );
+    const desktop = join(dir, "page", id, "desktop");
+    mkdirSync(desktop, { recursive: true });
+    for (const name of files) writeFileSync(join(desktop, name), name);
+    writeFileSync(
+      join(dir, "page", id, "page.json"),
+      JSON.stringify({
+        id,
+        version: "v1",
+        shells: {
+          desktop: files.map((path) => ({ path, type: "text/plain", sha256: "", size: 1 })),
+          phone: [],
+        },
+      }),
+    );
     writeCurrent(dir, id);
-    list(files);
     expect(await answer(home, `/${id}/index.html`)).toMatchObject({ status: 200 });
     expect(await answer(home, `/${id}/main.js`)).toStrictEqual(none);
     expect(await answer(home, `/${id}/preload.cjs`)).toStrictEqual(none);
-    expect(await pageCode(home)).toStrictEqual({
-      page: id,
-      name: "hash-of-main.js:hash-of-preload.cjs",
-    });
-    list(["index.html", "main.js"]);
+    const named = await pageCode(home);
+    expect(named?.page).toBe(id);
+    writeFileSync(join(desktop, "main.js"), "other");
+    expect((await pageCode(home))?.name).not.toBe(named?.name);
+    writeFileSync(join(desktop, "main.js"), "main.js");
+    expect(await pageCode(home)).toStrictEqual(named);
+    rmSync(join(desktop, "preload.cjs"));
     expect(await pageCode(home)).toBeUndefined();
     expect(await pageCode({ _tag: "NoHome", problem: "none" })).toBeUndefined();
   });

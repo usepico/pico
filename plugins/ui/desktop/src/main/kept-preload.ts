@@ -1,18 +1,23 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // A window reads its preload script again at each reload, and the page folder it came from is removed two
-// starts of pico later. So the window runs a copy named by its content, kept in `into` while the window
-// code that made it runs.
+// starts of pico later. So the window runs a copy in `into`, named by its content. The copies are never
+// removed, since another app on the same user data folder may still run one.
 export const keptPreload = async (from: string, into: string) => {
   const bytes = await readFile(from);
-  const name = `${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.cjs`;
+  const path = join(into, `${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.cjs`);
+  if (
+    await stat(path).then(
+      () => true,
+      () => false,
+    )
+  )
+    return path;
   await mkdir(into, { recursive: true });
-  const temporary = join(into, `.${process.pid}-${name}`);
+  const temporary = `${path}.${process.pid}`;
   await writeFile(temporary, bytes);
-  await rename(temporary, join(into, name));
-  for (const other of await readdir(into))
-    if (other !== name) await rm(join(into, other), { force: true });
-  return join(into, name);
+  await rename(temporary, path);
+  return path;
 };

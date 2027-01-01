@@ -3403,3 +3403,24 @@ file = 'plugins/ui/desktop/src/main/routes.ts'
 find = 'const file = [mainFile, preloadFile].includes(path)'
 replace = 'const file = false'
 catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by the hashes of its two files" }
+
+[[mutant]]
+id = 'desktop loader: a failure after the call is not logged'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = 'Promise.resolve(code.default({ dir, ...context })).catch(late);'
+replace = 'Promise.resolve(code.default({ dir, ...context })).catch(() => {});'
+catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "does not run the copy for window code that fails after it was called, and logs why" }
+
+[[mutant]]
+id = 'desktop main: the window code of a page is named by something that changes at each start'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'name: await codeIn(desktopOf(home.dir, page))'
+replace = 'name: await codeIn(desktopOf(home.dir, page)) + String(Math.random())'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "does not start the app again for files that are the code that runs, whatever their page.json lists" }
+
+[[mutant]]
+id = 'desktop main: a copy of the preload script that is there is written again'
+file = 'plugins/ui/desktop/src/main/kept-preload.ts'
+find = 'await stat(path).then('
+replace = 'await stat(`${path}x`).then('
+catcher = { test = 'plugins/ui/desktop/src/main/kept-preload.test.ts', title = "keeps a copy of the script per content, leaves the copy of another window code in place, and does not write a copy that is there" }

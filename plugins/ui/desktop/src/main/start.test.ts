@@ -472,11 +472,14 @@ describe("the desktop app's main process", () => {
     const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
     // A home whose current page has the id and the given window code.
-    const homeWith = (id: string, main: string, preload: string) => {
+    // listed is what its page.json says the files hash to, when that is not what they are.
+    const homeWith = (id: string, main: string, preload: string, listed = { main, preload }) => {
       const home = mkdtempSync(join(realpathSync(tmpdir()), "start-home-"));
       const desktop = join(home, "page", id, "desktop");
       mkdirSync(desktop, { recursive: true });
       writeFileSync(join(desktop, "index.html"), "<p>the page</p>");
+      writeFileSync(join(desktop, "main.js"), main);
+      writeFileSync(join(desktop, "preload.cjs"), preload);
       const file = (path: string, text: string) => ({
         path,
         sha256: sha(text),
@@ -491,8 +494,8 @@ describe("the desktop app's main process", () => {
           shells: {
             desktop: [
               file("index.html", "<p>the page</p>"),
-              file("main.js", main),
-              file("preload.cjs", preload),
+              file("main.js", listed.main),
+              file("preload.cjs", listed.preload),
             ],
             phone: [],
           },
@@ -548,6 +551,18 @@ describe("the desktop app's main process", () => {
         } finally {
           rmSync(home, { recursive: true, force: true });
         }
+      }
+    });
+
+    it("does not start the app again for files that are the code that runs, whatever their page.json lists", async () => {
+      const home = homeWith(id, own.main, own.preload, {
+        main: "// a hash that is none of the file's",
+        preload: "// and another",
+      });
+      try {
+        expect(await opened(home)).toStrictEqual({ text: "<p>the page</p>", events: ["ready"] });
+      } finally {
+        rmSync(home, { recursive: true, force: true });
       }
     });
 

@@ -6,7 +6,7 @@ import { Current, Page } from "@usepico/page-build/page";
 import { type Home, launchOf } from "@usepico/ui-page/home";
 import { currentRoute, serverJsonRoute, type Waiting } from "../launch.ts";
 import { mainFile, preloadFile } from "../window-files.ts";
-import { codeName } from "./code.ts";
+import { codeIn } from "./code.ts";
 import { neverStarted, unreadable, waitingPage } from "./waiting.ts";
 
 const html = "text/html; charset=utf-8";
@@ -111,13 +111,8 @@ export const pageCode = async (home: Home) => {
       await readFile(`${home.dir}/page/current.json`, "utf8"),
     );
     if (Option.isNone(current)) return undefined;
-    const page = Option.getOrUndefined(await pageOf(home.dir, current.value.page));
-    const hashes = Object.fromEntries(
-      (page?.shells.desktop ?? []).map((file) => [file.path, file.sha256]),
-    );
-    return hashes[mainFile] === undefined || hashes[preloadFile] === undefined
-      ? undefined
-      : { page: current.value.page, name: codeName(hashes) };
+    const { page } = current.value;
+    return { page, name: await codeIn(desktopOf(home.dir, page)) };
   } catch {
     return undefined;
   }

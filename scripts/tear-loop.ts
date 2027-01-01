@@ -24,7 +24,7 @@ const tear = (args: ReadonlyArray<string>) => {
   const output = `${stdout}${stderr}`
     .replace(/ +witness: .*\n?/gu, "\n")
     .replace(/^ +replay: .*\n?/gmu, "");
-  const token = /--replay (tpbt1_\S+)/u.exec(`${stdout}${stderr}`)?.[1];
+  const token = /^ +replay: .*--replay (tpbt1_\S+)/mu.exec(`${stdout}${stderr}`)?.[1];
   return { status: status ?? 1, output, seconds, token };
 };
 

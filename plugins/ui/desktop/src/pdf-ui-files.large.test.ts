@@ -67,7 +67,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* top).toBe(before);
 
         const note = page.getByText(changedLine);
-        yield* promise(() => writeFile(path, numbered(30, "Newer").subarray(0, 3000)));
+        // A writer that empties the file first leaves no byte of a PDF for a while.
+        yield* promise(() => writeFile(path, ""));
         yield* promise(() => note.waitFor({ timeout: 40_000 }));
         expect(yield* promise(() => sheet("log.pdf", 12).getByText("New 12").count())).toBe(1);
         expect(yield* top).toBe(before);
@@ -172,6 +173,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .waitFor(),
         );
         yield* close("cycle.pdf");
+        yield* open("bomb.pdf");
+        yield* drawn("bomb.pdf", 1);
+        const middle = yield* promise(() =>
+          sheet("bomb.pdf", 1)
+            .locator("canvas")
+            .evaluate((canvas: HTMLCanvasElement) => [
+              ...(canvas.getContext("2d")?.getImageData(300, 300, 1, 1).data ?? []),
+            ]),
+        );
+        expect(middle).toStrictEqual([255, 255, 255, 255]);
+        yield* close("bomb.pdf");
         for (const name of ["recursive.pdf", "huge.pdf", "flat.pdf", "script.pdf"]) {
           yield* open(name);
           yield* drawn(name, 1);

@@ -25,7 +25,7 @@ interface Drawing {
 }
 
 // A document whose sizes and drawings wait for the test, unless it is quick.
-export const document_ = (sizes: ReadonlyArray<Size>, { quick = true } = {}) => {
+export const fakePdf = (sizes: ReadonlyArray<Size>, { quick = true } = {}) => {
   const drawings: Array<Drawing> = [];
   const state = { closed: 0 };
   let sized: () => void = () => undefined;
@@ -57,7 +57,12 @@ export const document_ = (sizes: ReadonlyArray<Size>, { quick = true } = {}) => 
         },
       };
     },
-    text: () => Promise.resolve(),
+    text: (page, into) => {
+      const span = document.createElement("span");
+      span.textContent = `text of ${page + 1}`;
+      into.append(span);
+      return Promise.resolve();
+    },
     links: () => Promise.resolve([]),
     close: () => {
       state.closed += 1;
@@ -70,9 +75,15 @@ export const document_ = (sizes: ReadonlyArray<Size>, { quick = true } = {}) => 
 export const square = (pages: number): ReadonlyArray<Size> =>
   Array.from({ length: pages }, () => ({ width: 100, height: 100 }));
 
-export const viewerOn = ({ width, height }: Size) =>
+const setRatio = (ratio: number) =>
+  Object.defineProperty(globalThis, "devicePixelRatio", { configurable: true, value: ratio });
+
+export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
   Effect.gen(function* () {
-    Object.defineProperty(CSS, "supports", { configurable: true, value: () => false });
+    Object.defineProperty(globalThis, "CSS", {
+      configurable: true,
+      value: { supports: (property: string) => webkit && property === "-webkit-touch-callout" },
+    });
     const scroller = document.createElement("div");
     const size = { width, height };
     Object.defineProperties(scroller, {
@@ -90,6 +101,11 @@ export const viewerOn = ({ width, height }: Size) =>
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver;
+    let moved: () => void = () => undefined;
+    const ownMedia = globalThis.matchMedia;
+    globalThis.matchMedia = (() => ({
+      addEventListener: (_name: string, changed: () => void) => (moved = changed),
+    })) as unknown as typeof matchMedia;
     const told: Array<Standing> = [];
     // The document or the failure that the next opening answers with.
     const answers: Array<() => Promise<Pdf>> = [];
@@ -113,6 +129,8 @@ export const viewerOn = ({ width, height }: Size) =>
         viewer.close();
         scroller.remove();
         globalThis.ResizeObserver = own;
+        globalThis.matchMedia = ownMedia;
+        setRatio(1);
       }),
     );
     const canvases = () => [...scroller.querySelectorAll("canvas")];
@@ -139,6 +157,13 @@ export const viewerOn = ({ width, height }: Size) =>
           scroller.scrollTop = top;
           scroller.dispatchEvent(new Event("scroll"));
           yield* Effect.promise(() => new Promise(requestAnimationFrame));
+          yield* turns;
+        }),
+      // The window moves to a screen with this many device pixels in a CSS pixel.
+      toScreen: (ratio: number) =>
+        Effect.gen(function* () {
+          setRatio(ratio);
+          moved();
           yield* turns;
         }),
       resize: (next: Size) =>

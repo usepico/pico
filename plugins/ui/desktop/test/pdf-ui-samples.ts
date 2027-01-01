@@ -1,7 +1,11 @@
+// @effect-diagnostics nodeBuiltinImport:off
 // Small PDFs made by hand, each object as the text it has in the file.
+import { deflateSync } from "node:zlib";
+
 const latin = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0) & 0xff);
 
-const ascii = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+const ascii = (bytes: Uint8Array) =>
+  Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
 
 const stream = (entries: string, content: string) =>
   `<< ${entries} /Length ${content.length} >>\nstream\n${content}\nendstream`;
@@ -21,7 +25,8 @@ export const pdfOf = (objects: ReadonlyArray<string>, trailer = "") => {
 };
 
 interface Sheet {
-  // What the page draws, in the operators of PDF. /F1 is Helvetica, /F2 a Chinese font, and both are not embedded.
+  // What the page draws, in the operators of PDF. /F1 is Helvetica, /F2 a Chinese font and /F3 Helvetica whose A
+  // stands for the ligature of f and i. None is embedded.
   readonly draws: string;
   readonly box?: string;
   // Each annotation as the entries of its dictionary.
@@ -47,6 +52,11 @@ const fixed = [
   "<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [5 0 R] >>",
   "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /FontDescriptor 6 0 R >>",
   "<< /Type /FontDescriptor /FontName /STSong-Light /Flags 6 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>",
+  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 8 0 R >>",
+  stream(
+    "",
+    "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <41> <FB01> endbfchar endcmap end end",
+  ),
   ...Object.values(pictures).map(({ entries, data }) =>
     stream(
       `/Type /XObject /Subtype /Image /Width 64 /Height 64 ${entries}`,
@@ -58,7 +68,8 @@ const fixed = [
 // A document with these pages, and with more entries in its catalog when given.
 export const pdfWith = (sheets: ReadonlyArray<Sheet>, catalog = "") => {
   const first = 3 + fixed.length;
-  const resources = "<< /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Jpx 7 0 R /Jbig 8 0 R >> >>";
+  const resources =
+    "<< /Font << /F1 3 0 R /F2 4 0 R /F3 7 0 R >> /XObject << /Jpx 9 0 R /Jbig 10 0 R >> >>";
   return pdfOf([
     `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
     `<< /Type /Pages /Count ${sheets.length} /Kids [${sheets.map((_, at) => `${first + 2 * at} 0 R`).join(" ")}] >>`,
@@ -113,6 +124,17 @@ export const hostile = {
   ]),
   "huge.pdf": pdfWith([{ draws: line("Huge"), box: "0 0 1000000 1000000" }]),
   "flat.pdf": pdfWith([{ draws: line("Flat"), box: "0 0 0 0" }, { draws: line("Next") }]),
+  // A picture of 400 million pixels, which is black.
+  "bomb.pdf": pdfOf([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Resources << /XObject << /Im 5 0 R >> >> >>",
+    stream("", "q 400 0 0 500 0 0 cm /Im Do Q"),
+    stream(
+      "/Type /XObject /Subtype /Image /Width 20000 /Height 20000 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode",
+      ascii(deflateSync(new Uint8Array(50_000_000))),
+    ),
+  ]),
   "script.pdf": pdfWith(
     [
       {

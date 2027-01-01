@@ -106,13 +106,13 @@ export const openPdf = async (
     for (const font of document.fonts)
       if (font.family.includes(`_${task.docId}_`)) document.fonts.delete(font);
   };
-  const document_ = await Promise.race([task.promise, broke]).catch(async (error: unknown) => {
+  const opened = await Promise.race([task.promise, broke]).catch(async (error: unknown) => {
     void close();
     throw error instanceof Refused
       ? error
       : new Refused(error instanceof PasswordException ? "protected" : "broken", error);
   });
-  if (document_.numPages < 1) {
+  if (opened.numPages < 1) {
     void close();
     throw new Refused("empty");
   }
@@ -125,29 +125,27 @@ export const openPdf = async (
       const url = URL.parse(link.url);
       return url !== null && web.has(url.protocol) ? { kind: "web", href: url.href } : undefined;
     }
-    const to =
-      typeof link.dest === "string" ? await document_.getDestination(link.dest) : link.dest;
+    const to = typeof link.dest === "string" ? await opened.getDestination(link.dest) : link.dest;
     const target = to?.[0];
     if (to === null || to === undefined || target === null || target === undefined)
       return undefined;
-    const page =
-      typeof target === "number" ? target : await document_.getPageIndex(target as never);
-    if (page < 0 || page >= document_.numPages) return undefined;
+    const page = typeof target === "number" ? target : await opened.getPageIndex(target as never);
+    if (page < 0 || page >= opened.numPages) return undefined;
     const top = topIn(to);
     if (top === null) return { kind: "page", page, part: 0 };
-    const view = (await document_.getPage(page + 1)).getViewport({ scale: 1 });
+    const view = (await opened.getPage(page + 1)).getViewport({ scale: 1 });
     const [, y = 0] = view.convertToViewportPoint(0, top);
     return { kind: "page", page, part: Math.min(Math.max(y / view.height, 0), 1) };
   };
 
   return {
-    pages: document_.numPages,
-    size: async (page) => sizeOf(await document_.getPage(page + 1)),
+    pages: opened.numPages,
+    size: async (page) => sizeOf(await opened.getPage(page + 1)),
     draw: (index, canvas) => {
       let stop: (() => void) | undefined;
       let stopped = false;
       const draw = async () => {
-        const page = await document_.getPage(index + 1);
+        const page = await opened.getPage(index + 1);
         if (stopped) throw new Error("cancelled");
         const size = sizeOf(page);
         const scale = Math.min(canvas.width / size.width, canvas.height / size.height);
@@ -169,7 +167,7 @@ export const openPdf = async (
       };
     },
     text: async (index, into) => {
-      const page = await document_.getPage(index + 1);
+      const page = await opened.getPage(index + 1);
       await new TextLayer({
         textContentSource: paced(
           page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }),
@@ -179,7 +177,7 @@ export const openPdf = async (
       }).render();
     },
     links: async (index) => {
-      const page = await document_.getPage(index + 1);
+      const page = await opened.getPage(index + 1);
       const view = page.getViewport({ scale: 1 });
       const annotations = await page.getAnnotations({ intent: "display" });
       const found = await Promise.all(

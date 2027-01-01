@@ -18,7 +18,9 @@ const report = pdfWith([
       line("A letter", 40, 260) +
       line("A script", 40, 220) +
       line("A file", 40, 180) +
-      line("The third sheet", 40, 140),
+      line("The third sheet", 40, 140) +
+      line("A call", 40, 100) +
+      "BT /F3 20 Tf 400 340 Td (A) Tj ET\n",
     box: "0 0 800 400",
     notes: [
       link("40 295 200 320", `/A << /S /URI /URI (${web}) >>`),
@@ -26,6 +28,7 @@ const report = pdfWith([
       link("40 215 200 240", "/A << /S /URI /URI (javascript:alert\\(1\\)) >>"),
       link("40 175 200 200", "/A << /S /URI /URI (file:///etc/hosts) >>"),
       link("40 135 200 160", "/Dest [2 /XYZ 0 250 0]"),
+      link("40 95 200 120", "/A << /S /URI /URI (tel:5550100) >>"),
     ],
   },
   { draws: line("Second sheet") },
@@ -138,7 +141,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             return data.getData("text/plain");
           }),
         );
-        for (const words of ["Harbor Tides: A Report", "The project page"]) {
+        for (const [words, plain] of [
+          ["Harbor Tides: A Report", "Harbor Tides: A Report"],
+          ["The project page", "The project page"],
+          ["\uFB01", "fi"],
+        ] as const) {
           const box = yield* boxOf(words);
           const middle = box.y + box.height / 2;
           yield* promise(async () => {
@@ -147,7 +154,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             await page.mouse.move(box.x + box.width - 1, middle, { steps: 8 });
             await page.mouse.up();
           });
-          expect(yield* copied).toBe(words);
+          expect(yield* copied).toBe(plain);
         }
         expect(yield* window.opened).toStrictEqual([]);
 
@@ -158,7 +165,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             yield* promise(() => page.mouse.click(box.x + 8, box.y + box.height / 2));
           });
         yield* click("Harbor Tides: A Report");
-        for (const words of ["The project page", "A letter", "A script", "A file"])
+        for (const words of ["The project page", "A letter", "A script", "A file", "A call"])
           yield* click(words);
         const opened: Array<string> = [];
         yield* settled(

@@ -57,6 +57,7 @@ describe("the list of plugins a problem turned off", () => {
     const own = Array.from({ length: 6 }, (_, index) => ({
       package: `@usepico/p${index}`,
       reason: "restricted",
+      own: true,
     }));
     expect(pluginsOffText([...own, { package: "@me/a", reason: "restricted" }])).toBe(
       ["7 plugins are off:", "  @me/a, 6 of pico's own plugins", "    restricted"].join("\n"),

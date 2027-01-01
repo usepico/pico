@@ -36,6 +36,34 @@ const statuses = (home: string) =>
     return new Map(plugins.map((row) => [row.package, row.status]));
   }).pipe(Effect.scoped);
 
+// The entry points agreed for a restricted start, written out so that leaving one out of the preset fails.
+const entryPoints = [
+  "server",
+  "ui",
+  "conversation-ui",
+  "composer-ui",
+  "markdown-ui",
+  "workspaces",
+  "workspaces-ui",
+  "sessions",
+  "pi-providers",
+  "models-ui",
+  "settings-ui",
+  "base",
+  "files-tools",
+  "shell",
+  "guide",
+  "profiles",
+].map((name) => `@usepico/${name}`);
+
+const entriesOf = (home: string, session: string) =>
+  Effect.gen(function* () {
+    const client = yield* clientOf(home);
+    const answer = yield* client.call("pico/transcript/read", { session, limit: 100 });
+    if (answer._tag !== "Success") return yield* Effect.die(answer);
+    return (answer.output as { entries: ReadonlyArray<{ kind: string; data: unknown }> }).entries;
+  }).pipe(Effect.scoped);
+
 const rows = (stdout: string, home: string) => withoutPids(stdout, home);
 
 describe("a restricted start", () => {
@@ -55,7 +83,7 @@ describe("a restricted start", () => {
         expect(started.stdout).not.toContain("disabled in pico.toml");
         expect(yield* restrictedSpawns(home)).toHaveLength(1);
         const restricted = yield* statuses(home);
-        for (const pkg of ["@usepico/daemon", ...restrictedPreset])
+        for (const pkg of ["@usepico/daemon", ...entryPoints, ...restrictedPreset])
           expect([pkg, restricted.get(pkg)]).toEqual([pkg, { _tag: "On" }]);
         expect(restricted.get("@usepico/automation")).toMatchObject({
           _tag: "Off",
@@ -132,7 +160,7 @@ describe("a restricted start", () => {
         const marker = `${root}/marker`;
         const provider = fakeAnthropic([
           [called("c1", "bash", { command: `touch ${marker}` })],
-          [said("Done.")],
+          [said("Marker made.")],
         ]);
         const env = { ANTHROPIC_BASE_URL: yield* serve(provider) };
         yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
@@ -147,10 +175,30 @@ describe("a restricted start", () => {
           text: "make the marker",
         });
         const end = (yield* Clock.currentTimeMillis) + 60_000;
-        while (provider.requests.length < 2 && (yield* Clock.currentTimeMillis) < end)
+        let entries = yield* entriesOf(home, session);
+        while (
+          !entries.some(({ kind }) => kind === "run-end") &&
+          (yield* Clock.currentTimeMillis) < end
+        ) {
           yield* Effect.sleep("100 millis");
-        expect(provider.requests).toHaveLength(2);
+          entries = yield* entriesOf(home, session);
+        }
         expect(yield* exists(marker)).toBe(true);
+        expect(provider.requests).toHaveLength(2);
+        expect(
+          entries
+            .filter(({ kind }) => kind === "model-result" || kind === "run-end")
+            .map(({ kind, data }) => ({ kind, data })),
+        ).toEqual([
+          { kind: "model-result", data: expect.objectContaining({ _tag: "Reply" }) },
+          {
+            kind: "model-result",
+            data: expect.objectContaining({
+              content: [{ type: "text", text: "Marker made." }],
+            }),
+          },
+          { kind: "run-end", data: { _tag: "Done" } },
+        ]);
       }).pipe(Effect.scoped),
     300_000,
   );

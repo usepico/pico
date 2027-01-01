@@ -271,7 +271,7 @@ You are done when no plugin you touched is listed as off and you saw the tool, s
 
 ## When pico runs restricted
 
-A restart or start whose output says "pico runs restricted because its normal start was refused" is a restricted start. Pico read no `pico.toml` and runs only the plugins needed to fix the problem, so every user plugin is off, not only the one at fault. The lines below that sentence name the problem, which is a plugin's or a `pico.toml` that could not be accepted.
+A restart or start whose output says "pico runs restricted because its normal start was refused" is a restricted start. The restricted start does not read `pico.toml` and runs only the plugins needed to fix the problem, so every user plugin is off, not only the one at fault. The lines after that sentence name the problem, which is a plugin's or a `pico.toml` that could not be accepted.
 
 - `tool "x" is in both pico/files-tools and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
 - Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.

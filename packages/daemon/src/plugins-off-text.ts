@@ -1,6 +1,8 @@
 interface Off {
   readonly package: string;
   readonly reason: string;
+  // True for a plugin of pico's own, which is counted instead of named when many share a reason.
+  readonly own?: boolean;
 }
 
 const linesOf = (reason: string) => {
@@ -8,16 +10,18 @@ const linesOf = (reason: string) => {
   return [first.trimStart(), ...rest];
 };
 
-const scope = "@usepico/";
-
 // A restricted start turns off dozens of pico's own plugins for one reason, which would bury the
 // user's plugins in the list.
 const manyOwn = 5;
 
-const namesOf = (names: ReadonlyArray<string>) => {
-  const own = names.filter((name) => name.startsWith(scope));
+const namesOf = (group: ReadonlyArray<Off>) => {
+  const own = group.filter(({ own }) => own === true);
+  const names = group.map(({ package: pkg }) => pkg);
   return own.length > manyOwn
-    ? [...names.filter((name) => !name.startsWith(scope)), `${own.length} of pico's own plugins`]
+    ? [
+        ...group.filter(({ own }) => own !== true).map(({ package: pkg }) => pkg),
+        `${own.length} of pico's own plugins`,
+      ]
     : names;
 };
 
@@ -28,7 +32,7 @@ export const pluginsOffText = (
   heading: (count: number) => string = isOff,
 ) => {
   const groups = [...Map.groupBy(plugins, ({ reason }) => reason)].map(([reason, group]) => ({
-    names: namesOf(group.map(({ package: pkg }) => pkg)),
+    names: namesOf(group),
     lines: linesOf(reason),
   }));
   const alone = groups.filter(({ names, lines }) => names.length === 1 && lines.length === 1);

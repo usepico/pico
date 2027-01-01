@@ -66,8 +66,8 @@ export const refuseConfig = (home: string) => (error: Host.BadConfig) => {
   );
 };
 
-const how =
-  "Only the plugins needed to fix the problem are on, and pico.toml is not read. Fix the problem, then run `usepico restart` to try a normal start again.";
+const intro =
+  "pico runs restricted because its normal start was refused. Only the plugins needed to fix the problem are on, and pico.toml is not read. Fix the problem, then run `usepico restart` to try a normal start again";
 
 const bullet = (message: string) => `- ${message.replaceAll("\n", "\n  ")}`;
 
@@ -76,16 +76,5 @@ export const restrictedReason = (home: string) =>
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(fileOf(home));
     const { problems } = yield* Schema.decodeEffect(File)(text);
-    return [
-      "pico runs restricted because its normal start was refused:",
-      ...problems.map(({ message }) => bullet(message)),
-      how,
-    ].join("\n");
-  }).pipe(
-    Effect.orElseSucceed(() =>
-      [
-        "pico runs restricted because its normal start was refused; the problems are in logs/launcher.log.",
-        how,
-      ].join("\n"),
-    ),
-  );
+    return [`${intro}:`, ...problems.map(({ message }) => bullet(message))].join("\n");
+  }).pipe(Effect.orElseSucceed(() => `${intro}. The problems are in logs/launcher.log.`));

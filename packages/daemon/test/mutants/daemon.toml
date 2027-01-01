@@ -592,7 +592,7 @@ id = 'daemon: a refused pico.toml is not handed to the restricted start'
 file = 'packages/daemon/src/start-refused.ts'
 find = '    writeRefusal(home, problems),'
 replace = '    Effect.void,'
-catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "refuses the start with the file and the problem, in the file the restricted start reads, and keeps the daemon's exit 79 for it" }
+catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "refuses the start with the file and the problem, in the file the restricted start reads" }
 
 [[mutant]]
 id = 'daemon: the restricted preset lacks pico/tools'
@@ -622,3 +622,18 @@ file = 'packages/daemon/src/plugins-off-text.ts'
 find = 'own.length > manyOwn'
 replace = 'false'
 catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = "counts pico's own plugins that share a reason once there are many, and names the others" }
+
+[[mutant]]
+id = "daemon: a user plugin is counted as one of pico's own by the scope of its package"
+file = 'packages/daemon/src/plugins-off.ts'
+find = 'name !== null && name.startsWith("pico/") && pkg === `@usepico/${name.slice("pico/".length)}`'
+replace = 'pkg.startsWith("@usepico/")'
+catcher = { test = 'packages/daemon/src/plugins-off.test.ts', title = "name every user plugin, and count pico's own, whatever scope the user's package has" }
+
+[[mutant]]
+id = 'daemon: the restricted preset lacks pico/guide'
+file = 'packages/daemon/src/restricted-preset.ts'
+find = """  "@usepico/guide",
+"""
+replace = ''
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = 'runs the preset, pico/ui included, whatever pico.toml turns off, with every user plugin off for the refusal, and a restart after the clash is gone starts normally with pico/ui off again' }

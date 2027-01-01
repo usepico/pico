@@ -4,13 +4,13 @@ import * as Effect from "effect/Effect";
 import { arrivingAttribute } from "@usepico/ui/client";
 import type { Window } from "./electron.ts";
 import { promise } from "./layout-window.ts";
-import { homeWithSessions, sessions } from "./palette-home.ts";
+import { addSessions, homeWithSessions, sessions } from "./palette-home.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
-export const longSession = "01KDVDNA006WS0A7AS7VS1T4S4";
+const longSession = "01KDVDNA006WS0A7AS7VS1T4S4";
 const childSession = "01KDVDNA006WS0A7AS7VS1T4S5";
-export const unreadSession = "01KDVDNA006WS0A7AS7VS1T4S6";
-export const shortSession = "01KDVDNA006WS0A7AS7VS1T4S7";
+const unreadSession = "01KDVDNA006WS0A7AS7VS1T4S6";
+const shortSession = "01KDVDNA006WS0A7AS7VS1T4S7";
 
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
 const reply = (text: string, steps: ReadonlyArray<unknown> = []) => ({
@@ -47,78 +47,117 @@ const runDone = [
 // What a session writes when a run ends with the text.
 export const endedRun = (text: string) => [runDone[0], reply(text), runDone[1]];
 
-const tideAt = (n: number) =>
-  `Tide reading ${n}: ${(1 + (n % 7) / 4).toFixed(2)} m at ${String(6 + (n % 12)).padStart(2, "0")}:${String((n * 7) % 60).padStart(2, "0")}.`;
+// The words a long conversation is searched by: what sits where, what it needs, and what its readings are called.
+// A test that shares its home gives its conversations words no other test uses.
+export interface Words {
+  readonly place: string;
+  readonly fix: string;
+  readonly reading: string;
+}
+export const lighthouse: Words = { place: "lighthouse", fix: "oiling", reading: "Tide" };
+export const beamOf = ({ place, fix }: Words) => `${place} beam needs ${fix}`;
+export const lampOf = ({ place }: Words) => `${place} lamp needs a new bulb`;
 
-const beamText = "the lighthouse beam needs oiling before the fog season";
-const lampText = "the lighthouse lamp needs a new bulb";
-const mooringText = "Which mooring is free on Saturday?";
+const tideAt = (reading: string, n: number) =>
+  `${reading} reading ${n}: ${(1 + (n % 7) / 4).toFixed(2)} m at ${String(6 + (n % 12)).padStart(2, "0")}:${String((n * 7) % 60).padStart(2, "0")}.`;
 
-export const homeWithMessages = Effect.gen(function* () {
-  const made = yield* homeWithSessions();
-  const { script } = made;
-  const write = (session: string, entries: ReadonlyArray<unknown>) =>
-    script("pico/transcript/write", { session, entries } as never);
-  yield* write(sessions.layout[0], [
-    said("The tide chart is stale on the harbor dashboard again. Can you find out why?"),
+type Made = Pick<
+  Effect.Success<ReturnType<typeof homeWithSessions>>,
+  "home" | "script" | "workspace"
+>;
+
+const write = (made: Made, session: string, entries: ReadonlyArray<unknown>) =>
+  made.script("pico/transcript/write", { session, entries } as never);
+
+export const layoutTalk = (
+  made: Made,
+  session: string,
+  ask = "The tide chart is stale on the harbor dashboard again. Can you find out why?",
+  fixed = "It now refetches when the page regains focus.",
+) =>
+  write(made, session, [
+    said(ask),
     workedReply(
-      "Fixed the layout test: the chart cached its first response for ever, so it showed yesterday's table. It now refetches when the page regains focus.",
+      `Fixed the layout test: the chart cached its first response for ever, so it showed yesterday's table. ${fixed}`,
     ),
   ]);
-  yield* write(sessions.tide[0], [
-    said("查一下潮汐表"),
-    reply("Checked the tide chart this morning: high water is at 07:42."),
+
+export const tideTalk = (made: Made, session: string, chart = "tide", chinese = true) =>
+  write(made, session, [
+    ...(chinese ? [said("查一下潮汐表")] : []),
+    reply(`Checked the ${chart} chart this morning: high water is at 07:42.`),
   ]);
-  yield* script("pico/loop/create", { id: longSession, cwd: made.home.dir, model });
-  yield* script("pico/workspaces/open", { workspace: made.workspace ?? "", session: longSession });
-  yield* script("pico/titles/set", { session: longSession, title: "Long lighthouse log" });
-  yield* write(longSession, [said("Let's keep the harbor log in this conversation.")]);
-  for (let batch = 0; batch < 4; batch++)
-    yield* write(
-      longSession,
-      Array.from({ length: 500 }, (_, n) => {
-        const at = batch * 500 + n;
-        if (batch === 0 && n === 100) return said(`Remember that ${beamText}.`);
-        if (batch === 2 && n === 250) return said(`Also, ${lampText}.`);
-        return n % 2 === 0 ? said(tideAt(at)) : reply(`Logged reading ${at}.`);
-      }),
-    );
-  yield* script("pico/sessions/spawn", {
+
+// Makes the session, titled and opened in the workspace, and writes 2000 entries to it, two of which hold the words.
+export const longTalk = (made: Made, session: string, words: Words) =>
+  Effect.gen(function* () {
+    yield* addSessions(made, [[session, `Long ${words.place} log`]]);
+    yield* write(made, session, [said("Let's keep the harbor log in this conversation.")]);
+    for (let batch = 0; batch < 4; batch++)
+      yield* write(
+        made,
+        session,
+        Array.from({ length: 500 }, (_, n) => {
+          const at = batch * 500 + n;
+          if (batch === 0 && n === 100)
+            return said(
+              `Remember that the ${words.place} beam needs ${words.fix} before the fog season.`,
+            );
+          if (batch === 2 && n === 250) return said(`Also, the ${lampOf(words)}.`);
+          return n % 2 === 0 ? said(tideAt(words.reading, at)) : reply(`Logged reading ${at}.`);
+        }),
+      );
+  });
+
+// A session that ended a run after pico/unread started, so that its mark is unread.
+export const unreadTalk = (
+  made: Made,
+  session: string,
+  berth: string,
+  title = "Berth for Saturday",
+) =>
+  Effect.gen(function* () {
+    yield* addSessions(made, [[session, title]]);
+    yield* write(made, session, [
+      said(`Which ${berth} is free on Saturday?`),
+      runDone[0],
+      ...Array.from({ length: 40 }, (_, n) =>
+        n % 2 === 0 ? workedReply(`Checked berth ${n}: taken.`) : said(`And berth ${n}?`),
+      ),
+      reply("Berth 41 is free on Saturday."),
+      runDone[1],
+    ]);
+  });
+
+// Three messages and a run that ended after pico/unread started: the whole conversation fits the view.
+export const shortTalk = (made: Made, session: string, craft: string, title = "Tug for noon") =>
+  Effect.gen(function* () {
+    yield* addSessions(made, [[session, title]]);
+    const Craft = craft.replace(/^./u, (first) => first.toUpperCase());
+    yield* write(made, session, [
+      said(`Good morning, the ${craft} desk is open.`),
+      said(`Which ${craft} is free at noon?`),
+      runDone[0],
+      reply(`${Craft} 2 is free at noon.`),
+      runDone[1],
+    ]);
+  });
+
+// Every kind of session of this file with the words of its first test, in a home of its own, for tests of other
+// files that need a home with many messages.
+export const homeWithMessages = Effect.gen(function* () {
+  const made = yield* homeWithSessions();
+  yield* layoutTalk(made, sessions.layout[0]);
+  yield* tideTalk(made, sessions.tide[0]);
+  yield* longTalk(made, longSession, lighthouse);
+  yield* made.script("pico/sessions/spawn", {
     prompt: "the tide chart for the child",
     cwd: made.home.dir,
     session: sessions.tide[0],
     id: childSession,
   });
-  // A session that ended a run after pico/unread started, so that its mark is unread.
-  yield* script("pico/loop/create", { id: unreadSession, cwd: made.home.dir, model });
-  yield* script("pico/workspaces/open", {
-    workspace: made.workspace ?? "",
-    session: unreadSession,
-  });
-  yield* script("pico/titles/set", { session: unreadSession, title: "Berth for Saturday" });
-  yield* write(unreadSession, [
-    said(mooringText),
-    runDone[0],
-    ...Array.from({ length: 40 }, (_, n) =>
-      n % 2 === 0 ? workedReply(`Checked berth ${n}: taken.`) : said(`And berth ${n}?`),
-    ),
-    reply("Berth 41 is free on Saturday."),
-    runDone[1],
-  ]);
-  // Three messages and a run that ended after pico/unread started: the whole conversation fits the view.
-  yield* script("pico/loop/create", { id: shortSession, cwd: made.home.dir, model });
-  yield* script("pico/workspaces/open", {
-    workspace: made.workspace ?? "",
-    session: shortSession,
-  });
-  yield* script("pico/titles/set", { session: shortSession, title: "Tug for noon" });
-  yield* write(shortSession, [
-    said("Good morning, the tugboat desk is open."),
-    said("Which tugboat is free at noon?"),
-    runDone[0],
-    reply("Tugboat 2 is free at noon."),
-    runDone[1],
-  ]);
+  yield* unreadTalk(made, unreadSession, "mooring");
+  yield* shortTalk(made, shortSession, "tugboat");
   return made;
 });
 

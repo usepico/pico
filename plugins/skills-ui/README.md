@@ -1,12 +1,12 @@
 # @usepico/skills-ui
 
-Lists your skills in the `@` list of the message field, and opens a skill's file when you click its chip.
+Lists your skills in the `@` list of the message field, and opens a skill's file when you click its chip in a sent message.
 
 The group is titled Skills. The picture in the [`mentions-ui`](../mentions-ui/README.md) README shows it.
 
 ## How it behaves
 
-- The group lists what `pico/skills/list` answers for the session. A skill whose name matches what you typed comes before one that only its description matches.
+- The group lists the skills of the session. A skill whose name matches what you typed comes before one that only its description matches.
 - A skill chip in a sent message opens the skill's `SKILL.md` in a tab named after the skill's folder.
 
 ## Watch out

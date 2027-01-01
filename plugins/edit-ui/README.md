@@ -1,6 +1,6 @@
 # @usepico/edit-ui
 
-Shows each edit the model made to a file, in the conversation, as a diff.
+Shows the model's `edit` calls in the conversation as a diff.
 
 ![An opened edit call: the path and one line replaced](docs/edit.png)
 
@@ -8,7 +8,7 @@ Shows each edit the model made to a file, in the conversation, as a diff.
 
 - Open the edit call in the folded work row to see the path, then the changed lines with the line numbers and signs that `pico/files-tools` stored.
 - The diff is drawn by [`diff-ui`](../diff-ui/README.md).
-- It draws only an `edit` call that succeeded and has a readable diff. Every other call of `edit` shows as [`conversation-ui`](../conversation-ui/README.md) draws a tool call: its name, input and result as text.
+- It draws only an `edit` call that `files-tools` carried out, that succeeded and that has a readable diff. Every other call of `edit` shows as [`conversation-ui`](../conversation-ui/README.md) draws a tool call: its name, input and result as text.
 
 ## Watch out
 

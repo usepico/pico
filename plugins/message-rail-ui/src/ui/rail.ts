@@ -79,7 +79,6 @@ export const Rail = Html.component({
         h.div
           .class(styles.list)
           .attr("aria-hidden", "true")
-          .attr("data-testid", "message-rail-ui/list")
           .children(
             h.p.class(styles.label).children("Your messages"),
             ticks.map(({ seq, text }, index) =>

@@ -8,7 +8,7 @@ Draws the diff of a file, and shows a `.patch` or `.diff` file as diffs in the f
 
 - The file page offers the diff view for text files whose name ends in `.patch` or `.diff`, in any case.
 - Each file of the patch is drawn with its path and the kind of change, its hunks and the line numbers.
-- A file with no diff in it shows as text, with a note that says so.
+- An empty file says "This file is empty." A file with no diff in it, such as a combined git patch, shows as text with a note. Text between the diffs of a patch shows as text too.
 - [`edit-ui`](../edit-ui/README.md) uses the same diff for the model's edits.
 
 ## Watch out

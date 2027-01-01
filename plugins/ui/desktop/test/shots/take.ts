@@ -67,20 +67,20 @@ const unmarked = (page: Page) =>
 const regionOf = (
   page: Page,
   selectors: ReadonlyArray<string>,
-  space: number,
   limit: Limit | undefined,
+  space: number,
 ) =>
   page.evaluate(
-    ({ each, space, most }) => {
+    ({ each, around, most }) => {
       const boxes = each.map((selector) => {
         const box = document.querySelector(selector)?.getBoundingClientRect();
         if (box === undefined) throw new Error(`no element matches ${selector}`);
         return box;
       });
-      const left = Math.max(0, Math.min(...boxes.map((box) => box.left)) - space);
-      const top = Math.max(0, Math.min(...boxes.map((box) => box.top)) - space);
-      const right = Math.min(innerWidth, Math.max(...boxes.map((box) => box.right)) + space);
-      const bottom = Math.min(innerHeight, Math.max(...boxes.map((box) => box.bottom)) + space);
+      const left = Math.max(0, Math.min(...boxes.map((box) => box.left)) - around);
+      const top = Math.max(0, Math.min(...boxes.map((box) => box.top)) - around);
+      const right = Math.min(innerWidth, Math.max(...boxes.map((box) => box.right)) + around);
+      const bottom = Math.min(innerHeight, Math.max(...boxes.map((box) => box.bottom)) + around);
       return {
         x: left,
         y: top,
@@ -88,7 +88,7 @@ const regionOf = (
         height: Math.min(bottom - top, most?.height ?? Infinity),
       };
     },
-    { each: selectors, space, most: limit },
+    { each: selectors, around: space, most: limit },
   );
 
 const firstLine = (error: unknown) =>
@@ -128,7 +128,7 @@ const shoot = (window: Window, plugin: string, shot: Shot) =>
     const png = yield* step("taking the picture", async () => {
       await page.mouse.move(0, 0);
       if (shot.marks !== undefined) await markOver(page, shot.marks);
-      const clip = await regionOf(page, shot.shoot, shot.space ?? margin, shot.limit);
+      const clip = await regionOf(page, shot.shoot, shot.limit, shot.margin ?? margin);
       return new Uint8Array(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
     });
     return { path, png } satisfies Outcome;

@@ -29,7 +29,7 @@ export const markdownUi: PluginShots = {
     {
       name: "reply",
       session,
-      wait: inSession(session, '[data-testid="markdown-ui/markdown"] table'),
+      wait: `${inSession(session, '[data-testid="markdown-ui/markdown"]')} >> text="receipt.ts"`,
       shoot: [inSession(session, '[data-testid="markdown-ui/markdown"]')],
     },
   ],

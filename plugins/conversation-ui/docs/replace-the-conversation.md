@@ -15,7 +15,7 @@ Where the browser keeps the scroll in place itself, rows more than one view heig
 
 ## Outline and content
 
-The device keeps the outline of a session's entries. The window fetches the content of a steps row, or of a notice row with more text, when the user opens it.
+The device keeps the outline of a session: its entries without the thinking texts, tool inputs, tool results, and the text of a notice after its first line. The window fetches the content of a steps row, or of a notice row with more text, when the user opens it.
 
 A plugin that shows tool inputs or results before that writes an entry of its own from its daemon half, which reaches the `rows` hook whole.
 

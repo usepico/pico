@@ -46,7 +46,7 @@ export interface Shot {
   readonly marks?: ReadonlyArray<Mark>;
   // Pixels of the page around the elements, 12 when absent. 0 cuts the picture at the elements, for one
   // whose neighbors would show in part.
-  readonly space?: number;
+  readonly margin?: number;
   // The picture ends this many CSS pixels from its top left corner at the most, to leave out the empty part
   // of an element that fills the window.
   readonly limit?: Limit;

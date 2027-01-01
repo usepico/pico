@@ -38,7 +38,7 @@ export const diffUi: PluginShots = {
       act: (page) => page.getByRole("link", { name: "refund.patch", exact: true }).click(),
       wait: diff,
       shoot: [name, shownBy, diff],
-      space: 8,
+      margin: 8,
     },
   ],
 };

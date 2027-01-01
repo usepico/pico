@@ -6,12 +6,13 @@ A command or a source that opens a conversation at a message returns `conversati
 
 It reveals the session's tab wherever it is open, and opens it as a tab otherwise. It then scrolls the row of that message, the user's or the assistant's, to the middle of the view, or to its top when the row is taller than the view. The scroll is at once, with no animation. The row is marked for 2.2 s.
 
-Only when a rows handler left no row for that seq does it take the first other row that lists the seq.
+Only when no user or assistant row lists the seq, because a rows handler left it out, does it take the first other row that lists it, such as a notice. The row goes to the middle as far as the conversation can scroll.
 
 ## How long it stays
 
 The row stays where it was put while content around it is drawn. It stops at the first of these:
 
+- another `conversationAt` arrives for the conversation, or "Jump to latest" is pressed;
 - the person scrolls the conversation with the wheel, a touch, a press in it, or a scrolling key outside a text field. While the row is still awaited, only a press on the scrollbar counts;
 - the person sends a message from its message field. That takes the view to the end like "Jump to latest", and the conversation then behaves as it does without a place.
 

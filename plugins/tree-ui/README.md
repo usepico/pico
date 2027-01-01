@@ -12,4 +12,4 @@ Draws a file tree or a nested list in a reply as a tree whose branches open and 
 
 ## Watch out
 
-- A list counts only when every line is a list item. A task item (`- [ ]`) or any other line leaves the fence a code block.
+- A list counts only when every line that is not blank is a list item. A task item (`- [ ]`) or any other line leaves the fence a code block.

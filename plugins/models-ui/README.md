@@ -10,7 +10,7 @@ Shows which model and effort a session uses, and lets you search the ready model
 - Typing narrows the list. ↑↓ moves between models, ←→ changes the effort, and Enter selects.
 - A switch applies to the session at once, or to the draft of a new chat. The next new chat starts with the model you chose last.
 - When a switch fails, the field shows "The model could not be changed:" and the reason.
-- The Settings page draws a setting of type `pico/models/ModelRef` as the same list. The page saves the choice, not the list.
+- The Settings page draws a setting of type `pico/models/ModelRef` as the same list. The Settings page saves the model you pick.
 
 ## Watch out
 

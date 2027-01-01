@@ -2,9 +2,9 @@
 
 ## Render it
 
-`ModelPicker` switches the model itself. Code that renders it puts it in a `form`, on whose top edge the open picker stands, and passes only the session.
+`ModelPicker` switches the model itself. Code that renders it passes only the session. The open picker stands 8 px above the model chip.
 
-It emits `Reported` with a sentence that says why a switch failed, and with `null` once that no longer holds. Code that renders it shows the sentence as an alert.
+It emits `Reported` with a sentence that says why a switch failed, and with `null` when the picker is opened again and once that no longer holds. Code that renders it shows the sentence as an alert.
 
 ## Replace it
 

@@ -3,7 +3,7 @@ import { inSession, type PluginShots } from "./define.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T7D1";
 const reply = [
-  "A refund goes through three steps:",
+  "A refund goes through four steps:",
   "",
   "```mermaid",
   "flowchart LR",

@@ -40,11 +40,14 @@ export const htmlUi: PluginShots = {
       session,
       act: async (page) => {
         await page.getByRole("link", { name: "tides.html", exact: true }).click();
-        await page.frameLocator('iframe[title="tides.html"]').locator("h1").waitFor();
+        await page
+          .frameLocator('iframe[title="tides.html"]')
+          .getByRole("heading", { name: "Harbor tides" })
+          .waitFor();
       },
       wait: 'iframe[title="tides.html"]',
       shoot: [name, shownBy, 'iframe[title="tides.html"]'],
-      space: 8,
+      margin: 8,
       // The frame is as tall as the file page, and the page is shorter.
       limit: { height: 480 },
     },

@@ -515,6 +515,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           "#stopCancel",
           "#immediateCancel",
           "#nestedCancel",
+          "#nestedWindowCancel",
           "#lateCancel",
         ]) {
           yield* afterGap;
@@ -538,6 +539,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           "#stopCancel",
           "#immediateCancel",
           "#nestedCancel",
+          "#nestedWindowCancel",
           "#lateCancel",
         ]) {
           yield* afterGap;

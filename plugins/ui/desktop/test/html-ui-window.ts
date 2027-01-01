@@ -377,6 +377,7 @@ export const linksPage = (
 <a id="nestedCancel" href="https://example.com/nested-cancel" onclick="nested.click(); event.preventDefault()">nestedCancel</a>
 <a id="nestedChange" href="https://example.com/old-nested" onclick="nested.click(); this.href = 'https://example.com/new-nested'">nestedChange</a>
 <a id="nestedChangeMod" href="https://example.com/old-nested-mod" onclick="nested.click(); this.href = 'https://example.com/new-nested-mod'">nestedChangeMod</a>
+<a id="nestedWindowCancel" href="https://example.com/nested-window-cancel">nestedWindowCancel</a><script>addEventListener("click", (event) => { if (event.target.id === "nestedWindowCancel") { nested.click(); event.preventDefault(); } });</script>
 <a id="lateCancel" href="https://example.com/late-cancel" onclick="window.addEventListener('click', (event) => event.preventDefault(), { once: true })">lateCancel</a>
 <a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
 <a id="hash" href="#part">hash</a>

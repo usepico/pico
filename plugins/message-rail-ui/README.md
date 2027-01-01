@@ -2,7 +2,7 @@
 
 Shows a column of ticks beside a conversation, one for each message you sent. Click a tick to jump to that message.
 
-![The list of three messages that opens when the pointer is on the rail](docs/rail.png)
+![A conversation of three messages, with the rail of three ticks at its right edge](docs/rail.png)
 
 ## How it behaves
 
@@ -13,5 +13,5 @@ Shows a column of ticks beside a conversation, one for each message you sent. Cl
 
 ## Watch out
 
-- Ticks come from the conversation's rows, so a plugin that drops a user row from the `rows` hook drops its tick. A row whose data another plugin changed keeps its tick, reading "No text".
+- Every message has a tick however old, since ticks come from the conversation's rows. A plugin that drops a user row from the `rows` hook drops its tick. A row changed by another plugin keeps its tick, reading "No text".
 - A plugin that moves the item to the left in the `sides` hook puts the rail there.

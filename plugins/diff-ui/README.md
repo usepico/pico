@@ -2,7 +2,7 @@
 
 Draws the diff of a file, and shows a `.patch` or `.diff` file as diffs in the file page.
 
-![A patch file as one diff with two added lines and one removed](docs/patch.png)
+![A patch file in the file page, drawn as one diff with two added lines and one removed](docs/patch.png)
 
 ## How it behaves
 

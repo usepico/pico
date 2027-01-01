@@ -2,7 +2,7 @@
 
 Shows each edit the model made to a file, in the conversation, as a diff.
 
-![An opened edit call: one line replaced](docs/edit.png)
+![An opened edit call: the path and one line replaced](docs/edit.png)
 
 ## How it behaves
 

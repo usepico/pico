@@ -2,7 +2,7 @@
 
 Shows a `.html` or `.htm` file as a page in the file page, in a sandboxed frame that uses pico's theme.
 
-![An HTML page with a heading, a table and a bar chart](docs/page.png)
+![An HTML file shown as a page, with the switch between the page and its source above it](docs/page.png)
 
 ## How it behaves
 

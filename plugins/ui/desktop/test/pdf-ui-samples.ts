@@ -88,7 +88,9 @@ export const link = (rect: string, action: string) =>
   `/Subtype /Link /Rect [${rect}] /Border [0 0 0] ${action}`;
 
 // 简体中文 in the encoding of the font, which pdf.js reads through a character map that pico sends it.
-export const chinese = "BT /F2 40 Tf 40 300 Td <7B804F534E2D6587> Tj ET\n";
+// The last two characters are H and M, which every machine has a font for. One without a Chinese font draws the others
+// blank.
+export const chinese = "BT /F2 40 Tf 40 300 Td <7B804F530048004D> Tj ET\n";
 
 export const numbered = (pages: number, word = "Sheet") =>
   pdfWith(Array.from({ length: pages }, (_, at) => ({ draws: line(`${word} ${at + 1}`) })));

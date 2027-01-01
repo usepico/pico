@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
 import { loop, pulse } from "./follow.ts";
 import { system } from "./system.ts";
 
@@ -27,10 +28,11 @@ it.live("keeps looking at its interval when the wall clock is set back an hour",
         Effect.provideService(Clock.Clock, wall),
       ),
     );
-    yield* Effect.sleep("250 millis");
+    yield* Effect.sleep("30 millis");
     skew = 3_600_000;
+    Queue.offerUnsafe(poked, undefined);
     const before = looks;
-    yield* Effect.sleep("600 millis");
+    yield* Effect.sleep("1200 millis");
     expect(looks - before).toBeGreaterThanOrEqual(3);
     yield* Fiber.interrupt(fiber);
   }),

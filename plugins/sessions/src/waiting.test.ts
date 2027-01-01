@@ -8,7 +8,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { replyWith } from "@usepico/models/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
-import { SessionId } from "@usepico/transcript/api";
+import { SessionId, Seq } from "@usepico/transcript/api";
 import {
   answer,
   calls,
@@ -243,7 +243,12 @@ describe("a session that waits for the user", () => {
         Effect.gen(function* () {
           const after = yield* seqOf(started(R1, dir));
           const held = yield* models.next(R1);
-          yield* Actions.call(LoopApi.actions.notify, { session: R1, id: I2, text: "job done" });
+          yield* Actions.call(LoopApi.actions.notify, {
+            session: R1,
+            id: I2,
+            text: "job done",
+            start: Seq.make(0),
+          });
           yield* reply(held, asking("Which printer?"));
           yield* models.next(R1);
           return yield* settledInASecond(after);
@@ -277,6 +282,7 @@ describe("a session that waits for the user", () => {
               session: child,
               id: I2,
               text: "job done",
+              start: Seq.make(0),
             });
             yield* reply(held, asking("Which printer?"));
             yield* answer(models, child, text("noted"));
@@ -386,7 +392,12 @@ describe("a session that waits for the user", () => {
             const after = yield* seqOf(started(R1, dir));
             yield* answer(models, R1, asking("Which printer?"));
             yield* until(R1, runEnds(1));
-            yield* Actions.call(LoopApi.actions.notify, { session: R1, id: I2, text: "job done" });
+            yield* Actions.call(LoopApi.actions.notify, {
+              session: R1,
+              id: I2,
+              text: "job done",
+              start: Seq.make(0),
+            });
             yield* answer(models, R1, asking("Which printer again?"));
             yield* until(
               R1,

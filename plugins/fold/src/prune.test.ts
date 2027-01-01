@@ -5,7 +5,7 @@ import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { ToolName } from "@usepico/models/api";
 import { ToolsApi } from "@usepico/tools/api";
-import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi, Seq } from "@usepico/transcript/api";
 import {
   assistant,
   call,
@@ -179,10 +179,20 @@ describe("pico/fold", () => {
             yield* start;
             yield* sendText(1, "U1");
             const first = yield* next;
-            yield* Actions.call(notify, { session: S1, id: input(2), text: "job 7 finished" });
+            yield* Actions.call(notify, {
+              session: S1,
+              id: input(2),
+              text: "job 7 finished",
+              start: Seq.make(0),
+            });
             yield* reply(first, replyWith([call("c1")]));
             const second = yield* next;
-            yield* Actions.call(notify, { session: S1, id: input(3), text: "job 8 finished" });
+            yield* Actions.call(notify, {
+              session: S1,
+              id: input(3),
+              text: "job 8 finished",
+              start: Seq.make(0),
+            });
             yield* reply(second, text("c1"));
             yield* untilRunEnds(S1, 1);
             yield* answer(text("c2"));

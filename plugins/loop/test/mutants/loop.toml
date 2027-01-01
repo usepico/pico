@@ -646,15 +646,15 @@ catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created a
 [[mutant]]
 id = 'loop: notify writes no notice mark'
 file = 'plugins/loop/src/index.ts'
-find = 'deliver(session, id, { from: call.by, text, notice: true }, "notice")'
-replace = 'deliver(session, id, { from: call.by, text }, "notice")'
+find = 'deliver(session, id, { from: call.by, text, notice: true, start }, "notice")'
+replace = 'deliver(session, id, { from: call.by, text, start }, "notice")'
 catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'writes the input marked as a notice from its caller, starts a run on an idle session, and the model reads it after a [from <caller>] line' }
 
 [[mutant]]
 id = 'loop: notify stamps the notice as sent by the loop'
 file = 'plugins/loop/src/index.ts'
-find = 'deliver(session, id, { from: call.by, text, notice: true }, "notice")'
-replace = 'deliver(session, id, { from: LoopApi.name, text, notice: true }, "notice")'
+find = 'deliver(session, id, { from: call.by, text, notice: true, start }, "notice")'
+replace = 'deliver(session, id, { from: LoopApi.name, text, notice: true, start }, "notice")'
 catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'writes the input marked as a notice from its caller, starts a run on an idle session, and the model reads it after a [from <caller>] line' }
 
 [[mutant]]
@@ -2925,3 +2925,42 @@ file = 'plugins/loop/src/bounded.ts'
 find = '[\n\r\u0085\v\f\u2028\u2029]'
 replace = '[\n\r\u2028\u2029]'
 catcher = { test = 'plugins/loop/src/bounded.test.ts', title = "breaks at next line, vertical tab and form feed" }
+
+[[mutant]]
+id = "loop: notify writes a notice whose start is beyond the session's newest entry"
+file = 'plugins/loop/src/delivery.ts'
+find = 'if (start === undefined || start <= (last ?? 0)) return { _tag: "Within" } as const;'
+replace = 'if (start === undefined || start <= (last ?? 0) + 1000) return { _tag: "Within" } as const;'
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = "stores start on the notice and writes it while start is the session's newest seq; start beyond it fails the call and writes nothing, also on a session with no entry, which still answers NoSession when it does not exist; a call without start fails" }
+
+[[mutant]]
+id = 'loop: notify fails for a session that does not exist when start is beyond its entries'
+file = 'plugins/loop/src/delivery.ts'
+find = 'if (last === null && (yield* Actions.call(TranscriptApi.actions.session, { session })) === null)'
+replace = 'if (last === null && false)'
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = "stores start on the notice and writes it while start is the session's newest seq; start beyond it fails the call and writes nothing, also on a session with no entry, which still answers NoSession when it does not exist; a call without start fails" }
+
+[[mutant]]
+id = 'loop: notify does not store start on the notice'
+file = 'plugins/loop/src/index.ts'
+find = 'deliver(session, id, { from: call.by, text, notice: true, start }, "notice")'
+replace = 'deliver(session, id, { from: call.by, text, notice: true }, "notice")'
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = "stores start on the notice and writes it while start is the session's newest seq; start beyond it fails the call and writes nothing, also on a session with no entry, which still answers NoSession when it does not exist; a call without start fails" }
+
+[[mutant]]
+id = "loop: a notify call may leave start out"
+file = 'plugins/loop/src/api.ts'
+find = '        start: Seq.annotate({'
+replace = '''
+        start: Schema.optionalKey(Seq).annotate({
+'''
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = "stores start on the notice and writes it while start is the session's newest seq; start beyond it fails the call and writes nothing, also on a session with no entry, which still answers NoSession when it does not exist; a call without start fails" }
+
+[[mutant]]
+id = "loop: an input entry cannot hold start"
+file = 'plugins/loop/src/entry.ts'
+find = '  start: Schema.optionalKey(Seq),'
+replace = '''
+
+'''
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = "sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole" }

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { TranscriptApi, Seq } from "@usepico/transcript/api";
 import {
   asUi,
   fable,
@@ -175,7 +175,12 @@ describe("a deleted handler that fails", () => {
               failed: failed.reason.message,
               sent: yield* Actions.call(send, { session: S1, id: I1, text: "hi" }),
               unarchived: yield* Actions.call(archive, { session: S1, archived: false }),
-              noticed: (yield* Actions.call(notify, { session: S1, id: I2, text: "fyi" }))._tag,
+              noticed: (yield* Actions.call(notify, {
+                session: S1,
+                id: I2,
+                text: "fyi",
+                start: Seq.make(0),
+              }))._tag,
             };
           }),
           { dir, more: failOnce },

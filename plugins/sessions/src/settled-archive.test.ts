@@ -50,6 +50,7 @@ const diskNotice = Effect.flatMap(newUlid, (id) =>
     session: R1,
     id: InputId.make(id),
     text: "The disk is almost full.",
+    start: Seq.make(0),
   }),
 );
 

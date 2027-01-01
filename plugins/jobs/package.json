@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
-    "@usepico/models": "workspace:*"
+    "@usepico/models": "workspace:*",
+    "@usepico/rewind": "workspace:*"
   }
 }

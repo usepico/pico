@@ -96,7 +96,12 @@ describe("pico/unread/list", () => {
             yield* a.row(S1, { mark: "needs you" });
             yield* Actions.call(read, { session: S1, through: yield* endOf(S1) });
             yield* a.row(S1, { mark: "needs you" });
-            yield* Actions.call(notify, { session: S1, id: I2, text: "Job 7 is done" });
+            yield* Actions.call(notify, {
+              session: S1,
+              id: I2,
+              text: "Job 7 is done",
+              start: Seq.make(0),
+            });
             yield* a.row(S1, { mark: "needs you" });
             yield* answer(models, text("noted"));
             yield* until(S1, runEnds(2));

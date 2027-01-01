@@ -124,6 +124,7 @@ export const aside = Plugin.define(AsideApi, {
                   session,
                   id: InputId.make(yield* newUlid),
                   text,
+                  start: rendered.through,
                 });
                 const written = yield* write(session, {
                   _tag: "Shared",

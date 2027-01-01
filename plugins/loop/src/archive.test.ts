@@ -5,7 +5,7 @@ import * as Queue from "effect/Queue";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
-import { type Entry, TranscriptApi } from "@usepico/transcript/api";
+import { type Entry, TranscriptApi, Seq } from "@usepico/transcript/api";
 import {
   acmeNotifier,
   answer,
@@ -79,7 +79,12 @@ describe("a notice after an interrupt", () => {
           models,
           Effect.gen(function* () {
             const held = yield* acme.as(
-              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+              Actions.call(notify, {
+                session: S1,
+                id: I2,
+                text: "job j1 done",
+                start: Seq.make(0),
+              }),
             );
             yield* settle;
             const heldEntries = kinds(yield* readAll(S1));
@@ -129,7 +134,12 @@ describe("archive", () => {
             const again = yield* Actions.call(archive, { session: S1, archived: true });
             const stopped = yield* Actions.call(interrupt, { session: S1 });
             const held = yield* acme.as(
-              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+              Actions.call(notify, {
+                session: S1,
+                id: I2,
+                text: "job j1 done",
+                start: Seq.make(0),
+              }),
             );
             yield* settle;
             return { archived, hookCalls, again, stopped, held, entries: yield* readAll(S1) };
@@ -142,7 +152,7 @@ describe("archive", () => {
           {
             kind: "input",
             key: I2,
-            data: { from: "acme/notifier", text: "job j1 done", notice: true },
+            data: { from: "acme/notifier", text: "job j1 done", notice: true, start: 0 },
           },
         ]);
         expect(seen.entries[4]?.seq).toBe((seen.entries[3]?.seq ?? 0) + 1);
@@ -168,7 +178,14 @@ describe("archive", () => {
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(archive, { session: S1, archived: true });
-            yield* acme.as(Actions.call(notify, { session: S1, id: I1, text: "job j1 done" }));
+            yield* acme.as(
+              Actions.call(notify, {
+                session: S1,
+                id: I1,
+                text: "job j1 done",
+                start: Seq.make(0),
+              }),
+            );
             const sent = yield* Actions.call(send, { session: S1, id: I2, text: "回来了" });
             const request = yield* answer(models, text("好的"));
             return { sent, request: request.input, entries: yield* until(S1, runEnds(1)) };
@@ -216,7 +233,12 @@ describe("archive", () => {
             const afterUnarchive = kinds(yield* readAll(S1));
             const requests = models.seen.length;
             const sent = yield* acme.as(
-              Actions.call(notify, { session: S1, id: I1, text: "job j1 done" }),
+              Actions.call(notify, {
+                session: S1,
+                id: I1,
+                text: "job j1 done",
+                start: Seq.make(0),
+              }),
             );
             yield* answer(models, text("好的"));
             return {

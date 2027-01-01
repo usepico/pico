@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Seq } from "@usepico/transcript/api";
 import { vi } from "vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -209,6 +210,7 @@ describe("a message with mention markers", () => {
             session: "01KDVDNA006WS0A7AS7VS1T4TR" as never,
             id: "01KDVDNAZ9GMVY4WD7SY5WW900" as never,
             text: `done ${login}`,
+            start: Seq.make(0),
           });
           yield* say(2, "next");
         }),

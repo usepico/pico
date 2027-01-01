@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { ActionFailed, Actions, type Call } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { transcript } from "@usepico/transcript";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { TranscriptApi, Seq } from "@usepico/transcript/api";
 import {
   delivering,
   door,
@@ -54,7 +54,12 @@ describe("titles", () => {
               { session: S1, title: null },
               { session: S2, title: null },
             ]);
-            yield* Actions.call(notify, { session: S1, id: I1, text: "Job 7 is done" });
+            yield* Actions.call(notify, {
+              session: S1,
+              id: I1,
+              text: "Job 7 is done",
+              start: Seq.make(0),
+            });
             yield* Actions.call(send, {
               session: S1,
               id: I2,

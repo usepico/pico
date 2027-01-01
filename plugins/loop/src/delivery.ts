@@ -1,4 +1,6 @@
 import * as Effect from "effect/Effect";
+import { ActionFailed, Actions } from "@usepico/kernel-api";
+import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { LoopApi } from "./api.ts";
 import { newEntry } from "./entry.ts";
 import type { SessionState } from "./run/run-marks.ts";
@@ -45,3 +47,13 @@ export const notHeld = (answer: typeof LoopApi.actions.notify.output.Type) =>
   answer._tag === "Held"
     ? Effect.die("pico/loop held a send, which starts a run on a held session")
     : Effect.succeed(answer);
+
+export const startWithin = (session: SessionId, start: Seq | undefined, last: Seq | null) =>
+  Effect.gen(function* () {
+    if (start === undefined || start <= (last ?? 0)) return { _tag: "Within" } as const;
+    if (last === null && (yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+      return { _tag: "NoSession" } as const;
+    return yield* ActionFailed.failed(
+      `start ${start} is beyond the session's newest entry ${last ?? "(none)"}; pass the seq of the session's newest entry when the work began`,
+    );
+  });

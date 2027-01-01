@@ -79,6 +79,7 @@ describe("pending", () => {
               cancel: "acme/worker/stop",
               state: "running",
               started: 0,
+              start: 1,
               ended: null,
             },
           ],

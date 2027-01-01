@@ -404,7 +404,7 @@ catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "go with their repor
 [[mutant]]
 id = 'jobs: a start for a session that does not exist records the job'
 file = 'plugins/jobs/src/index.ts'
-find = 'if (!(yield* lives(session))) return noSession;'
+find = 'if (position === null) return noSession;'
 replace = ''
 catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "that never existed answers NoSession and records nothing" }
 
@@ -430,13 +430,15 @@ find = '''
               return Effect.gen(function* () {
                 const noSession = { _tag: "NoSession" } as const;
                 const started = { _tag: "Started" } as const;
-                if (!(yield* lives(session))) return noSession;
+                const position = yield* lives(session);
+                if (position === null) return noSession;
 '''
 replace = '''
               return Effect.gen(function* () {
                 const noSession = { _tag: "NoSession" } as const;
                 const started = { _tag: "Started" } as const;
-                if (!(yield* lives(session))) return noSession;
+                const position = yield* lives(session);
+                if (position === null) return noSession;
                 starts.add(starting);
 '''
 catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NoSession when its session lookup was answered before the delete finished, and leaves no row" }
@@ -468,3 +470,50 @@ file = 'plugins/jobs/src/api.ts'
 find = 'output: Schema.Union([Finished, AlreadyEnded, NotOwner, NotFound]),'
 replace = 'output: Schema.Union([Finished, AlreadyEnded, NotOwner]),'
 catcher = { test = 'plugins/jobs/src/gone.test.ts', title = "answers NotFound, writes no row and sends no notice" }
+
+[[mutant]]
+id = 'jobs: a job starts at position 0'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+                  start: position,
+'''
+replace = '''
+                  start: Seq.make(0),
+'''
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }
+
+[[mutant]]
+id = 'jobs: a second start of an id moves its position'
+file = 'plugins/jobs/src/store.ts'
+find = 'ON CONFLICT (id) DO NOTHING'
+replace = 'ON CONFLICT (id) DO UPDATE SET start = excluded.start'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }
+
+[[mutant]]
+id = 'jobs: a report is sent with start 0'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+          start: job.start,
+'''
+replace = '''
+          start: Seq.make(0),
+'''
+catcher = { test = 'plugins/jobs/src/rewind.test.ts', title = "stays in the request once, without the taken-back line, when the job started before the rewound message; the rewind and a restart after it start no run" }
+
+[[mutant]]
+id = "jobs: a listed job has no start"
+file = 'plugins/jobs/src/api.ts'
+find = '  start: Seq.annotate({'
+replace = '''
+  startUnlisted: Seq.annotate({
+'''
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }
+
+[[mutant]]
+id = "jobs: the table has no start column"
+file = 'plugins/jobs/src/migrations/0001-jobs.ts'
+find = '  start INTEGER NOT NULL,'
+replace = '''
+
+'''
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position" }

@@ -35,10 +35,6 @@ const setup = (pageCode: string | undefined, current: string | null = id) => {
   if (pageCode !== undefined) {
     mkdirSync(join(home, "page", id, "desktop"), { recursive: true });
     writeFileSync(join(home, "page", id, "desktop", "main.js"), pageCode);
-    writeFileSync(
-      join(home, "page", id, "desktop", "package.json"),
-      shell.files["package.json"] ?? "",
-    );
   }
   return { home, own, page: join(home, "page", id, "desktop") };
 };

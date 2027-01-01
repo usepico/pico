@@ -62,7 +62,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const picture = page.locator('img[alt="big.svg"]');
         const source = page
           .locator('[role=region][aria-label="big.svg"][tabindex="0"]')
-          .getByText("<rect", { exact: false });
+          .getByTestId("files-ui/text")
+          .filter({ hasText: "<rect" });
         const switcher = page.getByRole("radiogroup", { name: "Shown by" });
         const viaText = promise(() =>
           switcher.getByRole("radio", { name: "pico/files-ui · text" }).click(),
@@ -70,16 +71,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* open;
         yield* promise(() => picture.waitFor({ timeout: 30_000 }));
         yield* viaText;
-        yield* promise(() => source.first().waitFor({ timeout: 30_000 }));
+        yield* promise(() => source.waitFor({ timeout: 30_000 }));
         yield* Effect.sleep("3 seconds");
-        yield* closeTab(window, source.first());
+        yield* closeTab(window, source);
         yield* daemon.stop;
         yield* open;
         yield* promise(() => picture.waitFor({ timeout: 30_000 }));
-        yield* promise(() => page.getByText(away).first().waitFor({ timeout: 30_000 }));
+        yield* promise(() => page.getByText(away).waitFor({ timeout: 30_000 }));
         yield* viaText;
-        yield* promise(() => source.first().waitFor({ timeout: 30_000 }));
-        yield* promise(() => page.getByText(away).first().waitFor({ timeout: 30_000 }));
+        yield* promise(() => source.waitFor({ timeout: 30_000 }));
+        yield* promise(() => page.getByText(away).waitFor({ timeout: 30_000 }));
         expect(yield* promise(() => page.getByText("Available when connected").count())).toBe(0);
       }).pipe(Effect.scoped),
     600_000,

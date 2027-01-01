@@ -26,12 +26,12 @@ const rowsOfString = (diff: string) =>
 const rowsShown = (region: Locator) =>
   promise(() =>
     region
-      .locator("[data-sign]")
+      .getByTestId("diff-ui/row")
       .evaluateAll((rows) =>
         rows.map((row) => [
           row.getAttribute("data-sign"),
           row.getAttribute("data-line"),
-          row.children[1]?.textContent,
+          row.textContent?.slice(1),
         ]),
       ),
   );
@@ -44,7 +44,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows an edit run by pico's tool as the stored diff, a failed one and a deleted file as they are, also after pico restarts and the page loads again",
     () =>
       Effect.gen(function* () {
-        const { home, daemon, script, run, tagOf, write } = yield* homeWithEdits();
+        const { home, daemon, script, run, callAt, tagOf, write } = yield* homeWithEdits();
         const lines = Array.from({ length: 60 }, (_, n) => `line ${n + 1}\ttab | pipe`);
         yield* write("a.txt", `${lines.join("\n")}\n`);
         yield* write("gone.txt", "gone one\ngone two\n");
@@ -57,6 +57,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const mTag = yield* tagOf("m.txt");
         yield* run(editing(`[m.txt#${mTag}]\nMV moved.txt\n`));
 
+        const [edited, failedCall, deletedCall, movedCall] = [
+          yield* callAt(0),
+          yield* callAt(1),
+          yield* callAt(2),
+          yield* callAt(3),
+        ];
         const { entries } = (yield* script("pico/transcript/read", {
           session: s1,
           limit: 1000,
@@ -73,7 +79,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         const check = (window: Window) =>
           Effect.gen(function* () {
-            const work = yield* openCall(window, 0);
+            const work = yield* openCall(window, edited);
             const region = work.getByRole("region", { name: "Diff" });
             yield* promise(() => region.waitFor({ timeout: 10_000 }));
             expect(yield* rowsShown(region)).toStrictEqual(rowsOfString(stored));
@@ -84,7 +90,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const tree = yield* promise(() => region.ariaSnapshot());
             expect(tree).toContain("deletion");
             expect(tree).toContain("insertion");
-            const button = window.page.locator('button[aria-label="edit"]').first();
+            const button = work.locator('button[aria-label="edit"]');
             const described = yield* promise(() =>
               button.evaluate((el) => {
                 const target = document.getElementById(el.getAttribute("aria-describedby") ?? "");
@@ -108,12 +114,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* second.stop;
         yield* promise(() => window.page.reload());
         yield* check(window);
-        const unopened = yield* openCall(window, 1);
+        const unopened = yield* openCall(window, failedCall);
         yield* promise(() =>
-          unopened
-            .getByText("Available when connected to pico")
-            .first()
-            .waitFor({ timeout: 10_000 }),
+          unopened.getByText("Available when connected to pico").waitFor({ timeout: 10_000 }),
         );
         expect(yield* promise(() => unopened.getByRole("region", { name: "Diff" }).count())).toBe(
           0,
@@ -121,7 +124,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startDaemon(home);
         yield* promise(() => window.page.reload());
 
-        const failedWork = yield* openCall(window, 1);
+        const failedWork = yield* openCall(window, failedCall);
         yield* promise(() =>
           failedWork
             .getByLabel("Result")
@@ -132,7 +135,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           0,
         );
 
-        const deletedWork = yield* openCall(window, 2);
+        const deletedWork = yield* openCall(window, deletedCall);
         const gone = deletedWork.getByRole("region", { name: "Diff" });
         yield* promise(() => gone.waitFor({ timeout: 10_000 }));
         expect(yield* rowsShown(gone)).toStrictEqual(rowsOfString(deleted?.output?.["diff"] ?? ""));
@@ -140,7 +143,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => deletedWork.getByText("Deleted", { exact: true }).count()),
         ).toBe(1);
 
-        const movedWork = yield* openCall(window, 3);
+        const movedWork = yield* openCall(window, movedCall);
         yield* promise(() =>
           movedWork.getByText("Moved to moved.txt").waitFor({ timeout: 10_000 }),
         );
@@ -155,18 +158,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "draws an edit as any tool call when pico/files-ui is off, which turns pico/diff-ui and pico/edit-ui off with it",
     () =>
       Effect.gen(function* () {
-        const { home, run, tagOf, write } = yield* homeWithEdits(
+        const { home, run, callAt, tagOf, write } = yield* homeWithEdits(
           '[plugins."@usepico/files-ui"]\nenabled = false\n',
         );
         yield* write("a.txt", "one\ntwo\n");
         const tag = yield* tagOf("a.txt");
         yield* run(editing(`[a.txt#${tag}]\nPUT 2.=2:\n+changed\n`));
         const window = yield* launch(home.home);
-        const work = yield* openCall(window, 0);
-        yield* promise(() => work.getByText("[a.txt#", { exact: false }).first().waitFor());
+        const work = yield* openCall(window, yield* callAt(0));
+        yield* promise(() => work.getByText("[a.txt#", { exact: false }).waitFor());
         expect(yield* promise(() => work.getByRole("region", { name: /^Diff/u }).count())).toBe(0);
-        expect(yield* promise(() => work.locator("[data-sign]").count())).toBe(0);
-        yield* promise(() => work.getByText("changed").first().waitFor());
+        expect(yield* promise(() => work.getByTestId("diff-ui/row").count())).toBe(0);
+        yield* promise(() => work.getByText("changed").waitFor());
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -175,7 +178,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the selection made in an edit's diff while a run adds text below it",
     () =>
       Effect.gen(function* () {
-        const { home, run, tagOf, write } = yield* homeWithEdits();
+        const { home, run, callAt, tagOf, write } = yield* homeWithEdits();
         yield* write(
           "a.ts",
           `${Array.from({ length: 12 }, (_, n) => `export const n${n} = ${n};`).join("\n")}\n`,
@@ -183,10 +186,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const tag = yield* tagOf("a.ts");
         yield* run(editing(`[a.ts#${tag}]\nPUT 5.=5:\n+export const changed = true;\n`));
         const window = yield* launch(home.home);
-        const work = yield* openCall(window, 0);
+        const work = yield* openCall(window, yield* callAt(0));
         const region = work.getByRole("region", { name: "Diff" });
         yield* promise(() => region.waitFor({ timeout: 10_000 }));
-        yield* promise(() => region.locator("span span").first().waitFor());
+        yield* promise(() =>
+          region
+            .getByTestId("diff-ui/row")
+            .filter({ hasText: "export const changed" })
+            .getByText("export", { exact: true })
+            .waitFor(),
+        );
         const picked = yield* promise(() =>
           region.evaluate((each) => {
             const range = document.createRange();
@@ -204,7 +213,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(picked).toContain("+export const changed = true;");
         const words = Array.from({ length: 120 }, (_, n) => `word${n}`).join(" ");
         yield* run(saying(words));
-        yield* promise(() => window.page.getByText("word119").first().waitFor());
+        yield* promise(() => window.page.getByText("word119").waitFor());
         const during = yield* promise(() =>
           window.page.evaluate(() => {
             const { kept, watch } = window as unknown as {

@@ -83,12 +83,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.locator(`[role=region][aria-label="${name}"][tabindex="0"]`);
         const shows = {
           "notes.md": () => body("notes.md").getByText("Harbor notes"),
-          "app.ts": () => body("app.ts").getByText("harbor"),
+          "app.ts": () => body("app.ts").getByTestId("files-ui/text").filter({ hasText: "harbor" }),
           "dot.png": () => page.locator('img[alt="dot.png"]'),
           "page.html": () => page.frameLocator('iframe[title="page.html"]').locator("#harbor"),
           "rows.csv": () => page.getByRole("table", { name: "columns" }),
-          "size.bin": () => page.getByLabel("size"),
-          "big.txt": () => body("big.txt").getByText("big line 1\n", { exact: false }),
+          "size.bin": () => page.getByLabel("size", { exact: true }),
+          "big.txt": () =>
+            body("big.txt").getByTestId("files-ui/text").filter({ hasText: "big line 1\n" }),
         } as const;
         const unconfirmed = page.locator("[role=status]", {
           hasText: /Checking for a newer|not connected/u,
@@ -103,7 +104,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // The first open of each file is on a fast connection, and stores what it shows.
         for (const [name, shown] of Object.entries(shows)) {
           yield* open(name);
-          yield* promise(() => shown().first().waitFor({ timeout: 20_000 }));
+          yield* promise(() => shown().waitFor({ timeout: 20_000 }));
           yield* closeNamed(name);
         }
         yield* Effect.sleep("3 seconds");
@@ -121,7 +122,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         yield* open("notes.md");
-        yield* promise(() => shows["notes.md"]().first().waitFor());
+        yield* promise(() => shows["notes.md"]().waitFor());
         yield* Effect.sleep("1500 millis");
         expect(
           yield* promise(() =>
@@ -136,7 +137,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           if (name === "big.txt") continue;
           const started = Date.now();
           yield* open(name);
-          yield* promise(() => shown().first().waitFor({ timeout: 900 }));
+          yield* promise(() => shown().waitFor({ timeout: 900 }));
           expect(Date.now() - started).toBeLessThan(2 * slowly);
           expect(yield* promise(() => unconfirmed.count())).toBe(0);
           yield* closeNamed(name);
@@ -145,7 +146,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // After 1 s it says it is checking, and the line goes when pico answers.
         yield* proxy.slow(800);
         yield* open("notes.md");
-        yield* promise(() => shows["notes.md"]().first().waitFor({ timeout: 900 }));
+        yield* promise(() => shows["notes.md"]().waitFor({ timeout: 900 }));
         yield* promise(() => page.getByText(checking).waitFor({ timeout: 2_000 }));
         yield* promise(() =>
           page.getByText(checking).waitFor({ state: "detached", timeout: 5_000 }),
@@ -170,7 +171,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* proxy.slow(0);
         yield* proxy.resetTraffic;
         yield* open("big.txt");
-        yield* promise(() => shows["big.txt"]().first().waitFor());
+        yield* promise(() => shows["big.txt"]().waitFor());
         yield* Effect.sleep("2 seconds");
         const reopened = yield* proxy.traffic;
         expect(reopened.fromPico).toBeLessThan(4 * 1024);
@@ -180,7 +181,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           region.evaluate((element) => {
             element.scrollTop = 4000;
-            const code = element.querySelectorAll("pre")[1];
+            const code = element.querySelector('[data-testid="files-ui/text"]');
             const range = document.createRange();
             range.selectNodeContents(code?.firstChild ?? element);
             range.setStart(code?.firstChild ?? element, 100);

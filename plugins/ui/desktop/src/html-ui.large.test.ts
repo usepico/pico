@@ -9,13 +9,13 @@ import {
   contentOf,
   drag,
   openFromMenu,
-  panel,
   panels,
   promise,
   resizedTo,
   settled,
   tabIn,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { FirstParty } from "../test/pico.ts";
 import {
   clickReceived,
@@ -55,7 +55,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         yield* promise(() => switcher.getByRole("radio", { name: "pico/files-ui" }).click());
         yield* promise(() =>
-          window.page.getByText("<h1>Harbor tides</h1>").first().waitFor({ timeout: 10_000 }),
+          window.page.getByText("<h1>Harbor tides</h1>").waitFor({ timeout: 10_000 }),
         );
         yield* promise(() => switcher.getByRole("radio", { name: "pico/html-ui" }).click());
 
@@ -86,10 +86,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const off = yield* restartWith(window, home, daemon, "@usepico/html-ui", false);
         yield* open("page-html", "page.html");
         yield* promise(() =>
-          window.page
-            .getByText("<h1>Harbor tides, new version</h1>")
-            .first()
-            .waitFor({ timeout: 30_000 }),
+          window.page.getByText("<h1>Harbor tides, new version</h1>").waitFor({ timeout: 30_000 }),
         );
         expect(yield* promise(() => switcher.count())).toBe(0);
         expect(yield* promise(() => window.page.locator("iframe").count())).toBe(0);
@@ -210,9 +207,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "pico/files-ui",
         ]);
         yield* promise(() => switcher.getByRole("radio", { name: "pico/files-ui" }).click());
-        yield* promise(() =>
-          window.page.getByText("<!doctype html>").first().waitFor({ timeout: 30_000 }),
-        );
+        yield* promise(() => window.page.getByText("<!doctype html>").waitFor({ timeout: 30_000 }));
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -337,16 +332,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "30 seconds",
         );
 
-        const sash = window.page.locator(".dv-sash").first();
+        const sash = window.page.locator(".dv-sash");
         const sashAt = yield* boxOf(sash);
-        const before = (yield* boxOf(panel(window, 0).locator(".dv-content-container"))).width;
+        const before = (yield* boxOf(panelWith(window, "Sessions"))).width;
         yield* promise(async () => {
           await window.page.mouse.move(sashAt.x + sashAt.width / 2, sashAt.y + sashAt.height / 2);
           await window.page.mouse.down();
           await window.page.mouse.move(sashAt.x - 160, sashAt.y + sashAt.height / 2, { steps: 20 });
           await window.page.mouse.up();
         });
-        const after = (yield* boxOf(panel(window, 0).locator(".dv-content-container"))).width;
+        const after = (yield* boxOf(panelWith(window, "Sessions"))).width;
         expect(before - after).toBeGreaterThan(100);
       }).pipe(Effect.scoped),
     300_000,

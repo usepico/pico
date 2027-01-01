@@ -16,7 +16,7 @@ export const askText = {
   label: "What the user picks; short, and different from the other labels of this question.",
   detail: "Why this option, or what it means, when the label does not say.",
   answerDescription:
-    "Answer the questions of one ask for the session's user: sends the answers as the user's next message, which starts a run. Sending an answer again for the same ask writes nothing and answers Sent, so a retry or a second window is safe. Answers Refused, writing nothing, with a message the user can read when the ask is no longer open: answered, replaced by newer questions, closed by a message the user sent instead, or rewound. Fails when an answer picks a label the question does not offer, when the number of answers differs from the number of questions, or when every answer is empty.",
+    "Answer the questions of one ask for the session's user: sends the answers as the user's next message, which starts a run. Sending an answer again for the same ask writes nothing and answers Sent, so a retry or a second window is safe. Answers Refused, writing nothing, with a message the user can read when the ask is no longer open: answered, replaced by newer questions, closed by a message the user sent instead, or rewound; a notice, an interrupt and the end of a run do not close it. Fails when an answer picks a label the question does not offer, when the number of answers differs from the number of questions, or when every answer is empty.",
   askSeq: "The seq of the ask entry, as the open ask shows it.",
   answers:
     "One per question, in order: null to skip it, else the label picked and the text written, either or both.",

@@ -123,6 +123,30 @@ limit) may stay old when a PR only corrects it. A new README with an `Owns:` lin
 but breaks this rule. Delete this paragraph and the old-format branch of
 `scripts/layout/readme-size.ts` together once the last README is converted.
 
+### README pictures
+
+A picture in a README is a real screenshot of the desktop app, never drawn by hand. One definition in
+`plugins/ui/desktop/test/shots/<plugin>.ts`, listed in `index.ts` beside it, says what data to prepare,
+what to wait for, what to shoot and which numbered marks to draw. The picture is written to
+`plugins/<dir>/docs/<name>.png`.
+
+`bun run readme-shots [plugin]` takes the pictures on your machine. A Mac draws text differently from
+GitHub's runner, so its files are previews: do not commit them.
+
+A PR that changes a pictured UI, or a definition, retakes the picture the same way every time. Dispatch
+the `readme shots` workflow on the PR's branch, download its artifact over the repo root, and commit
+the files. The run ends red while a picture differs, and uploads its pictures either way:
+
+```sh
+gh workflow run readme-shots.yml --ref <branch>
+gh run list --workflow readme-shots.yml --branch <branch> --limit 1    # the run id; list again while it shows an older run
+gh run watch <run id>    # waits until the run has finished
+gh run download <run id> --name readme-shots
+```
+
+The workflow also runs daily on `main`, and opens an issue labeled `stale-readme-pictures` that names
+each picture that differs from the committed one.
+
 ## Terms
 
 Use these names in code, UI text, and PRs.

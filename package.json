@@ -80,6 +80,7 @@
     "mobile": "bun plugins/ui/mobile/scripts/start.ts",
     "mutate": "catchwire",
     "mutate:sweep": "bun scripts/mutate-sweep.ts",
+    "readme-shots": "bun plugins/ui/desktop/test/shots/cli.ts",
     "split-proof": "bun scripts/split-proof.ts",
     "typecheck": "sh -c 'effect-tsgo tsc --noEmit -p tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p tsconfig.ui.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/page/tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/desktop/tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/mobile/tsconfig.json \"$@\"' typecheck",
     "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",

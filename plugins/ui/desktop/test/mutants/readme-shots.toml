@@ -1,0 +1,99 @@
+select = [
+  '.github/workflows/readme-shots.yml',
+  'plugins/ui/desktop/test/shots/**',
+  'plugins/ui/desktop/src/readme-shots.test.ts',
+  'plugins/ui/desktop/src/readme-shots.large.test.ts',
+  'plugins/ask/docs/card.png',
+]
+
+[[mutant]]
+id = 'readme shots: a picture is stale only when many pixels differ'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'return pixels > 0'
+replace = 'return pixels > 20'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'calls a picture stale when one pixel differs, by one level in one channel' }
+
+[[mutant]]
+id = 'readme shots: a picture of another height counts as the same size'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'was.width !== now.width || was.height !== now.height'
+replace = 'was.width !== now.width'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'tells a picture of another size and a missing picture apart' }
+
+[[mutant]]
+id = 'readme shots: the problem list leaves out missing pictures'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'verdict._tag !== "Same" && verdict._tag !== "Failed"'
+replace = 'verdict._tag !== "Same" && verdict._tag !== "Failed" && verdict._tag !== "Missing"'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'lists every picture that is not the committed one, and the way to replace them' }
+
+[[mutant]]
+id = 'readme shots: the PNG reader skips the Paeth filter'
+file = 'plugins/ui/desktop/test/shots/png.ts'
+find = ': paeth(left, up, upLeft);'
+replace = ': left;'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'reads the pixels of a PNG whose rows use every filter' }
+
+[[mutant]]
+id = 'readme shots: an unknown plugin name does not list the known ones'
+file = 'plugins/ui/desktop/test/shots/cli.ts'
+find = 'Plugins with pictures:'
+replace = 'Known:'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'fails an unknown plugin name with the plugins that have pictures, before opening the app' }
+
+[[mutant]]
+id = 'readme shots: the way to replace is printed when only a picture could not be taken'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'stales === "" ? ""'
+replace = 'false ? ""'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'reports pictures that could not be taken apart from stale ones, and the way to replace only for stale ones' }
+
+[[mutant]]
+id = 'readme shots: a picture that could not be taken is left out of the report'
+file = 'plugins/ui/desktop/test/shots/compare.ts'
+find = 'failed === "" ? ""'
+replace = 'true ? ""'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = 'reports pictures that could not be taken apart from stale ones, and the way to replace only for stale ones' }
+
+[[mutant]]
+id = 'readme shots: a failed shot ends the run without taking the pictures after it'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'return Effect.succeed({ path, failed } satisfies Outcome);'
+replace = 'return Effect.die(failed);'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
+
+[[mutant]]
+id = 'readme shots: marks of a failed shot stay on the page'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '''    await unmarked(page);
+    await page.keyboard.press("Escape");'''
+replace = '''    await page.keyboard.press("Escape");'''
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
+
+[[mutant]]
+id = 'readme shots: a second message of a session is sent under the first one id'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'String(before).padStart(8, "0")'
+replace = '"0".padStart(8, "0")'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
+
+[[mutant]]
+id = 'readme shots: the issue leaves out the report file of the pictures job'
+file = '.github/workflows/readme-shots.yml'
+find = 'cat "$RUNNER_TEMP/report/report.md"'
+replace = 'cat "$RUNNER_TEMP/report/none.md"'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = "puts the picture report file into the issue through the workflow's text step" }
+
+[[mutant]]
+id = 'readme shots: a plugin whose data could not be prepared ends the run without the pictures of the others'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'unprepared.set(each.plugin, `preparing its data: ${reason}`);'
+replace = 'throw new Error(reason);'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the pictures of the other plugins when one plugin's prepare fails" }
+
+[[mutant]]
+id = 'readme shots: every plugin of a run shares one project folder'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'const project = `${home.dir}/${each.plugin}/demo`;'
+replace = 'const project = `${home.dir}/demo`;'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "keeps a failed plugin's files out of another plugin's picture" }

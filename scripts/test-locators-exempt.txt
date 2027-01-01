@@ -102,3 +102,4 @@ plugins/ui/desktop/test/new-session.ts
 plugins/ui/desktop/test/no-workspace.ts
 plugins/ui/desktop/test/session-folding.ts
 plugins/ui/desktop/test/session-pins.ts
+plugins/ui/desktop/test/window-tabs.ts

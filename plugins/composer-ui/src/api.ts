@@ -85,7 +85,7 @@ const outsideOwnTypes =
 
 export const Panels = UiHook.define({
   description:
-    "The panels a composer shows above its message field, in order. The value starts empty. A handler may keep, reorder or drop any panel, and adds panels only of types under its own plugin name, such as acme/notes-ui/card for acme/notes-ui; a handler that adds a panel of another plugin's type, lists a type twice, throws or returns panels the schema rejects is skipped. Each panel shows by the PanelView of its type, which tells the composer by its events whether it takes the message field's place.",
+    "The panels a composer shows above its message field, in order. The value starts empty. A handler may keep, reorder or drop any panel, and adds panels only of types under its own plugin name, such as acme/notes-ui/card for acme/notes-ui; a handler that adds a panel of another plugin's type, lists a type twice, throws or returns panels the schema rejects is skipped. Each panel shows by the PanelView of its type, which tells the composer by its events whether it takes the message field's place. A panel that takes the place emits Takes, and Gives when it stops, with focus true when the message field gets the focus back. It tells which when it starts, since the composer may still count an earlier panel of its type. The draft, the unsent messages and the refusals stay in view. It moves the focus into itself only when document.activeElement matches [data-message-field] before it takes the place, as the field would lose it.",
   value: Schema.Array(Panel),
   onFailure: "skip",
   check: outsideOwnTypes("panel"),

@@ -26,6 +26,7 @@ export const heading = (
       .class(styles.fold)
       .attrs({
         type: "button",
+        "data-testid": "workspaces-ui/group-fold",
         "aria-expanded": collapsed ? "false" : "true",
         "data-group": id,
         "data-lists-focused": String(

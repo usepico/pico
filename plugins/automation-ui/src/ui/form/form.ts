@@ -184,6 +184,7 @@ export const StartForm = Html.component({
               .class(styles.button, styles.main)
               .attrs({
                 type: "submit",
+                "data-testid": "automation-ui/start",
                 "aria-disabled": model.sending || !connected ? "true" : "false",
               })
               .children(model.sending ? "Starting…" : "Start"),

@@ -251,8 +251,8 @@ export const Counts = (shell: CountsShell, dial: Dial = relay) =>
         const self: { fiber?: Fiber.Fiber<void> } = {};
         self.fiber = yield* Effect.forkScoped(
           Effect.andThen(
-            before === undefined ? Effect.void : Fiber.await(before),
             Fiber.interrupt(fiber),
+            before === undefined ? Effect.void : Fiber.await(before),
           ).pipe(
             Effect.ensuring(
               Effect.sync(() => {

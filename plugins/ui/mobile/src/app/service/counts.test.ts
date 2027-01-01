@@ -26,7 +26,10 @@ const quiet: Attempt = { open: "ok", items: [{ running: 0, waiting: [] }], after
 
 // A host with nothing but the client's view of it: the script says what each connection does, and the counters what the
 // host would see.
-const fakeHost = (script: (attempt: number) => Attempt) => {
+const fakeHost = (
+  script: (attempt: number) => Attempt,
+  closes: Deferred.Deferred<void> | undefined = undefined,
+) => {
   const state = { opens: 0, live: 0, peak: 0, asked: 0 };
   const drops: Array<Deferred.Deferred<void>> = [];
   const open: ReturnType<Dial>["open"] = Effect.gen(function* () {
@@ -38,9 +41,12 @@ const fakeHost = (script: (attempt: number) => Attempt) => {
     state.live += 1;
     state.peak = Math.max(state.peak, state.live);
     yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        state.live -= 1;
-      }),
+      Effect.andThen(
+        closes === undefined ? Effect.void : Deferred.await(closes),
+        Effect.sync(() => {
+          state.live -= 1;
+        }),
+      ),
     );
     return {
       closed: Deferred.await(closed),
@@ -282,6 +288,27 @@ describe("the count connections, over fake hosts", () => {
       expect(harbor.state.live).toBe(1);
       expect((yield* line("harbor"))?._tag).toBe("Connected");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps one connection at a time when the old one is slow to close and the pairing is replaced again before the next opens",
+    () =>
+      Effect.gen(function* () {
+        const closes = yield* Deferred.make<void>();
+        const harbor = fakeHost(() => quiet, closes);
+        const { phoneOf } = yield* setup({ harbor });
+        yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+        yield* run(1);
+        for (const token of ["t2", "t3", "t4"]) {
+          yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", token) });
+          yield* flush;
+        }
+        yield* run(5);
+        expect(harbor.state).toMatchObject({ peak: 1, opens: 1 });
+        yield* Deferred.succeed(closes, undefined);
+        yield* run(5);
+        expect(harbor.state).toMatchObject({ peak: 1, live: 1, opens: 2 });
+      }).pipe(Effect.scoped),
   );
 
   it.effect("ends a removed host's connection and line, and opens one again on Undo", () =>

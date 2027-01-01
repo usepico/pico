@@ -202,3 +202,10 @@ file = 'plugins/rewind-ui/src/ui/rows.ts'
 find = 'if (first === undefined || isHiddenSeq(ranges, first)) return [];'
 replace = 'if (first === undefined) return [];'
 catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "drops a step that began after the message and keeps one whose result came before it" }
+
+[[mutant]]
+id = 'rewind-ui: the command leaves the focus in the field the user typed in'
+file = 'plugins/rewind-ui/src/ui/command.ts'
+find = 'return { ...tab, where: "tab", focus: true };'
+replace = 'return { ...tab, where: "tab" };'
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message; the editing state survives a reload" }

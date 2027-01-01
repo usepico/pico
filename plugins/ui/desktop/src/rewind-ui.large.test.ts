@@ -381,8 +381,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           text: "report",
           start: 1,
         });
-        yield* promise(() => sessionRow(window, s1).focus());
-        expect(yield* fieldIsFocused(window)).toBe(false);
+        yield* promise(() => page.getByRole("button", { name: "History" }).click());
+        const search = page.getByRole("searchbox", { name: "Search sessions" });
+        yield* promise(() => search.click());
+        expect(
+          yield* promise(() => search.evaluate((each) => each === document.activeElement)),
+        ).toBe(true);
         yield* command;
         yield* settled(
           promise(() => field.innerText()),

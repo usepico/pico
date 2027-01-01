@@ -79,7 +79,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "pdf (not an image)",
           "#top",
           "cut (contains errors)",
-          "huge (21 MiB, more than 20 MiB)",
+          "huge (more than 20 MiB)",
         ])
           expect(text).toContain(line);
         expect(text).toContain("Last paragraph.");

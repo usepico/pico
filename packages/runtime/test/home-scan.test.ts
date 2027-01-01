@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -123,7 +124,7 @@ const allowed: ReadonlyArray<Allowed> = [
 const hit = (where: string, table?: string, column?: string): Hit => ({
   needle: "the id of the session",
   where,
-  ...(table === undefined ? {} : { table, column }),
+  ...(table === undefined ? {} : { table, column: column ?? "" }),
   value: table === undefined ? "name" : "v",
 });
 

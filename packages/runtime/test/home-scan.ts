@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { Database } from "bun:sqlite";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join, relative } from "node:path";

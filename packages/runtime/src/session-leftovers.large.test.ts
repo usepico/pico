@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
 import {
@@ -65,7 +65,20 @@ const png = Buffer.from(
   "base64",
 );
 
-const whoAsked = (body: { messages?: ReadonlyArray<{ role?: string; content?: unknown }> }) => {
+const Body = Schema.Struct({
+  messages: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        role: Schema.optionalKey(Schema.String),
+        content: Schema.optionalKey(Schema.Unknown),
+      }),
+    ),
+  ),
+});
+type Body = typeof Body.Type;
+const bodyOf = Schema.decodeUnknownSync(Body);
+
+const whoAsked = (body: Body) => {
   const text = JSON.stringify(body.messages?.[0] ?? "");
   return (
     Object.entries(sessions).find(([, { words }]) => text.includes(words.prompt))?.[0] ??
@@ -93,19 +106,19 @@ const script = (root: string, word: string) => {
       : [said(`${words.reply} ![pic](${root}/pic.png) ![page](${root}/${words.page}.html)`)];
 };
 
-const success = (outcome: unknown) => {
-  const { _tag, output } = outcome as { _tag: string; output?: unknown };
-  if (_tag !== "Success") throw new Error(`the call did not succeed: ${JSON.stringify(outcome)}`);
-  return output;
-};
+const isSuccess = Schema.is(Schema.TaggedStruct("Success", { output: Schema.Unknown }));
 
-const call = (client: Client, action: string, input: object) =>
-  Effect.map(client.call(action, input as never), success);
+const call = (client: Client, action: string, input: Schema.Json) =>
+  Effect.flatMap(client.call(action, input), (outcome) =>
+    isSuccess(outcome)
+      ? Effect.succeed(outcome.output)
+      : Effect.die(`${action} did not succeed: ${JSON.stringify(outcome)}`),
+  );
 
-const firstOf = (client: Client, action: string, input: object = {}) =>
+const firstOf = (client: Client, action: string) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const items = yield* client.subscribe(action, input as never);
+      const items = yield* client.subscribe(action, {});
       const head = yield* Stream.runHead(items);
       if (head._tag === "None") return yield* Effect.die(`${action} sent no item`);
       return head.value;
@@ -215,7 +228,8 @@ describe("a deleted session", () => {
           ),
           (server) => Effect.promise(() => server.stop(true)),
         );
-        const provider = fakeAnthropic((body: { messages?: ReadonlyArray<{ role?: string }> }) => {
+        const provider = fakeAnthropic((sent) => {
+          const body = bodyOf(sent);
           const who = whoAsked(body);
           const turn = (body.messages ?? []).filter(({ role }) => role === "assistant").length;
           if (asksTitle(body))
@@ -292,15 +306,18 @@ describe("a deleted session", () => {
           { cwd: checkout },
         );
         expect(listing.exitCode, listing.stderr.toString()).toBe(0);
+        const dirs = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)))(
+          listing.stdout.toString(),
+        );
         const storing = new Map(
-          (JSON.parse(listing.stdout.toString()) as ReadonlyArray<string>).map((dir) => [
-            dir,
-            (
-              JSON.parse(readFileSync(`${checkout}/plugins/${dir}/package.json`, "utf8")) as {
-                name: string;
-              }
-            ).name,
-          ]),
+          yield* Effect.forEach(dirs, (dir) =>
+            Effect.promise(() => Bun.file(`${checkout}/plugins/${dir}/package.json`).text()).pipe(
+              Effect.flatMap(
+                Schema.decodeEffect(Schema.fromJsonString(Schema.Struct({ name: Schema.String }))),
+              ),
+              Effect.map(({ name }) => [dir, name] as const),
+            ),
+          ),
         );
         expect(storing.size).toBeGreaterThan(0);
         const seeded = scanHome(home, [...parentNeedles, ...otherNeedles]);

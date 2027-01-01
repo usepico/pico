@@ -1959,7 +1959,7 @@ catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "
 id = "phone counts: a try after a lost connection waits for the backoff"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
 find = '        ? 0'
-replace = '        ? 1'
+replace = '        ? 2'
 catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries at once after a connection that lived, then 1, 2, 4, 8, 16 and 30 seconds, and starts over when the phone is online" }
 
 [[mutant]]
@@ -2044,14 +2044,14 @@ id = "phone counts: a replaced pairing does not wait for the old connection"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
 find = 'const before = closing.get(paired.hostId);'
 replace = 'const before = undefined;'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps one connection at a time through every replacement of a host's pairing" }
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps one connection at a time when the old one is slow to close and the pairing is replaced again before the next opens" }
 
 [[mutant]]
 id = "phone counts: a closing connection does not wait for the one before it"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
 find = 'const before = closing.get(hostId);'
 replace = 'const before = undefined;'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps one connection at a time through every replacement of a host's pairing" }
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps one connection at a time when the old one is slow to close and the pairing is replaced again before the next opens" }
 
 [[mutant]]
 id = "phone counts: updates come at once"

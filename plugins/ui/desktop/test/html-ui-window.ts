@@ -139,12 +139,13 @@ const demoHome = (extraToml = "", plugin: Files = {}) =>
     return { home, project, daemon, send };
   });
 
-const launch = (home: string, args: ReadonlyArray<string>) =>
+const launch = (home: string, args: ReadonlyArray<string>, hidden: boolean) =>
   Effect.gen(function* () {
     return yield* openApp(yield* BuiltApp, {
       userData: yield* tempDir,
       args: ["--home", home, ...args],
       env: envWith(yield* tempDir),
+      hidden,
     });
   });
 
@@ -161,6 +162,7 @@ export const setup = (
   pages: Readonly<Record<string, string>> = {},
   plugin: Files = {},
   args: ReadonlyArray<string> = [],
+  { hidden = false }: { readonly hidden?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const home = yield* demoHome(toml, plugin);
@@ -168,7 +170,7 @@ export const setup = (
       for (const [name, text] of Object.entries(pages))
         await writeFile(`${home.project}/${name}`, text);
     });
-    const window = yield* launch(home.home.home, args);
+    const window = yield* launch(home.home.home, args, hidden);
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromTree(window, s1);
     yield* promise(() =>

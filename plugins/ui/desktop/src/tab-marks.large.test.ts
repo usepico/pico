@@ -256,6 +256,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.locator("[data-bar] button").filter({ hasText: "Save" }).dispatchEvent("click"),
         );
+        // #722: Electron 45.8.2 crashes the page when a style is read while the save is still being shown.
+        yield* promise(() =>
+          page.locator('.dv-tab[aria-label="Settings"]').waitFor({ state: "attached" }),
+        );
         yield* settled(
           promise(() => dotOf("Settings")),
           (shown) => !shown,

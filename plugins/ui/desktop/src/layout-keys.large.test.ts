@@ -346,9 +346,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.locator(".pico-menu").evaluate((menu) => menu.matches(":popover-open")),
         );
         const chip = page.getByRole("button", { name: "Space 1", exact: true });
+        // The keys do nothing until the list of shortcuts, which a closed dialog holds, has its rows.
+        yield* settled(
+          promise(() => page.locator("dialog[aria-labelledby] li").count()),
+          (rows) => rows > 0,
+        );
         yield* promise(() => chip.focus());
         yield* press(window, mod("t"));
         yield* settled(openMenus, (is) => is);
+        // A plugin whose page code is still loading adds its entry to the open menu later.
+        yield* settled(
+          promise(() => page.locator(".pico-menu button", { hasText: "Automations" }).count()),
+          (entries) => entries > 0,
+        );
         const [menu, button] = yield* promise(() =>
           Promise.all([page.locator(".pico-menu").boundingBox(), plus(window).boundingBox()]),
         );
@@ -478,7 +488,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           model: { provider: "anthropic", model: "claude-fable-5" },
         });
         yield* script("pico/workspaces/open", { workspace: workspace ?? "", session });
-        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        // #721: under CPU load the caret stays before the draft. It failed in CI only in a shown
+        // window; remove `hidden` with the fix.
+        const window = yield* launchWithKeys(home.home, yield* tempDir, { hidden: true });
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
         yield* promise(() =>

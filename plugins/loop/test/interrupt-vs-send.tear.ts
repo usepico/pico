@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -81,7 +82,7 @@ const loop = host<Trial, "interrupt-while-sending", void, Snapshot>({
   act: async (trial) => {
     try {
       trial.snapshot = await trial.scheduler.run(
-        interruptWhileSending(trial.dir, trial.logs) as Effect.Effect<Snapshot>,
+        interruptWhileSending(trial.dir, trial.logs).pipe(Effect.orDie),
       );
     } catch (error) {
       throw new Error(`${String(error)}\nLogged during the trial:\n${trial.logs.join("\n")}`, {

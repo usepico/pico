@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 

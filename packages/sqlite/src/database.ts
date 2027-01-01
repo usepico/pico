@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { realpathSync, statSync } from "node:fs";
 import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import * as Context from "effect/Context";

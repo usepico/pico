@@ -96,6 +96,11 @@ export const Holding = Mount.make(
         readerScrolled = true;
         keep(Math.round(node.scrollTop));
       };
+      // A reload can come before the scroll event of the last wheel event, and the window hands its statements
+      // to the database worker in its own pagehide listener, which runs after a capturing one.
+      const onLeave = () => {
+        if (reading()) keep(Math.round(node.scrollTop));
+      };
       const onScrolled = (event: Event) => {
         const top = (event as CustomEvent<unknown>).detail;
         if (typeof top === "number") keep(top);
@@ -123,6 +128,7 @@ export const Holding = Mount.make(
           node.addEventListener("pointerdown", onDown, { capture: true });
           addEventListener("pointerup", onUp, { capture: true });
           addEventListener("pointercancel", onUp, { capture: true });
+          addEventListener("pagehide", onLeave, { capture: true });
           node.addEventListener("scroll", onScroll, { passive: true });
           node.addEventListener(scrolledEvent, onScrolled);
           watching.observe(node);
@@ -136,6 +142,7 @@ export const Holding = Mount.make(
             node.removeEventListener("pointerdown", onDown, { capture: true });
             removeEventListener("pointerup", onUp, { capture: true });
             removeEventListener("pointercancel", onUp, { capture: true });
+            removeEventListener("pagehide", onLeave, { capture: true });
             node.removeEventListener("scroll", onScroll);
             node.removeEventListener(scrolledEvent, onScrolled);
             watching.disconnect();

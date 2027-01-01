@@ -139,10 +139,10 @@ const demoHome = (extraToml = "", plugin: Files = {}) =>
     return { home, project, daemon, send };
   });
 
-const launch = (home: string, args: ReadonlyArray<string>) =>
+const launch = (home: string, args: ReadonlyArray<string>, userData: string) =>
   Effect.gen(function* () {
     return yield* openApp(yield* BuiltApp, {
-      userData: yield* tempDir,
+      userData,
       args: ["--home", home, ...args],
       env: envWith(yield* tempDir),
     });
@@ -168,7 +168,8 @@ export const setup = (
       for (const [name, text] of Object.entries(pages))
         await writeFile(`${home.project}/${name}`, text);
     });
-    const window = yield* launch(home.home.home, args);
+    const userData = yield* tempDir;
+    const window = yield* launch(home.home.home, args, userData);
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromTree(window, s1);
     yield* promise(() =>
@@ -186,7 +187,7 @@ export const setup = (
       });
     const frame = (title: string) =>
       window.page.frameLocator(`iframe[title="${title}"]:not([inert])`);
-    return { ...home, window, link, switcher, open, frame };
+    return { ...home, window, link, switcher, open, frame, userData };
   });
 
 const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = ${on}\n`;

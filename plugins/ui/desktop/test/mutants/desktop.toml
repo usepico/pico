@@ -3319,6 +3319,8 @@ file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
 find = '''root.toggleAttribute("data-pending", blank && host.pending());'''
 replace = '''root.toggleAttribute("data-pending", false);'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand" }
+
+[[mutant]]
 id = 'desktop layout: the name of a sidebar does not open its menu'
 file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = '''name.addEventListener("click", () => menu(name));'''

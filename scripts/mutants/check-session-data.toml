@@ -93,43 +93,43 @@ const factsOf = (path: string, text: string, facts: Facts) => {
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that only names the hook in a comment or a string' }
 
 [[mutant]]
-id = 'session data: an import alias of Paths is not storage'
+id = 'session data: import aliases are not resolved'
 file = 'scripts/check-session-data.ts'
-find = 'isMember(node, "Paths", "data", aliases)'
-replace = 'isMember(node, "Paths", "data", new Map())'
-catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores through an import alias of Paths, and passes one that registers through aliases of Hooks and LoopApi' }
+find = '? (aliases.get(node.name) ?? node.name)'
+replace = '? node.name'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
 
 [[mutant]]
-id = 'session data: an import alias of Hooks is not a registration'
+id = 'session data: a namespace import path is not read'
 file = 'scripts/check-session-data.ts'
-find = 'isMember(node.callee, "Hooks", "on", aliases)'
-replace = 'isMember(node.callee, "Hooks", "on", new Map())'
-catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores through an import alias of Paths, and passes one that registers through aliases of Hooks and LoopApi' }
+find = '? propertyOf(node)'
+replace = '? undefined'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
 
 [[mutant]]
-id = 'session data: an import alias of LoopApi is not the deleted hook'
+id = 'session data: a bracket property is not read'
 file = 'scripts/check-session-data.ts'
-find = 'isMember(node.object, "LoopApi", "hooks", aliases)'
-replace = 'isMember(node.object, "LoopApi", "hooks", new Map())'
-catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores through an import alias of Paths, and passes one that registers through aliases of Hooks and LoopApi' }
+find = 'node.property.type === "StringLiteral"'
+replace = 'false'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
 
 [[mutant]]
-id = 'session data: a local name that is another import is taken for the original'
+id = 'session data: a .ts file is parsed as JSX'
 file = 'scripts/check-session-data.ts'
-find = '(aliases.get(node.name) ?? node.name) === name'
-replace = '(node.name === name || aliases.get(node.name) === name)'
-catcher = { test = 'scripts/check-session-data.test.ts', title = 'does not take a name imported under the alias of another for the original' }
+find = 'path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"]'
+replace = '["typescript", "jsx"]'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'parses TypeScript that is not JSX in a .ts file, and JSX in a .tsx file' }
 
 [[mutant]]
 id = 'session data: a property name is resolved through the import aliases'
 file = 'scripts/check-session-data.ts'
-find = 'node.property.name === property;'
-replace = '(aliases.get(node.property.name) ?? node.property.name) === property;'
+find = 'propertyOf(node) === property &&'
+replace = '(aliases.get(propertyOf(node) ?? "") ?? propertyOf(node)) === property &&'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'resolves import aliases only for objects, never for property names' }
 
 [[mutant]]
 id = 'session data: the deleted property name is resolved through the import aliases'
 file = 'scripts/check-session-data.ts'
-find = 'node.property.name === "deleted" &&'
-replace = '(aliases.get(node.property.name) ?? node.property.name) === "deleted" &&'
+find = 'propertyOf(node) === "deleted" &&'
+replace = '(aliases.get(propertyOf(node) ?? "") ?? propertyOf(node)) === "deleted" &&'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'resolves import aliases only for objects, never for property names' }

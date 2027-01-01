@@ -70,6 +70,59 @@ H.on(Loop.hooks.deleted, (value) => Effect.succeed(value));
   expect(check({ [notes]: aliasedStorage + aliasedHandler })).toEqual([]);
 });
 
+const sessionIdImport = `import type { SessionId } from "@usepico/transcript/api";\n`;
+
+const storageSpellings: Array<[string, string]> = [
+  ["Paths.data", `${sessionIdImport}Paths.data;\n`],
+  ["Sqlite.open", `${sessionIdImport}Sqlite.open(file);\n`],
+  ["an import alias of Paths", `import { Paths as P } from "k";\n${sessionIdImport}P.data;\n`],
+  [
+    "an import alias of Sqlite",
+    `import { Sqlite as DB } from "k";\n${sessionIdImport}DB.open(file);\n`,
+  ],
+  [
+    "a namespace import of Paths",
+    `import * as Kernel from "k";\n${sessionIdImport}Kernel.Paths.data;\n`,
+  ],
+  [
+    "a namespace import of Sqlite",
+    `import * as Kernel from "k";\n${sessionIdImport}Kernel.Sqlite.open(file);\n`,
+  ],
+  ["brackets on Paths", `${sessionIdImport}Paths["data"];\n`],
+  ["brackets on Sqlite", `${sessionIdImport}Sqlite["open"](file);\n`],
+  [
+    "an aliased SessionId",
+    `import type { SessionId as Id } from "t";\nPaths.data;\nconst id: Id = x;\n`,
+  ],
+];
+
+it("reads storage through every spelling of Paths.data and Sqlite.open", () => {
+  for (const [name, text] of storageSpellings)
+    expect(check({ [notes]: text }), name).toHaveLength(1);
+});
+
+const registrationSpellings: Array<[string, string]> = [
+  ["dotted names", `Hooks.on(LoopApi.hooks.deleted, h);\n`],
+  ["import aliases", `import { Hooks as H, LoopApi as L } from "k";\nH.on(L.hooks.deleted, h);\n`],
+  [
+    "namespace imports",
+    `import * as K from "k";\nimport * as Loop from "l";\nK.Hooks.on(Loop.LoopApi.hooks.deleted, h);\n`,
+  ],
+  ["brackets", `Hooks["on"](LoopApi["hooks"]["deleted"], h);\n`],
+];
+
+it("reads a registration of the deleted hook through every spelling", () => {
+  for (const [name, text] of registrationSpellings)
+    expect(check({ [notes]: stores + text }), name).toEqual([]);
+});
+
+it("parses TypeScript that is not JSX in a .ts file, and JSX in a .tsx file", () => {
+  expect(check({ [notes]: stores + "const value = <number>raw;\n" })).toHaveLength(1);
+  expect(
+    check({ "plugins/notes/src/view.tsx": stores + "const view = <div>{raw}</div>;\n" }),
+  ).toHaveLength(1);
+});
+
 it("does not take a name imported under the alias of another for the original", () => {
   const renamed = `import { Other as Paths } from "./other.ts";
 import type { SessionId } from "@usepico/transcript/api";

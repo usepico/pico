@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "@babel/parser";
-import { type Node, type Program, traverseFast } from "@babel/types";
+import { type MemberExpression, type Node, type Program, traverseFast } from "@babel/types";
 
 const exempt: Readonly<Record<string, string>> = {
   transcript:
@@ -35,37 +35,46 @@ const aliasesOf = (program: Program): Aliases =>
     ),
   );
 
-const isName = (node: Node | null | undefined, name: string, aliases: Aliases) =>
-  node?.type === "Identifier" && (aliases.get(node.name) ?? node.name) === name;
+const propertyOf = (node: MemberExpression) =>
+  node.computed
+    ? node.property.type === "StringLiteral"
+      ? node.property.value
+      : undefined
+    : node.property.type === "Identifier"
+      ? node.property.name
+      : undefined;
+
+const nameOf = (node: Node | null | undefined, aliases: Aliases) =>
+  node?.type === "Identifier"
+    ? (aliases.get(node.name) ?? node.name)
+    : node?.type === "MemberExpression"
+      ? propertyOf(node)
+      : undefined;
 
 const isMember = (
   node: Node | null | undefined,
   object: string,
   property: string,
   aliases: Aliases,
-) =>
+): node is MemberExpression =>
   node?.type === "MemberExpression" &&
-  !node.computed &&
-  isName(node.object, object, aliases) &&
-  node.property.type === "Identifier" &&
-  node.property.name === property;
+  propertyOf(node) === property &&
+  nameOf(node.object, aliases) === object;
 
 const isDeletedHook = (node: Node | null | undefined, aliases: Aliases) =>
   node?.type === "MemberExpression" &&
-  !node.computed &&
-  node.property.type === "Identifier" &&
-  node.property.name === "deleted" &&
+  propertyOf(node) === "deleted" &&
   isMember(node.object, "LoopApi", "hooks", aliases);
 
 const factsOf = (path: string, text: string, facts: Facts) => {
   const ast = parse(text, {
     sourceType: "module",
-    plugins: ["typescript", "jsx"],
+    plugins: path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
     errorRecovery: true,
   });
   const aliases = aliasesOf(ast.program);
   traverseFast(ast.program, (node) => {
-    if (isName(node, "SessionId", aliases)) facts.sessionId = true;
+    if (node.type === "Identifier" && nameOf(node, aliases) === "SessionId") facts.sessionId = true;
     if (
       facts.storage === undefined &&
       (isMember(node, "Sqlite", "open", aliases) || isMember(node, "Paths", "data", aliases))

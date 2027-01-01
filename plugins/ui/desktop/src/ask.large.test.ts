@@ -110,8 +110,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() =>
           conversation
-            .getByText("Reply to: 1. Which model reviews commands?", { exact: false })
-            .first()
+            .getByTestId("conversation-ui/row")
+            .filter({ hasText: "Reply to: 1. Which model reviews commands?" })
             .waitFor({ timeout: 20_000 }),
         );
         expect(yield* promise(() => card.count())).toBe(0);
@@ -194,7 +194,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe("hello");
 
         yield* openFromMenu(window, "Settings", undefined, panelWith(window, "Sessions"));
-        yield* openFromTree(window, s1, panelWith(window, "Sessions"));
+        yield* openFromTree(window, s1);
         yield* settled(where(), (now) => now.what === own.what);
 
         for (let n = 0; n < 3; n += 1)
@@ -240,7 +240,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* press(window, mod("w"));
         yield* settled(panels(window), (shown) => shown.at(-1)?.length === 0);
-        yield* openFromTree(window, s1, panelWith(window, "Sessions"));
+        yield* openFromTree(window, s1);
         yield* stays;
       }).pipe(Effect.scoped),
     180_000,

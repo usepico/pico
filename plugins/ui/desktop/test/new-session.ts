@@ -146,7 +146,8 @@ export const focusedName = ({ page }: Window) =>
   );
 
 // The button above the groups, as a session without a title is New session too.
-export const newButton = (window: Window) => sessionTree(window).getByTestId("workspaces-ui/new-session");
+export const newButton = (window: Window) =>
+  sessionTree(window).getByTestId("workspaces-ui/new-session");
 
 export const pressNew = (window: Window) =>
   promise(async () => {

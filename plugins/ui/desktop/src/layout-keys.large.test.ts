@@ -356,7 +356,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(openMenus, (is) => is);
         // A plugin whose page code is still loading adds its entry to the open menu later.
         yield* settled(
-          promise(() => page.getByTestId("ui-page/menu").locator("button", { hasText: "Automations" }).count()),
+          promise(() =>
+            page.getByTestId("ui-page/menu").locator("button", { hasText: "Automations" }).count(),
+          ),
           (entries) => entries > 0,
         );
         const [menu, button] = yield* promise(() =>

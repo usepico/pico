@@ -82,10 +82,19 @@ export const openFromMenu = (
       await window.page.waitForTimeout(50);
   });
 
-// Opens the session tree as a tab of a Panel, the only one of the Space by default, and the session with a
-// click in it.
-export const openFromTree = (window: Window, session: string, group?: Locator) =>
+// Opens the session tree as a tab of a Panel, and the session with a click in it. The Panel is the one that
+// holds the tree already, or the only one of the Space.
+export const openFromTree = (window: Window, session: string) =>
   Effect.andThen(
-    openFromMenu(window, "Sessions", undefined, group),
-    promise(() => sessionRow(window, session).click()),
+    promise(async () => {
+      const holder = panelsOf(window).filter({
+        has: window.page.getByRole("tab", { name: "Sessions", exact: true }),
+      });
+      return (await holder.count()) > 0 ? holder : onlyPanel(window);
+    }),
+    (group) =>
+      Effect.andThen(
+        openFromMenu(window, "Sessions", undefined, group),
+        promise(() => sessionRow(window, session).click()),
+      ),
   );

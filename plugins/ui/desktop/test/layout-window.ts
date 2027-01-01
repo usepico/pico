@@ -20,7 +20,17 @@ import {
   tabIn,
 } from "./window-tabs.ts";
 
-export { chosen, openFromMenu, openFromTree, onlyPanel, panels, promise, sessionRow, settled, tabIn };
+export {
+  chosen,
+  openFromMenu,
+  openFromTree,
+  onlyPanel,
+  panels,
+  promise,
+  sessionRow,
+  settled,
+  tabIn,
+};
 
 export const launch = (home: string, userData: string, { hidden = false } = {}) =>
   Effect.gen(function* () {
@@ -226,9 +236,7 @@ export const moveToNewSpace = (window: Window, title: string) =>
 // draws over the Panel.
 export const shownIn = (window: Window, group: Locator = onlyPanel(window)) =>
   Effect.map(
-    promise(() =>
-      group.locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id"),
-    ),
+    promise(() => group.locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id")),
     (id) => window.page.locator(`.pico-tab[data-tab="${id}"]`),
   );
 
@@ -242,9 +250,7 @@ export const tabShowing = ({ page }: Window, element: Locator) =>
 // The Panel whose active tab's content holds the element, for Panels whose tabs share a title.
 export const panelShowing = (window: Window, element: Locator) =>
   Effect.map(tabShowing(window, element), (tab) =>
-    window.page
-      .locator(`.pico-space-dock:not([hidden]) ${panelGroup}`)
-      .filter({ has: tab }),
+    window.page.locator(`.pico-space-dock:not([hidden]) ${panelGroup}`).filter({ has: tab }),
   );
 
 export const closeTab = (window: Window, element: Locator) =>

@@ -31,6 +31,7 @@ import {
 } from "../test/layout-window.ts";
 import { panelWith } from "../test/panel-with.ts";
 import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
+import { rejectedPropsLayout } from "../test/stored-layout.ts";
 import { tabStopsInHiddenSpace } from "../test/hidden-space.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
@@ -88,7 +89,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         yield* click(list, "buy milk");
         yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* waitFor((yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", { exact: true }));
+        yield* waitFor(
+          (yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", {
+            exact: true,
+          }),
+        );
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], ["acme/todo/item *"]]);
 
         yield* click(list, "walk dog");
@@ -363,7 +368,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
             yield* click(list, "buy milk");
             yield* click(list, "walk dog");
             yield* settled(panels(window), (shown) => shown[1]?.length === 2);
-            yield* promise(() => panelWith(window, "acme/todo/item").locator(".dv-tab:not(.dv-active-tab)").click());
+            yield* promise(() =>
+              panelWith(window, "acme/todo/item").locator(".dv-tab:not(.dv-active-tab)").click(),
+            );
             const divider = yield* boxOf(panelWith(window, "acme/todo/item"));
             yield* promise(async () => {
               await window.page.mouse.move(divider.x - 1, divider.y + divider.height / 2);
@@ -418,7 +425,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         widths(after).forEach((width, at) =>
           expect(Math.abs(width - (widths(before)[at] ?? 0))).toBeLessThanOrEqual(1),
         );
-        yield* waitFor((yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", { exact: true }));
+        yield* waitFor(
+          (yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", {
+            exact: true,
+          }),
+        );
 
         // Space 2 came back without being shown: a button in it that sets itself visible takes no Tab stop.
         expect(yield* tabStopsInHiddenSpace(window)).toEqual([]);
@@ -475,69 +486,30 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const without = yield* startPico(home, serverDir, [ui]);
         const window = yield* launch(home, userData);
         yield* waitFor(
-          (yield* shownIn(window, panelWith(window, "acme/todo/list"))).getByText("no plugin provides acme/todo/list"),
+          (yield* shownIn(window, panelWith(window, "acme/todo/list"))).getByText(
+            "no plugin provides acme/todo/list",
+          ),
         );
         yield* waitFor(
-          (yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("no plugin provides acme/todo/item"),
+          (yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText(
+            "no plugin provides acme/todo/item",
+          ),
         );
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], ["acme/todo/item *"]]);
 
         yield* without.stop;
         yield* (yield* agentAt(yield* startPico(home, serverDir, [ui, todo]))).add("buy milk");
         yield* waitFor(todoList(yield* shownIn(window, panelWith(window, "acme/todo/list"))));
-        yield* waitFor((yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", { exact: true }));
+        yield* waitFor(
+          (yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", {
+            exact: true,
+          }),
+        );
 
         yield* promise(() =>
           window.page.evaluate(
             (layout) => (globalThis as unknown as { hooks: Hooks }).hooks.setStoredLayout(layout),
-            JSON.stringify({
-              current: "space-1",
-              spaces: [
-                {
-                  id: "space-1",
-                  title: "Space 1",
-                  dock: {
-                    grid: {
-                      root: {
-                        type: "branch",
-                        data: [
-                          {
-                            type: "leaf",
-                            data: { views: ["tab-1"], activeView: "tab-1", id: "1" },
-                            size: 50,
-                          },
-                          {
-                            type: "leaf",
-                            data: { views: ["tab-2"], activeView: "tab-2", id: "2" },
-                            size: 50,
-                          },
-                        ],
-                        size: 100,
-                      },
-                      width: 100,
-                      height: 100,
-                      orientation: "HORIZONTAL",
-                    },
-                    panels: {
-                      "tab-1": {
-                        id: "tab-1",
-                        contentComponent: "tab",
-                        title: "acme/todo/list",
-                        params: { feature: "acme/todo/list", props: {} },
-                      },
-                      "tab-2": {
-                        id: "tab-2",
-                        contentComponent: "tab",
-                        title: "acme/todo/item",
-                        params: { feature: "acme/todo/item", props: { sesion: 1 } },
-                      },
-                    },
-                    activeGroup: "1",
-                  },
-                  recent: ["1", "2"],
-                },
-              ],
-            }),
+            rejectedPropsLayout,
           ),
         );
         yield* quit(window);

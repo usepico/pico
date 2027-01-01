@@ -365,14 +365,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const shownTabs = () => Effect.map(panels(window), (shown) => shown[0]?.length);
         yield* promise(() => dropdown.click());
         yield* becomes(shownTabs(), 5);
-        yield* promise(() => rows.first().click({ button: "middle" }));
+        yield* promise(() => rows.filter({ hasText: "Plugins" }).click({ button: "middle" }));
         yield* settled(shownTabs(), (count) => count === 4);
         yield* becomes(
           promise(() => rows.count()),
           0,
         );
         yield* promise(() => dropdown.click());
-        yield* promise(() => rows.first().click({ button: "right" }));
+        yield* promise(() => rows.filter({ hasText: "Automations" }).click({ button: "right" }));
         yield* choose(window, "Close");
         yield* settled(shownTabs(), (count) => count === 3);
         yield* becomes(

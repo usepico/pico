@@ -36,9 +36,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const agent = yield* agentAt(yield* startPico(home, serverDir, [ui, todo]));
         for (const text of ["one", "two", "three"]) yield* agent.add(text);
         const focused = (group: Locator) =>
-          promise(() =>
-            group.evaluate((element) => element.classList.contains("dv-active-group")),
-          );
+          promise(() => group.evaluate((element) => element.classList.contains("dv-active-group")));
 
         const first = yield* launch(home, userData);
         yield* settled(panels(first), (shown) => shown.length === 1);
@@ -54,7 +52,10 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           y: middle.y + middle.height / 2,
         });
         yield* settled(panels(first), (shown) => shown.length === 3);
-        const dragged = yield* panelShowing(first, first.page.locator("article", { hasText: "two" }));
+        const dragged = yield* panelShowing(
+          first,
+          first.page.locator("article", { hasText: "two" }),
+        );
         yield* promise(() => dragged.getByRole("tab").click());
         yield* settled(focused(dragged), (yes) => yes);
         const listPanel = panelWith(first, "acme/todo/list");

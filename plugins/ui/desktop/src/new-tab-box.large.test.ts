@@ -496,10 +496,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launchWithKeys(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        const shown = () => promise(() => page.getByTestId("ui-page/menu").and(page.locator(":popover-open")).count());
+        const shown = () =>
+          promise(() =>
+            page.getByTestId("ui-page/menu").and(page.locator(":popover-open")).count(),
+          );
         const rows = () =>
           promise(() =>
-            page.getByTestId("ui-page/menu").and(page.locator(":popover-open")).getByRole("menuitem").allInnerTexts(),
+            page
+              .getByTestId("ui-page/menu")
+              .and(page.locator(":popover-open"))
+              .getByRole("menuitem")
+              .allInnerTexts(),
           );
         const want = ["New session", "Automations", "Phones", "Settings", "Plugins", "Sessions"];
         yield* settled(

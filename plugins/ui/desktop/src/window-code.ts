@@ -8,8 +8,7 @@ const built = async (config: Bun.BuildConfig) => {
   const result = await Bun.build({
     ...config,
     external: ["electron"],
-    // Without comments, which name the files they came from, and with the modules in the order
-    // they were imported, the same code gives the same bytes wherever the release is.
+    // The comments Bun leaves name the files they came from by their place in the release.
     minify: { whitespace: true, syntax: true },
   });
   const [output] = result.outputs;

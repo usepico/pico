@@ -106,6 +106,32 @@ const place = (button: Locator) =>
     }),
   );
 
+// Rows away from the view take their real height only when they come near, and near rows draw at the
+// window's paint rate, about once a second on Linux, so a row can change height some seconds after the
+// view stopped moving. Waits for frames, not for time: 6 frames in a row without a row changing height.
+const stillRows = (scroller: Locator, frames = 6) =>
+  Effect.gen(function* () {
+    const quiet = yield* promise(() =>
+      scroller.evaluate(async (each, frames) => {
+        const heights = () =>
+          [...each.querySelectorAll("li[data-seqs]")]
+            .map((row) => row.getBoundingClientRect().height)
+            .join(",");
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        let last = heights();
+        let same = 0;
+        for (let tries = 0; tries < 60 && same < frames; tries++) {
+          await frame();
+          const now = heights();
+          same = now === last ? same + 1 : 0;
+          last = now;
+        }
+        return same >= frames;
+      }, frames),
+    );
+    expect(quiet, "the rows kept changing height").toBe(true);
+  });
+
 const watch = (button: Locator, press: () => Promise<unknown>) =>
   Effect.gen(function* () {
     const before = yield* place(button);
@@ -493,7 +519,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             each.scrollTop = -each.scrollHeight;
           }),
         );
-        yield* stillScroll(scroller, true, 20);
+        yield* stillScroll(scroller, true);
+        yield* stillRows(scroller);
+        yield* stillScroll(scroller, true);
         const first = usage(footers.nth(0));
         yield* promise(() => first.focus());
         yield* watch(first, () => window.page.keyboard.press("Enter"));

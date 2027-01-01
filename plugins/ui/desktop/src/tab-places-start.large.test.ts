@@ -176,6 +176,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => viewOf(window, "grows.html").ready());
         yield* scrolledTo(window, "grows.html", 900);
 
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/ends.html`,
+            `<style>body{margin:0}</style><p>short</p><script>setTimeout(()=>{${block("part", 8)}},1500);setTimeout(()=>{${block("end", 40)}},9000)</script>`,
+          ),
+        );
         yield* open(window, "halves", "halves.html");
         yield* promise(() => viewOf(window, "halves.html").ready());
         yield* wheelBy(window, "halves.html", 900);
@@ -196,6 +202,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const top = yield* topOf(window, "halves.html");
         expect(Math.abs(top - left), `left ${left}, now ${top}`).toBeLessThanOrEqual(2);
         expect(top).toBeLessThan(800);
+
+        yield* open(window, "ends", "ends.html");
+        yield* promise(() => viewOf(window, "ends.html").ready());
+        yield* wheelBy(window, "ends.html", 900);
+        yield* scrolledTo(window, "ends.html", 900);
+        yield* Effect.sleep("1 second");
+        yield* reload(window);
+        yield* promise(() => tabTitled(window, "ends.html").click());
+        yield* promise(() =>
+          frame(window, "ends.html").locator("#part").waitFor({ timeout: 20_000 }),
+        );
+        yield* wheelBy(window, "ends.html", -300);
+        yield* wheelBy(window, "ends.html", 2000);
+        yield* Effect.sleep("1 second");
+        const atEnd = yield* topOf(window, "ends.html");
+        yield* promise(() =>
+          frame(window, "ends.html").locator("#end").waitFor({ timeout: 30_000 }),
+        );
+        yield* Effect.sleep("1 second");
+        const kept = yield* topOf(window, "ends.html");
+        expect(Math.abs(kept - atEnd), `end ${atEnd}, now ${kept}`).toBeLessThanOrEqual(2);
       }).pipe(Effect.scoped),
     400_000,
   );

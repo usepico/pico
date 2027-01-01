@@ -26,7 +26,7 @@ const tall = (title: string) =>
   `<h1>${title}</h1><div style="height:3000px;background:#abc"></div><p id="end">The end of ${title}</p>`;
 
 const reply =
-  'Files: [log](harbor.txt) [notes](notes.md) [page-a](a.html) [page-b](b.html) [other](other.txt) [line](harbor.txt:300) [script](script.html) [slow](slow.html) [grows](grows.html) [halves](halves.html)\n\n```html\n<div style="height:2500px">reply page</div><p id="end">reply end</p>\n```';
+  'Files: [log](harbor.txt) [notes](notes.md) [page-a](a.html) [page-b](b.html) [other](other.txt) [line](harbor.txt:300) [script](script.html) [slow](slow.html) [grows](grows.html) [halves](halves.html) [ends](ends.html)\n\n```html\n<div style="height:2500px">reply page</div><p id="end">reply end</p>\n```';
 
 const placesPlugin = {
   "package.json": JSON.stringify({

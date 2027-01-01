@@ -46,7 +46,7 @@
       timer = setTimeout(() => {
         const root = document.documentElement;
         if (innerHeight === 0) return;
-        if (scrollY === placed && placed < wanted - 1) place();
+        settle();
         const excess = root.scrollHeight - root.clientHeight;
         if (excess > 0 && excess === overflow) return;
         overflow = excess;
@@ -69,6 +69,9 @@
       scrollTo({ top: wanted, behavior: "instant" });
       placing ||= scrollY !== before;
       placed = scrollY;
+    };
+    const settle = () => {
+      if (innerHeight > 0 && scrollY === placed && placed < wanted - 1) place();
     };
     const listen = () => addEventListener("message", on);
     const write = ({ html, tokens, scheme, scroll, mode, font }) => {
@@ -128,12 +131,17 @@
         attributes: true,
         characterData: true,
       });
-      addEventListener("resize", measure);
+      addEventListener("resize", () => {
+        settle();
+        measure();
+      });
       let pending = 0;
       let byReader = false;
       addEventListener("scroll", () => {
         byReader ||= !placing;
-        if (!placing) anchoring(true);
+        if (!placing) {
+          anchoring(true);
+        }
         placing = false;
         cancelAnimationFrame(pending);
         pending = requestAnimationFrame(() => {

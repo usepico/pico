@@ -869,9 +869,16 @@ replace = 'byReader ||= loaded && !placing;'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "keeps the place its reader scrolled to before the page had loaded, for a page whose image never arrives" }
 
 [[mutant]]
+id = "ui frame: a reader's scroll does not end the place the page is put back at"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'wanted = scrollY;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "puts a page back at its place when it grows after it has loaded, until its reader scrolls it elsewhere" }
+
+[[mutant]]
 id = "ui frame: a page that grows is not put at its place again"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (scrollY === placed && placed < wanted - 1) place();'
+find = 'if (innerHeight > 0 && scrollY === placed && placed < wanted - 1) place();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "puts a page back at its place when it grows after it has loaded, until its reader scrolls it elsewhere" }
 

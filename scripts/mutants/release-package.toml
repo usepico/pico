@@ -1114,3 +1114,10 @@ file = 'scripts/release/nightly.ts'
 find = 'const digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
 replace = 'const digest = uploaded(source, name)?.digest;'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer whose digest GitHub reports as null" }
+
+[[mutant]]
+id = "merge queue: trial mutant nothing catches"
+file = '.github/workflows/merge-queue.yml'
+find = 'name: merge queue'
+replace = 'name: merge queue renamed'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > provides every required check of pull-request.yml on a merge group, with no `if` but the `always()` of the gate that reads the slow test shards" }

@@ -17,6 +17,9 @@ it("builds the app as a loader with a copy of the window code, which the page of
       expect(shell.files[name]).toStrictEqual(new Uint8Array(copy(name)));
       expect(copy(name).toString("utf8")).not.toContain(repository);
     }
+    expect(Buffer.from(shell.files["package.json"] ?? "").toString("utf8")).toBe(
+      '{"type":"module"}\n',
+    );
     expect(copy("preload.cjs").toString("utf8")).not.toMatch(/^\s*(?:import|export)\b/mu);
     const loader = readFileSync(join(out, "main.js"), "utf8");
     expect(loader.length).toBeLessThan(10_000);

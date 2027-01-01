@@ -1,5 +1,5 @@
 // @effect-diagnostics globalDate:off
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,7 +18,12 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
 // One line in the home's window.log, and on stderr: the time, the page ("-" for none) and the reason.
 const logged = (home: string | undefined, page: string, error: unknown) => {
   const line = `${new Date().toISOString()} ${page} ${reasonOf(error).replaceAll("\n", " ")}\n`;
-  process.stderr.write(line);
+  try {
+    // Not process.stderr, whose write to a pipe nobody reads fails later, as an error nothing catches.
+    writeSync(2, line);
+  } catch {
+    // Nobody reads it.
+  }
   if (home === undefined) return;
   try {
     mkdirSync(join(home, "logs"), { recursive: true });

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { mainFile, preloadFile } from "../src/window-files.ts";
+import { mainFile, packageFile, preloadFile } from "../src/window-files.ts";
 
 const here = import.meta.dirname;
 
@@ -30,4 +30,5 @@ export const windowCode = async () => ({
     target: "browser",
     format: "cjs",
   }),
+  [packageFile]: new TextEncoder().encode('{"type":"module"}\n'),
 });

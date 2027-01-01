@@ -112,7 +112,7 @@ describe("respond", () => {
     const dir = tempHome();
     const home = at(dir);
     const id = "0123456789ab";
-    const files = ["index.html", "main.js", "preload.cjs"];
+    const files = ["index.html", "main.js", "preload.cjs", "package.json"];
     const desktop = join(dir, "page", id, "desktop");
     mkdirSync(desktop, { recursive: true });
     for (const name of files) writeFileSync(join(desktop, name), name);
@@ -131,6 +131,7 @@ describe("respond", () => {
     expect(await answer(home, `/${id}/index.html`)).toMatchObject({ status: 200 });
     expect(await answer(home, `/${id}/main.js`)).toStrictEqual(none);
     expect(await answer(home, `/${id}/preload.cjs`)).toStrictEqual(none);
+    expect(await answer(home, `/${id}/package.json`)).toStrictEqual(none);
     const codeOf = async (of: Home) => {
       const open = await openPage(of);
       return open._tag === "Page" ? open.code : undefined;

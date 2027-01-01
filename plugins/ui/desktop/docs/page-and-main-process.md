@@ -10,7 +10,7 @@ The app holds no page. The main process serves the one that `page/current.json` 
 
 ## Where the window's code comes from
 
-The code of the window, its `main.js` and the `preload.cjs` of its page, is part of the page: each start of pico writes both to `page/<id>/desktop/`, and the main process never serves them to the page. `pico.app` holds only a loader and a copy of the same two files in `window/`.
+The code of the window, its `main.js` and the `preload.cjs` of its page, is part of the page: each start of pico writes both to `page/<id>/desktop/`, with a `package.json` of `{"type":"module"}` beside them, since Node otherwise takes `main.js` for CommonJS when a `package.json` above the home says so. The main process never serves these three files to the page. `pico.app` holds only a loader and a copy of the same two files in `window/`.
 
 - The loader runs `page/<id>/desktop/main.js` for the page `page/current.json` names, as the home of `--home` or `PICO_HOME` has it. It accepts only a page id there. It runs the copy when the home has no page, and when the page's `main.js` is missing, does not load, or throws when called.
 - A `main.js` exports one function, which throws before it registers anything with Electron when its own files cannot be read, so that the copy can. The loader calls it with `{ dir, failed? }`: the folder of the `main.js`, and for the copy, the id of the page whose code did not load. It does not wait for what the function returns, since Electron is ready only after the loader has finished.

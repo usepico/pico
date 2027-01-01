@@ -18,3 +18,4 @@ A page is what pico's windows and the phone app load: pico's front end and the p
 - A page during whose build one of its files was written has an id of its own, so the next start builds another.
 - A user plugin that cannot be in the page of either shell is left out of both and named with the reason.
 - When the build dies or takes more than 10 seconds, the page is built without the user's plugins. If pico's own part fails, or the page folder cannot be written, the start fails.
+- Installed apps read `page` from `page/current.json` and run `page/<id>/desktop/main.js`, and an installed app cannot be changed, so those names and that field stay.

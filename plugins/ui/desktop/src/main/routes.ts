@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { Current, Page } from "@usepico/page-build/page";
 import { type Home, launchOf } from "@usepico/ui-page/home";
 import { currentRoute, serverJsonRoute, type Waiting } from "../launch.ts";
-import { mainFile, preloadFile } from "../window-files.ts";
+import { windowFiles } from "../window-files.ts";
 import { codeIn } from "./code.ts";
 import { neverStarted, unreadable, waitingPage } from "./waiting.ts";
 
@@ -96,7 +96,7 @@ const pageFile = async (home: Home, pathname: string): Promise<Response> => {
   if (home._tag === "NoHome" || id === undefined || path === undefined) return notFound();
   try {
     const page = await pageOf(home.dir, id);
-    const file = [mainFile, preloadFile].includes(path)
+    const file = windowFiles.includes(path)
       ? undefined
       : Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path);
     return file === undefined

@@ -3400,7 +3400,7 @@ catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "opens th
 [[mutant]]
 id = 'desktop routes: the window code of a page is served to its page'
 file = 'plugins/ui/desktop/src/main/routes.ts'
-find = 'const file = [mainFile, preloadFile].includes(path)'
+find = 'const file = windowFiles.includes(path)'
 replace = 'const file = false'
 catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
 
@@ -3484,3 +3484,17 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = '      if (!relaunching) throw error;'
 replace = '      throw error;'
 catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "reports a first load that ends because the app starts again as no failure, and one that ends for any other reason as one" }
+
+[[mutant]]
+id = 'desktop window code: the page brings no package.json for its main.js'
+file = 'plugins/ui/desktop/scripts/window-code.ts'
+find = '  [packageFile]: new TextEncoder().encode('
+replace = '  [packageFile + "x"]: new TextEncoder().encode('
+catcher = { test = 'plugins/ui/desktop/src/main/window-module.test.ts', title = "loads the window code of a page as a module in a home below a package.json that says commonjs, because the page brings a package.json of its own" }
+
+[[mutant]]
+id = 'desktop loader: the failure is written with process.stderr'
+file = 'plugins/ui/desktop/src/main/load.ts'
+find = '    writeSync(2, line);'
+replace = '    process.stderr.write(line);'
+catcher = { test = 'plugins/ui/desktop/src/main/loader.test.ts', title = "runs the copy, and ends well, when the page's window code does not load and nothing reads stderr" }

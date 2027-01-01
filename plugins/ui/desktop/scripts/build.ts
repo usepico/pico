@@ -3,7 +3,7 @@
 // Usage: bun plugins/ui/desktop/scripts/build.ts [--out <dir>]
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { windowCode } from "../src/window-code.ts";
+import { windowCode } from "./window-code.ts";
 
 const desktop = join(import.meta.dirname, "..");
 

@@ -1,6 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off
 import { join } from "node:path";
-import { mainFile, preloadFile } from "./window-files.ts";
+import { mainFile, preloadFile } from "../src/window-files.ts";
 
 const here = import.meta.dirname;
 
@@ -21,13 +20,13 @@ const built = async (config: Bun.BuildConfig) => {
 // page, and pico.app holds a copy.
 export const windowCode = async () => ({
   [mainFile]: await built({
-    entrypoints: [join(here, "main/main.ts")],
+    entrypoints: [join(here, "../src/main/main.ts")],
     target: "node",
     format: "esm",
   }),
   // Electron loads the preload script of a sandboxed page only as CommonJS.
   [preloadFile]: await built({
-    entrypoints: [join(here, "main/preload.ts")],
+    entrypoints: [join(here, "../src/main/preload.ts")],
     target: "browser",
     format: "cjs",
   }),

@@ -3,7 +3,7 @@ import { wasm, worker } from "@usepico/ui-page/device-db-files";
 import { iconStyles } from "@usepico/ui-page/icon-styles";
 import { frameFile } from "@usepico/ui/frame";
 import { scheme } from "./launch.ts";
-import { windowCode } from "./window-code.ts";
+import { windowCode } from "../scripts/window-code.ts";
 
 const contentSecurityPolicy = (id: string) =>
   [

@@ -781,7 +781,7 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 
 [[mutant]]
 id = 'desktop build: the preload script is a module, which a sandboxed page does not load'
-file = 'plugins/ui/desktop/src/window-code.ts'
+file = 'plugins/ui/desktop/scripts/window-code.ts'
 find = 'format: "cjs",'
 replace = 'format: "esm",'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without a workspace from its first send to its first message, asks for the workspace then, keeps what was typed when the user gives up, and names the workspace after the folder of the system's dialog until the user names it" }

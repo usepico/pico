@@ -92,10 +92,7 @@ export const ComposerView = Html.component({
         taking: [...$.model.taking.filter((type) => type !== message.type), message.type],
       });
     if (message._tag === "PanelFailed" || message._tag === "PanelGave") {
-      const given = $.evolve({ taking: $.model.taking.filter((type) => type !== message.type) });
-      return message._tag === "PanelGave" && message.focus
-        ? given.run(HtmlCommand.focus(Field, () => Component.noop))
-        : given;
+      return $.evolve({ taking: $.model.taking.filter((type) => type !== message.type) });
     }
     if (message._tag === "Ignored") return $.model;
     if (message._tag === "Written") return $.evolve({ seen: Math.max($.model.seen, message.n) });
@@ -189,7 +186,7 @@ export const ComposerView = Html.component({
               props: { session },
               onEmit: {
                 Takes: () => ComposerMessage.PanelTook({ type }),
-                Gives: ({ focus }) => ComposerMessage.PanelGave({ type, focus }),
+                Gives: () => ComposerMessage.PanelGave({ type }),
               },
               fallback: () =>
                 h.span.onMount(
@@ -240,7 +237,6 @@ export const ComposerView = Html.component({
                   .class(styles.field)
                   .attrs({
                     role: "textbox",
-                    contenteditable: "plaintext-only",
                     "aria-multiline": "true",
                     "aria-label": "Message",
                     "aria-placeholder": "Message pico",

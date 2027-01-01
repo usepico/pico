@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type { UiPlugin } from "@usepico/ui/client";
 import { element } from "./element.ts";
-import { icon } from "./icons.ts";
+import { icon } from "./icons/icons.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { OfferedFeature, Plugin } from "./service/plugins.ts";
 import type { Tab } from "./tab.ts";

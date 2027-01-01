@@ -91,7 +91,7 @@ it.effect(
       const failed = yield* Effect.flip(fail?.run ?? Effect.die("no command"));
       expect(failed.message).toBe("No list is open.");
       expect(yield* Queue.takeAll(requests)).toStrictEqual([
-        { ...todoList, where: "beside", from, caller: null },
+        { ...todoList, where: "beside", from, caller: null, asked: expect.any(Number) },
       ]);
     }).pipe(Effect.scoped),
   30_000,
@@ -146,7 +146,7 @@ it.effect(
       yield* settled(() => events.length === 2);
       expect(events).toStrictEqual(["pressed", "closed"]);
       expect(yield* Queue.takeAll(requests)).toStrictEqual([
-        { ...todoList, where: "tab", caller: null },
+        { ...todoList, where: "tab", caller: null, asked: expect.any(Number) },
       ]);
     }).pipe(Effect.scoped),
   30_000,

@@ -5,7 +5,14 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import { keysButton, mod, press } from "../test/keys-home.ts";
-import { openFromMenu, openFromTree, panels, promise, settled } from "../test/layout-window.ts";
+import {
+  openFromMenu,
+  openFromTree,
+  panels,
+  pickSidebar,
+  promise,
+  settled,
+} from "../test/layout-window.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -268,6 +275,169 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(answer(), (is) => is);
         yield* promise(() => page.waitForTimeout(1_000));
         expect(yield* answer()).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+  it.effect(
+    "puts the focus on the question's heading, not in the answer field, when a question arrives while the person types in the message field, and gives the field back with the draft when the card is closed",
+    () =>
+      Effect.gen(function* () {
+        const { window, script } = yield* start("hello");
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        const field = page.locator("[data-message-field]");
+        yield* promise(() => field.click());
+        yield* promise(() => page.keyboard.type("draft"));
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A4",
+          text: asking(three),
+        });
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* settled(
+          promise(() => page.evaluate(() => document.activeElement?.tagName)),
+          (tag) => tag === "H2",
+        );
+        yield* promise(() => page.keyboard.type("x"));
+        expect(
+          yield* promise(() => card.getByRole("textbox", { name: "Your own answer" }).inputValue()),
+        ).toBe("");
+        yield* promise(() => card.getByRole("button", { name: "Close the questions" }).click());
+        yield* settled(
+          promise(() =>
+            page.evaluate(() => document.activeElement?.hasAttribute("data-message-field")),
+          ),
+          (is) => is === true,
+        );
+        expect(yield* promise(() => field.innerText())).toBe("draft");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "leaves the focus on a row of the sidebar when a question arrives",
+    () =>
+      Effect.gen(function* () {
+        const { window, script } = yield* start("hello");
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* pickSidebar(window, "Sessions");
+        const row = page
+          .getByRole("region", { name: "Sidebar" })
+          .locator(`[title$="${s1}"] > button`);
+        yield* promise(() => row.focus());
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A5",
+          text: asking(three),
+        });
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* promise(() => page.waitForTimeout(1_000));
+        expect(
+          yield* promise(() => row.evaluate((element) => element === document.activeElement)),
+        ).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+  const newestAsk = (script: Effect.Success<ReturnType<typeof scriptOn>>) =>
+    Effect.map(
+      script("pico/transcript/read", { session: s1, limit: 1000 }),
+      (read) =>
+        (
+          read as {
+            readonly entries: ReadonlyArray<{ readonly kind: string; readonly seq: number }>;
+          }
+        ).entries
+          .filter(({ kind }) => kind === "pico/ask/ask")
+          .map(({ seq }) => seq)
+          .at(-1) ?? 0,
+    );
+
+  it.effect(
+    "puts the focus on the heading of the newer question that replaces the one the person answers, and leaves a focus in the sidebar alone",
+    () =>
+      Effect.gen(function* () {
+        const { window, script } = yield* start(asking(three));
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        const answer = card.getByRole("textbox", { name: "Your own answer" });
+        yield* promise(() => answer.click());
+        yield* promise(() => page.keyboard.type("half"));
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A6",
+          text: asking([{ question: "Which branch?" }]),
+        });
+        yield* promise(() => card.getByRole("heading", { name: "Which branch?" }).waitFor());
+        yield* settled(
+          promise(() => page.evaluate(() => document.activeElement?.textContent)),
+          (text) => text === "Which branch?",
+        );
+
+        yield* pickSidebar(window, "Sessions");
+        const row = page
+          .getByRole("region", { name: "Sidebar" })
+          .locator(`[title$="${s1}"] > button`);
+        yield* promise(() => row.focus());
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A7",
+          text: asking([{ question: "Which remote?" }]),
+        });
+        yield* promise(() => card.getByRole("heading", { name: "Which remote?" }).waitFor());
+        yield* promise(() => page.waitForTimeout(1_000));
+        expect(
+          yield* promise(() => row.evaluate((element) => element === document.activeElement)),
+        ).toBe(true);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "gives the message field the focus when a question is answered from another device while the focus is in the card, and moves nothing while it is elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const { window, script } = yield* start(asking(three));
+        const { page } = window;
+        const card = page.locator("[data-ask-card]");
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* settled(
+          promise(() =>
+            page.evaluate(
+              () => document.activeElement?.getAttribute("aria-label") === "Your own answer",
+            ),
+          ),
+          (is) => is,
+        );
+        const answered = (ask: number) =>
+          script("pico/ask/answer", { session: s1, ask, answers: [{ text: "yes" }, null, null] });
+        yield* answered(yield* newestAsk(script));
+        yield* promise(() => card.waitFor({ state: "detached", timeout: 20_000 }));
+        yield* settled(
+          promise(() =>
+            page.evaluate(() => document.activeElement?.hasAttribute("data-message-field")),
+          ),
+          (is) => is === true,
+        );
+
+        yield* script("pico/loop/send", {
+          session: s1,
+          id: "01KDVDNAZ9GMVY4WV0000000A8",
+          text: asking(three),
+        });
+        yield* promise(() => card.waitFor({ timeout: 20_000 }));
+        yield* pickSidebar(window, "Sessions");
+        const row = page
+          .getByRole("region", { name: "Sidebar" })
+          .locator(`[title$="${s1}"] > button`);
+        yield* promise(() => row.focus());
+        yield* answered(yield* newestAsk(script));
+        yield* promise(() => card.waitFor({ state: "detached", timeout: 20_000 }));
+        yield* promise(() => page.waitForTimeout(1_000));
+        expect(
+          yield* promise(() => row.evaluate((element) => element === document.activeElement)),
+        ).toBe(true);
       }).pipe(Effect.scoped),
     180_000,
   );

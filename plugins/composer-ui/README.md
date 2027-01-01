@@ -24,4 +24,4 @@ Shows the box where you write a message: text, images, the model picker and Send
 - Find the field with `[data-message-field]`. It is not a `textarea`: it has no `value` or `setSelectionRange`, and its caret comes from `getSelection()`.
 - Replacing the whole `Composer` means taking over sending, Stop and the workspace question. Read [Replace the composer](docs/replace-the-composer.md) first.
 - Rules for code that shows the composer, and for chips, are in [Extend the composer](docs/extend-the-composer.md).
-- A panel that takes the field's place, such as the card of [`ask`](../ask/README.md), must follow the description of the hook `panels` in [src/api.ts](src/api.ts).
+- A panel that takes the field's place, such as the card of [`ask`](../ask/README.md), must follow the description of the hook `panels` in [src/api.ts](src/api.ts). `Gives` moves no focus.

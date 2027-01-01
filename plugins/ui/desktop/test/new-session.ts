@@ -206,12 +206,15 @@ const decodeFrame = Schema.decodeUnknownOption(Frame);
 
 // Stands between the window and pico/server once the page has loaded again. After cutAfter, the next call of
 // the action reaches pico, and its answer ends the connection instead of reaching the window. While calls
-// are held, those of the action stay on their way to pico until release.
+// are held, those of the action stay on their way to pico until release. `answered` counts the held calls
+// whose answer has reached the window since.
 export const betweenPico = ({ page }: Window) =>
   Effect.gen(function* () {
     let cut: string | undefined;
     let held: string | undefined;
     let waiting: Array<() => void> = [];
+    const heldIds = new Set<number>();
+    let answered = 0;
     yield* promise(() =>
       page.routeWebSocket(/.*/u, (client) => {
         const server = client.connectToServer();
@@ -223,13 +226,18 @@ export const betweenPico = ({ page }: Window) =>
             cut = undefined;
             last = frame?.id;
           }
-          if (action !== undefined && action === held) waiting.push(() => server.send(message));
-          else server.send(message);
+          if (action !== undefined && action === held) {
+            if (frame?.id !== undefined) heldIds.add(frame.id);
+            waiting.push(() => server.send(message));
+          } else server.send(message);
         });
         server.onMessage((message) => {
           const frame = Option.getOrUndefined(decodeFrame(message));
           if (last !== undefined && frame?.requestId === last) void server.close();
-          else client.send(message);
+          else {
+            if (frame?.requestId !== undefined && heldIds.delete(frame.requestId)) answered += 1;
+            client.send(message);
+          }
         });
         server.onClose(() => void client.close());
       }),
@@ -239,6 +247,7 @@ export const betweenPico = ({ page }: Window) =>
       cutAfter: (action: string) => Effect.sync(() => void (cut = action)),
       hold: (action: string) => Effect.sync(() => void (held = action)),
       waiting: Effect.sync(() => waiting.length),
+      answered: Effect.sync(() => answered),
       release: Effect.sync(() => {
         held = undefined;
         for (const go of waiting) go();

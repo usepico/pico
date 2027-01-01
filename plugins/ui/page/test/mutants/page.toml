@@ -2171,7 +2171,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 
 [[mutant]]
 id = 'page icons: an icon is read out by assistive technology'
-file = 'plugins/ui/page/src/icons.ts'
+file = 'plugins/ui/page/src/icons/icons.ts'
 find = 'svg.setAttribute("aria-hidden", "true");'
 replace = 'svg.setAttribute("aria-hidden", "false");'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws its icons in the color of their buttons and hides them from assistive technology' }
@@ -2378,13 +2378,6 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/closed/reopen.test.ts', title = "keeps a disabled entry in the menu, which neither runs nor closes the menu" }
 
 [[mutant]]
-id = "ui page: a command does not ask the window to open its tab"
-file = 'plugins/ui/page/src/service/contributions/commands.ts'
-find = ': Queue.offer(requests, { ...opened, caller: null }),'
-replace = ': Effect.void,'
-catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
-
-[[mutant]]
 id = "ui page: a command runs after its plugin has left"
 file = 'plugins/ui/page/src/service/contributions/commands.ts'
 find = '(held ? run : Effect.succeed(null))'
@@ -2457,13 +2450,6 @@ id = "ui page: the shell starts with a command of its own"
 file = 'plugins/ui/page/src/service/contributions/shell-commands.ts'
 find = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([]),'
 replace = 'SubscriptionRef.make<ReadonlyArray<UiPlugin.Ready>>([undefined as never]),'
-catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
-
-[[mutant]]
-id = "ui page: a loaded plugin offers no command"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),'
-replace = 'commands: [],'
 catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
 
 [[mutant]]
@@ -2577,52 +2563,52 @@ catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "give
 
 [[mutant]]
 id = 'page icons: a fill drawing is painted with no fill'
-file = 'plugins/ui/page/src/icons.ts'
+file = 'plugins/ui/page/src/icons/icons.ts'
 find = 'path.setAttribute("fill", "currentColor");'
 replace = 'path.setAttribute("fill", "none");'
-catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+catcher = { test = 'plugins/ui/page/src/icons/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
 
 [[mutant]]
 id = 'page icons: a fill drawing is shown on a 24 canvas'
-file = 'plugins/ui/page/src/icons.ts'
+file = 'plugins/ui/page/src/icons/icons.ts'
 find = 'drawing.paint === "fill" ? drawing.viewBox : "0 0 24 24"'
 replace = '"0 0 24 24"'
-catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+catcher = { test = 'plugins/ui/page/src/icons/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
 
 [[mutant]]
 id = 'page icons: a changed icon gets a new symbol'
-file = 'plugins/ui/page/src/icons.ts'
+file = 'plugins/ui/page/src/icons/icons.ts'
 find = '''
       was.setAttribute("viewBox", next.getAttribute("viewBox") ?? "0 0 24 24");
       was.replaceChildren(...next.children);'''
 replace = '''
       was.replaceWith(next);'''
-catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+catcher = { test = 'plugins/ui/page/src/icons/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
 
 [[mutant]]
 id = 'page icons: a symbol of an icon that is gone stays'
-file = 'plugins/ui/page/src/icons.ts'
+file = 'plugins/ui/page/src/icons/icons.ts'
 find = 'if (!ids.has(id)) symbol.remove();'
 replace = ''
-catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+catcher = { test = 'plugins/ui/page/src/icons/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
 
 [[mutant]]
 id = 'page icons: a drawn icon is read out by assistive technology'
-file = 'plugins/ui/page/src/icons.ts'
+file = 'plugins/ui/page/src/icons/icons.ts'
 find = 'svg.setAttribute("aria-hidden", "true");'
 replace = 'svg.setAttribute("aria-hidden", "false");'
-catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "draws an icon as a hidden svg that uses the symbol of its name" }
+catcher = { test = 'plugins/ui/page/src/icons/icons.test.ts', title = "draws an icon as a hidden svg that uses the symbol of its name" }
 
 [[mutant]]
 id = 'page icons: the plugins changing does not change the icons'
-file = 'plugins/ui/page/src/show-icons.ts'
+file = 'plugins/ui/page/src/icons/show-icons.ts'
 find = 'Stream.runForEach(runIcons(Stream.succeed(Icons.defaults)), (icons) =>'
 replace = 'Stream.runForEach(Stream.take(runIcons(Stream.succeed(Icons.defaults)), 1), (icons) =>'
-catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes the icons hook's value with the loaded plugins' handlers over the defaults, again each time the plugins change" }
+catcher = { test = 'plugins/ui/page/src/icons/icons.test.ts', title = "writes the icons hook's value with the loaded plugins' handlers over the defaults, again each time the plugins change" }
 
 [[mutant]]
 id = 'page icons: a place cannot scale the stroke width'
-file = 'plugins/ui/page/src/icon-styles.ts'
+file = 'plugins/ui/page/src/icons/icon-styles.ts'
 find = 'stroke-width: calc(var(--icon-stroke) * var(--icon-stroke-scale, 1) * 1px);'
 replace = 'stroke-width: calc(var(--icon-stroke) * 1px);'
 catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }
@@ -2632,7 +2618,7 @@ id = 'page icons: the plus is a single line'
 file = 'plugins/ui/src/icons/icon-set.ts'
 find = 'plus: stroke("M5 12h14", "M12 5v14"),'
 replace = 'plus: stroke("M5 12h14"),'
-catcher = { test = 'plugins/ui/page/src/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
+catcher = { test = 'plugins/ui/page/src/icons/icons.test.ts', title = "writes a symbol for each icon in one hidden sprite, a stroke drawing on a 24 canvas and a fill drawing on its own canvas painted with the text color, and changes a symbol in place" }
 
 [[mutant]]
 id = 'desktop window: the icons do not follow the plugins'
@@ -2650,7 +2636,7 @@ catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vite
 
 [[mutant]]
 id = 'ui icons: an icon without a size class of its own has no size'
-file = 'plugins/ui/page/src/icon-styles.ts'
+file = 'plugins/ui/page/src/icons/icon-styles.ts'
 find = ':where(.pico-icon) { width: 16px; height: 16px; }'
 replace = ':where(.pico-icon) { }'
 catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws the icon acme/db-ui adds, shows the one acme/db-skin-ui replaces it with, and skips acme/icon-thief-ui, which adds table and changes x, with a warning" }
@@ -3311,3 +3297,290 @@ file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
 find = '...(edit?.before.images ?? []),'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts', title = "are what the next window finds after the window closed" }
+
+[[mutant]]
+id = "page focus: a tab opened takes the focus from a field the person types in"
+file = 'plugins/ui/page/src/focus.ts'
+find = '!navigator.userActivation.isActive || isTyping(document.activeElement)'
+replace = '!navigator.userActivation.isActive'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "takes nothing while the person types in a field or has not acted" }
+
+[[mutant]]
+id = "page focus: a tab opened without the person acting takes the focus"
+file = 'plugins/ui/page/src/focus.ts'
+find = '!navigator.userActivation.isActive || isTyping'
+replace = 'false || isTyping'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "takes nothing while the person types in a field or has not acted" }
+
+[[mutant]]
+id = "page focus: a hidden or disabled element that loses the focus is not handed over"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (isGone(target)) reconcile();'
+replace = 'if (isGone(target)) return;'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices an element that is display none when the browser blurs it at the next rendering update" }
+
+[[mutant]]
+id = "page focus: an intent with no home lasts for ever"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'performance.now() - want.since > contentLoads &&'
+replace = 'false &&'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "does not take a home that appears after 11 s" }
+
+[[mutant]]
+id = "page focus: an intent with no home ends after a second"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'const contentLoads = 10_000;'
+replace = 'const contentLoads = 1_000;'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "still takes a home that appears after 9 s" }
+
+[[mutant]]
+id = "page focus: a key in the home does not end the intent"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (want?.intent === true && want.content.contains(document.activeElement)) watch(null);'
+replace = 'if (false) watch(null);'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "ends with key in the home, so a later home is not taken" }
+
+[[mutant]]
+id = "page focus: a key before the focus has landed ends the intent"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'want.content.contains(document.activeElement)) watch(null);'
+replace = 'true) watch(null);'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "keeps the intent through a key pressed before the focus has landed" }
+
+[[mutant]]
+id = "page focus: a press does not end the intent"
+file = 'plugins/ui/page/src/focus.ts'
+find = '''    actedAt = performance.now();
+    watch(null);'''
+replace = '    actedAt = performance.now();'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "ends with pointerdown, so a later home is not taken" }
+
+[[mutant]]
+id = "page focus: a press does not end the claims"
+file = 'plugins/ui/page/src/focus.ts'
+find = '''  on("pointerdown", ({ target }) => {
+    actedAt = performance.now();'''
+replace = '  on("pointerdown", ({ target }) => {'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "leaves the focus where it is after a pointerdown by the person" }
+
+[[mutant]]
+id = "page focus: Tab does not end the claims"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if ((event as KeyboardEvent).key === "Tab") actedAt = performance.now();'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "leaves the focus where it is after a Tab by the person" }
+
+[[mutant]]
+id = "page focus: any key ends the claims"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if ((event as KeyboardEvent).key === "Tab") actedAt = performance.now();'
+replace = 'actedAt = performance.now();'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "gives the tab the focus when the person did nothing, also after keys" }
+
+[[mutant]]
+id = "page focus: a focus given back while a command runs ends the claims"
+file = 'plugins/ui/page/src/focus.ts'
+find = '    if (target !== ours) watch(null);'
+replace = '''    if (target !== ours) {
+      watch(null);
+      actedAt = performance.now();
+    }'''
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "is not ended by a menu that gives the focus back while the command runs" }
+
+[[mutant]]
+id = "page focus: a move of the focus does not end the intent"
+file = 'plugins/ui/page/src/focus.ts'
+find = '    if (target !== ours) watch(null);'
+replace = '    if (false) watch(null);'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "ends with focus elsewhere, so a later home is not taken" }
+
+[[mutant]]
+id = "page focus: a press after the command began is not counted"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'asked !== undefined && actedAt > asked'
+replace = 'false'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "leaves the focus when the person pressed after only one of two commands began" }
+
+[[mutant]]
+id = "page focus: a tab shown with the focus inside it takes it again"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (inside && (!pull || home === null || document.activeElement === home)) return;'
+replace = 'if (false) return;'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "leaves a focus inside the tab, unless it pulls to the home" }
+
+[[mutant]]
+id = "page focus: a shown tab with no home gets no focus on its title"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (target !== null) move(target);'
+replace = 'void target;'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "puts the focus on the title until the home appears, then in the home" }
+
+[[mutant]]
+id = "page focus: the heir is the home only"
+file = 'plugins/ui/page/src/focus.ts'
+find = '  content.querySelector<HTMLElement>("[data-focus-heir]") ?? homeOf(content);'
+replace = '  homeOf(content);'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves the focus to the heir of its tab, before the home" }
+
+[[mutant]]
+id = "page focus: a change of the tab does not look for the home again"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (want !== null) return settle();'
+replace = 'if (want !== null) return;'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves to a home that a card adds above the one it landed in" }
+
+[[mutant]]
+id = "page focus: the intent ends when the focus lands"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (move(target) && !want.intent) watch(null);'
+replace = 'if (move(target)) watch(null);'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves to a home that a card adds above the one it landed in" }
+
+[[mutant]]
+id = "page focus: a disabled element is not noticed"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'element.matches(":disabled")'
+replace = 'false'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices an element that is disabled" }
+
+[[mutant]]
+id = "page focus: a hidden element is not noticed"
+file = 'plugins/ui/page/src/focus.ts'
+find = '!isSeen(element) ||'
+replace = 'false ||'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices an element that is display none" }
+
+[[mutant]]
+id = "page focus: an element of a tab that is not shown is noticed"
+file = 'plugins/ui/page/src/focus.ts'
+find = '&& isShown(used.content))'
+replace = ')'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves nothing for an element of a tab in a Space that is display none" }
+
+[[mutant]]
+id = "page focus: a focus that the person let go of is taken as lost"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (isGone(target)) reconcile();'
+replace = 'if (true) reconcile();'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves nothing when the person let go of the focus, or moved it elsewhere" }
+
+[[mutant]]
+id = "page focus: any control pressed counts as used"
+file = 'plugins/ui/page/src/focus.ts'
+find = '"[data-focus-handover]"'
+replace = '"button"'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves nothing for a control pressed without the attribute, as on the phone" }
+
+[[mutant]]
+id = "page focus: a press on empty space keeps the element that went away as the one in use"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'use(pressed ?? (document.activeElement as HTMLElement | null));'
+replace = 'if (pressed !== null) use(pressed);'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "stops waiting for an heir when the person clicks empty space" }
+
+[[mutant]]
+id = "page focus: the listeners stay after the window closes"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'at.removeEventListener(type, handler, true);'
+replace = 'void [at, type, handler];'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "removes its listeners and stops observing" }
+
+[[mutant]]
+id = "page focus: the observer stays after the window closes"
+file = 'plugins/ui/page/src/focus.ts'
+find = '      mutations.disconnect();'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "removes its listeners and stops observing" }
+
+[[mutant]]
+id = "page focus: a command makes no claim"
+file = 'plugins/ui/page/src/service/contributions/commands.ts'
+find = 'caller: null, asked }'
+replace = 'caller: null }'
+catcher = { test = 'plugins/ui/desktop/src/keys-ui.large.test.ts', harness = 'vitest-large', title = "leave the focus where the person put it while the start of an automation that needs a payload is still on its way to pico, and still give it to the tab when they did nothing" }
+
+[[mutant]]
+id = "page focus: a request of a plugin component loses its caller"
+file = 'plugins/ui/page/src/service/layout.ts'
+find = 'caller: yield* CallerTab'
+replace = 'caller: null'
+catcher = { test = 'plugins/ui/desktop/src/focus.large.test.ts', harness = 'vitest-large', title = "opens a tab beside its caller, after a quit and relaunch, in the Panel focused most recently before the quit" }
+
+[[mutant]]
+id = "ui page: a command does not ask the window to open its tab"
+file = 'plugins/ui/page/src/service/contributions/commands.ts'
+find = ': Queue.offer(requests, { ...opened, caller: null, asked }),'
+replace = ': Effect.void,'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = "ui page: a loaded plugin offers no command"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'commands: readyCommands(plugin, ui, lease.hold, own, yield* OpenRequests),'
+replace = 'commands: [],'
+catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a command of a loaded plugin runs with the window's services, opens the tab it returns for no tab of its own with the tab it started from, and opens nothing when it returns null" }
+
+[[mutant]]
+id = "page focus: an element of a Space that keeps its boxes but is hidden has gone, so the heir takes the focus"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'element.checkVisibility({ visibilityProperty: true })'
+replace = 'element.checkVisibility()'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves nothing for an element of a tab in a Space that is visibility hidden" }
+
+[[mutant]]
+id = "page focus: a tab of an inert Space counts as shown"
+file = 'plugins/ui/page/src/focus.ts'
+find = ' && content.closest("[inert]") === null'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves nothing for an element of a tab in a Space that is inert" }
+
+[[mutant]]
+id = "page focus: a focus that a frame takes does not end the intent"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (document.activeElement instanceof HTMLIFrameElement) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/page/src/focus-frame.test.ts', title = "ends the intent, although the frame sends no focusin to the window" }
+
+[[mutant]]
+id = "page focus: a focus that a frame takes does not end the claims"
+file = 'plugins/ui/page/src/focus.ts'
+find = '''
+        actedAt = performance.now();
+        watch(null);
+      }
+    },
+    window,'''
+replace = '''
+        watch(null);
+      }
+    },
+    window,'''
+catcher = { test = 'plugins/ui/page/src/focus-frame.test.ts', title = "ends the wish of a command that has not opened its tab yet" }
+
+[[mutant]]
+id = "page focus: a change of the page between the blur of a field and the focus of a frame settles at once"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (want?.intent === true)'
+replace = 'if (false)'
+catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "keeps a click into a frame of the page made right after Mod+N, although the frame sends the window no focus event" }
+
+[[mutant]]
+id = "page focus: a focused element that went away is replaced one task after the change, where iOS opens no keyboard"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'if (want?.intent === true)'
+replace = 'if (true)'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves the focus to the heir of its tab, before the home, within the microtasks of the change" }
+
+[[mutant]]
+id = "page focus: a control inside an inert part of its tab has gone, although its menu or form returns the focus itself"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'const isGone = (element: HTMLElement) => !isSeen(element) ||'
+replace = 'const isGone = (element: HTMLElement) => !isSeen(element) || element.closest("[inert]") !== null ||'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "leaves a control that becomes inert inside its tab to the form that returns the focus itself" }
+
+[[mutant]]
+id = "page focus: a control marked as a handover is not used"
+file = 'plugins/ui/page/src/focus.ts'
+find = 'use(pressed ?? (document.activeElement as HTMLElement | null));'
+replace = 'use(document.activeElement as HTMLElement | null);'
+catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices a control pressed without taking the focus, as on the phone" }

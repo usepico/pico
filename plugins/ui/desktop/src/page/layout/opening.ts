@@ -1,10 +1,10 @@
 import type { AddPanelPositionOptions, IDockviewPanel } from "dockview";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type { FocusApi } from "@usepico/ui-page/focus";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
-import { focusOpened, focusShown } from "./focus.ts";
 import { callerOf, decide, localPanel } from "./open.ts";
 import { panelsOf, type Space, tabOf } from "./space.ts";
 
@@ -16,6 +16,7 @@ export const makeOpening = ({
   held,
   roots,
   titles,
+  focus,
   run,
   save,
   addTab,
@@ -31,6 +32,7 @@ export const makeOpening = ({
     readonly show: (id: string, tab: Tab) => void;
     readonly keepOnly: (live: (id: string) => boolean) => void;
   };
+  readonly focus: FocusApi;
   readonly run: (effect: Effect.Effect<unknown>) => unknown;
   readonly save: () => void;
   readonly addTab: (
@@ -62,12 +64,13 @@ export const makeOpening = ({
     switchTo(target);
   };
 
-  const focusTab = (id: string, pull: boolean) => {
+  const titleOf = (space: Space | undefined, id: string) =>
+    space?.element.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${id}"]`) ?? null;
+
+  const focusTab = (id: string, pull: boolean, asked?: number) => {
     const content = roots.elementOf(id);
-    const title = () =>
-      spaceOfTab(id)?.element.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${id}"]`) ??
-      null;
-    run(pull ? focusShown(content, title, true) : focusOpened(content));
+    if (pull) focus.shown(content, () => titleOf(spaceOfTab(id), id), true, asked);
+    else focus.opened(content, asked);
   };
 
   const open = (space: Space, request: OpenRequest) =>
@@ -111,7 +114,7 @@ export const makeOpening = ({
       Effect.map((id) => {
         if (id === undefined) return;
         if (request.at !== undefined) roots.arrive(id, request.at);
-        focusTab(id, request.focus === true || request.where === "reveal");
+        focusTab(id, request.focus === true || request.where === "reveal", request.asked);
       }),
       Effect.catchCause((cause) => Effect.logWarning(`could not open ${request.feature}`, cause)),
     );
@@ -129,5 +132,8 @@ export const makeOpening = ({
       ),
     );
 
-  return { moveTab, open, dropClosedTabs, focusTab };
+  const focusShown = (space: Space, id: string) =>
+    focus.shown(roots.elementOf(id), () => titleOf(space, id));
+
+  return { moveTab, open, dropClosedTabs, focusTab, focusShown };
 };

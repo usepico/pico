@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { keptPreload } from "./kept-preload.ts";
+import { keptPreload } from "@usepico/ui-desktop/kept-preload";
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "kept-preload-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));

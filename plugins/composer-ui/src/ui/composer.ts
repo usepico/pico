@@ -206,6 +206,7 @@ export const ComposerView = Html.component({
           !takenOver &&
             h.form
               .class(styles.composer)
+              .attr("data-testid", "composer-ui/form")
               .on("submit", ComposerMessage.Ignored(), { preventDefault: true })
               .onMount(
                 PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))),

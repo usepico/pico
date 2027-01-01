@@ -61,9 +61,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "4 minutes",
 })("the search box of the desktop window", (it) => {
-  const thirdRow = (window: Window) =>
+  const layoutRow = (window: Window) =>
+    boxOf(window).getByTestId("palette-ui/option").filter({ hasText: sessions.layout[1] });
+  const layoutRowCentre = (window: Window) =>
     Effect.gen(function* () {
-      const bounds = yield* promise(() => window.page.getByRole("option").nth(2).boundingBox());
+      const bounds = yield* promise(() => layoutRow(window).boundingBox());
       if (bounds === null) throw new Error("no row bounds");
       return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
     });
@@ -84,8 +86,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
         yield* settled(rowsOf(window), (shown) => shown.length === 3);
-        const at = yield* thirdRow(window);
+        const at = yield* layoutRowCentre(window);
         const first = (yield* selectedRows(window))[0];
+        expect(first).not.toBe(yield* promise(() => layoutRow(window).textContent()));
         yield* press(window, "Escape");
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
         yield* promise(() => page.mouse.move(at.x, at.y));
@@ -111,14 +114,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => boxOf(window).waitFor());
         yield* settled(rowsOf(window), (shown) => shown.length === 3);
         yield* Effect.sleep("600 millis");
-        const third = (yield* rowsOf(window)).flatMap(({ rows }) => rows)[2]?.text ?? "";
+        const layout = (yield* promise(() => layoutRow(window).textContent())) ?? "";
         const first = (yield* selectedRows(window))[0];
-        expect(first).not.toBe(third);
-        const at = yield* thirdRow(window);
+        expect(first).not.toBe(layout);
+        const at = yield* layoutRowCentre(window);
         yield* promise(() => page.mouse.move(at.x, at.y, { steps: 1 }));
-        yield* settled(selectedRows(window), ([now]) => now === third);
+        yield* settled(selectedRows(window), ([now]) => now === layout);
         yield* press(window, "Enter");
-        const [id = ""] = Object.values(sessions).find(([, name]) => third.includes(name)) ?? [];
+        const [id = ""] = Object.values(sessions).find(([, name]) => layout.includes(name)) ?? [];
         expect(id).not.toBe("");
         yield* promise(() =>
           page.locator(`section[aria-label="Session ${id}"]`).waitFor({ timeout: 10_000 }),
@@ -142,7 +145,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           groups.some(({ group, rows }) => group === "Notes" && rows.length === 3),
         );
         const bounds = yield* promise(() =>
-          boxOf(window).getByRole("option").filter({ hasText: "Row b" }).boundingBox(),
+          boxOf(window).getByTestId("palette-ui/option").filter({ hasText: "Row b" }).boundingBox(),
         );
         if (bounds === null) throw new Error("no row bounds");
         yield* promise(() =>
@@ -338,7 +341,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const bare = yield* launchWithBox(home.home, yield* tempDir);
         yield* press(bare, mod("k"));
         yield* promise(() => bare.page.getByRole("combobox", { name: "Search" }).fill("layout"));
-        yield* promise(() => boxOf(bare).getByText("pico is not connected.").first().waitFor());
+        yield* promise(() => boxOf(bare).getByText("pico is not connected.").waitFor());
         expect(yield* promise(() => boxOf(bare).getByText("Loading…").count())).toBe(0);
       }).pipe(Effect.scoped),
     240_000,
@@ -432,7 +435,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => textIn(section.getByRole("textbox", { name: "Message" }))),
         ).toBe("typed at once");
 
-        yield* promise(() => page.locator(".dv-tab").first().focus());
+        yield* promise(() =>
+          page.getByRole("tab", { name: sessions.layout[1], exact: true }).focus(),
+        );
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
         yield* promise(() => input.fill("tables"));
@@ -469,7 +474,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (shown) => shown[0]?.group === "Commands" && (shown[0]?.rows.length ?? 0) > 0,
         );
         yield* press(window, "Enter");
-        yield* promise(() => page.getByText("Open an automation to start it.").first().waitFor());
+        yield* promise(() => page.getByText("Open an automation to start it.").waitFor());
       }).pipe(Effect.scoped),
     240_000,
   );

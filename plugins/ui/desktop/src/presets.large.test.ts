@@ -47,7 +47,7 @@ const typesInChat = (window: Window) =>
     yield* promise(() => window.page.keyboard.type("hello"));
     expect(
       yield* promise(() =>
-        textIn(window.page.locator(".pico-space-dock:not([hidden]) [data-message-field]").first()),
+        textIn(window.page.locator(".pico-space-dock:not([hidden]) [data-message-field]")),
       ),
     ).toBe("hello");
   });

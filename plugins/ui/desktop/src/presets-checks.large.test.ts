@@ -113,7 +113,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         );
         yield* settled(spaces(window), (shown) => shown.length === 1);
         yield* promise(() =>
-          window.page.getByRole("button", { name: "Reopen", exact: true }).first().click(),
+          window.page.getByRole("button", { name: "Reopen", exact: true }).click(),
         );
         yield* settled(spaces(window), (shown) => shown.length === 2);
         yield* blankPage(window);

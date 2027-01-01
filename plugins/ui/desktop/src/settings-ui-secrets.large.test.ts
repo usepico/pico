@@ -8,6 +8,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import { fakeKeychainSource } from "../test/fake-keychain.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { clientOn, FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
@@ -82,7 +83,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const row = page.locator(`[data-setting="${key}"]`);
         const isSet = row.locator('[data-secret-state="set"]');
         const notSet = row.locator('[data-secret-state="not-set"]');
-        const field = page.locator(`[data-field="secret:${key}"]`);
+        const field = fieldOf(page, `secret:${key}`);
         const open = (name: string) =>
           promise(() => row.getByRole("button", { name: `${name} Linear API key` }).click());
         const save = promise(() =>
@@ -105,7 +106,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => field.inputValue())).toBe("");
         yield* promise(() => field.fill(unsaved));
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator("[data-settings-ui]").first().waitFor());
+        yield* promise(() => page.locator("[data-settings-ui]").waitFor());
         expect(yield* promise(() => field.count())).toBe(0);
 
         // 2. Set, then restart the daemon.
@@ -158,9 +159,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.reload());
         yield* promise(() => row.getByText("no secret service").waitFor());
         expect(yield* promise(() => row.innerText())).not.toContain("Not set");
-        const retention = page.locator('[data-field="pico/retention/executionsDays"]').first();
+        const retention = fieldOf(page, "pico/retention/executionsDays");
         yield* promise(() => retention.fill("31"));
-        yield* promise(() => page.locator('[data-field="bar:main"]').click());
+        yield* promise(() => fieldOf(page, "bar:main").click());
         yield* promise(() => page.getByText("Saved.").waitFor());
         expect(yield* answerOf).toMatchObject({ _tag: "Failure" });
 
@@ -203,7 +204,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "Settings");
         const row = page.locator(`[data-setting="${key}"]`);
-        const field = page.locator(`[data-field="secret:${key}"]`);
+        const field = fieldOf(page, `secret:${key}`);
         yield* promise(() => row.locator('[data-secret-state="not-set"]').waitFor());
         yield* promise(() => row.getByRole("button", { name: "Set Linear API key" }).click());
         yield* promise(() => field.fill(typed));

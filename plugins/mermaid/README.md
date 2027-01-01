@@ -8,7 +8,7 @@ A fence with `A[send (retry)] --> B[Done]`, which [mermaid-ui](../mermaid-ui/REA
 
 ## How it behaves
 
-- The model reads a short system text with the types, one flowchart relation and `#` written as `#35;` in a `sequenceDiagram`, the same in every request.
+- The model reads a short system text with the types, one flowchart relation and `#` written as `#35;` in a `sequenceDiagram`.
 - Each `mermaid` fence that mermaid-ui would draw, also one in a list item or a quote, is tried with pele when the reply is complete. A fence that draws costs no call.
 - A fence that fails goes to a model with pele's error, at most 3 calls, all fences at once, 20 seconds in all. Every byte outside the lines the model changed stays.
 - A fence not fixed by then keeps its text, with one warning naming the diagram type and error kind, and no diagram text.

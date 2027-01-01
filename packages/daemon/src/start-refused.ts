@@ -59,6 +59,7 @@ const how = "Fix the problem, then run `usepico restart` to try a normal start a
 
 const bullet = (message: string) => `- ${message.replaceAll("\n", "\n  ")}`;
 
+// The reason a daemon started with --restricted, which starts no user plugin, gives for having them off.
 export const withoutUserPlugins = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

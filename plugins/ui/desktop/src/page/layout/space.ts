@@ -199,7 +199,6 @@ export const makeSpace = ({
         const shown = new DefaultTab();
         shown.element.querySelector(".dv-default-tab-action")?.replaceChildren(icon("x"));
         shown.element.dataset["tabId"] = tab;
-        shown.element.dataset["testid"] = "ui-desktop/tab";
         shown.element.toggleAttribute("data-unsaved", marked(tab));
         return shown;
       },

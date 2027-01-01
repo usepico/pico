@@ -76,7 +76,7 @@ export const uiDesktop: PluginShots = {
         const panelWith = (title: string) =>
           page
             .locator(".dv-groupview")
-            .filter({ has: page.getByTestId("ui-desktop/tab").filter({ hasText: title }) });
+            .filter({ has: page.locator("[data-tab-id]").filter({ hasText: title }) });
         await panelWith("Round the invoice tax").evaluate((el) =>
           el.setAttribute("data-shot", "left"),
         );
@@ -92,7 +92,7 @@ export const uiDesktop: PluginShots = {
         { on: '[data-testid="ui-desktop/sidebar"]', label: "2" },
         { on: '[data-shot="left"]', label: "3" },
         {
-          on: `[data-shot="right"] [data-testid="ui-desktop/tab"]`,
+          on: `[data-shot="right"] [data-tab-id]`,
           label: "4",
         },
       ],

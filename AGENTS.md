@@ -49,7 +49,6 @@ The vendored v4 source outranks Effect v3 documentation and model memory; confir
   rule. If one of those can hold it, write no comment.
 - A comment survives only for a fact about something we cannot change, such as a third-party type
   that lies or a runtime quirk. State it concretely in one line.
-- No doc comments on exports. Find callers with LSP references, not prose.
 - Every `TODO` names the condition that makes it actionable.
 
 ## Messages

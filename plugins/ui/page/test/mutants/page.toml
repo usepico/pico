@@ -3405,7 +3405,5 @@ find = '''
           places.delete(content);
           places.set(content, place);'''
 replace = '''
-          if (unchanged) return;
-          places.delete(content);
           places.set(content, place);'''
 catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "keep the content just kept when it is kept again with the same place" }

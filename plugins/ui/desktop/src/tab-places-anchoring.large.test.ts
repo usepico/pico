@@ -96,13 +96,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the text in place when its Panel is resized and the paragraphs wrap differently",
     () =>
       Effect.gen(function* () {
-        const { window, open, project } = yield* setup;
+        const { window, open, project, reload } = yield* setup;
         yield* Effect.promise(() =>
           writeFile(`${project}/notes.md`, `# Harbor notes\n\n${notes(0, 150)}`),
         );
         yield* open(window, "notes", "notes.md");
         yield* wheelBy(window, "notes.md", 1500);
         yield* settled(topOf(window, "notes.md"), (top) => top > 1000, "20 seconds");
+        const place = yield* topOf(window, "notes.md");
+        yield* Effect.sleep("1500 millis");
+        yield* reload(window);
+        yield* promise(() => tabTitled(window, "notes.md").click());
+        yield* promise(() => viewOf(window, "notes.md").ready());
+        yield* scrolledTo(window, "notes.md", place);
         yield* Effect.sleep("1500 millis");
         const seen = yield* firstInView(window);
         if (seen === null) throw new Error("no paragraph in view");

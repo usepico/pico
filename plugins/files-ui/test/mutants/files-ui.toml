@@ -1783,7 +1783,7 @@ id = 'files-ui place: restoring never ends'
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'if (wanted <= reach()) armed = false;'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places-anchoring.large.test.ts', harness = 'vitest-large', title = "keeps the text in place when content grows above it, as the browser's scroll anchoring holds it" }
+catcher = { test = 'plugins/ui/desktop/src/tab-places-anchoring.large.test.ts', harness = 'vitest-large', title = "keeps the text in place when its Panel is resized and the paragraphs wrap differently" }
 
 [[mutant]]
 id = 'files-ui page: picking the view that is shown goes to the line again'

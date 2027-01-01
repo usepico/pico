@@ -25,7 +25,8 @@ runs:
         jobs=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[]
           | select(.status == "completed" and .conclusion != "success")
           | "- [\(.name)](\(.url)): " + if .steps == [] then "never started, GitHub had no runner for it" else .conclusion end')
-        body="[${GITHUB_WORKFLOW^} run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
+        first=$(printf %s "${GITHUB_WORKFLOW:0:1}" | tr '[:lower:]' '[:upper:]')
+        body="[$first${GITHUB_WORKFLOW:1} run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
 
         $jobs${TEXT:+
 

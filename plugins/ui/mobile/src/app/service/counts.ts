@@ -28,6 +28,8 @@ const FIRST_ANSWER = Duration.seconds(5);
 // A connection that lived less than this is a failed try, whatever it said: a host that answers and hangs up again
 // cannot make the phone dial faster than the backoff.
 const WORTH_KEEPING = Duration.seconds(5);
+// A try that has had no answer from the host this long ends, and the next follows by the backoff.
+const FIRST_TRY = Duration.seconds(15);
 // At most this often a change reaches the views and the host pages.
 const UPDATE_EVERY = Duration.millis(250);
 // The waits of the views show in whole minutes.
@@ -71,10 +73,14 @@ export type Dial = (paired: typeof Saved.Type & { readonly _tag: "Paired" }) => 
   readonly open: Effect.Effect<Connection, { readonly failure: string }, Scope.Scope>;
 };
 
+// The page is one for all hosts, and it parses what a host sends: a host that sends more than this ends its own connection.
+const BUDGET = { bytes: 2_000_000, within: Duration.seconds(10) };
+
 const relay: Dial = (paired) =>
   relayed(
     { hostKey: paired.hostKey, routes: paired.routes },
     { deviceId: paired.deviceId, token: paired.token },
+    BUDGET,
   );
 
 type Lines = Readonly<Record<string, Line>>;
@@ -146,6 +152,7 @@ const watch = (
     let failures = 0;
     for (;;) {
       let liveSince = null as number | null;
+      const answeredBefore = yield* Ref.get(answers);
       const exit = yield* Effect.gen(function* () {
         const { client, closed } = yield* target.open;
         liveSince = yield* Clock.currentTimeMillis;
@@ -153,10 +160,20 @@ const watch = (
           const values = yield* client.subscribe(ATTENTION, {});
           yield* Stream.runForEach(values, (json) => answered(attentionOf(json)));
         }).pipe(
-          // A pico from before the stream, or a host that refuses it: connected, and asked no more on this connection.
-          Effect.catchTag("ActionFailed", () => Effect.andThen(answered(null), Effect.never)),
+          // A pico from before the stream, or a host that refuses it: connected, and asked no more on this connection. Any
+          // other failure of the stream is a connection that ended badly.
+          Effect.catchTag("ActionFailed", (failed) =>
+            failed.reason._tag === "Invalid" || failed.reason._tag === "Denied"
+              ? Effect.andThen(answered(null), Effect.never)
+              : Effect.fail(failed),
+          ),
         );
-        yield* Effect.raceFirst(read, closed);
+        // A host that holds the connection and never answers ends the try, which the backoff then spaces.
+        const silent = Effect.sleep(FIRST_TRY).pipe(
+          Effect.andThen(Ref.get(answers)),
+          Effect.flatMap((n) => (n > answeredBefore ? Effect.never : Effect.void)),
+        );
+        yield* Effect.raceFirst(Effect.raceFirst(read, closed), silent);
       }).pipe(Effect.scoped, Effect.exit);
       const ended = yield* Clock.currentTimeMillis;
       if (Exit.isFailure(exit)) {
@@ -195,7 +212,9 @@ const watch = (
         yield* set((line) => (line?._tag === "Connected" ? { _tag: "Offline", since } : undefined));
       }
       // Only a connection that lived makes the next try follow at once and the backoff start over.
-      const lasted = liveSince !== null && ended - liveSince >= Duration.toMillis(WORTH_KEEPING);
+      const answeredNow = (yield* Ref.get(answers)) > answeredBefore;
+      const lasted =
+        answeredNow && liveSince !== null && ended - liveSince >= Duration.toMillis(WORTH_KEEPING);
       if (lasted) failures = 0;
       const seconds = lasted
         ? 0
@@ -263,7 +282,7 @@ export const Counts = (shell: CountsShell, dial: Dial = relay) =>
         );
         closing.set(hostId, self.fiber);
       }
-      for (const [hostId] of started) {
+      for (const hostId of Object.keys(yield* SubscriptionRef.get(lines))) {
         if (listed.has(hostId)) continue;
         started.delete(hostId);
         yield* SubscriptionRef.update(lines, ({ [hostId]: _gone, ...rest }) => rest);
@@ -294,8 +313,9 @@ export const Counts = (shell: CountsShell, dial: Dial = relay) =>
         running.set(key, { hostId: paired.hostId, fiber });
       }
     });
+    // Merged, so that the list is heard from the start of the first read: a change during it reads again.
     yield* Effect.forkScoped(
-      Stream.runForEach(Stream.concat(Stream.make(undefined), shell.changes), () =>
+      Stream.runForEach(Stream.merge(Stream.make(undefined), shell.changes), () =>
         Effect.ignore(reconcile),
       ),
     );

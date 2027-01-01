@@ -108,6 +108,28 @@ describe("the sessions that the app's bar opens in the host's page", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("stops asking pico once another page is on top of the session's", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Queue.unbounded<string>();
+      const world = yield* pages;
+      let asking = 0;
+      yield* openSessions(Stream.fromQueue(sessions), {
+        ...world,
+        exists: () =>
+          Effect.sync(() => void (asking += 1)).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Effect.sync(() => void (asking -= 1))),
+          ),
+      });
+      yield* Queue.offer(sessions, "01S1");
+      yield* yields;
+      expect(asking).toBe(1);
+      world.open({ feature: "acme/todo/list", props: {}, where: "tab", caller: null });
+      yield* yields;
+      expect(asking).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "leaves one page for a session that is already open, and lands on its place in the stack",
     () =>

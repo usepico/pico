@@ -93,7 +93,7 @@ const hosts = `
   .pico-sheet-lists { flex: 1 1 auto; min-height: 0; overflow: auto; }
   .pico-sheet-heading { margin: 0; padding: 10px 11px 4px; font-size: 13.5px; font-weight: 550; color: var(--muted-foreground); }
   .pico-sheet-needs { margin: 0; padding: 0; list-style: none; }
-  .pico-need { align-items: flex-start; padding-block: 9px; }
+  .pico-row.pico-need { align-items: flex-start; padding-block: 9px; }
   .pico-who { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
   .pico-need .pico-about { font-weight: 550; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; unicode-bidi: isolate; }
   .pico-one { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }

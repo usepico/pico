@@ -468,6 +468,7 @@ public final class HostScreen: UIViewController {
     // web view before this one is gone, since two pages on one data store lock each other out of its database.
     private func retire(_ id: String) {
         guard let host = views[id], retiring.insert(id).inserted else { return }
+        host.retiring = true
         recent.removeAll { $0 == id }
         host.whenWritten { [weak self, host] in
             host.close()
@@ -551,8 +552,9 @@ public final class HostScreen: UIViewController {
         cover = .bar
         if let page = liveView(hostId) {
             // A page that listens gets it now, whatever it has said of its root: it asked after its stack was there, and
-            // nothing would deliver it later. One that does not listen and has spoken is from before, and only shows its host.
-            if page.listensOpen || page.root != .loading {
+            // nothing would deliver it later. A page that pico built, does not listen and has spoken is from before, and only
+            // shows its host. The app's own page that is getting the host's page does not count: the page it gets may listen.
+            if page.listensOpen || (page.root != .loading && page.fromPico) {
                 if page.listensOpen { page.deliver(session: session) }
                 refresh()
                 return

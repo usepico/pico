@@ -41,7 +41,7 @@ export const openSessions = (
                     }),
                   ),
             ),
-            Stream.runDrain(Stream.filter(SubscriptionRef.changes(top), (now) => now !== page)),
+            Stream.runHead(Stream.filter(SubscriptionRef.changes(top), (now) => now !== page)),
           ),
         );
       }),

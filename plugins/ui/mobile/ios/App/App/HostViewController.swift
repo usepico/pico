@@ -27,6 +27,9 @@ final class HostViewController: CAPBridgeViewController {
     private var spokeAt: Date?
     private var capture: CaptureDenial?
     private var closed = false
+    // Set while the host's next web view waits for this one to write what it keeps: the request to open a session belongs to
+    // the next one then.
+    var retiring = false
 
     // How long the app waits for a page to write what it keeps. The page gives up after three seconds.
     private static let limit = 5.0
@@ -115,9 +118,16 @@ final class HostViewController: CAPBridgeViewController {
         return opens
     }
 
+    // Whether a request to open a session is no longer this view's to keep or drop: the view is closed or gives way to another.
+    private var givesWay: Bool { closed || retiring }
+
+    // Whether the page in view is one pico built, which asks to hear openSession when it can take one. The app's own page,
+    // which gets the host's page, does not, and the page it gets may.
+    var fromPico: Bool { pages.showing != nil }
+
     // The web view loads another page, or the same one again.
     func pageChanged() {
-        if root != .loading { screen?.dropOpen(for: hostId) }
+        if root != .loading, fromPico, !givesWay { screen?.dropOpen(for: hostId) }
         listensOpen = false
         asks.pageChanged().forEach { $0() }
         root.changed()
@@ -145,14 +155,14 @@ final class HostViewController: CAPBridgeViewController {
     }
 
     func said(root now: Bool) {
-        if !listensOpen { screen?.dropOpen(for: hostId) }
+        if !listensOpen, fromPico, !givesWay { screen?.dropOpen(for: hostId) }
         spoke()
         root.said(root: now)
         screen?.refresh()
     }
 
     func started() {
-        if !listensOpen { screen?.dropOpen(for: hostId) }
+        if !listensOpen, !givesWay { screen?.dropOpen(for: hostId) }
         spoke()
         root.started()
         screen?.refresh()
@@ -166,7 +176,7 @@ final class HostViewController: CAPBridgeViewController {
 
     func listensForOpen() {
         listensOpen = true
-        if let session = screen?.takeOpen(for: hostId) { deliver(session: session) }
+        if !givesWay, let session = screen?.takeOpen(for: hostId) { deliver(session: session) }
     }
 
     func deliver(session: String) {

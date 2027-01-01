@@ -84,7 +84,8 @@ export const Hosts = (shell: AppShell, asked: Asked) => {
       Effect.flatMap(shell.add),
       Effect.mapError((problem): PairProblem => ({ _tag: "NotSaved", problem })),
     );
-  const states = Stream.concat(Stream.make(undefined), shell.changes).pipe(
+  // Merged, so that a change during the first read is heard and reads again.
+  const states = Stream.merge(Stream.make(undefined), shell.changes).pipe(
     Stream.mapEffect(() =>
       shell.state.pipe(
         Effect.catch((problem) => Effect.succeed<HostsView>({ _tag: "Unreadable", problem })),

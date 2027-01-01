@@ -20,7 +20,14 @@ type Attempt =
   | {
       readonly open: "ok";
       readonly items: ReadonlyArray<Schema.Json>;
-      readonly after: "holds" | "hangsUp" | "sendsNonsense" | "refusesStream" | "interrupts";
+      readonly after:
+        | "holds"
+        | "hangsUp"
+        | "sendsNonsense"
+        | "refusesStream"
+        | "deniesStream"
+        | "failsStream"
+        | "interrupts";
       readonly dialTakes?: Duration.Input;
     };
 
@@ -54,11 +61,13 @@ const fakeHost = (script: (attempt: number) => Attempt, closes?: Deferred.Deferr
         subscribe: () =>
           Effect.suspend(() => {
             state.asked += 1;
-            if (attempt.after === "refusesStream")
-              return Effect.fail({
-                _tag: "ActionFailed",
-                reason: { _tag: "Failed", message: "no such action" },
-              } as never);
+            const failing = {
+              refusesStream: { _tag: "Invalid", message: "action not found" },
+              deniesStream: { _tag: "Denied", message: "not allowed" },
+              failsStream: { _tag: "Failed", message: "failed with an unexpected error" },
+            }[attempt.after as "refusesStream" | "deniesStream" | "failsStream"];
+            if (failing !== undefined)
+              return Effect.fail({ _tag: "ActionFailed", reason: failing } as never);
             const items = Stream.fromIterable(attempt.items);
             const tail =
               attempt.after === "hangsUp"
@@ -516,5 +525,108 @@ describe("the count connections, over fake hosts", () => {
         yield* run(1);
         expect(harbor.state.opens).toBe(2);
       }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "says Connected with no count for a host that denies the stream, as for one that lacks it",
+    () =>
+      Effect.gen(function* () {
+        const closed = fakeHost(() => ({ open: "ok", items: [], after: "deniesStream" }));
+        const { phoneOf, line } = yield* setup({ closed });
+        yield* phoneOf.list({ hostId: idOf("closed"), pairing: pairingOf("closed", "t1") });
+        yield* run(30);
+        expect(yield* line("closed")).toStrictEqual({ _tag: "Connected", attention: null });
+        expect(closed.state).toMatchObject({ asked: 1, opens: 1 });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "treats a stream that failed on the host, not for lack of the action, as a connection that ended badly and asks again",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost((n) => (n === 0 ? { ...quiet, after: "failsStream" } : quiet));
+        const { phoneOf, line } = yield* setup({ harbor });
+        yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+        yield* run(3);
+        expect(harbor.state).toMatchObject({ opens: 2, asked: 2, live: 1 });
+        expect(yield* line("harbor")).toMatchObject({
+          _tag: "Connected",
+          attention: { running: 0 },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends a try that the host never answered after 15 seconds, and dials again by the backoff: 1, then 2 seconds",
+    () =>
+      Effect.gen(function* () {
+        const mute = fakeHost(() => ({ open: "ok", items: [], after: "holds" }));
+        const { phoneOf } = yield* setup({ mute });
+        yield* phoneOf.list({ hostId: idOf("mute"), pairing: pairingOf("mute", "t1") });
+        yield* run(14);
+        expect(mute.state).toMatchObject({ opens: 1, live: 1 });
+        yield* run(1);
+        expect(mute.state).toMatchObject({ opens: 1, live: 0 });
+        yield* run(1);
+        expect(mute.state.opens).toBe(2);
+        yield* run(15);
+        expect(mute.state.opens).toBe(2);
+        yield* run(1);
+        expect(mute.state.opens).toBe(2);
+        yield* run(2);
+        expect(mute.state.opens).toBe(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not end a try that was answered, however long it is quiet afterwards", () =>
+    Effect.gen(function* () {
+      const harbor = fakeHost(() => quiet);
+      const { phoneOf } = yield* setup({ harbor });
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+      yield* run(120);
+      expect(harbor.state).toMatchObject({ opens: 1, live: 1 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("hears a change of the list that comes while the first read is still going", () =>
+    Effect.gen(function* () {
+      const harbor = fakeHost(() => quiet);
+      const phoneOf = yield* phone;
+      const reading = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      let reads = 0;
+      const slow: CountsShell = {
+        ...phoneOf.shell,
+        pairings: Effect.gen(function* () {
+          const taken = yield* phoneOf.shell.pairings;
+          if (reads++ === 0) {
+            yield* Deferred.succeed(reading, undefined);
+            yield* Deferred.await(release);
+          }
+          return taken;
+        }),
+      };
+      const counts = yield* Counts(slow, () => ({ open: harbor.open }));
+      yield* Deferred.await(reading);
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+      yield* Deferred.succeed(release, undefined);
+      yield* run(1);
+      expect(harbor.state.live).toBe(1);
+      expect((yield* SubscriptionRef.get(counts.lines))[idOf("harbor")]?._tag).toBe("Connected");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("drops the line of a host that was unpaired and then removed from the list", () =>
+    Effect.gen(function* () {
+      const harbor = fakeHost(() => quiet);
+      const { phoneOf, line } = yield* setup({ harbor });
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+      yield* run(1);
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: unpairedOf("harbor") });
+      yield* run(1);
+      expect(yield* line("harbor")).toStrictEqual({ _tag: "Refused" });
+      yield* phoneOf.list();
+      yield* run(1);
+      expect(yield* line("harbor")).toBeUndefined();
+    }).pipe(Effect.scoped),
   );
 });

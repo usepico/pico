@@ -10,7 +10,7 @@ import { badgeText, lookOf, needs as needsText, waitingOf } from "./say.ts";
 import { type H, Message, sheetOf } from "./sheet.ts";
 import {
   AskPairing,
-  type HostRow,
+  HostRow,
   HostsState,
   OpenHostsScreen,
   OpenSession,
@@ -145,9 +145,15 @@ export const BarPage = Html.component({
     // Where the finger that pulls the sheet down started, and how far it has gone.
     from: Schema.NullOr(Schema.Finite),
     pulled: Schema.Finite,
-    // The counts the sheet draws from the moment a finger lands on its rows until the tap is over, so that a row that moves
-    // under the finger does not take a tap meant for another.
-    held: Schema.NullOr(CountsView),
+    // The counts and the hosts the sheet draws from the moment a finger lands on its rows until the tap is over, so that a row
+    // that moves under the finger does not take a tap meant for another.
+    held: Schema.NullOr(
+      Schema.Struct({
+        counts: CountsView,
+        hosts: Schema.Array(HostRow),
+        current: Schema.NullOr(Schema.String),
+      }),
+    ),
     // Which finger holds them: a release ends the hold of its own touch only, not of one that landed since.
     touch: Schema.Finite,
   }),
@@ -205,11 +211,17 @@ export const BarPage = Html.component({
       ),
     OpenedScreen: ($, { add }) =>
       add ? $.run(AskPairing.make({ scan: false }).pipe(Command.asNoop)) : $.model,
-    Touched: ($) =>
-      $.evolve({
-        held: Option.getOrNull(AsyncResult.value($.queries.counts)),
+    Touched: ($) => {
+      const counts = Option.getOrNull(AsyncResult.value($.queries.counts));
+      const hosts = Option.getOrUndefined(AsyncResult.value($.queries.hosts));
+      return $.evolve({
+        held:
+          counts === null || hosts?._tag !== "Ready"
+            ? null
+            : { counts, hosts: hosts.hosts, current: hosts.current },
         touch: $.model.touch + 1,
-      }),
+      });
+    },
     Lifted: ($) => $.run(Release.make({ touch: $.model.touch })),
     Untouched: ($, { touch }) => ($.model.touch === touch ? $.evolve({ held: null }) : $.model),
     Grabbed: ($, { y }) => $.evolve({ from: y, pulled: 0 }),
@@ -244,6 +256,7 @@ export const BarPage = Html.component({
       clock: { locale: "en-US", hour12: false, timeZone: "UTC" },
       lines: {},
     }));
+    const held = view.sheet ? model.held : null;
     return h.div
       .class("pico-switch")
       .children(
@@ -257,12 +270,12 @@ export const BarPage = Html.component({
         ),
         sheetOf(
           h,
-          view.hosts,
-          view.current,
+          held?.hosts ?? view.hosts,
+          held === null ? view.current : held.current,
           view.sheet,
           model.pulled,
           model.from !== null,
-          view.sheet ? (model.held ?? counts) : counts,
+          held?.counts ?? counts,
           model.touch,
         ),
       );

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { pairThrough, relayed } from "@usepico/ui-page/front-end";
+import * as Socket from "effect/socket/Socket";
+import { budgeted, pairThrough, relayed } from "@usepico/ui-page/front-end";
 import { localRelay, picoBehind } from "@usepico/ui-page/testing/relay";
 
 const phone = { deviceName: "test phone" };
@@ -180,6 +182,82 @@ describe("a pico behind a relay", () => {
       const dialing = yield* Effect.forkChild(Effect.scoped(target.open));
       yield* Effect.promise(() => dialed.promise);
       yield* Fiber.interrupt(dialing);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("the budget of a connection", () => {
+  // A socket whose host sends these chunks, one for each read, and then nothing.
+  const sending = (...chunks: ReadonlyArray<string | Uint8Array>) => {
+    const left = [...chunks];
+    return Socket.make({
+      writer: Effect.succeed({ write: () => Effect.void, writeAll: () => Effect.void }),
+      reader: Effect.succeed({
+        pull: Effect.suspend(() => {
+          const next = left.shift();
+          return next === undefined ? Effect.never : Effect.succeed([next] as const);
+        }),
+        upgrade: Socket.SocketUpgradeError.unsupported,
+      }),
+    });
+  };
+  const reads = (socket: Socket.Socket, count: number) =>
+    Effect.gen(function* () {
+      const { pull } = yield* socket.reader;
+      const got: Array<number> = [];
+      for (let i = 0; i < count; i++) {
+        const [chunk] = yield* pull;
+        got.push(typeof chunk === "string" ? chunk.length : (chunk?.byteLength ?? 0));
+      }
+      return got;
+    });
+  const limit = { bytes: 100, within: Duration.seconds(10) };
+
+  it.effect("cuts off a pico that sends more than the budget of a relayed connection", () =>
+    Effect.gen(function* () {
+      const relay = yield* localRelay;
+      const pico = yield* picoBehind(relay.url);
+      const { secret, ...route } = yield* pico.offer;
+      const credential = yield* pairThrough(route, { secret, ...phone });
+      const opened = relayed(route, credential, { bytes: 1_000_000, within: Duration.seconds(10) });
+      const listed = Effect.scoped(
+        Effect.gen(function* () {
+          const { client } = yield* opened.open;
+          return yield* client.call("pico/devices/devices", {});
+        }),
+      );
+      expect(yield* listed).toMatchObject({ output: [{ name: "test phone" }] });
+      const tiny = relayed(route, credential, { bytes: 1, within: Duration.seconds(10) });
+      expect(yield* Effect.flip(tiny.open)).toMatchObject({ failure: "dropped" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("passes what a host sends within its budget, strings and bytes alike", () =>
+    Effect.gen(function* () {
+      const socket = budgeted(sending("x".repeat(60), new Uint8Array(40)), limit);
+      expect(yield* reads(socket, 2)).toStrictEqual([60, 40]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("ends the connection with a read error at the first byte over the budget", () =>
+    Effect.gen(function* () {
+      const socket = budgeted(sending("x".repeat(60), new Uint8Array(41)), limit);
+      const failure = yield* Effect.flip(reads(socket, 2));
+      expect(failure).toBeInstanceOf(Socket.SocketError);
+      expect(failure.reason._tag).toBe("SocketReadError");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("starts a new window once the budget's time has passed", () =>
+    Effect.gen(function* () {
+      const socket = budgeted(sending("x".repeat(60), "x".repeat(60), "x".repeat(60)), limit);
+      const { pull } = yield* socket.reader;
+      yield* pull;
+      yield* TestClock.adjust("10 seconds");
+      yield* pull;
+      yield* TestClock.adjust("9 seconds");
+      const failure = yield* Effect.flip(pull);
+      expect(failure.reason._tag).toBe("SocketReadError");
     }).pipe(Effect.scoped),
   );
 });

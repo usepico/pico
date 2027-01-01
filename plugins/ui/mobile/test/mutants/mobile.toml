@@ -2029,8 +2029,8 @@ catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "
 [[mutant]]
 id = "phone counts: a pico from before the stream is asked again"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'Effect.catchTag("ActionFailed", () => Effect.andThen(answered(null), Effect.never))'
-replace = 'Effect.catchTag("ActionFailed", () => answered(null))'
+find = '? Effect.andThen(answered(null), Effect.never)'
+replace = '? answered(null)'
 catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Connected with no count for a pico that refuses the stream, and asks it once on that connection" }
 
 [[mutant]]
@@ -2071,15 +2071,15 @@ catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keep
 [[mutant]]
 id = "phone sheet: rows move under a finger"
 file = 'plugins/ui/mobile/src/app/view/bar.ts'
-find = 'view.sheet ? (model.held ?? counts) : counts,'
-replace = 'counts,'
+find = 'const held = view.sheet ? model.held : null;'
+replace = 'const held = null;'
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
 
 [[mutant]]
 id = "phone sheet: a finger on the rows holds nothing"
 file = 'plugins/ui/mobile/src/app/view/bar.ts'
-find = 'held: Option.getOrNull(AsyncResult.value($.queries.counts)),'
-replace = 'held: null,'
+find = 'counts === null || hosts?._tag !== "Ready"'
+replace = 'true'
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
 
 [[mutant]]
@@ -2263,3 +2263,129 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'run(SubscriptionRef.set(topId, top.id));'
 replace = 'void 0;'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "does not go back for a missing session when another page is on top by then" }
+
+[[mutant]]
+id = "phone counts: any failed stream ends the asking"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'failed.reason._tag === "Invalid" || failed.reason._tag === "Denied"'
+replace = 'true'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "treats a stream that failed on the host, not for lack of the action, as a connection that ended badly and asks again" }
+
+[[mutant]]
+id = "phone counts: a denied stream is a connection that ended badly"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'failed.reason._tag === "Invalid" || failed.reason._tag === "Denied"'
+replace = 'failed.reason._tag === "Invalid"'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Connected with no count for a host that denies the stream, as for one that lacks it" }
+
+[[mutant]]
+id = "phone counts: a host that never answers holds its connection for ever"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'n > answeredBefore ? Effect.never : Effect.void'
+replace = 'Effect.never'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "ends a try that the host never answered after 15 seconds, and dials again by the backoff: 1, then 2 seconds" }
+
+[[mutant]]
+id = "phone counts: the first answer is waited for ten times as long"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'const FIRST_TRY = Duration.seconds(15);'
+replace = 'const FIRST_TRY = Duration.seconds(150);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "ends a try that the host never answered after 15 seconds, and dials again by the backoff: 1, then 2 seconds" }
+
+[[mutant]]
+id = "phone counts: a try that was never answered is tried again at once"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'answeredNow && liveSince !== null'
+replace = 'liveSince !== null'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "ends a try that the host never answered after 15 seconds, and dials again by the backoff: 1, then 2 seconds" }
+
+[[mutant]]
+id = "phone counts: a try that was answered ends after the first answer's wait"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'n > answeredBefore ? Effect.never : Effect.void'
+replace = 'Effect.void'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "does not end a try that was answered, however long it is quiet afterwards" }
+
+[[mutant]]
+id = "phone counts: the list is heard only after the first read"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'Stream.merge(Stream.make(undefined), shell.changes)'
+replace = 'Stream.concat(Stream.make(undefined), shell.changes)'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "hears a change of the list that comes while the first read is still going" }
+
+[[mutant]]
+id = "phone counts: a removed host keeps the line it was unpaired with"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'for (const hostId of Object.keys(yield* SubscriptionRef.get(lines))) {'
+replace = 'for (const hostId of started.keys()) {'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "drops the line of a host that was unpaired and then removed from the list" }
+
+[[mutant]]
+id = "phone hosts: the list is heard only after the first read"
+file = 'plugins/ui/mobile/src/app/service/hosts.ts'
+find = 'Stream.merge(Stream.make(undefined), shell.changes)'
+replace = 'Stream.concat(Stream.make(undefined), shell.changes)'
+catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "reads the list again when it changes during the first read" }
+
+[[mutant]]
+id = "phone sheet: the hosts under a finger are the live ones"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'held?.hosts ?? view.hosts'
+replace = 'view.hosts'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows where they were when a host is unpaired or renamed under the finger" }
+
+[[mutant]]
+id = "phone sheet: the shown host under a finger is the live one"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'held === null ? view.current : held.current'
+replace = 'view.current'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows where they were when the shown host changes under the finger" }
+
+[[mutant]]
+id = "phone bar motion: a glide cancels every animation of the icon"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = 'glides.get(icon)?.cancel();'
+replace = 'for (const running of icon.getAnimations()) running.cancel();'
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "cancels the glide it started and nothing else of an icon that moves again" }
+
+[[mutant]]
+id = "phone stack: the page says where it is before it listens"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (!listening) return;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/listening.test.ts', title = "says nothing of where the page is while the stack loads, even when a dialog opens then" }
+
+[[mutant]]
+id = "phone open sessions: the question stays open behind another page"
+file = 'plugins/ui/mobile/src/page/stack/open-sessions.ts'
+find = 'Stream.runHead(Stream.filter(SubscriptionRef.changes(top)'
+replace = 'Stream.runDrain(Stream.filter(SubscriptionRef.changes(top)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "stops asking pico once another page is on top of the session's" }
+
+[[mutant]]
+id = "phone page: the app's opened sessions never reach the stack"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'openSession: shell.openSession,'
+replace = 'openSession: Stream.empty,'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "opens a session that the app asks for as a page of the conversation at once, while pico is not connected to say whether it exists" }
+
+[[mutant]]
+id = "phone stack: home is listed in the menu of itself"
+file = 'plugins/ui/mobile/src/page/stack/besides-home.ts'
+find = '(feature) => feature[Feature.TypeId].name !== start[0].tab.feature,'
+replace = '() => true,'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "offers in the menu what the plugins list, without the session list it opens from" }
+
+[[mutant]]
+id = "phone stack: a draft that moved to no page of the stack still replaces the stack"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'pages.every(({ tab }) => tab === undefined)'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
+
+[[mutant]]
+id = "phone stack: the pages that followed a draft are not named"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'moved: pages.flatMap(({ page, tab }) => (tab === undefined ? [] : [{ id: page.id, tab }])),'
+replace = 'moved: [],'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }

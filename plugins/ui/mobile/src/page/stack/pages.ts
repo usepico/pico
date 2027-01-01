@@ -101,6 +101,8 @@ export const showStack = (
     const titles = new Map<string, string>();
     const unsaved = new Set<string>();
     let reported: boolean | undefined;
+    // Saying where the page is tells the app that it may drop a request to open a session, so it waits until the page listens.
+    let listening = false;
     // Whether the app answered that it shows a bar over this page. The page at the bottom of the stack keeps clear of it, and
     // no other page does, so that opening a page never changes the layout of one.
     let barred = false;
@@ -110,6 +112,7 @@ export const showStack = (
       if (first !== undefined) elementOf(first).classList.toggle("pico-barred", barred);
     };
     const report = () => {
+      if (!listening) return;
       const root = stack.length === 1 && !covered();
       if (root === reported) return;
       reported = root;
@@ -273,6 +276,7 @@ export const showStack = (
       top: topId,
       back: () => goTo(back(stack)),
     });
+    listening = true;
     showBar();
     giveTouchesToTop(stack);
     settle();

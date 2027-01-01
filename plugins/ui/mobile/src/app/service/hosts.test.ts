@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -221,5 +222,47 @@ describe("the app's own page over the phone", () => {
         yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
         expect(kept.delivered).toStrictEqual([["a"]]);
       }).pipe(Effect.scoped),
+  );
+  it.effect("reads the list again when it changes during the first read", () =>
+    Effect.gen(function* () {
+      const { shell, kept, change } = yield* appShell;
+      const reading = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const row = (hostId: string) => ({
+        hostId,
+        name: hostId,
+        hostName: hostId,
+        paired: true,
+        relays: [],
+      });
+      let hosts = [row("a")];
+      let reads = 0;
+      const slow: AppShell = {
+        ...shell,
+        state: Effect.gen(function* () {
+          const taken = hosts;
+          if (reads++ === 0) {
+            yield* Deferred.succeed(reading, undefined);
+            yield* Deferred.await(release);
+          }
+          return {
+            _tag: "Ready",
+            current: null,
+            hosts: taken,
+            pending: null,
+            bar: "none",
+            sheet: false,
+            form: false,
+          } as const;
+        }),
+      };
+      yield* served(slow);
+      yield* Deferred.await(reading);
+      hosts = [row("a"), row("b")];
+      yield* change;
+      yield* Deferred.succeed(release, undefined);
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+      expect(kept.delivered.at(-1)).toStrictEqual(["a", "b"]);
+    }).pipe(Effect.scoped),
   );
 });

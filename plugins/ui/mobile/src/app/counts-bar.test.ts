@@ -226,6 +226,61 @@ describe("what the bar says of the other hosts", () => {
     }),
   );
 
+  it.effect(
+    "keeps the rows where they were when a host is unpaired or renamed under the finger",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* heldScene();
+        const changed = hostsOf(3).map((host, at) =>
+          at === 2 ? { ...host, paired: false } : at === 1 ? { ...host, name: "gpu-rack" } : host,
+        );
+        scene
+          .fire(Locator.className("pico-sheet-lists"), "pointerdown")
+          .loaded("hosts", {
+            _tag: "Ready",
+            hosts: changed,
+            current: id(0),
+            pending: null,
+            bar: "shown",
+            sheet: true,
+            form: false,
+          })
+          .expect(button("Run the migration?. lab, waiting 3 min"))
+          .toExist()
+          .expect(button("Publish to npm?. gpu-box, waiting 5 min"))
+          .toExist()
+          .fire(Locator.className("pico-sheet-lists"), "pointerup")
+          .resolve(Release, Message.Untouched({ touch: 1 }))
+          .expect(button("Run the migration?. lab, waiting 3 min"))
+          .toBeAbsent()
+          .expect(button("Publish to npm?. gpu-rack, waiting 5 min"))
+          .toExist();
+      }),
+  );
+
+  it.effect("keeps the rows where they were when the shown host changes under the finger", () =>
+    Effect.gen(function* () {
+      const scene = yield* heldScene();
+      scene
+        .fire(Locator.className("pico-sheet-lists"), "pointerdown")
+        .loaded("hosts", {
+          _tag: "Ready",
+          hosts: hostsOf(3),
+          current: id(1),
+          pending: null,
+          bar: "shown",
+          sheet: true,
+          form: false,
+        })
+        .expect(button("Publish to npm?. gpu-box, waiting 5 min"))
+        .toExist()
+        .fire(Locator.className("pico-sheet-lists"), "pointerup")
+        .resolve(Release, Message.Untouched({ touch: 1 }))
+        .expect(button("Publish to npm?. gpu-box, waiting 5 min"))
+        .toBeAbsent();
+    }),
+  );
+
   it.effect("does not hold the rows of a sheet that is closed, nor of one that opens again", () =>
     Effect.gen(function* () {
       const scene = yield* heldScene();

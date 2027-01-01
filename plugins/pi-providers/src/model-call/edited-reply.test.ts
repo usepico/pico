@@ -92,6 +92,46 @@ describe("a reply a plugin changed the text of", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "replays two signed thinking parts a plugin swapped in their new order, each signed",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([
+          reply([
+            { type: "thinking", text: "one", signature: "sig-1" },
+            { type: "thinking", text: "two", signature: "sig-2" },
+            ...signedCall.slice(1),
+          ]),
+          reply([]),
+        ]);
+        const first = yield* models.reply(request(opusRef, [user("Echo 1.")], tools));
+        const swapped = (message: Message) =>
+          message.role === "assistant"
+            ? {
+                ...message,
+                parts: [message.parts[1], message.parts[0], ...message.parts.slice(2)].flatMap(
+                  (part) => (part === undefined ? [] : [part]),
+                ),
+              }
+            : message;
+        yield* models.reply(request(opusRef, afterCall(opusRef, first, swapped), tools));
+        expect(sent(fake.seen[1]?.body)).toMatchObject([
+          { role: "user" },
+          {
+            role: "assistant",
+            content: [
+              { type: "thinking", thinking: "two", signature: "sig-2" },
+              { type: "thinking", thinking: "one", signature: "sig-1" },
+              { type: "text", text: "Echoing." },
+              { type: "tool_use", id: "call_1" },
+            ],
+          },
+          { role: "user" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
   // pi-ai drops redacted thinking from a reply that came from a fake endpoint, so the reply is
   // written out as an official endpoint's would be.
   it.effect(

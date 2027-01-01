@@ -138,16 +138,17 @@ const givesPart = (block: Block): boolean =>
   (block.type === "text" && block.text !== "") ||
   (block.type === "thinking" && block.thinking !== "");
 
-const partType = (block: Block) =>
-  block.type === "toolCall" ? "call" : block.type === "thinking" ? "thinking" : "text";
-
 // The blocks that give no part, such as signed reasoning with no text, stay where they were when
-// each part has a block of its own type in its place; else the message holds the parts alone.
+// the edit changed only the text of text parts.
 const edited = (parts: ReplyParts, blocks: ReadonlyArray<Block>): Array<Block> => {
   const slots = blocks.filter(givesPart);
   if (
     slots.length === parts.length &&
-    slots.every((slot, at) => partType(slot) === parts[at]?.type)
+    slots.every(
+      (slot, at) =>
+        parts[at] !== undefined &&
+        (sameBlock(parts[at], slot) || (slot.type === "text" && parts[at].type === "text")),
+    )
   ) {
     let at = 0;
     return blocks.map((block) => {

@@ -683,8 +683,8 @@ catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', t
 [[mutant]]
 id = 'pi-providers: a reply whose parts a plugin moved replays its blocks by position'
 file = 'plugins/pi-providers/src/model-call/native.ts'
-find = '    slots.every((slot, at) => partType(slot) === parts[at]?.type)'
-replace = '    true'
+find = '        (sameBlock(parts[at], slot) || (slot.type === "text" && parts[at].type === "text")),'
+replace = '        true,'
 catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', title = 'replays a reply whose parts a plugin moved as the parts alone, each with its own block' }
 
 [[mutant]]
@@ -700,3 +700,10 @@ file = 'plugins/pi-providers/src/model-call/native.ts'
 find = '      return part === undefined || sameBlock(part, block) ? block : plainBlock(part);'
 replace = '      return block;'
 catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', title = 'replays signed reasoning with no summary, which has no part, in its place when a plugin changes the text of the reply' }
+
+[[mutant]]
+id = 'pi-providers: an edited reply pairs its parts and blocks by type alone'
+file = 'plugins/pi-providers/src/model-call/native.ts'
+find = 'sameBlock(parts[at], slot) ||'
+replace = '(slot.type === "toolCall" ? parts[at].type === "call" : slot.type === parts[at].type) ||'
+catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', title = 'replays two signed thinking parts a plugin swapped in their new order, each signed' }

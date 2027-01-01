@@ -44,7 +44,7 @@ export const messageRailUi: PluginShots = {
       name: "rail",
       session,
       wait: rail,
-      space: 8,
+      space: 4,
       shoot: [row("user"), `${row("assistant")}:has(ul)`, lastTick],
     },
   ],

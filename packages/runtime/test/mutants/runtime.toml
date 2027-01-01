@@ -232,7 +232,7 @@ id = "runtime: start prints the whole log on failure"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'const from = Math.max(offset, size - tailBytes);'
 replace = 'const from = Math.max(0, size - tailBytes);'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start shows the lines launcher.log gained since it began, not those of an earlier start" }
 
 [[mutant]]
 id = "runtime: stop sends no signal"

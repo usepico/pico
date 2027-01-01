@@ -217,37 +217,61 @@ describe("usepico start, stop, restart and status", () => {
     60_000,
   );
 
+  // A launcher that appends what `writes` prints to launcher.log when started and then exits 78.
+  const failingLauncher = (root: string, home: string, writes: string) =>
+    Effect.gen(function* () {
+      const state = `"current":"dev","previous":null,"staged":null,"running":null`;
+      const launcher = `${root}/pico-launcher`;
+      yield* writeFile(
+        launcher,
+        `#!/bin/sh
+if [ "$1" = status ]; then
+  if [ -e "${root}/ran" ]; then echo '{${state},"launcher":null,"exited":{"pid":7,"code":78}}'
+  else echo '{${state},"launcher":null,"exited":null}'; fi
+else
+  mkdir -p "${home}/logs"
+  { ${writes}; } >> "${home}/logs/launcher.log"
+  touch "${root}/ran"
+  exit 78
+fi
+`,
+      );
+      Bun.spawnSync(["chmod", "+x", launcher]);
+      return yield* finished({
+        args: ["--home", home, "start"],
+        root,
+        env: { PICO_LAUNCHER: launcher },
+      });
+    });
+
   it.live(
     "start marks a line of launcher.log that is longer than the end it reads as cut",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const home = `${root}/home`;
-        const state = `"current":"dev","previous":null,"staged":null,"running":null`;
-        const launcher = `${root}/pico-launcher`;
-        yield* writeFile(
-          launcher,
-          `#!/bin/sh
-if [ "$1" = status ]; then
-  if [ -e "${root}/ran" ]; then echo '{${state},"launcher":null,"exited":{"pid":7,"code":78}}'
-  else echo '{${state},"launcher":null,"exited":null}'; fi
-else
-  touch "${root}/ran"
-  mkdir -p "${home}/logs"
-  { printf 'pico-daemon: x = '; head -c 100000 /dev/zero | tr '\\0' z; echo '!'; } >> "${home}/logs/launcher.log"
-  exit 78
-fi
-`,
-        );
-        Bun.spawnSync(["chmod", "+x", launcher]);
-        const started = yield* finished({
-          args: ["--home", home, "start"],
+        const started = yield* failingLauncher(
           root,
-          env: { PICO_LAUNCHER: launcher },
-        });
+          `${root}/home`,
+          `printf 'pico-daemon: x = '; head -c 100000 /dev/zero | tr '\\0' z; echo '!'`,
+        );
         expect(started.code).toBe(78);
         expect(started.stderr).not.toContain("wrote nothing");
         expect(started.stderr).toMatch(/\n…z{1000,}[^\nz][^\n]*\n$/u);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "start shows the lines launcher.log gained since it began, not those of an earlier start",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* writeFile(`${home}/logs/launcher.log`, "pico-daemon: an earlier start\n");
+        const started = yield* failingLauncher(root, home, "echo 'pico-daemon: this start'");
+        expect(started.code).toBe(78);
+        expect(started.stderr).toContain("pico-daemon: this start\n");
+        expect(started.stderr).not.toContain("an earlier start");
       }).pipe(Effect.scoped),
     60_000,
   );

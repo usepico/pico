@@ -102,7 +102,9 @@ const defaultHeight = 150;
 // ratio of its viewBox, or else 300 by 150; with neither given, the viewBox fitted into 300 by 150.
 // undefined when the file has no root yet in these bytes, or the root is empty or depends on the font.
 const svgDimensions = (head: Uint8Array): Dimensions | undefined => {
-  const tag = /<svg(\s[^>]*)?>/u.exec(new TextDecoder().decode(head))?.[0];
+  const text = new TextDecoder().decode(head).replace(/<!--[\s\S]*?-->/gu, "");
+  const open = text.indexOf("<!--");
+  const tag = /<svg(\s[^>]*)?>/u.exec(open < 0 ? text : text.slice(0, open))?.[0];
   if (tag === undefined) return undefined;
   const width = lengthOf(attributeOf(tag, "width"));
   const height = lengthOf(attributeOf(tag, "height"));

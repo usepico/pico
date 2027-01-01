@@ -103,7 +103,7 @@ describe("a picture in a text", () => {
         yield* settled(() => imgs(element).length === 1);
         screen.near(frame, false);
         yield* settled(() => imgs(element).length === 0);
-        yield* TestClock.adjust("5 seconds");
+        yield* TestClock.adjust("7 seconds");
         expect([...live.keys()]).toStrictEqual([]);
         expect(frame.querySelector("span")?.getAttribute("style")).toContain("40px");
       }),
@@ -401,6 +401,91 @@ describe("a picture in a text", () => {
         yield* world.state(dock, picture(dock, png.length, "v3"));
         yield* settled(() => imgs(element).length === 1);
         expect(element.textContent).not.toContain("contains errors");
+      }),
+  );
+
+  it.effect(
+    "keeps the picture on screen in every frame after an edit gives it another key, and ends as a box when the view is far",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world } = yield* withDock;
+        const { element, change } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        const reads = world.reads.length;
+        change([
+          { path: "/w/none.png", alt: "None" },
+          { path: dock, alt: "Dock" },
+        ]);
+        const sampled: number[] = [];
+        const dockDrawn = () =>
+          imgs(element).filter((img) => img.getAttribute("alt") === "Dock").length;
+        for (let step = 0; step < 30; step += 1) {
+          yield* Effect.yieldNow;
+          sampled.push(dockDrawn());
+        }
+        for (let step = 0; step < 80; step += 1) {
+          yield* Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis"));
+          sampled.push(dockDrawn());
+        }
+        expect(sampled.filter((count) => count !== 1)).toStrictEqual([]);
+        expect(world.reads.length).toBe(reads);
+        screen.near(frames(element)[1] as Element, false);
+        yield* settled(() => imgs(element).every((img) => img.getAttribute("alt") !== "Dock"));
+      }),
+  );
+
+  it.effect("draws a picture again when a read that failed is followed by the same bytes", () =>
+    Effect.gen(function* () {
+      const { screen, world } = yield* withDock;
+      const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+      yield* settled(() => frames(element).length === 1);
+      screen.near(frames(element)[0] as Element, true);
+      yield* settled(() => imgs(element).length === 1);
+      world.hold(true);
+      yield* world.state(dock, picture(dock, png.length, "v2"));
+      yield* settled(() => world.held.length === 1);
+      yield* (world.held[0] as (typeof world.held)[number]).answer({
+        _tag: "Failed",
+        message: "permission denied",
+      } as never);
+      yield* settled(() => element.textContent?.includes("permission denied") === true);
+      world.hold(false);
+      yield* world.state(dock, picture(dock, png.length, "v3"));
+      yield* settled(() => imgs(element).length === 1);
+      expect(element.textContent).not.toContain("permission denied");
+    }),
+  );
+
+  it.effect(
+    "hands a picture to the view that replaces one that is gone, and revokes it when none comes",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world, revoked } = yield* withDock;
+        const { element, change } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        const src = imgs(element)[0]?.getAttribute("src");
+        yield* quiet;
+        const reads = world.reads.length;
+        change([]);
+        yield* settled(() => frames(element).length === 0);
+        yield* TestClock.adjust("100 millis");
+        expect(revoked).toStrictEqual([]);
+        change([{ path: dock, alt: "Dock" }]);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        yield* quiet;
+        expect(imgs(element)[0]?.getAttribute("src")).toBe(src);
+        expect(world.reads.length).toBe(reads);
+        expect(revoked).toStrictEqual([]);
+        change([]);
+        yield* settled(() => frames(element).length === 0);
+        yield* TestClock.adjust("7 seconds");
+        expect(revoked).toStrictEqual([src]);
       }),
   );
 

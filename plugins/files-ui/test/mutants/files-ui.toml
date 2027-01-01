@@ -1587,26 +1587,10 @@ replace = '''false
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "shows the alt text as a link to the file's page, and as plain text inside a link" }
 
 [[mutant]]
-id = 'files-ui: a picture that is far from view is read'
-file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
-find = '''          model.near &&
-'''
-replace = ''
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
-
-[[mutant]]
 id = 'files-ui: a picture in a tab that is hidden is described'
 file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = 'args: ({ props, model }) => (model.shown ? { path: props.path } : undefined),'
 replace = 'args: ({ props }) => ({ path: props.path }),'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "stops following the file while its tab is hidden, and follows it when shown" }
-
-[[mutant]]
-id = 'files-ui: a picture in a tab that is hidden is read'
-file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
-find = '''return model.shown &&
-          model.near &&'''
-replace = '''return model.near &&'''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "stops following the file while its tab is hidden, and follows it when shown" }
 
 [[mutant]]
@@ -1717,8 +1701,8 @@ catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the ol
 [[mutant]]
 id = 'files-ui: a picture that is read while pico is away loses what the copy showed'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = 'if (screen === null) Queue.offerUnsafe(queue, { _tag: "Offline", path });'
-replace = 'if (true) Queue.offerUnsafe(queue, { _tag: "Offline", path });'
+find = 'if (screen === null) emit({ _tag: "Offline", path });'
+replace = 'if (true) emit({ _tag: "Offline", path });'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture seen before from the copy this device kept while pico is away, and says a picture never seen is available when connected" }
 
 [[mutant]]
@@ -1730,9 +1714,9 @@ catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the
 
 [[mutant]]
 id = 'files-ui: a picture the page scrolls past is read'
-file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
-find = 'debounce: "200 millis",'
-replace = ''
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = '} else yield* Effect.sleep(wait);'
+replace = '} else yield* Effect.void;'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reads nothing of a picture that is near for less than 200 ms, as when the page scrolls past it" }
 
 [[mutant]]
@@ -1809,8 +1793,8 @@ catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "revokes the 
 [[mutant]]
 id = 'files-ui: the object URLs of a picture are not revoked when its entry ends'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = 'const scope = yield* Scope.fork(outer);'
-replace = 'const scope = yield* Scope.make();'
+find = 'return Scope.close(leaving.scope, Exit.void);'
+replace = 'return Effect.void;'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives the bytes up and revokes their URL when the picture is far again, keeping its box" }
 
 [[mutant]]
@@ -2039,11 +2023,44 @@ catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "judges a PNG a
 id = 'files-ui: a picture keeps the screen hash of the last good one after a broken version'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = '''
-              screen = null;
-              return void'''
+        screen = item._tag === "Drawn" ? item.hash : null;'''
 replace = '''
-              return void'''
+        screen = item._tag === "Drawn" ? item.hash : item._tag === "Broken" ? screen : null;'''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture again when its file is restored to the bytes that were on screen" }
+
+[[mutant]]
+id = 'files-ui: a picture keeps the screen hash of the last good one after a failed read'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = '''
+        screen = item._tag === "Drawn" ? item.hash : null;'''
+replace = '''
+        screen = item._tag === "Drawn" ? item.hash : item._tag === "Failed" ? screen : null;'''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture again when a read that failed is followed by the same bytes" }
+
+[[mutant]]
+id = 'files-ui: a picture the next stream finds already drawn is read again'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'held?.version === file.version ? Stream.empty : Stream.fromEffect(read(file))'
+replace = 'Stream.fromEffect(read(file))'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "hands a picture to the view that replaces one that is gone, and revokes it when none comes" }
+
+[[mutant]]
+id = 'files-ui: an svg inside a comment is taken for the root'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''
+.replace(/<!--[\s\S]*?-->/gu, "")'''
+replace = '''
+'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: a comment that does not end in the head hides nothing'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''
+open < 0 ? text : text.slice(0, open)'''
+replace = '''
+text'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
 
 [[mutant]]
 id = 'files-ui: the box of a drawn picture has the size of the newest description'
@@ -2065,3 +2082,45 @@ file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = '`more than ${mebibytes(readLimit)}`'
 replace = '`${mebibytes(file.size)}, more than ${mebibytes(readLimit)}`'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
+
+[[mutant]]
+id = 'files-ui: a picture is not handed to the next stream of its path when its stream ends'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'parked.set(path, leaving);'
+replace = 'parked.delete(path);'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "hands a picture to the view that replaces one that is gone, and revokes it when none comes" }
+
+[[mutant]]
+id = 'files-ui: a picture whose view is re-keyed is not drawn until its own query reads'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'model.near !== false ? drawnFor(path) : undefined'
+replace = 'model.near !== false ? undefined : undefined'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the picture on screen in every frame after an edit gives it another key, and ends as a box when the view is far" }
+
+[[mutant]]
+id = 'files-ui: a far picture is drawn from the one parked for its path'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'model.near !== false ? drawnFor(path)'
+replace = 'true ? drawnFor(path)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the picture on screen in every frame after an edit gives it another key, and ends as a box when the view is far" }
+
+[[mutant]]
+id = 'files-ui: a hidden picture is drawn from the one drawn for its path'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'drawn === undefined && model.shown && model.near'
+replace = 'drawn === undefined && model.near'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "stops following the file while its tab is hidden, and follows it when shown" }
+
+[[mutant]]
+id = 'files-ui: a picture that is far from view is read'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'model.shown && model.near === true ? { path: props.path } : undefined'
+replace = 'model.shown ? { path: props.path } : undefined'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
+
+[[mutant]]
+id = 'files-ui: a picture in a tab that is hidden is read'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'model.shown && model.near === true ? { path: props.path } : undefined'
+replace = 'model.near === true ? { path: props.path } : undefined'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "stops following the file while its tab is hidden, and follows it when shown" }

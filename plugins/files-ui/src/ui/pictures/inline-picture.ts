@@ -10,7 +10,7 @@ import { FilePicture } from "../../api.ts";
 import { readLimit } from "../../schemas.ts";
 import { basename } from "../names.ts";
 import { mebibytes } from "../size.ts";
-import { isLive } from "./object-url.ts";
+import { drawnFor, isLive } from "./object-url.ts";
 import { Drawn, isPicture, Pictured, Pixels, pictureQueries } from "./picture-queries.ts";
 import { NearView } from "../shown.ts";
 import styles from "./picture.module.css";
@@ -29,7 +29,7 @@ export const InlinePicture = Html.component({
   props: FilePicture.props,
   model: Schema.Struct({
     shown: Schema.Boolean,
-    near: Schema.Boolean,
+    near: Schema.NullOr(Schema.Boolean),
     last: Schema.NullOr(Pictured.success),
   }),
   message: Message,
@@ -45,25 +45,13 @@ export const InlinePicture = Html.component({
     },
     pixels: {
       query: Pixels,
-      debounce: "200 millis",
-      args: ({ props, model, queries }) => {
-        const seen =
-          Option.getOrUndefined(AsyncResult.value(queries.pictured)) ?? model.last ?? undefined;
-        return model.shown &&
-          model.near &&
-          seen?.path === props.path &&
-          seen.state._tag === "Found" &&
-          seen.state.file.kind === "file" &&
-          isPicture(seen.state.file) &&
-          seen.state.file.size <= readLimit
-          ? { path: props.path }
-          : undefined;
-      },
+      args: ({ props, model }) =>
+        model.shown && model.near === true ? { path: props.path } : undefined,
     },
   },
 })
   .make({
-    init: () => ({ shown: true, near: false, last: null }),
+    init: () => ({ shown: true, near: null, last: null }),
     update: {
       Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
       Near: ($, { near }) => $.evolve({ near: () => near }),
@@ -81,14 +69,18 @@ export const InlinePicture = Html.component({
         Option.getOrUndefined(AsyncResult.value(h.queries.pixels)),
       );
       const drawn = latest?._tag === "Drawn" && !isLive(latest.url) ? undefined : latest;
+      const kept =
+        drawn === undefined && model.shown && model.near !== false ? drawnFor(path) : undefined;
       const state = seen?.state;
       const file = state?._tag === "Found" ? state.file : undefined;
       const dimensions =
         drawn?._tag === "Drawn"
           ? drawn.dimensions
-          : file?.kind === "file"
-            ? file.dimensions
-            : undefined;
+          : kept !== undefined
+            ? kept.dimensions
+            : file?.kind === "file"
+              ? file.dimensions
+              : undefined;
 
       const words = (reason: string) =>
         h.span.children(
@@ -119,7 +111,10 @@ export const InlinePicture = Html.component({
           );
 
       const picture = () => {
-        if (state === undefined) return h.span.children(label);
+        if (state === undefined) {
+          const url = drawn?._tag === "Drawn" ? drawn.url : kept?.url;
+          return url === undefined ? h.span.children(label) : box(url);
+        }
         if (state._tag === "Offline") return words("available when connected to pico");
         if (state._tag === "Missing") return words("file not found");
         if (state._tag === "Unreadable") return words(`cannot be read: ${state.reason}`);
@@ -130,6 +125,7 @@ export const InlinePicture = Html.component({
         if (drawn?._tag === "Failed") return words(`cannot be read: ${drawn.message}`);
         if (drawn?._tag === "Offline") return words("available when connected to pico");
         if (drawn?._tag === "Drawn") return box(drawn.url);
+        if (kept !== undefined) return box(kept.url);
         return dimensions === undefined ? h.span.children(label) : box();
       };
       return h.span

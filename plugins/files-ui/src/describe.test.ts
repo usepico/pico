@@ -63,7 +63,9 @@ it.live(
           _tag: "Found",
           file: { kind: "directory", path: `${dir}/to-d` },
         });
-        expect(yield* first(`${dir}/dangling`)).toStrictEqual({ _tag: "Missing" });
+        expect(yield* first(`${dir}/dangling`)).toStrictEqual({
+          _tag: "Missing",
+        });
         expect(yield* first(`${dir}/locked`)).toStrictEqual({
           _tag: "Unreadable",
           reason: "permission denied",
@@ -288,6 +290,11 @@ it.live(
           ["p.svg", svg('width="50%" viewBox="0 0 30 20"')],
           ["q.svg", svg('width="50" viewBox="0 0 30px 20px"')],
           ["r.svg", svg('width="120" height="40"', `<!--${"x".repeat(9000)}-->`)],
+          ["s.svg", svg('width="120" height="40"', '<!-- <svg width="9" height="9"> -->')],
+          [
+            "t.svg",
+            svg('width="120" height="40"', `<!-- <svg width="9" height="9">${"x".repeat(9000)}-->`),
+          ],
           ["j.txt", svg('width="120" height="40"')],
         ]),
       ).toStrictEqual({
@@ -308,6 +315,8 @@ it.live(
         "p.svg": { width: 225, height: 150 },
         "q.svg": { width: 50, height: 150 },
         "r.svg": { width: 120, height: 40 },
+        "s.svg": { width: 120, height: 40 },
+        "t.svg": { width: 120, height: 40 },
         "j.txt": null,
       });
     }),

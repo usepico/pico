@@ -2,7 +2,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { appendFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { drawn, plain } from "@usepico/images/testing";
 import { BuiltApp, shownOnLinux } from "../test/electron.ts";
 import { closeTab, promise, settled } from "../test/layout-window.ts";
@@ -235,6 +235,99 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         );
         expect([...widthsSeen]).toStrictEqual([120]);
+      }).pipe(Effect.scoped),
+    420_000,
+  );
+
+  it.effect(
+    "keep a picture drawn in every frame while edits of its document give it another key, and read nothing again",
+    () =>
+      Effect.gen(function* () {
+        const { home, data } = yield* picturesHome();
+        yield* startDaemon(home);
+        const window = yield* demoWindow(home);
+        yield* shownOnLinux(window);
+        yield* instrument(window);
+        yield* opener(window, "guide.md");
+        const body = bodyOf(window, "guide.md");
+        yield* promise(() => body.locator('img[alt="Dock"]').waitFor({ timeout: 30_000 }));
+        yield* Effect.sleep("1 second");
+        const guide = `${data}/docs/guide.md`;
+        const edits: ReadonlyArray<{
+          readonly name: string;
+          readonly change: (text: string) => string;
+          readonly done: () => Promise<unknown>;
+        }> = [
+          {
+            name: "a paragraph inserted above",
+            change: (text) => text.replace("# Guide\n\n", "# Guide\n\nTop paragraph.\n\n"),
+            done: () => body.getByText("Top paragraph.").waitFor({ timeout: 6_000 }),
+          },
+          {
+            name: "a picture inserted before it in its paragraph",
+            change: (text) =>
+              text.replace("![Dock](img/dock.png) ", "![New](img/wide.png) ![Dock](img/dock.png) "),
+            done: () => body.locator('img[alt="New"]').waitFor({ timeout: 6_000 }),
+          },
+          {
+            name: "a word changed in its paragraph",
+            change: (text) => text.replace("![q](", "then ![q]("),
+            done: () =>
+              body.getByText("then", { exact: false }).first().waitFor({ timeout: 6_000 }),
+          },
+          {
+            name: "the paragraph above deleted",
+            change: (text) => text.replace("Top paragraph.\n\n", ""),
+            done: () =>
+              body.getByText("Top paragraph.").waitFor({ state: "detached", timeout: 6_000 }),
+          },
+        ];
+        const report: Record<string, { missing: number; ms: number; created: number }> = {};
+        for (const { name, change, done } of edits) {
+          const before = yield* urlCounts(window);
+          yield* startSampling(window, "guide.md");
+          let followed = false;
+          for (let attempt = 0; attempt < 5 && !followed; attempt++) {
+            const text = yield* Effect.promise(() => readFile(guide, "utf8"));
+            yield* Effect.promise(() =>
+              writeFile(guide, attempt === 0 ? change(text) : `${text} `),
+            );
+            followed = yield* promise(() =>
+              done().then(
+                () => true,
+                () => false,
+              ),
+            );
+          }
+          expect(followed, name).toBe(true);
+          yield* Effect.sleep("1500 millis");
+          const frames = yield* stopSampling(window);
+          let ms = 0;
+          let missing = 0;
+          frames.forEach((frame, at) => {
+            const dock = frame.pictures.find(({ alt }) => alt === "Dock");
+            if (dock !== undefined && dock.drawn) return;
+            missing += 1;
+            ms += (frames[at + 1]?.t ?? frame.t) - frame.t;
+          });
+          report[name] = {
+            missing,
+            ms: Math.round(ms),
+            created: (yield* urlCounts(window)).created - before.created,
+          };
+        }
+        yield* Effect.log(
+          `REKEY ${Object.entries(report)
+            .map(
+              ([name, { missing, ms, created }]) =>
+                `${name}: ${missing} frames, ${ms} ms, ${created} read`,
+            )
+            .join("; ")}`,
+        );
+        for (const [name, { missing, created }] of Object.entries(report)) {
+          expect(missing, `${name}: frames without the Dock picture`).toBe(0);
+          expect(created, `${name}: pictures read again`).toBeLessThanOrEqual(1);
+        }
       }).pipe(Effect.scoped),
     420_000,
   );

@@ -79,6 +79,27 @@ const live = new Set<string>();
 // made the URL has ended, so a view draws a URL only while this holds.
 export const isLive = (url: string) => live.has(url);
 
+const onScreen = new Map<
+  string,
+  { readonly url: string; readonly maker: typeof URL; readonly dimensions?: Dimensions }
+>();
+
+// The newest picture drawn for a path whose URL is not revoked. A view that an edit of its document gives
+// another key starts without the answer of its query, and draws this until the query answers. A URL is valid
+// only for the URL class that made it.
+export const drawnFor = (path: string) => {
+  const found = onScreen.get(path);
+  return found?.maker === globalThis.URL ? found : undefined;
+};
+
+export const keepDrawn = (path: string, url: string, dimensions: Dimensions | undefined) => {
+  onScreen.set(path, {
+    url,
+    maker: globalThis.URL,
+    ...(dimensions === undefined ? {} : { dimensions }),
+  });
+};
+
 // An object URL for the bytes of a picture, revoked when the scope ends, and whether the browser can draw all of it.
 export const objectUrl = (path: string, data: Uint8Array) =>
   Effect.gen(function* () {
@@ -93,6 +114,7 @@ export const objectUrl = (path: string, data: Uint8Array) =>
       (made) =>
         Effect.sync(() => {
           live.delete(made);
+          for (const [path, entry] of onScreen) if (entry.url === made) onScreen.delete(path);
           URL.revokeObjectURL(made);
         }),
     );

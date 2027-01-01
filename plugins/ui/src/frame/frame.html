@@ -54,13 +54,10 @@
         if (height !== last) post({ kind: "height", height: (last = height) });
       }, 0);
     };
-    // A scroll is the reader's unless the window's own placing caused it, which is the scroll event that comes
-    // after a scrollTo that moved the page. A scroll while the page is loading is reported once, when it has
-    // loaded, at the place the page then stands, whether its reader or the page itself scrolled it. A page that
-    // is still loading clamps the placing, and load places again. No input tells a drag on the scrollbar, which
-    // a page never hears, from a script.
-    // Scroll anchoring is off from the placing until load or the first scroll of the reader's, since a picture
-    // that gets its height then would move the page by it, and that move would be kept as the reader's.
+    // A scroll is the reader's unless the window's own placing caused it: the scroll event after a scrollTo
+    // that moved the page. No input tells a drag on the scrollbar, which a page never hears, from a script.
+    // Scroll anchoring is off from the placing until load or the first scroll that is not the window's, since
+    // a picture that gets its height then would move the page by it, and the move would be kept as the reader's.
     let placing = false;
     let loaded = false;
     const anchoring = (on) => {
@@ -87,9 +84,7 @@
       addEventListener("load", () => {
         loaded = true;
         measure();
-        if (scrollY === placed) {
-          if (wanted > 0) place();
-        } else post({ kind: "scroll", top: scrollY, reader: true });
+        if (scrollY === placed && wanted > 0) place();
         anchoring(true);
         post({ kind: "loaded" });
       });
@@ -141,7 +136,7 @@
       let pending = 0;
       let byReader = false;
       addEventListener("scroll", () => {
-        byReader ||= loaded && !placing;
+        byReader ||= !placing;
         if (!placing) anchoring(true);
         placing = false;
         cancelAnimationFrame(pending);

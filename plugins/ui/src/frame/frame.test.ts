@@ -1,8 +1,15 @@
 import { expect, it } from "@effect/vitest";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { FrameReport } from "./frame.ts";
 
 const decode = Schema.decodeUnknownOption(FrameReport);
+
+it("decodes a scroll report with its reader flag", () => {
+  expect(decode({ kind: "scroll", top: 900, reader: true })).toStrictEqual(
+    Option.some({ kind: "scroll", top: 900, reader: true }),
+  );
+});
 
 it("takes a report of the frame only with a finite number, and no other kind of message", () => {
   const taken = (value: unknown) => decode(value)._tag === "Some";

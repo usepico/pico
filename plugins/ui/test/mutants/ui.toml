@@ -836,7 +836,7 @@ id = 'ui frame: a scroll report has no reader flag'
 file = 'plugins/ui/src/frame/frame.ts'
 find = 'reader: Schema.Boolean'
 replace = 'reader: Schema.Number'
-catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "decodes a scroll report with its reader flag" }
 
 [[mutant]]
 id = 'ui desktop: the window keeps no places'
@@ -862,11 +862,11 @@ replace = '    yield* Effect.void || places.keepOnly('
 catcher = { test = 'plugins/ui/desktop/src/tab-places-restart.large.test.ts', harness = 'vitest-large', title = "opens the file at the top, though the closed tab it is named after was scrolled down" }
 
 [[mutant]]
-id = "ui frame: a scroll before the page has loaded is not reported when it has"
+id = "ui frame: a scroll before the page has loaded is not the reader's"
 file = 'plugins/ui/src/frame/frame.html'
-find = '} else post({ kind: "scroll", top: scrollY, reader: true });'
-replace = '}'
-catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "keeps the place its reader scrolled to before the page had loaded, for a page with an image that never arrives" }
+find = 'byReader ||= !placing;'
+replace = 'byReader ||= loaded && !placing;'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "keeps the place its reader scrolled to before the page had loaded, for a page whose image never arrives" }
 
 [[mutant]]
 id = "ui frame: scroll anchoring stays on while the page loads"

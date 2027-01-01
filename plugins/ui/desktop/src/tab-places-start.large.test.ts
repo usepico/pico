@@ -5,19 +5,10 @@ import * as Layer from "effect/Layer";
 import { createServer } from "node:http";
 import { writeFile } from "node:fs/promises";
 import { BuiltApp, quit } from "../test/electron.ts";
-import { pixel } from "../test/https-server.ts";
 import { panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { storedRows } from "../test/stored-places.ts";
-import {
-  frame,
-  scrolledTo,
-  setup,
-  tabTitled,
-  topOf,
-  viewOf,
-  wheelBy,
-} from "../test/tab-places-window.ts";
+import { scrolledTo, setup, tabTitled, topOf, viewOf, wheelBy } from "../test/tab-places-window.ts";
 
 const long = Array.from({ length: 600 }, (_, at) => `line ${at + 1} of the harbor log`).join("\n");
 
@@ -26,18 +17,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "8 minutes",
 })("a tab that shows a file, started again or loaded late", (it) => {
   it.effect(
-    "keeps the place its reader scrolled to before the page had loaded, for a page with an image that never arrives",
+    "keeps the place its reader scrolled to before the page had loaded, for a page whose image never arrives",
     () =>
       Effect.gen(function* () {
         const { window, open, reload, project } = yield* setup;
         const sockets = new Set<{ destroy(): void }>();
-        const waiting: Array<() => void> = [];
-        const server = createServer((_, response) => {
-          waiting.push(() => {
-            response.writeHead(200, { "content-type": "image/png" });
-            response.end(pixel);
-          });
-        });
+        const server = createServer(() => undefined);
         server.on("connection", (socket) => sockets.add(socket));
         yield* Effect.acquireRelease(
           Effect.promise(
@@ -61,11 +46,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* wheelBy(window, "slow.html", 900);
         yield* settled(topOf(window, "slow.html"), (top) => top > 500, "20 seconds");
         const place = yield* topOf(window, "slow.html");
-        for (const answer of waiting) answer();
-        const image = frame(window, "slow.html").locator("img");
-        yield* promise(() =>
-          image.evaluate((each) => (each as HTMLImageElement).decode().catch(() => undefined)),
-        );
         yield* Effect.sleep("1 second");
         yield* reload(window);
         yield* promise(() => tabTitled(window, "slow.html").click());

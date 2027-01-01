@@ -79,7 +79,9 @@ describe("a picture in a text", () => {
         yield* settled(() => frames(element).length === 1);
         const frame = frames(element)[0] as Element;
         screen.near(frame, true);
-        yield* TestClock.adjust("100 millis");
+        yield* Effect.forEach(Array.from({ length: 20 }), () =>
+          Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")),
+        );
         screen.near(frame, false);
         yield* TestClock.adjust("2 seconds");
         expect(world.reads).toStrictEqual([]);

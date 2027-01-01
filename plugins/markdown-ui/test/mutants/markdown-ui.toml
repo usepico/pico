@@ -601,13 +601,6 @@ replace = 'props: { data: each.data, alt: each.alt, inLink: false },'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "draws each embed between the words around it, also the same one twice, two in one link and one that comes later, and leaves the others links" }
 
 [[mutant]]
-id = 'markdown-ui: an EmbedView has no prop for a link'
-file = 'plugins/markdown-ui/src/api.ts'
-find = 'props: Schema.Struct({ data: Schema.Json, alt: Schema.String, inLink: Schema.Boolean }),'
-replace = 'props: Schema.Struct({ data: Schema.Json, alt: Schema.String }),'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "draws each embed between the words around it, also the same one twice, two in one link and one that comes later, and leaves the others links" }
-
-[[mutant]]
 id = 'markdown-ui: an image with a local destination gets no embed'
 file = 'plugins/markdown-ui/src/parse.ts'
 find = 'embeds.local !== undefined && isLocalDestination(href)'

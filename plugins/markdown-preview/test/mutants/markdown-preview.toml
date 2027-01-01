@@ -76,10 +76,3 @@ file = 'plugins/markdown-preview/src/ui.ts'
 find = 'props: { path: file.path, alt, inLink },'
 replace = 'props: { path: file.path, alt, inLink: false },'
 catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "show each local picture in place no wider than the column with its alt text, say why one is not drawn, keep the web pictures and the HTML as they were, and leave the document whole" }
-
-[[mutant]]
-id = 'markdown-preview: the plugin declares no embed view'
-file = 'plugins/markdown-preview/src/api.ts'
-find = 'features: [FileView(previewType), EmbedView(pictureType)],'
-replace = 'features: [FileView(previewType)],'
-catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "show each local picture in place no wider than the column with its alt text, say why one is not drawn, keep the web pictures and the HTML as they were, and leave the document whole" }

@@ -9,6 +9,7 @@ const popup = '[role="listbox"][aria-label="Suggestions"]';
 
 export const composerUi: PluginShots = {
   plugin: "composer-ui",
+  home: "own",
   prepare: (scene) =>
     Effect.gen(function* () {
       yield* scene.file("billing.ts", "export const invoice = 1;\n");

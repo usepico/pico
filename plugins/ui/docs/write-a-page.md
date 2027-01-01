@@ -1,6 +1,6 @@
 # Write the page half of a plugin
 
-A plugin shows something in pico's window with a second entry point, `./ui`, next to its daemon entry. The daemon is pico's background process, and this second half, which runs in the window, is the page half. The window loads `./ui` from source; the daemon keeps no UI data. Titles, layout and the like live in the front-end code and on the device that runs it.
+A plugin shows something in pico's window with a second entry point, `./ui`, next to its daemon entry. The daemon is pico's background process, and this second half, which runs in the window, is the page half. pico bundles `./ui` into the page when it starts, so an edit shows after pico restarts; the daemon keeps no UI data. Titles, layout and the like live in the front-end code and on the device that runs it.
 
 ## The three files
 

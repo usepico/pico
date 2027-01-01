@@ -1,7 +1,7 @@
 # Run it
 
 ```text
-bun run mobile -- [--home <dir>] [--simulator <udid>]
+bun run mobile -- [--home <dir>] [--simulator <udid>] [--background]
 ```
 
 The brackets mark what you may leave out. This runs it on its own simulator:

@@ -30,7 +30,7 @@ h.div.class(styles.card).children("Hello");
 
 Take every color from a theme token, so that a handler of the `Theme` hook restyles all plugins.
 
-- The tokens a page needs most: `--foreground` and `--background` for text and a Panel, `--card` and `--card-foreground` for a raised block, `--muted` and `--muted-foreground` for quiet text, `--border`, `--primary` for the main action, and `--destructive`.
+- The tokens a page needs most: `--foreground` and `--background` for text and a Panel, `--card` and `--card-foreground` for a raised block, `--muted` and `--muted-foreground` for quiet text, `--border`, `--primary` for the main action and `--primary-foreground` for text on it, and `--destructive`.
 - A floating layer's shadow comes from `--shadow`. A modal's backdrop comes from `--overlay`.
 - `--sidebar` is the canvas behind the Panels, `--background` is the color of a Panel, and a Panel's corners are `--radius` plus 4px.
 - The description of the hook in [src/theme.ts](../src/theme.ts) lists every token, and says how a plugin adds a token of its own and how the window stores the tokens.

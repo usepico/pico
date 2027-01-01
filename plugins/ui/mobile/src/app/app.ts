@@ -8,6 +8,7 @@ import { elementById } from "../page/phone.ts";
 import { Hosts, type AppShell, neverAsked } from "./service/hosts.ts";
 import { BarPage } from "./view/bar.ts";
 import { glideIcons } from "./view/bar-motion.ts";
+import { keepSheetFocus } from "./view/sheet-focus.ts";
 import { HostsPage } from "./view/hosts.ts";
 import { PairPage } from "./view/pair.ts";
 
@@ -16,6 +17,7 @@ import { PairPage } from "./view/pair.ts";
 export const launchApp = (shell: AppShell) => {
   registerColors();
   glideIcons(elementById("switcher"));
+  keepSheetFocus(elementById("switcher"));
   writeTokens(document.documentElement, Theme.defaults);
   Layer.launch(
     Layer.unwrap(

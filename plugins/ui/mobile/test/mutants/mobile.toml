@@ -1601,8 +1601,8 @@ catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "draws the b
 [[mutant]]
 id = "app page: the app is not told the icons' dots"
 file = 'plugins/ui/mobile/src/app/service/hosts.ts'
-find = 'return Effect.ignore(shell.marks(ids));'
-replace = 'return Effect.void;'
+find = 'return shell.marks(ids).pipe('
+replace = 'return Effect.void ?? shell.marks(ids).pipe('
 catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "draws the bar in its own element while the app's own page is only the bar, and tells the app each host's icon" }
 
 [[mutant]]
@@ -1699,23 +1699,72 @@ catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "draws the b
 [[mutant]]
 id = "bar: an icon that moved does not glide"
 file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
-find = 'if (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1) continue;'
+find = 'if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
 replace = 'continue;'
 catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "moves an icon from where it stood to where a render put it" }
 
 [[mutant]]
 id = "bar: an icon that did not move glides anyway"
 file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
-find = 'if (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1) continue;'
-replace = ''
+find = '(Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)'
+replace = 'false'
 catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "leaves an icon that did not move, and every icon while Reduce Motion is on" }
 
 [[mutant]]
 id = "bar: icons glide with Reduce Motion"
 file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
-find = 'if (was === undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) continue;'
-replace = 'if (was === undefined) continue;'
+find = 'if (matchMedia("(prefers-reduced-motion: reduce)").matches) continue;'
+replace = ''
 catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "leaves an icon that did not move, and every icon while Reduce Motion is on" }
+
+[[mutant]]
+id = "bar: an icon that moves again during a glide starts from where it was going"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = 'from: { x: was.x + offset.x, y: was.y + offset.y }'
+replace = 'from: was'
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "starts an icon that moves again from where it is seen" }
+
+[[mutant]]
+id = "bar: a render that moves no icon cancels the glides on their way"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = 'if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
+replace = 'for (const running of icon.getAnimations()) running.cancel(); if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "leaves a glide on its way when a render moves no icon" }
+
+[[mutant]]
+id = "hosts: the icons count as delivered before they arrived"
+file = 'plugins/ui/mobile/src/app/service/hosts.ts'
+find = 'if (key === marked) return Effect.void;'
+replace = 'if (key === marked) return Effect.void; marked = key;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "delivers the host icons again after a delivery failed, and once they arrived not again" }
+
+[[mutant]]
+id = "sheet: opening it leaves the focus where it was"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'root.querySelector<HTMLElement>(".pico-sheet")?.focus({ preventScroll: true });'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "moves the focus into the sheet when it opens and back to what opened it when it closes" }
+
+[[mutant]]
+id = "sheet: closing it does not give the focus back"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'if (opener?.isConnected === true) opener.focus();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "moves the focus into the sheet when it opens and back to what opened it when it closes" }
+
+[[mutant]]
+id = "sheet: Escape does not close it"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'event.key === "Escape" && open'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "closes the sheet on Escape, and only while it is open" }
+
+[[mutant]]
+id = "sheet: Escape closes it while it is closed"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'event.key === "Escape" && open'
+replace = 'event.key === "Escape"'
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "closes the sheet on Escape, and only while it is open" }
 
 [[mutant]]
 id = "bar geometry: the page keeps less room than the bar's height and gap"

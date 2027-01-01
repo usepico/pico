@@ -96,8 +96,10 @@ export const Hosts = (shell: AppShell, asked: Asked) => {
           const ids = view.hosts.map(({ hostId }) => hostId);
           const key = ids.join(",");
           if (key === marked) return Effect.void;
-          marked = key;
-          return Effect.ignore(shell.marks(ids));
+          return shell.marks(ids).pipe(
+            Effect.tap(() => Effect.sync(() => void (marked = key))),
+            Effect.ignore,
+          );
         }),
       ),
     ),

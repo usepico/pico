@@ -140,6 +140,7 @@ const sheetOf = (
         .class("pico-sheet")
         .attr("role", "dialog")
         .attr("aria-modal", "true")
+        .attr("tabindex", "-1")
         .attr("aria-labelledby", h.id("sheet-title"))
         .attr(
           "style",

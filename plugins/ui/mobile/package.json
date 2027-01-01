@@ -28,6 +28,7 @@
     "./phone": "./src/page/phone.ts",
     "./plugin-source": "./src/page/service/plugin-source.ts",
     "./press": "./src/page/stack/press.ts",
+    "./sheet-focus": "./src/app/view/sheet-focus.ts",
     "./shell": "./src/shell.ts",
     "./shell-native": "./src/page/shell.ts",
     "./simulator": "./scripts/simulator.ts",

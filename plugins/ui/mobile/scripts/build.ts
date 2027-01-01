@@ -95,6 +95,7 @@ const hosts = `
   .pico-backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); opacity: 0; transition: opacity 0.28s; }
   .pico-open .pico-backdrop { opacity: 1; }
   .pico-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 80%; box-sizing: border-box; display: flex; flex-direction: column; padding: 0 10px max(8px, env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 -1px 0 var(--border), 0 14px 40px -8px var(--shadow); transform: translateY(100%); transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
+  .pico-sheet:focus { outline: none; }
   .pico-grab { flex: none; touch-action: none; padding-top: 8px; }
   .pico-handle { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: color-mix(in oklab, var(--foreground) 20%, transparent); }
   .pico-grab h2 { margin: 0; padding: 6px 11px 4px; font-size: 13.5px; font-weight: 550; color: var(--muted-foreground); }

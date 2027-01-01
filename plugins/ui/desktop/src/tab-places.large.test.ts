@@ -133,17 +133,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               ),
             );
             yield* wheelBy(window, title, 400);
-            const wheeled = Date.now();
             const seen = yield* promise(() =>
               (title === "a.html"
                 ? frame(window, title).locator("html")
                 : viewOf(window, title).wheelAt()
               ).evaluate(
                 (each, before) =>
-                  new Promise<number>((resolve) => {
+                  new Promise<{ top: number; at: number }>((resolve) => {
                     const top = () => (each instanceof HTMLHtmlElement ? scrollY : each.scrollTop);
                     const look = () =>
-                      top() > before + 50 ? resolve(top()) : requestAnimationFrame(look);
+                      top() > before + 50
+                        ? resolve({ top: top(), at: performance.timeOrigin + performance.now() })
+                        : requestAnimationFrame(look);
                     look();
                   }),
                 old,
@@ -157,10 +158,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const unloaded = Number(
               yield* promise(() => window.page.evaluate(() => sessionStorage.getItem("unloaded"))),
             );
-            intervals.push(unloaded - wheeled);
+            intervals.push(unloaded - seen.at);
             const after = yield* topOf(window, title);
-            const context = `${title} round ${round}: old ${old}, seen ${seen}`;
-            expect(after, context).toBeGreaterThanOrEqual(seen - 2);
+            const context = `${title} round ${round}: old ${old}, seen ${seen.top}`;
+            expect(after, context).toBeGreaterThanOrEqual(seen.top - 2);
             expect(after, context).toBeLessThanOrEqual(old + 400 + 2);
             old = after;
           }
@@ -380,7 +381,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     400_000,
   );
   it.effect(
-    "keeps where its reader dragged the scrollbar to, with a pause in the drag, for text and for an HTML page",
+    "keeps where a scroll without input left the page, when it came in two steps with a pause, for text and for an HTML page",
     () =>
       Effect.gen(function* () {
         const { window, open, reload } = yield* setup;
@@ -389,41 +390,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["page-a", "a.html"],
         ] as const) {
           yield* open(window, link, title);
-          // A wide scrollbar that the system does not hide, so that the drag can take hold of its thumb.
-          const wide =
-            "::-webkit-scrollbar{width:24px;background:#ddd}::-webkit-scrollbar-thumb{background:#444}";
-          yield* promise(() =>
-            title === "a.html"
-              ? frame(window, title)
-                  .locator("html")
-                  .evaluate((root, css) => {
-                    const style = document.createElement("style");
-                    style.textContent = css;
-                    root.ownerDocument.head.append(style);
-                  }, wide)
-              : body(window, title).evaluate((each, css) => {
-                  const style = document.createElement("style");
-                  style.textContent = css;
-                  document.head.append(style);
-                  each.style.scrollbarWidth = "auto";
-                  each.style.scrollbarColor = "auto";
-                }, wide),
-          );
-          yield* promise(async () => {
-            const box = await viewOf(window, title).wheelAt().boundingBox();
-            if (box === null) throw new Error(`${title} has no box`);
-            const x = box.x + box.width - 12;
-            const y = box.y + 30;
-            await window.page.mouse.move(x, y);
-            await window.page.mouse.down();
-            await window.page.mouse.move(x, y + 20, { steps: 4 });
-            await window.page.waitForTimeout(1100);
-            await window.page.mouse.move(x, y + 90, { steps: 10 });
-            await window.page.mouse.up();
-          });
+          // A drag on the scrollbar reaches the page as a scroll without any wheel, touch, key or mouse input in the
+          // content. The scroll comes in two steps with a pause between them, and the Linux runner draws no
+          // scrollbar that a mouse could hold.
+          const goTo = (top: number) =>
+            promise(() =>
+              title === "a.html"
+                ? frame(window, title)
+                    .locator("html")
+                    .evaluate((_, to) => scrollTo({ top: to, behavior: "instant" }), top)
+                : body(window, title).evaluate(
+                    (each, to) => each.scrollTo({ top: to, behavior: "instant" }),
+                    top,
+                  ),
+            );
+          yield* goTo(300);
+          yield* Effect.sleep("1100 millis");
+          yield* goTo(900);
           yield* Effect.sleep("1 second");
           const place = yield* topOf(window, title);
-          expect(place, `${title} was dragged`).toBeGreaterThan(100);
+          expect(place, `${title} was scrolled`).toBeGreaterThan(800);
           yield* reload(window);
           yield* promise(() => tabTitled(window, title).click());
           yield* promise(() => viewOf(window, title).ready());

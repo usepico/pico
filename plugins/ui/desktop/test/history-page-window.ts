@@ -120,4 +120,4 @@ export const pressed = ({ page }: Window, name: string) =>
   page.getByRole("button", { name, exact: true }).getAttribute("aria-pressed");
 
 export const tabTitles = ({ page }: Window) =>
-  promise(() => page.locator(".dv-tab").allInnerTexts());
+  promise(() => page.locator(".dv-tab").allTextContents());

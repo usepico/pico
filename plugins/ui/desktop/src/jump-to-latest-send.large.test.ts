@@ -211,7 +211,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             page.evaluate(() =>
               [...document.querySelectorAll('[aria-label="Conversation"]')].map((each) => ({
                 top: each.scrollTop,
-                shown: each.getClientRects().length > 0,
+                shown: each.checkVisibility({ visibilityProperty: true }),
               })),
             ),
           );
@@ -221,7 +221,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.evaluate(() => {
             const visible = [...document.querySelectorAll('[aria-label="Conversation"]')].find(
-              (each) => each.getClientRects().length > 0,
+              (each) => each.checkVisibility({ visibilityProperty: true }),
             );
             visible?.scrollBy({ top: -3000 });
           }),
@@ -233,7 +233,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             Object.assign(window, { glides: log });
             for (const each of document.querySelectorAll('[aria-label="Conversation"]'))
               new MutationObserver(() => {
-                if (each.hasAttribute("data-gliding")) log.push(each.getClientRects().length > 0);
+                if (each.hasAttribute("data-gliding"))
+                  log.push(each.checkVisibility({ visibilityProperty: true }));
               }).observe(each, { attributes: true, attributeFilter: ["data-gliding"] });
           }),
         );

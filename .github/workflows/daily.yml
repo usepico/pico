@@ -28,7 +28,9 @@ jobs:
               bun run typecheck
           - suite: tests
             system: ubuntu-latest
-            commands: bun run test:all
+            commands: |
+              bun run test:all
+              bun run tear:loop
           - suite: slow tests 1/2
             system: ubuntu-latest
             commands: bun run test:large --shard=1/2

@@ -21,6 +21,7 @@
       ]
     },
     "plugins/*": { "entry": [] },
+    "plugins/loop": { "entry": ["test/*.tear.ts"] },
     "plugins/automation": { "entry": ["test/host.ts"] },
     "plugins/automation-tools": { "entry": ["test/host.ts"] },
     "plugins/ui/desktop": {

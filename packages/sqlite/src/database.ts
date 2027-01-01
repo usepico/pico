@@ -1,10 +1,9 @@
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+// @effect-diagnostics nodeBuiltinImport:off
+import { realpathSync, statSync } from "node:fs";
 import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import { migrate, type Migrations } from "./migrate.ts";
 
@@ -22,11 +21,13 @@ const opened = new Map<string, string>();
 // SQLite gives each name of a file, a symlink or a hard link, its own -wal, so a second connection
 // through another name could corrupt the database. The file's identity is its device and inode.
 const identity = (file: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const { dev, ino } = yield* fs.stat(file);
-    return { id: `${dev}:${Option.getOrElse(ino, () => file)}`, path: yield* fs.realPath(file) };
-  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+  Effect.sync(() => {
+    const { dev, ino } = statSync(file, { bigint: true });
+    return {
+      id: `${dev}:${ino}`,
+      path: realpathSync(file),
+    };
+  });
 
 const claim = (file: string) =>
   Effect.flatMap(identity(file), ({ id, path }) =>

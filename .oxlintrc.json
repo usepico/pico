@@ -64,7 +64,9 @@
         "plugins/ui/mobile/scripts/**",
         "plugins/ui/page/scripts/**",
         "plugins/ui/page/src/home.ts",
-        "plugins/devices/src/host-name.ts"
+        "plugins/devices/src/host-name.ts",
+        "packages/kernel/src/testing/index.ts",
+        "packages/sqlite/src/database.ts"
       ],
       "rules": {
         "import/no-nodejs-modules": "off"

@@ -163,22 +163,22 @@ catcher = { test = 'scripts/lint-script.test.ts', title = 'fails naming a failin
 [[mutant]]
 id = 'lint: passes when a check fails'
 file = 'package.json'
-find = 'lint:layout lint:locators lint:exports lint:mutants",'
-replace = 'lint:layout lint:locators lint:exports lint:mutants || true",'
+find = 'lint:layout lint:locators lint:session-data lint:exports lint:mutants",'
+replace = 'lint:layout lint:locators lint:session-data lint:exports lint:mutants || true",'
 catcher = { test = 'scripts/lint-script.test.ts', title = 'fails naming a failing check, and still runs the checks after it' }
 
 [[mutant]]
 id = 'lint: names no failed check'
 file = 'package.json'
-find = '"bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:locators lint:exports lint:mutants"'
-replace = '"s=0; for check in lint:oxlint lint:deps lint:tiers lint:layout lint:locators lint:exports lint:mutants; do bun run --silent $check || s=1; done; exit $s"'
+find = '"bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:locators lint:session-data lint:exports lint:mutants"'
+replace = '"s=0; for check in lint:oxlint lint:deps lint:tiers lint:layout lint:locators lint:session-data lint:exports lint:mutants; do bun run --silent $check || s=1; done; exit $s"'
 catcher = { test = 'scripts/lint-script.test.ts', title = 'runs and names each of two failing checks in different positions' }
 
 [[mutant]]
 id = 'lint: fails when every check passes'
 file = 'package.json'
-find = 'lint:layout lint:locators lint:exports lint:mutants",'
-replace = 'lint:layout lint:locators lint:exports lint:mutants && false",'
+find = 'lint:layout lint:locators lint:session-data lint:exports lint:mutants",'
+replace = 'lint:layout lint:locators lint:session-data lint:exports lint:mutants && false",'
 catcher = { test = 'scripts/lint-script.test.ts', title = 'runs every lint: check in order and passes when none fails' }
 
 [[mutant]]
@@ -563,3 +563,10 @@ file = 'tsconfig.ui.json'
 find = '"lib": ["ESNext", "DOM", "DOM.Iterable"]'
 replace = '"lib": ["ESNext"]'
 catcher = { test = 'scripts/typecheck-rules.test.ts', title = "checks a UI plugin with the browser's types, as pico checks a user's when it starts" }
+
+[[mutant]]
+id = 'lint: the session data check runs nothing'
+file = 'package.json'
+find = '"lint:session-data": "bun scripts/check-session-data.ts"'
+replace = '"lint:session-data": "true"'
+catcher = { test = 'scripts/lint-script.test.ts', title = 'runs every lint: check in order and passes when none fails' }

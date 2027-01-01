@@ -17,6 +17,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@anomaly/tear": "catalog:",
     "@usepico/kernel": "workspace:*"
   }
 }

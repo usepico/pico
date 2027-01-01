@@ -94,7 +94,8 @@ const styles = (id: string) => `
   .pico-docks { flex: 1; min-height: 0; position: relative; }
   .pico-space-dock { position: absolute; inset: 0 8px 8px 0; }
   .pico-space-dock.pico-no-sidebar { left: 8px; }
-  .pico-space-dock[hidden] { display: none; }
+  .pico-space-dock[hidden] { display: block; visibility: hidden; clip-path: inset(100%); }
+  .pico-space-dock[hidden] :is(:popover-open, :modal) { display: none !important; transition: none !important; }
   .pico-docks .dockview-theme-light {
     color-scheme: inherit;
     --dv-group-view-background-color: var(--background);

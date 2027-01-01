@@ -1,6 +1,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
+import type { SessionId } from "@usepico/transcript/api";
 import { AutomationApi } from "@usepico/automation/api";
 import { type EndState, type JobId, JobsApi } from "@usepico/jobs/api";
 import { AutomationToolsApi } from "./api.ts";
@@ -73,8 +74,11 @@ export const keeper = (store: Store) => {
     return Effect.gen(function* () {
       const answer = yield* retried(begin(store, start));
       // Stopped before its execution began, or its execution was deleted after its job was cancelled.
-      if (answer._tag === "NotFound" && !(yield* retried(isRunning(start))))
-        return yield* retried(store.remove(id));
+      if (answer._tag === "NotFound" && !(yield* retried(isRunning(start)))) {
+        yield* retried(store.remove(id));
+        yield* Deferred.succeed(answered, { _tag: "NoSession" });
+        return;
+      }
       if (answer._tag === "NoAutomation" || answer._tag === "InvalidPayload") {
         yield* retried(store.remove(id));
         yield* Deferred.succeed(answered, answer);
@@ -116,5 +120,20 @@ export const keeper = (store: Store) => {
       return true;
     });
 
-  return { keep, stop };
+  // Fails, instead of trying again, so that the delete of the session stops and can be asked again.
+  // A start whose execution has not begun keeps its stopped row: its keeper ends it when it gets there.
+  const forget = (session: SessionId) =>
+    Effect.gen(function* () {
+      yield* Effect.forEach(
+        yield* store.stopSession(session),
+        (id) =>
+          Effect.gen(function* () {
+            const answer = yield* interrupt(id);
+            if (answer._tag !== "NotFound") yield* store.remove(id);
+          }).pipe(Effect.orDie),
+        { concurrency: "unbounded", discard: true },
+      );
+    });
+
+  return { keep, stop, forget };
 };

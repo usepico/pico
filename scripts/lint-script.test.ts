@@ -74,6 +74,7 @@ it("runs every lint: check in order and passes when none fails", () => {
     ["lint:tiers", "bun scripts/check-test-tiers.ts"],
     ["lint:layout", "bun scripts/check-layout.ts"],
     ["lint:locators", "bun scripts/check-test-locators.ts"],
+    ["lint:session-data", "bun scripts/check-session-data.ts"],
     ["lint:exports", "knip"],
     ["lint:mutants", "catchwire check"],
   ]);

@@ -222,6 +222,7 @@ export const showLayout = (
         const shown = space.id === current;
         if (space.element.hidden !== shown) continue;
         space.element.hidden = !shown;
+        space.element.inert = !shown;
         if (shown) fitSpace(space);
       }
       showStrip(strip, spaces, current, stripActions(), renaming.field());

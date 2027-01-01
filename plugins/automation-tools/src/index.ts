@@ -15,11 +15,13 @@ import {
 } from "@usepico/kernel-api";
 import { AutomationApi } from "@usepico/automation/api";
 import { JobId, JobsApi } from "@usepico/jobs/api";
+import { LoopApi } from "@usepico/loop/api";
 import { ToolsApi } from "@usepico/tools/api";
 import { newUlid } from "@usepico/ulid";
 import { AutomationToolsApi } from "./api.ts";
 import { automationsGroup } from "./group.ts";
 import { type Answer, keeper } from "./keeper.ts";
+import { deleteWait } from "./limits.ts";
 import {
   executionText,
   failure,
@@ -34,12 +36,12 @@ import { openStore } from "./store.ts";
 type RootServices = Actions | Uses<typeof AutomationApi.name> | Uses<typeof JobsApi.name>;
 
 export const automationTools = Plugin.define(AutomationToolsApi, {
-  requires: [KernelApi, AutomationApi, JobsApi, ToolsApi],
+  requires: [KernelApi, AutomationApi, JobsApi, LoopApi, ToolsApi],
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const store = yield* openStore(yield* Paths.data);
-      const { keep, stop } = keeper(store);
+      const { keep, stop, forget } = keeper(store);
       // The kernel stops a call's calls when it ends, so calls that outlive a start run as roots.
       const root = yield* Deferred.make<Context.Context<RootServices>>();
       const inBackground = <A>(work: Effect.Effect<A, never, RootServices>) =>
@@ -63,6 +65,11 @@ export const automationTools = Plugin.define(AutomationToolsApi, {
             Deferred.succeed(root, context),
           ),
         { stage: "extend" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.deleted,
+        (deleted) => Effect.as(forget(deleted.session), deleted),
+        { stage: "extend", timeout: deleteWait },
       );
       yield* Hooks.on(
         ToolsApi.hooks.register,

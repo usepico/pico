@@ -11,6 +11,7 @@
       "plugins/ui/mobile"
     ],
     "catalog": {
+      "@anomaly/tear": "0.4.0",
       "@capacitor/cli": "9.2.1",
       "@capacitor/core": "9.2.1",
       "@capacitor/ios": "9.2.1",
@@ -69,12 +70,13 @@
     "fmt:check": "oxfmt --check",
     "fmt:check:rust": "cargo fmt --all --check",
     "install:home": "bun scripts/install-home.ts",
-    "lint": "bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:locators lint:exports lint:mutants",
+    "lint": "bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:locators lint:session-data lint:exports lint:mutants",
     "lint:oxlint": "oxlint",
     "lint:deps": "bun scripts/check-deps.ts",
     "lint:tiers": "bun scripts/check-test-tiers.ts",
     "lint:layout": "bun scripts/check-layout.ts",
     "lint:locators": "bun scripts/check-test-locators.ts",
+    "lint:session-data": "bun scripts/check-session-data.ts",
     "lint:exports": "knip",
     "lint:mutants": "catchwire check",
     "mobile": "bun plugins/ui/mobile/scripts/start.ts",
@@ -87,6 +89,7 @@
     "test:all": "bun --bun run vitest run",
     "test:large": "bun --bun run vitest run --config vitest.large.config.ts",
     "test:rust": "cargo test --workspace --locked",
+    "tear:loop": "bun plugins/loop/test/run-tear.ts",
     "vendor:effect": "bun scripts/vendor-effect.ts"
   },
   "devDependencies": {

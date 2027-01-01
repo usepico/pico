@@ -3414,3 +3414,60 @@ file = 'plugins/ui/desktop/src/main/runs.ts'
 find = 'iso img vhd vhdx'
 replace = 'vhd vhdx'
 catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
+
+[[mutant]]
+id = 'desktop shell: a Space that is not shown loses its boxes, and with them the scroll places in it'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''{ display: block; visibility'''
+replace = '''{ display: none; visibility'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'keeps a conversation scrolled up where it was, for a Space made after the scroll and for one that existed' }
+
+[[mutant]]
+id = 'desktop shell: a Space that is not shown loses its boxes, and an HTML page in it its place'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''{ display: block; visibility'''
+replace = '''{ display: none ; visibility'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'keeps an HTML page scrolled down where it was through three visits to another Space' }
+
+[[mutant]]
+id = 'desktop shell: a Space that is not shown paints what its elements set visible'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = ''' clip-path: inset(100%);'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop shell: a Space that is not shown does not hide itself by visibility'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''{ display: block; visibility: hidden;'''
+replace = '''{ display: block;'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop spaces: a Space that is not shown takes clicks, Tab and the accessibility tree'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''        space.element.inert = !shown;
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop shell: a popover open in a Space that is not shown sets itself visible'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''.pico-space-dock[hidden] :is(:popover-open, :modal) { display: none !important; '''
+replace = '''.pico-space-dock[hidden] :is(:popover-open, :modal) { '''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop shell: a modal dialog open in a Space that is not shown stays painted'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = ''':is(:popover-open, :modal) {'''
+replace = ''':is(:popover-open) {'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of a modal dialog it left open or opened late' }
+
+[[mutant]]
+id = 'desktop shell: a popover or modal fading out in a Space that is not shown stays painted'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''display: none !important; transition: none !important; }'''
+replace = '''display: none !important; }'''
+catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }

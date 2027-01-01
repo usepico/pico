@@ -177,8 +177,9 @@ export class Drafts extends Context.Service<
     // once; answers from, moving nothing, when the device cannot store the move. Every other operation
     // of Drafts takes any id the draft had for its draft, for as long as the draft exists.
     readonly move: (from: SessionId, to: SessionId) => Effect.Effect<SessionId>;
-    // Every move, in the order they were made, each once, also those a draft was moved by before the
-    // window started. A reader that is busy loses none.
+    // Every move while the window runs, in the order they were made, each once. A reader that is busy
+    // loses none. When the window starts, it tells each old id of a draft once, with the id the draft has
+    // now.
     readonly moves: Stream.Stream<Move>;
     // Tells which model the user chose, in a draft or in a session.
     readonly chose: (model: ModelRef) => Effect.Effect<void>;

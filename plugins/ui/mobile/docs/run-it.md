@@ -1,7 +1,13 @@
 # Run it
 
-```sh
+```text
 bun run mobile -- [--home <dir>] [--simulator <udid>]
+```
+
+The brackets mark what you may leave out. This runs it on its own simulator:
+
+```sh
+bun run mobile
 ```
 
 - It finds the pico home the way the `usepico` command does.

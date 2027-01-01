@@ -14,7 +14,7 @@ The front end keeps data in a SQLite database on the device, in OPFS, in a worke
 - Only pico's own answers are written to the copy of a session.
 - Only `pico/conversation-ui/gone` deletes a copy, with the draft of its session. It is asked about each draft without a start too.
 - The device keeps the id of a session it deletes only once `pico/transcript` says it was deleted. So a window that starts while pico is stopped shows it as deleted.
-- The oldest copies of all plugins and picos go when their total passes 100 MB.
+- When the copies of all plugins and picos together pass 100 MiB, the key used longest ago goes first, with all its parts.
 - A plugin's layer and components get the services of `@usepico/ui/client` and nothing else of the page, so no plugin reaches the device database.
 
 ## For people who change this package

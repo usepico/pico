@@ -39,7 +39,7 @@ A prefix stays with its pico: the copies of sessions the connected pico does not
 
 A shell publishes the tabs it has to `shownTabs`, first once the saved ones are back, and then after each change. A tab that moves is in every value. Each value also names the Feature the current Space's sidebar is set to show, also while it is hidden, or null.
 
-`pico/workspaces-ui` discards a blank draft whose tab is in none of the values.
+`pico/workspaces-ui` discards a blank draft that none of the values shows, if a tab showed it in this window or it existed when the window started. A blank draft it made just now, whose tab was never shown, stays.
 
 ## Commands of the shell
 

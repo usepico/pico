@@ -333,7 +333,10 @@ it("keeps capturing until three captures in a row agree", async () => {
   expect(waits).toBe(4);
 });
 
-it("takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows it", async () => {
+// The stand-in answers for a paired host, with a bar and the host's name, while the page finds the daemon through a
+// home file, which the real app never combines with a paired host. The picture shows what a person with a paired
+// host sees; the home file is only how the window reaches the test's daemon.
+it("takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows a paired host's", async () => {
   const [outcome] = await takeRun([
     {
       plugin: "phoned",
@@ -362,4 +365,27 @@ it("takes the phone's page of a plugin that asks for it, at a phone's size, as t
   expect(outcome).toHaveProperty("png");
   const { width, height } = decode((outcome as { png: Uint8Array }).png);
   expect([width, height]).toEqual([780, 1688]);
+}, 180_000);
+
+it("draws a mark on an element at the window's corner whole, not cut by the picture's edge", async () => {
+  const [outcome] = await takeRun([
+    {
+      plugin: "cornered",
+      prepare: () => Effect.void,
+      shots: [
+        {
+          name: "corner",
+          wait: "body",
+          shoot: ["body"],
+          margin: 0,
+          marks: [{ on: "body", label: "1" }],
+        },
+      ],
+    },
+  ]);
+  expect(outcome).toHaveProperty("png");
+  const { width, pixels } = decode((outcome as { png: Uint8Array }).png);
+  const at = (32 * width + 32) * 4;
+  const [red = 0, green = 0, blue = 0] = pixels.slice(at, at + 3);
+  expect([red, green, blue]).toEqual([0xd6, 0x33, 0x6c]);
 }, 180_000);

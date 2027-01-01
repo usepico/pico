@@ -12,7 +12,7 @@ UiPlugin.define(api, {
 });
 ```
 
-A handler gets its own copy of the value. What it changes in place reaches nothing else unless it returns that value. So a value of `UiHook.define` holds only data `structuredClone` copies: no functions and no class instances.
+A handler is pure: the window runs it again each time the value or the list of handlers changes, so it must give the same answer for the same value. It gets its own copy of the value, and what it changes in place reaches nothing else unless it returns that value. So a value of `UiHook.define` holds only data `structuredClone` copies: no functions and no class instances.
 
 ## Change handlers while the window runs
 

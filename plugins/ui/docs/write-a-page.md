@@ -1,6 +1,6 @@
 # Write the page half of a plugin
 
-A plugin shows something in pico's window with a second entry point, `./ui`, next to its daemon entry. The window loads `./ui` from source; the daemon keeps no UI data. Titles, layout and the like live in the front-end code and on the device that runs it.
+A plugin shows something in pico's window with a second entry point, `./ui`, next to its daemon entry. The daemon is pico's background process, and this second half, which runs in the window, is the page half. The window loads `./ui` from source; the daemon keeps no UI data. Titles, layout and the like live in the front-end code and on the device that runs it.
 
 ## The three files
 
@@ -59,12 +59,50 @@ export default UiPlugin.define(UiPlugin.api("acme/hello-ui", { features: [Hello]
 
 Put the three files in `<home>/user/plugins/hello-ui/`, then run the check and restart from [the write-plugin skill](../../guide/skills/write-plugin/SKILL.md).
 
+## A tab with state
+
+A Feature keeps what changes in a model. A message says what happened, `update` answers each message with the next model, and `view` draws the model. This Feature counts clicks:
+
+```ts
+import * as Schema from "effect/Schema";
+import * as Feature from "effect/ui/Feature";
+import * as Html from "effect/ui/html/Html";
+import * as UiSchema from "effect/ui/UiSchema";
+import { UiPlugin } from "@usepico/ui/client";
+
+class Counter extends Feature.Service<Counter>()("acme/hello-ui/counter", {
+  props: Schema.Struct({}),
+}) {}
+
+const Message = UiSchema.TaggedEnum({ Clicked: {} });
+
+const View = Html.component({
+  name: "Counter",
+  props: Counter.props,
+  model: Schema.Struct({ count: Schema.Int }),
+  message: Message,
+}).make({
+  init: () => ({ count: 0 }),
+  update: { Clicked: ($) => $.evolve({ count: (n) => n + 1 }) },
+  view: (h, model) =>
+    h.button.on("click", Message.Clicked()).children(`Clicked ${model.count} times`),
+});
+
+export default UiPlugin.define(UiPlugin.api("acme/hello-ui", { features: [Counter] }), {
+  features: Counter.toLayer(View),
+  tabs: [Counter],
+  titles: [UiPlugin.title(Counter, "Counter")],
+});
+```
+
+Effect's own examples of components, state, forms and commands are in a release at `packages/kernel-api/node_modules/effect/ai-docs/src/90_ui/`. Start with `01_basics/01_component.ts`.
+
 ## Rules for `src/ui.ts`
 
 - Default-export `UiPlugin.define` of a `UiPlugin.api` that carries your plugin's name.
 - Import from `@usepico/ui/client`, and from the `/api` entries of other plugins. Reach pico/server only through `Daemon` ([Read sessions and call pico](read-sessions.md)).
 - Every page half runs on the window's one copy of effect, pico's own. A plugin that uses something this copy lacks is turned off alone, or the part that uses it shows the error.
-- A page half runs in a browser: no `node:` modules. [page-build](../../../packages/page-build/README.md) lists what keeps a plugin out of the page.
+- A page half runs in a browser: no `node:` modules. [Page halves](../../../packages/page-build/docs/page-halves.md) lists what keeps a plugin out of the page, which turns the plugin off.
 
 ## Features, the screens of a plugin
 

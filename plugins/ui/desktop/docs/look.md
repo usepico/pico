@@ -2,7 +2,7 @@
 
 The window is made of islands. The strip and the sidebar lie on the `sidebar` token. Each Panel is a `background` card with 8 px around it.
 
-Every color in the window's CSS is a token or a mix of tokens, except a Panel's edge and the 1 px outline rings of its floating layers. So a theme plugin restyles the rest, shadows included. [Colors, icons and CSS](../../docs/colors-icons-css.md) says how a plugin takes its colors from tokens.
+Every color in the window's CSS is a token or a mix of tokens, except the edge rings and the soft shadow of a Panel, and the 1 px outline rings of the menu, the notices and the switcher, which are fixed `rgb()` colors. A theme plugin restyles the rest. The drop shadow of a floating layer comes from `--shadow`. [Colors, icons and CSS](../../docs/colors-icons-css.md) says how a plugin takes its colors from tokens.
 
 ## The strip
 

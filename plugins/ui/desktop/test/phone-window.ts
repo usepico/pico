@@ -11,20 +11,16 @@ const methods = [
   "readHome",
   "readPairing",
   "writePairing",
-  "deviceName",
-  "scan",
   "pageStatus",
   "beginPage",
   "putPageFile",
   "finishPage",
-  "pendingLink",
   "pageOffered",
   "usePage",
   "pageStarted",
   "pageFailed",
   "atRoot",
   "showInstalledPage",
-  "showStoredPage",
   "addListener",
 ];
 
@@ -88,8 +84,11 @@ interface PhoneWindow {
 }
 
 // Loads the `phone` page that the home's daemon built into a 390 by 844 Electron window, with a stand-in for
-// the bridge of the iOS app's Capacitor that answers as the app does, and the touch input of a phone: a coarse
-// pointer and no hover, which the page's styles ask about.
+// the bridge of the iOS app's Capacitor, and the touch input of a phone: a coarse pointer and no hover, which the
+// page's styles ask about. The stand-in answers as the app does for a host that is paired, with a bar and the
+// host's name, because the picture shows what a person with a paired host sees. The page reaches its daemon
+// through a home file, which the real app never combines with a paired host: that file is only how this window
+// finds the test's daemon.
 export const phoneWindow = (home: string, { args = [], env = process.env }: PhoneOptions = {}) =>
   Effect.gen(function* () {
     const pages = `${home}/page`;
@@ -122,11 +121,10 @@ export const phoneWindow = (home: string, { args = [], env = process.env }: Phon
       page.addInitScript(
         ({ names, shown, host }) => {
           const answers: Record<string, unknown> = {
-            deviceName: { name: "iPhone" },
             pageStatus: {
               text: JSON.stringify({ shown, ready: null, refused: null, detour: false }),
             },
-            // The app has a bar for every host but the home of `bun run mobile`.
+            // The app has a bar for a paired host.
             atRoot: { bar: true },
           };
           const listeners = new Map<string, (payload: unknown) => void>();

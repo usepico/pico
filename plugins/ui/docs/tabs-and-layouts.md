@@ -1,6 +1,6 @@
 # Tabs, titles and layouts
 
-What a plugin lists in `UiPlugin.define` so that the window can show its Features as tabs, sidebars and layouts. Each Feature here must open with no props. A Feature that needs props opens only through `Layout.open` or an opener ([Open tabs](open-tabs.md)).
+What a plugin lists in `UiPlugin.define` so that the window can show its Features as tabs, sidebars and layouts. A Feature that `tabs`, `sidebars`, `bar` or the sidebar of a preset lists must open with no props, that is, declare `props: Schema.Struct({})`. A Feature that needs props opens through `Layout.open` or an opener ([Open tabs](open-tabs.md)). Titles, marks and the tabs of a preset take props.
 
 ## A tab in the + menu
 

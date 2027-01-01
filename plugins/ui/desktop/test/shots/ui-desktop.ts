@@ -25,14 +25,24 @@ export const uiDesktop: PluginShots = {
       const docs = yield* scene.workspace("docs");
       yield* billing.create(left);
       yield* billing.create(right);
-      // A run that is still going has no reply text, so the picture holds no footer with the time it was written.
-      const running = (session: string, key: string, user: string) =>
+      // A run with no end keeps its reply on show without the footer that holds the time it was written.
+      const running = (session: string, key: string, user: string, text: string) =>
         scene.call("pico/transcript/write", {
           session,
-          entries: runEntries({ id: key, user, text: "", open: true }).slice(0, 2),
+          entries: runEntries({ id: key, user, text, open: true }),
         });
-      yield* running(left, "01KDVDNAZ9GMVY4WD7SY5WW0D1", "Where is the tax on an invoice rounded?");
-      yield* running(right, "01KDVDNAZ9GMVY4WD7SY5WW0D2", "Add a retry to the webhook handler");
+      yield* running(
+        left,
+        "01KDVDNAZ9GMVY4WD7SY5WW0D1",
+        "Where is the tax on an invoice rounded?",
+        "It is rounded per line in `invoice.ts`, then summed.",
+      );
+      yield* running(
+        right,
+        "01KDVDNAZ9GMVY4WD7SY5WW0D2",
+        "Add a retry to the webhook handler",
+        "I will retry a failed delivery three times, with a growing pause.",
+      );
       yield* billing.chat(
         id(2),
         asking([{ question: "Which database?", options: [{ label: "Postgres" }] }]),
@@ -66,6 +76,12 @@ export const uiDesktop: PluginShots = {
       wait: `section[aria-label="Session ${right}"]`,
       shoot: ["body"],
       margin: 0,
+      marks: [
+        { on: ".pico-space-chips", label: "1" },
+        { on: ".pico-sidebar-name", label: "2" },
+        { on: ".dv-view:last-child > .dv-groupview:not(.dv-edge-group)", label: "3" },
+        { on: ".dv-groupview:not(.dv-edge-group) .dv-tab", label: "4" },
+      ],
     },
   ],
 };

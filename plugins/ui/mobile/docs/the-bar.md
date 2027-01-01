@@ -7,6 +7,7 @@ The app's own web view draws the bar of hosts and the sheet of hosts, with icons
 - While a host's page loads, and while it is at its root.
 - Not for a page that started without saying where it is.
 - A page says it is not at its root while one of its menus or dialogs is open, and the app then moves the bar out of sight.
+- Not while the keyboard shows.
 
 A host's page that has said with `atRoot` that the app has a bar keeps its root page clear of the bar by `--pico-bar-room`, which plugin styles may use, and draws the fade in its own colors.
 

@@ -8,4 +8,4 @@ The phone reaches pico through a relay. A shell that does the same uses two func
 Rules for the shell:
 
 - Keep the credential in the shell, out of the device database.
-- Once pico refuses the credential, answer from the source with a reason and no target, so that nothing dials the relay again. `expired` and `refused` are the failures that mean this.
+- Once pico refuses the credential, answer from the source with a reason and no target, so that nothing dials the relay again. `relayed` fails with `refused` for this. `expired` comes only from `pairThrough`, when the pairing link is older than its 10 minutes.

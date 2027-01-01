@@ -18,7 +18,7 @@
 
 A device with no usable saved layout for a home starts from the layout named by `pico/ui/first-open`. The window knows no plugin by name.
 
-- It saves nothing while its one Space is as it made it. A quit before the layout was applied leaves the next start a first open.
+- With `null` or an unknown preset the first Space stays blank, and the window saves it like any layout. Only while the first open still waits for plugins to load or for its preset to be laid out does the window save nothing, as long as its one Space is as it made it. A quit before the layout was applied leaves the next start a first open.
 - [Tabs, titles and layouts](../../docs/tabs-and-layouts.md) says how a plugin offers a layout.
 
 ## Limits of an empty Panel

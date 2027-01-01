@@ -46,8 +46,8 @@ const markOver = (page: Page, marks: ReadonlyArray<Mark>) =>
       mark.textContent = label;
       Object.assign(mark.style, {
         position: "fixed",
-        left: `${box.left - 10}px`,
-        top: `${box.top - 10}px`,
+        left: `${Math.max(0, box.left - 10)}px`,
+        top: `${Math.max(0, box.top - 10)}px`,
         width: "22px",
         height: "22px",
         borderRadius: "11px",

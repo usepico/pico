@@ -19,10 +19,9 @@ commands: [{ id: "acme/todo-ui/open-first", label: "Open the first todo", run: E
 ```
 
 - The answer is `{ feature, props, where }`, with optional `from`, `focus`, `at` and `into`. These mean what they do for [`Layout.open`](open-tabs.md). The tab opens the way a `Layout.open` with no caller of its own does.
-- To start from an open tab, as that tab's own request would, return that tab as `from`.
+- To start from an open tab, as that tab's own request would, return that tab as `from`. The phone ignores `from`.
 - The window runs the command with the plugin's own services, while the plugin's layer is open.
 - A command that cannot act fails with `CommandFailed` and one line for the person. Whoever ran it shows the line.
-- The command's body normally starts inside the DOM event that issued it and runs there until it first waits or has run many steps. Shared state it writes at once is there for the next render.
 
 ### Ask for the focus
 
@@ -40,8 +39,11 @@ A component that answers the + of a Panel and Mod+T names its id in the `NewTab`
 
 ```ts
 NewTab.on("extend", () => "pico/palette-ui/box"); // in hooks
-const requests = yield * NewTabRequests; // in the component
-requests("pico/palette-ui/box"); // Stream<{ panel, tabs }>
+
+Effect.gen(function* () {
+  const requests = yield* NewTabRequests; // in the component
+  return requests("pico/palette-ui/box"); // Stream<{ panel, tabs }>
+});
 ```
 
 - Each request carries the `PanelId` of the Panel that asked, and the tabs of that Panel, the active one first.

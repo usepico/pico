@@ -20,8 +20,8 @@ OpenLink(h, {
 - `plain` says what a plain click does: `reuse` or `reveal` (see [Open tabs](open-tabs.md)). `OpenLink` runs `Links` and opens the target itself.
 - `opener.claimed` tells whether a plugin has claimed the link. An unclaimed link does nothing.
 - `opener.link` adds `role="link"`, `tabindex="0"` and Enter to a claimed element, and `opener.frame` adds the click.
-- The claim stays while the `href` and `base` stay.
-- A click that leaves a selection opens nothing, so that a drag across a link selects.
+- The claim is worked out again when the `href` or `base` changes, and when a plugin's list of handlers changes.
+- A click that ends a drag across text opens nothing, so that the drag selects. A click without a press, such as a screen reader's or a script's, opens.
 - A click for which `isMod` holds, or Enter with those keys, opens with `beside`. A Mac's Control+click is a right click and opens nothing.
 - Draw with `OpenLink` each link that does not open in the system's browser or mail app.
 

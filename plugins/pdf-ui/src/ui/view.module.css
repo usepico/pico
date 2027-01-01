@@ -13,6 +13,9 @@
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
+}
+
+.scroller:not(:empty) {
   background: var(--muted);
 }
 

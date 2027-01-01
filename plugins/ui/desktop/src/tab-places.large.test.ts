@@ -533,6 +533,57 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     400_000,
   );
+  it.effect(
+    "keeps where its reader scrolled to, not where a script of the page or of the window put it",
+    () =>
+      Effect.gen(function* () {
+        const { window, open, reload } = yield* setup;
+        for (const [link, title] of [
+          ["log", "harbor.txt"],
+          ["page-a", "a.html"],
+        ] as const) {
+          yield* open(window, link, title);
+          yield* wheelBy(window, title, 900);
+          yield* settled(topOf(window, title), (top) => top > 500, "20 seconds");
+          const place = yield* topOf(window, title);
+          yield* Effect.sleep("1 second");
+          yield* promise(() =>
+            title === "a.html"
+              ? frame(window, title)
+                  .locator("html")
+                  .evaluate(() => scrollTo(0, 300))
+              : body(window, title).evaluate((each) => void (each.scrollTop = 300)),
+          );
+          yield* scrolledTo(window, title, 300);
+          yield* Effect.sleep("1 second");
+          yield* reload(window);
+          yield* promise(() => tabTitled(window, title).click());
+          yield* promise(() => viewOf(window, title).ready());
+          yield* scrolledTo(window, title, place);
+        }
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+
+  it.effect(
+    "keeps the place of a rendered markdown file apart from the place of its source",
+    () =>
+      Effect.gen(function* () {
+        const { window, open } = yield* setup;
+        yield* open(window, "notes", "notes.md");
+        yield* wheelBy(window, "notes.md", 900);
+        yield* settled(topOf(window, "notes.md"), (top) => top > 500, "20 seconds");
+        const rendered = yield* topOf(window, "notes.md");
+        const radio = (name: string) =>
+          window.page.getByRole("radiogroup", { name: "Shown by" }).getByRole("radio", { name });
+        yield* promise(() => radio("pico/files-ui").click());
+        yield* promise(() => body(window, "notes.md").locator("text=Harbor notes").waitFor());
+        yield* scrolledTo(window, "notes.md", 0);
+        yield* promise(() => radio("pico/markdown-preview").click());
+        yield* scrolledTo(window, "notes.md", rendered);
+      }).pipe(Effect.scoped),
+    400_000,
+  );
 });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {

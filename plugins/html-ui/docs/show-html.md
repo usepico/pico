@@ -15,6 +15,10 @@ A new version of a page takes the old one's place when it has loaded, or after 1
 
 A page whose head waits for a server that never answers stays blank until the browser gives up, as in any browser.
 
+## Place
+
+`top`, in pixels, is where the first version starts scrolled. Each time the reader scrolls the page, the frame's element sends a bubbling `scrolledEvent` of `@usepico/files-ui/api` whose `detail` is the new top, and a scroll the reader did not make sends none. `pico/files-ui` keeps that place for the tab and gives it back as `top`. A page in a reply gets no `top`, and nothing above it listens, so it keeps no place.
+
 ## Theme
 
 The page starts with pico's theme tokens as CSS custom properties and a small base style, both in a cascade layer, so any rule of the page wins.

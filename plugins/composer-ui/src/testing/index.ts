@@ -73,6 +73,12 @@ export const referenceOf = ({ session, data }: AddInput) => ({
   height: 30,
 });
 
+export type TakeBackAnswer =
+  | { readonly _tag: "TakenBack" }
+  | { readonly _tag: "NotAnInput" }
+  | { readonly _tag: "NoSession" }
+  | DaemonFailed;
+
 export type InterruptAnswer =
   | { readonly _tag: "Interrupted"; readonly seq: number }
   | { readonly _tag: "Idle" }
@@ -86,6 +92,10 @@ export const sendDouble = () => {
   const answers: Array<SendAnswer> = [];
   const failures: Array<DaemonFailed> = [];
   const interrupted: Array<string> = [];
+  const takenBack: Array<{ readonly session: string; readonly input: number }> = [];
+  const takeBackAnswers: Array<TakeBackAnswer> = [];
+  // The name of each action called, in the order of the calls.
+  const calls: Array<string> = [];
   const interruptAnswers: Array<InterruptAnswer> = [];
   const holds: Array<Deferred.Deferred<void>> = [];
   const sendHolds: Array<Deferred.Deferred<void>> = [];
@@ -115,6 +125,11 @@ export const sendDouble = () => {
       const hold = interruptHolds.shift();
       return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
     });
+  const takeBack = (input: { readonly session: string; readonly input: number }) => {
+    takenBack.push(input);
+    const next = takeBackAnswers.shift() ?? { _tag: "TakenBack" };
+    return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
+  };
   const modelHolds: Array<Deferred.Deferred<void>> = [];
   const model = ({ session }: { readonly session: string }): Effect.Effect<unknown, DaemonFailed> =>
     Effect.suspend(() => {
@@ -142,6 +157,11 @@ export const sendDouble = () => {
     sent,
     added,
     interrupted,
+    takenBack,
+    calls,
+    // Answers the next pico/rewind-ui/take-back with this; it answers TakenBack when none is queued.
+    answerTakeBackNext: (answer: TakeBackAnswer) =>
+      Effect.sync(() => void takeBackAnswers.push(answer)),
     // The sessions asked about by pico/loop/model, which the window asks to find out whether pico is away.
     asked,
     // Makes every call to pico/loop/interrupt and pico/loop/model fail Offline, or answer again.
@@ -172,16 +192,20 @@ export const sendDouble = () => {
       return Deferred.succeed(hold, undefined);
     }),
     failAddNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
-    call: ((action: { readonly name: string }, input: SendInput & AddInput) =>
-      action.name === "pico/loop/send"
-        ? send(input)
-        : action.name === "pico/loop/interrupt"
-          ? interrupt(input)
-          : action.name === "pico/loop/model"
-            ? model(input)
-            : action.name === "pico/images/add"
-              ? add(input)
-              : Effect.die(`the double answers no ${action.name}`)) as never,
+    call: ((action: { readonly name: string }, input: SendInput & AddInput) => {
+      calls.push(action.name);
+      return action.name === "pico/rewind-ui/take-back"
+        ? takeBack(input as never)
+        : action.name === "pico/loop/send"
+          ? send(input)
+          : action.name === "pico/loop/interrupt"
+            ? interrupt(input)
+            : action.name === "pico/loop/model"
+              ? model(input)
+              : action.name === "pico/images/add"
+                ? add(input)
+                : Effect.die(`the double answers no ${action.name}`);
+    }) as never,
   };
 };
 

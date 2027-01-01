@@ -117,8 +117,11 @@ export const startEdit = (draft: Draft, { input, text, images }: EditedMessage):
       };
 
 // Puts back what the field held before the edit.
-export const cancelEdit = ({ edit, ...draft }: Draft): Draft =>
-  edit === undefined ? draft : { ...draft, text: edit.before.text, images: edit.before.images };
+export const cancelEdit = (draft: Draft): Draft => {
+  if (draft.edit === undefined) return draft;
+  const { edit, ...rest } = draft;
+  return { ...rest, text: edit.before.text, images: edit.before.images };
+};
 
 export const isSending = ({ messages }: Pick<Draft, "messages">) =>
   messages.some(({ state }) => state._tag === "Sending");

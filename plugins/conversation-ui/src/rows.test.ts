@@ -583,9 +583,9 @@ describe("the rows hook's check", () => {
   });
 
   it("names a row a handler adds of another plugin's type, also one that reuses a kept row's key", () => {
-    expect(ran([mine, row("2", "pico/conversation-ui/user", [2], { text: "fake", at: 2000 })])).toBe(
-      "added a row of type pico/conversation-ui/user, which is outside acme/notes-ui/",
-    );
+    expect(
+      ran([mine, row("2", "pico/conversation-ui/user", [2], { text: "fake", at: 2000 })]),
+    ).toBe("added a row of type pico/conversation-ui/user, which is outside acme/notes-ui/");
     expect(ran([row("1", "acme/notes-ui-x/notes", [1], [])])).toBe(
       "added a row of type acme/notes-ui-x/notes, which is outside acme/notes-ui/",
     );

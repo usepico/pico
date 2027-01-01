@@ -1,0 +1,169 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { runEnds, until } from "@usepico/loop/testing";
+import { reply, text } from "@usepico/models/testing";
+import { Seq } from "@usepico/transcript/api";
+import { create, readAll, S1, takeBack, withSession } from "../test/take-back.ts";
+
+const kindsOf = (entries: ReadonlyArray<{ readonly kind: string }>) =>
+  entries.map(({ kind }) => kind).filter((kind) => kind === "rewind" || kind === "run-end");
+
+describe("pico/rewind-ui/take-back", () => {
+  it.effect(
+    "ends the open run Interrupted and writes one rewind entry before it answers TakenBack",
+    () =>
+      Effect.gen(function* () {
+        const { value } = yield* withSession(({ turn, send, next }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* turn(1, "A");
+            const b = yield* send(2, "B");
+            yield* next;
+            const answer = yield* takeBack(b);
+            return { b, answer, entries: yield* readAll(S1) };
+          }),
+        );
+        expect(value.answer).toStrictEqual({ _tag: "TakenBack" });
+        const ends = value.entries.filter(({ kind }) => kind === "run-end");
+        expect(ends.map(({ data }) => data)).toStrictEqual([
+          expect.objectContaining({ _tag: "Done" }),
+          expect.objectContaining({ _tag: "Interrupted" }),
+        ]);
+        expect(value.entries.filter(({ kind }) => kind === "rewind")).toMatchObject([
+          { data: { input: value.b } },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers NotAnInput for a seq that holds no input and NoSession for an unknown session, writing nothing",
+    () =>
+      Effect.gen(function* () {
+        const { value } = yield* withSession(({ turn }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* turn(1, "A");
+            const before = yield* readAll(S1);
+            return {
+              none: yield* takeBack(Seq.make(999)),
+              gone: yield* takeBack(Seq.make(1), "01KDVDNA006WS0A7AS7VS1T4T9" as never),
+              same: before.length === (yield* readAll(S1)).length,
+            };
+          }),
+        );
+        expect(value).toStrictEqual({
+          none: { _tag: "NotAnInput" },
+          gone: { _tag: "NoSession" },
+          same: true,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  describe("repeated and concurrent calls never end the run of the message sent after the first", () => {
+    const afterFirst = (again: (b: Seq) => ReturnType<typeof takeBack>) =>
+      Effect.gen(function* () {
+        const { value, seen } = yield* withSession(({ turn, send, next }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* turn(1, "A");
+            const b = yield* send(2, "B");
+            yield* next;
+            yield* takeBack(b);
+            yield* send(3, "B2");
+            const held = yield* next;
+            const second = yield* again(b);
+            const open = yield* readAll(S1);
+            yield* reply(held, text("b2"));
+            yield* until(S1, runEnds(3));
+            return { second, open, entries: yield* readAll(S1), b };
+          }),
+        );
+        return { value, seen };
+      });
+
+    it.effect("a retry after the send, with the new run still open, interrupts nothing", () =>
+      Effect.gen(function* () {
+        const { value } = yield* afterFirst((b) => takeBack(b));
+        expect(value.second).toStrictEqual({ _tag: "TakenBack" });
+        expect(kindsOf(value.open)).toStrictEqual(["run-end", "run-end", "rewind"]);
+        expect(value.entries.at(-1)).toMatchObject({ kind: "run-end", data: { _tag: "Done" } });
+        expect(value.entries.filter(({ kind }) => kind === "rewind")).toHaveLength(1);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("a retry after the rewind, with no run open, writes nothing", () =>
+      Effect.gen(function* () {
+        const { value } = yield* withSession(({ turn, send, next }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* turn(1, "A");
+            const b = yield* send(2, "B");
+            yield* next;
+            yield* takeBack(b);
+            const before = yield* readAll(S1);
+            const again = yield* takeBack(b);
+            return { again, same: before.length === (yield* readAll(S1)).length };
+          }),
+        );
+        expect(value).toStrictEqual({ again: { _tag: "TakenBack" }, same: true });
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "a retry after an interrupt whose answer was lost finds no run and writes the rewind once",
+      () =>
+        Effect.gen(function* () {
+          const { value } = yield* withSession(({ turn, send, next }) =>
+            Effect.gen(function* () {
+              yield* create;
+              yield* turn(1, "A");
+              const b = yield* send(2, "B");
+              yield* next;
+              yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
+              const answer = yield* takeBack(b);
+              return { answer, entries: yield* readAll(S1) };
+            }),
+          );
+          expect(value.answer).toStrictEqual({ _tag: "TakenBack" });
+          expect(value.entries.filter(({ kind }) => kind === "rewind")).toHaveLength(1);
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "two take-backs of one message at once write one rewind entry, and the runs of the two messages sent after them both go on",
+      () =>
+        Effect.gen(function* () {
+          const { value, seen } = yield* withSession(({ turn, send, next }) =>
+            Effect.gen(function* () {
+              yield* create;
+              yield* turn(1, "A");
+              const b = yield* send(2, "B");
+              yield* next;
+              const answers = yield* Effect.all([takeBack(b), takeBack(b)], {
+                concurrency: "unbounded",
+              });
+              yield* send(3, "B2");
+              const held = yield* next;
+              yield* send(4, "B3");
+              const last = yield* readAll(S1);
+              yield* reply(held, text("b2"));
+              yield* until(S1, runEnds(3));
+              return { answers, last, entries: yield* readAll(S1) };
+            }),
+          );
+          expect(value.answers).toStrictEqual([{ _tag: "TakenBack" }, { _tag: "TakenBack" }]);
+          expect(value.entries.filter(({ kind }) => kind === "rewind")).toHaveLength(1);
+          expect(
+            value.entries.filter(({ kind }) => kind === "run-end").map(({ data }) => data),
+          ).toStrictEqual([
+            expect.objectContaining({ _tag: "Done" }),
+            expect.objectContaining({ _tag: "Interrupted" }),
+            expect.objectContaining({ _tag: "Done" }),
+          ]);
+          expect(seen.length).toBeGreaterThan(0);
+        }).pipe(Effect.scoped),
+    );
+  });
+});

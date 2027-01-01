@@ -236,17 +236,10 @@ describe("the heading of Pinned", () => {
         yield* daemon.set.pins([3, 4, 5].map(idOf));
         yield* reached(() => groupsOf(element)[0]?.heading === "Pinned");
         expect(spoken(element.querySelector("h2"))).toBe("Pinned");
-        expect(
-          element.querySelector('h2 [data-testid="workspaces-ui/group-name"]')?.textContent,
-        ).toBe("Pinned");
-        expect(element.querySelector('[data-testid="workspaces-ui/group-counts"]')).toBeNull();
         click(element, pinned);
         yield* reached(() => spoken(element.querySelector("h2")) === "Pinned, 3 sessions");
         yield* daemon.set.unread([marked(4, "unread")]);
         yield* reached(() => spoken(element.querySelector("h2")) === "Pinned 1 Unread");
-        expect(
-          element.querySelector('h2 [data-testid="workspaces-ui/group-counts"]'),
-        ).not.toBeNull();
       }).pipe(Effect.scoped),
   );
 

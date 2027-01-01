@@ -3372,7 +3372,7 @@ catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "runs the
 [[mutant]]
 id = 'desktop loader: window code that does not load is not replaced by the copy'
 file = 'plugins/ui/desktop/src/main/load.ts'
-find = '    await run(ownDir, { failed: page });'
+find = '    await run(ownDir, { failed: page }, (late) => logged(homeDir, page, late));'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "runs the copy, told which page failed, and logs why, when the page's main.js is missing" }
 

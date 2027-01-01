@@ -32,9 +32,15 @@
   color: var(--muted-foreground);
 }
 
-/* The page of a file puts its own line over the end of a view. */
+/* The page of a file puts a line of its own over the end of a view, which takes two lines where it is narrow. */
 .view:has(+ [role="status"]) .notice:last-child {
   padding-bottom: 42px;
+}
+
+@container (max-width: 520px) {
+  .view:has(+ [role="status"]) .notice:last-child {
+    padding-bottom: 62px;
+  }
 }
 
 .pages {

@@ -131,6 +131,26 @@ describe("the sessions that the app's bar opens in the host's page", () => {
   );
 
   it.effect(
+    "does not go back for a page that came on top while pico said the session is not there",
+    () =>
+      Effect.gen(function* () {
+        const sessions = yield* Queue.unbounded<string>();
+        const world = yield* pages;
+        yield* openSessions(Stream.fromQueue(sessions), {
+          ...world,
+          exists: () =>
+            Effect.sync(() => {
+              world.open({ feature: "acme/todo/list", props: {}, where: "tab", caller: null });
+              return false;
+            }),
+        });
+        yield* Queue.offer(sessions, "01GONE");
+        yield* yields;
+        expect(world.wentBack).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "leaves one page for a session that is already open, and lands on its place in the stack",
     () =>
       Effect.gen(function* () {

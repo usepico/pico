@@ -1728,7 +1728,7 @@ catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = 
 id = "bar: a render that moves no icon cancels the glides on their way"
 file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
 find = 'if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
-replace = 'for (const running of icon.getAnimations()) running.cancel(); if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
+replace = 'glides.get(icon)?.cancel(); if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
 catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "leaves a glide on its way when a render moves no icon" }
 
 [[mutant]]

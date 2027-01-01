@@ -1,7 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { s1, s1Entries } from "@usepico/conversation-ui/testing";
+import { s1, s1EntriesShown } from "@usepico/conversation-ui/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import type { Locator } from "playwright";
@@ -89,7 +89,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           projects: [project],
         })) as { readonly id: string };
         yield* script("pico/transcript/create", { id: s1, cwd: project });
-        yield* script("pico/transcript/write", { session: s1, entries: s1Entries });
+        yield* script("pico/transcript/write", { session: s1, entries: s1EntriesShown });
         yield* script("pico/workspaces/open", { workspace, session: s1 });
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,
@@ -104,7 +104,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const received = crossed.received.join("");
         expect(received).not.toMatch(/(?:THINK|INPUT|NATIVE|OUT|OUTPUT)-\d/u);
         const outline = outlineOf(crossed);
-        expect(outline.map(({ seq }) => seq)).toStrictEqual(s1Entries.map((_, n) => n + 1));
+        expect(outline.map(({ seq }) => seq)).toStrictEqual(s1EntriesShown.map((_, n) => n + 1));
         expect(outline[1]?.data).toStrictEqual({ from: "pico/server", text: "fix login" });
         expect(outline[7]?.data).toStrictEqual({
           _tag: "Reply",

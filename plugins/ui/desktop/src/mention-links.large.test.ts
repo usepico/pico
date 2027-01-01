@@ -447,7 +447,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
         const [claimed, plain] = [yield* promise(() => layout(0)), yield* promise(() => layout(2))];
         expect(claimed.split("|").slice(0, 7)).toStrictEqual(plain.split("|").slice(0, 7));
-        const rect = yield* promise(() => chips.nth(0).boundingBox());
+        // Tab may end on a control above the chip and scroll the conversation, which moves the chip in the
+        // window, so its box is measured from its paragraph.
+        const boxInParagraph = () =>
+          chips.nth(0).evaluate((one) => {
+            const at = one.getBoundingClientRect();
+            const from = (one.closest("p") ?? one).getBoundingClientRect();
+            return { x: at.x - from.x, y: at.y - from.y, width: at.width, height: at.height };
+          });
+        const rect = yield* promise(boxInParagraph);
         yield* promise(async () => {
           await page.keyboard.press("Tab");
           for (let tries = 0; tries < 60; tries++) {
@@ -457,7 +465,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }
           throw new Error("Tab never reached the chip");
         });
-        expect(yield* promise(() => chips.nth(0).boundingBox())).toStrictEqual(rect);
+        expect(yield* promise(boxInParagraph)).toStrictEqual(rect);
         expect(
           yield* promise(() => chips.nth(0).evaluate((one) => one.matches(":focus-visible"))),
         ).toBe(true);

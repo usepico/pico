@@ -485,18 +485,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: layoutId,
           input: entries.entries[0]?.seq,
         } as never);
+        const after = "Did the rewind go through?";
+        yield* script("pico/transcript/write", {
+          session: layoutId,
+          entries: [
+            {
+              kind: "input",
+              key: "01KDVDNAZ9GMVY4WD7SYAFTER1",
+              data: { from: "pico/server", text: after },
+            },
+          ],
+        } as never);
         yield* messagesFor(window, "stale", 1);
         yield* press(window, "Enter");
         const section = page.locator(`section[aria-label="Session ${layoutId}"]`);
         yield* promise(() => section.waitFor());
-        yield* Effect.sleep("2 seconds");
-        const shown = yield* promise(() => section.innerText());
-        expect(shown).not.toContain("Loading");
-        const hidden = yield* settled(
-          standing(window, layoutId, "stale"),
-          (now) => now?.everMarked === true,
+        // The message sent after the rewind shows only once the page has its entries and has hidden the
+        // taken-back ones, so a check made before that cannot pass.
+        yield* settled(
+          standing(window, layoutId, after),
+          (now) => now?.visible === true,
+          "30 seconds",
         );
-        expect(hidden?.visible).toBe(true);
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(() => section.innerText())).not.toContain("Loading");
+        expect(yield* standing(window, layoutId, "stale")).toBeNull();
         expect(
           yield* promise(() => section.getByRole("textbox", { name: "Message" }).count()),
         ).toBe(1);

@@ -21,6 +21,7 @@ import {
   statusOf,
 } from "../test/layout-window.ts";
 import { betweenPico } from "../test/new-session.ts";
+import { footerId } from "../test/reply-footer-entries.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { entries, many, reply, type Step, text, tokens } from "../test/usage-entries.ts";
 
@@ -51,7 +52,7 @@ const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromTree(window, s1);
     const conversation = window.page.locator('[aria-label="Conversation"]');
-    const footers = conversation.locator("[data-footer]");
+    const footers = conversation.getByTestId(footerId);
     yield* settled(
       promise(() => footers.count()),
       (shown) => shown === count,

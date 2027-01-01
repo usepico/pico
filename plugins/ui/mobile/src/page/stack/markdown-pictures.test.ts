@@ -52,7 +52,10 @@ const states: Record<string, unknown> = {
   [dock]: file(dock, "image", png, { dimensions: { width: 40, height: 20 } }),
   "/tmp/demo/docs/img/gone.png": { _tag: "Missing" },
 };
-const bytes: Record<string, Uint8Array> = { [guide]: new TextEncoder().encode(markdown), [dock]: png };
+const bytes: Record<string, Uint8Array> = {
+  [guide]: new TextEncoder().encode(markdown),
+  [dock]: png,
+};
 
 const settled = (check: () => boolean, expected: string) =>
   Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
@@ -62,9 +65,16 @@ const settled = (check: () => boolean, expected: string) =>
 
 const browser = Effect.acquireRelease(
   Effect.sync(() => {
-    const own = { observer: globalThis.IntersectionObserver, url: globalThis.URL, bitmap: globalThis.createImageBitmap };
+    const own = {
+      observer: globalThis.IntersectionObserver,
+      url: globalThis.URL,
+      bitmap: globalThis.createImageBitmap,
+    };
     globalThis.IntersectionObserver = class {
-      constructor(private readonly listener: (entries: Array<object>) => void) {}
+      readonly listener: (entries: Array<object>) => void;
+      constructor(listener: (entries: Array<object>) => void) {
+        this.listener = listener;
+      }
       observe(target: object) {
         this.listener([{ target, isIntersecting: true }]);
       }
@@ -113,7 +123,15 @@ it.effect(
           return Stream.make([]);
         },
       } as never);
-      const uis = [workspacesUi, conversationUi, composerUi, modelsUi, filesUi, markdownUi, markdownPreviewUi];
+      const uis = [
+        workspacesUi,
+        conversationUi,
+        composerUi,
+        modelsUi,
+        filesUi,
+        markdownUi,
+        markdownPreviewUi,
+      ];
       const drafts = yield* Layer.build(memoryDrafts());
       const services = Layer.mergeAll(
         Query.layer(),

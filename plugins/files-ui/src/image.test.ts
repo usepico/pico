@@ -208,6 +208,18 @@ describe("the image view", () => {
         const files = {
           "whole.jpg": [...head, 5, 0xff, 0, 6, 0xff, 0xd9],
           "trailer.jpg": [...head, 5, 0xff, 0xd9, 9, 9, 0xff, 0xd9, 0xff, 7, 7, 7],
+          "stray.jpg": [
+            0xff,
+            0xd8,
+            ...thumbnail,
+            0x11,
+            0x22,
+            0x33,
+            ...segment(0xda, [1, 2]),
+            5,
+            0xff,
+            0xd9,
+          ],
           "thumb-cut.jpg": [...head, 5, 0xff, 0, 6],
           "no-scan.jpg": [0xff, 0xd8, ...thumbnail],
           "trailer.png": [...png, 7, 7, 7, 7, 7],
@@ -228,6 +240,7 @@ describe("the image view", () => {
         expect(Object.fromEntries(shown)).toStrictEqual({
           "whole.jpg": true,
           "trailer.jpg": true,
+          "stray.jpg": true,
           "thumb-cut.jpg": false,
           "no-scan.jpg": false,
           "trailer.png": true,

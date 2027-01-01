@@ -4,14 +4,11 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import type { Element } from "happy-dom";
 import { readLimit } from "@usepico/files-ui/api";
-import { browser, pdf, viewport } from "../test/pictures.ts";
+import { browser, pdf, pngOf, viewport } from "../test/pictures.ts";
 import { disk, diskOver, quiet, settled, showPictures } from "../test/page.ts";
 
-const png = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42,
-  0x60, 0x82,
-]);
-const other = Uint8Array.from([...png.slice(0, 8), 9, ...png.slice(9)]);
+const png = pngOf(40, 20);
+const other = pngOf(10, 30);
 const cutPng = Uint8Array.from([...png.slice(0, -1), 0xff]);
 
 const picture = (
@@ -130,7 +127,7 @@ describe("a picture in a text", () => {
         });
         yield* set("/w/a.pdf", picture("/w/a.pdf", 9, "v", undefined, "binary"), pdf());
         yield* set("/w/cut.png", picture("/w/cut.png", cutPng.length), cutPng);
-        yield* set("/w/huge.png", picture("/w/huge.png", 24 * 1048576, "h", undefined));
+        yield* set("/w/huge.png", picture("/w/huge.png", readLimit + 630, "h", undefined));
         const list = [
           "/w/none.png",
           "/w/locked.png",
@@ -156,7 +153,7 @@ describe("a picture in a text", () => {
           "dir (not an image)",
           "a.pdf (not an image)",
           "cut.png (contains errors)",
-          "huge.png (24 MiB, more than 20 MiB)",
+          "huge.png (more than 20 MiB)",
           "",
         ]);
         expect(world.reads.map(({ path }) => path).toSorted()).toStrictEqual(["/w/cut.png", dock]);
@@ -365,6 +362,46 @@ describe("a picture in a text", () => {
       yield* settled(() => imgs(element)[0]?.getAttribute("src") !== before);
       expect(element.textContent).not.toContain("contains errors");
     }),
+  );
+
+  it.effect(
+    "draws a picture at the size of its bytes, whichever version the description is of",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world } = yield* withDock;
+        yield* world.file(dock, pngOf(120, 60));
+        yield* world.state(dock, picture(dock, 70, "v2", { width: 60, height: 120 }));
+        const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element)[0]?.querySelector("[aria-busy]") != null);
+        expect(frames(element)[0]?.querySelector("[aria-busy]")?.getAttribute("style")).toContain(
+          "60px",
+        );
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        const style = frames(element)[0]?.querySelector("[aria-busy]")?.getAttribute("style");
+        expect(style).toContain("120px");
+        expect(style).toContain("120 / 60");
+      }),
+  );
+
+  it.effect(
+    "draws a picture again when its file is restored to the bytes that were on screen",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world } = yield* withDock;
+        const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        yield* world.file(dock, cutPng);
+        yield* world.state(dock, picture(dock, cutPng.length, "v2"));
+        yield* TestClock.adjust("4 seconds");
+        yield* settled(() => element.textContent?.includes("contains errors") === true);
+        yield* world.file(dock, png);
+        yield* world.state(dock, picture(dock, png.length, "v3"));
+        yield* settled(() => imgs(element).length === 1);
+        expect(element.textContent).not.toContain("contains errors");
+      }),
   );
 
   it.effect("stops following the file while its tab is hidden, and follows it when shown", () =>

@@ -79,15 +79,20 @@ const pixelsOf = (
           const scope = yield* Scope.fork(outer);
           let adopted = false;
           yield* Effect.gen(function* () {
-            const { url, whole } = yield* objectUrl(file.path, data).pipe(Scope.provide(scope));
+            const { url, whole, size } = yield* objectUrl(file.path, data).pipe(
+              Scope.provide(scope),
+            );
             if (!whole && held !== undefined) yield* Effect.sleep(patience);
-            if (!whole) return void Queue.offerUnsafe(queue, { _tag: "Broken", path });
+            if (!whole) {
+              screen = null;
+              return void Queue.offerUnsafe(queue, { _tag: "Broken", path });
+            }
             Queue.offerUnsafe(queue, {
               _tag: "Drawn",
               path,
               url,
               hash,
-              ...(file.dimensions === undefined ? {} : { dimensions: file.dimensions }),
+              ...(size === undefined ? {} : { dimensions: size }),
             });
             screen = hash;
             const old = held;

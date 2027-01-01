@@ -2034,3 +2034,34 @@ file = 'plugins/files-ui/src/ui/pictures/object-url.ts'
 find = 'if (view.getUint32(at + 4) === 0x49454e44) return true;'
 replace = 'if (view.getUint32(at + 4) === 0x49454e44) return at + 12 === data.length;'
 catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "judges a PNG and a JPEG by their structure: bytes after the end are fine, a cut one or one whose thumbnail is whole is not" }
+
+[[mutant]]
+id = 'files-ui: a picture keeps the screen hash of the last good one after a broken version'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = '''
+              screen = null;
+              return void'''
+replace = '''
+              return void'''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture again when its file is restored to the bytes that were on screen" }
+
+[[mutant]]
+id = 'files-ui: the box of a drawn picture has the size of the newest description'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = '...(size === undefined ? {} : { dimensions: size }),'
+replace = '...(file.dimensions === undefined ? {} : { dimensions: file.dimensions }),'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture at the size of its bytes, whichever version the description is of" }
+
+[[mutant]]
+id = 'files-ui: a JPEG with stray bytes between its segments is cut'
+file = 'plugins/files-ui/src/ui/pictures/object-url.ts'
+find = 'if (data[at] !== 0xff) {'
+replace = 'if (data[at] !== 0xff) { return false;'
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "judges a PNG and a JPEG by their structure: bytes after the end are fine, a cut one or one whose thumbnail is whole is not" }
+
+[[mutant]]
+id = 'files-ui: a picture over 20 MiB says its size as well'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = '`more than ${mebibytes(readLimit)}`'
+replace = '`${mebibytes(file.size)}, more than ${mebibytes(readLimit)}`'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }

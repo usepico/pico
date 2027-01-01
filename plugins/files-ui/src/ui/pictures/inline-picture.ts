@@ -125,8 +125,7 @@ export const InlinePicture = Html.component({
         if (state._tag === "Unreadable") return words(`cannot be read: ${state.reason}`);
         if (file === undefined || file.kind !== "file" || !isPicture(file))
           return words("not an image");
-        if (file.size > readLimit)
-          return words(`${mebibytes(file.size)}, more than ${mebibytes(readLimit)}`);
+        if (file.size > readLimit) return words(`more than ${mebibytes(readLimit)}`);
         if (drawn?._tag === "Broken") return words("contains errors");
         if (drawn?._tag === "Failed") return words(`cannot be read: ${drawn.message}`);
         if (drawn?._tag === "Offline") return words("available when connected to pico");

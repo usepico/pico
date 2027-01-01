@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { isSvgName, pictureType, svgType } from "../../picture.ts";
+import type { Dimensions } from "../../schemas.ts";
 
 // WebKit decodes a cut PNG or JPEG without error on createImageBitmap, load and decode, so these two are judged
 // by their structure. Bytes after the end are fine: phones append trailers and videos to photos.
@@ -18,7 +19,10 @@ const pngEnds = (data: Uint8Array) => {
 const jpegEnds = (data: Uint8Array) => {
   let at = 2;
   while (at + 4 <= data.length) {
-    if (data[at] !== 0xff) return false;
+    if (data[at] !== 0xff) {
+      at += 1;
+      continue;
+    }
     const marker = data[at + 1] ?? 0;
     if (marker === 0xff) at += 1;
     else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) at += 2;
@@ -35,6 +39,11 @@ const jpegEnds = (data: Uint8Array) => {
   return false;
 };
 
+type Decoded = { readonly whole: boolean; readonly size?: Dimensions | undefined };
+
+const sized = (width: number, height: number): Dimensions | undefined =>
+  width > 0 && height > 0 ? { width, height } : undefined;
+
 const isCut = (data: Uint8Array) => {
   const type = pictureType(data);
   if (type === "image/png") return !pngEnds(data);
@@ -44,19 +53,23 @@ const isCut = (data: Uint8Array) => {
 
 // Chromium draws part of a cut raster picture and fires load, and only createImageBitmap, which decodes
 // the whole picture (an animation's first frame), refuses it. It refuses an SVG as well, so an SVG is judged by the load and error of an image.
+// The size is the one the picture is shown at, after its EXIF turn.
 const drawable = async (blob: Blob, url: string) => {
   if (blob.type === svgType)
-    return new Promise<boolean>((resolve) => {
+    return new Promise<Decoded>((resolve) => {
       const probe = new Image();
-      probe.onload = () => resolve(true);
-      probe.onerror = () => resolve(false);
+      probe.onload = () =>
+        resolve({ whole: true, size: sized(probe.naturalWidth, probe.naturalHeight) });
+      probe.onerror = () => resolve({ whole: false });
       probe.src = url;
     });
   try {
-    (await createImageBitmap(blob)).close();
-    return true;
+    const bitmap = await createImageBitmap(blob);
+    const size = sized(bitmap.width, bitmap.height);
+    bitmap.close();
+    return { whole: true, size };
   } catch {
-    return false;
+    return { whole: false };
   }
 };
 
@@ -83,5 +96,7 @@ export const objectUrl = (path: string, data: Uint8Array) =>
           URL.revokeObjectURL(made);
         }),
     );
-    return { url, whole: !isCut(data) && (yield* Effect.promise(() => drawable(blob, url))) };
+    if (isCut(data)) return { url, whole: false };
+    const { whole, size } = yield* Effect.promise(() => drawable(blob, url));
+    return { url, whole, size };
   });

@@ -70,6 +70,35 @@ export const ico = (
     ...Array.from({ length: 40 }, () => 0),
   ]);
 
+const be = (value: number) => le(value, 4).toReversed();
+
+export const pngOf = (width: number, height: number) =>
+  Uint8Array.from([
+    0x89,
+    ...ascii("PNG\r\n"),
+    0x1a,
+    0x0a,
+    ...be(13),
+    ...ascii("IHDR"),
+    ...be(width),
+    ...be(height),
+    8,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    ...be(0),
+    ...ascii("IEND"),
+    0xae,
+    0x42,
+    0x60,
+    0x82,
+  ]);
+
 export const withBytes = (bytes: Uint8Array, at: number, ...replacement: ReadonlyArray<number>) => {
   const copy = bytes.slice();
   copy.set(replacement, at);
@@ -80,7 +109,7 @@ export const pdf = (text = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n") 
   new TextEncoder().encode(text);
 
 // What a browser does with a picture, for a page in happy-dom: it hands out object URLs, and draws a picture
-// unless its last byte is 0xff. createImageBitmap judges a picture that is not an SVG, and the load or error of
+// unless its last byte is 0xff, at the size its PNG header gives. createImageBitmap judges a picture that is not an SVG, and the load or error of
 // an image judges an SVG whose text holds "broken". Everything is put back when the scope ends.
 export const browser = Effect.gen(function* () {
   const live = new Map<string, Blob>();
@@ -105,7 +134,13 @@ export const browser = Effect.gen(function* () {
   globalThis.createImageBitmap = async (source: ImageBitmapSource) => {
     const bytes = new Uint8Array(await (source as Blob).arrayBuffer());
     if (bytes.at(-1) === 0xff) throw new DOMException("cannot decode", "InvalidStateError");
-    return { close: () => undefined } as ImageBitmap;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const sized = bytes.length >= 24 && view.getUint32(12) === 0x49484452;
+    return {
+      width: sized ? view.getUint32(16) : 0,
+      height: sized ? view.getUint32(20) : 0,
+      close: () => undefined,
+    } as ImageBitmap;
   };
   globalThis.Image = class {
     onload: (() => void) | null = null;

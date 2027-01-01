@@ -15,6 +15,10 @@ it.live("keeps looking at its interval when the wall clock is set back an hour",
     const wall: Clock.Clock = Object.assign(Object.create(clock) as Clock.Clock, {
       currentTimeMillis: Effect.sync(() => clock.currentTimeMillisUnsafe() - skew),
       currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe() - skew,
+      currentTimeNanos: Effect.sync(
+        () => clock.currentTimeNanosUnsafe() - BigInt(skew) * 1_000_000n,
+      ),
+      currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe() - BigInt(skew) * 1_000_000n,
     });
     let looks = 0;
     const poked = yield* pulse;

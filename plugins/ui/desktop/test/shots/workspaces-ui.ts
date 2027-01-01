@@ -48,7 +48,7 @@ export const workspacesUi: PluginShots = {
     {
       name: "tree",
       list: true,
-      wait: '[data-mark="failed"]',
+      wait: 'body:has([data-mark="failed"]):has([data-mark="needs you"]):has([data-mark="running"]):has-text("Review the API reference"):has-text("Split the payments module"):has-text("Draft the migration guide"):has-text("3h")',
       withoutScrollbars: true,
       shoot: ['[data-group="pico/workspaces-ui/pinned"]', '[data-mark="failed"]'],
       margin: 8,

@@ -1,6 +1,6 @@
 # Draw a setting's control
 
-A setting whose type is named like an action, `scope/plugin/Name` such as `pico/models/ModelRef`, gets the JSON field unless a UI plugin draws it. A type with any other name gets the control of its shape. The owner's daemon plugin does not require `pico/settings-ui`, so turning that off never takes the owner's own UI with it.
+A setting whose type is named like an action, `scope/plugin/Name` such as `pico/models/ModelRef`, gets the JSON field unless a UI plugin draws it. A type with any other name gets the control of its shape, unless a UI plugin draws it too. The owner's daemon plugin does not require `pico/settings-ui`, so turning that off never takes the owner's own UI with it.
 
 ## Steps
 

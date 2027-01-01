@@ -88,7 +88,7 @@ export const usageUi: PluginShots = {
           await page.waitForTimeout(500);
         }
       },
-      wait: `${popupSelector}:has-text("Model requests")`,
+      wait: `${popupSelector}:has-text("Model requests"):has-text("Claude Fable 5")`,
       shoot: [popupSelector],
       margin: 2,
     },

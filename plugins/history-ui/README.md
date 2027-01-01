@@ -16,6 +16,6 @@ Adds a History page where you find any past session, archived ones included, and
 ## Watch out
 
 - Both parts are off while `pico/history`, [`conversation-ui`](../conversation-ui/README.md) or `palette-ui` is off.
-- Child sessions are left out of both while `pico/sessions` is on. Messages searches them too when that list takes over half a second. Without `pico/sessions` the page lists them.
+- Child sessions are left out of both while `pico/sessions` is on. Messages includes them when pico cannot list them in time. Without `pico/sessions` the page lists them too.
 - Without `pico/loop`, no session is archived and none has a message time.
 - The rules for timing, retries and what shows while pico is away are in [How the page and Messages search](docs/how-it-searches.md).

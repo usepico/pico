@@ -24,7 +24,7 @@ export const paletteUi: PluginShots = {
         await page.getByRole("dialog", { name: "Search" }).waitFor();
         await page.keyboard.type("set");
       },
-      wait: 'dialog[data-command="pico/palette-ui/open"] :text-is("Pages")',
+      wait: 'dialog[data-command="pico/palette-ui/open"]:has-text("Set up the webhook secret"):has-text("Open settings"):has(:text-is("Pages"))',
       shoot: ['dialog[data-command="pico/palette-ui/open"]'],
       margin: 0,
     },

@@ -7,13 +7,13 @@ Shows every plugin's settings, and the plugins themselves, in two tabs of the de
 ## How it behaves
 
 - The Settings tab lists every setting pico has, grouped by plugin. The search box filters them.
-- A setting's type picks its control: a switch, a select, a number or text field, or a list or a map of named values of these. Any other type gets a JSON field.
-- Save sends every change of the tab together, and nothing is sent before it. The tab gets a mark while it holds unsaved changes.
+- A setting's type picks its control: a switch, a select, a number or text field, or a list or table of these. Any other type gets a JSON field.
+- Save sends all the tab's changed settings together, and none is sent before it, except secrets. The tab gets a mark while it holds unsaved changes.
 - Unsaved changes survive a reload and a closed and reopened tab, and go when the window closes.
 - The Plugins tab lists every plugin with a switch. This plugin, the plugins it requires and `pico/server` have none, and their rows say that `pico.toml` can turn them off.
 - A plugin row says why its UI did not load here. Its switch stays on, since the plugin still runs in pico.
-- Both tabs offer Restart pico while a saved change of either waits for one. One restart applies both.
-- A secret has its own row with Set, Replace, Remove and Save. Each sends at once, so a secret is never an unsaved change. The typed text stays in the page's memory only.
+- A tab offers Restart pico while a saved change of either tab waits for one and it has no unsaved change. One restart applies both.
+- A secret has its own row. Set and Replace only open the field. Save and Remove on the row send at once, so a secret is never an unsaved change. The typed text stays in the page's memory only.
 
 ## Watch out
 

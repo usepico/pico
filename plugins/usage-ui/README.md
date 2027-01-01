@@ -1,6 +1,6 @@
 # @usepico/usage-ui
 
-Adds a Usage button under the last text of each run. It opens a panel with the estimated cost of everything since your last message, and the tokens, speed and requests behind it.
+Adds a Usage button under the last text of each run. It opens a panel with the estimated cost of the replies from your last message to that text, with the tokens, speed and requests.
 
 ![The Usage panel that the button opens: the model, the estimated cost, input with its cached share, output with its speed, and the number of requests](docs/panel.png)
 
@@ -8,7 +8,7 @@ The button is the bar-chart icon in the row of buttons under the last text of a 
 
 ## How it behaves
 
-- The sum starts at the last message a person sent, not a notice, and ends with the reply the button is under. Replies that only call tools count.
+- The sum starts at the last message a person sent, not a notice, and ends with the reply the button is under. Replies before it that only call tools count.
 - Child sessions, compaction summaries and titles are not in it.
 - The numbers are the ones pico stored with each reply, and are never priced again.
 - The speed is output tokens over the time the replies took, without the tool time between them. It includes the wait for the first token, so the panel writes it with `~`.

@@ -11,7 +11,7 @@
 ## The Messages group
 
 - It answers only a query. It calls `pico/history/search` once, 120 ms after the last letter, for the first 10 messages in that action's order.
-- It leaves out the child sessions that `pico/sessions/children` streams. Without that list within half a second it searches every session.
+- It leaves out the child sessions that `pico/sessions/children` streams. When that list fails or takes over half a second, it searches every session, child sessions included.
 - A row shows the snippet with the words marked and the session's title from `pico/titles/list`: "New session" while it has none. " · Archived" follows the title when `pico/loop/states` says the session is archived.
 - The titles and the archived list wait together up to half a second. A row whose list is late stays without title or mark until the next letter.
 - While pico is not connected, or `pico/history` fails, the group shows a line for it and asks again every second.

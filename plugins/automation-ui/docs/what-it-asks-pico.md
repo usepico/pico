@@ -4,7 +4,7 @@ pico keeps no subscription for this plugin while none of its parts is on screen:
 
 ## The list, the search box and `@`
 
-The Automations sidebar, the Automations group of the search box and the `@` list each subscribe to `pico/automation/overview` while they are on screen, with no page open. The sidebar follows each automation's schedule, its switch and what each running execution does.
+The Automations sidebar, the Automations group of the search box and the `@` list each subscribe to `pico/automation/overview` while they are on screen, with no page open. The search box subscribes once something is typed. The sidebar follows each automation's schedule, its switch and what each running execution does.
 
 ## The pages
 

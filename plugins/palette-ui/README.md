@@ -9,7 +9,7 @@ The picture is from Linux. A Mac writes the key of Open settings as `⌘,`.
 ## How it behaves
 
 - Mod+K again closes the box.
-- The same box opens as "New tab" for Mod+T, the + of a Panel and Open… of an empty Panel. A pick opens its tab in the Panel that asked, or shows it where it is open.
+- The same box opens as "New tab" for Mod+T (which closes it again), the + of a Panel and Open… of an empty Panel. A pick opens its tab in the Panel that asked, or shows it where it is open.
 - A group with no rows shows nothing. "No matching results." shows only when every group has answered and none has a row.
 - A command shows its key when it has one in the sidebar now chosen, and a command that fails shows a one-line reason, both through [`keys-ui`](../keys-ui/README.md).
 - A group that throws, fails or sends a malformed row shows a line such as "Notes could not be searched." The other groups go on.

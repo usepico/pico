@@ -4,7 +4,7 @@
 
 - The list has root sessions and drafts. A child session is not in it.
 - A session is in No workspace only when `pico/workspaces/of` and `pico/sessions/parent` both say it has no workspace and no parent. A session that pico has not answered for, or that is a child or in an archived workspace, is not in it.
-- The list leaves out the sessions that `pico/loop/states` says are archived. While `pico/loop` is off it lists every session.
+- The list leaves out the sessions that `pico/loop/states` says are archived. While `pico/loop` is off it lists every session except child sessions.
 - A session archived keeps its pin. One in a closed workspace shows nothing.
 
 ## Times
@@ -18,4 +18,4 @@
 
 - A mark comes from `pico/unread`: Needs you, Running, Failed or Unread.
 - A failed session leaves Needs you once you have seen the failure, because `pico/unread` then clears its mark.
-- A session that comes back from the archive has the mark it had when it was archived until `pico/unread` lists it again, for two seconds at most. `pico/unread` lists no archived session.
+- A session that comes back from the archive has the mark it had when it was archived until the next list of `pico/unread` comes, whether or not it holds the session, or two seconds pass. `pico/unread` lists no archived session.

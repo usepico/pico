@@ -1,6 +1,6 @@
 # The list holds still
 
-While the pointer is over the list, nothing that is drawn moves. The rows settle when the pointer leaves.
+While the pointer is over the list, a change of data moves nothing that is drawn, and the rows settle when the pointer leaves. Your own Pin and Unpin move a row at once.
 
 ## What stays
 

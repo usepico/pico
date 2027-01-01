@@ -8,8 +8,10 @@ A session is one line: its title, and at the end one of these.
 
 A row that neither runs nor asks has an Archive button at the end while it is hovered or has the focus. A pinned row has Unpin there instead. A row that runs or asks has neither button, pinned or not.
 
+Archive, from the button or the menu, shows "Archived" with an Undo.
+
 A draft's menu has only Open to the side.
 
-A draft shows its Draft or Sending label and a button to discard it. A draft being sent has no discard button.
+A draft shows its Draft or Sending label and a button to discard it, unless it is being sent.
 
 [Which sessions show](which-sessions-show.md) says what counts as a message and how the times are read.

@@ -8,7 +8,7 @@ The QR code and the phones in the picture are made up. A real code lets anyone p
 
 ## How it behaves
 
-- Pairing goes through a relay, a server outside your machine that carries the phone's connection. `pico/relay/url` in Settings is its address, and `pico/relay` has to be on.
+- Pairing goes through a relay, a server that carries the phone's connection. `pico/relay/url` in Settings is its address, and `pico/relay` has to be on.
 - New code makes a QR code and a link, and says when they expire. Copy link copies the link for the phone.
 - A code pairs one phone. The page drops it when a phone pairs, when you revoke a phone, or when pico may have restarted.
 - Revoke asks first, then cuts the phone off at once. It needs a new code to pair again.

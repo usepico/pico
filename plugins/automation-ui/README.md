@@ -6,12 +6,12 @@ Shows the automations pico has and the executions that are running, live, in the
 
 ## How it behaves
 
-- The Automations sidebar lists automations by plugin. A row shows the automation's running executions, when it is due next, and a hint of its last failure.
-- An automation's page shows its description, its schedule with a switch, and its executions. An execution's page shows its steps and log, and a Stop button that asks you to press twice.
-- An execution is named by its label. Without one it is named by its start time, or by its automation when the time is unknown.
+- The Automations sidebar lists automations by plugin. A row shows the running executions that no other execution started, when the automation is due next, and a hint when its latest ended execution failed.
+- An automation's page shows its description, its schedule with a switch when it has one, and its executions. An execution's page shows its steps and log, and while it runs a Stop button that asks you to press twice.
+- An execution goes by its label, else by its start time, else by its automation.
 - The Start form has a field for each payload property (a value the execution starts with) that is a string, number, integer, boolean or enum, and a JSON field otherwise.
-- The form sends nothing while a required field is empty or a number is malformed. `pico/automation` decides the rest, and its answer shows at the field.
-- `Mod+N` (Ctrl, or ⌘ on a Mac) in the Automations sidebar starts the automation of the first open page with an empty payload, or opens its page when it refuses one.
+- The form sends nothing while a required field is empty or a number or JSON value is malformed. `pico/automation` decides the rest, and its answer shows at the field, or on the form.
+- `Mod+N` (Ctrl, or ⌘ on a Mac) starts the automation of the first automation or execution page open in this Space, with an empty payload, or opens its page when it refuses.
 - The search box has an Automations group that opens an automation's page. Typing `@` in the message field lists automations to mention, and a click on a mention opens the page.
 
 ## Watch out

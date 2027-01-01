@@ -21,4 +21,4 @@ Draw the Feature `pico/keys-ui/notice` with props `{ text }`, the way a failed s
 
 ## Let a dialog's key close it
 
-An open dialog blocks every shortcut. Put `data-command="<command>"` on a dialog that a command opens, and that command's key still works while it is open. The key runs the command again, so the command must close the dialog. With several dialogs open, every one must name that command.
+An open dialog blocks every shortcut. Put `data-command="<command>"` on a dialog that a command opens, and that command's key still works while it is open. The key runs the command again, so the command must close the dialog. With several dialogs open, every one must carry `data-command` of that same command, or the key is blocked.

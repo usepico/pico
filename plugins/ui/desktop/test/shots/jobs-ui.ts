@@ -46,7 +46,7 @@ export const jobsUi: PluginShots = {
     {
       name: "tray",
       session,
-      wait: 'section[aria-label="Running jobs"] button:has-text("automations/check")',
+      wait: 'body:has(section[aria-label="Running jobs"] button:has-text("automations/check")):has(section[aria-label="Running jobs"] button:has-text("Review the migration")):has(form:has([data-message-field]):has-text("Claude Fable 5")):has-text("2h 0m")',
       shoot: ['section[aria-label="Running jobs"]', "form:has([data-message-field])"],
     },
   ],

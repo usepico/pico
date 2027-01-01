@@ -341,6 +341,7 @@ it.live("reads the root of an SVG in one pass, so that no 256 KiB file holds the
         name: `<svg ${"a".repeat(size - 10)}>`,
         digits: `<svg width="${"1".repeat(size - 40)}" height="5"/>`,
         broken: `<svg bad <svg width="5" height="5"/>`,
+        unended: `<!-- <svg width="5" height="5"/>`,
       };
       const found: Record<string, unknown> = {};
       for (const [name, text] of Object.entries(inputs)) {
@@ -362,6 +363,7 @@ it.live("reads the root of an SVG in one pass, so that no 256 KiB file holds the
         name: null,
         digits: { width: 300, height: 5 },
         broken: null,
+        unended: null,
       });
     }),
   ),

@@ -867,3 +867,10 @@ file = 'plugins/ui/src/frame/frame.html'
 find = '} else post({ kind: "scroll", top: scrollY, reader: true });'
 replace = '}'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "keeps the place its reader scrolled to before the page had loaded, for a page with an image that never arrives" }
+
+[[mutant]]
+id = "ui frame: scroll anchoring stays on while the page loads"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (!loaded && wanted > 0) anchoring(false);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places-pictures.large.test.ts', harness = 'vitest-large', title = "is put back at the same text after each reload, as the pictures load" }

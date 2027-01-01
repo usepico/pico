@@ -59,12 +59,18 @@
     // loaded, at the place the page then stands, whether its reader or the page itself scrolled it. A page that
     // is still loading clamps the placing, and load places again. No input tells a drag on the scrollbar, which
     // a page never hears, from a script.
+    // Scroll anchoring is off from the placing until load or the first scroll of the reader's, since a picture
+    // that gets its height then would move the page by it, and that move would be kept as the reader's.
     let placing = false;
     let loaded = false;
+    const anchoring = (on) => {
+      document.documentElement.style.overflowAnchor = on ? "" : "none";
+    };
     const place = () => {
       const before = scrollY;
+      if (!loaded && wanted > 0) anchoring(false);
       scrollTo({ top: wanted, behavior: "instant" });
-      placing = scrollY !== before;
+      placing ||= scrollY !== before;
       placed = scrollY;
       unplaced = innerHeight === 0;
     };
@@ -84,6 +90,7 @@
         if (scrollY === placed) {
           if (wanted > 0) place();
         } else post({ kind: "scroll", top: scrollY, reader: true });
+        anchoring(true);
         post({ kind: "loaded" });
       });
       addEventListener(
@@ -135,6 +142,7 @@
       let byReader = false;
       addEventListener("scroll", () => {
         byReader ||= loaded && !placing;
+        if (!placing) anchoring(true);
         placing = false;
         cancelAnimationFrame(pending);
         pending = requestAnimationFrame(() => {

@@ -158,6 +158,29 @@ export default { at: [...at, ...lib.at], mode: lib.mode, same: [same(), Effect.s
   );
 
   it.effect(
+    "has a file a plugin imports by its address in both shells as it is, and a .mjs one with the type a module worker starts from",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { build, home, page, run, user } = yield* setup;
+        const text = "export const kept = 'as   written';\n";
+        const { id } = yield* build([
+          yield* user("worker", {
+            "ui.ts": 'import at from "./count.mjs" with { type: "file" };\nexport default at;\n',
+            "count.mjs": text,
+          }),
+        ]);
+        const named = (yield* run(id))["@me/worker"]?.["default"];
+        const { shells } = yield* page(id);
+        for (const name of ["desktop", "phone"] as const) {
+          const file = shells[name].find(({ path }) => `./${path}` === named);
+          expect(file?.type).toBe("text/javascript; charset=utf-8");
+          expect(yield* fs.readFileString(`${home}/page/${id}/${name}/${file?.path}`)).toBe(text);
+        }
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
+  it.effect(
     "gives a plugin the CSS of the modules it imports, in the order they run, with class names of its own",
     () =>
       Effect.gen(function* () {

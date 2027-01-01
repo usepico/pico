@@ -11,6 +11,8 @@ import type { Shell } from "./shell.ts";
 const types: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  // A browser starts a module worker only from a JavaScript type.
+  ".mjs": "text/javascript; charset=utf-8",
   // The database worker compiles its wasm only from this type.
   ".wasm": "application/wasm",
 };

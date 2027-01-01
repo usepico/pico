@@ -36,6 +36,13 @@ replace = '"application/octet-stream"'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
 
 [[mutant]]
+id = 'page-build: a .mjs file has no type a module worker starts from'
+file = 'packages/page-build/src/written.ts'
+find = '".mjs": "text/javascript; charset=utf-8",'
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "has a file a plugin imports by its address in both shells as it is, and a .mjs one with the type a module worker starts from" }
+
+[[mutant]]
 id = 'page-build: any user of the machine may read the pages'
 file = 'packages/page-build/src/index.ts'
 find = '    yield* fs.chmod(pages, 0o700);'

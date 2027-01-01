@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
-import { memoryDrafts } from "./drafts.ts";
+import { memoryDrafts } from "@usepico/ui/testing";
 
 const [old, fresh] = [
   SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1"),

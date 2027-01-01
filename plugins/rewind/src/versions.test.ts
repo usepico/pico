@@ -22,15 +22,15 @@ import {
 } from "../test/rewind.ts";
 
 const filesLine =
-  "The conversation went back to an earlier point. Files are not restored with it, so they may have changed in another version of the conversation.";
+  "The conversation went back to an earlier point. Files are not restored with it, so they may have changed in another version of the conversation. Read a file again before you rely on what this conversation says about it.";
 const takenBack =
   "This work started in a part of the conversation that the user took back, so its start is not shown above.";
 
 const rewindId = (nth: number) => InputId.make(`01KDVDNAZ9GMVY4WD7SY5WWXR${nth}`);
 const noticeId = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXN1");
 
-const notice = (start: Seq) =>
-  Actions.call(LoopApi.actions.notify, { session: S1, id: noticeId, text: "14 PASSED", start });
+const notice = (start: Seq, id = noticeId) =>
+  Actions.call(LoopApi.actions.notify, { session: S1, id, text: "14 PASSED", start });
 
 const lastText = (request: ReturnType<typeof messages>[number]) => {
   const [part] = request.at(-1)?.parts ?? [];
@@ -203,47 +203,132 @@ describe("going back to a version that an earlier rewind took back", () => {
   );
 
   it.effect(
-    "works on two sessions whose entries interleave: each goes back to its version 1 and edits its first message",
+    "says that files may have changed after a return that brings back only a job report and its run",
     () =>
       Effect.gen(function* () {
         const { seen } = yield* withSession(({ turn, next }) =>
           Effect.gen(function* () {
             yield* create;
-            yield* Actions.call(LoopApi.actions.create, { id: S8, cwd: "/tmp/w", model: fable });
-            const other = (nth: number, words: string) =>
-              Effect.gen(function* () {
-                const sent = yield* Actions.call(LoopApi.actions.send, {
-                  session: S8,
-                  id: InputId.make(`01KDVDNAZ9GMVY4WD7SY5WWXS${nth}`),
-                  text: words,
-                });
-                if (sent._tag === "NoSession") return yield* Effect.die("no session S8");
-                yield* reply(yield* next, text(words.toLowerCase()));
-                yield* until(S8, runEnds(nth));
-                return sent.seq;
-              });
-            yield* turn(1, "A");
-            const x = yield* other(1, "X");
-            const b = yield* turn(2, "B");
-            yield* other(2, "Y");
-            const endOne = yield* newest();
-            yield* rewindTo(b);
-            yield* turn(3, "B2");
-            yield* rewindTo(x, S8);
-            yield* other(3, "X2");
-            yield* rewindAfter(endOne, rewindId(1));
+            const a = yield* turn(1, "A");
+            const endA = yield* newest();
+            yield* rewindAfter(endA, rewindId(1));
+            yield* notice(a);
+            yield* reply(yield* next, text("noted"));
+            yield* until(S1, runEnds(2));
+            const endReport = yield* newest();
+            yield* rewindAfter(endA, rewindId(2));
+            yield* notice(a, InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXN2"));
+            yield* reply(yield* next, text("noted again"));
+            yield* until(S1, runEnds(3));
+            yield* rewindAfter(endReport, rewindId(3));
             yield* turn(4, "D");
           }),
         );
-        const requests = messages(seen);
-        expect(requests.find((each) => lastText(each) === `${filesLine}\nD`)).toStrictEqual([
+        expect(messages(seen).at(-1)).toStrictEqual([
           user("A"),
           said("a"),
-          user("B"),
-          said("b"),
+          user("[from test/ui]\n14 PASSED"),
+          said("noted"),
+          user("[from test/ui]\n14 PASSED"),
           user(`${filesLine}\nD`),
         ]);
-        expect(requests.find((each) => lastText(each) === "X2")).toStrictEqual([user("X2")]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "says nothing about files when a rewind goes back to a place that holds the line the conversation already had",
+    () =>
+      Effect.gen(function* () {
+        const { seen } = yield* withSession(({ turn }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* turn(1, "A");
+            const b = yield* turn(2, "B");
+            yield* rewindTo(b);
+            yield* turn(3, "B2");
+            const first = (yield* readAll(S1)).find(({ kind }) => kind === "rewind");
+            if (first === undefined) return yield* Effect.die("no rewind entry");
+            yield* rewindAfter(first.seq, rewindId(1));
+            yield* turn(4, "D");
+          }),
+        );
+        expect(messages(seen).at(-1)).toStrictEqual([user("A"), said("a"), user("D")]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "works on two sessions whose entries interleave and whose runs are open at the same time: each goes back to version 1, on to version 2, and edits its first message",
+    () =>
+      Effect.gen(function* () {
+        const { seen } = yield* withSession(({ next }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* Actions.call(LoopApi.actions.create, { id: S8, cwd: "/tmp/w", model: fable });
+            let runs = 0;
+            // Sends one message to each session so that both runs are open, answers both requests with
+            // the last line of their message in lower case, and waits until both runs end.
+            const round = (one: string, eight: string) =>
+              Effect.gen(function* () {
+                runs += 1;
+                const sent = yield* Effect.forEach(
+                  [
+                    [S1, one, "H"],
+                    [S8, eight, "S"],
+                  ] as const,
+                  ([session, words, tag]) =>
+                    Actions.call(LoopApi.actions.send, {
+                      session,
+                      id: InputId.make(`01KDVDNAZ9GMVY4WD7SY5WWX${tag}${runs}`),
+                      text: words,
+                    }),
+                );
+                for (const _ of sent) {
+                  const held = yield* next;
+                  const words = (lastText(held.input.messages) ?? "").split("\n").at(-1) ?? "";
+                  yield* reply(held, text(words.toLowerCase()));
+                }
+                yield* until(S1, runEnds(runs));
+                yield* until(S8, runEnds(runs));
+                return sent.map((each) => (each._tag === "NoSession" ? Seq.make(0) : each.seq));
+              });
+            const goBack = (one: Seq, eight: Seq, tag: string) =>
+              Effect.gen(function* () {
+                yield* rewindAfter(one, InputId.make(`01KDVDNAZ9GMVY4WD7SY5WWXR${tag}`), S1);
+                yield* rewindAfter(eight, InputId.make(`01KDVDNAZ9GMVY4WD7SY5WWXQ${tag}`), S8);
+              });
+            const [a = Seq.make(0), x = Seq.make(0)] = yield* round("A", "X");
+            const [b = Seq.make(0), y = Seq.make(0)] = yield* round("B", "Y");
+            const endOne = [yield* newest(S1), yield* newest(S8)] as const;
+            yield* rewindTo(b, S1);
+            yield* rewindTo(y, S8);
+            yield* round("B2", "Y2");
+            const endTwo = [yield* newest(S1), yield* newest(S8)] as const;
+            yield* goBack(...endOne, "1");
+            yield* round("D", "YD");
+            yield* goBack(...endTwo, "2");
+            yield* round("E", "YE");
+            yield* rewindTo(a, S1);
+            yield* rewindTo(x, S8);
+            yield* round("A2", "X2");
+          }),
+        );
+        const requests = messages(seen);
+        const ending = (words: string) =>
+          requests.filter((each) => lastText(each)?.split("\n").at(-1) === words);
+        expect(ending("D")).toStrictEqual([
+          [user("A"), said("a"), user("B"), said("b"), user(`${filesLine}\nD`)],
+        ]);
+        expect(ending("YD")).toStrictEqual([
+          [user("X"), said("x"), user("Y"), said("y"), user(`${filesLine}\nYD`)],
+        ]);
+        expect(ending("E")).toStrictEqual([
+          [user("A"), said("a"), user("B2"), said("b2"), user(`${filesLine}\nE`)],
+        ]);
+        expect(ending("YE")).toStrictEqual([
+          [user("X"), said("x"), user("Y2"), said("y2"), user(`${filesLine}\nYE`)],
+        ]);
+        expect(ending("A2")).toStrictEqual([[user("A2")]]);
+        expect(ending("X2")).toStrictEqual([[user("X2")]]);
       }).pipe(Effect.scoped),
   );
 });

@@ -149,31 +149,28 @@ catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "ends at the p
 [[mutant]]
 id = 'rewind: a rewind does not move the line of versions'
 file = 'plugins/rewind/src/versions.ts'
-find = '      tip = back;'
+find = '      tip = tipAfter(entry.data.after);'
 replace = ''
 catcher = { test = 'plugins/rewind/src/versions.property.test.ts', title = "shows the entries of the line to any place and agrees with the tree on the versions of each message and the newest end of each" }
 
 [[mutant]]
 id = 'rewind: a version ends at its own message'
 file = 'plugins/rewind/src/versions.ts'
-find = '''
-      ends.set(entry.seq, entry.seq);
-      credit(entry.seq, tip);
-'''
-replace = '      ends.set(entry.seq, entry.seq);'
+find = 'if (parent !== null && parent !== undefined) stand(ends.get(message) ?? message, parent);'
+replace = ''
 catcher = { test = 'plugins/rewind/src/versions.property.test.ts', title = "shows the entries of the line to any place and agrees with the tree on the versions of each message and the newest end of each" }
 
 [[mutant]]
 id = 'rewind: the entry before a rewind ends no version'
 file = 'plugins/rewind/src/versions.ts'
-find = 'if (before !== undefined && before.kind !== markerKind) credit(before.seq, tip);'
+find = 'if (before !== undefined && before.kind !== markerKind) stand(before.seq, tip);'
 replace = ''
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "ends a version at the entry before the rewind that left it, while it is the only one" }
 
 [[mutant]]
 id = 'rewind: the newest entry ends no version'
 file = 'plugins/rewind/src/versions.ts'
-find = 'if (newest !== undefined && newest.kind !== markerKind) credit(newest.seq, tip);'
+find = 'if (newest !== undefined && newest.kind !== markerKind) stand(newest.seq, tip);'
 replace = ''
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "lists the messages that stand at one point with the newest end below each" }
 
@@ -187,23 +184,30 @@ catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "keeps a messa
 [[mutant]]
 id = 'rewind: a version ends at its first entry only'
 file = 'plugins/rewind/src/versions.ts'
-find = 'if ((ends.get(at) ?? 0) >= entry) return;'
-replace = 'if (ends.has(at)) return;'
+find = 'if (at !== null) ends.set(at, Math.max(ends.get(at) ?? 0, entry) as Seq);'
+replace = 'if (at !== null) ends.set(at, ends.get(at) ?? entry);'
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "lists the messages that stand at one point with the newest end below each" }
 
 [[mutant]]
 id = 'rewind: every rewind is a return'
-file = 'plugins/rewind/src/versions.ts'
-find = 'if (back !== null && !onLine(back, tip)) returns.add(entry.seq);'
-replace = 'if (back !== null) returns.add(entry.seq);'
+file = 'plugins/rewind/src/index.ts'
+find = 'return input !== undefined && hiddenFrom(rangesOf(earlier), input.seq) !== undefined;'
+replace = 'return input !== undefined;'
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says that files may have changed once before the first input after a return, and not for a plain edit, an edit of the message while the older version is the conversation, or a rewind to the end of the line" }
 
 [[mutant]]
-id = 'rewind: a return to a message that is on the line says nothing, but a return past it does'
-file = 'plugins/rewind/src/versions.ts'
-find = 'if (back !== null && !onLine(back, tip)) returns.add(entry.seq);'
-replace = 'if (!onLine(back ?? 0, tip)) returns.add(entry.seq);'
-catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "lets the session's first message be edited: the request holds only the new one" }
+id = 'rewind: a return counts only the messages of the user'
+file = 'plugins/rewind/src/index.ts'
+find = '({ seq, kind }) => kind === "input" && seq <= after &&'
+replace = '({ seq, kind, data }) => kind === "input" && !isNotice(data) && seq <= after &&'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says that files may have changed after a return that brings back only a job report and its run" }
+
+[[mutant]]
+id = 'rewind: a return counts an input that the line to the place had left out'
+file = 'plugins/rewind/src/index.ts'
+find = 'hiddenFrom(toPlace, seq) === undefined'
+replace = 'true'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says nothing about files when a rewind goes back to a place that holds the line the conversation already had" }
 
 [[mutant]]
 id = 'rewind: the files line comes after the text of the input'
@@ -234,9 +238,9 @@ id = 'rewind: a return that the line left still counts'
 file = 'plugins/rewind/src/index.ts'
 find = '''
     if (visibilityOf(ranges, entry) === "hidden") continue;
-    if (returns.has'''
+    if (brings(entry))'''
 replace = '''
-    if (returns.has'''
+    if (brings(entry))'''
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "says that files may have changed once before the first input after a return, and not for a plain edit, an edit of the message while the older version is the conversation, or a rewind to the end of the line" }
 
 [[mutant]]

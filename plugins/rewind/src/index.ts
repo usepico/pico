@@ -1,11 +1,17 @@
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { isForeign, type InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { RewindApi } from "./api.ts";
-import { marker, markerKind, rangesOf, visibilityOf } from "./hidden.ts";
-import { returnsOf } from "./versions.ts";
+import {
+  hiddenFrom,
+  isMarker,
+  isNotice,
+  marker,
+  markerKind,
+  rangesOf,
+  visibilityOf,
+} from "./hidden.ts";
 
 const kinds = (values: readonly [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;
@@ -32,14 +38,12 @@ const startTakenBack =
   "This work started in a part of the conversation that the user took back, so its start is not shown above.";
 
 const filesMayDiffer =
-  "The conversation went back to an earlier point. Files are not restored with it, so they may have changed in another version of the conversation.";
+  "The conversation went back to an earlier point. Files are not restored with it, so they may have changed in another version of the conversation. Read a file again before you rely on what this conversation says about it.";
 
 const withLines = (entry: LoopEntry, lines: ReadonlyArray<string>): LoopEntry =>
   !isForeign(entry) && entry.kind === "input" && lines.length > 0
     ? { ...entry, data: { ...entry.data, text: `${lines.join("\n")}\n${entry.data.text}` } }
     : entry;
-
-const isNotice = Schema.is(Schema.Struct({ notice: Schema.Literal(true) }));
 
 const keyOf = (id: InputId) => `${markerKind}:${id}`;
 
@@ -89,17 +93,27 @@ const rewindTo = (session: SessionId, id: InputId, after: Seq) =>
   });
 
 // The inputs that carry the line about files: the first input of the conversation after each rewind
-// that went back to a message the conversation had left.
+// that brings back an input the line just before it had left out. That input is the newest one, a job
+// report included, at or before the rewind's place that the line ending there holds.
 const filesLineInputs = (
   entries: ReadonlyArray<LoopEntry>,
   ranges: ReturnType<typeof rangesOf>,
 ) => {
-  const returns = returnsOf(entries);
+  const brings = (entry: LoopEntry) => {
+    if (entry.kind !== markerKind || !isMarker(entry.data)) return false;
+    const { after } = entry.data;
+    const earlier = entries.filter(({ seq }) => seq < entry.seq);
+    const toPlace = rangesOf(earlier, after);
+    const input = earlier.findLast(
+      ({ seq, kind }) => kind === "input" && seq <= after && hiddenFrom(toPlace, seq) === undefined,
+    );
+    return input !== undefined && hiddenFrom(rangesOf(earlier), input.seq) !== undefined;
+  };
   const carrying = new Set<Seq>();
   let waiting = false;
   for (const entry of entries) {
     if (visibilityOf(ranges, entry) === "hidden") continue;
-    if (returns.has(entry.seq)) waiting = true;
+    if (brings(entry)) waiting = true;
     else if (waiting && entry.kind === "input") {
       carrying.add(entry.seq);
       waiting = false;

@@ -248,15 +248,15 @@ catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Bu
 [[mutant]]
 id = 'compaction: a rewind does not drop the summary'
 file = 'plugins/compaction/src/compact.ts'
-find = 'if (!kept(at)) return "Rewound";'
+find = 'if (hiddenFrom(now, through) !== undefined) return "Rewound";'
 replace = 'if (false) return "Rewound";'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "a rewind to an input at or before the render's through while the summary is made drops it" }
 
 [[mutant]]
 id = 'compaction: a compaction written meanwhile does not drop the summary'
 file = 'plugins/compaction/src/compact.ts'
-find = '  return compactions.some(({ seq }) => kept(seq)) ? "Superseded" : undefined;'
-replace = '  return undefined;'
+find = '  return compactions.some(({ seq }) => hiddenFrom(now, seq) === undefined)'
+replace = '  return false'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Dropped Superseded and writes nothing' }
 
 [[mutant]]
@@ -547,13 +547,13 @@ catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'still sta
 [[mutant]]
 id = 'compaction: a compaction of another version supersedes the summary'
 file = 'plugins/compaction/src/compact.ts'
-find = '  return compactions.some(({ seq }) => kept(seq)) ? "Superseded" : undefined;'
-replace = '  return compactions.length > 0 ? "Superseded" : undefined;'
+find = '  return compactions.some(({ seq }) => hiddenFrom(now, seq) === undefined)'
+replace = '  return compactions.length > 0'
 catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'drops a summary whose render a return to another version left, and keeps one when the conversation went away and came back while it was made' }
 
 [[mutant]]
-id = 'compaction: a rewind as the newest entry is taken for an entry of the line'
+id = 'compaction: a summary of the line before a rewind is kept when the rewind itself left the line'
 file = 'plugins/compaction/src/compact.ts'
-find = '    at = rewind.data.after;'
-replace = '    break;'
-catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'drops a summary whose render a return to another version left, and keeps one when the conversation went away and came back while it was made' }
+find = 'if (hiddenFrom(now, through) !== undefined) return "Rewound";'
+replace = 'if (hiddenFrom(now, Math.max(0, through - 1)) !== undefined) return "Rewound";'
+catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'drops a summary that was begun at a rewind when the conversation then goes on from the end of the version the rewind left, so the next request still holds that version' }

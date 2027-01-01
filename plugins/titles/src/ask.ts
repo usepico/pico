@@ -158,17 +158,20 @@ const message = (cause: Cause.Cause<unknown>) => {
 
 interface Request {
   readonly first: Seq;
+  // The session's newest seq before the attempt read its first input.
+  readonly read: number;
   readonly fiber: Fiber.Fiber<unknown, unknown>;
 }
 
 const attempt = (requests: Map<SessionId, Request>, session: SessionId) =>
   Effect.gen(function* () {
+    const { last } = yield* read({ session, order: "desc", limit: 1 });
     const first = yield* firstInput(session, yield* hiddenIn(session));
     if (first === undefined) return;
     const self = yield* Effect.fiber;
     const old = requests.get(session);
-    if (old !== undefined && old.first >= first.seq) return;
-    requests.set(session, { first: first.seq, fiber: self });
+    if (old !== undefined && (old.first === first.seq || old.read > (last ?? 0))) return;
+    requests.set(session, { first: first.seq, read: last ?? 0, fiber: self });
     yield* Effect.gen(function* () {
       if (old !== undefined) yield* Fiber.interrupt(old.fiber);
       if (first.input?.from !== ServerApi.name) return;

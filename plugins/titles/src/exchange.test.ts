@@ -493,6 +493,41 @@ describe("which exchange of a session is titled", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "replaces the request of an edited first input with the one of the first input that the conversation went back to",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asTitles(
+          models,
+          Effect.gen(function* () {
+            yield* made(S1);
+            yield* client(S1, "Why does login time out?");
+            const first = yield* lastSeq(S1);
+            yield* run(S1, ["The pool is full"]);
+            yield* reply(yield* nextRequest(models), text(""));
+            yield* settle;
+            const end = yield* lastSeq(S1);
+            yield* rewind(S1, first);
+            yield* client(S1, "Why is the build red?");
+            yield* run(S1, ["A test fails"]);
+            const edited = yield* nextRequest(models);
+            yield* rewindAfter(S1, end);
+            yield* client(S1, "Thanks");
+            yield* run(S1, ["You are welcome"]);
+            const back = yield* nextRequest(models);
+            expect(asked(back)).toContain("Why does login time out?");
+            yield* reply(edited, text("Red build"));
+            yield* reply(back, text("Login timeouts"));
+            yield* settle;
+            expect((yield* storedTitles(S1)).map(({ data }) => data)).toStrictEqual([
+              { title: "Login timeouts" },
+            ]);
+          }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("stops the request of a rewound first input when a plugin's input comes first", () =>
     Effect.gen(function* () {
       const models = yield* scriptedModels;

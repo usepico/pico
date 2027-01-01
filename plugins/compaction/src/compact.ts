@@ -13,7 +13,6 @@ import { refusalText, summarizeText, userMessage } from "./prompt.ts";
 
 type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _tag: "NoSession" }>;
 
-const isRewind = Schema.is(Schema.Struct({ after: Seq }));
 const isCompaction = Schema.is(Compaction);
 
 const summarize = (session: SessionId, rendered: Rendered) =>
@@ -40,24 +39,18 @@ const summarize = (session: SessionId, rendered: Rendered) =>
 const read = (input: typeof TranscriptApi.actions.read.input.Type) =>
   Actions.call(TranscriptApi.actions.read, input);
 
-// Whether the conversation still holds what the line held when the summary began: by the tree the log
-// makes, that is so when the newest entry of that line at or before through is still on the line. A
-// rewind stands for the entry it goes on after.
+// Whether the conversation still holds what the line held when the summary began: that is so when the
+// entry at through, a rewind included, is still on the line, since the line up to it is then the same.
 const dropReason = (
   rewinds: ReadonlyArray<Entry>,
   compactions: ReadonlyArray<Entry>,
   through: Seq,
 ): DropReason | undefined => {
   const now = rangesOf(rewinds);
-  const kept = (seq: number) => hiddenFrom(now, seq) === undefined;
-  let at: number = through;
-  for (;;) {
-    const rewind = rewinds.find(({ seq }) => seq === at);
-    if (rewind === undefined || !isRewind(rewind.data)) break;
-    at = rewind.data.after;
-  }
-  if (!kept(at)) return "Rewound";
-  return compactions.some(({ seq }) => kept(seq)) ? "Superseded" : undefined;
+  if (hiddenFrom(now, through) !== undefined) return "Rewound";
+  return compactions.some(({ seq }) => hiddenFrom(now, seq) === undefined)
+    ? "Superseded"
+    : undefined;
 };
 
 const sinceStart = (session: SessionId, after: Seq | null) =>

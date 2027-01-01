@@ -204,9 +204,12 @@ catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = '
 [[mutant]]
 id = 'rewind-ui: a repeated take-back ends the run of the message sent after the first'
 file = 'plugins/rewind-ui/src/index.ts'
-find = 'if (answer._tag !== "Busy") return answer;'
+find = '              return { _tag: "TakenBack" } as const;'
 replace = '''
-if (answer._tag === "Duplicate") yield* Actions.call(LoopApi.actions.interrupt, { session });
-            if (answer._tag !== "Busy") return answer;
+              {
+                if (answer._tag === "Duplicate")
+                  yield* Actions.call(LoopApi.actions.interrupt, { session });
+                return { _tag: "TakenBack" } as const;
+              }
 '''
 catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = 'a retry after the send, with the new run still open, interrupts nothing' }

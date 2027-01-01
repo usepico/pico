@@ -7,7 +7,7 @@ Lets you edit an earlier message of yours and send it again, so the conversation
 1. The bar above the message field says you are editing. The message and everything after it stay in view, dimmed.
 2. The field holds the message's text, mentions and images.
 
-Press Send, and the conversation goes on after the entry before that message, and your new text goes in its place. Cancel writes nothing and brings back what the field held before.
+Press Send, and the session is taken back to before that message and your new text goes in its place. Cancel writes nothing and brings back what the field held before.
 
 ## How it behaves
 

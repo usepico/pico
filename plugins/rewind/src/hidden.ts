@@ -3,8 +3,7 @@ import { Seq } from "@usepico/transcript/api";
 
 export const markerKind = "rewind";
 
-const Marker = Schema.Struct({ after: Seq });
-const isMarker = Schema.is(Marker);
+export const isMarker = Schema.is(Schema.Struct({ after: Seq }));
 
 export const marker = (after: Seq) => ({ kind: markerKind, data: { after } }) as const;
 
@@ -13,7 +12,7 @@ interface Range {
   readonly to: number;
 }
 
-interface Read {
+export interface Read {
   readonly seq: Seq;
   readonly kind: string;
   readonly data: unknown;
@@ -38,8 +37,7 @@ const hides = (ranges: ReadonlyArray<Range>, seq: number) =>
 export const hiddenFrom = (ranges: ReadonlyArray<Range>, seq: number): Seq | undefined =>
   ranges.find(({ from, to }) => from <= seq && seq < to)?.from;
 
-const Notice = Schema.Struct({ notice: Schema.Literal(true), start: Seq });
-const isNotice = Schema.is(Notice);
+export const isNotice = Schema.is(Schema.Struct({ notice: Schema.Literal(true), start: Seq }));
 
 export type Visibility = "hidden" | "shown" | "start-taken-back";
 

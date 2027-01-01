@@ -124,6 +124,7 @@ describe("pico/compaction across versions of a conversation", () => {
           yield* kit.reply(held, text("SUMMARY-1"));
           expect(yield* Fiber.join(away)).toStrictEqual({ _tag: "Dropped", reason: "Rewound" });
           yield* goBackTo(endOne, 1);
+          const atReturn = yield* newest;
           const back = yield* Effect.forkChild(compact());
           const heldAgain = yield* kit.next;
           yield* rewindBefore(S1, third);
@@ -131,10 +132,48 @@ describe("pico/compaction across versions of a conversation", () => {
             session: S1,
             entries: [{ kind: "compaction", data: { upTo: endOne, summary: "SUMMARY-ELSEWHERE" } }],
           });
-          yield* goBackTo(endOne, 2);
+          yield* goBackTo(atReturn, 2);
           yield* kit.reply(heldAgain, text("SUMMARY-2"));
           expect(yield* Fiber.join(back)).toMatchObject({ _tag: "Compacted" });
           expect(compactions(yield* readAll())).toHaveLength(2);
+        }),
+      ),
+  );
+
+  it.effect(
+    "drops a summary that was begun at a rewind when the conversation then goes on from the end of the version the rewind left, so the next request still holds that version",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          yield* kit.send(1, "first");
+          yield* kit.answer(text("one"));
+          yield* untilRunEnds(1);
+          const second = yield* kit.send(2, "second");
+          yield* kit.answer(text("two"));
+          yield* untilRunEnds(2);
+          const endOne = yield* newest;
+          yield* rewindBefore(S1, second);
+          const compacting = yield* Effect.forkChild(compact());
+          const held = yield* kit.next;
+          yield* goBackTo(endOne, 1);
+          yield* kit.reply(held, text("SUMMARY-OF-FIRST"));
+          expect(yield* Fiber.join(compacting)).toStrictEqual({
+            _tag: "Dropped",
+            reason: "Rewound",
+          });
+          expect(compactions(yield* readAll())).toHaveLength(0);
+          yield* kit.send(3, "third");
+          const request = yield* kit.answer(text("three"));
+          const said = shown(request.messages);
+          expect(said.slice(0, 4)).toStrictEqual([
+            "user: first",
+            "assistant: one",
+            "user: second",
+            "assistant: two",
+          ]);
+          expect(said).toHaveLength(5);
+          expect(said[4]).toMatch(/third$/);
         }),
       ),
   );

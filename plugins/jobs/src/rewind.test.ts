@@ -213,7 +213,7 @@ describe("a job's report after a rewind", () => {
 });
 
 const filesLine =
-  "The conversation went back to an earlier point. Files are not restored with it, so they may have changed in another version of the conversation.";
+  "The conversation went back to an earlier point. Files are not restored with it, so they may have changed in another version of the conversation. Read a file again before you rely on what this conversation says about it.";
 
 describe("a job's report after a return to the version the job started in", () => {
   it.effect(

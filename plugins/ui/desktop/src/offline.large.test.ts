@@ -10,6 +10,7 @@ import { s1, s1EntriesShown } from "@usepico/conversation-ui/testing";
 import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
+import { spaceTitled } from "../test/space-title.ts";
 import { rowsIn, rowsOfType, rowWithSeq } from "../test/conversation-rows.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import {
@@ -232,7 +233,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* checkOffline(last);
         expect(yield* runsUpdate(last)).toBe(true);
         const again = conversationOf(last, s1);
-        yield* click(last.page.locator(".pico-spaces"), "Space 1");
+        yield* promise(() => spaceTitled(last.page, "Space 1").click());
         const two = conversationOf(last, s2);
         yield* shownInRows(two, toolDone);
         yield* shownInRows(two, "Here:");
@@ -257,7 +258,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* picturesShown(pictures(last), 3, 15_000);
         expect(yield* promise(() => waiting.count())).toBe(0);
-        yield* click(last.page.locator(".pico-spaces"), "Space 2");
+        yield* promise(() => spaceTitled(last.page, "Space 2").click());
         yield* modelShows(again, "Model: claude-sonnet-5");
         yield* shownInRows(again, "new one");
         yield* shows(rowWithSeq(again, 15), "OUT-15");

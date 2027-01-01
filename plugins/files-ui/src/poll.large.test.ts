@@ -205,6 +205,7 @@ it.live(
             return (stat as (...args: Array<unknown>) => unknown)(target, ...rest);
           // @effect-diagnostics-next-line globalDate:off -- the double stands in for a system call, outside any Effect
           starts.push(Date.now());
+          // @effect-diagnostics-next-line globalTimers:off -- the double stands in for a slow system call, outside any Effect
           return new Promise((done) => setTimeout(done, 700)).then(() =>
             (stat as (...args: Array<unknown>) => unknown)(target, ...rest),
           );

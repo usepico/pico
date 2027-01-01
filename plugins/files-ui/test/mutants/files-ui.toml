@@ -2264,6 +2264,6 @@ catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-
 [[mutant]]
 id = 'files-ui: an event delays the next look'
 file = 'plugins/files-ui/src/following/follow.ts'
-find = 'if (full) lastFull = now;'
-replace = 'lastFull = now;'
+find = 'if (full) lastFull = yield* millis;'
+replace = 'lastFull = yield* millis;'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry that grows, however often another entry reports a change" }

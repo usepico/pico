@@ -302,6 +302,7 @@ describe("a release", () => {
                 ].join("\n"),
               },
               { text: expect.stringMatching(/^To show the user an HTML page/u) },
+              { text: expect.stringMatching(/^# Diagrams\n/u) },
               { text: expect.stringMatching(/^# Ended runs\n/u) },
               { text: expect.stringMatching(/^# Ledger\n/u) },
               {

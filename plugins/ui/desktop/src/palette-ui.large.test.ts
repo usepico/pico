@@ -159,8 +159,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         yield* promise(() => page.mouse.move(5, 5));
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
-        yield* settled(rowsOf(window), (groups) =>
-          groups.some(({ group, rows }) => group === "Notes" && rows.length === 3),
+        yield* settled(
+          rowsOf(window),
+          (groups) => groups.length === 4 && groups.every(({ rows }) => rows.length > 0),
         );
         const bounds = yield* promise(() =>
           boxOf(window).getByTestId("palette-ui/option").filter({ hasText: "Row b" }).boundingBox(),

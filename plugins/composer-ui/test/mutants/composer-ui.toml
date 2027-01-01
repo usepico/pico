@@ -1882,6 +1882,8 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = '.attr("data-testid", "composer-ui/row")'
 replace = '.attr("data-testid", "")'
 catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "gives an item the session of its composer" }
+
+[[mutant]]
 id = 'composer-ui: an edited message is sent without taking the edited one back'
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = '...(edit !== undefined && { replaces: edit.input }),'

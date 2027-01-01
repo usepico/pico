@@ -11,6 +11,8 @@ Every other setting is declared by the plugin that owns it and kept by `pico/set
 
 ## Values of `enabled`
 
+A plugin sets `defaultEnabled: false` in its `Plugin.define` options to stay off until the user turns it on.
+
 | `enabled`           | A plugin that starts by default | A plugin with `defaultEnabled: false` |
 | ------------------- | ------------------------------- | ------------------------------------- |
 | `true`              | starts                          | starts                                |

@@ -190,6 +190,39 @@ it.live(
   30_000,
 );
 
+it.live(
+  "waits its interval after a look has ended, however long the look took",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        yield* looksEvery({ file: 500, folder: 500 });
+        yield* Effect.promise(() => writeFile(`${dir}/f`, "x"));
+        const { stat } = system;
+        const starts: Array<number> = [];
+        system.stat = ((target: string, ...rest: Array<unknown>) => {
+          if (target !== `${dir}/f`)
+            return (stat as (...args: Array<unknown>) => unknown)(target, ...rest);
+          // @effect-diagnostics-next-line globalDate:off -- the double stands in for a system call, outside any Effect
+          starts.push(Date.now());
+          return new Promise((done) => setTimeout(done, 700)).then(() =>
+            (stat as (...args: Array<unknown>) => unknown)(target, ...rest),
+          );
+        }) as unknown as typeof stat;
+        yield* Effect.addFinalizer(() => Effect.sync(() => void (system.stat = stat)));
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* watched(`${dir}/f`);
+            yield* Effect.sleep("4 seconds");
+          }),
+        );
+        expect(starts.length).toBeGreaterThanOrEqual(3);
+        for (let at = 1; at < starts.length; at++)
+          expect((starts[at] ?? 0) - (starts[at - 1] ?? 0)).toBeGreaterThanOrEqual(1150);
+      }),
+    ),
+  30_000,
+);
+
 const statsOf = (path: string) => {
   const { stat } = system;
   const calls: Array<string> = [];

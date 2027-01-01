@@ -545,9 +545,37 @@ replace = "} catch (error) {\n        throw error;"
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows a file's writes within 3 seconds when the system cannot watch its folder" }
 
 [[mutant]]
+id = 'files-ui: the look of a file waits 20 seconds'
+file = 'plugins/files-ui/src/following/system.ts'
+find = 'file: 2000'
+replace = 'file: 20000'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows each write to a file within 3 seconds, although the system reports none" }
+
+[[mutant]]
+id = 'files-ui: the look of a folder waits 50 seconds'
+file = 'plugins/files-ui/src/following/system.ts'
+find = 'folder: 5000'
+replace = 'folder: 50000'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry added, grown and removed that the system does not report" }
+
+[[mutant]]
+id = 'files-ui: the next look is timed from the start of the last one'
+file = 'plugins/files-ui/src/following/follow.ts'
+find = "yield* evaluate(full);\n        if (full) lastFull = yield* millis;"
+replace = "if (full) lastFull = yield* millis;\n        yield* evaluate(full);"
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "waits its interval after a look has ended, however long the look took" }
+
+[[mutant]]
+id = 'files-ui: looks are timed by the wall clock'
+file = 'plugins/files-ui/src/following/follow.ts'
+find = 'Clock.monotonicTimeNanos, (nanos)'
+replace = 'Clock.currentTimeNanos, (nanos)'
+catcher = { test = 'plugins/files-ui/src/following/follow.test.ts', title = "keeps looking at its interval when the wall clock is set back an hour" }
+
+[[mutant]]
 id = 'files-ui: a file is looked at only once'
 file = 'plugins/files-ui/src/following/follow.ts'
-find = 'if (full) lastFull = now;'
+find = 'if (full) lastFull = yield* millis;'
 replace = 'if (full) lastFull = 1e15;'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows each write to a file within 3 seconds, although the system reports none" }
 

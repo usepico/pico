@@ -8,19 +8,18 @@ const batchWindow = "250 millis";
 
 export const pulse = Queue.sliding<void>(1);
 
+const millis = Effect.map(Clock.monotonicTimeNanos, (nanos) => Number(nanos / 1_000_000n));
+
 export const loop = <E>(
   poked: Queue.Queue<void>,
   every: keyof typeof system.looks,
   evaluate: (full: boolean) => Effect.Effect<void, E>,
 ) =>
   Effect.gen(function* () {
-    let lastFull = yield* Clock.currentTimeMillis;
+    let lastFull = yield* millis;
     return yield* Effect.forever(
       Effect.gen(function* () {
-        const remaining = Math.max(
-          0,
-          lastFull + system.looks[every] - (yield* Clock.currentTimeMillis),
-        );
+        const remaining = Math.max(0, lastFull + system.looks[every] - (yield* millis));
         const woke = yield* Queue.take(poked).pipe(
           Effect.timeoutOption(remaining),
           Effect.map(Option.isSome),
@@ -29,10 +28,9 @@ export const loop = <E>(
           yield* Effect.sleep(batchWindow);
           yield* Queue.clear(poked);
         }
-        const now = yield* Clock.currentTimeMillis;
-        const full = !woke || now - lastFull >= system.looks[every];
-        if (full) lastFull = now;
+        const full = !woke || (yield* millis) - lastFull >= system.looks[every];
         yield* evaluate(full);
+        if (full) lastFull = yield* millis;
       }),
     );
   });

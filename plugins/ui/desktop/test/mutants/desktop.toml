@@ -3402,7 +3402,7 @@ id = 'desktop routes: the window code of a page is served to its page'
 file = 'plugins/ui/desktop/src/main/routes.ts'
 find = 'const file = [mainFile, preloadFile].includes(path)'
 replace = 'const file = false'
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by the hashes of its two files" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
 
 [[mutant]]
 id = 'desktop loader: a failure after the call is not logged'

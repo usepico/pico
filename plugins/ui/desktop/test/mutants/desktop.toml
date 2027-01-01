@@ -3305,3 +3305,17 @@ replace = '''      sidebars: sidebars.commands,
       focusShown: () => undefined,
 '''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab of a Space that a key reopens" }
+
+[[mutant]]
+id = 'desktop layout: a click on the title of a Space renames it instead of showing it'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '''title.addEventListener("click", () => actions.switchTo(space.id));'''
+replace = '''title.addEventListener("click", () => actions.rename(space.id));'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
+
+[[mutant]]
+id = 'desktop layout: the blank page of a Space is not marked pending while a plugin still loads'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''root.toggleAttribute("data-pending", blank && host.pending());'''
+replace = '''root.toggleAttribute("data-pending", false);'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand" }

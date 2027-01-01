@@ -2,7 +2,6 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BuiltApp } from "../test/electron.ts";
-import { EndedCommands } from "../test/jobs.ts";
 import {
   fieldValue,
   moveToNewSpace,
@@ -12,7 +11,7 @@ import {
   settled,
   statusOf,
 } from "../test/layout-window.ts";
-import { FirstParty, holding, replyTo } from "../test/pico.ts";
+import { holding, replyTo } from "../test/pico.ts";
 import { pictures } from "../test/files-ui-pictures.ts";
 import { boxOf } from "../test/palette-home.ts";
 import { typeInBox } from "../test/history-home.ts";
@@ -27,14 +26,14 @@ import {
   holdingSend,
   lastRequest,
   openSession,
-  s1,
+  RewindHarbor,
   shownRows,
   startRewindHome,
   tap,
   userRow,
 } from "../test/rewind-home.ts";
 
-layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
+layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
   excludeTestServices: true,
   timeout: "8 minutes",
 })("editing an earlier message in the desktop window", (it) => {
@@ -42,12 +41,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once",
     () =>
       Effect.gen(function* () {
-        const { home, window, entries, turn } = yield* startRewindHome();
+        const { home, window, entries, turn, session, project } = yield* RewindHarbor.start();
         const { page } = window;
         yield* turn("A");
         const b = yield* turn("B");
         yield* turn("C");
-        yield* openSession(window);
+        yield* openSession(window, session);
         const conversation = conversationOf(window);
         const field = fieldOf(window);
         const before = yield* entries;
@@ -132,7 +131,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         expect(
           after.filter(({ kind, data }) => kind === "input" && data.text === "B2"),
         ).toHaveLength(1);
-        expect(lastRequest(home.requests)).toStrictEqual([
+        expect(lastRequest(home.requests, project)).toStrictEqual([
           ["user", "A"],
           ["assistant", replyTo("A")],
           ["user", "B2"],
@@ -146,12 +145,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "stops an open run by itself when the edited message is sent, and writes the run's end, the rewind and the new message in that order",
     () =>
       Effect.gen(function* () {
-        const { home, window, entries, turn, send, runStarts } = yield* startRewindHome();
+        const { home, window, entries, turn, send, runStarts, session, project } =
+          yield* RewindHarbor.start();
         const { page } = window;
         yield* turn("A");
         yield* send(holding("H"));
         yield* settled(runStarts, (starts) => starts.length === 2, "30 seconds");
-        yield* openSession(window);
+        yield* openSession(window, session);
         const conversation = conversationOf(window);
         const field = fieldOf(window);
         yield* promise(() => userRow(conversation, "hold: H").hover());
@@ -181,7 +181,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         expect(interrupted).toBeLessThan(rewound);
         expect(rewound).toBeLessThan(sent);
         expect(all.filter(({ kind }) => kind === "rewind")).toHaveLength(1);
-        expect(lastRequest(home.requests)).toStrictEqual([
+        expect(lastRequest(home.requests, project)).toStrictEqual([
           ["user", "A"],
           ["assistant", replyTo("A")],
           ["user", "H2"],
@@ -194,17 +194,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "carries the images and mentions of the edited message into the field and into the message sent",
     () =>
       Effect.gen(function* () {
-        const { window, script, entries, turn } = yield* startRewindHome();
+        const { window, script, entries, turn, session } = yield* RewindHarbor.start();
         const { page } = window;
         const image = yield* script("pico/images/add", {
-          session: "01KDVDNA006WS0A7AS7VS1T4S1",
+          session,
           data: Buffer.from(pictures.png).toString("base64"),
         });
         const text = "look at [@review](mention:pico/skills/skill?id=%2Fsrv%2Freview.md) please";
         yield* turn("A");
         yield* Effect.asVoid(
           script("pico/loop/send", {
-            session: "01KDVDNA006WS0A7AS7VS1T4S1",
+            session,
             id: "01KDVDNAZ9GMVY4WD7SY5WWX01",
             text,
             images: [image as never],
@@ -215,7 +215,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           (count) => count === 2,
           "30 seconds",
         );
-        yield* openSession(window);
+        yield* openSession(window, session);
         const conversation = conversationOf(window);
         const field = fieldOf(window);
         yield* promise(() => userRow(conversation, "review").hover());
@@ -251,11 +251,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "names the jobs started in the edited message's run with a Stop that cancels only that job, and leaves those started earlier out of the bar and their report in the conversation",
     () =>
       Effect.gen(function* () {
-        const { home, window, script, project, entries, turn, send, runStarts } =
-          yield* startRewindHome();
+        const { home, window, script, project, entries, turn, send, runStarts, session } =
+          yield* RewindHarbor.start();
         const { page } = window;
         yield* turn("A");
-        const session = "01KDVDNA006WS0A7AS7VS1T4S1";
         yield* Effect.forkChild(
           script("pico/shell/run", {
             command: "sleep 120",
@@ -290,7 +289,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           (count) => count === 2,
           "120 seconds",
         );
-        yield* openSession(window);
+        yield* openSession(window, session);
         const conversation = conversationOf(window);
         yield* promise(() => userRow(conversation, "hold: B").hover());
         yield* promise(() =>
@@ -344,7 +343,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const rows = yield* shownRows(conversation);
         expect(rows.filter((row) => row.includes("Old job"))).toHaveLength(1);
         expect(rows.filter((row) => row.includes("New job"))).toHaveLength(0);
-        const request = lastRequest(home.requests).flat().join("\n");
+        const request = lastRequest(home.requests, project).flat().join("\n");
         expect(request).toContain("Old job");
         expect(request).not.toContain("hold: B");
       }).pipe(Effect.scoped),
@@ -355,9 +354,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message; the editing state survives a reload",
     () =>
       Effect.gen(function* () {
-        const { window, script, entries, turn } = yield* startRewindHome();
+        const { window, script, entries, turn, session } = yield* RewindHarbor.start();
         const { page } = window;
-        yield* openSession(window);
+        yield* openSession(window, session);
         const field = fieldOf(window);
         const command = Effect.gen(function* () {
           yield* press(window, mod("k"));
@@ -377,7 +376,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* turn("A");
         yield* turn("B");
         yield* script("pico/loop/notify", {
-          session: s1,
+          session,
           id: "01KDVDNAZ9GMVY4WD7SY5WWNTC",
           text: "report",
           start: 1,
@@ -415,10 +414,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "shows Edit without hover on a touch screen at phone width, 40 px or more high, and taps it",
     () =>
       Effect.gen(function* () {
-        const { window, turn } = yield* startRewindHome();
+        const { window, turn, session } = yield* RewindHarbor.start();
         const { page } = window;
         yield* turn("A");
-        yield* openSession(window);
+        yield* openSession(window, session);
         yield* touch(window);
         yield* resize(window, 390, 800);
         yield* settled(
@@ -452,14 +451,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     () =>
       Effect.gen(function* () {
         const gate = holdingSend("B2");
-        const { home, window, entries, turn, stopDaemon, startAgain } = yield* startRewindHome(
-          gate.beforeStart,
-          gate.toml,
-        );
+        const { home, window, entries, turn, stopDaemon, startAgain, session } =
+          yield* startRewindHome(gate.beforeStart, gate.toml);
         const { page } = window;
         yield* turn("A");
         yield* turn("B");
-        yield* openSession(window);
+        yield* openSession(window, session);
         const conversation = conversationOf(window);
         const field = fieldOf(window);
         yield* promise(() => userRow(conversation, "B").hover());
@@ -502,11 +499,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "shows the field, the bar and the dimming in a second tab of the session",
     () =>
       Effect.gen(function* () {
-        const { window, entries, turn } = yield* startRewindHome();
+        const { window, entries, turn, session } = yield* RewindHarbor.start();
         const { page } = window;
         yield* turn("A");
         yield* turn("B");
-        yield* openSession(window);
+        yield* openSession(window, session);
         const conversation = conversationOf(window);
         yield* promise(() => userRow(conversation, "B").hover());
         yield* promise(() => userRow(conversation, "B").getByTestId("rewind-ui/edit").click());
@@ -514,8 +511,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(() => page.keyboard.press("ControlOrMeta+A"));
         yield* promise(() => page.keyboard.type("B edited"));
         yield* moveToNewSpace(window, 0, "Sessions");
-        yield* promise(() => sessionRow(window, s1).click());
-        const fields = page.locator(`section[aria-label="Session ${s1}"] [data-message-field]`);
+        yield* promise(() => sessionRow(window, session).click());
+        const fields = page.locator(
+          `section[aria-label="Session ${session}"] [data-message-field]`,
+        );
         yield* settled(
           promise(() => fields.count()),
           (count) => count === 2,
@@ -525,7 +524,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           promise(() => bars.count()),
           (count) => count === 2,
         );
-        const shown = page.locator(`section[aria-label="Session ${s1}"]:visible`);
+        const shown = page.locator(`section[aria-label="Session ${session}"]:visible`);
         yield* settled(
           promise(() =>
             shown
@@ -554,11 +553,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "unarchives an archived session when the edited message is sent, as a plain send does",
     () =>
       Effect.gen(function* () {
-        const { window, script, entries, turn } = yield* startRewindHome();
+        const { window, script, entries, turn, session } = yield* RewindHarbor.start();
         const { page } = window;
         yield* turn("A");
-        yield* openSession(window);
-        yield* script("pico/loop/archive", { session: s1, archived: true });
+        yield* openSession(window, session);
+        yield* script("pico/loop/archive", { session, archived: true });
         const conversation = conversationOf(window);
         yield* promise(() => userRow(conversation, "A").hover());
         yield* promise(() => userRow(conversation, "A").getByTestId("rewind-ui/edit").click());
@@ -588,9 +587,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     "keeps the gap of 17 px between a message and the steps row after it, with Edit and the steps toggle both clickable over their shared line, the steps opened or not",
     () =>
       Effect.gen(function* () {
-        const { window, turn } = yield* startRewindHome();
+        const { window, turn, session } = yield* RewindHarbor.start();
         yield* turn("tool: echo hi");
-        yield* openSession(window);
+        yield* openSession(window, session);
         const conversation = conversationOf(window);
         const message = userRow(conversation, "tool: echo hi");
         const steps = conversation.locator('[data-type="pico/conversation-ui/steps"]');

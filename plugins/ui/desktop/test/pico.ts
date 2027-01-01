@@ -5,8 +5,11 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import { tempDir } from "@usepico/kernel/testing";
 import { seedSettings } from "@usepico/settings/testing";
 import {
@@ -93,6 +96,40 @@ export class FirstParty extends Context.Service<FirstParty, string>()("test/Firs
     }),
   );
 }
+
+// A layer for the file whose service answers one value with `home`, made by the first test that asks and kept until
+// the file's layer closes. A test whose start was interrupted leaves nothing behind, so the next test makes it
+// again. Tests that need the same kind of home each ask the service, as in
+// `class Harbor extends Context.Service<Harbor, Shared<Home>>()("Harbor") { static layer = sharedHome(Harbor, make) }`.
+export interface Shared<A> {
+  readonly home: Effect.Effect<A>;
+}
+
+export const sharedHome = <I, A, R>(
+  key: Context.Key<I, Shared<A>>,
+  make: Effect.Effect<A, never, R | Scope.Scope>,
+) =>
+  Layer.effect(
+    key,
+    Effect.gen(function* () {
+      const file = yield* Scope.Scope;
+      const context = yield* Effect.context<R>();
+      const lock = yield* Semaphore.make(1);
+      let made: { readonly value: A } | undefined;
+      const home = Effect.gen(function* () {
+        if (made !== undefined) return made.value;
+        const scope = yield* Scope.fork(file);
+        const value = yield* make.pipe(
+          Scope.provide(scope),
+          Effect.provideContext(context),
+          Effect.onError(() => Scope.close(scope, Exit.void)),
+        );
+        made = { value };
+        return value;
+      });
+      return { home: lock.withPermit(home) };
+    }),
+  );
 
 const textOf = (body: unknown): string => {
   const { messages } = Schema.decodeUnknownSync(

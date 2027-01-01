@@ -42,11 +42,32 @@ jobs:
         with:
           commands: bun run test:all
 
+  slow-tests:
+    name: main slow tests ${{ matrix.shard }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: true
+          webkit: true
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: bun run test:large --shard=${{ matrix.shard }}/4
+
   report:
     name: main report
-    needs: [checks, tests]
+    needs: [checks, tests, slow-tests]
     # A job that hits its timeout ends as cancelled, which failure() does not see.
-    if: ${{ !cancelled() && (needs.checks.result != 'success' || needs.tests.result != 'success') }}
+    if: ${{ !cancelled() && (needs.checks.result != 'success' || needs.tests.result != 'success' || needs.slow-tests.result != 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

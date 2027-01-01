@@ -109,7 +109,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => sidebar(window).getByRole("button", { name: "release" }).click());
         yield* promise(() => page.getByRole("heading", { name: "release" }).waitFor());
         yield* press(window, mod("n"));
-        yield* promise(() => page.getByRole("heading", { name: "release" }).waitFor());
+        yield* settled(focusIsOn(page.getByRole("tab", { name: "release" })), (is) => is);
         expect(yield* startedOf(script, release)).toBe(0);
 
         yield* promise(() => sidebarToggle(window).focus());

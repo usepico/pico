@@ -790,6 +790,24 @@
         "happy-dom": "catalog:",
       },
     },
+    "plugins/mermaid": {
+      "name": "@usepico/mermaid",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/mermaid-ui": "workspace:*",
+        "@usepico/sessions": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "pele": "catalog:",
+      },
+    },
     "plugins/mermaid-ui": {
       "name": "@usepico/mermaid-ui",
       "dependencies": {
@@ -2733,6 +2751,8 @@
     "@usepico/mentions": ["@usepico/mentions@workspace:plugins/mentions"],
 
     "@usepico/mentions-ui": ["@usepico/mentions-ui@workspace:plugins/mentions-ui"],
+
+    "@usepico/mermaid": ["@usepico/mermaid@workspace:plugins/mermaid"],
 
     "@usepico/mermaid-ui": ["@usepico/mermaid-ui@workspace:plugins/mermaid-ui"],
 

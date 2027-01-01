@@ -46,6 +46,20 @@ describe("the usage item in the footer", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("names the model of the reply and its effort above the numbers", () =>
+    Effect.gen(function* () {
+      const double = yield* daemonDouble;
+      yield* double.answerWith({ ...found(sum), model: { ...fable, effort: "high" } });
+      const { button, panel } = yield* show(double);
+      yield* settled(() => button() !== null);
+      button()?.click();
+      yield* settled(() => panel()?.querySelector("[data-testid='usage-ui/model']") != null);
+      expect(panel()?.querySelector("[data-testid='usage-ui/model']")?.textContent).toBe(
+        "claude-fable-5 · High",
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("shows no button when the text is not the last of its run", () =>
     Effect.gen(function* () {
       const double = yield* daemonDouble;

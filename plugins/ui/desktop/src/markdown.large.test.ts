@@ -6,6 +6,7 @@ import { Theme } from "@usepico/ui/client";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import { panelWith } from "../test/panel-with.ts";
+import { near, primaryOverCard } from "../test/theme-window.ts";
 import {
   openFromTree,
   panels,
@@ -544,12 +545,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           const token = (name: string) => rgbOf(defaults[name]?.[scheme] ?? "");
           const themed = {
             text: token("card-foreground"),
-            fill: token("muted"),
-            outline: token("border"),
             edge: token("muted-foreground"),
           };
-          yield* settled(colors, (both) => both.length === 2 && both[1]?.fill === themed.fill);
-          expect(yield* colors).toStrictEqual([themed, themed]);
+          const fill = primaryOverCard(scheme, 0.14);
+          const outline = primaryOverCard(scheme, 0.55);
+          yield* settled(
+            colors,
+            (both) => both.length === 2 && both.every((each) => near(each.fill, fill)),
+          );
+          const drawn = yield* colors;
+          expect(drawn.map(({ text, edge }) => ({ text, edge }))).toStrictEqual([themed, themed]);
+          expect(drawn.map((each) => near(each.fill, fill))).toStrictEqual([true, true]);
+          expect(drawn.map((each) => near(each.outline, outline))).toStrictEqual([true, true]);
         }
         expect(yield* promise(() => svg.getAttribute("data-drawn"))).toBe("first");
 

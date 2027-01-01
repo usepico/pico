@@ -59,7 +59,7 @@ jobs:
           echo "test-shards: $SHARDS"
           test "$SHARDS" = success
 
-  # Runs the slow tests the PR adds or edits; the daily run covers all of them.
+  # Runs the slow tests the PR adds or edits; every push to main and the daily run cover all of them.
   slow-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30

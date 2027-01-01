@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { checkSessionData } from "./check-session-data.ts";
+import { checkSessionData, storingPlugins } from "./check-session-data.ts";
 
 const roots: string[] = [];
 
@@ -206,4 +206,24 @@ it("fails a stale exemption: the plugin registers a handler, no longer stores se
 it("names each failing plugin in order", () => {
   const problems = check({ "plugins/b/src/index.ts": stores, "plugins/a/src/index.ts": stores });
   expect(problems.map((problem) => problem.split(" ")[0])).toEqual(["plugins/a", "plugins/b"]);
+});
+
+it("lists the plugins that store data and use SessionId, sorted, whether or not they register a handler", () => {
+  const files: Record<string, string> = {
+    "plugins/zeta/src/index.ts": stores + registers,
+    "plugins/alpha/src/index.ts": stores,
+    "plugins/settings/src/index.ts": stores.replace(
+      "import type { SessionId }",
+      "import type { Other }",
+    ),
+    "plugins/pure/src/index.ts": 'import type { SessionId } from "@usepico/transcript/api";\n',
+    "plugins/alpha/src/index.test.ts": "",
+  };
+  const root = mkdtempSync(join(tmpdir(), "check-session-data-"));
+  roots.push(root);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  expect(storingPlugins(root, Object.keys(files))).toEqual(["alpha", "zeta"]);
 });

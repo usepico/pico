@@ -13,6 +13,7 @@ import {
   settled,
 } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
+import { spaceTitled } from "../test/space-title.ts";
 
 const opened = Effect.gen(function* () {
   const { home } = yield* project();
@@ -37,8 +38,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { home, window } = yield* opened;
         const { page } = window;
         const field = page.locator('[data-message-field][aria-label="Message"]:visible');
-        const space = (n: number) =>
-          promise(() => page.locator(".pico-space-title").nth(n).click());
+        const space = (title: string) => promise(() => spaceTitled(page, title).click());
         const caretAfter = (count: number) =>
           promise(async () => {
             await field.click();
@@ -66,7 +66,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await field.click();
           await page.keyboard.type("abcdef");
         });
-        yield* space(0);
+        yield* space("Space 1");
         yield* settled(fieldValue(field), (text) => text === "abcdef");
         yield* Effect.sleep("700 millis");
         yield* caretAfter(3);
@@ -75,14 +75,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.keyboard.type("Y");
         });
         yield* settled(fieldValue(field), (text) => text === "abcXYdef");
-        yield* space(1);
+        yield* space("Space 2");
         yield* settled(fieldValue(field), (text) => text === "abcXYdef");
         yield* Effect.sleep("700 millis");
         yield* promise(async () => {
           await field.click();
           await page.keyboard.type("!");
         });
-        yield* space(0);
+        yield* space("Space 1");
         yield* settled(fieldValue(field), (text) => text === "abcXYdef!");
         yield* Effect.sleep("700 millis");
         yield* caretAfter(1);
@@ -93,7 +93,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* settled(inputsOf(home.home, a), (sent) => sent.length === 1)).toStrictEqual([
           "a1bcXYdef! +0",
         ]);
-        yield* space(1);
+        yield* space("Space 2");
         yield* settled(fieldValue(field), (text) => text === "");
       }).pipe(Effect.scoped),
     180_000,
@@ -238,7 +238,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(async () => {
           await sessionRow(window, a).click();
           await field.waitFor();
-          await page.locator(".pico-space-title").nth(0).click();
+          await spaceTitled(page, "Space 1").click();
           await field.waitFor();
         });
         const text = "alpha\nbeta\ngamma";
@@ -428,8 +428,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { window } = yield* opened;
         const { page } = window;
         const field = page.locator('[data-message-field][aria-label="Message"]:visible');
-        const space = (n: number) =>
-          promise(() => page.locator(".pico-space-title").nth(n).click());
+        const space = (title: string) => promise(() => spaceTitled(page, title).click());
         yield* newSpace(window);
         yield* pickSidebar(window, "Sessions");
         yield* promise(async () => {
@@ -438,7 +437,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await field.click();
           await page.keyboard.insertText("abcdef");
         });
-        yield* space(0);
+        yield* space("Space 1");
         yield* settled(fieldValue(field), (text) => text === "abcdef");
         yield* Effect.sleep("800 millis");
         yield* promise(async () => {
@@ -448,7 +447,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await page.keyboard.insertText("X");
         });
         expect(yield* settled(fieldValue(field), (text) => text === "abcXdef")).toBe("abcXdef");
-        yield* space(1);
+        yield* space("Space 2");
         yield* settled(fieldValue(field), (text) => text === "abcXdef");
         yield* Effect.sleep("800 millis");
         yield* promise(async () => {

@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import type { Window } from "./electron.ts";
 import { promise } from "./layout-window.ts";
 import { homeWithAutomations, launchWithKeys, leftToBrowser } from "./keys-home.ts";
-import { scriptOn } from "./pico.ts";
 import type { Files } from "./user-plugins.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -67,15 +66,47 @@ export default UiPlugin.define(UiPlugin.api("me/notes", { features: [PaletteSour
 `,
 };
 
+type Made = Effect.Success<ReturnType<typeof homeWithAutomations>>;
+
+const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+let issued = 0;
+
+// A session id for a home that tests share. Each is greater than the one before, as the ids of sessions made one after
+// the other are, so that the sidebar and the search box list a test's own sessions first.
+export const newSessionId = () => {
+  const digits = Array.from(
+    { length: 5 },
+    (_, at) => crockford[Math.floor(++issued / 32 ** (4 - at)) % 32],
+  );
+  return `01KDVDNA006WS0A7AS7VS${digits.join("")}`;
+};
+
+// A workspace of the test's own in a home that tests share, as the sidebar folds a workspace's sessions after five.
+export const ownWorkspace = <A extends Pick<Made, "home" | "script">>(made: A) => {
+  const name = `harbor ${++issued}`;
+  return Effect.map(
+    made.script("pico/workspaces/create", { name, projects: [`${made.home.dir}/${name}`] }),
+    (created) => ({ ...made, workspace: (created as { readonly id: string }).id }),
+  );
+};
+
+// Creates the sessions, titled and opened in the workspace of the home, oldest first.
+export const addSessions = (
+  made: Pick<Made, "home" | "script" | "workspace">,
+  list: ReadonlyArray<readonly [id: string, title: string]>,
+) =>
+  Effect.gen(function* () {
+    for (const [id, title] of list) {
+      yield* made.script("pico/loop/create", { id, cwd: made.home.dir, model });
+      yield* made.script("pico/workspaces/open", { workspace: made.workspace ?? "", session: id });
+      yield* made.script("pico/titles/set", { session: id, title });
+    }
+  });
+
 export const homeWithSessions = (plugins: Readonly<Record<string, Files>> = {}) =>
   Effect.gen(function* () {
     const made = yield* homeWithAutomations("", plugins);
-    const script = yield* scriptOn(made.home.home);
-    for (const [id, title] of Object.values(sessions)) {
-      yield* script("pico/loop/create", { id, cwd: made.home.dir, model });
-      yield* script("pico/workspaces/open", { workspace: made.workspace ?? "", session: id });
-      yield* script("pico/titles/set", { session: id, title });
-    }
+    yield* addSessions(made, Object.values(sessions));
     return made;
   });
 

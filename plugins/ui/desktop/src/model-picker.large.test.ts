@@ -54,7 +54,11 @@ const restingBoxOf = (window: Window) =>
 const openPicker = (window: Window) =>
   promise(async () => {
     await chipOf(window).click();
-    await window.page.getByRole("option").first().waitFor();
+    await expect
+      .poll(() => window.page.getByTestId("models-ui/option").filter({ visible: true }).count(), {
+        timeout: 30_000,
+      })
+      .toBeGreaterThan(0);
   });
 
 const press = ({ page }: Window, key: string) => promise(() => page.keyboard.press(key));
@@ -66,8 +70,7 @@ const chipSays = (window: Window, name: string) =>
     await chip.waitFor({ timeout: 5_000 });
     expect(
       await chip
-        .locator("span")
-        .first()
+        .getByTestId("models-ui/chip-name")
         .evaluate((label) => [...label.childNodes].map((node) => node.textContent).join(" · ")),
     ).toBe(name);
   });

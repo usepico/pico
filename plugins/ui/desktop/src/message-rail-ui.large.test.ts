@@ -14,8 +14,11 @@ import {
   nav,
   open,
   pair,
+  rail,
   railHome,
+  said,
   tick,
+  ticksOf,
   turn,
 } from "../test/message-rail.ts";
 import { FirstParty } from "../test/pico.ts";
@@ -45,7 +48,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const field = page.getByRole("textbox", { name: "Message" });
         yield* promise(() => field.click());
         yield* promise(() => page.keyboard.type("a draft about the tide"));
-        yield* promise(() => tick(page, 1).click());
+        yield* promise(() => tick(page, said(1)).click());
         yield* Effect.sleep("500 millis");
         const jumped = yield* settled(look(page), (now) => now.current === 1 && now.wide === 1);
         closeTo(jumped.offsets[0] ?? Number.NaN, 8);
@@ -56,9 +59,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(closed.listShown).toBe(false);
         expect(closed.listPointer).toBe("none");
         yield* promise(() => page.mouse.move(300, 300));
-        yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
+        yield* promise(() => ticksOf(page).hover());
         yield* settled(look(page), (now) => now.listShown);
-        yield* promise(() => listRow(page, 10).click());
+        yield* promise(() => listRow(page, said(10)).click());
         const tenth = yield* settled(look(page), (now) => now.current === 10 && now.wide === 10);
         closeTo(tenth.offsets[9] ?? Number.NaN, 8);
         expect(tenth.wide).toBe(10);
@@ -68,7 +71,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(dismissed.listPointer).toBe("none");
         yield* promise(() => page.mouse.move(300, 300));
         yield* Effect.sleep("300 millis");
-        yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
+        yield* promise(() => ticksOf(page).hover());
         yield* settled(look(page), (now) => now.listShown);
       }),
   );
@@ -102,8 +105,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 subtree: true,
               });
             if (rows !== null) watch(rows, "rows");
-            const rail = document.querySelector('nav[aria-label="Your messages"]');
-            if (rail !== null) watch(rail, "rail");
+            const bar = document.querySelector('[data-testid="message-rail-ui/rail"]');
+            if (bar !== null) watch(bar, "rail");
             Reflect.set(globalThis, "redrawn", redrawn);
           }),
         );
@@ -138,30 +141,30 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(look(page), (now) => now.current === 35 && now.wide === 35);
 
         yield* promise(() => page.mouse.move(300, 300));
-        yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
+        yield* promise(() => ticksOf(page).hover());
         yield* settled(look(page), (now) => now.listShown);
-        yield* promise(() => listRow(page, 17).click());
+        yield* promise(() => listRow(page, said(17)).click());
         yield* settled(look(page), (now) => now.current === 17 && now.wide === 17);
         yield* promise(() => page.mouse.move(300, 300));
         yield* Effect.sleep("400 millis");
-        yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
+        yield* promise(() => ticksOf(page).hover());
         yield* settled(look(page), (now) => now.listShown);
         const centered = yield* promise(() =>
-          page.evaluate((selector) => {
-            const row = document.querySelector(`${selector} [data-row][data-current]`);
-            const other = document.querySelector(`${selector} [data-row]:not([data-current])`);
+          page.evaluate((ids) => {
+            const row = document.querySelector(`${ids.nav} ${ids.row}[data-current]`);
+            const other = document.querySelector(`${ids.nav} ${ids.row}:not([data-current])`);
             const list = row?.parentElement;
             if (!row || !other || !list) return null;
             const box = row.getBoundingClientRect();
             const around = list.getBoundingClientRect();
             return {
-              number: row.firstElementChild?.textContent,
+              number: row.querySelector(ids.number)?.textContent,
               offset: box.top + box.height / 2 - (around.top + around.height / 2),
               color: getComputedStyle(row).color,
               otherColor: getComputedStyle(other).color,
-              tick: row.lastElementChild?.getBoundingClientRect().width,
+              tick: row.querySelector(ids.mark)?.getBoundingClientRect().width,
             };
-          }, nav),
+          }, rail),
         );
         expect(centered?.number).toBe("17");
         expect(Math.abs(centered?.offset ?? 999)).toBeLessThan(20);
@@ -201,7 +204,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.reload());
         yield* settled(look(page), (now) => now.ticks === 36, "60 seconds");
         yield* promise(() => page.mouse.move(300, 300));
-        yield* promise(() => tick(page, 1).click());
+        yield* promise(() => tick(page, said(1)).click());
         const jumped = yield* settled(look(page), (now) => now.current === 1 && now.wide === 1);
         expect(jumped.offsets[0]).toBeLessThanOrEqual(29);
       }),
@@ -281,29 +284,29 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const page = yield* withMessages(400);
         const found = yield* promise(() =>
-          page.evaluate((selector) => {
-            const rail = document.querySelector(selector)?.getBoundingClientRect();
-            const ticks = [
-              ...document.querySelectorAll(`${selector} > div:first-child > button`),
-            ].map((button) => ({
-              box: button.firstElementChild?.getBoundingClientRect(),
-              current: button.getAttribute("aria-current") === "true",
-            }));
+          page.evaluate((ids) => {
+            const bar = document.querySelector(ids.nav)?.getBoundingClientRect();
+            const ticks = [...document.querySelectorAll(`${ids.nav} ${ids.tick}`)].map(
+              (button) => ({
+                box: button.querySelector(ids.mark)?.getBoundingClientRect(),
+                current: button.getAttribute("aria-current") === "true",
+              }),
+            );
             const last = ticks.at(-1);
             const current = ticks.find((each) => each.current);
             const inside = (box: DOMRect | undefined) =>
-              rail !== undefined &&
+              bar !== undefined &&
               box !== undefined &&
-              box.top >= rail.top - 1 &&
-              box.bottom <= rail.bottom + 1;
+              box.top >= bar.top - 1 &&
+              box.bottom <= bar.bottom + 1;
             return {
               count: ticks.length,
-              railHeight: rail?.height ?? 0,
+              railHeight: bar?.height ?? 0,
               last: inside(last?.box),
               current: inside(current?.box),
               lastIsCurrent: last?.current === true,
             };
-          }, nav),
+          }, rail),
         );
         expect(found.railHeight).toBeLessThan(800);
         expect(found).toMatchObject({ count: 400, last: true, current: true, lastIsCurrent: true });
@@ -316,10 +319,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const page = yield* withMessages(200);
         const found = yield* promise(() =>
-          page.evaluate((selector) => {
-            const marks = [
-              ...document.querySelectorAll(`${selector} > div:first-child > button`),
-            ].flatMap((button) => (button.firstElementChild ? [button.firstElementChild] : []));
+          page.evaluate((ids) => {
+            const marks = [...document.querySelectorAll(`${ids.nav} ${ids.tick} ${ids.mark}`)];
             const idle = marks.filter((mark) => !mark.hasAttribute("data-current"));
             return {
               gaps: marks
@@ -331,7 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 ),
               colors: [...new Set(idle.map((mark) => getComputedStyle(mark).backgroundColor))],
             };
-          }, nav),
+          }, rail),
         );
         expect(Math.max(...found.gaps)).toBeLessThanOrEqual(0.5);
         expect(found.colors).toHaveLength(1);
@@ -345,10 +346,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const page = yield* withMessages(130);
         const found = yield* promise(() =>
-          page.evaluate((selector) => {
-            const marks = [
-              ...document.querySelectorAll(`${selector} > div:first-child > button`),
-            ].flatMap((button) => (button.firstElementChild ? [button.firstElementChild] : []));
+          page.evaluate((ids) => {
+            const marks = [...document.querySelectorAll(`${ids.nav} ${ids.tick} ${ids.mark}`)];
             const idle = marks.filter((mark) => !mark.hasAttribute("data-current"));
             return {
               heights: idle.map((mark) => mark.getBoundingClientRect().height),
@@ -360,7 +359,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                     (marks[index]?.getBoundingClientRect().bottom ?? 0),
                 ),
             };
-          }, nav),
+          }, rail),
         );
         expect(Math.min(...found.heights)).toBeGreaterThanOrEqual(1.99);
         expect(Math.max(...found.heights)).toBeLessThanOrEqual(2.01);
@@ -373,39 +372,30 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const page = yield* withMessages(200);
-        yield* promise(() =>
-          page.evaluate((selector) => {
-            document
-              .querySelectorAll<HTMLElement>(`${selector} > div:first-child > button`)[99]
-              ?.click();
-          }, nav),
-        );
+        const hundredth = tick(page, "Harbor message 100");
+        yield* promise(() => hundredth.evaluate((each: HTMLElement) => each.click()));
         yield* settled(
-          promise(() =>
-            page.evaluate(
-              (selector) =>
-                document
-                  .querySelectorAll(`${selector} > div:first-child > button`)[99]
-                  ?.getAttribute("aria-current") ?? "",
-              nav,
-            ),
-          ),
+          promise(() => hundredth.getAttribute("aria-current")),
           (now) => now === "true",
           "20 seconds",
         );
         const found = yield* promise(() =>
-          page.evaluate((selector) => {
-            const mark =
-              document.querySelectorAll(`${selector} > div:first-child > button`)[99]
-                ?.firstElementChild ?? undefined;
-            const box = mark?.getBoundingClientRect();
-            if (mark === undefined || box === undefined) return [];
-            const next = mark.parentElement?.nextElementSibling?.firstElementChild;
-            const nextTop = next?.getBoundingClientRect().top ?? box.bottom;
-            const at = [box.top + 0.1, (box.top + box.bottom) / 2];
-            if (nextTop < box.bottom - 0.1) at.push((nextTop + box.bottom) / 2);
-            return at.map((y) => document.elementFromPoint(box.left + box.width / 2, y) === mark);
-          }, nav),
+          page.evaluate(
+            ([ids, label]) => {
+              const marks = [...document.querySelectorAll(`${ids.nav} ${ids.tick} ${ids.mark}`)];
+              const mark = marks.find((each) =>
+                each.closest(ids.tick)?.getAttribute("aria-label")?.endsWith(label),
+              );
+              const box = mark?.getBoundingClientRect();
+              if (mark === undefined || box === undefined) return [];
+              const next = marks[marks.indexOf(mark) + 1];
+              const nextTop = next?.getBoundingClientRect().top ?? box.bottom;
+              const at = [box.top + 0.1, (box.top + box.bottom) / 2];
+              if (nextTop < box.bottom - 0.1) at.push((nextTop + box.bottom) / 2);
+              return at.map((y) => document.elementFromPoint(box.left + box.width / 2, y) === mark);
+            },
+            [rail, ": Harbor message 100"] as const,
+          ),
         );
         expect(found.length).toBeGreaterThanOrEqual(2);
         expect(found).not.toContain(false);

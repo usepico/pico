@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { optionLabeled } from "../test/mention-options.ts";
 import { a, inputsOf } from "../test/drafts.ts";
 import { BuiltApp } from "../test/electron.ts";
 import { promise, settled } from "../test/layout-window.ts";
@@ -52,11 +53,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               expect(list.groups.at(-1)).toBe("Files");
               if (marked !== undefined)
                 expect(
-                  yield* promise(() => page.locator('[role="option"] mark').allInnerTexts()),
+                  yield* promise(() =>
+                    page.getByTestId("composer-ui/option").locator("mark").allInnerTexts(),
+                  ),
                 ).toStrictEqual(marked);
-              yield* promise(() =>
-                page.locator('[role="option"]').filter({ hasText: label }).first().click(),
-              );
+              yield* promise(() => optionLabeled(page, label).click());
             }),
           );
         yield* pick("@plan", "plan.md", ["plan"]);
@@ -150,9 +151,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 page.keyboard.type(`@${name.replace(/^\./u, "").split(" ")[0]}`),
               );
               yield* settled(listOf(window), (now) => now.options.includes(name));
-              yield* promise(() =>
-                page.locator('[role="option"]').filter({ hasText: name }).first().click(),
-              );
+              yield* promise(() => optionLabeled(page, name).click());
             }),
           );
         }

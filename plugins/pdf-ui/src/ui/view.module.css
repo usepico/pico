@@ -31,7 +31,7 @@
 
 /* The page of a file puts its own line over the end of a view. */
 .view:has(+ [role="status"]) .notice:last-child {
-  padding-bottom: 32px;
+  padding-bottom: 42px;
 }
 
 .pages {

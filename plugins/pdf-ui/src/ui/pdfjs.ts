@@ -79,14 +79,18 @@ export const openPdf = async (
     useWorkerFetch: false,
     maxImageSize: 2 ** 26,
     BinaryDataFactory: class {
-      fetch({
+      async fetch({
         kind,
         filename,
       }: {
         readonly kind: keyof typeof folders;
         readonly filename: string;
       }) {
-        return dataFile(`${folders[kind]}/${filename}`);
+        const name = `${folders[kind]}/${filename}`;
+        // pdf.js draws nothing of a page when the failure of a font has no message.
+        return dataFile(name).catch((cause: unknown) => {
+          throw new Error(`${name} cannot be had`, { cause });
+        });
       }
     },
   });

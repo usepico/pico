@@ -1,0 +1,294 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { BuiltApp, pixelOf } from "../test/electron.ts";
+import { chinese, line, link, numbered, pdfWith } from "../test/pdf-ui-samples.ts";
+import { pdfWindow } from "../test/pdf-ui-window.ts";
+import { FirstParty } from "../test/pico.ts";
+import { stillScroll } from "../test/layout-window.ts";
+import { promise, settled } from "../test/window-tabs.ts";
+
+const web = "https://example.com/tides?a=1#part";
+
+const report = pdfWith([
+  {
+    draws:
+      line("Harbor Tides: A Report", 40, 340) +
+      line("The project page", 40, 300) +
+      line("A letter", 40, 260) +
+      line("A script", 40, 220) +
+      line("A file", 40, 180) +
+      line("The third sheet", 40, 140),
+    box: "0 0 800 400",
+    notes: [
+      link("40 295 200 320", `/A << /S /URI /URI (${web}) >>`),
+      link("40 255 200 280", "/A << /S /URI /URI (mailto:mara@example.com) >>"),
+      link("40 215 200 240", "/A << /S /URI /URI (javascript:alert\\(1\\)) >>"),
+      link("40 175 200 200", "/A << /S /URI /URI (file:///etc/hosts) >>"),
+      link("40 135 200 160", "/Dest [2 /XYZ 0 250 0]"),
+    ],
+  },
+  { draws: line("Second sheet") },
+  { draws: line("Third sheet") },
+  { draws: line("A wide sheet", 40, 140), box: "0 0 800 200" },
+]);
+
+const pictures = pdfWith([
+  { draws: "q 200 0 0 200 20 280 cm /Jpx Do Q q 200 0 0 200 20 40 cm /Jbig Do Q\n" },
+]);
+
+const written = pdfWith([{ draws: chinese + line("Latin") }]);
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "8 minutes",
+})("pico/pdf-ui in the desktop window", (it) => {
+  it.effect(
+    "shows the pages of a PDF under each other at the width of the file page, named and sharp, and scrolls them with the keys",
+    () =>
+      Effect.gen(function* () {
+        const { page, open, view, sheet, drawn } = yield* pdfWindow(
+          { "report.PDF": report },
+          { args: ["--force-device-scale-factor=2"] },
+        );
+        yield* open("report.PDF");
+        yield* drawn("report.PDF", 1);
+        const sheets = view("report.PDF").getByTestId("pdf-ui/page");
+        expect(
+          yield* promise(() =>
+            sheets.evaluateAll((all) => all.map((each) => [each.role, each.ariaLabel])),
+          ),
+        ).toStrictEqual([
+          ["region", "Page 1 of 4"],
+          ["region", "Page 2 of 4"],
+          ["region", "Page 3 of 4"],
+          ["region", "Page 4 of 4"],
+        ]);
+        const boxes = yield* promise(() =>
+          sheets.evaluateAll((all) => all.map((each) => each.getBoundingClientRect().toJSON())),
+        );
+        const width = yield* promise(() => view("report.PDF").evaluate((each) => each.clientWidth));
+        expect(boxes.map((box) => box.width)).toStrictEqual(Array(4).fill(width - 24));
+        expect(boxes.map((box) => Math.round((100 * box.height) / box.width))).toStrictEqual([
+          50, 125, 125, 25,
+        ]);
+        for (const [at, box] of boxes.slice(1).entries())
+          expect(box.top - (boxes[at]?.bottom ?? 0)).toBeCloseTo(12, 1);
+        expect(
+          yield* promise(() =>
+            sheet("report.PDF", 1)
+              .locator("canvas")
+              .evaluate((canvas: HTMLCanvasElement) => canvas.width),
+          ),
+        ).toBe(2 * (width - 24));
+        yield* promise(() => page.emulateMedia({ colorScheme: "dark" }));
+        const corner = boxes[0] ?? { x: 0, y: 0 };
+        expect(
+          pixelOf(
+            yield* promise(() =>
+              page.screenshot({
+                clip: { x: corner.x + 20, y: corner.y + 20, width: 1, height: 1 },
+                scale: "css",
+              }),
+            ),
+          ),
+        ).toStrictEqual([255, 255, 255]);
+
+        const top = promise(() => view("report.PDF").evaluate((each) => each.scrollTop));
+        yield* promise(() => view("report.PDF").focus());
+        for (const [key, moved] of [
+          ["ArrowDown", (at: number) => at > 0],
+          ["PageDown", (at: number) => at > 300],
+          ["End", (at: number) => at > 1000],
+          ["Home", (at: number) => at === 0],
+        ] as const) {
+          yield* promise(() => page.keyboard.press(key));
+          yield* settled(top, moved);
+          // Chromium drops a key that comes while it still scrolls for the one before.
+          yield* stillScroll(view("report.PDF"));
+        }
+        yield* promise(() => page.keyboard.press("End"));
+        yield* drawn("report.PDF", 4);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "copies exactly the text that was dragged over, also on a link, opens a web or mail link outside the window and a link to a page there, and no other link",
+    () =>
+      Effect.gen(function* () {
+        const { page, open, view, sheet, drawn, window } = yield* pdfWindow({
+          "report.pdf": report,
+        });
+        yield* open("report.pdf");
+        yield* drawn("report.pdf", 1);
+        const text = (words: string) => sheet("report.pdf", 1).getByText(words, { exact: true });
+        const boxOf = (words: string) =>
+          promise(async () => {
+            const box = await text(words).boundingBox();
+            if (box === null) throw new Error(`${words} has no box`);
+            return box;
+          });
+        const copied = promise(() =>
+          page.evaluate(() => {
+            const data = new DataTransfer();
+            getSelection()?.anchorNode?.parentElement?.dispatchEvent(
+              new ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true }),
+            );
+            return data.getData("text/plain");
+          }),
+        );
+        for (const words of ["Harbor Tides: A Report", "The project page"]) {
+          const box = yield* boxOf(words);
+          const middle = box.y + box.height / 2;
+          yield* promise(async () => {
+            await page.mouse.move(box.x + 1, middle);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width - 1, middle, { steps: 8 });
+            await page.mouse.up();
+          });
+          expect(yield* copied).toBe(words);
+        }
+        expect(yield* window.opened).toStrictEqual([]);
+
+        const address = page.url();
+        const click = (words: string) =>
+          Effect.gen(function* () {
+            const box = yield* boxOf(words);
+            yield* promise(() => page.mouse.click(box.x + 8, box.y + box.height / 2));
+          });
+        yield* click("Harbor Tides: A Report");
+        for (const words of ["The project page", "A letter", "A script", "A file"])
+          yield* click(words);
+        const opened: Array<string> = [];
+        yield* settled(
+          Effect.map(window.opened, (more) => opened.push(...more)),
+          (count) => count >= 2,
+        );
+        yield* Effect.sleep("1 second");
+        opened.push(...(yield* window.opened));
+        expect(opened).toStrictEqual([web, "mailto:mara@example.com"]);
+        expect(page.url()).toBe(address);
+        expect(
+          yield* promise(() =>
+            sheet("report.pdf", 1)
+              .getByRole("link")
+              .evaluateAll((all) => all.map((each) => each.ariaLabel)),
+          ),
+        ).toStrictEqual([web, "mailto:mara@example.com", "Page 3"]);
+
+        yield* click("The third sheet");
+        const third = promise(() =>
+          Promise.all([
+            view("report.pdf").evaluate((each) => each.getBoundingClientRect().top),
+            sheet("report.pdf", 3).evaluate((each) => {
+              const { top, height } = each.getBoundingClientRect();
+              return top + height / 2;
+            }),
+          ]),
+        );
+        yield* settled(third, ([view_, middle]) => Math.abs(view_ - middle) < 2);
+        yield* drawn("report.pdf", 3);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "draws Chinese text without an embedded font and JPEG 2000 and JBIG2 pictures, with data files it asks pico for once, and says what is missing while it has none and pico is away",
+    () =>
+      Effect.gen(function* () {
+        const { page, open, close, drawn, sheet } = yield* pdfWindow({
+          "plain.pdf": numbered(1),
+          "pictures.pdf": pictures,
+          "written.pdf": written,
+        });
+        const asked: Array<string> = [];
+        // While severed, the connection breaks as the window asks for a data file, and no other one is let through.
+        const wire = { severed: false, down: false, cut: () => {} };
+        yield* promise(() =>
+          page.routeWebSocket(/.*/u, (client) => {
+            if (wire.down) return void client.close();
+            const server = client.connectToServer();
+            wire.cut = () => {
+              wire.down = true;
+              void client.close();
+              void server.close();
+            };
+            client.onMessage((message) => {
+              const name = /pico\/pdf-ui\/read.*?"name":"([^"]+)"/u.exec(String(message))?.[1];
+              if (name !== undefined) asked.push(name);
+              if (name === undefined || !wire.severed) server.send(message);
+              else wire.cut();
+            });
+          }),
+        );
+        yield* promise(() => page.reload());
+
+        const colorsOf = (name: string, points: ReadonlyArray<readonly [number, number]>) =>
+          promise(() =>
+            sheet(name, 1)
+              .locator("canvas")
+              .evaluate((canvas: HTMLCanvasElement, at) => {
+                const context = canvas.getContext("2d");
+                return at.map(([x, y]) => {
+                  const scale = canvas.width / 400;
+                  const pixel = context?.getImageData(x * scale, y * scale, 1, 1).data ?? [];
+                  return [...pixel].slice(0, 3).map((value) => Math.round(value / 64));
+                });
+              }, points),
+          );
+        yield* open("pictures.pdf");
+        yield* drawn("pictures.pdf", 1);
+        expect(
+          yield* colorsOf("pictures.pdf", [
+            [60, 100],
+            [180, 100],
+            [60, 400],
+            [180, 400],
+          ]),
+        ).toStrictEqual([
+          [3, 0, 0],
+          [0, 1, 3],
+          [0, 0, 0],
+          [4, 4, 4],
+        ]);
+        expect(asked.toSorted()).toStrictEqual(["wasm/jbig2.wasm", "wasm/openjpeg.wasm"]);
+
+        const inked = (name: string) =>
+          promise(() =>
+            sheet(name, 1)
+              .locator("canvas")
+              .evaluate((canvas: HTMLCanvasElement) => {
+                const scale = canvas.width / 400;
+                const { data } = canvas
+                  .getContext("2d")!
+                  .getImageData(30 * scale, 150 * scale, 200 * scale, 70 * scale);
+                return data.filter((value, at) => at % 4 === 0 && value < 128).length;
+              }),
+          );
+        const gap = page.getByText(
+          "Some text in this PDF is missing. It needs a font file that this device gets when connected to pico.",
+        );
+        wire.severed = true;
+        yield* open("written.pdf");
+        yield* promise(() => gap.waitFor({ timeout: 30_000 }));
+        yield* drawn("written.pdf", 1);
+        expect(yield* inked("written.pdf")).toBe(0);
+        wire.severed = false;
+        wire.down = false;
+        yield* promise(() => gap.waitFor({ state: "detached", timeout: 60_000 }));
+        expect(yield* inked("written.pdf")).toBeGreaterThan(100);
+
+        const before = asked.length;
+        yield* Effect.sleep("1 second");
+        yield* close("written.pdf");
+        wire.cut();
+        yield* open("written.pdf");
+        yield* drawn("written.pdf", 1);
+        expect(yield* inked("written.pdf")).toBeGreaterThan(100);
+        expect(asked.length).toBe(before);
+        expect(yield* promise(() => gap.count())).toBe(0);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+});

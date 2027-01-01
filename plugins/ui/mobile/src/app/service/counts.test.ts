@@ -26,10 +26,7 @@ const quiet: Attempt = { open: "ok", items: [{ running: 0, waiting: [] }], after
 
 // A host with nothing but the client's view of it: the script says what each connection does, and the counters what the
 // host would see.
-const fakeHost = (
-  script: (attempt: number) => Attempt,
-  closes: Deferred.Deferred<void> | undefined = undefined,
-) => {
+const fakeHost = (script: (attempt: number) => Attempt, closes?: Deferred.Deferred<void>) => {
   const state = { opens: 0, live: 0, peak: 0, asked: 0 };
   const drops: Array<Deferred.Deferred<void>> = [];
   const open: ReturnType<Dial>["open"] = Effect.gen(function* () {

@@ -153,6 +153,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, window } = yield* setup();
+        yield* shownOnLinux(window);
         const { page } = window;
         const script = yield* scriptOn(home.home);
         for (let turn = 0; turn < 6; turn++) {
@@ -196,6 +197,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, open } = yield* setup();
+        yield* shownOnLinux(window);
         const { page } = window;
         yield* open("long-html", "long.html");
         const frame = page.frameLocator('iframe[title="long.html"]:not([inert])');

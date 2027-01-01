@@ -3415,6 +3415,7 @@ find = 'iso img vhd vhdx'
 replace = 'vhd vhdx'
 catcher = { test = 'plugins/ui/desktop/src/main/open-file.test.ts', title = "keeps one table for each platform: a .js file opens on macOS and Linux, a .pkg only on Linux, a .desktop only there" }
 
+[[mutant]]
 id = 'desktop shell: a Space that is not shown loses its boxes, and with them the scroll places in it'
 file = 'plugins/ui/desktop/src/shell.ts'
 find = '''{ display: block; visibility'''

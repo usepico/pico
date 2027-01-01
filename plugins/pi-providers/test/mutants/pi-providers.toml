@@ -672,3 +672,31 @@ file = 'plugins/pi-providers/src/model-call/native.ts'
 find = 'Number.isFinite(total) && total > 0'
 replace = 'Number.isFinite(total) && total !== 0'
 catcher = { test = 'plugins/pi-providers/src/model-call/cost.test.ts', title = "leaves the cost out when the provider's counts price to less than 0" }
+
+[[mutant]]
+id = 'pi-providers: an edited reply whose parts line up replays with the blocks that give no part dropped'
+file = 'plugins/pi-providers/src/model-call/native.ts'
+find = '    slots.length === parts.length &&'
+replace = '    false &&'
+catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', title = 'replays redacted thinking, which has no part, in its place when a plugin changes the text of the reply' }
+
+[[mutant]]
+id = 'pi-providers: a reply whose parts a plugin moved replays its blocks by position'
+file = 'plugins/pi-providers/src/model-call/native.ts'
+find = '    slots.every((slot, at) => partType(slot) === parts[at]?.type)'
+replace = '    true'
+catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', title = 'replays a reply whose parts a plugin moved as the parts alone, each with its own block' }
+
+[[mutant]]
+id = 'pi-providers: signed thinking with no text is a block that gives a part'
+file = 'plugins/pi-providers/src/model-call/native.ts'
+find = '  (block.type === "thinking" && block.thinking !== "");'
+replace = '  block.type === "thinking";'
+catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', title = 'replays signed thinking with no text, which has no part, in its place when a plugin changes the text of the reply' }
+
+[[mutant]]
+id = 'pi-providers: an edited reply replays a part of its own block whose text changed as it was'
+file = 'plugins/pi-providers/src/model-call/native.ts'
+find = '      return part === undefined || sameBlock(part, block) ? block : plainBlock(part);'
+replace = '      return block;'
+catcher = { test = 'plugins/pi-providers/src/model-call/edited-reply.test.ts', title = 'replays signed reasoning with no summary, which has no part, in its place when a plugin changes the text of the reply' }

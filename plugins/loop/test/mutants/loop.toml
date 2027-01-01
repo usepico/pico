@@ -2970,14 +2970,14 @@ id = "loop: the reply hook's text change is not stored"
 file = 'plugins/loop/src/run/run.ts'
 find = 'keptContent(reply.content, answered.content)'
 replace = 'keptContent(reply.content, reply.content)'
-catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "gets the changed text stored, shown to a client that follows the session, and sent in the next request" }
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "gets the changed text stored and sent in the next request" }
 
 [[mutant]]
 id = "loop: a changed text part keeps the model's text"
 file = 'plugins/loop/src/run/reply-text.ts'
 find = '{ ...part, text: changed.text }'
 replace = 'part'
-catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "gets the changed text stored, shown to a client that follows the session, and sent in the next request" }
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "gets the changed text stored and sent in the next request" }
 
 [[mutant]]
 id = 'loop: an answer with another number of parts is not noticed'

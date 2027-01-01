@@ -78,37 +78,35 @@ const printing = (calls: Array<unknown>) => () =>
   );
 
 describe("a reply handler that changes the text", () => {
-  it.effect(
-    "gets the changed text stored, shown to a client that follows the session, and sent in the next request",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* started;
-            yield* answer(models, text("The tide is hihg."));
-            yield* until(S1, runEnds(1));
-            yield* Actions.call(send, { session: S1, id: I2, text: "thanks" });
-            const next = yield* Queue.take(models.requests);
-            return { next: next.input.messages, entries: yield* readAll(S1) };
-          }),
-          {
-            more: onReply((value) =>
-              Effect.succeed({ ...value, content: [said("The tide is high.")] }),
-            ),
-          },
-        );
-        expect(results(seen.entries)).toStrictEqual([
-          { ...text("The tide is high."), seen: seen.entries[2]?.seq, startedAt: 0 },
-        ]);
-        expect(inspect(seen.entries, { depth: null })).not.toContain("hihg");
-        expect(seen.next).toStrictEqual([
-          user("打印机打印不了"),
-          assistant([said("The tide is high.")]),
-          user("thanks"),
-        ]);
-      }).pipe(Effect.scoped),
+  it.effect("gets the changed text stored and sent in the next request", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* started;
+          yield* answer(models, text("The tide is hihg."));
+          yield* until(S1, runEnds(1));
+          yield* Actions.call(send, { session: S1, id: I2, text: "thanks" });
+          const next = yield* Queue.take(models.requests);
+          return { next: next.input.messages, entries: yield* readAll(S1) };
+        }),
+        {
+          more: onReply((value) =>
+            Effect.succeed({ ...value, content: [said("The tide is high.")] }),
+          ),
+        },
+      );
+      expect(results(seen.entries)).toStrictEqual([
+        { ...text("The tide is high."), seen: seen.entries[2]?.seq, startedAt: 0 },
+      ]);
+      expect(inspect(seen.entries, { depth: null })).not.toContain("hihg");
+      expect(seen.next).toStrictEqual([
+        user("打印机打印不了"),
+        assistant([said("The tide is high.")]),
+        user("thanks"),
+      ]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

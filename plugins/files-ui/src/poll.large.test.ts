@@ -193,10 +193,10 @@ it.live(
 const statsOf = (path: string) => {
   const { stat } = system;
   const calls: Array<string> = [];
-  system.stat = ((target: string, ...rest: Array<never>) => {
+  system.stat = ((target: string, ...rest: Array<unknown>) => {
     if (target === path) calls.push(target);
-    return (stat as (...args: Array<unknown>) => Promise<never>)(target, ...rest);
-  }) as typeof stat;
+    return (stat as (...args: Array<unknown>) => Promise<unknown>)(target, ...rest);
+  }) as unknown as typeof stat;
   return { calls, restore: () => void (system.stat = stat) };
 };
 

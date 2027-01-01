@@ -140,6 +140,7 @@
       addEventListener("scroll", () => {
         byReader ||= !placing;
         if (!placing) {
+          wanted = scrollY;
           anchoring(true);
         }
         placing = false;

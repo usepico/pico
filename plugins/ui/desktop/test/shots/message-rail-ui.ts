@@ -45,6 +45,8 @@ export const messageRailUi: PluginShots = {
       session,
       wait: rail,
       space: 4,
+      // The conversation's scrollbar stands right of the ticks and is not part of the picture.
+      limit: { width: 558 },
       shoot: [row("user"), `${row("assistant")}:has(ul)`, lastTick],
     },
   ],

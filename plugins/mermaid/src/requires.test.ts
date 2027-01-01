@@ -7,7 +7,9 @@ import { jobs } from "@usepico/jobs";
 import { type Enabled, layer, PluginStatuses } from "@usepico/kernel";
 import { tempDir } from "@usepico/kernel/testing";
 import { Plugin } from "@usepico/kernel-api";
+import { UiApi } from "@usepico/ui/api";
 import { loop } from "@usepico/loop";
+import { markdownUi } from "@usepico/markdown-ui";
 import { MermaidUiApi } from "@usepico/mermaid-ui/api";
 import { scriptedModels } from "@usepico/models/testing";
 import { settings } from "@usepico/settings";
@@ -16,12 +18,15 @@ import { transcript } from "@usepico/transcript";
 import mermaid from "./index.ts";
 
 const standIn = Plugin.define(MermaidUiApi, { setup: () => Effect.succeed({}) });
+const ui = Plugin.define(UiApi, { setup: () => Effect.succeed({}) });
 
 const statusWithout = (left: string | undefined) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
     const models = yield* scriptedModels;
     const named: ReadonlyArray<readonly [string, Enabled["definition"]]> = [
+      ["ui", ui],
+      ["markdown-ui", markdownUi],
       ["mermaid-ui", standIn],
       ["settings", settings],
       ["transcript", transcript],
@@ -47,6 +52,7 @@ it.effect("is on beside the plugins it uses", () =>
 
 it.effect.each([
   ["mermaid-ui", "pico/mermaid-ui"],
+  ["markdown-ui", "pico/markdown-ui"],
   ["completion", "pico/completion"],
   ["models", "pico/models"],
   ["settings", "pico/settings"],

@@ -46,7 +46,7 @@ catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text
 [[mutant]]
 id = 'mermaid: the plugin stays on without pico/mermaid-ui'
 file = 'plugins/mermaid/src/index.ts'
-find = 'requires: [MermaidUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+find = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
 replace = 'requires: [LoopApi, CompletionApi, ModelsApi, SettingsApi],'
 catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = "is off without mermaid-ui, with the plugin named as the reason" }
 
@@ -67,8 +67,8 @@ catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "shows a seque
 [[mutant]]
 id = 'mermaid: the plugin stays on without pico/completion'
 file = 'plugins/mermaid/src/index.ts'
-find = 'requires: [MermaidUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
-replace = 'requires: [MermaidUiApi, LoopApi, ModelsApi, SettingsApi],'
+find = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+replace = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, ModelsApi, SettingsApi],'
 catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = 'is off without completion, with the plugin named as the reason' }
 
 [[mutant]]
@@ -186,6 +186,13 @@ catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = "keeps the repl
 [[mutant]]
 id = 'mermaid: the treemap rule of the repair prompt shows a leaf without its value'
 file = 'plugins/mermaid/src/repair-prompt.ts'
-find = 'A leaf is \\`"core": 30\\`.'
-replace = 'A leaf is \\`"core"\\`.'
+find = 'A leaf is \`"core": 30\`.'
+replace = 'A leaf is \`"core"\`.'
 catcher = { test = 'plugins/mermaid/src/repair-prompt.test.ts', title = 'has its "\"core\": 30" rule draw with pele and the text without it fail' }
+
+[[mutant]]
+id = 'mermaid: the plugin stays on without pico/markdown-ui'
+file = 'plugins/mermaid/src/index.ts'
+find = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+replace = 'requires: [MermaidUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
+catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = 'is off without markdown-ui, with the plugin named as the reason' }

@@ -189,7 +189,9 @@ describe("a root session's reply", () => {
           seen.first.input.messages[0],
           assistant(`Try:\n\n${wrong}`),
         ]);
-        expect(JSON.stringify(seen.second.input.messages[2])).toContain("Parse error");
+        expect(asked({ input: { messages: [seen.second.input.messages[2]] } })).toContain(
+          "Parse error",
+        );
         expect(storedReplies(seen.entries)).toStrictEqual([repaired]);
         expect(completionsIn(seen.entries)).toHaveLength(2);
       }).pipe(Effect.scoped),

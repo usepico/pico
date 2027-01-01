@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { warningsInto } from "@usepico/kernel/testing";
-import { parse } from "@usepico/markdown-ui/api";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import { SessionsApi } from "@usepico/sessions/api";
+import { blocksOf } from "./blocks.ts";
 import {
   answer,
   asMermaid,
@@ -27,7 +27,8 @@ const bad = "  A[send (retry)] --> B";
 const good = '  A["send (retry)"] --> B';
 const answered = (line: string) => `Fixed:\n\n\`\`\`mermaid\nflowchart TD\n${line}\n\`\`\``;
 
-const blanked = (source: string) => mapDiagramFences(parse(source), () => "");
+const blanked = (blocks: Parameters<typeof mapDiagramFences>[0]) =>
+  mapDiagramFences(blocks, () => "");
 
 // A reply that holds one broken fence, what the model answers, and the reply it should be stored as.
 const cases: ReadonlyArray<{
@@ -93,19 +94,19 @@ describe("a reply with an odd fence", () => {
     it.effect(`with ${each.name} is read by markdown-ui as the same blocks around the fence`, () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const entries = yield* asMermaid(
+        const read = yield* asMermaid(
           models,
           Effect.gen(function* () {
             yield* start();
             yield* answer(models, text(each.said));
             yield* answer(models, text(each.answer));
-            return yield* until(R1, runEnds(1));
+            const [stored = ""] = storedReplies(yield* until(R1, runEnds(1)));
+            return { stored, blocks: yield* blocksOf(stored), said: yield* blocksOf(each.said) };
           }),
         ).pipe(Effect.provide(warningsInto([])));
-        const [stored] = storedReplies(entries);
-        expect(stored).toBe(each.stored);
-        expect(blanked(stored ?? "")).toStrictEqual(blanked(each.said));
-        expect(diagramFences(parse(stored ?? ""))).toStrictEqual(each.fences);
+        expect(read.stored).toBe(each.stored);
+        expect(blanked(read.blocks)).toStrictEqual(blanked(read.said));
+        expect(diagramFences(read.blocks)).toStrictEqual(each.fences);
       }).pipe(Effect.scoped),
     );
 

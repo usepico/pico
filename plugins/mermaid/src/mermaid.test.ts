@@ -10,6 +10,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { MermaidUiApi } from "@usepico/mermaid-ui/api";
 import { scriptedModels } from "@usepico/models/testing";
 import { sessions } from "@usepico/sessions";
+import { parsing } from "../test/mermaid.ts";
 import { settingsMount } from "@usepico/settings/testing";
 import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
@@ -52,6 +53,7 @@ const rendered = (sessionsPlugin: typeof sessions | undefined) =>
         ["tools", tools],
         ["jobs", jobs],
         ...(sessionsPlugin === undefined ? [] : [["sessions", sessionsPlugin] as const]),
+        ["markdown-ui", parsing],
         ["mermaid-ui", standIn],
         ["mermaid", mermaid],
       ],

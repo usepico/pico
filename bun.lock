@@ -809,6 +809,7 @@
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/tools": "workspace:*",
+        "@usepico/ui": "workspace:*",
       },
     },
     "plugins/mermaid-ui": {

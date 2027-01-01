@@ -23,6 +23,7 @@
   "devDependencies": {
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
-    "@usepico/tools": "workspace:*"
+    "@usepico/tools": "workspace:*",
+    "@usepico/ui": "workspace:*"
   }
 }

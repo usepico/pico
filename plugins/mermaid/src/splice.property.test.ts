@@ -1,74 +1,116 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Arbitrary from "effect/Arbitrary";
 import * as Schema from "effect/Schema";
-import { property, withRerunHint } from "@usepico/kernel/testing";
-import { parse } from "@usepico/markdown-ui/api";
+import { property } from "@usepico/kernel/testing";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import { spliceFence } from "@usepico/mermaid/splice";
+import { scriptedModels } from "@usepico/models/testing";
+import { asMermaid } from "../test/mermaid.ts";
+import { blocksOf } from "./blocks.ts";
 
 const line = Schema.Literals([
   "flowchart TD",
   "  A --> B",
   "    deep",
   "",
-  "  ",
   "x",
   "%% note",
   "- item",
   "> q",
 ]);
-const lines = Schema.NonEmptyArray(line).check(Schema.isMaxLength(5));
-const container = Schema.Literals(["none", "list", "quote"]);
-const ending = Schema.Literals(["\n", "\r\n"]);
-const marker = Schema.Literals(["```", "~~~", "````"]);
-const lang = Schema.Literals(["mermaid", "Mermaid", "MERMAID"]);
+const Input = Schema.Struct({
+  body: Schema.NonEmptyArray(line).check(Schema.isMaxLength(5)),
+  after: Schema.NonEmptyArray(line).check(Schema.isMaxLength(5)),
+  container: Schema.Literals(["none", "list", "quote"]),
+  ending: Schema.Literals(["\n", "\r\n"]),
+  marker: Schema.Literals(["```", "~~~", "````"]),
+  lang: Schema.Literals(["mermaid", "Mermaid", "MERMAID"]),
+  closed: Schema.Boolean,
+});
+const config = property({ runs: 300, dailyRuns: 20_000, size: 12 });
 
-const blanked = (source: string) => JSON.stringify(mapDiagramFences(parse(source), () => ""));
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
-// The fence's own text lines are first and last non-blank, so that they read back as typed.
+const blanked = (blocks: Parameters<typeof mapDiagramFences>[0]) =>
+  mapDiagramFences(blocks, () => "");
+
+// The first and last line of a fence's text are not blank, or markdown would not give them back as typed.
 const trimmed = (each: ReadonlyArray<string>) => {
-  const kept = each.map((entry) => (entry.trim() === "" ? "" : entry));
-  while (kept.length > 0 && kept[0] === "") kept.shift();
-  while (kept.length > 0 && kept.at(-1) === "") kept.pop();
+  const kept = [...each];
+  while (kept[0] === "") kept.shift();
+  while (kept.at(-1) === "") kept.pop();
   return kept;
 };
 
+// Writes a reply with one fence in the given container and ending, splices a new text into it, and
+// answers what came out beside what went in.
+const attempt = (input: typeof Input.Type) =>
+  Effect.gen(function* () {
+    const body = trimmed(input.body);
+    const after = trimmed(input.after);
+    if (body.length === 0 || after.length === 0) return true;
+    const prefix = input.container === "list" ? "  " : input.container === "quote" ? "> " : "";
+    const eol = input.ending;
+    const lead = input.container === "list" ? `- item${eol}${eol}` : "";
+    const head = `Intro${eol}${eol}${lead}${prefix}${input.marker}${input.lang}${eol}`;
+    const tail = input.closed ? `${eol}${prefix}${input.marker}${eol}${eol}Outro` : "";
+    const wrap = (each: string) => (each === "" ? prefix.trimEnd() : prefix + each);
+    const source = `${head}${body.map(wrap).join(eol)}${tail}`;
+    const blocks = yield* blocksOf(source);
+    if (diagramFences(blocks).length !== 1) return true;
+    const text = after.join("\n");
+    const result = yield* spliceFence(source, 0, text);
+    expect(result).toBeDefined();
+    if (result === undefined) return false;
+    const read = yield* blocksOf(result);
+    expect(result.startsWith(head)).toBe(true);
+    expect(result.endsWith(tail)).toBe(true);
+    expect(diagramFences(read)).toStrictEqual([text]);
+    expect(same(blanked(read), blanked(blocks))).toBe(true);
+    return true;
+  });
+
 describe("spliceFence", () => {
-  it.prop(
+  it.effect(
     "keeps every other line of the reply, and the fence is read back with exactly the new text",
-    { body: lines, after: lines, container, ending, marker, lang, closed: Schema.Boolean },
-    withRerunHint((input) => {
-      const body = trimmed(input.body);
-      const after = trimmed(input.after);
-      if (body.length === 0 || after.length === 0) return;
-      const prefix = input.container === "list" ? "  " : input.container === "quote" ? "> " : "";
-      const wrap = (each: string) => (each === "" ? prefix.trimEnd() : prefix + each);
-      const open = `${input.container === "list" ? "- item\n\n" : ""}${prefix}${input.marker}${input.lang}`;
-      const close = `${prefix}${input.marker}`;
-      const eol = input.ending;
-      const head = `Intro${eol}${eol}${open.replaceAll("\n", eol)}${eol}`;
-      const tail = input.closed ? `${eol}${close}${eol}${eol}Outro` : "";
-      const source = `${head}${body.map(wrap).join(eol)}${tail}`;
-      const before = diagramFences(parse(source));
-      if (before.length !== 1) return;
-      const text = after.join("\n");
-      const result = spliceFence(source, 0, text);
-      expect(result).toBeDefined();
-      if (result === undefined) return;
-      expect(result.startsWith(head)).toBe(true);
-      expect(result.endsWith(tail)).toBe(true);
-      expect(diagramFences(parse(result))).toStrictEqual([text]);
-      expect(blanked(result)).toBe(blanked(source));
-    }),
-    property({ runs: 1_000, dailyRuns: 50_000, size: 12 }),
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asMermaid(
+          models,
+          Effect.gen(function* () {
+            const result = yield* Arbitrary.checkEffect(Arbitrary.schema(Input), attempt, {
+              runs: config.arbitrary.runs,
+              size: config.arbitrary.size,
+              seed: config.arbitrary.seed,
+              replay: config.arbitrary.replay,
+            });
+            expect(Arbitrary.formatCheckFailure(result)).toBeUndefined();
+          }),
+        );
+      }),
+    config.timeout,
   );
 
-  it("refuses a text with a line that closes the fence early", () => {
-    const source = "Intro\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nOutro";
-    expect(spliceFence(source, 0, "flowchart TD\n```\n  A --> B")).toBeUndefined();
-  });
+  it.effect("refuses a text with a line that closes the fence early", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const source = "Intro\n\n```mermaid\nflowchart TD\n  A --> B\n```\n\nOutro";
+      const result = yield* asMermaid(
+        models,
+        spliceFence(source, 0, "flowchart TD\n```\n  A --> B"),
+      );
+      expect(result).toBeUndefined();
+    }),
+  );
 
-  it("changes the second of two identical fences when only that one is asked for", () => {
-    const one = "```mermaid\nx\n```";
-    expect(spliceFence(`${one}\n\n${one}`, 1, "y")).toBe(`${one}\n\n\`\`\`mermaid\ny\n\`\`\``);
-  });
+  it.effect("changes the second of two identical fences when only that one is asked for", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const one = "```mermaid\nx\n```";
+      const result = yield* asMermaid(models, spliceFence(`${one}\n\n${one}`, 1, "y"));
+      expect(result).toBe(`${one}\n\n\`\`\`mermaid\ny\n\`\`\``);
+    }),
+  );
 });

@@ -4,11 +4,11 @@ import * as Effect from "effect/Effect";
 import { CompletionApi } from "@usepico/completion/api";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { parse } from "@usepico/markdown-ui/api";
 import { diagramFences } from "@usepico/mermaid-ui/api";
 import { type Message, type ModelRef, textOf } from "@usepico/models/api";
 import { Setting } from "@usepico/settings/api";
 import type { SessionId } from "@usepico/transcript/api";
+import { blocksOf } from "./blocks.ts";
 import { notDrawn } from "./draw.ts";
 import { askAgain, firstAsk, repairSystem } from "./repair-prompt.ts";
 import { isRoot } from "./root.ts";
@@ -41,11 +41,12 @@ const modelOf = (session: SessionId) =>
     return "model" in own ? own.model : undefined;
   });
 
-const firstFence = (said: string): string | undefined => {
-  const code = parse(said).find((block) => block.type === "pico/markdown-ui/code");
-  const text = (code?.data as { readonly text?: string } | undefined)?.text;
-  return text?.replace(/\n+$/u, "");
-};
+const firstFence = (said: string) =>
+  Effect.map(blocksOf(said), (blocks) => {
+    const code = blocks.find((block) => block.type === "pico/markdown-ui/code");
+    const text = (code?.data as { readonly text?: string } | undefined)?.text;
+    return text?.replace(/\n+$/u, "");
+  });
 
 const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
   Effect.gen(function* () {
@@ -65,7 +66,7 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
       if (answer._tag === "Error")
         return { _tag: "GaveUp", reason: `the model failed: ${answer.error.message}` } as const;
       const said = textOf(answer.content);
-      const text = firstFence(said);
+      const text = yield* firstFence(said);
       const remaining = text === undefined ? undefined : yield* notDrawn(text);
       if (text !== undefined && remaining === undefined) return { _tag: "Fixed", text } as const;
       messages = [
@@ -97,7 +98,7 @@ const failingFences = (reply: Reply) =>
     const failing: Array<Failing> = [];
     for (const [part, content] of reply.content.entries()) {
       if (content.type !== "text") continue;
-      for (const [index, text] of diagramFences(parse(content.text)).entries()) {
+      for (const [index, text] of diagramFences(yield* blocksOf(content.text)).entries()) {
         const failed = yield* notDrawn(text);
         if (failed !== undefined) failing.push({ part, index, text, ...failed });
       }
@@ -112,7 +113,7 @@ const applied = (reply: Reply, fixed: ReadonlyMap<Failing, string>) =>
       let text = each.type === "text" ? each.text : "";
       for (const [failing, after] of fixed) {
         if (failing.part !== part) continue;
-        const spliced = spliceFence(text, failing.index, after);
+        const spliced = yield* spliceFence(text, failing.index, after);
         if (spliced === undefined)
           yield* keptAsWritten(failing, "the fixed text does not fit the fence in the reply");
         else text = spliced;

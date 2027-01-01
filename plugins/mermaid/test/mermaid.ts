@@ -6,6 +6,7 @@ import { jobs } from "@usepico/jobs";
 import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
 import { Actions, type Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
+import { markdownUi } from "@usepico/markdown-ui";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { MermaidUiApi } from "@usepico/mermaid-ui/api";
 import type { ModelRef } from "@usepico/models/api";
@@ -24,6 +25,9 @@ export const R1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QT");
+
+// test-ui is the pico/ui plugin and requires every mounted plugin, so markdown-ui cannot require it back.
+export const parsing: typeof markdownUi = { ...markdownUi, requires: [] };
 
 const standIn = Plugin.define(MermaidUiApi, { setup: () => Effect.succeed({}) });
 
@@ -59,6 +63,7 @@ export const asMermaid = <A>(models: Models, script: Script<A>, options: Options
           ? []
           : [["sessions", options.sessions] as const]
         : [["sessions", sessions] as const]),
+      ["markdown-ui", parsing],
       ["mermaid-ui", standIn],
       ["mermaid", mermaid],
     ];

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 const loopDir = join(import.meta.dirname, "../plugins/loop");
-const trials = 2000;
+const trials = 3000;
 const defaultSeed = "1";
 
 const tear = (args: ReadonlyArray<string>) => {

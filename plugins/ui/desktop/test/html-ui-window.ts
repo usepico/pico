@@ -315,7 +315,11 @@ export const clickReceived = (target: Locator) =>
 // Presses the primary button on a link with Ctrl, or Command on macOS, as the browser gets it from a person. The
 // frame is read before the press and not after it, since a read of the frame from Playwright gives it an activation
 // that a real click does not leave.
-export const pressWithModifier = async (window: Window, target: Locator) => {
+export const pressWithModifier = async (
+  window: Window,
+  target: Locator,
+  modifiers = process.platform === "darwin" ? 4 : 2,
+) => {
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
   if (box === null) throw new Error("the link has no box");
@@ -324,7 +328,7 @@ export const pressWithModifier = async (window: Window, target: Locator) => {
     const at = {
       x: box.x + 4,
       y: box.y + box.height / 2,
-      modifiers: process.platform === "darwin" ? 4 : 2,
+      modifiers,
       button: "left",
       clickCount: 1,
     } as const;
@@ -369,6 +373,11 @@ export const linksPage = (
 <a id="immediate" href="https://example.com/immediate" onclick="event.stopImmediatePropagation()">immediate</a>
 <a id="immediateCancel" href="https://example.com/immediate-cancel" onclick="event.stopImmediatePropagation(); event.preventDefault()">immediateCancel</a>
 <a id="stopCancel" href="https://example.com/stop-cancel" onclick="event.stopPropagation()">stopCancel</a><script>stopCancel.addEventListener("click", (event) => event.preventDefault());</script>
+<button id="nested">nested</button>
+<a id="nestedCancel" href="https://example.com/nested-cancel" onclick="nested.click(); event.preventDefault()">nestedCancel</a>
+<a id="nestedChange" href="https://example.com/old-nested" onclick="nested.click(); this.href = 'https://example.com/new-nested'">nestedChange</a>
+<a id="nestedChangeMod" href="https://example.com/old-nested-mod" onclick="nested.click(); this.href = 'https://example.com/new-nested-mod'">nestedChangeMod</a>
+<a id="lateCancel" href="https://example.com/late-cancel" onclick="window.addEventListener('click', (event) => event.preventDefault(), { once: true })">lateCancel</a>
 <a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
 <a id="hash" href="#part">hash</a>
 <a id="file" href="file:///etc/hosts">file</a>

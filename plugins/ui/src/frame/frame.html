@@ -95,23 +95,37 @@
             posted = true;
             post({ kind: "open", url });
           };
-          // The default action of a click with Ctrl or Command clears this frame's activation right after the
-          // dispatch, so the open is posted from the last listener of the dispatch, not from a timer.
-          const controller = new AbortController();
-          const last = (each) => {
-            if (event.cancelBubble || each.currentTarget === window) announce();
-          };
-          for (const node of path)
-            for (const capture of [true, false])
-              node.addEventListener("click", last, { capture, signal: controller.signal });
-          // Listeners after stopImmediatePropagation do not run, and a microtask runs before the default action.
-          const stop = event.stopImmediatePropagation;
-          event.stopImmediatePropagation = () => {
-            stop.call(event);
-            queueMicrotask(announce);
-          };
+          let cancel = () => {};
+          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            // The browser clears this frame's activation when it starts the default action of such a click, right
+            // after the dispatch. The open is posted from a listener that runs after all the page's, and is
+            // registered one step of the dispatch at a time, so that it is after what the page adds on the way.
+            const steps = [
+              ...[...path].reverse().map((node) => [node, true]),
+              ...path.map((node) => [node, false]),
+            ];
+            let at = 0;
+            const late = (each) => {
+              if (each !== event) return;
+              steps[at][0].removeEventListener("click", late, steps[at][1]);
+              if (event.cancelBubble || at === steps.length - 1) return announce();
+              follow();
+            };
+            const follow = () => {
+              at += 1;
+              steps[at][0].addEventListener("click", late, steps[at][1]);
+            };
+            cancel = () => steps[at][0].removeEventListener("click", late, steps[at][1]);
+            follow();
+            // Listeners after stopImmediatePropagation do not run, and a microtask runs before the default action.
+            const stop = event.stopImmediatePropagation;
+            event.stopImmediatePropagation = () => {
+              stop.call(event);
+              queueMicrotask(announce);
+            };
+          }
           setTimeout(() => {
-            controller.abort();
+            cancel();
             if (target === null) link.removeAttribute("target");
             else link.setAttribute("target", target);
             announce();

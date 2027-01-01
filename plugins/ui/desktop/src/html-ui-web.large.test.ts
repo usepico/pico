@@ -443,6 +443,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           ["#captured", "https://example.com/captured"],
           ["#stopChange", "https://example.com/new-stop"],
           ["#immediate", "https://example.com/immediate"],
+          ["#nestedChange", "https://example.com/new-nested"],
           ["#change", "https://example.com/new"],
           ["#gone", "https://example.com/gone"],
         ] as const;
@@ -481,7 +482,8 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           ),
         ).toStrictEqual(["https://example.com/enter"]);
         expect(yield* posted).toStrictEqual(["https://example.com/enter"]);
-        const press = (id: string) => promise(() => pressWithModifier(window, page.locator(id)));
+        const press = (id: string, modifiers?: number) =>
+          promise(() => pressWithModifier(window, page.locator(id), modifiers));
         const modified = [
           ["#mod", "https://example.com/mod"],
           ["#mod", "https://example.com/mod"],
@@ -494,13 +496,27 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           ["#immediate", "https://example.com/immediate"],
           ["#changeMod", "https://example.com/new-mod"],
           ["#stopChangeMod", "https://example.com/new-stop-mod"],
+          ["#nestedChangeMod", "https://example.com/new-nested-mod"],
         ] as const;
         for (const [id, address] of modified) {
           yield* afterGap;
           expect(yield* taken(press(id), "first")).toStrictEqual([address]);
           expect(yield* posted).toStrictEqual([address]);
         }
-        for (const id of ["#own", "#windowCancel", "#stopCancel", "#immediateCancel"]) {
+        yield* afterGap;
+        const shift = 8;
+        expect(yield* taken(press("#mod", shift), "first")).toStrictEqual([
+          "https://example.com/mod",
+        ]);
+        expect(yield* posted).toStrictEqual(["https://example.com/mod"]);
+        for (const id of [
+          "#own",
+          "#windowCancel",
+          "#stopCancel",
+          "#immediateCancel",
+          "#nestedCancel",
+          "#lateCancel",
+        ]) {
           yield* afterGap;
           expect(yield* taken(press(id), "1500 millis")).toStrictEqual([]);
           expect(yield* posted).toStrictEqual([]);
@@ -521,6 +537,8 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           "#windowCancel",
           "#stopCancel",
           "#immediateCancel",
+          "#nestedCancel",
+          "#lateCancel",
         ]) {
           yield* afterGap;
           expect(yield* taken(click(id), "1500 millis")).toStrictEqual([]);

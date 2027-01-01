@@ -281,9 +281,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           },
           {
             name: "a word changed in its paragraph",
-            change: (text) => text.replace("![q](", "then ![q]("),
-            done: () =>
-              body.getByText("then", { exact: false }).first().waitFor({ timeout: 6_000 }),
+            change: (text) => text.replace("![q](", "Reworded. ![q]("),
+            done: () => body.getByText("Reworded.", { exact: false }).waitFor({ timeout: 6_000 }),
           },
           {
             name: "the paragraph above deleted",

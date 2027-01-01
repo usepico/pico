@@ -134,7 +134,8 @@ const pixelsOf = (
             );
             if (!whole && held !== undefined) yield* Effect.sleep(patience);
             if (!whole) {
-              return void emit({ _tag: "Broken", path });
+              emit({ _tag: "Broken", path });
+              return;
             }
             const drawn = {
               _tag: "Drawn" as const,

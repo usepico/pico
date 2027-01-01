@@ -72,7 +72,9 @@ const browser = Effect.acquireRelease(
       observer: globalThis.IntersectionObserver,
       url: globalThis.URL,
       bitmap: globalThis.createImageBitmap,
+      animate: Element.prototype.animate,
     };
+    Element.prototype.animate = () => ({ onfinish: null, cancel: () => {} }) as never;
     globalThis.IntersectionObserver = class {
       readonly listener: (entries: Array<object>) => void;
       constructor(listener: (entries: Array<object>) => void) {
@@ -98,6 +100,7 @@ const browser = Effect.acquireRelease(
       globalThis.IntersectionObserver = own.observer;
       globalThis.URL = own.url;
       globalThis.createImageBitmap = own.bitmap;
+      Element.prototype.animate = own.animate;
     }),
 );
 

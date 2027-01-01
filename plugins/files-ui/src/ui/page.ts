@@ -118,12 +118,7 @@ export const pageViewOver = (openFile: OpenFile | null) => {
             spent: (spent) => (dropped ? $.model.arrivals : spent),
           });
         },
-        Moved: ($) =>
-          $.evolve({
-            press: (press) => press + 1,
-            opening: () => null,
-            spent: () => $.model.arrivals,
-          }),
+        Moved: ($) => $.evolve({ press: (press) => press + 1, opening: () => null }),
         PressedOpen: ($, { target }) => {
           const press = $.model.press + 1;
           const next = $.evolve({ press: () => press, opening: () => null });

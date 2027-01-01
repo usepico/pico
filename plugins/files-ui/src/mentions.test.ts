@@ -12,7 +12,8 @@ import { ActionName } from "@usepico/kernel-api";
 import { fileMention } from "@usepico/files-tools/api";
 import { MentionSource, MentionsUi } from "@usepico/mentions-ui/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon, UiPlugin } from "@usepico/ui/client";
+import { Copies, Daemon, UiPlugin } from "@usepico/ui/client";
+import { memoryCopies } from "@usepico/ui/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import filesUi from "@usepico/files-ui/ui";
 import { filesSourceType } from "./api.ts";
@@ -37,7 +38,8 @@ type Call = (input: {
 const sourceOver = (call: Call) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(
-      (filesUi.features as Layer.Layer<never, never, Daemon>).pipe(
+      (filesUi.features as Layer.Layer<never, never, Daemon | Copies>).pipe(
+        Layer.provide(memoryCopies(new Map())),
         Layer.provide(
           Layer.succeed(
             Daemon,

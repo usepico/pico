@@ -35,21 +35,19 @@ const indentOf = (line: string) => /^\s*/u.exec(line)?.[0] ?? "";
 
 // The lines of `old` that `now` keeps, in order, as pairs of indexes.
 const kept = (old: ReadonlyArray<string>, now: ReadonlyArray<string>) => {
-  const table = Array.from({ length: old.length + 1 }, () =>
-    Array.from({ length: now.length + 1 }, () => 0),
-  );
+  const width = now.length + 1;
+  const table: Array<number> = Array.from({ length: (old.length + 1) * width }, () => 0);
+  const cell = (i: number, j: number) => table[i * width + j] ?? 0;
   for (let i = old.length - 1; i >= 0; i--)
     for (let j = now.length - 1; j >= 0; j--)
-      table[i]![j] =
-        old[i] === now[j]
-          ? table[i + 1]![j + 1]! + 1
-          : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+      table[i * width + j] =
+        old[i] === now[j] ? cell(i + 1, j + 1) + 1 : Math.max(cell(i + 1, j), cell(i, j + 1));
   const pairs: Array<readonly [number, number]> = [];
   let i = 0;
   let j = 0;
   while (i < old.length && j < now.length) {
     if (old[i] === now[j]) pairs.push([i++, j++] as const);
-    else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
+    else if (cell(i + 1, j) >= cell(i, j + 1)) i++;
     else j++;
   }
   return pairs;

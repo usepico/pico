@@ -108,6 +108,7 @@ export const ModelSelectView = Html.component({
           .attrs({
             id: fieldId,
             type: "button",
+            "data-testid": "models-ui/select",
             disabled: h.props.disabled ? "" : undefined,
             "aria-labelledby": `${h.props.labelledBy} ${fieldId}`,
             "aria-describedby": h.props.describedBy,

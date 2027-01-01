@@ -5,9 +5,8 @@ import type { Page } from "playwright";
 import { vi } from "vitest";
 import { BuiltApp } from "../test/electron.ts";
 import {
-  contentOf,
+  boxOf,
   drag,
-  panel,
   panels,
   promise,
   resizedTo,
@@ -24,12 +23,17 @@ import {
   open,
   pair,
   panelOf,
+  rail,
   railHome,
+  said,
   short,
   thief,
+  tick,
+  ticksOf,
   twice,
 } from "../test/message-rail.ts";
 import { FirstParty } from "../test/pico.ts";
+import { panelWith } from "../test/panel-with.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
 
@@ -71,7 +75,7 @@ const placesOf = (page: Page) =>
       return {
         height: scroller?.height ?? 0,
         notes: box("[data-notes-strip]"),
-        rail: box('nav[aria-label="Your messages"]'),
+        rail: box('[data-testid="message-rail-ui/rail"]'),
         sides:
           document.querySelector("[data-sides]") === null
             ? null
@@ -111,7 +115,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(one).toStrictEqual(yield* edges(without.page));
           expect(yield* promise(() => on.page.locator(nav).count())).toBe(0);
         }
-        yield* promise(() => on.page.getByRole("button", { name: "New session" }).first().click());
+        yield* promise(() => on.page.getByTestId("workspaces-ui/new-session").click());
         yield* settled(
           promise(() => on.page.locator('section[data-page="new"]').count()),
           (n) => n === 1,
@@ -124,9 +128,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("500 millis");
         const narrow = yield* edges(on.page);
         const ticks = yield* promise(() =>
-          on.page
-            .locator(`${nav} > div:first-child`)
-            .evaluate((each) => each.getBoundingClientRect().left),
+          ticksOf(on.page).evaluate((each) => each.getBoundingClientRect().left),
         );
         expect(narrow.furthest).toBeLessThanOrEqual(ticks);
         // The text ends 24 px of gutter plus 28 px from the edge of the area: 12 px nearer than the 16 px of
@@ -257,9 +259,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         }
         expect(warnings.some((line) => line.includes("acme/thief-ui"))).toBe(true);
         expect(warnings.some((line) => line.includes("acme/twice-ui"))).toBe(true);
-        expect(
-          yield* promise(() => page.locator(`${nav} > div:first-child > button`).count()),
-        ).toBe(35);
+        expect(yield* promise(() => page.getByTestId("message-rail-ui/tick").count())).toBe(35);
       }),
   );
 
@@ -273,26 +273,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       expect(places.rail?.left).toBeLessThan(60);
       expect(places.rail?.right).toBeGreaterThan(300);
       yield* promise(() => page.mouse.move(300, 300));
-      yield* promise(() => page.locator(`${nav} > div:first-child`).hover());
+      yield* promise(() => ticksOf(page).hover());
       yield* settled(look(page), (now) => now.listShown);
       const inside = yield* promise(() =>
-        page.evaluate((selector) => {
+        page.evaluate((ids) => {
           const panel = document.querySelector('section[aria-label^="Session "]');
-          const list = document.querySelector(`${selector} > div:last-child`);
-          const rail = document.querySelector(selector);
-          if (panel === null || list === null || rail === null) return null;
-          const [p, l, r] = [panel, list, rail].map((each) => each.getBoundingClientRect());
+          const list = document.querySelector(`${ids.nav} ${ids.list}`);
+          const bar = document.querySelector(ids.nav);
+          if (panel === null || list === null || bar === null) return null;
+          const [p, l, r] = [panel, list, bar].map((each) => each.getBoundingClientRect());
           return {
             listInside: (l?.left ?? 0) >= (p?.left ?? 1) && (l?.right ?? 1e9) <= (p?.right ?? 0),
             opensRight: (l?.left ?? 1e9) <= (r?.left ?? 0) + 1 && (l?.width ?? 0) > 300,
             ticksAtLeft:
-              (document
-                .querySelector(`${selector} > div:first-child > button`)
-                ?.firstElementChild?.getBoundingClientRect().left ?? 1e9) -
+              (document.querySelector(`${ids.nav} ${ids.tick} ${ids.mark}`)?.getBoundingClientRect()
+                .left ?? 1e9) -
                 (r?.left ?? 0) <
               12,
           };
-        }, nav),
+        }, rail),
       );
       expect(inside).toStrictEqual({ listInside: true, opensRight: true, ticksAtLeft: true });
     }),
@@ -307,8 +306,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* resizedTo(window, 2400, 560);
         yield* promise(() => sessionRow(window, pair).click({ button: "right" }));
         yield* promise(() => page.getByText("Open to the side").click());
-        const right = yield* contentOf(window, 1);
-        yield* drag(window, panel(window, 1).getByRole("tab").last(), {
+        const beside = panelWith(window, said(4));
+        const right = yield* boxOf(beside.locator(".dv-content-container"));
+        yield* drag(window, beside.getByRole("tab", { name: said(4), exact: true }), {
           x: right.x + right.width - 20,
           y: right.y + right.height / 2,
         });
@@ -316,12 +316,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const section = (session: string) =>
           page.locator(`section[aria-label="Session ${session}"]`);
         yield* settled(
-          promise(() => section(pair).locator(`${nav} > div:first-child > button`).count()),
+          promise(() => section(pair).getByTestId("message-rail-ui/tick").count()),
           (n) => n === 2,
           "30 seconds",
         );
         yield* settled(
-          promise(() => section(long).locator(`${nav} > div:first-child > button`).count()),
+          promise(() => section(long).getByTestId("message-rail-ui/tick").count()),
           (n) => n === 35,
           "30 seconds",
         );
@@ -343,16 +343,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         for (const session of [long, pair]) expect((yield* where(session)).gap).toBeCloseTo(8, 0);
         const before = yield* where(long);
-        yield* promise(() =>
-          section(pair).locator(`${nav} > div:first-child > button`).first().click(),
-        );
+        yield* promise(() => tick(page, said(4), section(pair)).click());
         yield* Effect.sleep("800 millis");
         expect((yield* where(long)).top).toBe(before.top);
         expect((yield* where(pair)).top).not.toBe(0);
         yield* promise(() => page.mouse.move(10, 10));
-        yield* promise(() =>
-          section(long).locator(`${nav} > div:first-child > button`).first().click(),
-        );
+        yield* promise(() => tick(page, said(1), section(long)).click());
         yield* Effect.sleep("800 millis");
         expect((yield* where(long)).top).not.toBe(before.top);
       }),

@@ -3175,3 +3175,10 @@ file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = 'icon(h, "square-pen", styles.icon)'
 replace = 'icon(h, "plus", styles.icon)'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'draws a pen in New session and an archive icon in the row of a session, all hidden from assistive technology' }
+
+[[mutant]]
+id = 'workspaces-ui: a group is named by its id'
+file = 'plugins/workspaces-ui/src/ui/rows.ts'
+find = '''.attr("aria-label", title)'''
+replace = '''.attr("aria-label", id)'''
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "groups each workspace that is not archived with its sessions in the order they opened there, groups the sessions in no workspace under No workspace, leaves out sessions that no longer exist, and follows each list as it changes" }

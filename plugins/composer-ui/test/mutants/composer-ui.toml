@@ -1801,6 +1801,7 @@ id = 'composer-ui: the padding of a chip is part of the element that takes focus
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = '''        return opener
           .frame(h.span)
+          .attr("data-testid", "composer-ui/chip-frame")
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.link(label).children(`@${shownName(piece.label)}`));'''
 replace = '''        return opener
@@ -1813,6 +1814,7 @@ id = 'composer-ui: the padding of a chip takes no click'
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = """        return opener
           .frame(h.span)
+          .attr("data-testid", "composer-ui/chip-frame")
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.link(label).children(`@${shownName(piece.label)}`));"""
 replace = """        return h.span
@@ -1924,3 +1926,17 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))),'
 replace = 'PastedFiles().pipe(Mount.map(() => ComposerMessage.Attached({ files: [] }))),'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up" }
+
+[[mutant]]
+id = 'composer-ui: a thumbnail does not say the name of its file'
+file = 'plugins/composer-ui/src/ui/device.ts'
+find = '''.attr("alt", name)'''
+replace = '''.attr("alt", "")'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up" }
+
+[[mutant]]
+id = 'composer-ui: the items of the left are drawn on the right'
+file = 'plugins/composer-ui/src/ui/row/groups.ts'
+find = '''h.div.class(styles.left).children(...shown.filter(({ side }) => side === "left").map(item)),'''
+replace = '''h.div.class(styles.left).children(...shown.filter(({ side }) => side === "right").map(item)),'''
+catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows the left items in list order and then the right items in list order" }

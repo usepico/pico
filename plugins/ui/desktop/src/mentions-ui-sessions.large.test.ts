@@ -24,6 +24,7 @@ import {
   work,
 } from "../test/mentions-window.ts";
 import { FirstParty, startDaemon } from "../test/pico.ts";
+import { spaceTitled } from "../test/space-title.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -128,7 +129,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => second.click());
         yield* pick("@harbor-r");
         yield* settled(shapeOf(second), (text) => text === "[kelp-notes] [harbor-review] ");
-        yield* promise(() => page.locator(".pico-space-title").nth(0).click());
+        yield* promise(() => spaceTitled(page, "Space 1").click());
         yield* promise(() => field.waitFor());
         const first = yield* settled(
           shapeOf(field),

@@ -81,8 +81,8 @@ export const wheel = (page: Page, delta: number) =>
   });
 
 // A click in the page, as the rail's list opens under the pointer and covers the tick it is over.
-export const jumpTick = (page: Page, n: number) =>
-  promise(() => tick(page, n).evaluate((each: HTMLElement) => each.click()));
+export const jumpTick = (page: Page, text: string) =>
+  promise(() => tick(page, text).evaluate((each: HTMLElement) => each.click()));
 
 export const atEnd = (page: Page) =>
   settled(view(page), (now) => now.scrollTop === 0, "20 seconds");

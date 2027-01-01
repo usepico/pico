@@ -3,7 +3,7 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import type { TranscriptApi } from "@usepico/transcript/api";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
@@ -60,6 +60,9 @@ export const messages = [
   "Round the draft depth to one decimal",
   "Thanks, ship the harbor dashboard changes as one commit",
 ];
+
+// The text of the nth message that `turn(n)` writes.
+export const said = (n: number) => messages[n - 1] ?? `Message ${n}`;
 
 const paragraphs = (n: number) =>
   [
@@ -263,16 +266,35 @@ export default UiPlugin.define(UiPlugin.api("acme/mover-ui", {}), {
 `,
 );
 
-export const nav = 'nav[aria-label="Your messages"]';
+export const rail = {
+  nav: '[data-testid="message-rail-ui/rail"]',
+  ticks: '[data-testid="message-rail-ui/ticks"]',
+  tick: '[data-testid="message-rail-ui/tick"]',
+  mark: '[data-testid="message-rail-ui/tick-mark"]',
+  list: '[data-testid="message-rail-ui/list"]',
+  row: '[data-testid="message-rail-ui/row"]',
+  number: '[data-testid="message-rail-ui/row-number"]',
+} as const;
+
+export const nav = rail.nav;
+
+export const ticksOf = (where: Page | Locator) => where.getByTestId("message-rail-ui/ticks");
+
+// The tick of the message with this text, as its label says: "Message 3: <text>".
+export const tick = (page: Page, text: string, where: Page | Locator = page) =>
+  where.getByTestId("message-rail-ui/tick").and(page.getByRole("button", { name: text }));
+
+export const listRow = (page: Page, text: string) =>
+  page.getByTestId("message-rail-ui/row").filter({ hasText: text });
 
 // The rail and the conversation as the window shows them: the ticks with their width, which tick is
 // current, where each message's row stands below the top of the view, and whether the list is open.
 export const look = (page: Page) =>
   promise(() =>
-    page.evaluate((selector) => {
-      const ticks = [...document.querySelectorAll(`${selector} > div:first-child > button`)];
-      const rows = [...document.querySelectorAll(`${selector} [data-row]`)];
-      const list = document.querySelector(`${selector} > div:last-child`);
+    page.evaluate((ids) => {
+      const ticks = [...document.querySelectorAll(`${ids.nav} ${ids.tick}`)];
+      const rows = [...document.querySelectorAll(`${ids.nav} ${ids.row}`)];
+      const list = document.querySelector(`${ids.nav} ${ids.list}`);
       const scroller = document.querySelector('[aria-label="Conversation"]');
       const users = [...document.querySelectorAll('li[data-type="pico/conversation-ui/user"]')];
       const style = list === null ? null : getComputedStyle(list);
@@ -280,8 +302,9 @@ export const look = (page: Page) =>
         ticks: ticks.length,
         current: ticks.findIndex((tick) => tick.getAttribute("aria-current") === "true") + 1,
         wide:
-          ticks.findIndex((tick) => tick.firstElementChild?.getBoundingClientRect().width === 18) +
-          1,
+          ticks.findIndex(
+            (tick) => tick.querySelector(ids.mark)?.getBoundingClientRect().width === 18,
+          ) + 1,
         rows: rows.map((row) => row.textContent ?? ""),
         listPointer: style?.pointerEvents ?? "",
         listShown: style !== null && style.visibility === "visible" && Number(style.opacity) > 0.99,
@@ -290,7 +313,7 @@ export const look = (page: Page) =>
         ),
         scrollTop: scroller?.scrollTop ?? 0,
       };
-    }, nav),
+    }, rail),
   );
 
 export const open = (window: Window, session: string) =>
@@ -298,11 +321,6 @@ export const open = (window: Window, session: string) =>
     yield* openFromTree(window, session);
     yield* promise(() => window.page.getByRole("textbox", { name: "Message" }).waitFor());
   });
-
-export const tick = (page: Page, n: number) =>
-  page.locator(`${nav} > div:first-child > button`).nth(n - 1);
-
-export const listRow = (page: Page, n: number) => page.locator(`${nav} [data-row]`).nth(n - 1);
 
 export const closeTo = (actual: number, expected: number, within = 1) =>
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(within);

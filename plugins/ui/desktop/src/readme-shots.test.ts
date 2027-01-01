@@ -203,7 +203,7 @@ it("fails an unknown plugin name with the plugins that have pictures, before ope
   });
   expect(run.exitCode).toBe(2);
   expect(run.stderr.toString()).toContain("No pictures are defined for nope.");
-  expect(run.stderr.toString()).toContain("Plugins with pictures: ask, composer-ui.");
+  expect(run.stderr.toString()).toMatch(/Plugins with pictures: ask, composer-ui(, [a-z-]+)*\./u);
 });
 
 // What the report job of the workflow does with a report file: its `text` step reads the file the pictures

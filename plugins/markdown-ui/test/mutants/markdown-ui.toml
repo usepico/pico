@@ -663,3 +663,10 @@ find = '''  overflow-y: hidden;
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "read the pictures within one view of the page and leave the farther ones as boxes until the page scrolls to them" }
+
+[[mutant]]
+id = 'markdown-ui: the markdown has no test id'
+file = 'plugins/markdown-ui/src/ui/markdown.ts'
+find = '.attr("data-testid", "markdown-ui/markdown")'
+replace = '.attr("data-testid", "")'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too" }

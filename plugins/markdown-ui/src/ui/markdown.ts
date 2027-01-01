@@ -17,16 +17,19 @@ export const MarkdownView = Html.component({
   view: (h) => {
     const { text, embeds, base, localEmbed } = h.props;
     const local = localEmbed === undefined ? undefined : { type: localEmbed, base: base ?? null };
-    return h.div.class(styles.markdown).children(
-      LinkBase(h, {
-        key: "base",
-        props: { base: base ?? null },
-        view: () =>
-          LevelView(h, {
-            key: "blocks",
-            props: { blocks: parsed(text, embeds, local) },
-          }),
-      }),
-    );
+    return h.div
+      .class(styles.markdown)
+      .attr("data-testid", "markdown-ui/markdown")
+      .children(
+        LinkBase(h, {
+          key: "base",
+          props: { base: base ?? null },
+          view: () =>
+            LevelView(h, {
+              key: "blocks",
+              props: { blocks: parsed(text, embeds, local) },
+            }),
+        }),
+      );
   },
 });

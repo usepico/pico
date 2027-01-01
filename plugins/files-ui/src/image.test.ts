@@ -19,7 +19,10 @@ import {
   show,
 } from "../test/page.ts";
 
-const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const png = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44,
+  0xae, 0x42, 0x60, 0x82,
+]);
 const cutPng = Uint8Array.from([...png, 0xff]);
 
 const image = (
@@ -170,6 +173,21 @@ describe("the image view", () => {
       yield* settled(() => element.textContent?.includes(said) === true);
       expect((yield* Clock.currentTimeMillis) - start).toBeLessThan(500);
     }),
+  );
+
+  it.effect(
+    "says a PNG without its IEND chunk cannot be shown, though the browser decodes it",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        const noEnd = png.slice(0, -12);
+        yield* world.file("/w/cut.png", noEnd);
+        yield* world.state("/w/cut.png", image("/w/cut.png", noEnd.length));
+        const { element } = yield* show({ path: "/w/cut.png" }, world);
+        yield* settled(() => element.textContent?.includes(said) === true);
+        expect(imgOf(element)).toBe(null);
+      }),
   );
 
   it.effect("judges an SVG by whether the browser loads it", () =>

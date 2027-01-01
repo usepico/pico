@@ -9,7 +9,14 @@ import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../electron.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "../pico.ts";
 import { openFromMenu, promise, panels, sessionRow, settled, tabIn } from "../window-tabs.ts";
-import { pictureOf, type Mark, type PluginShots, type Scene, type Shot } from "./define.ts";
+import {
+  pictureOf,
+  type Limit,
+  type Mark,
+  type PluginShots,
+  type Scene,
+  type Shot,
+} from "./define.ts";
 
 type Outcome =
   | { readonly path: string; readonly png: Uint8Array }
@@ -57,21 +64,31 @@ const unmarked = (page: Page) =>
     for (const mark of document.querySelectorAll("[data-readme-mark]")) mark.remove();
   });
 
-const regionOf = (page: Page, selectors: ReadonlyArray<string>) =>
+const regionOf = (
+  page: Page,
+  selectors: ReadonlyArray<string>,
+  limit: Limit | undefined,
+  space: number,
+) =>
   page.evaluate(
-    ({ each, space }) => {
+    ({ each, around, most }) => {
       const boxes = each.map((selector) => {
         const box = document.querySelector(selector)?.getBoundingClientRect();
         if (box === undefined) throw new Error(`no element matches ${selector}`);
         return box;
       });
-      const left = Math.max(0, Math.min(...boxes.map((box) => box.left)) - space);
-      const top = Math.max(0, Math.min(...boxes.map((box) => box.top)) - space);
-      const right = Math.min(innerWidth, Math.max(...boxes.map((box) => box.right)) + space);
-      const bottom = Math.min(innerHeight, Math.max(...boxes.map((box) => box.bottom)) + space);
-      return { x: left, y: top, width: right - left, height: bottom - top };
+      const left = Math.max(0, Math.min(...boxes.map((box) => box.left)) - around);
+      const top = Math.max(0, Math.min(...boxes.map((box) => box.top)) - around);
+      const right = Math.min(innerWidth, Math.max(...boxes.map((box) => box.right)) + around);
+      const bottom = Math.min(innerHeight, Math.max(...boxes.map((box) => box.bottom)) + around);
+      return {
+        x: left,
+        y: top,
+        width: Math.min(right - left, most?.width ?? Infinity),
+        height: Math.min(bottom - top, most?.height ?? Infinity),
+      };
     },
-    { each: selectors, space: margin },
+    { each: selectors, around: space, most: limit },
   );
 
 const firstLine = (error: unknown) =>
@@ -111,7 +128,7 @@ const shoot = (window: Window, plugin: string, shot: Shot) =>
     const png = yield* step("taking the picture", async () => {
       await page.mouse.move(0, 0);
       if (shot.marks !== undefined) await markOver(page, shot.marks);
-      const clip = await regionOf(page, shot.shoot);
+      const clip = await regionOf(page, shot.shoot, shot.limit, shot.margin ?? margin);
       return new Uint8Array(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
     });
     return { path, png } satisfies Outcome;
@@ -135,6 +152,13 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
     yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const sent = new Map<string, number>();
+    const create = (session: string, project: string, workspace: string) =>
+      Effect.gen(function* () {
+        if (sent.has(session)) return;
+        sent.set(session, 0);
+        yield* script("pico/loop/create", { id: session, cwd: project, model });
+        yield* script("pico/workspaces/open", { workspace, session });
+      });
     const sceneIn = (project: string, workspace: string): Scene => ({
       file: (relative, text) => {
         const folder = relative.slice(0, Math.max(0, relative.lastIndexOf("/")));
@@ -143,13 +167,19 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
           writeFile(`${project}/${relative}`, text),
         );
       },
+      bytes: (relative, data) => {
+        const folder = relative.slice(0, Math.max(0, relative.lastIndexOf("/")));
+        return Effect.andThen(
+          makeDirectory(folder === "" ? project : `${project}/${folder}`),
+          Effect.promise(() => Bun.write(`${project}/${relative}`, data)),
+        );
+      },
+      create: (session) => create(session, project, workspace),
+      call: script,
       chat: (session, message) =>
         Effect.gen(function* () {
+          yield* create(session, project, workspace);
           const before = sent.get(session) ?? 0;
-          if (before === 0) {
-            yield* script("pico/loop/create", { id: session, cwd: project, model });
-            yield* script("pico/workspaces/open", { workspace, session });
-          }
           sent.set(session, before + 1);
           yield* script("pico/loop/send", {
             session,
@@ -189,7 +219,13 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
       );
     const window = yield* openApp(yield* BuiltApp, {
       userData: yield* tempDir,
-      args: ["--home", home.home, `--force-device-scale-factor=${deviceScale}`],
+      args: [
+        "--home",
+        home.home,
+        `--force-device-scale-factor=${deviceScale}`,
+        // a part of a tile painted again anti-aliases its edges slightly differently from a full paint
+        "--disable-partial-raster",
+      ],
       env: envWith(yield* tempDir),
     });
     yield* shownOnLinux(window);

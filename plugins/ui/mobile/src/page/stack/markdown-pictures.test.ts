@@ -39,7 +39,10 @@ const demo = Schema.decodeSync(Workspace)({
 
 const guide = "/tmp/demo/docs/guide.md";
 const dock = "/tmp/demo/docs/img/dock.png";
-const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const png = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44,
+  0xae, 0x42, 0x60, 0x82,
+]);
 const markdown = "# Guide\n\n![Dock](img/dock.png)\n\n![Gone](img/gone.png)";
 
 const file = (path: string, content: "text" | "image", bytes: Uint8Array, extra = {}) => ({

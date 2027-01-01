@@ -195,6 +195,7 @@ export const footer = (h: H, place: Place) => {
 export const reopenLine = (h: H, count: number) =>
   h.div
     .class(styles.reopen)
+    .attr("data-testid", "ask/reopen")
     .children(
       h.span.children(
         count === 1 ? "1 question is waiting for you" : `${count} questions are waiting for you`,

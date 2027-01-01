@@ -278,3 +278,10 @@ file = 'plugins/context-window-ui/src/api.ts'
 find = 'output: Schema.NullOr(Schema.Finite),'
 replace = 'output: Schema.Finite,'
 catcher = { test = 'plugins/context-window-ui/src/cost-action.test.ts', title = "answers null, not 0, when one reply or one completion has no stored cost, and when the session has no request or does not exist" }
+
+[[mutant]]
+id = "context-window-ui: the meter has no test id"
+file = 'plugins/context-window-ui/src/ui/meter.ts'
+find = '"data-testid": "context-window-ui/meter",'
+replace = '"data-testid": "",'
+catcher = { test = 'plugins/context-window-ui/src/meter.test.ts', title = "shows a ring and the share of the window beside its name, and nothing before pico has said" }

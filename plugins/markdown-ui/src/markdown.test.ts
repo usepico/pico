@@ -152,6 +152,7 @@ describe("Markdown", () => {
           "figure: chart of in quote",
         ]);
         expect(element.querySelectorAll("pre")).toHaveLength(0);
+        expect(element.querySelector('[data-testid="markdown-ui/markdown"]')).not.toBeNull();
       }),
   );
 

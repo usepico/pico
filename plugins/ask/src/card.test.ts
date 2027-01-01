@@ -163,6 +163,9 @@ describe("the card", () => {
         expect(messageText(element)).toBe("half a sentence");
         expect(cardOf(element)).toBeNull();
         expect(element.textContent).toContain("3 questions are waiting for you");
+        expect(element.querySelector('[data-testid="ask/reopen"]')?.textContent).toContain(
+          "3 questions are waiting for you",
+        );
         expect(double.answered).toStrictEqual([]);
 
         const later = yield* show(double);

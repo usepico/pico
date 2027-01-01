@@ -430,11 +430,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.getByRole("dialog", { name: "Search" }).waitFor());
         yield* promise(() => window.page.keyboard.type("older"));
         yield* promise(() =>
-          window.page
-            .getByTestId("palette-ui/option")
-            .filter({ hasText: "older" })
-            .first()
-            .waitFor(),
+          window.page.getByTestId("palette-ui/option").filter({ hasText: "older" }).waitFor(),
         );
         yield* pressKey(window, "Enter");
         yield* promise(() => conversationOf(window, done).waitFor());
@@ -478,7 +474,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           await window.page.keyboard.press("ArrowLeft");
           await window.page.keyboard.press("ArrowLeft");
           await window.page.keyboard.type(" @");
-          await options.first().waitFor();
+          await window.page.waitForFunction(
+            () => document.querySelector('[data-testid="composer-ui/option"]') !== null,
+          );
           const box = await scrollerOf(window, done).boundingBox();
           await window.page.mouse.move((box?.x ?? 0) + 20, (box?.y ?? 0) + 40);
           await window.page.mouse.wheel(0, -1500);

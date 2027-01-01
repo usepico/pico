@@ -225,7 +225,7 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop layout: the stored layout is not shown at start'
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'const stored = yield* store.load;'
+find = 'const stored = yield* loadedLayout(store);'
 replace = 'const stored = Option.none<Saved>();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
 

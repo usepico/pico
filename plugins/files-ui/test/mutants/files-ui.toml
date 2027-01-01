@@ -1729,14 +1729,14 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 
 [[mutant]]
 id = 'files-ui place: any scroll counts for the reader'
-file = 'plugins/files-ui/src/ui/kept-place.ts'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'if (!reading()) {'
 replace = 'if (false) {'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps where its reader scrolled to, not where a script of the page or of the window put it" }
 
 [[mutant]]
 id = 'files-ui place: a view that moved is not put back'
-file = 'plugins/files-ui/src/ui/kept-place.ts'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'const lost = () => node.scrollTop === 0 && wanted !== null && wanted > 0;'
 replace = 'const lost = () => false;'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the places of a text, a markdown and an HTML tab that move to a new Space, and of a Space that was closed and reopened" }
@@ -1752,7 +1752,7 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 
 [[mutant]]
 id = 'files-ui place: the page of a frame is not heard'
-file = 'plugins/files-ui/src/ui/kept-place.ts'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'node.addEventListener("pico-scrolled", onScrolled);'
 replace = 'node.addEventListener("pico-scrolled-x", onScrolled);'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }

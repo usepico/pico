@@ -21,7 +21,7 @@ import {
   note,
   type ViewOf,
 } from "./viewer-kit.ts";
-import { Holding, topOf } from "./ui/kept-place.ts";
+import { Holding, topOf } from "./ui/scroll/kept-place.ts";
 import { basename } from "./ui/names.ts";
 import { Listed, Offline, queries } from "./ui/queries.ts";
 import { mebibytes } from "./ui/size.ts";

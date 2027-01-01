@@ -856,20 +856,14 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 
 [[mutant]]
 id = 'ui desktop: a start keeps every place of every tab'
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
 find = 'Object.keys(dock.panels)),'
 replace = '[]),'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
 
 [[mutant]]
 id = 'ui desktop: a start removes no places'
-file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '''
-    yield* (yield* PlaceStore).keepOnly(
-      Option.isNone(stored)
-        ? []
-        : stored.value.spaces.flatMap(({ dock }) => Object.keys(dock.panels)),
-    );
-'''
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "opens the file at the top, though the closed tab it is named after was scrolled down" }
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = '    yield* places.keepOnly('
+replace = '    yield* Effect.void || places.keepOnly('
+catcher = { test = 'plugins/ui/desktop/src/tab-places-restart.large.test.ts', harness = 'vitest-large', title = "opens the file at the top, though the closed tab it is named after was scrolled down" }

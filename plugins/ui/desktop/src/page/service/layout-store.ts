@@ -9,6 +9,7 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { PlaceStore } from "@usepico/ui-page/front-end";
 import { homeKeys, type Launch } from "@usepico/ui-page/launch";
 
 // dockview checks the rest of a layout when it loads one and throws on what it cannot use.
@@ -137,3 +138,17 @@ export class LayoutStore extends Context.Service<
       }),
     );
 }
+
+// The layout saved last, after the places of every tab that it does not hold are removed and before any tab
+// is drawn: a tab that was closed has its id given again after a restart.
+export const loadedLayout = (store: Context.Service.Shape<typeof LayoutStore>) =>
+  Effect.gen(function* () {
+    const stored = yield* store.load;
+    const places = yield* PlaceStore;
+    yield* places.keepOnly(
+      Option.isNone(stored)
+        ? []
+        : stored.value.spaces.flatMap(({ dock }) => Object.keys(dock.panels)),
+    );
+    return stored;
+  });

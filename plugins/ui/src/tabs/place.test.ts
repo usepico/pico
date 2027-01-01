@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { TabPlace } from "./place.ts";
+import { TabPlace } from "@usepico/ui/client";
 
 it.effect("keeps nothing and finds nothing in a shell that provides no service", () =>
   Effect.gen(function* () {

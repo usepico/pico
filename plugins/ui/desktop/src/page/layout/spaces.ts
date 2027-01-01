@@ -6,18 +6,12 @@ import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import {
-  NewTabListeners,
-  type OpenRequest,
-  PlaceStore,
-  Plugins,
-  tellTabs,
-} from "@usepico/ui-page/front-end";
+import { NewTabListeners, type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
 import { makeTabTitles } from "@usepico/ui-page/titles";
-import { LayoutStore, makeIds, type Saved } from "../service/layout-store.ts";
+import { LayoutStore, loadedLayout, makeIds, type Saved } from "../service/layout-store.ts";
 import { makeBarSlot } from "./bar.ts";
 import { openRequest } from "./open.ts";
 import { followDrafts } from "./follow.ts";
@@ -285,12 +279,7 @@ export const showLayout = (
       focus: (id) => focusTab(id, true),
     });
 
-    const stored = yield* store.load;
-    yield* (yield* PlaceStore).keepOnly(
-      Option.isNone(stored)
-        ? []
-        : stored.value.spaces.flatMap(({ dock }) => Object.keys(dock.panels)),
-    );
+    const stored = yield* loadedLayout(store);
     if (Option.isNone(stored)) fresh();
     else
       yield* restore(stored.value).pipe(

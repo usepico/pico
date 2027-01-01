@@ -109,7 +109,7 @@ export const PlacesLive = (pico: string, throttle: Duration.Input = "400 millis"
         keepOnly: (live) =>
           Effect.suspend(() => {
             const kept = new Set(live);
-            for (const tab of [...memory.keys()]) {
+            for (const tab of memory.keys()) {
               if (kept.has(tab)) continue;
               memory.delete(tab);
               unwritten.delete(tab);

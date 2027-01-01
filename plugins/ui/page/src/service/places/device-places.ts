@@ -6,7 +6,7 @@ import placeTables from "./migrations/0001-places.ts";
 export const placesPerTab = 20;
 
 // The places of one tab, the content kept longest ago first.
-export const Places = Schema.Array(Schema.Tuple([Schema.String, Schema.Json])).check(
+const Places = Schema.Array(Schema.Tuple([Schema.String, Schema.Json])).check(
   Schema.isMaxLength(placesPerTab),
 );
 const PlacesJson = Schema.fromJsonString(Places);

@@ -4,6 +4,7 @@ import * as Random from "effect/Random";
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+// Ids of one millisecond sort in no set order, and after the clock is set back a later id can sort first.
 export const newUlid = Effect.gen(function* () {
   let time = yield* Clock.currentTimeMillis;
   let head = "";

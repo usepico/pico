@@ -151,7 +151,7 @@ catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with
 [[mutant]]
 id = 'mermaid: a spliced text is written without reading it back'
 file = 'plugins/mermaid/src/splice.ts'
-find = 'if (reads(spliced)) return spliced;'
+find = 'if (yield* reads(spliced)) return spliced;'
 replace = 'return spliced;'
 catcher = { test = 'plugins/mermaid/src/splice.property.test.ts', title = 'refuses a text with a line that closes the fence early' }
 
@@ -172,8 +172,8 @@ catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with CRLF text is
 [[mutant]]
 id = 'mermaid: the second of two identical fences is not found'
 file = 'plugins/mermaid/src/splice.ts'
-find = '    if (reads(spliced)) return spliced;'
-replace = '    if (reads(spliced)) return spliced;\n    return undefined;'
+find = 'if (yield* reads(spliced)) return spliced;'
+replace = 'return (yield* reads(spliced)) ? spliced : undefined;'
 catcher = { test = 'plugins/mermaid/src/splice.property.test.ts', title = 'changes the second of two identical fences when only that one is asked for' }
 
 [[mutant]]

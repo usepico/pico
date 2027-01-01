@@ -5,9 +5,9 @@ import { Actions } from "@usepico/kernel-api";
 import { warningsInto } from "@usepico/kernel/testing";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import { SessionsApi } from "@usepico/sessions/api";
-import { blocksOf } from "./blocks.ts";
 import {
   answer,
+  blocksOf,
   asMermaid,
   completionsIn,
   fable,

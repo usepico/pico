@@ -7,6 +7,7 @@ import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
 import { Actions, type Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { markdownUi } from "@usepico/markdown-ui";
+import { MarkdownUiApi } from "@usepico/markdown-ui/api";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { MermaidUiApi } from "@usepico/mermaid-ui/api";
 import type { ModelRef } from "@usepico/models/api";
@@ -89,3 +90,5 @@ export const storedReplies = (entries: ReadonlyArray<Entry>) =>
 
 export const completionsIn = (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "completion").map(({ data }) => data);
+
+export const blocksOf = (text: string) => Actions.call(MarkdownUiApi.actions.parse, { text });

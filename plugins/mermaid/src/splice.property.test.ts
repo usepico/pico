@@ -6,8 +6,7 @@ import { property } from "@usepico/kernel/testing";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import { spliceFence } from "@usepico/mermaid/splice";
 import { scriptedModels } from "@usepico/models/testing";
-import { asMermaid } from "../test/mermaid.ts";
-import { blocksOf } from "./blocks.ts";
+import { asMermaid, blocksOf } from "../test/mermaid.ts";
 
 const line = Schema.Literals([
   "flowchart TD",

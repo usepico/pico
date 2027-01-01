@@ -2,7 +2,7 @@
 
 Joins a client and a pico daemon over any websocket with an end-to-end encrypted, compressed channel that whatever carries the websocket can forward but not read. A port of pico2's relay package, partly derived from Paseo (LICENSE).
 
-A phone pairs with a daemon through a relay on this machine and sends a message the relay cannot read. The daemon holds the key pair, the phone only its public key. `serve` and `serverDial` come from [relay-service](../relay-service/README.md) and [relay-channel](../relay-channel/README.md):
+A phone pairs with a daemon through a relay on this machine and sends a message the relay cannot read. `serve` and `serverDial` come from [relay-service](../relay-service/README.md) and [relay-channel](../relay-channel/README.md):
 
 ```ts
 Effect.gen(function* () {
@@ -50,6 +50,7 @@ daemon read hello
 
 ## Watch out
 
+- Keep the key pair on the daemon. A client needs only the host's public key.
 - `accept` proves nothing about the client. Check `auth`, then `admit` or `reject`, as the example does.
 - Register your own close for the websocket in the step that creates it.
 - Whatever carries the websocket sees who connects to it, when, and how long each message is after compression.

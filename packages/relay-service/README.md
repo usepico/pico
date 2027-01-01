@@ -32,11 +32,13 @@ Effect.gen(function* () {
 
 ## How it behaves
 
-- The relay forwards each message between a client and the server end with the same connection id, plaintext too. It cannot read a message that [device-channel](../device-channel/README.md) encrypted.
-- A client that connects before its server end has its messages held: 200 messages or 64 KiB each, 1 MiB in all. Past that, or over 32 MiB in one message, the relay closes it with 1009.
+- The relay forwards each message between a client and its server end, the socket the daemon opens for that client, with the same connection id.
+- The relay does not check whether a message is encrypted. It cannot read one that [device-channel](../device-channel/README.md) encrypted.
+- A client that connects before its server end has its messages held: 200 messages or 64 KiB in total for each waiting client, and 1 MiB for all waiting clients of a daemon.
+- Past those limits, or over 32 MiB in one message, the relay closes it with 1009.
 - A new control socket, or a server end with the same connection id, replaces the old one, which the relay closes with 1008.
 - 1012 closes a client when its server end left, or when the relay restarted before the server end connected.
-- 1011 closes the control socket when a client has waited 15 seconds for its server end and none arrived. The relay checks no reply of the control socket.
+- 1011 closes the control socket when a client has waited 15 seconds for its server end and none arrived.
 - A port of pico2's relay worker, partly derived from Paseo (LICENSE).
 
 ## Watch out

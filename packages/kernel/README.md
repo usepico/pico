@@ -34,7 +34,7 @@ acme/steady on
 
 - A plugin is set up after the plugins it `requires`. It is off when its setup fails or runs past 10 seconds, when a plugin it requires is off, in a require cycle, or when another plugin has its name.
 - The kernel registers each plugin's actions and hook handlers, and keeps each plugin's status and the reason it is off.
-- An action call runs under 5 seconds unless the caller or the action sets its own limit. When it runs out, the call fails with `timeout` and the handler stops.
+- An action call runs under 5 seconds unless the caller or the action sets its own limit.
 - A hook handler gets 10 seconds unless it sets its own. One that runs out counts as failed.
 - The kernel knows no session, model or transcript. [kernel-api](../kernel-api/README.md) is what plugins are written against.
 

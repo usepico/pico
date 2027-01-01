@@ -26,7 +26,7 @@ usepico --home "$home" plugins check
 
 ## How it behaves
 
-- A folder of `user/plugins/` with a `package.json` is a plugin. At the next start it runs from source, when it passes the checks and `pico.toml` leaves it on. [User plugins](docs/user-plugins.md) has the rules for names, packages and checks.
+- A folder of `user/plugins/` with a `package.json` is a plugin. At the next start it runs from source, unless `pico.toml`, a check or a plugin it requires keeps it off. [User plugins](docs/user-plugins.md) has the rules for names, packages and checks.
 - `user/pico.toml` turns plugins on and off with `enabled`. [pico.toml](docs/pico-toml.md) says what each value does.
 - Each plugin that starts gets a data folder, `data/<package>/`. The host has the page built from the plugins' page halves: see [page-build](../page-build/README.md).
 - At a start, the daemon prints a row for each plugin: on, or off and why.

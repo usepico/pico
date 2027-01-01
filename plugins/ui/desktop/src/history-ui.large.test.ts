@@ -1,11 +1,10 @@
 import { expect, layer } from "@effect/vitest";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { arrivingAttribute } from "@usepico/ui/client";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import {
+  arrivingLog,
   endedRun,
   homeWithMessages,
   longSession,
@@ -14,6 +13,7 @@ import {
   standing,
   typeInBox,
   unreadSession,
+  watchArriving,
   watchMarks,
 } from "../test/history-home.ts";
 import { mod, press } from "../test/keys-home.ts";
@@ -499,8 +499,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ],
         } as never);
         yield* messagesFor(window, "stale", 1);
+        yield* watchArriving(window, layoutId, after);
         yield* press(window, "Enter");
-        const pressedAt = yield* Clock.currentTimeMillis;
         const section = page.locator(`section[aria-label="Session ${layoutId}"]`);
         yield* promise(() => section.waitFor());
         // The message sent after the rewind shows only once the page has its entries and has hidden the
@@ -510,17 +510,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (now) => now?.visible === true,
           "30 seconds",
         );
-        // The conversation must end its wait for the place of the taken-back message by itself: it gives up
-        // by itself after 10 s, so the wait counts only when it ended well before that.
-        const scroller = section.locator('[aria-label="Conversation"]');
-        yield* settled(
-          promise(() =>
-            scroller.evaluate((each, name) => each.hasAttribute(name), arrivingAttribute),
-          ),
-          (arriving) => !arriving,
-          "4 seconds",
+        // The conversation waits for the place of the taken-back message and must give that up by itself,
+        // not at its 10 s limit: the wait ended no later than 2 s after the new message showed.
+        const log = yield* settled(
+          arrivingLog(window),
+          ({ removed, shown }) => removed.length > 0 && shown !== null,
+          "20 seconds",
         );
-        expect((yield* Clock.currentTimeMillis) - pressedAt).toBeLessThan(8_000);
+        expect(log.set.length).toBeGreaterThan(0);
+        expect((log.removed[0] ?? Infinity) - (log.shown ?? 0)).toBeLessThan(2_000);
         yield* Effect.sleep("2 seconds");
         expect(yield* promise(() => section.innerText())).not.toContain("Loading");
         expect(yield* standing(window, layoutId, "stale")).toBeNull();

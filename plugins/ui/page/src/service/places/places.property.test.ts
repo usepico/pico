@@ -4,7 +4,8 @@ import * as Schema from "effect/Schema";
 import { property, withRerunHint } from "@usepico/kernel/testing";
 import { deviceFile } from "../../../test/drafts.ts";
 import { keptBy, lastOf, openPlaces, reload, type Window } from "../../../test/places.ts";
-import { placesPerTab } from "./device-places.ts";
+
+const placesPerTab = 20;
 
 const tabs = ["tab-1", "tab-2", "tab-3"] as const;
 const tab = Schema.Literals(tabs);

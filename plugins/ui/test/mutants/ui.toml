@@ -796,3 +796,80 @@ find = '''  messages.length === 0 &&
   edit === undefined;'''
 replace = '  messages.length === 0;'
 catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "is not empty or blank while it holds an edit, whatever the field says" }
+
+[[mutant]]
+id = 'ui links: a target has no place'
+file = 'plugins/ui/src/links/links.ts'
+find = '''
+  at: Schema.optionalKey(Schema.Json),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
+
+[[mutant]]
+id = 'ui links: a click opens the target with no place'
+file = 'plugins/ui/src/links/open-link.ts'
+find = '''
+          ...(target.at === undefined ? {} : { at: target.at }),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
+
+[[mutant]]
+id = 'ui tab place: a shell with no service finds a place'
+file = 'plugins/ui/src/tabs/place.ts'
+find = 'last: Effect.succeed(null)'
+replace = 'last: Effect.succeed({ top: 1 })'
+catcher = { test = 'plugins/ui/src/tabs/place.test.ts', title = "keeps nothing and finds nothing in a shell that provides no service" }
+
+[[mutant]]
+id = 'ui client: TabPlace is not exported'
+file = 'plugins/ui/src/client.ts'
+find = '''
+export { TabPlace } from "./tabs/place.ts";
+'''
+replace = ''
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isMod, isSending, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+
+[[mutant]]
+id = 'ui frame: a scroll report has no reader flag'
+file = 'plugins/ui/src/frame/frame.ts'
+find = 'reader: Schema.Boolean'
+replace = 'reader: Schema.Number'
+catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
+
+[[mutant]]
+id = 'ui frame: every scroll is the reader's'
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (performance.now() < readerUntil) {'
+replace = 'if (true) {'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps where its reader scrolled to, not where a script of the page or of the window put it" }
+
+[[mutant]]
+id = 'ui desktop: the window keeps no places'
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = '''
+    Layer.provideMerge(Page.PlacesLive(homeKeys(launch))),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'ui desktop: a start keeps every tab's places'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'Object.keys(dock.panels)),'
+replace = '[]),'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'ui desktop: a start removes no places'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''
+    yield* (yield* PlaceStore).keepOnly(
+      Option.isNone(stored)
+        ? []
+        : stored.value.spaces.flatMap(({ dock }) => Object.keys(dock.panels)),
+    );
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "opens the file at the top, though the closed tab it is named after was scrolled down" }

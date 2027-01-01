@@ -577,7 +577,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const radio = (name: string) =>
           window.page.getByRole("radiogroup", { name: "Shown by" }).getByRole("radio", { name });
         yield* promise(() => radio("pico/files-ui").click());
-        yield* promise(() => body(window, "notes.md").locator("text=Harbor notes").waitFor());
+        yield* promise(() => body(window, "notes.md").getByText("# Harbor notes").waitFor());
         yield* scrolledTo(window, "notes.md", 0);
         yield* promise(() => radio("pico/markdown-preview").click());
         yield* scrolledTo(window, "notes.md", rendered);

@@ -119,20 +119,21 @@
         if (unplaced && innerHeight > 0) place();
         measure();
       });
-      // A scroll is the reader's when they just did something that scrolls: the page's own scripts, a
-      // clamp by a page that is still loading and the window's own restore scroll the same way.
+      // A scroll is the reader's when they just did something that scrolls, or goes on from a scroll that was
+      // theirs, as a drag on the scrollbar does. The page's own scripts, a clamp by a page that is still
+      // loading and the window's own restore scroll the same way, so that only the input tells them apart.
       let readerUntil = 0;
-      let held = false;
       const touch = () => (readerUntil = performance.now() + 500);
       for (const type of ["wheel", "touchstart", "touchmove", "keydown"])
         addEventListener(type, touch, { passive: true, capture: true });
-      addEventListener("pointerdown", () => (held = true), true);
-      for (const type of ["pointerup", "pointercancel"])
-        addEventListener(type, () => ((held = false), touch()), true);
+      addEventListener("mousedown", touch, true);
       let pending = 0;
       let byReader = false;
       addEventListener("scroll", () => {
-        byReader = byReader || held || performance.now() < readerUntil;
+        if (performance.now() < readerUntil) {
+          byReader = true;
+          readerUntil = Math.max(readerUntil, performance.now() + 200);
+        }
         cancelAnimationFrame(pending);
         pending = requestAnimationFrame(() => {
           post({ kind: "scroll", top: scrollY, reader: byReader });

@@ -26,14 +26,11 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
     ),
     Effect.map(([read]) => read),
   ),
-  save: (tab: string, places: typeof Places.Type) =>
-    places.length === 0
-      ? sql`DELETE FROM device_tab_places WHERE pico = ${pico} AND tab = ${tab}`
-      : sql`
-          INSERT INTO device_tab_places (pico, tab, places)
-          VALUES (${pico}, ${tab}, ${encodePlaces(places)})
-          ON CONFLICT (pico, tab) DO UPDATE SET places = excluded.places
-        `,
+  save: (tab: string, places: typeof Places.Type) => sql`
+    INSERT INTO device_tab_places (pico, tab, places)
+    VALUES (${pico}, ${tab}, ${encodePlaces(places)})
+    ON CONFLICT (pico, tab) DO UPDATE SET places = excluded.places
+  `,
   keepOnly: (tabs: ReadonlyArray<string>) => sql`
     DELETE FROM device_tab_places
     WHERE pico = ${pico} AND tab NOT IN (SELECT value FROM json_each(${encodeTabs(tabs)}))

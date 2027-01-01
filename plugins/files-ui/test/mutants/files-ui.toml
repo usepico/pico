@@ -1698,3 +1698,52 @@ replace = '''
 }
 '''
 catcher = { test = 'plugins/ui/desktop/src/files-bar.large.test.ts', harness = 'vitest-large', title = "keeps a long name, three views and the button inside the bar at 390 px wide, with and without the sidebar" }
+
+[[mutant]]
+id = 'files-ui links: a line link names no place'
+file = 'plugins/files-ui/src/ui/links.ts'
+find = '...("line" in props ? { at: { line: props.line } } : {}),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
+
+[[mutant]]
+id = 'files-ui page: a click on a link is not counted'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'Arrived: ($) => $.evolve({ arrivals: (arrivals) => arrivals + 1 }),'
+replace = 'Arrived: ($) => $.model,'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
+
+[[mutant]]
+id = 'files-ui page: every view of a file shares one place'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'viewer: current.type,'
+replace = 'viewer: "view",'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the place of a rendered markdown file apart from the place of its source" }
+
+[[mutant]]
+id = 'files-ui text: a line always wins over the kept place'
+file = 'plugins/files-ui/src/viewer.ts'
+find = '(arrivals ?? 0) > 0 || placed === null'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
+
+[[mutant]]
+id = 'files-ui place: any scroll counts as the reader's'
+file = 'plugins/files-ui/src/ui/kept-place.ts'
+find = 'if (!reading()) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps where its reader scrolled to, not where a script of the page or of the window put it" }
+
+[[mutant]]
+id = 'files-ui place: a view that moved is not put back'
+file = 'plugins/files-ui/src/ui/kept-place.ts'
+find = 'const lost = () => node.scrollTop === 0 && wanted !== null && wanted > 0;'
+replace = 'const lost = () => false;'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the places of a text, a markdown and an HTML tab that move to a new Space, and of a Space that was closed and reopened" }
+
+[[mutant]]
+id = 'files-ui place: the last scroll is not kept as the page goes'
+file = 'plugins/files-ui/src/ui/kept-place.ts'
+find = 'addEventListener("pagehide", onLeave, { capture: true });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the last place, not an older one, when the window reloads as the scroll is on its way" }

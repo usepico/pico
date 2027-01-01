@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { deviceFile } from "../../../test/drafts.ts";
 import { keptBy, lastOf, openPlaces, reload } from "../../../test/places.ts";
-import { placesPerTab } from "./device-places.ts";
 
 describe("the places of a tab", () => {
   it.effect("come back for the content they were kept for and for no other", () =>
@@ -70,7 +69,7 @@ describe("the places of a tab", () => {
     Effect.gen(function* () {
       const file = yield* deviceFile;
       const window = yield* openPlaces(file);
-      for (let n = 0; n <= placesPerTab; n++) yield* keptBy(window, "tab-1", `f${n}`, { top: n });
+      for (let n = 0; n <= 20; n++) yield* keptBy(window, "tab-1", `f${n}`, { top: n });
       expect(yield* lastOf(window, "tab-1", "f0")).toBeNull();
       yield* keptBy(window, "tab-1", "f1", { top: 100 });
       yield* keptBy(window, "tab-1", "new", { top: 7 });

@@ -394,3 +394,26 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'scrollTo({ top: wanted, behavior: "instant" });'
 replace = 'scrollTo(0, wanted);'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, at once also when its frame has no size when it takes over, on a page that scrolls smoothly" }
+
+[[mutant]]
+id = 'html-ui: a frame starts at the top'
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'let scroll = first.top;'
+replace = 'let scroll = 0;'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'html-ui: the frame tells no place'
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'if (report.reader)'
+replace = 'if (false)'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'html-ui: the file view gives no place to the frame'
+file = 'plugins/html-ui/src/ui.ts'
+find = '''
+                  top,
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }

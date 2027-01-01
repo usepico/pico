@@ -55,9 +55,8 @@ const shownWith = ({ page }: Window, count: number) =>
       .and(page.locator('[data-type="pico/conversation-ui/assistant"]'))
       .locator("img")
       .filter({ visible: true });
-    const until = Date.now() + 10_000;
-    while ((await pictures.count()) < count) {
-      if (Date.now() > until) throw new Error(`fewer than ${count} pictures are shown`);
+    for (let waited = 0; (await pictures.count()) < count; waited += 100) {
+      if (waited >= 10_000) throw new Error(`fewer than ${count} pictures are shown`);
       await page.waitForTimeout(100);
     }
     return page.locator('[aria-label="Conversation"]').evaluate(async (scroller) => {

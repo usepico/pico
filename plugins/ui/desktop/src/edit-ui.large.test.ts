@@ -166,10 +166,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* run(editing(`[a.txt#${tag}]\nPUT 2.=2:\n+changed\n`));
         const window = yield* launch(home.home);
         const work = yield* openCall(window, yield* callAt(0));
-        yield* promise(() => work.getByText("[a.txt#", { exact: false }).waitFor());
+        yield* promise(() => work.getByLabel("Input").filter({ hasText: "[a.txt#" }).waitFor());
         expect(yield* promise(() => work.getByRole("region", { name: /^Diff/u }).count())).toBe(0);
         expect(yield* promise(() => work.getByTestId("diff-ui/row").count())).toBe(0);
-        yield* promise(() => work.getByText("changed").waitFor());
+        yield* promise(() => work.getByLabel("Result").filter({ hasText: "changed" }).waitFor());
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -213,7 +213,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(picked).toContain("+export const changed = true;");
         const words = Array.from({ length: 120 }, (_, n) => `word${n}`).join(" ");
         yield* run(saying(words));
-        yield* promise(() => window.page.getByText("word119").waitFor());
+        yield* promise(() =>
+          window.page
+            .getByTestId("conversation-ui/row")
+            .and(window.page.locator('[data-type="pico/conversation-ui/assistant"]'))
+            .getByText("word119")
+            .waitFor(),
+        );
         const during = yield* promise(() =>
           window.page.evaluate(() => {
             const { kept, watch } = window as unknown as {

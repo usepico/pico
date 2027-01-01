@@ -9,7 +9,10 @@ const inset = 2;
 export const TextView = FileViewer.text((h, { file, text, line, anchor }) => {
   const count = text.endsWith("\n") ? text.split("\n").length - 1 : text.split("\n").length;
   const lang = languageOf(file.path);
-  const pre = h.pre.key(lang ?? "").class(styles.text).attr("data-testid", "files-ui/text");
+  const pre = h.pre
+    .key(lang ?? "")
+    .class(styles.text)
+    .attr("data-testid", "files-ui/text");
   return h.div.class(styles.code).children(
     h.pre
       .class(styles.gutter)

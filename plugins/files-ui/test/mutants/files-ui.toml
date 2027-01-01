@@ -1290,6 +1290,20 @@ replace = 'last'
 catcher = { test = 'plugins/files-ui/src/bytes.test.ts', title = "never shows the bytes of one path under another path's name, also when the other path's state is already known" }
 
 [[mutant]]
+id = 'files-ui: the line numbers are not one to a line'
+file = 'plugins/files-ui/src/ui/text.ts'
+find = '.join("\n")),'
+replace = '.join(" ")),'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "colors code in the text view in the theme's colors, light and dark, leaves other files plain, keeps the text, its lines and the marked lines, and follows a change on disk" }
+
+[[mutant]]
+id = 'files-ui: a chunk of text holds the whole file'
+file = 'plugins/files-ui/src/ui/paint.ts'
+find = 'const chunkSize = 2048;'
+replace = 'const chunkSize = 2048000;'
+catcher = { test = 'plugins/ui/desktop/src/files-ui-colors.large.test.ts', harness = 'vitest-large', title = "keeps a selection and the text while chunks are colored and released, colors what comes into view during a slow scroll, holds spans only near the view, and shows no plain text when a file opens or changes" }
+
+[[mutant]]
 id = 'files-ui: every file is colored as ts'
 file = 'plugins/files-ui/src/ui/text.ts'
 find = 'const lang = languageOf(file.path);'

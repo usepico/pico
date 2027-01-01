@@ -180,12 +180,13 @@ const sentMessage = ({ page }: Window) =>
   promise(async () => {
     const row = page.getByLabel("User", { exact: true });
     const images = row.locator("img");
-    const until = Date.now() + 30_000;
-    while (
+    for (
+      let waited = 0;
       (await images.count()) === 0 ||
-      (await images.count()) !== (await images.filter({ visible: true }).count())
+      (await images.count()) !== (await images.filter({ visible: true }).count());
+      waited += 100
     ) {
-      if (Date.now() > until) throw new Error("the sent message does not show all its images");
+      if (waited >= 30_000) throw new Error("the sent message does not show all its images");
       await page.waitForTimeout(100);
     }
     return row.evaluate((row) => {

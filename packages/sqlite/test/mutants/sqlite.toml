@@ -63,7 +63,7 @@ catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'refuses a seco
 id = 'sqlite: another name of the file, a symlink or a hard link, opens it twice'
 file = 'packages/sqlite/src/database.ts'
 find = '''
-      id: `${BigInt.asUintN(64, dev)}:${ino === undefined ? file : BigInt.asUintN(64, ino)}`,
+      id: `${dev}:${ino}`,
 '''
 replace = '''
       id: file,

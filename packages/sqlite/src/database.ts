@@ -24,7 +24,7 @@ const identity = (file: string) =>
   Effect.sync(() => {
     const { dev, ino } = statSync(file, { bigint: true });
     return {
-      id: `${BigInt.asUintN(64, dev)}:${ino === undefined ? file : BigInt.asUintN(64, ino)}`,
+      id: `${dev}:${ino}`,
       path: realpathSync(file),
     };
   });

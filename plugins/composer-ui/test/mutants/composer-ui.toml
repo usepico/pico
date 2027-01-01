@@ -1919,8 +1919,8 @@ replace = 'while: () => false,'
 catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "draws the image the session already holds from what pico/images/read answers, and keeps asking each second while pico is away" }
 
 [[mutant]]
-id = "composer-ui: the form has no test id"
+id = "composer-ui: a file pasted into the form is not attached"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '.attr("data-testid", "composer-ui/form")'
-replace = '.attr("data-testid", "")'
-catcher = { test = 'plugins/ui/desktop/src/icons.large.test.ts', harness = 'vitest-large', title = "draws every icon through a <use> of the window's symbols, hidden from assistive technology, with the default stroke width and a scaled one for the send arrow" }
+find = 'PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))),'
+replace = 'PastedFiles().pipe(Mount.map(() => ComposerMessage.Attached({ files: [] }))),'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up" }

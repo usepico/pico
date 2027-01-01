@@ -170,7 +170,6 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
               .attrs({
                 type: "button",
                 "aria-label": `Cancel ${title}`,
-                "data-testid": "settings-ui/field",
                 "data-field": field(":cancel"),
               })
               .on("click", SettingsMessage.CancelledSecret({ key }))
@@ -181,7 +180,6 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
               .attrs({
                 type: "button",
                 "aria-label": `Save ${title}`,
-                "data-testid": "settings-ui/field",
                 "data-field": field(":save"),
                 disabled: busy || edit?.text === "" ? "" : undefined,
               })
@@ -199,7 +197,6 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
               .attrs({
                 type: "button",
                 "aria-label": `${set ? "Replace" : "Set"} ${title}`,
-                "data-testid": "settings-ui/field",
                 "data-field": field(":open"),
                 disabled: busy ? "" : undefined,
               })
@@ -211,7 +208,6 @@ const secretRow = (h: Mine, model: SettingsModel, row: SecretRow) => {
                 .attrs({
                   type: "button",
                   "aria-label": `Remove ${title}`,
-                  "data-testid": "settings-ui/field",
                   "data-field": field(":remove"),
                   disabled: busy ? "" : undefined,
                 })

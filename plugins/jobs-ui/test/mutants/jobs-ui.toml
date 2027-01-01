@@ -320,8 +320,8 @@ replace = 'live: true'
 catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens in place to Stop alone, with no subscription" }
 
 [[mutant]]
-id = "jobs-ui: a line of the latest output has no test id"
+id = "jobs-ui: a line of the latest output comes out blank"
 file = 'plugins/jobs-ui/src/ui/peek.ts'
-find = '.attr("data-testid", "jobs-ui/output-line")'
-replace = '.attr("data-testid", "")'
-catcher = { test = 'plugins/ui/desktop/src/jobs-ui.large.test.ts', harness = 'vitest-large', title = "shows a shell job, a child session and an automation; loads a shell row only when it is opened; opens the child's conversation and the execution's page; and lets the user type to the child" }
+find = '.children(line === "" ? " " : line),'
+replace = '.children(" "),'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes" }

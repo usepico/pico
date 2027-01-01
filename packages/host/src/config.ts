@@ -31,7 +31,7 @@ export const readConfig = (options: {
     const toml =
       preset === undefined
         ? yield* Effect.fromResult(withValidEnabled(file, yield* readPicoToml(file), installed))
-        : presetToml([...builtin, ...preset]);
+        : presetToml(builtin.concat(preset));
     return { toml, own, folders };
   });
 

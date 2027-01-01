@@ -991,6 +991,8 @@ catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help,
 [[mutant]]
 id = 'runtime: restart of a stopped pico is refused for a pico.toml that a start fails on'
 file = 'packages/runtime/src/lifecycle/config.ts'
-find = '    if (status.launcher === null) return;\n'
+find = '''
+    if (status.launcher === null) return;
+'''
 replace = ''
 catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = "restart of a stopped pico with a pico.toml that a start fails on starts it restricted, names the file and the problem, and leaves the file as it was" }

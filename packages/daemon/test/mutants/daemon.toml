@@ -390,8 +390,8 @@ catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = '
 [[mutant]]
 id = 'daemon: daemon --restricted loads the user plugins'
 file = 'packages/daemon/src/daemon.ts'
-find = 'options.restricted ? yield* withoutUserPlugins(home) : undefined'
-replace = 'undefined'
+find = '? { reason: yield* restrictedReason(home), preset: restrictedPreset }'
+replace = '? undefined'
 catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
 
 [[mutant]]
@@ -597,7 +597,8 @@ catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "refuses
 [[mutant]]
 id = 'daemon: the restricted preset lacks pico/tools'
 file = 'packages/daemon/src/restricted-preset.ts'
-find = '  "@usepico/tools",\n'
+find = """  "@usepico/tools",
+"""
 replace = ''
 catcher = { test = 'packages/daemon/src/restricted-preset.test.ts', title = 'names only plugins of the release, and none of them requires a plugin outside it' }
 

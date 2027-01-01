@@ -1,0 +1,166 @@
+import * as Cause from "effect/Cause";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import { CompletionApi } from "@usepico/completion/api";
+import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { parse } from "@usepico/markdown-ui/parse";
+import { diagramFences } from "@usepico/mermaid-ui/api";
+import { type Message, type ModelRef, textOf } from "@usepico/models/api";
+import { Setting } from "@usepico/settings/api";
+import type { SessionId } from "@usepico/transcript/api";
+import { notDrawn } from "./draw.ts";
+import { askAgain, firstAsk, repairSystem } from "./repair-prompt.ts";
+import { isRoot } from "./root.ts";
+import { diagramModel } from "./settings.ts";
+import { spliceFence } from "./splice.ts";
+
+type Reply = typeof LoopApi.hooks.reply.value.Type;
+
+export const repairBudget = Duration.seconds(20);
+export const repairTimeout = Duration.seconds(30);
+const maxCalls = 3;
+
+interface Failing {
+  readonly part: number;
+  readonly index: number;
+  readonly text: string;
+  readonly message: string;
+  readonly where: string;
+}
+
+type Outcome =
+  | { readonly _tag: "Fixed"; readonly text: string }
+  | { readonly _tag: "GaveUp"; readonly reason: string };
+
+const modelOf = (session: SessionId) =>
+  Effect.gen(function* () {
+    const chosen = yield* Setting.get(diagramModel);
+    if (chosen !== null) return chosen;
+    const own = yield* Actions.call(LoopApi.actions.model, { session });
+    return "model" in own ? own.model : undefined;
+  });
+
+const firstFence = (said: string): string | undefined => {
+  const code = parse(said).find((block) => block.type === "pico/markdown-ui/code");
+  const text = (code?.data as { readonly text?: string } | undefined)?.text;
+  return text?.replace(/\n+$/u, "");
+};
+
+const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
+  Effect.gen(function* () {
+    let messages: ReadonlyArray<Message> = [
+      { role: "user", parts: [{ type: "text", text: firstAsk(failing.text, failing.message) }] },
+    ];
+    for (let call = 1; call <= maxCalls; call++) {
+      const answer = yield* Actions.call(CompletionApi.actions.run, {
+        session,
+        purpose: "diagram",
+        model,
+        system: [repairSystem],
+        messages,
+      });
+      if (answer._tag === "NoSession") return { _tag: "GaveUp", reason: "the session is gone" } as const;
+      if (answer._tag === "Error")
+        return { _tag: "GaveUp", reason: `the model failed: ${answer.error.message}` } as const;
+      const said = textOf(answer.content);
+      const text = firstFence(said);
+      const remaining = text === undefined ? undefined : yield* notDrawn(text);
+      if (text !== undefined && remaining === undefined) return { _tag: "Fixed", text } as const;
+      messages = [
+        ...messages,
+        { role: "assistant", model: answer.model, parts: [{ type: "text", text: said }] },
+        {
+          role: "user",
+          parts: [{ type: "text", text: askAgain(text, remaining?.message ?? "") }],
+        },
+      ];
+    }
+    return { _tag: "GaveUp", reason: `${maxCalls} answers did not draw` } as const;
+  }).pipe(
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterruptsOnly(cause),
+      (cause) =>
+        Effect.succeed<Outcome>({
+          _tag: "GaveUp",
+          reason: `the repair failed: ${Cause.pretty(cause)}`,
+        }),
+    ),
+  );
+
+const keptAsWritten = (failing: Failing, reason: string) =>
+  Effect.logWarning(`pico/mermaid kept a diagram as written (${failing.where}): ${reason}`);
+
+const failingFences = (reply: Reply) =>
+  Effect.gen(function* () {
+    const failing: Array<Failing> = [];
+    for (const [part, content] of reply.content.entries()) {
+      if (content.type !== "text") continue;
+      for (const [index, text] of diagramFences(parse(content.text)).entries()) {
+        const failed = yield* notDrawn(text);
+        if (failed !== undefined) failing.push({ part, index, text, ...failed });
+      }
+    }
+    return failing;
+  });
+
+const applied = (reply: Reply, fixed: ReadonlyMap<Failing, string>) =>
+  Effect.gen(function* () {
+    const content: Array<Reply["content"][number]> = [];
+    for (const [part, each] of reply.content.entries()) {
+      let text = each.type === "text" ? each.text : "";
+      for (const [failing, after] of fixed) {
+        if (failing.part !== part) continue;
+        const spliced = spliceFence(text, failing.index, after);
+        if (spliced === undefined)
+          yield* keptAsWritten(failing, "the fixed text does not fit the fence in the reply");
+        else text = spliced;
+      }
+      content.push(each.type === "text" ? { ...each, text } : each);
+    }
+    return { ...reply, content };
+  });
+
+// Fixes each diagram of a root session's reply that pele cannot draw, all at once within the budget; a
+// diagram that is not fixed in time keeps its text.
+export const repairReply = (reply: Reply) =>
+  Effect.gen(function* () {
+    const failing = yield* failingFences(reply);
+    if (failing.length === 0) return reply;
+    const fixed = new Map<Failing, string>();
+    const settled = new Set<Failing>();
+    const work = Effect.gen(function* () {
+      if (!(yield* isRoot(reply.session))) return;
+      const model = yield* modelOf(reply.session);
+      yield* Effect.forEach(
+        failing,
+        (each) =>
+          Effect.gen(function* () {
+            const outcome: Outcome =
+              model === undefined
+                ? { _tag: "GaveUp", reason: "the session has no model" }
+                : yield* fix(reply.session, model, each);
+            settled.add(each);
+            if (outcome._tag === "Fixed") fixed.set(each, outcome.text);
+            else yield* keptAsWritten(each, outcome.reason);
+          }),
+        { concurrency: "unbounded", discard: true },
+      );
+    });
+    const done = yield* work.pipe(
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) =>
+          Effect.forEach(
+            failing.filter((each) => !settled.has(each)),
+            (each) => keptAsWritten(each, `the repair could not start: ${Cause.pretty(cause)}`),
+            { discard: true },
+          ),
+      ),
+      Effect.timeoutOption(repairBudget),
+    );
+    if (done._tag === "None")
+      for (const each of failing)
+        if (!settled.has(each)) yield* keptAsWritten(each, `no answer in ${Duration.toSeconds(repairBudget)} seconds`);
+    return fixed.size === 0 ? reply : yield* applied(reply, fixed);
+  });

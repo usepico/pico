@@ -1,24 +1,27 @@
 {
   "name": "@usepico/mermaid",
   "private": true,
-  "description": "Tells the model of a root session which mermaid diagrams it can draw.",
+  "description": "Tells the model of a root session which mermaid diagrams it can draw, and has a model fix a diagram that cannot be drawn before the reply is stored.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@usepico/completion": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
     "@usepico/mermaid-ui": "workspace:*",
+    "@usepico/models": "workspace:*",
     "@usepico/sessions": "workspace:*",
-    "effect": "catalog:"
+    "@usepico/settings": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:",
+    "pele": "catalog:"
   },
   "devDependencies": {
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
-    "@usepico/models": "workspace:*",
-    "@usepico/tools": "workspace:*",
-    "@usepico/transcript": "workspace:*",
-    "pele": "catalog:"
+    "@usepico/tools": "workspace:*"
   }
 }

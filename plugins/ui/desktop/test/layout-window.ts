@@ -111,8 +111,10 @@ export const layoutOf = ({ page }: Window) =>
   promise(() =>
     page.evaluate(
       (panelGroups) =>
-        [...document.querySelectorAll<HTMLElement>(".pico-space-dock")].map((dock, at) => ({
-          title: document.querySelectorAll(".pico-space-title")[at]?.textContent,
+        [...document.querySelectorAll<HTMLElement>(".pico-space-dock")].map((dock) => ({
+          title: document.querySelector(
+            `.pico-space[data-space="${dock.dataset["space"]}"] [data-testid="ui-desktop/space-title"]`,
+          )?.textContent,
           shown: !dock.hidden,
           panels: [...dock.querySelectorAll<HTMLElement>(panelGroups)].map((group) => ({
             width: group.parentElement?.style.width,
@@ -142,15 +144,19 @@ export const resizedTo = (win: Window, width: number, height: number) =>
     const read = () =>
       promise(() =>
         win.page.evaluate(() => {
-          const box = document
-            .querySelector('section[aria-label^="Session "]')
-            ?.getBoundingClientRect();
+          const shown = [
+            ...document.querySelectorAll<HTMLElement>('section[aria-label^="Session "]'),
+          ].filter((section) => section.getClientRects().length > 0);
+          const box = shown[0]?.getBoundingClientRect();
           return {
+            shown: shown.length,
             width: window.innerWidth,
             height: window.innerHeight,
             right: box ? window.innerWidth - box.right : Number.NaN,
             bottom: box ? window.innerHeight - box.bottom : Number.NaN,
-            client: document.querySelector('[aria-label="Conversation"]')?.clientHeight ?? 0,
+            client:
+              shown[0]?.querySelector<HTMLElement>('[aria-label="Conversation"]')?.clientHeight ??
+              0,
           };
         }),
       );
@@ -158,6 +164,7 @@ export const resizedTo = (win: Window, width: number, height: number) =>
     yield* settled(
       read(),
       (now) =>
+        now.shown === 1 &&
         now.width === width &&
         now.height === height &&
         Math.abs(now.right - sectionGap) <= 1 &&
@@ -236,7 +243,12 @@ export const moveToNewSpace = (window: Window, title: string) =>
 // draws over the Panel.
 export const shownIn = (window: Window, group: Locator = onlyPanel(window)) =>
   Effect.map(
-    promise(() => group.locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id")),
+    promise(async () => {
+      const id = await group.locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id");
+      const count = await group.count();
+      if (count !== 1) throw new Error(`expected one Panel, the locator matches ${count}`);
+      return id;
+    }),
     (id) => window.page.locator(`.pico-tab[data-tab="${id}"]`),
   );
 

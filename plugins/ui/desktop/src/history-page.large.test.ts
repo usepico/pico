@@ -401,7 +401,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const sampled: Array<number> = [];
             Object.assign(globalThis, { __tops: sampled, __sampling: true });
             const sample = () => {
-              const top = document.querySelector("[data-history] h2")?.getBoundingClientRect().top;
+              const today = [...document.querySelectorAll("[data-history] h2")].find(
+                (heading) => heading.textContent === "Today",
+              );
+              const top = today?.getBoundingClientRect().top;
               if (top !== undefined) sampled.push(Math.round(top));
               if ((globalThis as unknown as { __sampling: boolean }).__sampling)
                 requestAnimationFrame(sample);

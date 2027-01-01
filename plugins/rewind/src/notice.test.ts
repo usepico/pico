@@ -61,7 +61,7 @@ describe("a notice in the requests of a rewound session", () => {
     "reaches the model with one line after [from ...] when a rewind takes back its start only, leaving the stored entry as written",
     () =>
       Effect.gen(function* () {
-        const { value, seen } = yield* withSession(({ turn }) =>
+        const { value, seen } = yield* withSession(({ turn, next }) =>
           Effect.gen(function* () {
             yield* create;
             yield* turn(1, "A");
@@ -70,7 +70,7 @@ describe("a notice in the requests of a rewound session", () => {
             yield* rewindTo(b);
             yield* turn(3, "C");
             yield* notice(start);
-            yield* until(S1, (entries) => entries.at(-1)?.kind === "run-start");
+            yield* reply(yield* next, text("noted"));
             return { entries: yield* readAll(S1) };
           }),
         );
@@ -89,6 +89,10 @@ describe("a notice in the requests of a rewound session", () => {
 
 describe("visibilityOf", () => {
   const ranges = rangesOf([{ seq: Seq.make(20), kind: "rewind", data: { input: 10 } }]);
+  const twice = rangesOf([
+    { seq: Seq.make(20), kind: "rewind", data: { input: 10 } },
+    { seq: Seq.make(30), kind: "rewind", data: { input: 22 } },
+  ]);
   const input = (seq: number, data: object) => ({ seq: Seq.make(seq), kind: "input", data });
   const note = (seq: number, start: number) =>
     input(seq, { from: "acme/x", text: "t", notice: true, start: Seq.make(start) });
@@ -103,6 +107,7 @@ describe("visibilityOf", () => {
       visibilityOf(ranges, note(25, 5)),
       visibilityOf(ranges, { seq: Seq.make(12), kind: "acme-note", data: { start: 5 } }),
       visibilityOf(ranges, note(12, 0)),
+      visibilityOf(twice, note(25, 11)),
     ]).toStrictEqual([
       "hidden",
       "shown",
@@ -112,6 +117,7 @@ describe("visibilityOf", () => {
       "shown",
       "hidden",
       "shown",
+      "hidden",
     ]);
     expect(hiddenFrom(ranges, Seq.make(11))).toBe(10);
   });

@@ -134,14 +134,8 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
     const home = yield* picoHomeWith();
     yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
-    const project = `${home.dir}/demo`;
-    yield* makeDirectory(project);
-    const { id } = (yield* script("pico/workspaces/create", {
-      name: "demo",
-      projects: [project],
-    })) as { readonly id: string };
     const sent = new Map<string, number>();
-    const scene: Scene = {
+    const sceneIn = (project: string, workspace: string): Scene => ({
       file: (relative, text) => {
         const folder = relative.slice(0, Math.max(0, relative.lastIndexOf("/")));
         return Effect.andThen(
@@ -154,7 +148,7 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
           const before = sent.get(session) ?? 0;
           if (before === 0) {
             yield* script("pico/loop/create", { id: session, cwd: project, model });
-            yield* script("pico/workspaces/open", { workspace: id, session });
+            yield* script("pico/workspaces/open", { workspace, session });
           }
           sent.set(session, before + 1);
           yield* script("pico/loop/send", {
@@ -173,10 +167,20 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
             "30 seconds",
           );
         }),
-    };
+    });
     const unprepared = new Map<string, string>();
     for (const each of plugins)
-      yield* each.prepare(scene).pipe(
+      yield* Effect.suspend(() =>
+        Effect.gen(function* () {
+          const project = `${home.dir}/${each.plugin}/demo`;
+          yield* makeDirectory(project);
+          const { id } = (yield* script("pico/workspaces/create", {
+            name: "demo",
+            projects: [project],
+          })) as { readonly id: string };
+          yield* each.prepare(sceneIn(project, id));
+        }),
+      ).pipe(
         Effect.catchCause((cause) => {
           const reason = firstLine(Cause.squash(cause));
           unprepared.set(each.plugin, `preparing its data: ${reason}`);

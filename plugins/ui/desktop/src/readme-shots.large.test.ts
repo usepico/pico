@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { BuiltApp } from "../test/electron.ts";
 import { FirstParty, saying } from "../test/pico.ts";
 import { ask } from "../test/shots/ask.ts";
+import { composerUi } from "../test/shots/composer-ui.ts";
 import type { PluginShots, Shot } from "../test/shots/define.ts";
 import { decode } from "../test/shots/png.ts";
 import { takeShots } from "../test/shots/take.ts";
@@ -37,7 +38,9 @@ it("takes the pictures of the other plugins when one plugin's prepare fails", as
   const outcomes = await takeRun([
     {
       plugin: "unprepared",
-      prepare: () => Effect.die(new Error("the run did not end\n    at somewhere")),
+      prepare: () => {
+        throw new Error("the run did not end\n    at somewhere");
+      },
       shots: [card],
     },
     ask,
@@ -102,6 +105,27 @@ it("takes the other pictures when one fails, and shows a conversation of several
   expect(
     Buffer.from((after as { png: Uint8Array }).png).equals(
       Buffer.from((before as { png: Uint8Array }).png),
+    ),
+  ).toBe(true);
+}, 180_000);
+
+it("keeps a failed plugin's files out of another plugin's picture", async () => {
+  const alone = await takeRun([composerUi]);
+  const outcomes = await takeRun([
+    {
+      plugin: "messy",
+      prepare: (scene) =>
+        Effect.andThen(scene.file("src/billing.t-example.ts", "export {};\n"), Effect.die("no")),
+      shots: [ask.shots[0] as Shot],
+    },
+    composerUi,
+  ]);
+  expect(outcomes[0]).toMatchObject({ failed: "preparing its data: no" });
+  const [picture] = alone;
+  expect(picture).toHaveProperty("png");
+  expect(
+    Buffer.from((outcomes[1] as { png: Uint8Array }).png).equals(
+      Buffer.from((picture as { png: Uint8Array }).png),
     ),
   ).toBe(true);
 }, 180_000);

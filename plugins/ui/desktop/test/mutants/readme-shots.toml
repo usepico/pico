@@ -90,3 +90,10 @@ file = 'plugins/ui/desktop/test/shots/take.ts'
 find = 'unprepared.set(each.plugin, `preparing its data: ${reason}`);'
 replace = 'throw new Error(reason);'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the pictures of the other plugins when one plugin's prepare fails" }
+
+[[mutant]]
+id = 'readme shots: every plugin of a run shares one project folder'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'const project = `${home.dir}/${each.plugin}/demo`;'
+replace = 'const project = `${home.dir}/demo`;'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "keeps a failed plugin's files out of another plugin's picture" }

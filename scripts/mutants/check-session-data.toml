@@ -1,0 +1,149 @@
+[[mutant]]
+id = 'session data: a call that is not Hooks.on registers the hook'
+file = 'scripts/check-session-data.ts'
+find = 'isMember(node.callee, "Hooks", "on", aliases) &&'
+replace = ''
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that passes the hook to something other than Hooks.on' }
+
+[[mutant]]
+id = 'session data: a handler of any hook registers the deleted hook'
+file = 'scripts/check-session-data.ts'
+find = 'isDeletedHook(node.arguments[0], aliases)'
+replace = 'node.arguments.length > 0'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin whose handler is of another hook' }
+
+[[mutant]]
+id = 'session data: Sqlite.open is not storage'
+file = 'scripts/check-session-data.ts'
+find = '(isMember(node, "Sqlite", "open", aliases) ||'
+replace = '(false ||'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'recognizes storage by Sqlite.open as well as Paths.data' }
+
+[[mutant]]
+id = 'session data: Paths.data is not storage'
+file = 'scripts/check-session-data.ts'
+find = 'isMember(node, "Paths", "data", aliases))'
+replace = 'false)'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores data and uses SessionId but registers no handler, naming it, where it stores and what to do' }
+
+[[mutant]]
+id = 'session data: storage without a SessionId needs a handler'
+file = 'scripts/check-session-data.ts'
+find = 'const stores = facts.storage !== undefined && facts.sessionId;'
+replace = 'const stores = facts.storage !== undefined;'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'passes a plugin that stores nothing, and one that stores data for no session' }
+
+[[mutant]]
+id = 'session data: the tests of a plugin are read'
+file = 'scripts/check-session-data.ts'
+find = 'if (dir === undefined || testFile.test(path)) continue;'
+replace = 'if (dir === undefined) continue;'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads only the source of plugins/<dir>/src, not its tests or helpers under test/' }
+
+[[mutant]]
+id = 'session data: an exempt plugin is not checked for a handler it registers'
+file = 'scripts/check-session-data.ts'
+find = 'if (facts.handler)'
+replace = 'if (false)'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a stale exemption: the plugin registers a handler, no longer stores session data, or no longer exists' }
+
+[[mutant]]
+id = 'session data: an exempt plugin that stores nothing keeps its exemption'
+file = 'scripts/check-session-data.ts'
+find = 'else if (!stores)'
+replace = 'else if (false)'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a stale exemption: the plugin registers a handler, no longer stores session data, or no longer exists' }
+
+[[mutant]]
+id = 'session data: an exemption of a plugin that is gone stays'
+file = 'scripts/check-session-data.ts'
+find = 'if (!plugins.has(dir))'
+replace = 'if (false)'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a stale exemption: the plugin registers a handler, no longer stores session data, or no longer exists' }
+
+[[mutant]]
+id = 'session data: an exempt plugin fails as if it were not'
+file = 'scripts/check-session-data.ts'
+find = 'if (Object.hasOwn(exemptions, dir)) {'
+replace = 'if (false) {'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'passes an exempt plugin that still stores session data and registers no handler' }
+
+[[mutant]]
+id = 'session data: plugins are named in the order their files are listed'
+file = 'scripts/check-session-data.ts'
+find = '.sort(([a], [b]) => a.localeCompare(b))'
+replace = ''
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'names each failing plugin in order' }
+
+[[mutant]]
+id = 'session data: a plugin named like a property of Object.prototype is exempt'
+file = 'scripts/check-session-data.ts'
+find = 'if (Object.hasOwn(exemptions, dir)) {'
+replace = 'if (dir in exemptions) {'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'does not exempt a plugin named like a property of Object.prototype' }
+
+[[mutant]]
+id = 'session data: the hook named in a comment is a registration'
+file = 'scripts/check-session-data.ts'
+find = 'const factsOf = (path: string, text: string, facts: Facts) => {'
+replace = '''
+const factsOf = (path: string, text: string, facts: Facts) => {
+  if (text.includes("LoopApi.hooks.deleted")) facts.handler = true;
+'''
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that only names the hook in a comment or a string' }
+
+[[mutant]]
+id = 'session data: import aliases are not resolved'
+file = 'scripts/check-session-data.ts'
+find = '? (aliases.get(node.name) ?? node.name)'
+replace = '? node.name'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
+
+[[mutant]]
+id = 'session data: a namespace import path is not read'
+file = 'scripts/check-session-data.ts'
+find = '? propertyOf(node)'
+replace = '? undefined'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
+
+[[mutant]]
+id = 'session data: a bracket property is not read'
+file = 'scripts/check-session-data.ts'
+find = 'node.property.type === "StringLiteral"'
+replace = 'false'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
+
+[[mutant]]
+id = 'session data: a .ts file is parsed as JSX'
+file = 'scripts/check-session-data.ts'
+find = 'path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"]'
+replace = '["typescript", "jsx"]'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'parses TypeScript that is not JSX in a .ts file, and JSX in a .tsx file' }
+
+[[mutant]]
+id = 'session data: a property name is resolved through the import aliases'
+file = 'scripts/check-session-data.ts'
+find = 'propertyOf(node) === property &&'
+replace = '(aliases.get(propertyOf(node) ?? "") ?? propertyOf(node)) === property &&'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'resolves import aliases only for objects, never for property names' }
+
+[[mutant]]
+id = 'session data: the deleted property name is resolved through the import aliases'
+file = 'scripts/check-session-data.ts'
+find = 'propertyOf(node) === "deleted" &&'
+replace = '(aliases.get(propertyOf(node) ?? "") ?? propertyOf(node)) === "deleted" &&'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'resolves import aliases only for objects, never for property names' }
+
+[[mutant]]
+id = 'session data: SessionId is resolved through the import aliases'
+file = 'scripts/check-session-data.ts'
+find = 'node.type === "Identifier" && node.name === "SessionId"'
+replace = 'node.type === "Identifier" && nameOf(node, aliases) === "SessionId"'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
+
+[[mutant]]
+id = 'session data: a registered handler does not satisfy the rule'
+file = 'scripts/check-session-data.ts'
+find = 'facts.handler = true;'
+replace = 'facts.handler = false;'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'passes the same plugin once any of its files registers a handler' }

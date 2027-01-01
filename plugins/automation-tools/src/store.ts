@@ -35,6 +35,15 @@ const store = (sql: SqlClient.SqlClient) => ({
       sql`UPDATE starts SET stopped = 1 WHERE id = ${id} RETURNING id`,
       (rows) => rows.length > 0,
     ),
+  stopSession: (session: SessionId) =>
+    Effect.map(
+      Effect.orDie(
+        sql<{
+          readonly id: JobId;
+        }>`UPDATE starts SET stopped = 1 WHERE session = ${session} RETURNING id`,
+      ),
+      (rows) => rows.map(({ id }) => id),
+    ),
   isStopped: (id: JobId) =>
     Effect.map(
       sql`SELECT 1 FROM starts WHERE id = ${id} AND stopped = 1`,

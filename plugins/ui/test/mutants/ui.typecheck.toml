@@ -5,7 +5,7 @@ select = [
   'plugins/ui/src/command/command.ts',
   'plugins/ui/src/tabs/tabs.ts',
   'plugins/ui/src/daemon.ts',
-  'plugins/ui/src/folder-dialog.ts',
+  'plugins/ui/src/system/folder-dialog.ts',
   'plugins/ui/test/types/**',
 ]
 
@@ -164,7 +164,7 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 
 [[mutant]]
 id = "ui client: a plugin may ask for a folder in a shell without a dialog"
-file = 'plugins/ui/src/folder-dialog.ts'
+file = 'plugins/ui/src/system/folder-dialog.ts'
 find = '''
 Context.Reference<FolderDialog | null>("pico/ui/FolderDialog", {
   defaultValue: () => null,'''

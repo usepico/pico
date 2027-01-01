@@ -2,7 +2,7 @@ import { inflateSync } from "node:zlib";
 // Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
 // fresh or given user data directory, through Playwright's Electron driver. Electron runs the app
 // from test-app, whose package.json is the app's own with a main module that replaces
-// shell.openExternal, counts the windows created while it was still the real one, and then imports
+// shell.openExternal, shell.openPath, shell.showItemInFolder, counts the windows created while it was still the real one, and then imports
 // the app's main module.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -65,6 +65,9 @@ export interface PageFrames {
 interface Harness {
   readonly harness: {
     readonly opened: Array<string>;
+    readonly openedPaths: Array<string>;
+    readonly openAnswers: Array<string>;
+    readonly shownPaths: Array<string>;
     readonly unguardedWindows: number;
     readonly frames: Array<ReadonlyArray<string>>;
     readonly pageFrames: Array<PageFrames>;
@@ -76,6 +79,11 @@ export interface Window {
   readonly page: Page;
   // The URLs the app passed to shell.openExternal since the last read; it opens none of them.
   readonly opened: Effect.Effect<ReadonlyArray<string>>;
+  // The paths the app passed to shell.openPath, and to shell.showItemInFolder, since the last read; it opens none.
+  readonly openedPaths: Effect.Effect<ReadonlyArray<string>>;
+  readonly shownPaths: Effect.Effect<ReadonlyArray<string>>;
+  // Makes the next shell.openPath answer with Electron's error, such as "Failed to open path".
+  readonly answerOpen: (error: string) => Effect.Effect<void>;
   // The colors sampled in each frame the window painted since it opened, when PICO_TEST_FRAMES is set in env.
   readonly frames: Effect.Effect<ReadonlyArray<ReadonlyArray<string>>>;
   // What the page computed in each of its animation frames from the first, as runs of the same, with PICO_TEST_FRAMES.
@@ -111,6 +119,18 @@ export const openApp = (
     const opened = Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.opened.splice(0)),
     );
+    const openedPaths = Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.openedPaths.splice(0)),
+    );
+    const shownPaths = Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.shownPaths.splice(0)),
+    );
+    const answerOpen = (error: string) =>
+      Effect.promise(() =>
+        app.evaluate((_electron, next) => {
+          (globalThis as unknown as Harness).harness.openAnswers.push(next);
+        }, error),
+      );
     const frames = Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.frames.slice()),
     );
@@ -123,9 +143,18 @@ export const openApp = (
     );
     if (unguarded > 0)
       return yield* Effect.die(
-        new Error(`${unguarded} window(s) opened before shell.openExternal was replaced`),
+        new Error(`${unguarded} window(s) opened before the shell was replaced`),
       );
-    return { app, page, opened, frames, pageFrames } satisfies Window;
+    return {
+      app,
+      page,
+      opened,
+      openedPaths,
+      shownPaths,
+      answerOpen,
+      frames,
+      pageFrames,
+    } satisfies Window;
   });
 
 // A hidden window paints no frames under Xvfb, so animation frames, observers and screenshots never run there; macOS paints it hidden.

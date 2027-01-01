@@ -10,6 +10,12 @@ const harness = {
   // How each folder dialog ends, in turn: with a folder, cancelled, or with why it could not open.
   // One without an answer is cancelled.
   folders: new Array<{ readonly folder: string | null } | { readonly problem: string }>(),
+  // The path of each ask to open a file in the system's default app, and each answer in turn: "" when an app
+  // opened it, else Electron's error. One without an answer is "".
+  openedPaths: new Array<string>(),
+  openAnswers: new Array<string>(),
+  // The path of each file shown in its folder.
+  shownPaths: new Array<string>(),
   // The options of each folder dialog that opened.
   dialogs: new Array<unknown>(),
   // With PICO_TEST_FRAMES set: a sample of the colors of each frame the first window paints, from its first.
@@ -36,8 +42,18 @@ const answer = async (...args: ReadonlyArray<unknown>) => {
     ? { canceled: true, filePaths: [] }
     : { canceled: false, filePaths: [next.folder] };
 };
+const openPath = (path: string) => {
+  harness.openedPaths.push(path);
+  return Promise.resolve(harness.openAnswers.shift() ?? "");
+};
+const showItemInFolder = (path: string) => void harness.shownPaths.push(path);
 app.on("browser-window-created", () => {
-  if (shell.openExternal !== record || dialog.showOpenDialog !== answer)
+  if (
+    shell.openExternal !== record ||
+    shell.openPath !== openPath ||
+    shell.showItemInFolder !== showItemInFolder ||
+    dialog.showOpenDialog !== answer
+  )
     harness.unguardedWindows += 1;
 });
 if (process.env["PICO_TEST_FRAMES"] !== undefined) {
@@ -94,6 +110,8 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
   });
 }
 shell.openExternal = record;
+shell.openPath = openPath;
+shell.showItemInFolder = showItemInFolder;
 dialog.showOpenDialog = answer;
 // A menu item with a click of its own, which Electron's default menu has none of on macOS.
 if (process.env["PICO_TEST_PROBE_MENU"] !== undefined) {

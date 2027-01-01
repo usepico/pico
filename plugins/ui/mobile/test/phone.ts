@@ -165,5 +165,5 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
       Effect.map(Option.getOrElse(() => [])),
     );
     const header = () => bar.querySelector("h1")?.textContent;
-    return { press, button, header, pages, calls, kept };
+    return { press, button, header, pages, calls, kept, requests };
   });

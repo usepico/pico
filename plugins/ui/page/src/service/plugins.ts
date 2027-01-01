@@ -18,6 +18,7 @@ import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { Daemon, Drafts, Entries, FolderDialog, Layout, Tabs, UiPlugin } from "@usepico/ui/client";
 import { Copies } from "@usepico/ui/client";
+import { OpenFile } from "@usepico/ui/client";
 import type { OwnMark, OwnTitle } from "../titles.ts";
 import { Connection } from "./connection.ts";
 import { CopyStore } from "./copies/copy-store.ts";
@@ -102,6 +103,7 @@ export class Plugins extends Context.Service<
           yield* loadedFromShell(published),
         ).pipe(
           Context.add(FolderDialog, yield* FolderDialog),
+          Context.add(OpenFile, yield* OpenFile),
           Context.add(UiPlugin.LoadFailures, published.pipe(Stream.map(loadFailuresOf))),
         );
         // Each plugin gets the Copies of its own name, which no plugin can change.

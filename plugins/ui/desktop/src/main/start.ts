@@ -2,10 +2,16 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
 import { homeFrom, launchOf } from "@usepico/ui-page/home";
-import { chooseFolderChannel, closeWindowChannel, hasOverlayTitleBar } from "../bridge.ts";
+import {
+  chooseFolderChannel,
+  closeWindowChannel,
+  hasOverlayTitleBar,
+  openFileChannel,
+} from "../bridge.ts";
 import { pageUrl, pageWritten, scheme, writeLimit } from "../launch.ts";
 import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { templateOf } from "./menu.ts";
+import { openFile } from "./open-file.ts";
 import { respond } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
@@ -23,6 +29,8 @@ export interface ElectronParts<W extends AppWindow> {
     readonly install: (template: Array<Electron.MenuItemConstructorOptions>) => void;
   };
   readonly openExternal: (url: string) => Promise<void>;
+  readonly openPath: (path: string) => Promise<string>;
+  readonly showItemInFolder: (path: string) => void;
   readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => W;
   readonly showOpenDialog: (
     window: W,
@@ -54,7 +62,10 @@ interface AppWindow {
     readonly ipc: {
       readonly handle: (
         channel: string,
-        listener: (event: { readonly senderFrame: unknown }) => Promise<unknown>,
+        listener: (
+          event: { readonly senderFrame: unknown },
+          ...args: ReadonlyArray<unknown>
+        ) => Promise<unknown>,
       ) => void;
     };
   };
@@ -114,7 +125,16 @@ const openOutside =
   };
 
 export const start = <W extends AppWindow>(
-  { app, protocol, menu, openExternal, openWindow, showOpenDialog }: ElectronParts<W>,
+  {
+    app,
+    protocol,
+    menu,
+    openExternal,
+    openPath,
+    showItemInFolder,
+    openWindow,
+    showOpenDialog,
+  }: ElectronParts<W>,
   { argv, env, dir, platform }: Process,
 ) => {
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
@@ -165,6 +185,12 @@ export const start = <W extends AppWindow>(
       if (senderFrame !== window.webContents.mainFrame)
         throw new Error("only the page itself may ask for a folder");
       return chooseFolder();
+    });
+    const open = openFile({ openPath, showItemInFolder }, platform);
+    window.webContents.ipc.handle(openFileChannel, async ({ senderFrame }, path) => {
+      if (senderFrame !== window.webContents.mainFrame)
+        throw new Error("only the page itself may open a file");
+      return open(path);
     });
     // Electron's default menu holds Close Window on Command+W, which would close the window past a dialog
     // or with pico/keys-ui off. Its close item moves to Shift+Command+W and still closes the window.

@@ -45,7 +45,24 @@ const pullRequest = load("pull-request.yml") as {
   jobs: Record<string, Omit<Job, "strategy"> & { strategy?: { matrix: { shard: number[] } } }>;
 };
 
-const steps = Object.values(release.jobs).flatMap((job) => job.steps);
+const mergeQueue = load("merge-queue.yml") as {
+  on: Record<string, unknown>;
+  permissions: Record<string, string>;
+  concurrency?: unknown;
+  jobs: Record<
+    string,
+    Omit<Job, "strategy"> & {
+      strategy?: { matrix: { shard: number[] } };
+      "timeout-minutes": number;
+    }
+  >;
+};
+
+const steps = [...Object.values(release.jobs), ...Object.values(mergeQueue.jobs)].flatMap(
+  (job) => job.steps,
+);
+const requiredChecks = ["checks", "tests", "slow-tests", "mutants"];
+const jobName = (id: string, job: { readonly name?: string }) => job.name ?? id;
 
 describe("release workflow", () => {
   it("publishes only from main, after every build and its smoke test succeeded, and only when something is new", () => {
@@ -195,5 +212,56 @@ describe("release workflow", () => {
     const exitCode = (result: string) =>
       spawnSync("bash", ["-e", "-c", gate], { env: { ...process.env, SHARDS: result } }).status;
     expect(["success", "failure", "cancelled", "skipped"].map(exitCode)).toEqual([0, 1, 1, 1]);
+  });
+
+  it("provides every required check of pull-request.yml on a merge group, with no `if` but the `always()` of the gate that reads the slow test shards", () => {
+    expect(Object.keys(mergeQueue.on)).toEqual(["merge_group"]);
+    const names = Object.entries(mergeQueue.jobs).map(([id, job]) => jobName(id, job));
+    for (const check of requiredChecks) expect(names).toContain(check);
+    expect(Object.keys(pullRequest.jobs).filter((id) => requiredChecks.includes(id))).toEqual(
+      requiredChecks,
+    );
+    const conditions = Object.entries(mergeQueue.jobs).map(([id, job]) => [id, job.if]);
+    expect(conditions.filter(([, condition]) => condition !== undefined)).toEqual([
+      ["slow-tests", "${{ always() }}"],
+    ]);
+    for (const job of Object.values(mergeQueue.jobs))
+      for (const step of job.steps) expect(step.if).toBeUndefined();
+  });
+
+  it("runs every slow test and every fast test on a merge group, each command a second time when it fails", () => {
+    const { jobs } = mergeQueue;
+    const commands = (id: string) =>
+      jobs[id]?.steps.find((step) => step.uses === "./.github/actions/run-twice")?.with?.[
+        "commands"
+      ];
+    expect(commands("tests")).toBe("bun run test:all");
+    expect(commands("slow-shards")).toBe("bun run test:large --shard=${{ matrix.shard }}/4");
+    expect(jobs["slow-shards"]?.strategy?.matrix.shard).toEqual([1, 2, 3, 4]);
+    expect(String(commands("checks")).split("\n").filter(Boolean)).toEqual([
+      "bun run fmt:check",
+      "bun run lint",
+      "bun run typecheck",
+    ]);
+  });
+
+  it("fails `slow-tests` of a merge group unless every slow test shard succeeded, and runs it even when a shard did not", () => {
+    const gate = mergeQueue.jobs["slow-tests"];
+    expect(gate?.needs).toBe("slow-shards");
+    const script = gate?.steps.find((step) => step.run !== undefined)?.run ?? "";
+    const exitCode = (result: string) =>
+      spawnSync("bash", ["-e", "-c", script], { env: { ...process.env, SHARDS: result } }).status;
+    expect(["success", "failure", "cancelled", "skipped"].map(exitCode)).toEqual([0, 1, 1, 1]);
+  });
+
+  it("keeps a merge group run on the runner budget, and lets it open no issue and cancel no other run", () => {
+    const heavy = Object.values(mergeQueue.jobs)
+      .filter((job) => job["timeout-minutes"] > 1)
+      .map((job) => job.strategy?.matrix.shard.length ?? 1)
+      .reduce((sum, count) => sum + count, 0);
+    expect(heavy).toBe(6);
+    expect(mergeQueue.permissions).toEqual({ contents: "read" });
+    expect(mergeQueue.concurrency).toBeUndefined();
+    expect(JSON.stringify(mergeQueue.jobs)).not.toContain("report-failure");
   });
 });

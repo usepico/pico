@@ -176,8 +176,11 @@ bun run install:home --home /tmp/pico-dev    # builds usepico and pico-launcher,
 ## Tests
 
 A test file that takes more than 15 seconds on the PR runner, or starts a browser or Electron, is a
-slow test: name it `*.large.test.ts`. A PR runs only the slow tests it edits, so before you push a
-change to what a slow test covers, run that file with `bun run test:large <file>`.
+slow test: name it `*.large.test.ts`. A push to a PR runs only the slow tests it edits, so before you
+push a change to what a slow test covers, run that file with `bun run test:large <file>`. A PR lands in
+`main` through the merge queue, which runs every slow test, every fast test and the checks on the PR
+combined with the newest `main` and the PRs ahead of it. A PR that fails there stays open and out of
+the queue.
 
 Find an element in a slow test by its test id, which the plugin that draws it sets as
 `data-testid="<plugin dir>/<what it is>"`. Find by role and name when the name is what the test

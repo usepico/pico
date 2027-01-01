@@ -7,6 +7,7 @@ select = [
   'scripts/release/install.ps1',
   '.github/workflows/release.yml',
   '.github/workflows/pull-request.yml',
+  '.github/workflows/merge-queue.yml',
 ]
 
 [[mutant]]
@@ -1114,3 +1115,151 @@ file = 'scripts/release/nightly.ts'
 find = 'const digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
 replace = 'const digest = uploaded(source, name)?.digest;'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer whose digest GitHub reports as null" }
+
+[[mutant]]
+id = "merge queue: a failed slow test shard passes the gate"
+file = '.github/workflows/merge-queue.yml'
+find = 'test "$SHARDS" = success'
+replace = 'test "$SHARDS" != cancelled'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > fails `slow-tests` of a merge group unless every slow test shard succeeded, and runs it even when a shard did not" }
+
+[[mutant]]
+id = "merge queue: a skipped slow test shard passes the gate"
+file = '.github/workflows/merge-queue.yml'
+find = 'test "$SHARDS" = success'
+replace = 'test "$SHARDS" != failure'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > fails `slow-tests` of a merge group unless every slow test shard succeeded, and runs it even when a shard did not" }
+
+[[mutant]]
+id = "merge queue: the slow test gate is skipped when a shard fails"
+file = '.github/workflows/merge-queue.yml'
+find = '    if: ${{ always() }}'
+replace = '    if: ${{ success() }}'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > provides every required check of pull-request.yml on a merge group, with no `if` but the `always()` of the gate that reads the slow test shards" }
+
+[[mutant]]
+id = "merge queue: the slow test gate does not wait for the shards"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+    needs: slow-shards
+    if: ${{ always() }}
+'''
+replace = '''
+    if: ${{ always() }}
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > fails `slow-tests` of a merge group unless every slow test shard succeeded, and runs it even when a shard did not" }
+
+[[mutant]]
+id = "merge queue: the mutants check is not provided"
+file = '.github/workflows/merge-queue.yml'
+find = '  mutants:'
+replace = '  queue-mutants:'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > provides every required check of pull-request.yml on a merge group, with no `if` but the `always()` of the gate that reads the slow test shards" }
+
+[[mutant]]
+id = "merge queue: a required check is skipped on another event"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+'''
+replace = '''
+  tests:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > provides every required check of pull-request.yml on a merge group, with no `if` but the `always()` of the gate that reads the slow test shards" }
+
+[[mutant]]
+id = "merge queue: it runs on a pull request, not a merge group"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+on:
+  merge_group:
+'''
+replace = '''
+on:
+  pull_request:
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > provides every required check of pull-request.yml on a merge group, with no `if` but the `always()` of the gate that reads the slow test shards" }
+
+[[mutant]]
+id = "merge queue: the last slow test shard is dropped"
+file = '.github/workflows/merge-queue.yml'
+find = 'shard: [1, 2, 3, 4]'
+replace = 'shard: [1, 2, 3]'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > runs every slow test and every fast test on a merge group, each command a second time when it fails" }
+
+[[mutant]]
+id = "merge queue: the fast tests run once"
+file = '.github/workflows/merge-queue.yml'
+find = 'commands: bun run test:all'
+replace = 'run: bun run test:all'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > runs every slow test and every fast test on a merge group, each command a second time when it fails" }
+
+[[mutant]]
+id = "merge queue: the slow tests run once"
+file = '.github/workflows/merge-queue.yml'
+find = '          commands: bun run test:large --shard=${{ matrix.shard }}/4'
+replace = '          commands: bun run test:large --shard=${{ matrix.shard }}/4 --changed HEAD^1'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > runs every slow test and every fast test on a merge group, each command a second time when it fails" }
+
+[[mutant]]
+id = "merge queue: the checks skip the type check"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+            bun run typecheck
+
+'''
+replace = ''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > runs every slow test and every fast test on a merge group, each command a second time when it fails" }
+
+[[mutant]]
+id = "merge queue: a run may open an issue"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+permissions:
+  contents: read
+
+'''
+replace = '''
+permissions:
+  contents: read
+  issues: write
+
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > keeps a merge group run on the runner budget, and lets it open no issue and cancel no other run" }
+
+[[mutant]]
+id = "merge queue: a run cancels another"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+jobs:
+  checks:
+'''
+replace = '''
+concurrency:
+  group: queue
+  cancel-in-progress: true
+
+jobs:
+  checks:
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > keeps a merge group run on the runner budget, and lets it open no issue and cancel no other run" }
+
+[[mutant]]
+id = "merge queue: a seventh heavy job"
+file = '.github/workflows/merge-queue.yml'
+find = '''
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+'''
+replace = '''
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+'''
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > keeps a merge group run on the runner budget, and lets it open no issue and cancel no other run" }

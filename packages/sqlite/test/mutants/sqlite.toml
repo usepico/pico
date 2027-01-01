@@ -62,8 +62,12 @@ catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'refuses a seco
 [[mutant]]
 id = 'sqlite: another name of the file, a symlink or a hard link, opens it twice'
 file = 'packages/sqlite/src/database.ts'
-find = '    return { id: `${dev}:${Option.getOrElse(ino, () => file)}`, path: yield* fs.realPath(file) };'
-replace = '    return { id: file, path: yield* fs.realPath(file) };'
+find = '''
+      id: `${dev}:${ino}`,
+'''
+replace = '''
+      id: file,
+'''
 catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'refuses a second open of the same file while the first is open, also through a symlink or a hard link' }
 
 [[mutant]]

@@ -3440,7 +3440,7 @@ catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves to a home
 id = "page focus: the intent ends when the focus lands"
 file = 'plugins/ui/page/src/focus.ts'
 find = 'if (!want.intent) watch(null);'
-replace = 'watch(null);'
+replace = 'if (true) watch(null);'
 catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves to a home that a card adds above the one it landed in" }
 
 [[mutant]]

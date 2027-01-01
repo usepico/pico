@@ -483,6 +483,7 @@ describe("a focused element that went away", () => {
           const button = add(content, "button", { "aria-label": "Close" });
           button.focus();
           hide(space);
+          button.blur();
           button.setAttribute("disabled", "");
           yield* mutated;
           expect(attempts.count).toBe(0);

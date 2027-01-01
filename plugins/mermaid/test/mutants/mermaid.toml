@@ -111,7 +111,7 @@ id = 'mermaid: the repair model setting is ignored'
 file = 'plugins/mermaid/src/reply.ts'
 find = 'if (chosen !== null) return chosen;'
 replace = ''
-catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'names the model the repair request asks, and none asks the session\'s own' }
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "names the model the repair request asks, and none asks the session's own" }
 
 [[mutant]]
 id = 'mermaid: the completion has another purpose'

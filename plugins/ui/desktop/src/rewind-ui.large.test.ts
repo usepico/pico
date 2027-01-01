@@ -583,4 +583,42 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "keeps the gap of 17 px between a message and the steps row after it, with Edit and the steps toggle both clickable over their shared line, the steps opened or not",
+    () =>
+      Effect.gen(function* () {
+        const { window, turn } = yield* startRewindHome();
+        const { page } = window;
+        yield* turn("tool: echo hi");
+        yield* openSession(window);
+        const conversation = conversationOf(window);
+        const message = userRow(conversation, "tool: echo hi");
+        const steps = conversation.locator('[data-type="pico/conversation-ui/steps"]');
+        yield* promise(() => steps.waitFor());
+        const gap = promise(async () => {
+          const bubble = await message.locator("p").last().boundingBox();
+          const next = await steps.boundingBox();
+          return (next?.y ?? 0) - ((bubble?.y ?? 0) + (bubble?.height ?? 0));
+        });
+        expect(yield* gap).toBeCloseTo(17, 1);
+
+        const toggle = steps.locator("button[aria-expanded]").first();
+        const edit = message.getByTestId("rewind-ui/edit");
+        for (const open of [false, true]) {
+          yield* promise(() => message.hover());
+          yield* promise(() => edit.click({ trial: true }));
+          yield* promise(() => toggle.click());
+          yield* settled(
+            promise(() => toggle.getAttribute("aria-expanded")),
+            (value) => value === String(!open),
+          );
+          expect(yield* gap).toBeCloseTo(17, 1);
+        }
+        yield* promise(() => message.hover());
+        yield* promise(() => edit.click());
+        yield* promise(() => page.getByTestId("rewind-ui/editing").waitFor());
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 });

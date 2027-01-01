@@ -570,7 +570,7 @@ id = 'files-ui: looks are timed by the wall clock'
 file = 'plugins/files-ui/src/following/follow.ts'
 find = 'Clock.monotonicTimeNanos, (nanos)'
 replace = 'Clock.currentTimeNanos, (nanos)'
-catcher = { test = 'plugins/files-ui/src/following/follow.test.ts', title = "keeps looking at its interval when the wall clock is set back an hour" }
+catcher = { test = 'plugins/files-ui/src/following/clock.large.test.ts', harness = 'vitest-large', title = "keeps looking at its interval when the wall clock is set back an hour" }
 
 [[mutant]]
 id = 'files-ui: a file is looked at only once'

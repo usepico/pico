@@ -318,12 +318,16 @@ it("takes the picture of a scrolling area without its scrollbar, and leaves it i
 it("keeps capturing until three captures in a row agree", async () => {
   const frames = ["a", "a", "b", "b", "b", "c"];
   let taken = 0;
+  let waits = 0;
   const page = {
     evaluate: async () => ({ x: 0, y: 0, width: 1, height: 1 }),
     screenshot: async () => Buffer.from(frames[taken++] ?? "z"),
-    waitForTimeout: async () => {},
+    waitForTimeout: async () => {
+      waits += 1;
+    },
   } as unknown as Page;
   const picture = await stillPicture(page, { name: "x", wait: "body", shoot: ["body"] });
   expect(Buffer.from(picture).toString()).toBe("b");
   expect(taken).toBe(5);
+  expect(waits).toBe(4);
 });

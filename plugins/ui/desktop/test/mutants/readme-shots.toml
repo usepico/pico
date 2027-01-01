@@ -166,7 +166,7 @@ id = 'readme shots: the picture is taken without waiting between captures'
 file = 'plugins/ui/desktop/test/shots/take.ts'
 find = 'await page.waitForTimeout(settleFor);'
 replace = 'await Promise.resolve();'
-catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes a picture once the window has stopped changing" }
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "keeps capturing until three captures in a row agree" }
 
 [[mutant]]
 id = 'readme shots: two captures that agree are enough for a picture'

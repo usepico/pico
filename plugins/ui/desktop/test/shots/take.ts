@@ -8,6 +8,7 @@ import type { Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../electron.ts";
+import { phoneWindow } from "../phone-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "../pico.ts";
 import { written } from "../user-plugins.ts";
 import { openFromMenu, promise, panels, sessionRow, settled, tabIn } from "../window-tabs.ts";
@@ -145,21 +146,26 @@ const cleanUp = (page: Page) =>
     await page.keyboard.press("Escape");
   }).pipe(Effect.ignore);
 
-const shoot = (window: Window, plugin: string, shot: Shot) =>
+// The page of a shot, and the desktop window around it; a picture of the phone's page has no desktop window.
+interface Target {
+  readonly page: Page;
+  readonly window?: Window;
+}
+
+const shoot = ({ page, window }: Target, plugin: string, shot: Shot) =>
   Effect.gen(function* () {
     const path = pictureOf(plugin, shot.name);
-    const { page } = window;
     const { act, session, list } = shot;
-    if (session !== undefined || list === true) {
+    if (window !== undefined && (session !== undefined || list === true)) {
       const tab = tabIn(window, 0, "Sessions");
       const opened = yield* step("looking for the Sessions tab", () => tab.count());
       if (opened === 0) yield* openFromMenu(window, 0, "Sessions");
       else yield* step("opening the Sessions tab", () => tab.click());
+      if (session !== undefined)
+        yield* step(`opening session ${session}`, () =>
+          sessionRow(window, session).click({ timeout: patience }),
+        );
     }
-    if (session !== undefined)
-      yield* step(`opening session ${session}`, () =>
-        sessionRow(window, session).click({ timeout: patience }),
-      );
     if (act !== undefined) yield* step("its steps", () => act(page));
     yield* step(`waiting for ${shot.wait}`, () =>
       page.waitForSelector(shot.wait, { state: "visible", timeout: patience }),
@@ -174,15 +180,15 @@ const shoot = (window: Window, plugin: string, shot: Shot) =>
   });
 
 // A shot that fails is one row of the result, and the next shot starts from a window with no marks and no popup.
-const attempt = (window: Window, plugin: string, shot: Shot) =>
-  shoot(window, plugin, shot).pipe(
+const attempt = (target: Target, plugin: string, shot: Shot) =>
+  shoot(target, plugin, shot).pipe(
     Effect.catchCause((cause) => {
       const error = Cause.squash(cause);
       const path = pictureOf(plugin, shot.name);
       const failed = error instanceof ShotFailed ? error.message : Cause.pretty(cause);
       return Effect.succeed({ path, failed } satisfies Outcome);
     }),
-    Effect.ensuring(cleanUp(window.page)),
+    Effect.ensuring(cleanUp(target.page)),
   );
 
 // A zone where the time is about noon, so that the day the page's clock reads is that of the rows written in the
@@ -298,48 +304,62 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
         }),
       );
     const [clock] = clocks.values();
-    const window = yield* openApp(yield* BuiltApp, {
-      userData: yield* tempDir,
-      args: [
-        "--home",
-        home.home,
-        `--force-device-scale-factor=${deviceScale}`,
-        // a part of a tile painted again anti-aliases its edges slightly differently from a full paint
-        "--disable-partial-raster",
-      ],
-      env: { ...envWith(yield* tempDir), ...(clock === undefined ? {} : { TZ: noonZone(clock) }) },
-    });
-    yield* shownOnLinux(window);
-    yield* settled(panels(window), (shown) => shown.length === 1, "30 seconds");
-    const [only] = plugins;
-    const size =
-      (plugins.length === 1 && only !== undefined && "size" in only && only.size) || windowSize;
-    yield* promise(() =>
-      window.app.evaluate(
-        ({ BrowserWindow }, wanted) =>
-          BrowserWindow.getAllWindows()[0]?.setContentSize(wanted.width, wanted.height),
-        size,
-      ),
-    );
-    yield* settled(
-      promise(() => window.page.evaluate(() => innerWidth)),
-      (width) => width === size.width,
-      "15 seconds",
-    );
-    if (clock !== undefined) {
-      yield* step("setting the clock", async () => {
-        await window.page.clock.setFixedTime(clock);
-        await window.page.reload();
+    const paint = [
+      `--force-device-scale-factor=${deviceScale}`,
+      // a part of a tile painted again anti-aliases its edges slightly differently from a full paint
+      "--disable-partial-raster",
+    ];
+    const zone = clock === undefined ? {} : { TZ: noonZone(clock) };
+    const fixClock = (page: Page) =>
+      step("setting the clock", async () => {
+        if (clock === undefined) return;
+        await page.clock.setFixedTime(clock);
+        await page.reload();
       });
-      yield* settled(panels(window), (shown) => shown.length === 1, "30 seconds");
-    }
+    const target: Target =
+      own !== undefined && "phone" in own
+        ? yield* Effect.gen(function* () {
+            const { page } = yield* phoneWindow(home.home, {
+              args: paint,
+              env: { ...envWith(yield* tempDir), ...zone },
+            });
+            yield* fixClock(page);
+            return { page };
+          })
+        : yield* Effect.gen(function* () {
+            const window = yield* openApp(yield* BuiltApp, {
+              userData: yield* tempDir,
+              args: ["--home", home.home, ...paint],
+              env: { ...envWith(yield* tempDir), ...zone },
+            });
+            yield* shownOnLinux(window);
+            yield* settled(panels(window), (shown) => shown.length === 1, "30 seconds");
+            const size = (own !== undefined && "size" in own && own.size) || windowSize;
+            yield* promise(() =>
+              window.app.evaluate(
+                ({ BrowserWindow }, wanted) =>
+                  BrowserWindow.getAllWindows()[0]?.setContentSize(wanted.width, wanted.height),
+                size,
+              ),
+            );
+            yield* settled(
+              promise(() => window.page.evaluate(() => innerWidth)),
+              (width) => width === size.width,
+              "15 seconds",
+            );
+            if (clock !== undefined) {
+              yield* fixClock(window.page);
+              yield* settled(panels(window), (shown) => shown.length === 1, "30 seconds");
+            }
+            return { page: window.page, window };
+          });
     const taken: Array<Outcome> = [];
     for (const each of plugins)
       for (const shot of each.shots) {
         const failed = unprepared.get(each.plugin);
         taken.push(
           failed === undefined
-            ? yield* attempt(window, each.plugin, shot)
+            ? yield* attempt(target, each.plugin, shot)
             : { path: pictureOf(each.plugin, shot.name), failed },
         );
       }

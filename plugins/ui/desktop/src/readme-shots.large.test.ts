@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 import type { Page } from "playwright";
 import { BuiltApp } from "../test/electron.ts";
+import { phoneHost } from "../test/phone-window.ts";
 import { FirstParty, paletteOff, saying } from "../test/pico.ts";
 import { ask } from "../test/shots/ask.ts";
 import { composerUi } from "../test/shots/composer-ui.ts";
@@ -331,3 +332,34 @@ it("keeps capturing until three captures in a row agree", async () => {
   expect(taken).toBe(5);
   expect(waits).toBe(4);
 });
+
+it("takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows it", async () => {
+  const [outcome] = await takeRun([
+    {
+      plugin: "phoned",
+      home: "own",
+      phone: true,
+      prepare: () => Effect.void,
+      shots: [
+        {
+          name: "page",
+          act: async (page) => {
+            await page.getByText(phoneHost.name, { exact: true }).waitFor({ timeout: 20_000 });
+            const touch = await page.evaluate(
+              () => matchMedia("(pointer: coarse)").matches && matchMedia("(hover: none)").matches,
+            );
+            if (!touch) throw new Error("the page has no touch input");
+            if (await page.getByRole("button", { name: "Hosts", exact: true }).isVisible())
+              throw new Error("the page shows a Hosts button that the app has no use for");
+          },
+          wait: "#bar",
+          shoot: ["body"],
+          margin: 0,
+        },
+      ],
+    },
+  ]);
+  expect(outcome).toHaveProperty("png");
+  const { width, height } = decode((outcome as { png: Uint8Array }).png);
+  expect([width, height]).toEqual([780, 1688]);
+}, 180_000);

@@ -70,7 +70,7 @@
     "fmt:check": "oxfmt --check",
     "fmt:check:rust": "cargo fmt --all --check",
     "install:home": "bun scripts/install-home.ts",
-    "tear:loop": "bun scripts/tear-loop.ts",
+    "tear:loop": "bun plugins/loop/test/run-tear.ts",
     "lint": "bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:locators lint:exports lint:mutants",
     "lint:oxlint": "oxlint",
     "lint:deps": "bun scripts/check-deps.ts",

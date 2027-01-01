@@ -2,7 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-const loopDir = join(import.meta.dirname, "../plugins/loop");
+const say = (line: string) => process.stdout.write(`${line}\n`);
+const loopDir = join(import.meta.dirname, "..");
 const trials = 3000;
 const defaultSeed = "1";
 
@@ -33,7 +34,7 @@ const [flag, replayToken] = process.argv.slice(2);
 if (flag === "--replay") {
   if (replayToken === undefined) throw new Error("usage: bun run tear:loop [--replay <token>]");
   const { status, output } = tear(["--test", "interrupt-vs-send", "--replay", replayToken]);
-  console.log(output);
+  say(output);
   process.exit(status);
 }
 
@@ -41,7 +42,7 @@ const given = process.env["PICO_PROPERTY_SEED"]?.trim();
 const seed = given === undefined || given === "" ? defaultSeed : given;
 if (!/^\d+$/u.test(seed) || BigInt(seed) >= 1n << 64n)
   throw new Error(`PICO_PROPERTY_SEED must be a whole number below 2^64, got "${seed}"`);
-console.log(
+say(
   `tear: ${trials} trials of interrupt-vs-send with seed ${seed}${given === undefined || given === "" ? " (the default; set PICO_PROPERTY_SEED to change it)" : " (PICO_PROPERTY_SEED)"}`,
 );
 const { status, output, seconds, token } = tear([
@@ -53,12 +54,12 @@ const { status, output, seconds, token } = tear([
   String(trials),
   "--no-shrink",
 ]);
-console.log(output);
+say(output);
 const failedAt = / (\d+)\/(\d+) passed, 1 failed/u.exec(output)?.[2];
-if (status === 0) console.log(`tear: ${trials} trials passed in ${seconds} s`);
+if (status === 0) say(`tear: ${trials} trials passed in ${seconds} s`);
 else if (token !== undefined)
-  console.log(
+  say(
     `tear: trial ${failedAt} of ${trials} failed, after ${seconds} s. To replay it, run this in a checkout:\n  bun run tear:loop --replay ${token}`,
   );
-else console.log(`tear: exited with status ${status} after ${seconds} s`);
+else say(`tear: exited with status ${status} after ${seconds} s`);
 process.exit(status);

@@ -147,6 +147,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
                 return h.div
                   .key(job.id)
                   .class(styles.job)
+                  .attr("data-testid", "jobs-ui/job")
                   .attr("data-open", inPlace && open ? "" : undefined)
                   .children(
                     h.button

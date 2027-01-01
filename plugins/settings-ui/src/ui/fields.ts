@@ -48,6 +48,7 @@ interface Place {
 }
 
 const common = (place: Place) => ({
+  "data-testid": "settings-ui/field",
   "data-field": place.field,
   "aria-describedby": place.describedBy,
   "aria-invalid": place.invalid ? ("true" as const) : ("false" as const),
@@ -134,7 +135,12 @@ const scalarView = (
       if (scalar.feature === null) return field;
       const text = emptyText(draft);
       return h.div
-        .attrs({ "data-field": place.field, role: "group", "aria-labelledby": place.labelledBy })
+        .attrs({
+          "data-testid": "settings-ui/field",
+          "data-field": place.field,
+          role: "group",
+          "aria-labelledby": place.labelledBy,
+        })
         .children(
           ControlFeature(scalar.feature).render(h, {
             key: place.field,
@@ -252,7 +258,11 @@ export const controlView = (
           rows,
           h.button
             .class(styles.text)
-            .attrs({ type: "button", "data-field": `${key}#add` })
+            .attrs({
+              type: "button",
+              "data-testid": "settings-ui/field",
+              "data-field": `${key}#add`,
+            })
             .on("click", Message.Added({ key }))
             .children(control.kind === "dict" ? "Add an entry" : "Add an item"),
         ),

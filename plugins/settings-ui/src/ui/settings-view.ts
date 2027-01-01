@@ -23,6 +23,7 @@ export const findBox = <Msg>(h: H<Msg>, ask: Asks<Msg>, text: string, label: str
         placeholder: label,
         autocomplete: "off",
         spellcheck: "false",
+        "data-testid": "settings-ui/field",
         "data-field": "find",
       })
       .value(text)

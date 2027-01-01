@@ -1,6 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import { InputId } from "@usepico/loop/api";
-import { DraftImageId, DraftMessageState, draftTitle } from "@usepico/ui/client";
+import { SessionId } from "@usepico/transcript/api";
+import { Seq } from "@usepico/transcript/api";
+import {
+  cancelEdit,
+  type Draft,
+  DraftImageId,
+  DraftMessageState,
+  draftTitle,
+  isBlank,
+  isEmpty,
+  startEdit,
+} from "@usepico/ui/client";
 
 const message = (
   n: number,
@@ -42,5 +53,52 @@ describe("the title of a draft", () => {
     const back = draftTitle({ ...field, messages: [{ ...first, state: failed }] }, sending);
     expect(back.title).toBe("Add a dark mode");
     expect(draftTitle(field, back).title).toBe("later");
+  });
+});
+
+describe("editing an earlier message in the field", () => {
+  const draft: Draft = {
+    session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1"),
+    start: null,
+    text: "half a thought",
+    images: [image],
+    messages: [],
+  };
+  const b = { input: Seq.make(7), text: "B", images: [] };
+
+  it("puts the message in the field and keeps what the field held", () => {
+    expect(startEdit(draft, b)).toStrictEqual({
+      ...draft,
+      text: "B",
+      images: [],
+      edit: { input: 7, before: { text: "half a thought", images: [image] } },
+    });
+  });
+
+  it("keeps the first thing the field held when another message is edited, and changes nothing for the same one", () => {
+    const editing = startEdit(draft, b);
+    const typed = { ...editing, text: "B typed over" };
+    expect(startEdit(typed, b)).toBe(typed);
+    const c = startEdit(typed, { input: Seq.make(9), text: "C", images: [] });
+    expect(c.edit).toStrictEqual({
+      input: 9,
+      before: { text: "half a thought", images: [image] },
+    });
+    expect(c.text).toBe("C");
+  });
+
+  it("puts back what the field held when the edit is cancelled, and changes nothing without an edit", () => {
+    expect(cancelEdit(startEdit(draft, b))).toStrictEqual(draft);
+    expect(cancelEdit(draft)).toBe(draft);
+  });
+
+  it("is not empty or blank while it holds an edit, whatever the field says", () => {
+    const empty = { ...draft, text: "", images: [] };
+    expect(isEmpty(empty)).toBe(true);
+    expect(isBlank(empty)).toBe(true);
+    const editing = startEdit(empty, b);
+    const cleared = { ...editing, text: "" };
+    expect(isEmpty(cleared)).toBe(false);
+    expect(isBlank(cleared)).toBe(false);
   });
 });

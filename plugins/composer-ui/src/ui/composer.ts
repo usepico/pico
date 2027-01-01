@@ -136,7 +136,7 @@ export const ComposerView = Html.component({
     const { draft, refusals, stop } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const items = AsyncResult.getOrElse(h.queries.row, () => h.reads.lastRow);
-    const takenOver = listed.some(({ type }) => taking.includes(type));
+    const takenOver = draft.edit === undefined && listed.some(({ type }) => taking.includes(type));
     const { session, answer } = h.props;
     const started = draft.start !== null ? "" : undefined;
     const run = open?.watched === session ? open.run : null;

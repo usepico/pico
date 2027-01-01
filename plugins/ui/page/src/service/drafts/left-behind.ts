@@ -16,9 +16,10 @@ export const emptyOf = (session: SessionId): Draft => ({
   messages: [],
 });
 
-export const imagesOf = ({ images, messages }: Draft) => [
+export const imagesOf = ({ images, messages, edit }: Draft) => [
   ...images,
   ...messages.flatMap((message) => message.images),
+  ...(edit?.before.images ?? []),
 ];
 
 // A draft as the window that wrote it left it: its sends ended with it, and an image whose bytes it
@@ -31,10 +32,16 @@ const leftBehind = ({
   readonly stored: ReadonlyArray<DraftImageId>;
 }): Draft => {
   const here = (images: ReadonlyArray<DraftImage>) =>
-    images.filter(({ id }) => stored.includes(id));
+    images.filter(({ id, sent }) => sent !== undefined || stored.includes(id));
   return {
     ...draft,
     images: here(draft.images),
+    ...(draft.edit !== undefined && {
+      edit: {
+        ...draft.edit,
+        before: { ...draft.edit.before, images: here(draft.edit.before.images) },
+      },
+    }),
     messages: draft.messages
       .map((message) => ({
         ...message,

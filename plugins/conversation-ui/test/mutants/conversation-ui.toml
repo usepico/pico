@@ -17,8 +17,8 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an
 [[mutant]]
 id = 'conversation-ui: a notice row leaves out the sending plugin'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'Struct.pick(entry.data, ["from", "text"])'
-replace = 'Struct.pick(entry.data, ["text"])'
+find = 'Struct.pick(entry.data, ["from", "text", "start"])'
+replace = 'Struct.pick(entry.data, ["text", "start"])'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }
 
 [[mutant]]
@@ -38,9 +38,9 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a
 [[mutant]]
 id = 'conversation-ui: an input does not end the steps before it'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '''          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
+find = '''            }),
         at,'''
-replace = '''          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
+replace = '''            }),
         undefined,'''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does' }
 
@@ -1643,14 +1643,14 @@ catcher = { test = 'plugins/conversation-ui/src/focus-message.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: the lists of rows ignore the RowList a plugin replaced'
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = '  RowList.render(h, {'
-replace = '  RowListView(h, {'
+find = '  return RowList.render(h, {'
+replace = '  return RowListView(h, {'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
 
 [[mutant]]
 id = 'conversation-ui: a list of rows that fails leaves nothing in its place'
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'fallback: () => RowListView(h, { key: `${key} fallback`, props: { session, rows } }),'
+find = 'fallback: () => RowListView(h, { key: `${key} fallback`, props }),'
 replace = 'fallback: () => h.p("none"),'
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "draws a notice with the RowView a user plugin replaced it with, and the conversation and an opened steps row with its RowList, until that list throws, when pico's own list draws the conversation" }
 
@@ -2098,8 +2098,14 @@ catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "lets a
 [[mutant]]
 id = 'conversation-ui: a footer is under a row of any type'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = 'row.type === rowTypes.assistant ? decodeText(row.data) : Option.none()'
-replace = 'decodeText(row.data)'
+find = '''  return Option.none();
+};
+
+export const RowFooterView'''
+replace = '''  return Option.map(decodeText(row.data), (data) => ({ ...data, under: undefined }));
+};
+
+export const RowFooterView'''
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "draws no footer under a row of another plugin's type whose data has a text and a time" }
 
 [[mutant]]
@@ -2233,9 +2239,11 @@ catcher = { test = 'plugins/conversation-ui/src/footer-clock.test.ts', title = "
 [[mutant]]
 id = 'conversation-ui: an earlier footer is always shown'
 file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
-find = '''.footer[data-footer="earlier"] {
+find = '''.footer[data-footer="earlier"],
+.footer[data-footer="message"] {
   opacity: 0;'''
-replace = '''.footer[data-footer="earlier"] {
+replace = '''.footer[data-footer="earlier"],
+.footer[data-footer="message"] {
   opacity: 1;'''
 catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "has a footer under each of three texts with its own text, shows the last one and reveals an earlier one on hover and focus, copies the exact text, and shows every footer where there is no hover" }
 
@@ -2387,8 +2395,8 @@ catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness 
 [[mutant]]
 id = 'conversation-ui: a footer is never pending'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = '''AsyncResult.isInitial(h.queries.items) ? "" : undefined'''
-replace = '''undefined'''
+find = '''const pending = AsyncResult.isInitial(h.queries.items);'''
+replace = '''const pending = false;'''
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "marks a footer as pending until the hook's list has arrived, so that it is never there without items and without the mark" }
 
 [[mutant]]
@@ -2461,15 +2469,15 @@ catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends
 [[mutant]]
 id = 'conversation-ui: a notice row cut by the outline has no first line'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'Struct.pick(entry.data, ["from", "firstLine"])'
-replace = 'Struct.pick(entry.data, ["from"])'
+find = 'Struct.pick(entry.data, ["from", "firstLine", "start"])'
+replace = 'Struct.pick(entry.data, ["from", "start"])'
 catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "is made from a notice the outline cut with the sending plugin and the first line only, and from a user's message that looks like one as a user row" }
 
 [[mutant]]
 id = 'conversation-ui: a notice row cut by the outline is read as one with its whole text'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '? Struct.pick(entry.data, ["from", "firstLine"])'
-replace = '? Struct.pick(entry.data, ["from", "text"])'
+find = '? Struct.pick(entry.data, ["from", "firstLine", "start"])'
+replace = '? Struct.pick(entry.data, ["from", "text", "start"])'
 catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "is made from a notice the outline cut with the sending plugin and the first line only, and from a user's message that looks like one as a user row" }
 
 [[mutant]]
@@ -3514,7 +3522,7 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "goes 
 [[mutant]]
 id = 'conversation-ui: a footer is never marked pending'
 file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
-find = '"data-pending": AsyncResult.isInitial(h.queries.items) ? "" : undefined,'
+find = '"data-pending": pending ? "" : undefined,'
 replace = '"data-pending": undefined,'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "marks a footer as pending until the hook's list has arrived, so that it is never there without items and without the mark" }
 
@@ -3524,3 +3532,107 @@ file = 'plugins/conversation-ui/src/ui/footer/time.ts'
 find = '"data-full": full,'
 replace = '"data-full": "",'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "writes the time in the user's zone, with the full date and time in its label and data-full, and no tab stop of its own" }
+
+[[mutant]]
+id = 'conversation-ui: the items of the replies show under a message'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = '(item) => item.under === under'
+replace = '() => true'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "shows the items that say under message under each message of the user, with its seq, time and text, and under no notice or reply" }
+
+[[mutant]]
+id = 'conversation-ui: a message without an item keeps an empty footer'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'if (under === "message" && items.length === 0 && !pending) return h.span;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "takes no room under a message when no plugin has an item for it" }
+
+[[mutant]]
+id = 'conversation-ui: the edited message is not dimmed'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = '...(draft.edit === undefined ? [] : [draft.edit.input]),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: a message on its way does not keep the rows dimmed'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'state._tag === "Sending" && replaces !== undefined'
+replace = 'false && replaces !== undefined'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed from the lowest message that a message being sent takes back, and dims nothing for one that failed" }
+
+[[mutant]]
+id = 'conversation-ui: a failed message keeps the rows dimmed'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'state._tag === "Sending" && replaces !== undefined'
+replace = 'replaces !== undefined'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed from the lowest message that a message being sent takes back, and dims nothing for one that failed" }
+
+[[mutant]]
+id = 'conversation-ui: the rows are dimmed from the newest taken back message'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'Math.min(...seqs)'
+replace = 'Math.max(...seqs)'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed from the lowest message that a message being sent takes back, and dims nothing for one that failed" }
+
+[[mutant]]
+id = 'conversation-ui: the row at the edited seq is not dimmed'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = 'first >= dimFrom'
+replace = 'first > dimFrom'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: the conversation dims nothing'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'value.rows, dimmedOf(h.queries.dimmed)'
+replace = 'value.rows'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: a notice row leaves out the start of its work'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'Struct.pick(entry.data, ["from", "text", "start"])'
+replace = 'Struct.pick(entry.data, ["from", "text"])'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time" }
+
+[[mutant]]
+id = 'conversation-ui: the conversation never learns of an edit'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'Stream.changes,'
+replace = 'Stream.take(0),'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: a row of an entry without a key is not read'
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'key: Schema.NullOr(Schema.String),'
+replace = 'key: Schema.String,'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows a turn as the user's message, one steps row for its thinking and tool calls with each call's result, and the reply, and leaves out run-start, model and a run that ended Done" }
+[[mutant]]
+id = 'conversation-ui: a footer item cannot ask for the place under a message'
+file = 'plugins/conversation-ui/src/footer.ts'
+find = 'under: Schema.optionalKey(Schema.Literal("message")),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "shows the items that say under message under each message of the user, with its seq, time and text, and under no notice or reply" }
+
+[[mutant]]
+id = 'conversation-ui: the query of the dimmed rows is not provided'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'Layer.provide(dimmed),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: Undo restores nothing'
+file = 'plugins/conversation-ui/src/ui/new-page/restore.ts'
+find = 'drafts.restore(session),'
+replace = 'undefined as never,'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "says that the draft was discarded, without a message field, and Undo brings the page back and asks the window to go to its message field" }
+
+[[mutant]]
+id = 'conversation-ui: the steps row after a message with a footer sits 34 px under it'
+file = 'plugins/conversation-ui/src/ui/row-list.module.css'
+find = '''  margin-top: -13px;'''
+replace = '''  margin-top: 4px;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "keeps the gap of 17 px between a message and the steps row after it, with Edit and the steps toggle both clickable over their shared line, the steps opened or not" }

@@ -16,6 +16,7 @@ export const makeUpload = Effect.gen(function* () {
     SynchronizedRef.SynchronizedRef<ImageRef | undefined>
   >();
   return (session: SessionId, image: DraftImage) => {
+    if (image.sent !== undefined) return Effect.succeed(image.sent);
     const reference =
       references.get(image) ?? SynchronizedRef.makeUnsafe<ImageRef | undefined>(undefined);
     references.set(image, reference);

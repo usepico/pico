@@ -13,7 +13,9 @@ import {
 } from "./api.ts";
 import { foldRows } from "./rows.ts";
 import { archivedNotice } from "./ui/archived/notice.ts";
-import { ConversationView, restore } from "./ui/conversation.ts";
+import { ConversationView } from "./ui/conversation.ts";
+import { dimmed } from "./ui/rows/dimmed.ts";
+import { restore } from "./ui/new-page/restore.ts";
 import { rows } from "./ui/rows/rows-query.ts";
 import { focusMessage } from "./ui/focus-message.ts";
 import { HeldEntries } from "./ui/rows/held-entries.ts";
@@ -39,6 +41,7 @@ export default UiPlugin.define(ConversationUi, {
       Conversation.toLayer(ConversationView).pipe(
         Layer.provide([sideList, pages, restore, choose, workspaces]),
         Layer.provide(seen),
+        Layer.provide(dimmed),
       ),
       ...rowViews,
       archivedNotice,

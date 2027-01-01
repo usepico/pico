@@ -1,0 +1,41 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+
+.button:hover {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--primary);
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+@media (pointer: coarse) {
+  .button {
+    justify-content: center;
+    height: 40px;
+    min-width: 40px;
+  }
+}

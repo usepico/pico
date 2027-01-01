@@ -6,17 +6,8 @@ import { ActionName } from "@usepico/kernel-api";
 import { isForeign, LoopEntry, noTurn, turnAfter } from "@usepico/loop/api";
 import { titleKind } from "@usepico/titles/api";
 import type { Entry, Seq } from "@usepico/transcript/api";
-import { type Row, rowTypes } from "./api.ts";
+import { type Row, rowTypes, SeedData } from "./api.ts";
 import { outlineEntry } from "./outline.ts";
-
-// The data of a seed row: the entry it stands for, less its seq, which the row's seqs hold, and its
-// session.
-export const SeedData = Schema.Struct({
-  kind: Schema.String,
-  key: Schema.NullOr(Schema.String),
-  at: Schema.Finite,
-  data: Schema.Json,
-});
 
 export const seedRows = (entries: ReadonlyArray<Entry>): ReadonlyArray<Row> =>
   entries.map((entry) => ({
@@ -147,10 +138,13 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
               each.key,
               each.seqs,
               isCut(entry)
-                ? Struct.pick(entry.data, ["from", "firstLine"])
-                : Struct.pick(entry.data, ["from", "text"]),
+                ? Struct.pick(entry.data, ["from", "firstLine", "start"])
+                : Struct.pick(entry.data, ["from", "text", "start"]),
             )
-          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
+          : row(rowTypes.user, each.key, each.seqs, {
+              ...Struct.pick(entry.data, ["text", "images"]),
+              at,
+            }),
         at,
       );
     } else if (entry.kind === "model") {

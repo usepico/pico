@@ -2,7 +2,9 @@ export { Copies } from "./copies.ts";
 export { Daemon, type DaemonFailed } from "./daemon.ts";
 export {
   atHead,
+  cancelEdit,
   Draft,
+  type DraftEdit,
   type DraftImage,
   DraftImageId,
   type DraftMessage,
@@ -14,9 +16,11 @@ export {
   draftTitle,
   headOf,
   isBlank,
+  isEmpty,
   isSending,
   type Move,
   noWorkspace,
+  startEdit,
 } from "./drafts.ts";
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./system/folder-dialog.ts";

@@ -8,9 +8,11 @@ import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
-import { Drafts, icon, Layout } from "@usepico/ui/client";
+import { icon, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, NewWorkspace } from "../api.ts";
+import { DimmedFrom, dimmedOf } from "./rows/dimmed.ts";
+import { Restore } from "./new-page/restore.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
 import { Rows } from "./rows/rows-query.ts";
@@ -25,18 +27,6 @@ import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
 import { latestAttribute, WatchAway } from "./scroll/latest.ts";
 import { Sides } from "./sides.ts";
-
-class Restore extends Command.Service<Restore>()("pico/conversation-ui/Restore", {
-  args: { session: SessionId },
-}) {}
-
-export const restore = Restore.toLayer(
-  Drafts.useSync(
-    (drafts) =>
-      ({ session }) =>
-        drafts.restore(session),
-  ),
-);
 
 const ConversationMessage = UiSchema.TaggedEnum({
   ClickedUndo: {},
@@ -129,6 +119,7 @@ export const ConversationView = Html.component({
       onChange: () => ConversationMessage.WorkspacesChanged(),
     },
     rows: { query: Rows, args: ($) => ({ session: $.props.session }) },
+    dimmed: { query: DimmedFrom, args: ($) => ({ session: $.props.session }) },
     page: { query: PageOf, args: ($) => ({ session: $.props.session }) },
   },
 }).make({
@@ -246,7 +237,7 @@ export const ConversationView = Html.component({
               .class(styles.column)
               .attr(throughAttribute, value.through === null ? "" : String(value.through))
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(rowsOf(h, "rows", session, value.rows)),
+              .children(rowsOf(h, "rows", session, value.rows, dimmedOf(h.queries.dimmed))),
         }),
     });
     return h.section

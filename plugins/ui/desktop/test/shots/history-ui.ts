@@ -8,7 +8,7 @@ const id = (n: number) => `01KDVDNA006WS0A7AS7VS1T6H${n}`;
 export const historyUi: PluginShots = {
   plugin: "history-ui",
   home: "own",
-  size: { width: 900, height: 360 },
+  size: { width: 900, height: 380 },
   prepare: (scene) =>
     Effect.gen(function* () {
       const billing = yield* scene.workspace("billing");
@@ -38,6 +38,7 @@ export const historyUi: PluginShots = {
           .fill("webhook");
       },
       wait: "text=/retries three times/",
+      withoutScrollbars: true,
       shoot: ["body"],
     },
   ],

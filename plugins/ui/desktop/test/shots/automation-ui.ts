@@ -77,6 +77,7 @@ export const automationUi: PluginShots = {
         await page.getByText("Last 2: none failed").waitFor();
       },
       wait: 'nav[aria-label="Automations"] button[title^="acme/shop#7"]:has-text("2h")',
+      withoutScrollbars: true,
       shoot: ["body"],
     },
   ],

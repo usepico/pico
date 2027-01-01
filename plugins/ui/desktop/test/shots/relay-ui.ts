@@ -69,7 +69,7 @@ const madeUp = async (page: Page) => {
 export const relayUi: PluginShots = {
   plugin: "relay-ui",
   home: "own",
-  size: { width: 900, height: 480 },
+  size: { width: 900, height: 540 },
   toml: '[plugins."@usepico/relay"]\nenabled = true\n',
   prepare: (scene) =>
     Effect.andThen(
@@ -101,6 +101,7 @@ export const relayUi: PluginShots = {
           throw new Error("the page shows a link that is not the made-up one");
       },
       wait: 'li:has-text("Ben\'s tablet")',
+      withoutScrollbars: true,
       shoot: ["body"],
     },
   ],

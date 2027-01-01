@@ -24,9 +24,11 @@ it.live("keeps looking at its interval when the wall clock is set back an hour",
     let looks = 0;
     const poked = yield* pulse;
     const fiber = yield* Effect.forkScoped(
-      loop(poked, "file", () => Effect.sync(() => void looks++)).pipe(
-        Effect.provideService(Clock.Clock, wall),
-      ),
+      loop(poked, "file", () =>
+        Effect.sync(() => {
+          looks++;
+        }),
+      ).pipe(Effect.provideService(Clock.Clock, wall)),
     );
     yield* Effect.sleep("30 millis");
     skew = 3_600_000;

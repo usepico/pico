@@ -12,7 +12,8 @@ import {
   SetSheet,
   SwitchHost,
 } from "@usepico/ui-mobile/api";
-import { BarPage, placing } from "@usepico/ui-mobile/bar-page";
+import { BarPage, placing, Release } from "@usepico/ui-mobile/bar-page";
+import { Message } from "./view/sheet.ts";
 
 const attempted = (command: Parameters<typeof Command.match>[0]) =>
   command.pipe(
@@ -222,6 +223,7 @@ describe("the sheet", () => {
       const scene = yield* shows(ready(hosts(3), id(0), true));
       scene
         .click(button("lab"))
+        .resolve(Release, Message.Untouched())
         .resolve(SwitchHost, Component.noop)
         .loaded("hosts", ready(hosts(3), id(2), false))
         .expect(HtmlLocator.role("dialog", { name: "Hosts" }))

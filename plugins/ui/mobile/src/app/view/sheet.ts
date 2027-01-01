@@ -17,6 +17,10 @@ export const Message = UiSchema.TaggedEnum({
   Grabbed: { y: Schema.Finite },
   Dragged: { y: Schema.Finite },
   Released: {},
+  // A finger is on the rows of the sheet, lifted from them, or taken from them by a scroll.
+  Touched: {},
+  Lifted: {},
+  Untouched: {},
   Succeeded: {},
 });
 
@@ -83,11 +87,18 @@ export const sheetOf = (
             .on("pointercancel", () => Message.Released())
             .children(
               h.span.class("pico-handle").attr("aria-hidden", "true"),
-              h.h2.attr("id", h.id("sheet-title")).children("Hosts"),
+              // With waiting sessions the list starts at "Needs you", and the dialog keeps its name for a screen reader.
+              h.h2
+                .attr("id", h.id("sheet-title"))
+                .class(rows.length === 0 ? undefined : "pico-sr")
+                .children("Hosts"),
             ),
           h.div
             .key("lists")
             .class("pico-sheet-lists")
+            .on("pointerdown", () => Message.Touched())
+            .on("pointerup", () => Message.Lifted())
+            .on("pointercancel", () => Message.Untouched())
             .children(
               rows.length === 0
                 ? undefined

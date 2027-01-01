@@ -1,10 +1,11 @@
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
 import { markView } from "@usepico/host-mark";
-import { type CountsView, CountsState } from "../api.ts";
+import { CountsState, CountsView } from "../api.ts";
 import { badgeText, lookOf, needs as needsText, waitingOf } from "./say.ts";
 import { type H, Message, sheetOf } from "./sheet.ts";
 import {
@@ -16,6 +17,13 @@ import {
   SetSheet,
   SwitchHost,
 } from "../../page/api.ts";
+
+// How long the rows of the sheet stand still after a finger left them, for the click that follows.
+const CLICK_WITHIN = "300 millis";
+
+export const Release = Command.make("pico/ui-mobile/ReleaseRows", { args: {} }, () =>
+  Effect.sleep(CLICK_WITHIN).pipe(Effect.as(Message.Untouched())),
+);
 
 // How far down the sheet is dragged before letting go closes it.
 const CLOSE_AT = 60;
@@ -135,6 +143,9 @@ export const BarPage = Html.component({
     // Where the finger that pulls the sheet down started, and how far it has gone.
     from: Schema.NullOr(Schema.Finite),
     pulled: Schema.Finite,
+    // The counts the sheet draws from the moment a finger lands on its rows until the tap is over, so that a row that moves
+    // under the finger does not take a tap meant for another.
+    held: Schema.NullOr(CountsView),
   }),
   message: Message,
   queries: {
@@ -142,12 +153,12 @@ export const BarPage = Html.component({
     counts: { query: CountsState, args: () => ({}) },
   },
 }).make({
-  init: () => ({ from: null, pulled: 0 }),
+  init: () => ({ from: null, pulled: 0, held: null }),
   update: {
     PressedHost: ($, { hostId }) =>
-      $.evolve({ from: null, pulled: 0 }).run(SwitchHost.make({ hostId }).pipe(Command.asNoop)),
+      $.evolve({ from: null, pulled: 0, held: null }).run(SwitchHost.make({ hostId }).pipe(Command.asNoop)),
     PressedWaiting: ($, { hostId, session }) =>
-      $.evolve({ from: null, pulled: 0 }).run(
+      $.evolve({ from: null, pulled: 0, held: null }).run(
         OpenSession.make({ hostId, session }).pipe(Command.asNoop),
       ),
     PressedSheet: ($) =>
@@ -188,6 +199,10 @@ export const BarPage = Html.component({
       ),
     OpenedScreen: ($, { add }) =>
       add ? $.run(AskPairing.make({ scan: false }).pipe(Command.asNoop)) : $.model,
+    Touched: ($) =>
+      $.evolve({ held: Option.getOrNull(AsyncResult.value($.queries.counts)) }),
+    Lifted: ($) => $.run(Release.make({})),
+    Untouched: ($) => $.evolve({ held: null }),
     Grabbed: ($, { y }) => $.evolve({ from: y, pulled: 0 }),
     Dragged: ($, { y }) =>
       $.model.from === null ? $.model : $.evolve({ pulled: Math.max(0, y - $.model.from) }),
@@ -231,7 +246,15 @@ export const BarPage = Html.component({
           view.sheet || view.bar === "away",
           counts,
         ),
-        sheetOf(h, view.hosts, view.current, view.sheet, model.pulled, model.from !== null, counts),
+        sheetOf(
+          h,
+          view.hosts,
+          view.current,
+          view.sheet,
+          model.pulled,
+          model.from !== null,
+          model.held ?? counts,
+        ),
       );
   },
 });

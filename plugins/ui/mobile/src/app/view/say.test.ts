@@ -41,15 +41,15 @@ describe("the words of the bar and the sheet", () => {
     expect(
       [0, 59, 60, 125, 3600, 7300, 90_000].map((s) => waitingText(NOW - s * 1000, NOW)),
     ).toStrictEqual([
-      "waiting less than 1 min",
-      "waiting less than 1 min",
+      "just now",
+      "just now",
       "waiting 1 min",
       "waiting 2 min",
       "waiting 1 h",
       "waiting 2 h",
       "waiting 1 d",
     ]);
-    expect(waitingText(NOW + 5000, NOW)).toBe("waiting less than 1 min");
+    expect(waitingText(NOW + 5000, NOW)).toBe("just now");
   });
 
   it("says each state in its words, with the icon that goes with it", () => {

@@ -1919,3 +1919,220 @@ file = 'plugins/ui/mobile/src/page/stack/bar.ts'
 find = '`Back. ${others === 1'
 replace = '`Back ${others === 1'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/bar.test.ts', title = "says how many sessions wait on the user's other hosts, to the eye and to VoiceOver, and names no host" }
+
+[[mutant]]
+id = "phone counts: a defect ends the host's watch"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (Cause.hasInterrupts(exit.cause)) return yield* Effect.interrupt;'
+replace = 'if (Cause.hasDies(exit.cause)) return yield* Effect.failCause(exit.cause);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "treats a defect of the connection as a connection that ended badly: no count, a try again, no other host touched" }
+
+[[mutant]]
+id = "phone counts: an older pico's answer keeps the first loss"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = '            endedAt = null;'
+replace = '            void 0;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says when an older pico's connection ended, by the last loss and not the first, and tries at once again" }
+
+[[mutant]]
+id = "phone counts: a host that hangs up resets the backoff"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (lasted) failures = 0;'
+replace = 'failures = 0;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "does not dial faster than the backoff for a host that answers and hangs up" }
+
+[[mutant]]
+id = "phone counts: a connection that lived a moment is kept"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'ended - opened >= Duration.toMillis(WORTH_KEEPING)'
+replace = 'ended - opened >= 0'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "does not dial faster than the backoff for a host that answers and hangs up" }
+
+[[mutant]]
+id = "phone counts: the phone coming online does not start the backoff over"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (woke) failures = 0;'
+replace = 'if (woke) failures = failures;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries at once after a connection that lived, then 1, 2, 4, 8, 16 and 30 seconds, and starts over when the phone is online" }
+
+[[mutant]]
+id = "phone counts: a try after a lost connection waits for the backoff"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = '        ? 0'
+replace = '        ? 1'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries at once after a connection that lived, then 1, 2, 4, 8, 16 and 30 seconds, and starts over when the phone is online" }
+
+[[mutant]]
+id = "phone counts: the backoff stops at 16 seconds"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'BACKOFF_SECONDS = [1, 2, 4, 8, 16, 30]'
+replace = 'BACKOFF_SECONDS = [1, 2, 4, 8, 16, 16]'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries at once after a connection that lived, then 1, 2, 4, 8, 16 and 30 seconds, and starts over when the phone is online" }
+
+[[mutant]]
+id = "phone counts: an expired pairing is saved as unpaired"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'reason.error.failure === "refused"'
+replace = '(reason.error.failure === "refused" || reason.error.failure === "expired")'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "saves a refusal with the token it was refused with, and dials that pairing no more; an expired one is dialed again" }
+
+[[mutant]]
+id = "phone counts: a refusal is not saved"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'yield* Effect.ignore(shell.unpair(hostId, paired.token));'
+replace = 'void 0;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "saves a refusal with the token it was refused with, and dials that pairing no more; an expired one is dialed again" }
+
+[[mutant]]
+id = "phone counts: a connection that ended goes offline at once"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'const KEPT_LOOK = Duration.seconds(3);'
+replace = 'const KEPT_LOOK = Duration.seconds(0);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps a lost host's look for 3 seconds, then says when the connection ended; a later try changes nothing" }
+
+[[mutant]]
+id = "phone counts: a connection that ended keeps its look for ever"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'const KEPT_LOOK = Duration.seconds(3);'
+replace = 'const KEPT_LOOK = Duration.hours(3);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps a lost host's look for 3 seconds, then says when the connection ended; a later try changes nothing" }
+
+[[mutant]]
+id = "phone counts: a failed try after a loss does not say offline"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = '} else if (!live && endedAt !== null) {'
+replace = '} else if (false) {'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Offline at the loss as soon as the try that follows it fails" }
+
+[[mutant]]
+id = "phone counts: a look from before the background is kept for ever"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'const FIRST_ANSWER = Duration.seconds(5);'
+replace = 'const FIRST_ANSWER = Duration.hours(5);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "turns a look kept from before the background into Offline when the host does not answer within 5 seconds" }
+
+[[mutant]]
+id = "phone counts: a host that never answered says connecting for ever"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'const FIRST_ANSWER = Duration.seconds(5);'
+replace = 'const FIRST_ANSWER = Duration.hours(5);'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Offline with no time for a host that never answered, after 5 seconds and not before" }
+
+[[mutant]]
+id = "phone counts: the connections stay open in the background"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (paired !== undefined && read.front)'
+replace = 'if (paired !== undefined)'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "closes every connection in the background, keeps the looks, and opens again in front" }
+
+[[mutant]]
+id = "phone counts: a removed host keeps its line"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (listed.has(hostId)) continue;'
+replace = 'continue;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "ends a removed host's connection and line, and opens one again on Undo" }
+
+[[mutant]]
+id = "phone counts: a pico from before the stream is asked again"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'Effect.catchTag("ActionFailed", () => Effect.andThen(answered(null), Effect.never))'
+replace = 'Effect.catchTag("ActionFailed", () => answered(null))'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Connected with no count for a pico that refuses the stream, and asks it once on that connection" }
+
+[[mutant]]
+id = "phone counts: a replaced pairing does not wait for the old connection"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'const before = closing.get(paired.hostId);'
+replace = 'const before = undefined;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps one connection at a time through every replacement of a host's pairing" }
+
+[[mutant]]
+id = "phone counts: a closing connection does not wait for the one before it"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'const before = closing.get(hostId);'
+replace = 'const before = undefined;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps one connection at a time through every replacement of a host's pairing" }
+
+[[mutant]]
+id = "phone counts: updates come at once"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'Stream.tap(() => Effect.sleep(UPDATE_EVERY))'
+replace = 'Stream.tap(() => Effect.void)'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "lets a host's view change at most four times a second" }
+
+[[mutant]]
+id = "phone say: a wait under a minute says minutes"
+file = 'plugins/ui/mobile/src/app/view/say.ts'
+find = 'if (minutes < 1) return "just now";'
+replace = 'if (minutes < 1) return "waiting 0 min";'
+catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "writes how long a session waits, and never a negative time" }
+
+[[mutant]]
+id = "phone sheet: the dialog's title stays above Needs you"
+file = 'plugins/ui/mobile/src/app/view/sheet.ts'
+find = '.class(rows.length === 0 ? undefined : "pico-sr")'
+replace = '.class(undefined)'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the dialog's name Hosts and starts the list with Needs you when sessions wait" }
+
+[[mutant]]
+id = "phone sheet: rows move under a finger"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'model.held ?? counts,'
+replace = 'counts,'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
+
+[[mutant]]
+id = "phone sheet: a finger on the rows holds nothing"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '$.evolve({ held: Option.getOrNull(AsyncResult.value($.queries.counts)) }),'
+replace = '$.model,'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
+
+[[mutant]]
+id = "phone sheet: the rows stay held after the finger is gone"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'Untouched: ($) => $.evolve({ held: null }),'
+replace = 'Untouched: ($) => $.model,'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
+
+[[mutant]]
+id = "phone existing: a deleted session is opened"
+file = 'plugins/ui/mobile/src/page/service/existing.ts'
+find = 'return !(asked._tag === "Success" && asked.output === null);'
+replace = 'return true;'
+catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "drops a session that was deleted, and keeps one that is there" }
+
+[[mutant]]
+id = "phone existing: a pico that is not connected yet is not waited for"
+file = 'plugins/ui/mobile/src/page/service/existing.ts'
+find = 'Stream.filter((link) => link._tag === "Connected"),'
+replace = 'Stream.filter(() => true),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "waits for a connection that is not there yet, and then drops a deleted session" }
+
+[[mutant]]
+id = "phone existing: a pico that does not answer is waited for for ever"
+file = 'plugins/ui/mobile/src/page/service/existing.ts'
+find = 'Effect.timeoutOrElse({ duration: WAIT, orElse: () => Effect.succeed(true) }),'
+replace = 'Effect.map((kept) => kept),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "opens the session all the same when no connection comes within 5 seconds" }
+
+[[mutant]]
+id = "phone open sessions: the page does not listen at once"
+file = 'plugins/ui/mobile/src/page/stack/open-sessions.ts'
+find = '{ startImmediately: true },'
+replace = '{},'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "listens before its caller goes on, so that the page can say that it does" }
+
+[[mutant]]
+id = "phone open sessions: the session is not the conversation's"
+file = 'plugins/ui/mobile/src/page/stack/open-sessions.ts'
+find = 'props: { session },'
+replace = 'props: {},'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "opens each session once as a conversation tab, and again for another one" }
+
+[[mutant]]
+id = "phone stack: the page never listens for sessions"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'yield* openSessions(openSession, open);'
+replace = 'void 0;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "listens for the sessions that the app opens before it says where the page is" }

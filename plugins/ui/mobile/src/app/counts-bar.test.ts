@@ -1,10 +1,12 @@
 import { describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Component from "effect/ui/Component";
+import * as Locator from "effect/ui/testing/Locator";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import { type HostRow, OpenSession, SwitchHost } from "@usepico/ui-mobile/api";
-import { BarPage } from "@usepico/ui-mobile/bar-page";
+import { BarPage, Release } from "@usepico/ui-mobile/bar-page";
+import { Message } from "./view/sheet.ts";
 import type { CountsView, Line } from "@usepico/ui-mobile/counts-api";
 
 const id = (at: number) => at.toString(16).repeat(64);
@@ -128,8 +130,60 @@ describe("what the bar says of the other hosts", () => {
         scene.expect(button("Waiting for your answer. lab, waiting 1 min")).toExist();
         scene
           .click(button("Waiting for your answer. lab, waiting 1 min"))
+          .resolve(Release, Message.Untouched())
           .resolve(OpenSession, Component.noop);
       }),
+  );
+
+  it.effect(
+    "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone",
+    () =>
+      Effect.gen(function* () {
+        const counts = (lines: Record<number, Line>): CountsView => ({
+          now: NOW,
+          clock: { locale: "en-GB", hour12: false, timeZone: "UTC" },
+          lines: Object.fromEntries(
+            hostsOf(3).map((host, at) => [host.hostId, lines[at] ?? { _tag: "Connecting" }]),
+          ),
+        });
+        const scene = yield* shows(
+          3,
+          {
+            0: connected([]),
+            1: connected([asked("g", 5, "Publish to npm?")]),
+            2: connected([asked("l", 3, "Run the migration?")]),
+          },
+          true,
+        );
+        // A finger lands on the heading of the list: the rows are held from then on.
+        scene
+          .click(HtmlLocator.role("heading", { name: "Needs you" }))
+          .loaded(
+            "counts",
+            counts({
+              0: connected([]),
+              1: connected([asked("g", 5, "Publish to npm?")]),
+              2: connected([asked("x", 9, "Delete the branch?"), asked("l", 3, "Run the migration?")]),
+            }),
+          )
+          .expect(button("Delete the branch?. lab, waiting 9 min"))
+          .toBeAbsent()
+          .expect(button("Run the migration?. lab, waiting 3 min"))
+          .toExist()
+          .resolve(Release, Message.Untouched())
+          .expect(button("Delete the branch?. lab, waiting 9 min"))
+          .toExist();
+      }),
+  );
+
+  it.effect("keeps the dialog's name Hosts and starts the list with Needs you when sessions wait", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(2, { 1: connected([asked("g", 2)]) }, true);
+      scene.expect(HtmlLocator.role("dialog", { name: "Hosts" })).toExist();
+      scene.expect(Locator.className("pico-sr")).toExist();
+      const idle = yield* shows(2, { 1: connected([]) }, true);
+      idle.expect(Locator.className("pico-sr")).toBeAbsent();
+    }),
   );
 
   it.effect("says each host's state at the right end of its row in the sheet", () =>

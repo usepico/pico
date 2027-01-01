@@ -46,6 +46,14 @@ describe("the phone's stack of pages", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect("listens for the sessions that the app opens before it says where the page is", () =>
+    Effect.gen(function* () {
+      const phone = yield* show;
+      yield* settled(() => phone.said.includes("atRoot"));
+      expect(phone.said.slice(0, 2)).toStrictEqual(["listens", "atRoot"]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element",
     () =>

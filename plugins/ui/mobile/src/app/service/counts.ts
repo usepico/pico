@@ -1,13 +1,16 @@
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
-import * as Result from "effect/Result";
+import * as Exit from "effect/Exit";
+import type * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { Client } from "@usepico/server/protocol";
 import { relayed } from "@usepico/ui-page/front-end";
 import { Saved } from "../../page/service/which-pico.ts";
 import { type Clock as PhoneClock, type CountsView, type Line } from "../api.ts";
@@ -58,6 +61,22 @@ export interface CountsShell {
   readonly random?: () => number;
 }
 
+// What the service needs of a connection to a host. The relay is the external boundary: the tests dial through their own.
+export interface Connection {
+  readonly client: Pick<Client, "subscribe">;
+  readonly closed: Effect.Effect<unknown>;
+}
+
+export type Dial = (paired: typeof Saved.Type & { readonly _tag: "Paired" }) => {
+  readonly open: Effect.Effect<Connection, { readonly failure: string }, Scope.Scope>;
+};
+
+const relay: Dial = (paired) =>
+  relayed(
+    { hostKey: paired.hostKey, routes: paired.routes },
+    { deviceId: paired.deviceId, token: paired.token },
+  );
+
 type Lines = Readonly<Record<string, Line>>;
 
 const sameLine = (a: Line | undefined, b: Line) => JSON.stringify(a) === JSON.stringify(b);
@@ -77,9 +96,11 @@ export const waitingOf = (line: Line | undefined) =>
   line?._tag === "Connected" && line.attention !== null ? line.attention.waiting.length : 0;
 
 // One host's connection for counts: dials, asks once for the attention stream, and keeps the host's line right. It ends
-// when the host refuses the phone, and otherwise when its scope closes.
+// when the host refuses the phone, and otherwise when its scope closes. Whatever goes wrong below the value level, a
+// frame that is no answer included, is a connection that ended badly.
 const watch = (
   shell: CountsShell,
+  dial: Dial,
   lines: SubscriptionRef.SubscriptionRef<Lines>,
   online: PubSub.PubSub<void>,
   paired: typeof Saved.Type & { readonly _tag: "Paired" },
@@ -92,17 +113,20 @@ const watch = (
         if (line === undefined || sameLine(now[hostId], line)) return now;
         return { ...now, [hostId]: line };
       });
-    const target = relayed(
-      { hostKey: paired.hostKey, routes: paired.routes },
-      { deviceId: paired.deviceId, token: paired.token },
-    );
+    const target = dial(paired);
     const random = shell.random ?? Math.random;
-    const wake = yield* PubSub.subscribe(online);
     const answers = yield* Ref.make(0);
+    let endedAt: number | null = null;
+    // The one place where a host has answered: its line is live again, and a later loss is a new one.
     const answered = (attention: ReturnType<typeof attentionOf>) =>
       Effect.andThen(
         Ref.update(answers, (n) => n + 1),
-        set(() => ({ _tag: "Connected", attention })),
+        Effect.andThen(
+          Effect.sync(() => {
+            endedAt = null;
+          }),
+          set(() => ({ _tag: "Connected", attention })),
+        ),
       );
     // A look that was kept from before is only kept until the host answers.
     yield* Effect.forkScoped(
@@ -120,42 +144,38 @@ const watch = (
       ),
     );
     let failures = 0;
-    let endedAt: number | null = null;
     for (;;) {
       const opened = yield* Clock.currentTimeMillis;
       let live = false;
-      const outcome = yield* Effect.gen(function* () {
+      const exit = yield* Effect.gen(function* () {
         const { client, closed } = yield* target.open;
         live = true;
         const read = Effect.gen(function* () {
           const values = yield* client.subscribe(ATTENTION, {});
-          yield* Stream.runForEach(values, (json) =>
-            Effect.andThen(
-              Effect.sync(() => {
-                failures = 0;
-                endedAt = null;
-              }),
-              answered(attentionOf(json)),
-            ),
-          );
+          yield* Stream.runForEach(values, (json) => answered(attentionOf(json)));
         }).pipe(
           // A pico from before the stream, or a host that refuses it: connected, and asked no more on this connection.
           Effect.catchTag("ActionFailed", () => Effect.andThen(answered(null), Effect.never)),
         );
         yield* Effect.raceFirst(read, closed);
-      }).pipe(Effect.scoped, Effect.result);
+      }).pipe(Effect.scoped, Effect.exit);
       const ended = yield* Clock.currentTimeMillis;
-      if (
-        Result.isFailure(outcome) &&
-        "failure" in outcome.failure &&
-        (outcome.failure.failure === "refused" || outcome.failure.failure === "expired")
-      ) {
-        yield* set(() => ({ _tag: "Refused" }));
-        yield* Effect.ignore(shell.unpair(hostId, paired.token));
-        return;
+      if (Exit.isFailure(exit)) {
+        if (Cause.hasInterrupts(exit.cause)) return yield* Effect.interrupt;
+        const refused = exit.cause.reasons.some(
+          (reason) =>
+            Cause.isFailReason(reason) &&
+            typeof reason.error === "object" &&
+            reason.error !== null &&
+            "failure" in reason.error &&
+            reason.error.failure === "refused",
+        );
+        if (refused) {
+          yield* set(() => ({ _tag: "Refused" }));
+          yield* Effect.ignore(shell.unpair(hostId, paired.token));
+          return;
+        }
       }
-      const lived = ended - opened;
-      const wasLive = live && lived >= Duration.toMillis(WORTH_KEEPING);
       if (live && endedAt === null) {
         endedAt = ended;
         const since = ended;
@@ -165,9 +185,7 @@ const watch = (
             Effect.andThen(Ref.get(answers)),
             Effect.flatMap((n) =>
               n === seen
-                ? set((line) =>
-                    line?._tag === "Connected" ? { _tag: "Offline", since } : undefined,
-                  )
+                ? set((line) => (line?._tag === "Connected" ? { _tag: "Offline", since } : undefined))
                 : Effect.void,
             ),
           ),
@@ -176,15 +194,21 @@ const watch = (
         const since = endedAt;
         yield* set((line) => (line?._tag === "Connected" ? { _tag: "Offline", since } : undefined));
       }
-      const seconds =
-        wasLive && failures === 0
-          ? 0
-          : (BACKOFF_SECONDS[Math.min(failures, BACKOFF_SECONDS.length - 1)] ?? 30) *
-            (1 + random() / 4);
-      failures += 1;
+      // Only a connection that lived makes the next try follow at once and the backoff start over.
+      const lasted = live && ended - opened >= Duration.toMillis(WORTH_KEEPING);
+      if (lasted) failures = 0;
+      const seconds = lasted
+        ? 0
+        : (BACKOFF_SECONDS[Math.min(failures, BACKOFF_SECONDS.length - 1)] ?? 30) *
+          (1 + random() / 4);
+      if (!lasted) failures += 1;
+      // Only a phone that comes online during the wait ends it.
       const woke = yield* Effect.raceFirst(
         Effect.as(Effect.sleep(Duration.seconds(seconds)), false),
-        Effect.as(PubSub.take(wake), true),
+        Effect.as(
+          Effect.scoped(Effect.flatMap(PubSub.subscribe(online), (wake) => PubSub.take(wake))),
+          true,
+        ),
       );
       if (woke) failures = 0;
     }
@@ -192,7 +216,7 @@ const watch = (
 
 // The connections of the app's own page for counts: one for each paired host, ever, while the app is in front, and the
 // line each host shows. A host's line outlives its connection, so coming back from the background keeps the looks.
-export const Counts = (shell: CountsShell) =>
+export const Counts = (shell: CountsShell, dial: Dial = relay) =>
   Effect.gen(function* () {
     const lines = yield* SubscriptionRef.make<Lines>({});
     const clock = yield* Ref.make<PhoneClock>({ locale: "en-US", hour12: false, timeZone: "UTC" });
@@ -216,11 +240,26 @@ export const Counts = (shell: CountsShell) =>
         const paired = pairedOf(pairing);
         if (paired !== undefined && read.front) wanted.set(keyOf(paired), paired);
       }
-      // A connection that is slow to close delays no other host: the host's next connection waits for it instead.
+      // A connection that is slow to close delays no other host: the host's next connection waits for it instead, and
+      // for every one that closes before it.
       for (const [key, { hostId, fiber }] of running) {
         if (wanted.has(key)) continue;
         running.delete(key);
-        closing.set(hostId, yield* Effect.forkScoped(Fiber.interrupt(fiber)));
+        const before = closing.get(hostId);
+        const self: { fiber?: Fiber.Fiber<void> } = {};
+        self.fiber = yield* Effect.forkScoped(
+          Effect.andThen(
+            before === undefined ? Effect.void : Fiber.await(before),
+            Fiber.interrupt(fiber),
+          ).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (closing.get(hostId) === self.fiber) closing.delete(hostId);
+              }),
+            ),
+          ),
+        );
+        closing.set(hostId, self.fiber);
       }
       for (const [hostId] of started) {
         if (listed.has(hostId)) continue;
@@ -240,7 +279,7 @@ export const Counts = (shell: CountsShell) =>
         const fiber = yield* Effect.forkScoped(
           Effect.andThen(
             before === undefined ? Effect.void : Fiber.await(before),
-            Effect.scoped(watch(shell, lines, online, paired)),
+            Effect.scoped(watch(shell, dial, lines, online, paired)),
           ),
         );
         running.set(key, { hostId: paired.hostId, fiber });

@@ -40,10 +40,10 @@ export const sinceText = (since: number, now: number, { locale, hour12, timeZone
   ).format(since);
 };
 
-// How long a session has waited, for a row of the sheet. since is the host's clock, so a wait is never negative.
+// How long a session has waited, for a row of the sheet: "just now" for the first minute. since is the host's clock, so a wait is never negative.
 export const waitingText = (since: number, now: number) => {
   const minutes = Math.floor(Math.max(0, now - since) / 60_000);
-  if (minutes < 1) return "waiting less than 1 min";
+  if (minutes < 1) return "just now";
   if (minutes < 60) return `waiting ${minutes} min`;
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `waiting ${hours} h` : `waiting ${Math.floor(hours / 24)} d`;

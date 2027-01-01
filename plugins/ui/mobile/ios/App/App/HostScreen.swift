@@ -549,10 +549,14 @@ public final class HostScreen: UIViewController {
         }
         endSwipe()
         cover = .bar
-        if let page = liveView(hostId), page.root != .loading {
-            if page.listensOpen { page.deliver(session: session) }
-            refresh()
-            return
+        if let page = liveView(hostId) {
+            // A page that listens gets it now, whatever it has said of its root: it asked after its stack was there, and
+            // nothing would deliver it later. One that does not listen and has spoken is from before, and only shows its host.
+            if page.listensOpen || page.root != .loading {
+                if page.listensOpen { page.deliver(session: session) }
+                refresh()
+                return
+            }
         }
         let request = OpenRequest(hostId: hostId, session: session)
         openRequest = request

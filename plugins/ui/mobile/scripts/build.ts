@@ -113,6 +113,8 @@ const hosts = `
   .pico-sheet:focus { outline: none; }
   .pico-grab { flex: none; touch-action: none; padding-top: 8px; }
   .pico-handle { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: color-mix(in oklab, var(--foreground) 20%, transparent); }
+  .pico-grab h2.pico-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pico-sheet-layer:not(.pico-open) .host-mark circle { animation: none; }
   .pico-grab h2 { margin: 0; padding: 6px 11px 4px; font-size: 13.5px; font-weight: 550; color: var(--muted-foreground); }
   .pico-sheet-hosts { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
   .pico-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 11px; border: 0; border-radius: 14px; background: none; color: var(--foreground); font-size: 16.5px; text-align: left; }

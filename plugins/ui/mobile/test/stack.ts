@@ -124,14 +124,16 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       Effect.sync(() => told.push(each)),
     ).pipe(Effect.forkScoped);
     const drafts = yield* built;
+    // What the page told the app and asked of it, in order.
+    const said: Array<string> = [];
     yield* showStack(
       {
         bar,
         pages,
         hosts: () => {},
-        atRoot: () => Effect.succeed(false),
+        atRoot: () => Effect.sync(() => (said.push("atRoot"), false)),
         host: Stream.empty,
-        openSession: Stream.empty,
+        openSession: Stream.unwrap(Effect.sync(() => (said.push("listens"), Stream.empty))),
       },
       requests,
       tabs,
@@ -164,6 +166,7 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       for (const slide of slides.splice(0)) slide.end();
     };
     return {
+      said,
       context: drafts,
       drafts: Context.get(drafts as Context.Context<Drafts>, Drafts),
       pages,

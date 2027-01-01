@@ -231,6 +231,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const body = bodyOf(window, "guide.md");
         yield* promise(() => body.locator('img[alt="Dock"]').waitFor({ timeout: 30_000 }));
         yield* Effect.sleep("3 seconds");
+        yield* opener(window, "a.md");
+        yield* promise(() => bodyOf(window, "a.md").locator("img").waitFor({ timeout: 30_000 }));
+        yield* settled(
+          urlCounts(window),
+          ({ created, revoked }) => created - revoked === 1,
+          "20 seconds",
+        );
+        yield* closeTab(window, bodyOf(window, "a.md"));
+        yield* promise(() => window.page.locator('.dv-tab[aria-label="guide.md"]').click());
+        yield* promise(() => body.locator('img[alt="Dock"]').waitFor({ timeout: 30_000 }));
         yield* closeTab(window, body);
         yield* settled(
           urlCounts(window),
@@ -245,6 +255,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() => body.getByText("Last paragraph.").waitFor({ timeout: 30_000 }));
         expect(yield* promise(() => body.innerText())).toContain("Filler paragraph 1.");
+        yield* settled(
+          promise(() => body.innerText()),
+          (text) => text.includes("gone (available when connected to pico)"),
+          "20 seconds",
+        );
       }).pipe(Effect.scoped),
     420_000,
   );

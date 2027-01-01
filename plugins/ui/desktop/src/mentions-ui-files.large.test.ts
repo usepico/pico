@@ -171,7 +171,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const body = (text ?? "").slice(0, (text ?? "").indexOf("<mention"));
         for (const name of ["[id].tsx", "100%.md"]) expect(body, name).toContain(`@${name}`);
         const sentChips = yield* settled(
-          promise(() => page.getByLabel("User").locator("[data-mention]").allInnerTexts()),
+          promise(() =>
+            page
+              .getByTestId("conversation-ui/user-bubble")
+              .getByTestId("composer-ui/chip")
+              .allInnerTexts(),
+          ),
           (shown) => shown.length === names.length,
         );
         expect(sentChips).toStrictEqual(names.map((name) => `@${name}`));

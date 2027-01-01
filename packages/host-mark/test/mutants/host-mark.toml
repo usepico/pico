@@ -68,18 +68,18 @@ id = "host mark: the icon says it is idle whatever the state"
 file = 'packages/host-mark/src/index.ts'
 find = '"data-state": state,'
 replace = '"data-state": "idle",'
-catcher = { test = 'packages/host-mark/src/index.test.ts', title = "marks each lit dot for the breathing of a running host, a little after the one above and to the left of it" }
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "marks the icon of a running host for the breathing of the whole icon, and draws no dot apart" }
 
 [[mutant]]
-id = "host mark: every dot breathes at once"
+id = "host mark: the icon breathes a dot at a time"
 file = 'packages/host-mark/src/index.ts'
-find = 'style: `--d:${(i % 4) + (i >> 2)}`'
-replace = 'style: "--d:0"'
-catcher = { test = 'packages/host-mark/src/index.test.ts', title = "marks each lit dot for the breathing of a running host, a little after the one above and to the left of it" }
+find = '.host-mark[data-state="running"] { animation: host-mark-breathe 1.5s ease-in-out infinite; will-change: opacity; }'
+replace = '.host-mark[data-state="running"] circle { animation: host-mark-breathe 1.5s ease-in-out infinite; }'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "marks the icon of a running host for the breathing of the whole icon, and draws no dot apart" }
 
 [[mutant]]
 id = "host mark: the icon breathes with Reduce Motion"
 file = 'packages/host-mark/src/index.ts'
-find = '.host-mark circle { animation: none !important; }'
-replace = '.host-mark circle { }'
+find = '.host-mark { animation: none !important; }'
+replace = '.host-mark { }'
 catcher = { test = 'packages/host-mark/src/index.test.ts', title = "does not breathe with Reduce Motion" }

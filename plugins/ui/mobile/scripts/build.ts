@@ -89,7 +89,7 @@ const hosts = `
   .pico-hot { color: var(--primary); font-weight: 600; }
   .pico-hicon, .pico-hmore { position: relative; }
   .pico-badge { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 650; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--popover); pointer-events: none; }
-  .pico-hbar.pico-away .host-mark, .pico-hbar.pico-away .host-mark circle { animation: none; }
+  .pico-hbar.pico-away .host-mark { animation: none; }
   .pico-sheet-lists { flex: 1 1 auto; min-height: 0; overflow: auto; }
   .pico-sheet-heading { margin: 0; padding: 10px 11px 4px; font-size: 13.5px; font-weight: 550; color: var(--muted-foreground); }
   .pico-sheet-needs { margin: 0; padding: 0; list-style: none; }
@@ -114,7 +114,7 @@ const hosts = `
   .pico-grab { flex: none; touch-action: none; padding-top: 8px; }
   .pico-handle { display: block; width: 36px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: color-mix(in oklab, var(--foreground) 20%, transparent); }
   .pico-grab h2.pico-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .pico-sheet-layer:not(.pico-open) .host-mark circle { animation: none; }
+  .pico-sheet-layer:not(.pico-open) .host-mark { animation: none; }
   .pico-grab h2 { margin: 0; padding: 6px 11px 4px; font-size: 13.5px; font-weight: 550; color: var(--muted-foreground); }
   .pico-sheet-hosts { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
   .pico-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 11px; border: 0; border-radius: 14px; background: none; color: var(--foreground); font-size: 16.5px; text-align: left; }

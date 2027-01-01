@@ -128,14 +128,17 @@ describe("a host's icon in each state", () => {
     }
   });
 
-  it("marks each lit dot for the breathing of a running host, a little after the one above and to the left of it", () => {
+  it("marks the icon of a running host for the breathing of the whole icon, and draws no dot apart", () => {
     const { svg, dots } = drawn("running");
     expect(svg.attributes["data-state"]).toBe("running");
-    dots.forEach(({ circle, on }, i) => {
-      expect(circle.attributes["data-lit"]).toBe(on ? "" : undefined);
-      expect(circle.attributes["style"]).toBe(on ? `--d:${(i % 4) + (i >> 2)}` : undefined);
-    });
-    expect(markStyles).toContain('.host-mark[data-state="running"] circle[data-lit]');
+    for (const { circle } of dots) {
+      expect(circle.attributes["data-lit"]).toBeUndefined();
+      expect(circle.attributes["style"]).toBeUndefined();
+    }
+    expect(markStyles).toMatch(
+      /\.host-mark\[data-state="running"\] \{[^}]*animation: host-mark-breathe/u,
+    );
+    expect(markStyles).toMatch(/\.host-mark\[data-state="running"\] \{[^}]*will-change: opacity/u);
   });
 
   it("does not breathe with Reduce Motion", () => {

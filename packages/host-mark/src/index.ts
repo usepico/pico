@@ -69,12 +69,13 @@ const colour = (hue: number) =>
 
 export type MarkState = "idle" | "running" | "offline";
 
-// The CSS that a running icon needs, for a page that draws one: each lit dot breathes a little after the one above and to the
-// left of it. Nothing breathes with Reduce Motion.
+// The CSS that a running icon needs, for a page that draws one: the whole icon breathes. It animates the svg's opacity alone,
+// which the compositor runs without painting on the page's main thread; a dot at a time was measured at 7 points of one core
+// more than a page with no running host. Nothing breathes with Reduce Motion.
 export const markStyles = `
-  .host-mark[data-state="running"] circle[data-lit] { animation: host-mark-breathe 1.5s calc(var(--d) * 110ms) ease-in-out infinite; }
-  @keyframes host-mark-breathe { 0%, 60%, 100% { opacity: 1; } 28% { opacity: 0.3; } }
-  @media (prefers-reduced-motion: reduce) { .host-mark circle { animation: none !important; } }
+  .host-mark[data-state="running"] { animation: host-mark-breathe 1.5s ease-in-out infinite; will-change: opacity; }
+  @keyframes host-mark-breathe { 0%, 60%, 100% { opacity: 1; } 30% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .host-mark { animation: none !important; } }
 `;
 
 // What both renderers draw: the attributes of the svg, and of each of its 16 circles. An offline host's lit dots are hollow
@@ -98,7 +99,6 @@ const drawing = (hostId: string, size: string, state: MarkState) => {
         fill: on && offline ? "none" : "currentColor",
         ...(on && offline ? { stroke: "currentColor", "stroke-width": "0.7" } : {}),
         opacity: on ? "1" : "0.55",
-        ...(on ? { "data-lit": "", style: `--d:${(i % 4) + (i >> 2)}` } : {}),
       };
     }),
   };

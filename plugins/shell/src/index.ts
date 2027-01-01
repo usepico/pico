@@ -21,7 +21,7 @@ import {
 import { JobId, JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import type { SessionId } from "@usepico/transcript/api";
+import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { ShellApi } from "./api.ts";
 import { type Command, outPath, store } from "./commands.ts";
@@ -71,7 +71,7 @@ const foreground: Phase = { _tag: "Foreground" };
 const jobPhase: Phase = { _tag: "Job" };
 
 export const shell = Plugin.define(ShellApi, {
-  requires: [KernelApi, LoopApi, ToolsApi, JobsApi],
+  requires: [KernelApi, LoopApi, ToolsApi, JobsApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
@@ -181,9 +181,15 @@ export const shell = Plugin.define(ShellApi, {
               : Duration.sum(Duration.sum(foregroundWait, jobCallTimeout), callMargin),
           run: ({ command, title, timeout = defaultTimeout, cwd, session, call }) =>
             Effect.gen(function* () {
+              const start =
+                session === undefined
+                  ? null
+                  : ((yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 }))
+                      .last ?? Seq.make(0));
               const id = JobId.make(yield* newUlid);
               const started = yield* Clock.currentTimeMillis;
               const meta = {
+                start,
                 command,
                 ...(title === undefined ? {} : { title }),
                 cwd,

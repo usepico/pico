@@ -46,6 +46,7 @@ const plant = (dir: string, cwd: string, commands: ReadonlyArray<Planted>) =>
           cwd,
           timeout: 300,
           session,
+          start: 0,
           started,
           ...(each.call === undefined ? {} : { call: each.call }),
         }),

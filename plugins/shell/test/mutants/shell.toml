@@ -57,10 +57,10 @@ id = 'shell: no command becomes a job'
 file = 'plugins/shell/src/keeper.ts'
 find = '''
       if (yield* commands.isJob(command.dir)) return true;
-      const answer'''
+      const { start }'''
 replace = '''
       return true;
-      const answer'''
+      const { start }'''
 catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }
 
 [[mutant]]
@@ -162,12 +162,12 @@ catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-
 id = 'shell: the job file is written before pico/jobs has the job'
 file = 'plugins/shell/src/keeper.ts'
 find = """
-      if (yield* commands.isJob(command.dir)) return true;
-      const answer = yield* retried("""
+      if (start === null) return yield* Effect.die("a command with a session has no start");
+"""
 replace = """
-      if (yield* commands.isJob(command.dir)) return true;
+      if (start === null) return yield* Effect.die("a command with a session has no start");
       yield* commands.markJob(command.dir);
-      const answer = yield* retried("""
+"""
 catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'starts the job on the next start when pico stopped while the scan was starting it' }
 
 [[mutant]]
@@ -1037,3 +1037,16 @@ file = 'plugins/shell/src/index.ts'
 find = 'yield* commands.removeSession(value.session);'
 replace = 'yield* Effect.void;'
 catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }
+
+id = "shell: a command's job starts at a place it was not launched at"
+file = 'plugins/shell/src/keeper.ts'
+find = 'const { start } = command.meta;'
+replace = 'const start = command.meta.started;'
+catcher = { test = 'plugins/shell/src/rewind.large.test.ts', harness = 'vitest-large', title = "never: starts before the message, and its report stays in the model's request" }
+
+[[mutant]]
+id = 'shell: a command keeps no place from its launch'
+file = 'plugins/shell/src/index.ts'
+find = '.last ?? Seq.make(0));'
+replace = '.last ? 0 : 0);'
+catcher = { test = 'plugins/shell/src/rewind.large.test.ts', harness = 'vitest-large', title = "never: starts before the message, and its report stays in the model's request" }

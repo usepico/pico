@@ -165,18 +165,23 @@ export const jobs = Plugin.define(JobsApi, {
       });
       return {
         start: {
-          run: ({ id, session, title, cancel }, call) =>
+          run: ({ id, session, title, cancel, start }, call) =>
             Effect.suspend(() => {
               const starting = { session };
               starts.add(starting);
               return Effect.gen(function* () {
                 const noSession = { _tag: "NoSession" } as const;
                 const started = { _tag: "Started" } as const;
-                const position = yield* lives(session);
-                if (position === null) return noSession;
+                const newest = yield* lives(session);
+                if (newest === null) return noSession;
                 const duplicate = Effect.map(Effect.orDie(store.find(id)), (job) =>
                   job === undefined ? undefined : ({ _tag: "Duplicate", job } as const),
                 );
+                if (start > newest)
+                  return (
+                    (yield* duplicate) ??
+                    (yield* ActionFailed.failed(startText.beyond(start, newest)))
+                  );
                 const catalog = yield* Kernel.catalog;
                 if (!catalog.some(({ name, plugin }) => name === cancel && plugin === call.by))
                   return (
@@ -191,7 +196,7 @@ export const jobs = Plugin.define(JobsApi, {
                   title,
                   cancel,
                   started: at,
-                  start: position,
+                  start,
                 } as const;
                 return yield* writes.withPermit(
                   Effect.gen(function* () {

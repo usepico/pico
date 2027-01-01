@@ -1,20 +1,37 @@
 # @usepico/host
 
-Decides which plugins start on a home, pico's own and the user's, all from source, has the page built from their page halves, then starts them on the kernel.
+Decides which plugins run on a home, the folder with pico's data (`~/.pico-next` by default): pico's own and the ones in `user/plugins/`, and turns off a user plugin that fails its checks without stopping the rest.
 
-Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and their `enabled` key, the only key a table takes, the user's plugins in `user/plugins/`, each plugin's data directory `data/<package>/`, and `state/plugin-faults.json`, which names the user plugin the daemon is loading and those that ended it.
+A user plugin with a type error, in `<home>/user/plugins/when/src/index.ts`. Its `package.json` names it `@me/when`:
 
-Rules for other plugins:
+```ts
+import * as Effect from "effect/Effect";
+import { Plugin } from "@usepico/kernel-api";
 
-- A folder in `user/plugins/`, or a link to one, is a plugin when it has a `package.json`: a `name`, and `exports` with the `.ts` or `.tsx` file of `.` and, for a page half, of `./ui`. It runs from source at the next start, its page half in pico's desktop windows and on the phone app, which gets the page this start builds from pico.
-- `effect` and `@usepico/*` come from the release, whatever the folder's `node_modules` holds. The user installs every other npm package in the folder, which `usepico plugins install` does for those its `package.json` lists; a start installs none.
-- `usepico plugins check` runs the start's type check and page build on the plugins `pico.toml` leaves on, runs no plugin, and touches nothing a running pico uses: it keeps its files in `cache/check/<pid>/`, removed when it ends or by the next check once its process is gone.
-- Each start type-checks what the `exports` reach, with the release's options and not the folder's `tsconfig.json`. An error in the plugin's code, and none in an npm package, linked ones too, turns that plugin off alone, both halves, as does a page half that does not build.
-- pico writes `user/plugins/tsconfig.json`, so an editor that opens the folder there shows the start's errors at the same line and column, unless the folder has a `tsconfig.json` of its own. The editor also shows errors in files no export reaches and in an npm package's own `.ts` files, and has TypeScript's words, not pico's, for an import of a module that pico's `effect` or packages lack.
-- Two plugins with one package name are both off. One with the package name of pico's own plugin is always off; one with its plugin name is off unless `pico.toml` sets `enabled = false` for pico's own, also when pico's own is off by default.
-- One of pico's own plugins that is off only because the user turned off one it requires is off by that choice, not for a problem.
-- `pico.toml` only turns plugins on and off: `enabled = false` turns a plugin off, and a key besides `enabled` is a warning and changes nothing. Every other setting is declared by the plugin that owns it and kept by `pico/settings`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`. An `enabled` that is not a boolean, on a plugin that is installed (builtin, in the release's `plugins/` or in `user/plugins/`), fails like a syntax error, with the file, the plugin and the key, in a start, a plugins check, and the restart and update that check first. A table of a plugin that is not installed is a warning. `pico/daemon/switch` and `switches` read a bad `enabled` as off, so the settings page can repair it. A start is refused when `@usepico/profiles` is on and fails its module, setup or setup time limit, but not when `pico.toml` or a plugin it requires turns it off, except that when a plugin it requires is off, a `@usepico/profiles` module that does not load is still refused, because what it requires is unknown. `enabled = false` on `@usepico/profiles` itself is never refused. The host decides this at the boot step before `pico/kernel/started`, so no plugin or `pico.toml` setting removes it.
-- Edit a plugin or run `usepico plugins install` while pico is stopped, or restart after it: a lazy `import()` in a running plugin loads the edited file or the installed package.
-- Code outside a plugin finds the plugin's files under `<home>/data/<package>/`, as the desktop app finds `@usepico/server`'s `server.json`.
-- A user plugin that ends the daemon is off alone until the user starts pico again (`usepico restart`, `usepico stop` and `usepico start`, `usepico update`). That covers `process.exit`, an error or rejection that nothing catches and whose stack names the plugin's folder, and a daemon killed or stuck while the plugin loads.
-- With `userPluginsOff`, no folder in `user/plugins/` is type-checked, imported or given a page half: each is off for that reason, or for what `pico.toml` chose for it. Each folder's `package.json` is still read, for its package name.
+const count: number = "three";
+
+export default Plugin.define(Plugin.api("me/when", {}), { setup: () => Effect.void });
+```
+
+What `usepico plugins check` says of it:
+
+```sh
+usepico --home "$home" plugins check
+```
+
+```
+1 plugin would be off:
+  @me/when  src/index.ts:4:7: Type 'string' is not assignable to type 'number'. (TS2322)
+```
+
+## How it behaves
+
+- A folder of `user/plugins/` with a `package.json` is a plugin. At the next start it runs from source, unless `pico.toml`, a check or a plugin it requires keeps it off. [User plugins](docs/user-plugins.md) has the rules for names, packages and checks.
+- `user/pico.toml` turns plugins on and off with `enabled`. [pico.toml](docs/pico-toml.md) says what each value does.
+- Each plugin that starts gets a data folder, `data/<package>/`. The host has the page built from the plugins' page halves: see [page-build](../page-build/README.md).
+- At a start, the daemon prints a row for each plugin: on, or off and why.
+
+## Watch out
+
+- A user plugin that ends the daemon stays off until the user starts pico again.
+- A start is refused when `@usepico/profiles` is on and fails to start. [pico.toml](docs/pico-toml.md) has the exceptions.

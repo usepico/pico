@@ -1,5 +1,6 @@
 import styles from "./syntax.module.css";
 
+// Color code only through this, so that every view shows a syntax in the same color.
 export const syntaxClass = {
   keyword: styles.keyword,
   string: styles.string,

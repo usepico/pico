@@ -1,9 +1,23 @@
 # @usepico/ulid
 
-Makes a new ULID: 26 Crockford base32 characters, 10 for the current time in milliseconds and 16 random.
+Makes a new id that sorts by the time it was made.
 
-Owns: how a new ULID is made.
+```ts
+const a = await Effect.runPromise(newUlid);
+await Bun.sleep(2);
+const b = await Effect.runPromise(newUlid);
+console.log(a.length, a < b);
+```
 
-Rules for other plugins:
+```
+26 true
+```
 
-- Make a new session, input, job or other id with `newUlid`, so ids sort as strings by the clock's milliseconds. Ids of the same millisecond sort in no set order, and after the clock is set back a later id can sort first.
+## How it behaves
+
+- An id is 26 characters of Crockford base32: 10 for the clock's time in milliseconds, then 16 random ones.
+- Use `newUlid` for the id of anything new, such as a session, an input or a job.
+
+## Watch out
+
+- Ids made in the same millisecond sort in no set order. After the clock is set back, a later id can sort first.

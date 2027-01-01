@@ -1,15 +1,48 @@
 # @usepico/kernel-api
 
-Gives plugins the API they are written against: actions and hooks, the plugin definition, the services setup and handlers get, and the kernel's own hooks.
+What a plugin is written against: its actions, the hooks other plugins can extend, and the plugin definition that ties them together.
 
-Owns: plugin names `<scope>/<name>`, action and hook names `<scope>/<name>/<key>`, the hook stages, and the `pico/kernel/action-call`, `pico/kernel/started` and `pico/kernel/start-check` hooks.
+A plugin `acme/todo` has an action `clean`, which runs its hook `trim` on a text. A second plugin registers a handler that trims the text, and a test runs both. The kernel's log lines are left out:
 
-Rules for other plugins:
+```ts
+const str = Schema.String;
+const Todo = Plugin.api("acme/todo", {
+  actions: {
+    clean: Action.define({
+      description: "Return the cleaned text.",
+      input: Schema.Struct({ text: str }),
+      output: str,
+    }),
+  },
+  hooks: { trim: Hook.define({ description: "Rewrite the text.", value: str, onFailure: "skip" }) },
+});
+const todo = Plugin.define(Todo, {
+  setup: () =>
+    Effect.succeed({
+      clean: { run: ({ text }) => Hooks.run(Todo.hooks.trim, text, { plugins: "all" }) },
+    }),
+});
+const trim = Plugin.define(Plugin.api("acme/trimmer", {}), {
+  setup: () =>
+    Hooks.on(Todo.hooks.trim, (text) => Effect.succeed(text.trim()), { stage: "filter" }),
+});
+Effect.gen(function* () {
+  const call = Actions.call(Todo.actions.clean, { text: "  buy milk  " });
+  console.log(JSON.stringify(yield* withKernel(Object.entries({ todo, trim }), call)));
+});
+```
 
-- A hook runs its handlers stage by stage: `init`, `extend`, `filter`, `final`. Within a stage they run by plugin name, and one plugin's handlers in the order it registered them; there is no other priority.
-- `init` decides what the value is made of and may add, remove or change anything; an init handler does not rely on another's result.
-- `extend` only appends to the value and keeps what is there.
-- `filter` only removes or changes what is there, whole items or parts of them, and sees all that init and extend produced; a filter handler's result does not depend on what another filter handler removed or changed.
-- `final` sees the finished value and returns it unchanged, or fails. It may start background work but does not wait for it.
-- Whoever runs a hook names in `plugins` whose handlers run: some plugins, or `"all"` for every plugin that is on, the ones `Kernel.plugins` lists. A name that is not on adds nothing.
-- Register handlers in setup. A handler that fails, runs past its timeout or returns a value the hook's schema rejects is skipped when the hook has `onFailure: "skip"`, and stops the hook with a failure when it has `"fail"`.
+```
+"buy milk"
+```
+
+## How it behaves
+
+- A plugin is named `<scope>/<name>`, and its actions and hooks `<scope>/<name>/<key>`, in lowercase kebab.
+- A hook runs its handlers in four stages: `init`, `extend`, `filter` and `final`. [Hook stages](docs/hook-stages.md) says their order and what each may do.
+- The kernel's own hooks are `pico/kernel/action-call`, `pico/kernel/start-check` and `pico/kernel/started`. Their descriptions in `src/kernel.ts` say how a handler acts on them.
+- `withKernel` from `@usepico/kernel/testing` starts plugins in a test.
+
+## Watch out
+
+- Listening to a hook needs no `requires`. If the plugin that owns the hook is off, the handler never runs.

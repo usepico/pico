@@ -35,6 +35,7 @@ export const isShape = (bits: number) => {
 };
 
 let table: ReadonlyArray<number> | undefined;
+// Built on the first call, so that importing the package costs nothing.
 export const shapes = (): ReadonlyArray<number> => {
   if (table === undefined) {
     const found: Array<number> = [];

@@ -267,10 +267,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               .locator("canvas")
               .evaluate((canvas: HTMLCanvasElement) => {
                 const scale = canvas.width / 400;
-                const { data } = canvas
-                  .getContext("2d")!
-                  .getImageData(30 * scale, 150 * scale, 200 * scale, 70 * scale);
-                return data.filter((value, at) => at % 4 === 0 && value < 128).length;
+                const data =
+                  canvas
+                    .getContext("2d")
+                    ?.getImageData(30 * scale, 150 * scale, 200 * scale, 70 * scale).data ?? [];
+                return [...data].filter((value, at) => at % 4 === 0 && value < 128).length;
               }),
           );
         const gap = page.getByText(

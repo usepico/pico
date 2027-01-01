@@ -18,6 +18,7 @@ import { mermaidUi } from "./mermaid-ui.ts";
 import { messageRailUi } from "./message-rail-ui.ts";
 import { modelsUi } from "./models-ui.ts";
 import { paletteUi } from "./palette-ui.ts";
+import { pdfUi } from "./pdf-ui.ts";
 import { relayUi } from "./relay-ui.ts";
 import { rewindUi } from "./rewind-ui.ts";
 import { settingsUi } from "./settings-ui.ts";
@@ -52,6 +53,7 @@ export const known: ReadonlyArray<PluginShots> = [
   messageRailUi,
   modelsUi,
   paletteUi,
+  pdfUi,
   relayUi,
   rewindUi,
   settingsUi,

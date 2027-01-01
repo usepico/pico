@@ -1,11 +1,10 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { steadyContext } from "@usepico/pdf-ui/testing";
 
 // A canvas that notes each stroke and takes cost ms to paint one when a pixel is read, on a clock of its own.
 const drawn = (strokes: number, cost: number) => {
-  const own = performance.now;
   let now = 0;
-  performance.now = () => now;
+  vi.stubGlobal("performance", { now: () => now });
   let noted = 0;
   let most = 0;
   let reads = 0;
@@ -29,7 +28,7 @@ const drawn = (strokes: number, cost: number) => {
     const steady = steadyContext({ getContext: () => context } as unknown as HTMLCanvasElement);
     for (let stroke = 0; stroke < strokes; stroke++) steady.stroke();
   } finally {
-    performance.now = own;
+    vi.unstubAllGlobals();
   }
   return { most, reads };
 };

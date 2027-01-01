@@ -1,10 +1,11 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-// oxlint-disable-next-line import/default -- a page build copies the file and gives its address.
+// @ts-expect-error -- pdfjs-dist has types only for its main modules
+// oxlint-disable-next-line import/default -- a page build copies the file as it is and gives its address.
 import workerFile from "pdfjs-dist/legacy/build/pdf.worker.min.mjs" with { type: "file" };
 
-const started = () => new Worker(new URL(workerFile, import.meta.url), { type: "module" });
+const started = () => new Worker(new URL(String(workerFile), import.meta.url), { type: "module" });
 
 // pdf.js is loaded with the first PDF that is opened.
 export const loaded = () => Promise.all([import("./viewer.ts"), import("./pdfjs.ts")]);

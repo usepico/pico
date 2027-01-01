@@ -1813,6 +1813,13 @@ replace = '''        if (held !== null) return;
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
+id = 'conversation-ui: a place whose row was taken back keeps the conversation waiting'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '} else if (outcome === "drop") release();'
+replace = '} else if (outcome === "drop") void 0;'
+catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "settles on a session deleted after the search, and on a message a rewind hid, with no page left loading" }
+
+[[mutant]]
 id = 'conversation-ui: a row not drawn yet is not waited for'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = 'wanted = { seq, align };'

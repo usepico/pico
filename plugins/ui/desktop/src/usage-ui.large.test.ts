@@ -493,7 +493,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             each.scrollTop = -each.scrollHeight;
           }),
         );
-        yield* stillScroll(scroller, true);
+        yield* stillScroll(scroller, true, 20);
         const first = usage(footers.nth(0));
         yield* promise(() => first.focus());
         yield* watch(first, () => window.page.keyboard.press("Enter"));

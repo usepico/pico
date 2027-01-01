@@ -14,8 +14,9 @@ permissions:
 # of a gate, which fails unless every job it needs succeeded.
 #
 # The workflow has no concurrency group: a queue run must never cancel another. It opens no issue: a
-# failed run sends its PR back, and its author reads the run. The heavy jobs are 6, as many as a push to
-# main started before the queue, because two queue builds and the pull requests share 20 runners.
+# failed run sends its PR back, and its author reads the run. The heavy jobs are 6, because two queue
+# builds and the pull requests share 20 runners. A PR lands as the very commit that this run tested, so
+# a push to main runs nothing.
 jobs:
   checks:
     runs-on: ubuntu-latest

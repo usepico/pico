@@ -1,11 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
+import type * as Schema from "effect/Schema";
+import { ActionName } from "@usepico/kernel-api";
 import { type Row, rowTypes } from "@usepico/conversation-ui/api";
 import { Seq } from "@usepico/transcript/api";
 import { hideRewound } from "@usepico/rewind-ui/testing";
 
-const row = (type: string, seq: number, data: unknown): Row =>
-  ({ key: String(seq), type, seqs: [Seq.make(seq)], data }) as Row;
-const seed = (seq: number, kind: string, data: unknown) =>
+const row = (type: string, seq: number, data: Schema.Json): Row => ({
+  key: String(seq),
+  type: ActionName.make(type),
+  seqs: [Seq.make(seq)],
+  data,
+});
+const seed = (seq: number, kind: string, data: Schema.Json) =>
   row(rowTypes.entry, seq, { kind, key: null, at: 0, data });
 
 const user = (seq: number) => row(rowTypes.user, seq, { text: `m${seq}`, at: 0 });
@@ -62,7 +68,7 @@ describe("the rows a rewind leaves out", () => {
   });
 
   it("leaves a row with no seq where it is", () => {
-    const bare: Row = { key: "x", type: rowTypes.steps as Row["type"], seqs: [], data: null };
+    const bare: Row = { key: "x", type: ActionName.make(rowTypes.steps), seqs: [], data: null };
     expect(hideRewound([user(2), bare, rewound(4, 2)])).toStrictEqual([bare]);
   });
 

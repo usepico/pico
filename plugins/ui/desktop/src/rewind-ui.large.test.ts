@@ -192,14 +192,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const text = "look at [@review](mention:pico/skills/skill?id=%2Fsrv%2Freview.md) please";
         yield* turn("A");
         const before = (yield* entries).length;
-        yield* Effect.map(
+        yield* Effect.asVoid(
           script("pico/loop/send", {
             session: "01KDVDNA006WS0A7AS7VS1T4S1",
             id: "01KDVDNAZ9GMVY4WD7SY5WWX01",
             text,
             images: [image as never],
           }),
-          () => undefined,
         );
         yield* settled(
           Effect.map(entries, (all) => all.filter(({ kind }) => kind === "run-end").length),
@@ -336,7 +335,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const rows = yield* shownRows(conversation);
         expect(rows.filter((row) => row.includes("Old job"))).toHaveLength(1);
         expect(rows.filter((row) => row.includes("New job"))).toHaveLength(0);
-        const request = JSON.stringify(lastRequest(home.requests));
+        const request = lastRequest(home.requests).flat().join("\n");
         expect(request).toContain("Old job");
         expect(request).not.toContain("hold: B");
       }).pipe(Effect.scoped),
@@ -403,7 +402,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* touch(window);
         yield* resize(window, 390, 800);
         yield* settled(
-          promise(() => page.evaluate(() => window.innerWidth)),
+          promise(() =>
+            page.evaluate(() => (globalThis as unknown as { innerWidth: number }).innerWidth),
+          ),
           (width) => width === 390,
         );
         const conversation = conversationOf(window);

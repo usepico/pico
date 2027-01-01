@@ -36,7 +36,7 @@ export const startRewindHome = (extraToml = "") =>
     let sent = 0;
     const entries = Effect.map(
       script("pico/transcript/read", { session: s1, limit: 1000 }),
-      (out) => (out as { readonly entries: ReadonlyArray<Entry> }).entries,
+      (out) => (out as unknown as { readonly entries: ReadonlyArray<Entry> }).entries,
     );
     const runEnds = Effect.map(entries, (all) => all.filter(({ kind }) => kind === "run-end"));
     const runStarts = Effect.map(entries, (all) => all.filter(({ kind }) => kind === "run-start"));

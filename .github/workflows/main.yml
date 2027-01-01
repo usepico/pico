@@ -8,9 +8,8 @@ permissions:
   contents: read
 
 # The workflow has no concurrency group: a later push must not cancel an earlier run, so that the first
-# red commit names the cause, and each commit runs every slow test. The report waits for all jobs, so one
-# run files one report, after the slow tests end. The job names must differ from the pull request jobs,
-# which are required checks.
+# red commit names the cause. The job names must differ from the pull request jobs, which are required
+# checks.
 jobs:
   checks:
     name: main checks

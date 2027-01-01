@@ -22,7 +22,7 @@ import { rewindUi } from "@usepico/rewind-ui";
 import { RewindUiApi } from "@usepico/rewind-ui/api";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
-import { type Seq, SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { ui } from "@usepico/ui";
 
 export { readAll } from "@usepico/loop/testing";
@@ -113,5 +113,21 @@ export const create = Actions.call(LoopApi.actions.create, {
   model: fable,
 });
 
-export const takeBack = (input: Seq, session = S1) =>
-  Actions.call(RewindUiApi.actions["take-back"], { session, input });
+export const rewindId = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXR1");
+
+export const takeBackAfter = (after: Seq, id = rewindId, session = S1) =>
+  Actions.call(RewindUiApi.actions["take-back"], { session, id, after });
+
+// Edits the input at seq: the conversation goes on after the entry before it.
+export const takeBack = (input: Seq, session = S1, id = rewindId) =>
+  Effect.gen(function* () {
+    const {
+      entries: [before],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      before: input,
+      order: "desc",
+      limit: 1,
+    });
+    return yield* takeBackAfter(before?.seq ?? Seq.make(0), id, session);
+  });

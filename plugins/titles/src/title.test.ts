@@ -65,7 +65,12 @@ describe("titleOf", () => {
       ["a ~~b *c* d~~ e **f**", "a b c d e f"],
       ["``a`b`` and `` `c` ``", "a`b and `c`"],
       [`${mention("@a\\_b")} now`, "@a\\_b now"],
-      [mention("@one\\ntwo\\rthree"), "@one two three"],
+      [mention("@one%0Atwo%0Dthree"), "@one two three"],
+      [
+        `open ${mention("@%5Bid%5D.tsx")} and ${mention("@100%25.md")}`,
+        "open @[id].tsx and @100%.md",
+      ],
+      [`[@a \\${marker("notes.md")}`, "[@a \\@notes.md"],
       ["[a\\nb](https://x.y) z", "a\\nb z"],
       ["# Fix it\nthen ship", "Fix it"],
       ["\n\n- first\n- second", "first"],

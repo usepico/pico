@@ -8,7 +8,7 @@ import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { calls } from "@usepico/models/testing";
 import { rewind } from "@usepico/rewind";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import {
   calling,
   create,
@@ -397,9 +397,7 @@ describe("ledger_search", () => {
 // Runs 1 and 2 of session write port 7788 and then port 9000 to status/daemon, and session rewinds
 // to before run 2's input.
 const rewoundPort = (answer: Session["answer"], session = S1) =>
-  Effect.flatMap(twoPorts(answer, session), (second) =>
-    Actions.call(RewindApi.actions.to, { session, input: second }),
-  );
+  Effect.flatMap(twoPorts(answer, session), (second) => rewindBefore(session, second));
 
 // Runs 1 and 2 of session write port 7788 and then port 9000 to status/daemon; answers run 2's input.
 const twoPorts = (answer: Session["answer"], session = S1) =>
@@ -464,7 +462,7 @@ describe("ledger_search after a rewind", () => {
               const second = yield* send("U2");
               yield* answer(text("ok"));
               yield* runsEnded(2);
-              yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+              yield* rewindBefore(S1, second);
               yield* send("U3");
               yield* answer(calling("ledger_search", { query: "abc" }));
               const request = yield* answer(text("done"));
@@ -553,7 +551,7 @@ describe("ledger_search after a rewind", () => {
               yield* Ref.set(held, gate);
               const older = yield* Effect.forkChild(render());
               yield* Deferred.await(gate.entered);
-              yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+              yield* rewindBefore(S1, second);
               yield* send("U3");
               const newer = yield* answer(text("ok"));
               yield* runsEnded(3);

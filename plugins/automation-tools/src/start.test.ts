@@ -1,6 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
+import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import { ActionFailed, Actions, type Uses } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { jobs } from "@usepico/jobs";
+import { TranscriptApi } from "@usepico/transcript/api";
+import { JobsApi } from "@usepico/jobs/api";
 import {
+  around,
   create,
   executions,
   hold,
@@ -10,6 +17,8 @@ import {
   notices,
   pico,
   release,
+  S1,
+  say,
   settled,
   tempDir,
   testing,
@@ -19,6 +28,59 @@ import {
 const check = "acme/ci/check";
 
 describe("automation_start", () => {
+  it.effect(
+    "gives the job the place the session was at when the tool was called, not the place of a message sent before the job is recorded, also when recording is retried",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        let sent: number | undefined;
+        let place: number | null | undefined;
+        let failed = false;
+        const moved = (run: Effect.Effect<unknown, unknown>) =>
+          Effect.gen(function* () {
+            if (sent === undefined) {
+              place = (yield* Actions.call(TranscriptApi.actions.read, { session: S1, limit: 1 }))
+                .last;
+              const written = yield* say("B");
+              sent = written._tag === "Sent" ? written.seq : undefined;
+            }
+            if (failed) return yield* run;
+            failed = true;
+            return yield* ActionFailed.failed("pico/jobs is busy");
+          });
+        let services:
+          | Context.Context<Actions | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name>>
+          | undefined;
+        const seen = yield* pico(
+          dir,
+          Effect.gen(function* () {
+            services = yield* Effect.context<
+              Actions | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name>
+            >();
+            yield* create();
+            yield* use("automation_start", { automation: check, payload: { repo: "pico" } });
+            yield* noticed();
+            yield* settled(dir);
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            return listed.jobs.map(({ start }) => start);
+          }),
+          {
+            jobs: around(jobs, "start", (run) =>
+              Effect.suspend(() =>
+                services === undefined
+                  ? Effect.die("the script has not started")
+                  : Effect.provideContext(moved(run), services),
+              ),
+            ),
+          },
+        );
+        expect(sent).toBeDefined();
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toBe(place);
+        expect(seen[0]).toBeLessThan(sent ?? 0);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "answers at once with the id, shows the execution as a running job, and brings its result in one notice when it ends",
     () =>

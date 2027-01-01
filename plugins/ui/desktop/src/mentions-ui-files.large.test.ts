@@ -126,7 +126,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "sends the absolute path of a file named with a space, brackets, #, a quote, Chinese, an emoji or a leading dot",
+    "sends the absolute path of a file named with a space, brackets, %, #, a quote, Chinese, an emoji or a leading dot",
     () =>
       Effect.gen(function* () {
         const names = [
@@ -137,6 +137,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "\u4e2d\u6587.md",
           "\u{1F642} smile.md",
           ".dot.md",
+          "[id].tsx",
+          "100%.md",
         ];
         const { home, window, field, problems } = yield* opened("", undefined, names);
         const { page } = window;
@@ -164,6 +166,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         );
         for (const name of names) expect(text, name).toContain(`${dir}/${name}`);
+        for (const name of ["[id].tsx", "100%.md"])
+          expect(text, name).toContain(`<mention name="@${name}"`);
+        const body = (text ?? "").slice(0, (text ?? "").indexOf("<mention"));
+        for (const name of ["[id].tsx", "100%.md"]) expect(body, name).toContain(`@${name}`);
+        const sentChips = yield* settled(
+          promise(() =>
+            page
+              .getByTestId("conversation-ui/user-bubble")
+              .getByTestId("composer-ui/chip")
+              .allInnerTexts(),
+          ),
+          (shown) => shown.length === names.length,
+        );
+        expect(sentChips).toStrictEqual(names.map((name) => `@${name}`));
         console.warn("RUN names:", Bun.inspect(names.map((name) => `${dir}/${name}`)));
         yield* closed(window);
       }).pipe(Effect.scoped),

@@ -1,19 +1,44 @@
 import * as Effect from "effect/Effect";
 import { isSvgName, pictureType, svgType } from "../../picture.ts";
 
-const endsWith = (data: Uint8Array, tail: ReadonlyArray<number>, skip = 0) =>
-  tail.every((byte, at) => data[data.length - skip - tail.length + at] === byte);
+// WebKit decodes a cut PNG or JPEG without error on createImageBitmap, load and decode, so these two are judged
+// by their structure. Bytes after the end are fine: phones append trailers and videos to photos.
+const pngEnds = (data: Uint8Array) => {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let at = 8;
+  while (at + 12 <= data.length) {
+    if (view.getUint32(at + 4) === 0x49454e44) return true;
+    at += 12 + view.getUint32(at);
+  }
+  return false;
+};
 
-// WebKit decodes a cut PNG or JPEG without error on createImageBitmap, load and decode, so these two are
-// judged by their last bytes: a PNG ends with its IEND chunk and a JPEG with its end marker, maybe before zero padding.
+// Segments are skipped by their length up to the start of scan. Entropy-coded data stuffs every FF as FF 00, so
+// the first FF D9 after it is the end, while an EXIF thumbnail's own FF D9 lies inside a skipped segment.
+const jpegEnds = (data: Uint8Array) => {
+  let at = 2;
+  while (at + 4 <= data.length) {
+    if (data[at] !== 0xff) return false;
+    const marker = data[at + 1] ?? 0;
+    if (marker === 0xff) at += 1;
+    else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) at += 2;
+    else {
+      const length = ((data[at + 2] ?? 0) << 8) | (data[at + 3] ?? 0);
+      at += 2 + length;
+      if (marker === 0xda) {
+        for (; at + 1 < data.length; at += 1)
+          if (data[at] === 0xff && data[at + 1] === 0xd9) return true;
+        return false;
+      }
+    }
+  }
+  return false;
+};
+
 const isCut = (data: Uint8Array) => {
   const type = pictureType(data);
-  if (type === "image/png") return !endsWith(data, [0x49, 0x45, 0x4e, 0x44], 4);
-  if (type === "image/jpeg") {
-    let end = data.length;
-    while (end > 0 && data[end - 1] === 0) end -= 1;
-    return !endsWith(data.subarray(0, end), [0xff, 0xd9]);
-  }
+  if (type === "image/png") return !pngEnds(data);
+  if (type === "image/jpeg") return !jpegEnds(data);
   return false;
 };
 

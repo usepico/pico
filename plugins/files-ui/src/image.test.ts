@@ -20,8 +20,8 @@ import {
 } from "../test/page.ts";
 
 const png = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44,
-  0xae, 0x42, 0x60, 0x82,
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42,
+  0x60, 0x82,
 ]);
 const cutPng = Uint8Array.from([...png.slice(0, -1), 0xff]);
 
@@ -191,25 +191,47 @@ describe("the image view", () => {
   );
 
   it.effect(
-    "says a JPEG that does not end with its end marker cannot be shown, though the browser decodes it, and draws one with zero padding after the marker",
+    "judges a PNG and a JPEG by their structure: bytes after the end are fine, a cut one or one whose thumbnail is whole is not",
     () =>
       Effect.gen(function* () {
         yield* browser;
         const world = yield* disk;
-        const whole = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9, 0, 0);
-        const cut = whole.slice(0, 6);
-        for (const [path, bytes] of [
-          ["/w/whole.jpg", whole],
-          ["/w/cut.jpg", cut],
-        ] as const) {
-          yield* world.file(path, bytes);
-          yield* world.state(path, image(path, bytes.length));
+        const segment = (marker: number, body: ReadonlyArray<number>) => [
+          0xff,
+          marker,
+          0,
+          body.length + 2,
+          ...body,
+        ];
+        const thumbnail = segment(0xe1, [1, 2, 0xff, 0xd9, 3]);
+        const head = [0xff, 0xd8, ...thumbnail, ...segment(0xda, [1, 2])];
+        const files = {
+          "whole.jpg": [...head, 5, 0xff, 0, 6, 0xff, 0xd9],
+          "trailer.jpg": [...head, 5, 0xff, 0xd9, 9, 9, 0xff, 0xd9, 0xff, 7, 7, 7],
+          "thumb-cut.jpg": [...head, 5, 0xff, 0, 6],
+          "no-scan.jpg": [0xff, 0xd8, ...thumbnail],
+          "trailer.png": [...png, 7, 7, 7, 7, 7],
+        };
+        const bytes = (name: keyof typeof files) => Uint8Array.from(files[name]);
+        for (const name of Object.keys(files) as Array<keyof typeof files>) {
+          yield* world.file(`/w/${name}`, bytes(name));
+          yield* world.state(`/w/${name}`, image(`/w/${name}`, bytes(name).length));
         }
-        const a = yield* show({ path: "/w/whole.jpg" }, world);
-        const b = yield* show({ path: "/w/cut.jpg" }, world);
-        yield* settled(() => imgOf(a.element) !== null);
-        yield* settled(() => b.element.textContent?.includes(said) === true);
-        expect(imgOf(b.element)).toBe(null);
+        const shown = new Map<string, boolean>();
+        for (const name of Object.keys(files)) {
+          const { element } = yield* show({ path: `/w/${name}` }, world);
+          yield* settled(
+            () => imgOf(element) !== null || element.textContent?.includes(said) === true,
+          );
+          shown.set(name, imgOf(element) !== null);
+        }
+        expect(Object.fromEntries(shown)).toStrictEqual({
+          "whole.jpg": true,
+          "trailer.jpg": true,
+          "thumb-cut.jpg": false,
+          "no-scan.jpg": false,
+          "trailer.png": true,
+        });
       }),
   );
 
@@ -262,7 +284,10 @@ describe("the image view", () => {
         world.hold(true);
         yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v3"));
         yield* settled(() => world.held.length === 1);
-        yield* nth(world.held, 0).answer({ _tag: "Failed", message: "permission denied" });
+        yield* nth(world.held, 0).answer({
+          _tag: "Failed",
+          message: "permission denied",
+        });
         yield* settled(
           () =>
             element.textContent?.includes(

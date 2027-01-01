@@ -138,7 +138,7 @@ export const sheetOf = (
                       ),
                     ),
                   ),
-              h.h3.class("pico-sheet-heading").children("Hosts"),
+              rows.length === 0 ? undefined : h.h3.class("pico-sheet-heading").children("Hosts"),
               h.ul.class("pico-sheet-hosts").children(
                 ...hosts.map((host) =>
                   h.li.key(host.hostId).children(

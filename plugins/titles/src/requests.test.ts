@@ -16,7 +16,6 @@ import {
   settle,
   storedTitles,
 } from "../test/titles.ts";
-import { titleKind } from "./entry.ts";
 
 // Holds reads of S1 that a try of pico/titles makes, each spec once and in order: the first read that
 // matches waits for its gate before it runs, or after it, when `after` is set.
@@ -78,7 +77,7 @@ describe("which try of pico/titles holds the request of a session", () => {
               { match: startsATry, gate: start },
               { match: readsKind("input"), gate: stale, after: true },
               { match: readsKind("rewind"), gate: rewound },
-              { match: readsKind(titleKind), gate: open },
+              { match: readsKind("title"), gate: open },
             );
             yield* run(S1, ["The pool is full"]);
             yield* run(S1, ["The pool is full"]);

@@ -205,8 +205,9 @@ it.live(
             return (stat as (...args: Array<unknown>) => unknown)(target, ...rest);
           // @effect-diagnostics-next-line globalDate:off -- the double stands in for a system call, outside any Effect
           starts.push(Date.now());
+          // The first two looks are quick: opening the watchers asks for one more look at once.
           // @effect-diagnostics-next-line globalTimers:off -- the double stands in for a slow system call, outside any Effect
-          return new Promise((done) => setTimeout(done, 700)).then(() =>
+          return new Promise((done) => setTimeout(done, starts.length > 2 ? 700 : 0)).then(() =>
             (stat as (...args: Array<unknown>) => unknown)(target, ...rest),
           );
         }) as unknown as typeof stat;
@@ -214,11 +215,11 @@ it.live(
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* watched(`${dir}/f`);
-            yield* Effect.sleep("4 seconds");
+            yield* Effect.sleep("5 seconds");
           }),
         );
-        expect(starts.length).toBeGreaterThanOrEqual(3);
-        for (let at = 1; at < starts.length; at++)
+        expect(starts.length).toBeGreaterThanOrEqual(5);
+        for (let at = 3; at < starts.length; at++)
           expect((starts[at] ?? 0) - (starts[at - 1] ?? 0)).toBeGreaterThanOrEqual(1150);
       }),
     ),

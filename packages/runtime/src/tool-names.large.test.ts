@@ -23,7 +23,7 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
-import { type Folder, manifest, written } from "../test/user-plugins.ts";
+import { type Folder, manifest, noting, written } from "../test/user-plugins.ts";
 
 const checkout = `${import.meta.dirname}/../../..`;
 
@@ -47,45 +47,6 @@ describe("the tool names of pico's own plugins", () => {
 });
 
 const shared = sharedRelease();
-
-const noting = (
-  tools: ReadonlyArray<string>,
-  name = "notes",
-  handler: "succeeds" | "dies" | "hangs" = "succeeds",
-): Folder => ({
-  "package.json": manifest(`@me/${name}`),
-  "src/index.ts": `import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { seedSettings } from "@usepico/settings/testing";
-import { Action, Hooks, Plugin } from "@usepico/kernel-api";
-import { ToolsApi } from "@usepico/tools/api";
-
-const NotesApi = Plugin.api("me/${name}", {
-  actions: { note: Action.define({ description: "Answers a note.", output: Schema.String }) },
-});
-export default Plugin.define(NotesApi, {
-  requires: [ToolsApi],
-  setup: () =>
-    Effect.as(
-      Hooks.on(
-        ToolsApi.hooks.register,
-        (groups) =>
-          ${{ succeeds: "", dies: 'Effect.die("the notebook is locked") ||', hangs: "Effect.never ||" }[handler]}
-          Effect.succeed([
-            ...groups,
-            {
-              group: "notes",
-              description: "Notes.",
-              tools: ${JSON.stringify(tools)}.map((tool) => ({ tool, action: NotesApi.actions.note.name, mode: "eager" as const })),
-            },
-          ]),
-        { stage: "extend" },
-      ),
-      { note: { run: () => Effect.succeed("a note from me/${name}") } },
-    ),
-});
-`,
-});
 
 const profiling: Folder = {
   "package.json": manifest("@me/profiling"),

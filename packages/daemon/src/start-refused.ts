@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { StartProblem } from "@usepico/kernel-api";
-import { ExitCode, refusal } from "./exit-code.ts";
+import * as Host from "@usepico/host";
+import { ExitCode, reason, refusal } from "./exit-code.ts";
 
 const Refusal = Schema.Struct({ problems: Schema.Array(StartProblem) });
 
@@ -55,24 +56,35 @@ export const refuseStart =
       Effect.asVoid,
     );
 
-const how = "Fix the problem, then run `usepico restart` to try a normal start again.";
+// A pico.toml this start cannot accept refuses the start like a plugin's problem does, so that the
+// launcher's restricted start follows and pico is left to fix the file with.
+export const refuseConfig = (home: string) => (error: Host.BadConfig) => {
+  const problems = [{ plugins: [], message: reason(error) }];
+  return Effect.andThen(
+    writeRefusal(home, problems),
+    Effect.fail(new Host.StartRefused({ problems })),
+  );
+};
+
+const how =
+  "Only the plugins needed to fix the problem are on, and pico.toml is not read. Fix the problem, then run `usepico restart` to try a normal start again.";
 
 const bullet = (message: string) => `- ${message.replaceAll("\n", "\n  ")}`;
 
-export const withoutUserPlugins = (home: string) =>
+export const restrictedReason = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(fileOf(home));
     const { problems } = yield* Schema.decodeEffect(File)(text);
     return [
-      "pico runs without user plugins because its start with them was refused:",
+      "pico runs restricted because its normal start was refused:",
       ...problems.map(({ message }) => bullet(message)),
       how,
     ].join("\n");
   }).pipe(
     Effect.orElseSucceed(() =>
       [
-        "pico runs without user plugins because its start with them was refused; the problems are in logs/launcher.log.",
+        "pico runs restricted because its normal start was refused; the problems are in logs/launcher.log.",
         how,
       ].join("\n"),
     ),

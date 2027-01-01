@@ -52,4 +52,15 @@ describe("the list of plugins a problem turned off", () => {
       ].join("\n"),
     );
   });
+
+  it("counts pico's own plugins that share a reason once there are many, and names the others", () => {
+    const own = Array.from({ length: 6 }, (_, index) => ({
+      package: `@usepico/p${index}`,
+      reason: "restricted",
+    }));
+    expect(pluginsOffText([...own, { package: "@me/a", reason: "restricted" }])).toBe(
+      ["7 plugins are off:", "  @me/a, 6 of pico's own plugins", "    restricted"].join("\n"),
+    );
+    expect(pluginsOffText(own.slice(0, 2))).toContain("@usepico/p0, @usepico/p1");
+  });
 });

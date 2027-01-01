@@ -2,8 +2,10 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Host from "@usepico/host";
 import { PluginName } from "@usepico/kernel-api";
-import { withoutUserPlugins, writeRefusal } from "@usepico/daemon/start-refused";
+import { failureCode as exitCodeOf } from "@usepico/daemon/exit-code";
+import { refuseConfig, restrictedReason, writeRefusal } from "@usepico/daemon/start-refused";
 
 const home = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectoryScoped()).pipe(
   Effect.provide(BunFileSystem.layer),
@@ -14,11 +16,13 @@ const problem = (message: string) => ({
   message,
 });
 
-const general =
-  "pico runs without user plugins because its start with them was refused; the problems are in logs/launcher.log.\nFix the problem, then run `usepico restart` to try a normal start again.";
+const how =
+  "Only the plugins needed to fix the problem are on, and pico.toml is not read. Fix the problem, then run `usepico restart` to try a normal start again.";
+
+const general = `pico runs restricted because its normal start was refused; the problems are in logs/launcher.log.\n${how}`;
 
 const reasonAfter = (dir: string) =>
-  withoutUserPlugins(dir).pipe(Effect.provide(BunFileSystem.layer));
+  restrictedReason(dir).pipe(Effect.provide(BunFileSystem.layer));
 
 describe("the problems a refused start hands to the restricted start", () => {
   it.effect(
@@ -31,11 +35,11 @@ describe("the problems a refused start hands to the restricted start", () => {
         );
         expect(yield* reasonAfter(dir)).toBe(
           [
-            "pico runs without user plugins because its start with them was refused:",
+            "pico runs restricted because its normal start was refused:",
             "- a is wrong",
             "- b is wrong",
             "  because of c",
-            "Fix the problem, then run `usepico restart` to try a normal start again.",
+            how,
           ].join("\n"),
         );
         yield* writeRefusal(dir, [problem("d is wrong")]).pipe(Effect.provide(BunFileSystem.layer));
@@ -89,5 +93,23 @@ describe("the problems a refused start hands to the restricted start", () => {
         expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
         expect(yield* reasonAfter(dir)).toContain("b is wrong");
       }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
+  );
+});
+
+describe("a pico.toml that a start cannot accept", () => {
+  it.effect(
+    "refuses the start with the file and the problem, in the file the restricted start reads, and keeps the daemon's exit 79 for it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* home;
+        const refused = yield* refuseConfig(dir)(
+          new Host.BadConfig({ file: `${dir}/user/pico.toml`, message: "Expected ']' at line 1" }),
+        ).pipe(Effect.flip, Effect.provide(BunFileSystem.layer));
+        expect(refused).toBeInstanceOf(Host.StartRefused);
+        expect(exitCodeOf(refused)).toBe(79);
+        expect(yield* reasonAfter(dir)).toContain(
+          `- ${dir}/user/pico.toml: Expected ']' at line 1`,
+        );
+      }).pipe(Effect.scoped),
   );
 });

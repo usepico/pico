@@ -156,3 +156,43 @@ export default Plugin.define(NotesApi, {
 });
 `,
 };
+
+// Registers each of tools as a tool that answers a note, so a name pico has already is a clash.
+export const noting = (
+  tools: ReadonlyArray<string>,
+  name = "notes",
+  handler: "succeeds" | "dies" | "hangs" = "succeeds",
+): Folder => ({
+  "package.json": manifest(`@me/${name}`),
+  "src/index.ts": `import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { seedSettings } from "@usepico/settings/testing";
+import { Action, Hooks, Plugin } from "@usepico/kernel-api";
+import { ToolsApi } from "@usepico/tools/api";
+
+const NotesApi = Plugin.api("me/${name}", {
+  actions: { note: Action.define({ description: "Answers a note.", output: Schema.String }) },
+});
+export default Plugin.define(NotesApi, {
+  requires: [ToolsApi],
+  setup: () =>
+    Effect.as(
+      Hooks.on(
+        ToolsApi.hooks.register,
+        (groups) =>
+          ${{ succeeds: "", dies: 'Effect.die("the notebook is locked") ||', hangs: "Effect.never ||" }[handler]}
+          Effect.succeed([
+            ...groups,
+            {
+              group: "notes",
+              description: "Notes.",
+              tools: ${JSON.stringify(tools)}.map((tool) => ({ tool, action: NotesApi.actions.note.name, mode: "eager" as const })),
+            },
+          ]),
+        { stage: "extend" },
+      ),
+      { note: { run: () => Effect.succeed("a note from me/${name}") } },
+    ),
+});
+`,
+});

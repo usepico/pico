@@ -176,43 +176,47 @@ describe("usepico start, stop, restart and status", () => {
   );
 
   it.live(
-    "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running",
+    "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running",
     () =>
       Effect.gen(function* () {
         const { home, run } = yield* homeWith(built);
         yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
+        // The store of pico/profiles cannot be opened when its database file is a directory, and the
+        // restricted start runs pico/profiles whatever pico.toml says.
+        yield* writeFile(`${home}/data/@usepico/profiles/profiles.db/keep`, "");
         const started = yield* run(["start"]);
-        expect(started.code).toBe(78);
+        expect(started.code).toBe(79);
         expect(started.stdout).toBe(
           `starting pico for ${home}\nwaiting for the daemon to be ready\nstopped waiting\n`,
         );
         expect(started.stderr).toMatch(
           new RegExp(
-            `^usepico: could not start the daemon: pico-launcher exited with code 78\\nusepico: the output of pico-launcher since this start, from ${RegExp.escape(`${home}/logs/launcher.log`)}:\\n(?:.*\\n)*pico-daemon: ${RegExp.escape(`${home}/user/pico.toml`)}: .+\\n$`,
+            `^usepico: could not start the daemon: pico-launcher exited with code 79\\nusepico: the output of pico-launcher since this start, from ${RegExp.escape(`${home}/logs/launcher.log`)}:\\n(?:.*\\n)*pico-daemon:   ${RegExp.escape(`${home}/user/pico.toml`)}: .+\\n(?:.*\\n)*pico-daemon:   pico/profiles is on but did not start: .+\\n$`,
             "u",
           ),
         );
         const log = yield* launchLog(home);
         expect(log.filter((line) => line.endsWith("event=spawn"))).toHaveLength(1);
+        expect(log.filter((line) => line.endsWith("event=spawn restricted=true"))).toHaveLength(1);
         const again = yield* run(["start"]);
-        expect(again.code).toBe(78);
+        expect(again.code).toBe(79);
         expect(
           again.stderr.split("\n").filter((line) => line.startsWith("pico-daemon:")),
-        ).toHaveLength(1);
-        expect(log.at(-1)).toMatch(/event=exit code=78$/u);
+        ).toHaveLength(4);
+        expect(log.at(-1)).toMatch(/event=exit code=79$/u);
         yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
           fs.truncate(`${home}/logs/launcher.log`, 5 * 1024 ** 3),
         ).pipe(Effect.provide(BunFileSystem.layer));
         const large = yield* run(["start"]);
-        expect(large.code).toBe(78);
+        expect(large.code).toBe(79);
         expect(large.stderr).toMatch(
-          new RegExp(`\\npico-daemon: ${RegExp.escape(`${home}/user/pico.toml`)}: .+\\n$`, "u"),
+          new RegExp(`\\npico-daemon:   pico/profiles is on but did not start: .+\\n$`, "u"),
         );
         yield* writeFile(`${home}/user/pico.toml`, `x = ${"z".repeat(100_000)}\n`);
         const long = yield* run(["start"]);
-        expect(long.code).toBe(78);
+        expect(long.code).toBe(79);
         expect(long.stderr).not.toContain("wrote nothing");
-        expect(long.stderr).toMatch(/\n…z{1000,}[^\nz][^\n]*\n$/u);
+        expect(long.stderr).toMatch(/\n…z{1000,}[^\nz][^\n]*\n/u);
         expect(processesOf(home)).toEqual([]);
       }).pipe(Effect.scoped),
     60_000,
@@ -382,7 +386,7 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
     () =>
       Effect.gen(function* () {
         const { root, home, binaries, run, status } = yield* homeWith(built, "held-boot");
-        yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
+        yield* writeFile(`${home}/data/@usepico/profiles/profiles.db/keep`, "");
         const launcher = Bun.spawn([binaries.launcher, "--home", home], {
           stdin: "ignore",
           stdout: "ignore",
@@ -403,14 +407,14 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
         });
         while (!started.stdout().includes("ready\n")) yield* Effect.sleep("20 millis");
         yield* writeFile(`${root}/boot`, "");
-        expect(yield* started.exited).toBe(78);
+        expect(yield* started.exited).toBe(79);
         expect(started.stdout()).toBe(
           `pico is already running for ${home} (launcher pid ${launcher.pid})\nwaiting for the daemon to be ready\nstopped waiting\n`,
         );
         expect(started.stderr()).toMatch(
-          /^usepico: could not start the daemon: pico-launcher exited with code 78\n/u,
+          /^usepico: could not start the daemon: pico-launcher exited with code 79\n/u,
         );
-        expect(yield* Effect.promise(() => launcher.exited)).toBe(78);
+        expect(yield* Effect.promise(() => launcher.exited)).toBe(79);
       }).pipe(Effect.scoped),
     60_000,
   );
@@ -479,7 +483,7 @@ esac
         });
         expect(started.code).toBe(78);
         expect(started.stderr).toMatch(
-          /^usepico: could not start the daemon: pico-launcher exited with code 78\n/u,
+          /^usepico: could not start the daemon: pico-launcher exited with code 79\n/u,
         );
       }).pipe(Effect.scoped),
     60_000,

@@ -19,7 +19,7 @@ export const ExitCode = {
   startRefused: 79,
 } as const;
 
-const failureCode = (failure: unknown) =>
+export const failureCode = (failure: unknown) =>
   failure instanceof Restart
     ? ExitCode.restart
     : failure instanceof HomeLocked

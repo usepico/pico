@@ -8,6 +8,19 @@ const linesOf = (reason: string) => {
   return [first.trimStart(), ...rest];
 };
 
+const scope = "@usepico/";
+
+// A restricted start turns off dozens of pico's own plugins for one reason, which would bury the
+// user's plugins in the list.
+const manyOwn = 5;
+
+const namesOf = (names: ReadonlyArray<string>) => {
+  const own = names.filter((name) => name.startsWith(scope));
+  return own.length > manyOwn
+    ? [...names.filter((name) => !name.startsWith(scope)), `${own.length} of pico's own plugins`]
+    : names;
+};
+
 const isOff = (count: number) => (count === 1 ? "1 plugin is off:" : `${count} plugins are off:`);
 
 export const pluginsOffText = (
@@ -15,7 +28,7 @@ export const pluginsOffText = (
   heading: (count: number) => string = isOff,
 ) => {
   const groups = [...Map.groupBy(plugins, ({ reason }) => reason)].map(([reason, group]) => ({
-    names: group.map(({ package: pkg }) => pkg),
+    names: namesOf(group.map(({ package: pkg }) => pkg)),
     lines: linesOf(reason),
   }));
   const alone = groups.filter(({ names, lines }) => names.length === 1 && lines.length === 1);

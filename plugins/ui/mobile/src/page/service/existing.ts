@@ -33,6 +33,6 @@ export const existing = (
       return !(asked._tag === "Success" && asked.output === null);
     }).pipe(
       Effect.timeoutOrElse({ duration: WAIT, orElse: () => Effect.succeed(true) }),
-      Effect.catch(() => Effect.succeed(true)),
+      Effect.orElseSucceed(() => true),
     ),
   );

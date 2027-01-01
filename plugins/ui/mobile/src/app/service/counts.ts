@@ -185,7 +185,9 @@ const watch = (
             Effect.andThen(Ref.get(answers)),
             Effect.flatMap((n) =>
               n === seen
-                ? set((line) => (line?._tag === "Connected" ? { _tag: "Offline", since } : undefined))
+                ? set((line) =>
+                    line?._tag === "Connected" ? { _tag: "Offline", since } : undefined,
+                  )
                 : Effect.void,
             ),
           ),

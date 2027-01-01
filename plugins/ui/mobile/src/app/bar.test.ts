@@ -13,7 +13,7 @@ import {
   SwitchHost,
 } from "@usepico/ui-mobile/api";
 import { BarPage, placing, Release } from "@usepico/ui-mobile/bar-page";
-import { Message } from "./view/sheet.ts";
+import { Message } from "@usepico/ui-mobile/sheet";
 
 const attempted = (command: Parameters<typeof Command.match>[0]) =>
   command.pipe(

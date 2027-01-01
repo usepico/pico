@@ -6,7 +6,7 @@ import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import { type HostRow, OpenSession, SwitchHost } from "@usepico/ui-mobile/api";
 import { BarPage, Release } from "@usepico/ui-mobile/bar-page";
-import { Message } from "./view/sheet.ts";
+import { Message } from "@usepico/ui-mobile/sheet";
 import type { CountsView, Line } from "@usepico/ui-mobile/counts-api";
 
 const id = (at: number) => at.toString(16).repeat(64);
@@ -163,7 +163,10 @@ describe("what the bar says of the other hosts", () => {
             counts({
               0: connected([]),
               1: connected([asked("g", 5, "Publish to npm?")]),
-              2: connected([asked("x", 9, "Delete the branch?"), asked("l", 3, "Run the migration?")]),
+              2: connected([
+                asked("x", 9, "Delete the branch?"),
+                asked("l", 3, "Run the migration?"),
+              ]),
             }),
           )
           .expect(button("Delete the branch?. lab, waiting 9 min"))
@@ -176,14 +179,16 @@ describe("what the bar says of the other hosts", () => {
       }),
   );
 
-  it.effect("keeps the dialog's name Hosts and starts the list with Needs you when sessions wait", () =>
-    Effect.gen(function* () {
-      const scene = yield* shows(2, { 1: connected([asked("g", 2)]) }, true);
-      scene.expect(HtmlLocator.role("dialog", { name: "Hosts" })).toExist();
-      scene.expect(Locator.className("pico-sr")).toExist();
-      const idle = yield* shows(2, { 1: connected([]) }, true);
-      idle.expect(Locator.className("pico-sr")).toBeAbsent();
-    }),
+  it.effect(
+    "keeps the dialog's name Hosts and starts the list with Needs you when sessions wait",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* shows(2, { 1: connected([asked("g", 2)]) }, true);
+        scene.expect(HtmlLocator.role("dialog", { name: "Hosts" })).toExist();
+        scene.expect(Locator.className("pico-sr")).toExist();
+        const idle = yield* shows(2, { 1: connected([]) }, true);
+        idle.expect(Locator.className("pico-sr")).toBeAbsent();
+      }),
   );
 
   it.effect("says each host's state at the right end of its row in the sheet", () =>

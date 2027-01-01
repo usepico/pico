@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import type { Client } from "@usepico/server/protocol";
-import { existing } from "./existing.ts";
+import { existing } from "@usepico/ui-mobile/existing";
 
 type Link =
   | { readonly _tag: "Connecting" | "Disconnected" }

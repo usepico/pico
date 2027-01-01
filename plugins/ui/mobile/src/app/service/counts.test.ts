@@ -8,7 +8,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionFailed } from "@usepico/kernel-api";
 import { Saved } from "../../page/service/which-pico.ts";
 import type { Line } from "../api.ts";
 import { type CountsShell, Counts, type Dial } from "./counts.ts";
@@ -20,10 +19,10 @@ type Attempt =
   | {
       readonly open: "ok";
       readonly items: ReadonlyArray<Schema.Json>;
-      readonly then: "holds" | "hangsUp" | "sendsNonsense" | "refusesStream";
+      readonly after: "holds" | "hangsUp" | "sendsNonsense" | "refusesStream";
     };
 
-const quiet: Attempt = { open: "ok", items: [{ running: 0, waiting: [] }], then: "holds" };
+const quiet: Attempt = { open: "ok", items: [{ running: 0, waiting: [] }], after: "holds" };
 
 // A host with nothing but the client's view of it: the script says what each connection does, and the counters what the
 // host would see.
@@ -49,13 +48,16 @@ const fakeHost = (script: (attempt: number) => Attempt) => {
         subscribe: () =>
           Effect.suspend(() => {
             state.asked += 1;
-            if (attempt.then === "refusesStream")
-              return Effect.fail(ActionFailed.failed("no such action"));
+            if (attempt.after === "refusesStream")
+              return Effect.fail({
+                _tag: "ActionFailed",
+                reason: { _tag: "Failed", message: "no such action" },
+              } as never);
             const items = Stream.fromIterable(attempt.items);
             const tail =
-              attempt.then === "hangsUp"
+              attempt.after === "hangsUp"
                 ? Stream.fromEffect(Deferred.succeed(closed, undefined)).pipe(Stream.drain)
-                : attempt.then === "sendsNonsense"
+                : attempt.after === "sendsNonsense"
                   ? Stream.die("pico/server sent Ready twice")
                   : Stream.never;
             return Effect.succeed(Stream.concat(items, tail));
@@ -63,7 +65,11 @@ const fakeHost = (script: (attempt: number) => Attempt) => {
       },
     };
   });
-  return { open, state, drop: Effect.suspend(() => Effect.forEach([...drops], (d) => Deferred.succeed(d, undefined))) };
+  return {
+    open,
+    state,
+    drop: Effect.suspend(() => Effect.forEach([...drops], (d) => Deferred.succeed(d, undefined))),
+  };
 };
 
 const idOf = (name: string) => Buffer.from(name).toString("hex").padEnd(64, "0");
@@ -148,36 +154,40 @@ describe("the count connections, over fake hosts", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("says Offline with no time for a host that never answered, after 5 seconds and not before", () =>
-    Effect.gen(function* () {
-      const gpu = fakeHost(() => ({ open: "fails", failure: "unreachable" }));
-      const { phoneOf, line } = yield* setup({ gpu });
-      yield* phoneOf.list({ hostId: idOf("gpu"), pairing: pairingOf("gpu", "t1") });
-      yield* flush;
-      yield* run(4);
-      expect(yield* line("gpu")).toStrictEqual({ _tag: "Connecting" });
-      yield* run(1);
-      expect(yield* line("gpu")).toStrictEqual({ _tag: "Offline", since: null });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "says Offline with no time for a host that never answered, after 5 seconds and not before",
+    () =>
+      Effect.gen(function* () {
+        const gpu = fakeHost(() => ({ open: "fails", failure: "unreachable" }));
+        const { phoneOf, line } = yield* setup({ gpu });
+        yield* phoneOf.list({ hostId: idOf("gpu"), pairing: pairingOf("gpu", "t1") });
+        yield* flush;
+        yield* run(4);
+        expect(yield* line("gpu")).toStrictEqual({ _tag: "Connecting" });
+        yield* run(1);
+        expect(yield* line("gpu")).toStrictEqual({ _tag: "Offline", since: null });
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps a lost host's look for 3 seconds, then says when the connection ended; a later try changes nothing", () =>
-    Effect.gen(function* () {
-      const harbor = fakeHost((n) => (n === 0 ? quiet : { open: "hangs" }));
-      const { phoneOf, line } = yield* setup({ harbor });
-      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
-      yield* flush;
-      yield* run(10);
-      const lostAt = yield* Clock.currentTimeMillis;
-      yield* harbor.drop;
-      yield* flush;
-      yield* run(2);
-      expect((yield* line("harbor"))?._tag).toBe("Connected");
-      yield* run(1);
-      expect(yield* line("harbor")).toStrictEqual({ _tag: "Offline", since: lostAt });
-      yield* run(60);
-      expect(yield* line("harbor")).toStrictEqual({ _tag: "Offline", since: lostAt });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "keeps a lost host's look for 3 seconds, then says when the connection ended; a later try changes nothing",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost((n) => (n === 0 ? quiet : { open: "hangs" }));
+        const { phoneOf, line } = yield* setup({ harbor });
+        yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+        yield* flush;
+        yield* run(10);
+        const lostAt = yield* Clock.currentTimeMillis;
+        yield* harbor.drop;
+        yield* flush;
+        yield* run(2);
+        expect((yield* line("harbor"))?._tag).toBe("Connected");
+        yield* run(1);
+        expect(yield* line("harbor")).toStrictEqual({ _tag: "Offline", since: lostAt });
+        yield* run(60);
+        expect(yield* line("harbor")).toStrictEqual({ _tag: "Offline", since: lostAt });
+      }).pipe(Effect.scoped),
   );
 
   it.effect("says Offline at the loss as soon as the try that follows it fails", () =>
@@ -194,39 +204,43 @@ describe("the count connections, over fake hosts", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("tries at once after a connection that lived, then 1, 2, 4, 8, 16 and 30 seconds, and starts over when the phone is online", () =>
-    Effect.gen(function* () {
-      const harbor = fakeHost((n) => (n === 0 ? quiet : { open: "fails", failure: "unreachable" }));
-      const { phoneOf } = yield* setup({ harbor });
-      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
-      yield* flush;
-      yield* run(10);
-      yield* harbor.drop;
-      yield* flush;
-      // The try that follows a lost connection is at once.
-      expect(harbor.state.opens).toBe(2);
-      const opensAt: Array<number> = [];
-      let seen = harbor.state.opens;
-      for (let second = 1; second <= 80; second++) {
-        yield* run(1);
-        while (seen < harbor.state.opens) {
-          opensAt.push(second);
-          seen += 1;
+  it.effect(
+    "tries at once after a connection that lived, then 1, 2, 4, 8, 16 and 30 seconds, and starts over when the phone is online",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost((n) =>
+          n === 0 ? quiet : { open: "fails", failure: "unreachable" },
+        );
+        const { phoneOf } = yield* setup({ harbor });
+        yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+        yield* flush;
+        yield* run(10);
+        yield* harbor.drop;
+        yield* flush;
+        // The try that follows a lost connection is at once.
+        expect(harbor.state.opens).toBe(2);
+        const opensAt: Array<number> = [];
+        let seen = harbor.state.opens;
+        for (let second = 1; second <= 80; second++) {
+          yield* run(1);
+          while (seen < harbor.state.opens) {
+            opensAt.push(second);
+            seen += 1;
+          }
         }
-      }
-      // 1, 2, 4, 8, 16, 30 seconds after the failed try at second 0.
-      expect(opensAt.slice(0, 6)).toStrictEqual([1, 3, 7, 15, 31, 61]);
-      yield* PubSub.publish(phoneOf.online, undefined);
-      yield* flush;
-      const opens = harbor.state.opens;
-      yield* run(1);
-      expect(harbor.state.opens).toBe(opens + 1);
-    }).pipe(Effect.scoped),
+        // 1, 2, 4, 8, 16, 30 seconds after the failed try at second 0.
+        expect(opensAt.slice(0, 6)).toStrictEqual([1, 3, 7, 15, 31, 61]);
+        yield* PubSub.publish(phoneOf.online, undefined);
+        yield* flush;
+        const opens = harbor.state.opens;
+        yield* run(1);
+        expect(harbor.state.opens).toBe(opens + 1);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("does not dial faster than the backoff for a host that answers and hangs up", () =>
     Effect.gen(function* () {
-      const harbor = fakeHost(() => ({ ...quiet, then: "hangsUp" }));
+      const harbor = fakeHost(() => ({ ...quiet, after: "hangsUp" }));
       const { phoneOf } = yield* setup({ harbor });
       yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
       yield* run(60);
@@ -275,123 +289,137 @@ describe("the count connections, over fake hosts", () => {
       const harbor = fakeHost(() => quiet);
       const lab = fakeHost(() => quiet);
       const { phoneOf, line } = yield* setup({ harbor, lab });
-      const entries = [
-        { hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") },
-        { hostId: idOf("lab"), pairing: pairingOf("lab", "t1") },
-      ];
-      yield* phoneOf.list(...entries);
+      const harborEntry = { hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") };
+      const labEntry = { hostId: idOf("lab"), pairing: pairingOf("lab", "t1") };
+      yield* phoneOf.list(harborEntry, labEntry);
       yield* run(1);
-      yield* phoneOf.list(entries[1]!);
+      yield* phoneOf.list(labEntry);
       yield* run(1);
       expect(harbor.state.live).toBe(0);
       expect(yield* line("harbor")).toBeUndefined();
-      yield* phoneOf.list(...entries);
+      yield* phoneOf.list(harborEntry, labEntry);
       yield* run(1);
       expect(harbor.state).toMatchObject({ live: 1, peak: 1, opens: 2 });
       expect(lab.state).toMatchObject({ live: 1, opens: 1 });
     }).pipe(Effect.scoped),
   );
 
-  it.effect("saves a refusal with the token it was refused with, and dials that pairing no more; an expired one is dialed again", () =>
-    Effect.gen(function* () {
-      const harbor = fakeHost(() => ({ open: "fails", failure: "refused" }));
-      const lab = fakeHost(() => ({ open: "fails", failure: "expired" }));
-      const { phoneOf, line } = yield* setup({ harbor, lab });
-      yield* phoneOf.list(
-        { hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") },
-        { hostId: idOf("lab"), pairing: pairingOf("lab", "t9") },
-      );
-      yield* run(300);
-      expect(yield* line("harbor")).toStrictEqual({ _tag: "Refused" });
-      expect(harbor.state.opens).toBe(1);
-      expect(yield* Ref.get(phoneOf.unpaired)).toStrictEqual([`${idOf("harbor")} t1`]);
-      expect(lab.state.opens).toBeGreaterThan(1);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "saves a refusal with the token it was refused with, and dials that pairing no more; an expired one is dialed again",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost(() => ({ open: "fails", failure: "refused" }));
+        const lab = fakeHost(() => ({ open: "fails", failure: "expired" }));
+        const { phoneOf, line } = yield* setup({ harbor, lab });
+        yield* phoneOf.list(
+          { hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") },
+          { hostId: idOf("lab"), pairing: pairingOf("lab", "t9") },
+        );
+        yield* run(300);
+        expect(yield* line("harbor")).toStrictEqual({ _tag: "Refused" });
+        expect(harbor.state.opens).toBe(1);
+        expect(yield* Ref.get(phoneOf.unpaired)).toStrictEqual([`${idOf("harbor")} t1`]);
+        expect(lab.state.opens).toBeGreaterThan(1);
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("closes every connection in the background, keeps the looks, and opens again in front", () =>
-    Effect.gen(function* () {
-      const harbor = fakeHost(() => quiet);
-      const { phoneOf, line } = yield* setup({ harbor });
-      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
-      yield* run(1);
-      const before = yield* line("harbor");
-      yield* phoneOf.front(false);
-      yield* run(1);
-      expect(harbor.state.live).toBe(0);
-      yield* run(120);
-      expect(yield* line("harbor")).toStrictEqual(before);
-      yield* phoneOf.front(true);
-      yield* run(1);
-      expect(harbor.state).toMatchObject({ live: 1, opens: 2, peak: 1 });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "closes every connection in the background, keeps the looks, and opens again in front",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost(() => quiet);
+        const { phoneOf, line } = yield* setup({ harbor });
+        yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+        yield* run(1);
+        const before = yield* line("harbor");
+        yield* phoneOf.front(false);
+        yield* run(1);
+        expect(harbor.state.live).toBe(0);
+        yield* run(120);
+        expect(yield* line("harbor")).toStrictEqual(before);
+        yield* phoneOf.front(true);
+        yield* run(1);
+        expect(harbor.state).toMatchObject({ live: 1, opens: 2, peak: 1 });
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("turns a look kept from before the background into Offline when the host does not answer within 5 seconds", () =>
-    Effect.gen(function* () {
-      const harbor = fakeHost((n) => (n === 0 ? quiet : { open: "fails", failure: "unreachable" }));
-      const { phoneOf, line } = yield* setup({ harbor });
-      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
-      yield* run(1);
-      yield* phoneOf.front(false);
-      yield* run(1);
-      yield* phoneOf.front(true);
-      yield* run(4);
-      expect((yield* line("harbor"))?._tag).toBe("Connected");
-      yield* run(1);
-      expect(yield* line("harbor")).toStrictEqual({ _tag: "Offline", since: null });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "turns a look kept from before the background into Offline when the host does not answer within 5 seconds",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost((n) =>
+          n === 0 ? quiet : { open: "fails", failure: "unreachable" },
+        );
+        const { phoneOf, line } = yield* setup({ harbor });
+        yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+        yield* run(1);
+        yield* phoneOf.front(false);
+        yield* run(1);
+        yield* phoneOf.front(true);
+        yield* run(4);
+        expect((yield* line("harbor"))?._tag).toBe("Connected");
+        yield* run(1);
+        expect(yield* line("harbor")).toStrictEqual({ _tag: "Offline", since: null });
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("treats a defect of the connection as a connection that ended badly: no count, a try again, no other host touched", () =>
-    Effect.gen(function* () {
-      const harbor = fakeHost((n) => (n === 0 ? { ...quiet, then: "sendsNonsense" } : quiet));
-      const lab = fakeHost(() => quiet);
-      const { phoneOf, line } = yield* setup({ harbor, lab });
-      yield* phoneOf.list(
-        { hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") },
-        { hostId: idOf("lab"), pairing: pairingOf("lab", "t1") },
-      );
-      yield* run(5);
-      expect(harbor.state.opens).toBeGreaterThan(1);
-      expect(harbor.state.live).toBe(1);
-      expect(yield* line("harbor")).toMatchObject({ _tag: "Connected" });
-      expect(lab.state).toMatchObject({ opens: 1, live: 1 });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "treats a defect of the connection as a connection that ended badly: no count, a try again, no other host touched",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost((n) => (n === 0 ? { ...quiet, after: "sendsNonsense" } : quiet));
+        const lab = fakeHost(() => quiet);
+        const { phoneOf, line } = yield* setup({ harbor, lab });
+        yield* phoneOf.list(
+          { hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") },
+          { hostId: idOf("lab"), pairing: pairingOf("lab", "t1") },
+        );
+        yield* run(5);
+        expect(harbor.state.opens).toBeGreaterThan(1);
+        expect(harbor.state.live).toBe(1);
+        expect(yield* line("harbor")).toMatchObject({ _tag: "Connected" });
+        expect(lab.state).toMatchObject({ opens: 1, live: 1 });
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("says Connected with no count for a pico that refuses the stream, and asks it once on that connection", () =>
-    Effect.gen(function* () {
-      const old = fakeHost(() => ({ open: "ok", items: [], then: "refusesStream" }));
-      const { phoneOf, line } = yield* setup({ old });
-      yield* phoneOf.list({ hostId: idOf("old"), pairing: pairingOf("old", "t1") });
-      yield* run(30);
-      expect(yield* line("old")).toStrictEqual({ _tag: "Connected", attention: null });
-      expect(old.state).toMatchObject({ asked: 1, opens: 1 });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "says Connected with no count for a pico that refuses the stream, and asks it once on that connection",
+    () =>
+      Effect.gen(function* () {
+        const old = fakeHost(() => ({ open: "ok", items: [], after: "refusesStream" }));
+        const { phoneOf, line } = yield* setup({ old });
+        yield* phoneOf.list({ hostId: idOf("old"), pairing: pairingOf("old", "t1") });
+        yield* run(30);
+        expect(yield* line("old")).toStrictEqual({ _tag: "Connected", attention: null });
+        expect(old.state).toMatchObject({ asked: 1, opens: 1 });
+      }).pipe(Effect.scoped),
   );
 
-  it.effect("says when an older pico's connection ended, by the last loss and not the first, and tries at once again", () =>
-    Effect.gen(function* () {
-      const old = fakeHost((n) =>
-        n < 2 ? { open: "ok", items: [], then: "refusesStream" } : { open: "fails", failure: "unreachable" },
-      );
-      const { phoneOf, line } = yield* setup({ old });
-      yield* phoneOf.list({ hostId: idOf("old"), pairing: pairingOf("old", "t1") });
-      yield* run(10);
-      yield* old.drop;
-      yield* flush;
-      yield* run(1);
-      // It answered again on the second connection, which lived.
-      expect(old.state.opens).toBe(2);
-      yield* run(10);
-      const secondLoss = yield* Clock.currentTimeMillis;
-      yield* old.drop;
-      yield* flush;
-      expect(old.state.opens).toBe(3);
-      yield* run(4);
-      expect(yield* line("old")).toStrictEqual({ _tag: "Offline", since: secondLoss });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "says when an older pico's connection ended, by the last loss and not the first, and tries at once again",
+    () =>
+      Effect.gen(function* () {
+        const old = fakeHost((n) =>
+          n < 2
+            ? { open: "ok", items: [], after: "refusesStream" }
+            : { open: "fails", failure: "unreachable" },
+        );
+        const { phoneOf, line } = yield* setup({ old });
+        yield* phoneOf.list({ hostId: idOf("old"), pairing: pairingOf("old", "t1") });
+        yield* run(10);
+        yield* old.drop;
+        yield* flush;
+        yield* run(1);
+        // It answered again on the second connection, which lived.
+        expect(old.state.opens).toBe(2);
+        yield* run(10);
+        const secondLoss = yield* Clock.currentTimeMillis;
+        yield* old.drop;
+        yield* flush;
+        expect(old.state.opens).toBe(3);
+        yield* run(4);
+        expect(yield* line("old")).toStrictEqual({ _tag: "Offline", since: secondLoss });
+      }).pipe(Effect.scoped),
   );
 
   it.effect("lets a host's view change at most four times a second", () =>

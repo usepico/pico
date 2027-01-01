@@ -156,7 +156,9 @@ export const BarPage = Html.component({
   init: () => ({ from: null, pulled: 0, held: null }),
   update: {
     PressedHost: ($, { hostId }) =>
-      $.evolve({ from: null, pulled: 0, held: null }).run(SwitchHost.make({ hostId }).pipe(Command.asNoop)),
+      $.evolve({ from: null, pulled: 0, held: null }).run(
+        SwitchHost.make({ hostId }).pipe(Command.asNoop),
+      ),
     PressedWaiting: ($, { hostId, session }) =>
       $.evolve({ from: null, pulled: 0, held: null }).run(
         OpenSession.make({ hostId, session }).pipe(Command.asNoop),
@@ -199,8 +201,7 @@ export const BarPage = Html.component({
       ),
     OpenedScreen: ($, { add }) =>
       add ? $.run(AskPairing.make({ scan: false }).pipe(Command.asNoop)) : $.model,
-    Touched: ($) =>
-      $.evolve({ held: Option.getOrNull(AsyncResult.value($.queries.counts)) }),
+    Touched: ($) => $.evolve({ held: Option.getOrNull(AsyncResult.value($.queries.counts)) }),
     Lifted: ($) => $.run(Release.make({})),
     Untouched: ($) => $.evolve({ held: null }),
     Grabbed: ($, { y }) => $.evolve({ from: y, pulled: 0 }),

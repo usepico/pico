@@ -15,6 +15,23 @@ export const modelsUi: PluginShots = {
         await page.locator(composer('button[aria-label^="Model: "]')).click();
         await page.getByRole("combobox", { name: "Search models" }).fill("fable");
         await page.getByRole("option", { name: /Haiku/ }).waitFor({ state: "detached" });
+        // The popup's height settles a few frames after the list narrows, and a picture taken before is 1 px off.
+        await page.waitForFunction(
+          (selector) =>
+            new Promise<boolean>((done) => {
+              let height = -1;
+              let still = 0;
+              const look = () => {
+                const now = document.querySelector(selector)?.getBoundingClientRect().height ?? -1;
+                still = now === height ? still + 1 : 0;
+                height = now;
+                if (still >= 20) done(true);
+                else requestAnimationFrame(look);
+              };
+              look();
+            }),
+          picker,
+        );
       },
       wait: picker,
       shoot: [picker, composer('[data-testid="composer-ui/row"]')],

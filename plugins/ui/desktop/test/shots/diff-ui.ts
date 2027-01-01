@@ -5,6 +5,12 @@ import type { PluginShots } from "./define.ts";
 const session = "01KDVDNA006WS0A7AS7VS1T7N1";
 const diff = '[role="region"][aria-label="Diff of src/refund.ts"]';
 
+// Deep enough that the folders of the demo workspace, whose names change between runs, fall under the
+// breadcrumb's "…" whatever width the trail gets.
+const where = "src/billing/payments/refunds/refund.patch";
+const name = 'h2[title="refund.patch"]';
+const shownBy = '[role="radiogroup"][aria-label="Shown by"]';
+
 const patch = `diff --git a/src/refund.ts b/src/refund.ts
 index 1111111..2222222 100644
 --- a/src/refund.ts
@@ -22,8 +28,8 @@ export const diffUi: PluginShots = {
   plugin: "diff-ui",
   prepare: (scene) =>
     Effect.gen(function* () {
-      yield* scene.file("refund.patch", patch);
-      yield* scene.chat(session, saying("Here is the change: [refund.patch](refund.patch)"));
+      yield* scene.file(where, patch);
+      yield* scene.chat(session, saying(`Here is the change: [refund.patch](${where})`));
     }),
   shots: [
     {
@@ -31,8 +37,8 @@ export const diffUi: PluginShots = {
       session,
       act: (page) => page.getByRole("link", { name: "refund.patch", exact: true }).click(),
       wait: diff,
-      shoot: [diff],
-      space: 0,
+      shoot: [name, shownBy, diff],
+      space: 8,
     },
   ],
 };

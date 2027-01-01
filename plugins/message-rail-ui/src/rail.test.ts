@@ -20,6 +20,10 @@ describe("the rail", () => {
         );
         yield* holds(() => ticks().length === 35);
         expect(nav()?.getAttribute("aria-label")).toBe("Your messages");
+        expect(nav()?.getAttribute("data-testid")).toBe("message-rail-ui/rail");
+        expect(element.querySelector("nav > div:last-child")?.getAttribute("data-testid")).toBe(
+          "message-rail-ui/list",
+        );
         expect(list()).toHaveLength(35);
         expect(list().map((row) => row.firstElementChild?.textContent)).toStrictEqual(
           Array.from({ length: 35 }, (_, index) => String(index + 1)),

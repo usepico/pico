@@ -28,6 +28,7 @@ describe("the meter", () => {
         expect(trigger()?.textContent).toBe("32%");
         expect(trigger()?.getAttribute("aria-label")).toBe("Context window usage: 32%");
         expect(trigger()?.getAttribute("type")).toBe("button");
+        expect(trigger()?.getAttribute("data-testid")).toBe("context-window-ui/meter");
         expect(element.querySelector("circle:not([stroke-dasharray])")).not.toBeNull();
         expect(
           element.querySelector("circle[stroke-dasharray]")?.getAttribute("stroke-dasharray"),

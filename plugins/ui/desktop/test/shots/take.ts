@@ -9,7 +9,14 @@ import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../electron.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "../pico.ts";
 import { openFromMenu, promise, panels, sessionRow, settled, tabIn } from "../window-tabs.ts";
-import { pictureOf, type Mark, type PluginShots, type Scene, type Shot } from "./define.ts";
+import {
+  pictureOf,
+  type Limit,
+  type Mark,
+  type PluginShots,
+  type Scene,
+  type Shot,
+} from "./define.ts";
 
 type Outcome =
   | { readonly path: string; readonly png: Uint8Array }
@@ -57,9 +64,14 @@ const unmarked = (page: Page) =>
     for (const mark of document.querySelectorAll("[data-readme-mark]")) mark.remove();
   });
 
-const regionOf = (page: Page, selectors: ReadonlyArray<string>, space: number) =>
+const regionOf = (
+  page: Page,
+  selectors: ReadonlyArray<string>,
+  space: number,
+  limit: Limit | undefined,
+) =>
   page.evaluate(
-    ({ each, space }) => {
+    ({ each, space, most }) => {
       const boxes = each.map((selector) => {
         const box = document.querySelector(selector)?.getBoundingClientRect();
         if (box === undefined) throw new Error(`no element matches ${selector}`);
@@ -69,9 +81,14 @@ const regionOf = (page: Page, selectors: ReadonlyArray<string>, space: number) =
       const top = Math.max(0, Math.min(...boxes.map((box) => box.top)) - space);
       const right = Math.min(innerWidth, Math.max(...boxes.map((box) => box.right)) + space);
       const bottom = Math.min(innerHeight, Math.max(...boxes.map((box) => box.bottom)) + space);
-      return { x: left, y: top, width: right - left, height: bottom - top };
+      return {
+        x: left,
+        y: top,
+        width: Math.min(right - left, most?.width ?? Infinity),
+        height: Math.min(bottom - top, most?.height ?? Infinity),
+      };
     },
-    { each: selectors, space },
+    { each: selectors, space, most: limit },
   );
 
 const firstLine = (error: unknown) =>
@@ -109,10 +126,9 @@ const shoot = (window: Window, plugin: string, shot: Shot) =>
       page.waitForSelector(shot.wait, { state: "visible", timeout: patience }),
     );
     const png = yield* step("taking the picture", async () => {
-      if (shot.hover === undefined) await page.mouse.move(0, 0);
-      else await page.hover(shot.hover);
+      await page.mouse.move(0, 0);
       if (shot.marks !== undefined) await markOver(page, shot.marks);
-      const clip = await regionOf(page, shot.shoot, shot.space ?? margin);
+      const clip = await regionOf(page, shot.shoot, shot.space ?? margin, shot.limit);
       return new Uint8Array(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
     });
     return { path, png } satisfies Outcome;
@@ -136,6 +152,13 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
     yield* startDaemon(home);
     const script = yield* scriptOn(home.home);
     const sent = new Map<string, number>();
+    const create = (session: string, project: string, workspace: string) =>
+      Effect.gen(function* () {
+        if (sent.has(session)) return;
+        sent.set(session, 0);
+        yield* script("pico/loop/create", { id: session, cwd: project, model });
+        yield* script("pico/workspaces/open", { workspace, session });
+      });
     const sceneIn = (project: string, workspace: string): Scene => ({
       file: (relative, text) => {
         const folder = relative.slice(0, Math.max(0, relative.lastIndexOf("/")));
@@ -151,13 +174,12 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
           Effect.promise(() => Bun.write(`${project}/${relative}`, data)),
         );
       },
+      create: (session) => create(session, project, workspace),
+      call: script,
       chat: (session, message) =>
         Effect.gen(function* () {
+          yield* create(session, project, workspace);
           const before = sent.get(session) ?? 0;
-          if (before === 0) {
-            yield* script("pico/loop/create", { id: session, cwd: project, model });
-            yield* script("pico/workspaces/open", { workspace, session });
-          }
           sent.set(session, before + 1);
           yield* script("pico/loop/send", {
             session,

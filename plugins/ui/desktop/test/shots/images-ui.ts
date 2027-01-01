@@ -26,12 +26,28 @@ const chunk = (type: string, data: Uint8Array) => {
   return out;
 };
 
-// Sky over water: three flat bands, so that the picture is the same on every machine.
+// Sky over water with a sun and a hill, each a flat color, so that the picture is the same on every machine.
 const bands = [
   [246, 190, 120],
   [226, 120, 110],
   [70, 100, 160],
 ] as const;
+
+const sun = [252, 232, 160] as const;
+const hill = [60, 70, 110] as const;
+
+const colorAt = (x: number, y: number, width: number, height: number) => {
+  const sunX = width * 0.68;
+  const sunY = height * 0.32;
+  const radius = height * 0.15;
+  if ((x - sunX) ** 2 + (y - sunY) ** 2 <= radius ** 2) return sun;
+  const hillX = width * 0.22;
+  const hillTop = height * 0.38;
+  const horizon = height * (2 / 3);
+  const reach = width * 0.3;
+  if (y < horizon && y >= hillTop + (horizon - hillTop) * ((x - hillX) / reach) ** 2) return hill;
+  return bands[Math.floor((y * bands.length) / height)] ?? bands[0];
+};
 
 const harbor = (width: number, height: number) => {
   const header = Buffer.alloc(13);
@@ -40,8 +56,8 @@ const harbor = (width: number, height: number) => {
   header.set([8, 2, 0, 0, 0], 8);
   const rows = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y += 1) {
-    const [r, g, b] = bands[Math.floor((y * bands.length) / height)] ?? bands[0];
-    for (let x = 0; x < width; x += 1) rows.set([r, g, b], y * (width * 3 + 1) + 1 + x * 3);
+    for (let x = 0; x < width; x += 1)
+      rows.set(colorAt(x, y, width, height), y * (width * 3 + 1) + 1 + x * 3);
   }
   return new Uint8Array(
     Buffer.concat([

@@ -261,3 +261,17 @@ find = '''  position: relative;
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/message-rail-ui.large.test.ts', harness = 'vitest-large', title = "paints the current tick in the middle of a dense bar over its neighbors for its whole height" }
+
+[[mutant]]
+id = 'message-rail-ui: the rail has no test id'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '.attr("data-testid", "message-rail-ui/rail")'
+replace = '.attr("data-testid", "")'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has a tick and a numbered list row for each user message, in order, named by its number and text, with the first row's text the oldest message's" }
+
+[[mutant]]
+id = 'message-rail-ui: the list has no test id'
+file = 'plugins/message-rail-ui/src/ui/rail.ts'
+find = '.attr("data-testid", "message-rail-ui/list")'
+replace = '.attr("data-testid", "")'
+catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has a tick and a numbered list row for each user message, in order, named by its number and text, with the first row's text the oldest message's" }

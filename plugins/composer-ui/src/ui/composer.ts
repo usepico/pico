@@ -184,23 +184,18 @@ export const ComposerView = Html.component({
           typeof stop === "string" &&
             h.p.class(styles.alert, styles.refusals).attr("role", "alert").children(stop),
           ...listed.map(({ type }) =>
-            h.div
-              .key(`${session}/${type}`)
-              .attr("data-testid", "composer-ui/panel")
-              .children(
-                PanelView(type).render(h, {
-                  key: `${session}/${type}`,
-                  props: { session },
-                  onEmit: {
-                    Takes: () => ComposerMessage.PanelTook({ type }),
-                    Gives: ({ focus }) => ComposerMessage.PanelGave({ type, focus }),
-                  },
-                  fallback: () =>
-                    h.span.onMount(
-                      Absent({ type }).pipe(Mount.map(() => ComposerMessage.PanelFailed({ type }))),
-                    ),
-                }),
-              ),
+            PanelView(type).render(h, {
+              key: `${session}/${type}`,
+              props: { session },
+              onEmit: {
+                Takes: () => ComposerMessage.PanelTook({ type }),
+                Gives: ({ focus }) => ComposerMessage.PanelGave({ type, focus }),
+              },
+              fallback: () =>
+                h.span.onMount(
+                  Absent({ type }).pipe(Mount.map(() => ComposerMessage.PanelFailed({ type }))),
+                ),
+            }),
           ),
           answer !== undefined &&
             answer.ask === waitingIn(asking, session) &&

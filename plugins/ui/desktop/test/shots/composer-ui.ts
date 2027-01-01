@@ -3,7 +3,7 @@ import { asking } from "../pico.ts";
 import type { PluginShots } from "./define.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4S2";
-const panel = '[data-testid="composer-ui/panel"]';
+const panel = '[data-testid="ask/reopen"]';
 const field = "[data-message-field]";
 const popup = '[role="listbox"][aria-label="Suggestions"]';
 

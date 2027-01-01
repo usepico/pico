@@ -22,7 +22,8 @@ const hostsButton = (h: Html.H<typeof Message.Type>, label: string) =>
 
 export const Getting = Html.component({
   name: "Getting",
-  props: Schema.Struct({}),
+  // hasBar: the app shows its bar under this page, which has the way to the hosts, so the page has no button for it.
+  props: Schema.Struct({ hasBar: Schema.Boolean }),
   model: Schema.Struct({}),
   message: Message,
   queries: {
@@ -36,7 +37,7 @@ export const Getting = Html.component({
   view: (h) => {
     if (Option.exists(AsyncResult.value(h.queries.pico), ({ _tag }) => _tag === "Unpaired"))
       return h.section
-        .class("pico-getting")
+        .class(h.props.hasBar ? "pico-getting pico-getting-barred" : "pico-getting")
         .children(
           h.h1("This phone was unpaired"),
           h.p("pico no longer accepts it. Pair it again to get pico's page."),
@@ -54,31 +55,33 @@ export const Getting = Html.component({
         : connection?._tag === "Connected"
           ? "Starting…"
           : "Connecting to pico…";
-    return h.section.class("pico-getting").children(
-      h.h1("Getting pico ready on this phone"),
-      bar === null
-        ? h.progress.class("pico-getting-bar")
-        : h.progress
-            .class("pico-getting-bar")
-            .attr("max", "100")
-            .attr("value", String(percent(bar.done, bar.total))),
-      h.p.attr("role", "status").children(line),
-      connection?._tag === "Disconnected"
-        ? h.div.children(
-            h.p.attr("role", "status").children("Disconnected"),
-            h.p(connection.reason),
-          )
-        : undefined,
-      progress._tag === "Failed" && connection?._tag !== "Disconnected"
-        ? h.p(`${progress.reason}. Trying again.`)
-        : undefined,
-      refused === null
-        ? undefined
-        : h.div.children(
-            h.p("pico's newest page did not start, and this phone has no page from before"),
-            h.p(refused.reason),
-          ),
-      hostsButton(h, "Hosts"),
-    );
+    return h.section
+      .class(h.props.hasBar ? "pico-getting pico-getting-barred" : "pico-getting")
+      .children(
+        h.h1("Getting pico ready on this phone"),
+        bar === null
+          ? h.progress.class("pico-getting-bar")
+          : h.progress
+              .class("pico-getting-bar")
+              .attr("max", "100")
+              .attr("value", String(percent(bar.done, bar.total))),
+        h.p.attr("role", "status").children(line),
+        connection?._tag === "Disconnected"
+          ? h.div.children(
+              h.p.attr("role", "status").children("Disconnected"),
+              h.p(connection.reason),
+            )
+          : undefined,
+        progress._tag === "Failed" && connection?._tag !== "Disconnected"
+          ? h.p(`${progress.reason}. Trying again.`)
+          : undefined,
+        refused === null
+          ? undefined
+          : h.div.children(
+              h.p("pico's newest page did not start, and this phone has no page from before"),
+              h.p(refused.reason),
+            ),
+        h.props.hasBar ? undefined : hostsButton(h, "Hosts"),
+      );
   },
 });

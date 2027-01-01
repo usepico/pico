@@ -5,6 +5,7 @@ import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import {
+  CloseForm,
   offerIn,
   Pair,
   PairingAsk,
@@ -17,6 +18,7 @@ import {
 const Message = UiSchema.TaggedEnum({
   Asked: { ask: PairingAsk },
   Closed: {},
+  Left: {},
   TypedLink: { link: Schema.String },
   TypedName: { name: Schema.String },
   Submitted: {},
@@ -114,7 +116,12 @@ export const PairPage = Html.component({
             open: false,
             problem: null,
             step: (step) => (step._tag === "Unsaved" ? step : editing),
-          }),
+          }).run(
+            CloseForm.make().pipe(
+              Command.match({ onSuccess: () => Message.Left(), onFailure: () => Message.Left() }),
+            ),
+          ),
+    Left: ($) => $.model,
     TypedLink: ($, { link }) => $.evolve({ link, problem: null, step: editing }),
     TypedName: ($, { name }) => $.evolve({ name }),
     Submitted: ($) => {

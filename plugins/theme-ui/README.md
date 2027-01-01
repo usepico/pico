@@ -1,10 +1,15 @@
 # @usepico/theme-ui
 
-Lets the person pick the window's colors by a theme name in Settings, and recolors every open window when they save.
+Lets you pick the window's colors by a theme name in Settings, and recolors every open window when you save.
 
-Owns: the setting `pico/theme-ui/theme`, one name for the light and the dark appearance, among Default, Arctic, Catppuccin, Catppuccin Frappé, Catppuccin Macchiato, Dracula, GitHub, Gruvbox, Monokai, One, Rosé Pine, Solarized, Synthwave and Tokyo Night, and the colors of those themes, which set every color token of `pico/ui/theme`.
+![Settings with the theme Dracula saved: the window is dark](docs/theme.png)
 
-Rules for other plugins:
+## How it behaves
 
-- The themes' handlers of `pico/ui/theme` run at stage `init`, so a plugin that sets colors at `extend`, `filter` or `final` goes over the chosen theme, whatever name is chosen.
-- A theme that has one value for `background` in both appearances is one-sided, such as Dracula or Monokai, and the window then follows that appearance and not the system's.
+- One name covers the light and the dark appearance, and the system still picks between them.
+- A theme with one appearance, such as Dracula or Monokai, is the exception: the window follows that appearance, not the system's.
+- The themes are Default, Arctic, Catppuccin, Catppuccin Frappé, Catppuccin Macchiato, Dracula, GitHub, Gruvbox, Monokai, One, Rosé Pine, Solarized, Synthwave and Tokyo Night.
+
+## Watch out
+
+- A plugin that sets colors at the stage `extend`, `filter` or `final` of the hook `pico/ui/theme` goes over the chosen theme, so with one installed the chosen theme may change no color. This plugin sets its colors at `init`.

@@ -124,7 +124,11 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       Effect.sync(() => told.push(each)),
     ).pipe(Effect.forkScoped);
     const drafts = yield* built;
-    yield* showStack({ bar, pages, hosts: () => {} }, requests, tabs).pipe(
+    yield* showStack(
+      { bar, pages, hosts: () => {}, atRoot: () => Effect.succeed(false), host: Stream.empty },
+      requests,
+      tabs,
+    ).pipe(
       Effect.provideService(
         Plugins,
         Plugins.of({ plugins: Stream.make([workspaces, todo]), settled: Effect.void }),

@@ -34,13 +34,14 @@ export const launchGetting = (shell: Shell) => {
           yield* Effect.ignore(shell.pages.showInstalled(true));
           return Layer.empty;
         }
+        const hasBar = yield* Effect.orElseSucceed(shell.pages.atRoot(true), () => false);
         const { status: updating, run } = yield* updateOf({
           pages: shell.pages,
           handover: atOnce,
           report: true,
           started: Effect.void,
         });
-        const shownStatus = BrowserHost.mount(Getting, {}, elementById("getting")).pipe(
+        const shownStatus = BrowserHost.mount(Getting, { hasBar }, elementById("getting")).pipe(
           Layer.provideMerge(updating),
           Layer.provide(PicoStatus),
           Layer.provide(OpenHosts.toLayer(() => Effect.ignore(shell.pages.showInstalled(true)))),

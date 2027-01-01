@@ -1,11 +1,20 @@
 # @usepico/usage-ui
 
-Adds a Usage button to the footer under the last text of each run that opens a panel with the estimated cost of everything since the user's last message, and the tokens, speed and requests behind it.
+Adds a Usage button under the last text of each run. It opens a panel with the estimated cost of the replies from your last message to that text, with the tokens, speed and requests.
 
-Owns: the footer item `pico/usage-ui/usage` that it adds to `pico/conversation-ui`'s footer hook just before the time, and the action `pico/usage-ui/usage`, which answers the numbers when the panel opens.
+![The Usage panel that the button opens: the model, the estimated cost, input with its cached share, output with its speed, and the number of requests](docs/panel.png)
 
-Rules for other plugins:
+The button is the bar-chart icon in the row of buttons under the last text of a run.
 
-- The numbers are the ones pico stored with each reply and are never priced again. The cost is a list-price estimate or the charge the provider reported, and nothing tells them apart, so the panel calls it an estimate. A sum with a reply that has no stored cost shows no amount.
-- The sum runs from the last message a person sent, not a notice, up to and including the reply the button is under, tool-only replies too. The speed is the output over the time the replies took, which includes the wait for the first token, so it is approximate. Child sessions, compaction summaries and titles are not in it.
-- A plugin that wants the button gone or elsewhere in the footer changes the footer hook; turning this plugin off removes the button and nothing else.
+## How it behaves
+
+- The sum starts at the last message a person sent, not a notice, and ends with the reply the button is under. Replies before it that only call tools count.
+- Child sessions, compaction summaries and titles are not in it.
+- The numbers are the ones pico stored with each reply, and are never priced again.
+- The speed is output tokens over the time the replies took, without the tool time between them. It includes the wait for the first token, so the panel writes it with `~`.
+
+## Watch out
+
+- The cost is a list-price estimate or the charge the provider reported, and nothing tells them apart. The panel calls it an estimate.
+- A sum with a reply that has no stored cost shows no amount.
+- To hide the button or move it in the footer, change the hook `footer` of [`conversation-ui`](../conversation-ui/README.md). Turning this plugin off removes the button and nothing else.

@@ -15,14 +15,25 @@ import { Saved } from "@usepico/ui-mobile/which-pico";
 // The app's own page over a phone whose app keeps what it is given, and fails when it is told to.
 const appShell = Effect.gen(function* () {
   const links = yield* Queue.unbounded<string>();
+  const changed = yield* Queue.unbounded<void>();
   const kept = {
+    delivered: [] as Array<ReadonlyArray<string>>,
+    undeliverable: false,
     added: [] as Array<string>,
     broken: undefined as string | undefined,
     unremovable: undefined as string | undefined,
   };
   const shell: AppShell = {
-    state: Effect.succeed({ _tag: "Ready", current: null, hosts: [], pending: null }),
-    changes: Stream.never,
+    state: Effect.succeed({
+      _tag: "Ready",
+      current: null,
+      hosts: [{ hostId: "a", name: "Harbor", hostName: "harbor", paired: true, relays: [] }],
+      pending: null,
+      bar: "none",
+      sheet: false,
+      form: false,
+    }),
+    changes: Stream.fromQueue(changed),
     add: (pairing) =>
       Effect.suspend(() => {
         if (kept.broken !== undefined) return Effect.fail(kept.broken);
@@ -36,14 +47,29 @@ const appShell = Effect.gen(function* () {
       ),
     restore: Effect.void,
     show: () => Effect.void,
+    switchTo: () => Effect.void,
+    openScreen: () => Effect.void,
+    sheet: () => Effect.void,
+    marks: (ids) =>
+      Effect.suspend(() => {
+        if (kept.undeliverable) return Effect.fail("the bridge is down");
+        kept.delivered.push(ids);
+        return Effect.void;
+      }),
     close: Effect.void,
+    closeForm: Effect.void,
     readAgain: Effect.void,
     startOver: Effect.void,
     scan: Effect.succeed("usepico://pair?offer=scanned"),
     deviceName: Effect.succeed("test phone"),
     links: Stream.fromQueue(links),
   };
-  return { shell, kept, open: (link: string) => Queue.offer(links, link) };
+  return {
+    shell,
+    kept,
+    open: (link: string) => Queue.offer(links, link),
+    change: Queue.offer(changed, undefined),
+  };
 });
 
 const served = (shell: AppShell) =>
@@ -146,6 +172,25 @@ describe("the app's own page over the phone", () => {
         );
         kept.unremovable = undefined;
         yield* run(Context.get(context, RemoveHost)({ hostId: "a" }));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "delivers the host icons again after a delivery failed, and once they arrived not again",
+    () =>
+      Effect.gen(function* () {
+        const { shell, kept, change } = yield* appShell;
+        kept.undeliverable = true;
+        yield* served(shell);
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+        expect(kept.delivered).toStrictEqual([]);
+        kept.undeliverable = false;
+        yield* change;
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+        expect(kept.delivered).toStrictEqual([["a"]]);
+        yield* change;
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+        expect(kept.delivered).toStrictEqual([["a"]]);
       }).pipe(Effect.scoped),
   );
 });

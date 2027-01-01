@@ -1,13 +1,20 @@
 # @usepico/palette-ui
 
-Opens one search box over the desktop window at Mod+K, with a group of rows for each source: the window's commands, its pages, and whatever other plugins add. The same box opens as "New tab" for Mod+T, the + of a Panel and Open… of an empty Panel, and a pick opens its tab in the Panel that asked.
+Opens one search box over the desktop window with Mod+K (Ctrl+K, or ⌘K on a Mac). It lists commands, pages, sessions and whatever other plugins add, and a pick runs or opens it.
 
-Owns: the term source, a group of the box that a plugin provides with `PaletteSource(type).toLayer({ search })`, the hooks `pico/palette-ui/sources` and `pico/palette-ui/new-tab`, which list the groups of Mod+K and of the New tab box in the order they show, the group `pico/palette-ui/openers`, which lists the openers of the + menu such as New session and is in `new-tab` only, `matchItems`, which sources use to match and mark a query, the command `pico/palette-ui/open`, which its `Mod+K` binding runs and which closes the box while it is open, and the Feature `pico/palette-ui/box`, which has no button, no icon and no width.
+![The search box after typing "set": a session, the command Open settings and the Settings page](docs/box.png)
 
-Rules for other plugins:
+The picture is from Linux. A Mac writes the key of Open settings as `⌘,`.
 
-- A plugin adds a group by adding `{ type, title }` to a hook, with a type under its own plugin name, and providing the source of that type in the `features` of its UI plugin. One source may be listed in either hook or both. A listed type nobody provides shows no group and is warned about once. `new-tab` lists no Commands and no Messages unless a plugin adds them.
-- `search(query, asker?)` answers a Stream of whole lists of items, each replacing its group's rows. The first may take any time, the next letter interrupts it, and "" asks for the rows to show before the user has typed. An item is `{ id, label, detail?, tab?, marks?, run }`: `marks` are `[start, end)` ranges of the label to draw bold, `tab` is the `{ feature, props }` that `run` opens, which the New tab box compares with the open tabs to say "Go to open tab" in the place of `detail`, and `run` is like a command's, which answers the tab to open, null, or `CommandFailed` with one line for the person. Both may use what the layer was built with.
-- A source that throws, fails, sends a malformed item or never answers has a line in its group and leaves the others alone, and one that fails with `CommandFailed` is asked again every second, its line staying until it answers; an id sent twice shows once, and a source with no answer after ten seconds is warned about once. A group with no rows shows nothing, and "No matching results." shows only when every group answered with rows and none has one. After a letter a group keeps drawing its last rows, which cannot be chosen, until it answers or 200 ms pass, and then says it is loading.
-- While this plugin is off, the + and Mod+T show the window's own dropdown. `asker` is given only to a source of the New tab box: the `panel` that asked and its `tabs`, as an opener is given them. A pick there opens in that Panel, whatever the Panel in use, and always with `where: "reveal"`: a tab that is open already is shown where it is, and any other `where` that `run` answers is ignored there. `run` starts after the box has closed and the focus is back. Mod+K keeps the `where` of each item.
-- The box draws the key of each command with `pico/keys-ui/hint` and a failed command's line with `pico/keys-ui/notice`, and takes the second press of its own key because its dialog names the command in `data-command`.
+## How it behaves
+
+- Mod+K again closes the box.
+- The same box opens as "New tab" for Mod+T (which closes it again), the + of a Panel and Open… of an empty Panel. A pick opens its tab in the Panel that asked, or shows it where it is open.
+- A group with no rows shows nothing. "No matching results." shows only when every group has answered and none has a row.
+- A command shows its key when it has one in the sidebar now chosen, and a command that fails shows a one-line reason, both through [`keys-ui`](../keys-ui/README.md).
+- A group that throws, fails or sends a malformed row shows a line such as "Notes could not be searched." The other groups go on.
+
+## Watch out
+
+- With `palette-ui` off, the + of a Panel and Mod+T show the window's own dropdown.
+- To add a group of your own, read [Add a group to the search box](docs/add-a-group.md).

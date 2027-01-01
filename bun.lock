@@ -73,6 +73,12 @@
         "@usepico/ui": "workspace:*",
       },
     },
+    "packages/host-mark": {
+      "name": "@usepico/host-mark",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+    },
     "packages/kernel": {
       "name": "@usepico/kernel",
       "dependencies": {
@@ -1315,6 +1321,7 @@
         "@capacitor/ios": "catalog:",
         "@usepico/daemon": "workspace:*",
         "@usepico/devices": "workspace:*",
+        "@usepico/host-mark": "workspace:*",
         "@usepico/page-build": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/ui": "workspace:*",
@@ -2669,6 +2676,8 @@
     "@usepico/history-ui": ["@usepico/history-ui@workspace:plugins/history-ui"],
 
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
+
+    "@usepico/host-mark": ["@usepico/host-mark@workspace:packages/host-mark"],
 
     "@usepico/html": ["@usepico/html@workspace:plugins/html"],
 

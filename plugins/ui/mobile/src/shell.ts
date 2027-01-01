@@ -2,6 +2,7 @@ import type { Shell } from "@usepico/page-build/shell";
 import { wasm, worker } from "@usepico/ui-page/device-db-files";
 import { iconStyles } from "@usepico/ui-page/icon-styles";
 import { frameFile } from "@usepico/ui/frame";
+import { barRoom } from "./bar-geometry.ts";
 
 // A pico on this machine or a relay, which may be on any host, and nothing else.
 export const contentSecurityPolicy = [
@@ -17,7 +18,7 @@ export const contentSecurityPolicy = [
 const pagePolicy = [contentSecurityPolicy, `frame-src app://pico/${frameFile}`].join("; ");
 
 export const styles = `
-  :root { color-scheme: light dark; }
+  :root { color-scheme: light dark; --pico-bar-height: ${barRoom}; }
   html, body { height: 100%; margin: 0; overflow: hidden; -webkit-text-size-adjust: 100%; }
   body { font: 16px/1.5 var(--font-sans); background: var(--background); color: var(--foreground); display: flex; flex-direction: column; }
   button, input, textarea { font: inherit; color: inherit; }
@@ -33,6 +34,9 @@ export const styles = `
   .pico-bar-title[data-unsaved] { display: grid; grid-template-columns: minmax(14px, 1fr) auto minmax(14px, 1fr); align-items: center; }
   .pico-bar-title[data-unsaved] .pico-bar-name { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pico-bar-title[data-unsaved] .pico-bar-dot { grid-column: 3; display: block; box-sizing: border-box; width: 8px; height: 8px; margin-left: 6px; border: 4px solid; border-radius: 50%; }
+  .pico-bar-host { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; font-size: 12px; font-weight: 400; line-height: 1.3; color: var(--muted-foreground); }
+  .pico-bar-host[hidden] { display: none; }
+  .pico-bar-title[data-unsaved] .pico-bar-host { grid-column: 1 / -1; }
   #status { flex: none; }
   .pico-status { padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); background: var(--muted); border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; line-height: 1.4; }
   .pico-status p { margin: 0; overflow-wrap: anywhere; }
@@ -40,6 +44,8 @@ export const styles = `
   .pico-status button { min-height: 44px; margin: 4px 8px 4px 0; padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground); }
   #pages { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .pico-tab { position: absolute; inset: 0; box-sizing: border-box; overflow: auto; background: var(--background); box-shadow: 0 0 24px rgb(0 0 0 / 0.16); padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .pico-tab.pico-barred { --pico-bar-room: var(--pico-bar-height); }
+  .pico-tab.pico-barred::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--pico-bar-height) + 16px); pointer-events: none; background: linear-gradient(to bottom, transparent, var(--background) 70%); }
   .pico-covered:not(.pico-under) { visibility: hidden; }
   .pico-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 240px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; box-sizing: border-box; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 32px var(--shadow); }
   .pico-menu-item { display: block; width: 100%; min-height: 44px; text-align: left; border: 0; background: none; padding: 8px 12px; border-radius: calc(var(--radius) - 2px); }

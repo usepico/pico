@@ -1,0 +1,50 @@
+select = ['packages/host-mark/**', '!packages/host-mark/test/mutants/**']
+
+[[mutant]]
+id = "host mark: the shape comes from the first 7 digits of the id"
+file = 'packages/host-mark/src/index.ts'
+find = 'Number.parseInt(hostId.slice(0, 8), 16) % all.length'
+replace = 'Number.parseInt(hostId.slice(0, 7), 16) % all.length'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "takes the shape from the first 4 bytes of the id and the hue from the 5th, modulo 6090 and 12" }
+
+[[mutant]]
+id = "host mark: the hue comes from the wrong byte"
+file = 'packages/host-mark/src/index.ts'
+find = 'Number.parseInt(hostId.slice(8, 10), 16) % HUES'
+replace = 'Number.parseInt(hostId.slice(6, 8), 16) % HUES'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "takes the shape from the first 4 bytes of the id and the hue from the 5th, modulo 6090 and 12" }
+
+[[mutant]]
+id = "host mark: the hues start at 0"
+file = 'packages/host-mark/src/index.ts'
+find = '* (360 / HUES) + 8'
+replace = '* (360 / HUES)'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "takes the shape from the first 4 bytes of the id and the hue from the 5th, modulo 6090 and 12" }
+
+[[mutant]]
+id = "host mark: shapes of twelve dots count"
+file = 'packages/host-mark/src/index.ts'
+find = 'dots >= 7 && dots <= 11'
+replace = 'dots >= 7 && dots <= 12'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is one of the 6090 connected shapes, in order" }
+
+[[mutant]]
+id = "host mark: a shape need not touch every edge"
+file = 'packages/host-mark/src/index.ts'
+find = 'EDGES.every((edge) => (bits & edge) !== 0)'
+replace = 'EDGES.some((edge) => (bits & edge) !== 0)'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is one of the 6090 connected shapes, in order" }
+
+[[mutant]]
+id = "host mark: a shape may fall apart"
+file = 'packages/host-mark/src/index.ts'
+find = 'if (next === seen) return seen === bits;'
+replace = 'if (next === seen) return true;'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is one of the 6090 connected shapes, in order" }
+
+[[mutant]]
+id = "host mark: a dot reaches the next row's far column"
+file = 'packages/host-mark/src/index.ts'
+find = '(seen << 1) & ~COLUMN_LEFT'
+replace = '(seen << 1)'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is one of the 6090 connected shapes, in order" }

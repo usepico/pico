@@ -15,7 +15,7 @@ it.effect(
   "tells in plain words that it gets pico ready, with a bar that fills and the megabytes, and keeps the bar where it was when the connection ends",
   () =>
     Effect.gen(function* () {
-      const scene = yield* HtmlScene.make(Getting, {});
+      const scene = yield* HtmlScene.make(Getting, { hasBar: false });
       scene
         .loaded("pico", { _tag: "Paired" })
         .loaded("connection", { _tag: "Connecting" })
@@ -51,7 +51,7 @@ it.effect(
 
 it.effect("says which file failed, that it tries again, and that a newest page did not start", () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(Getting, {});
+    const scene = yield* HtmlScene.make(Getting, { hasBar: false });
     scene
       .loaded("pico", { _tag: "Paired" })
       .loaded("connection", { _tag: "Connected", port: 1 })
@@ -80,7 +80,7 @@ it.effect("says which file failed, that it tries again, and that a newest page d
 
 it.effect("shows nothing when the app already has a page of pico's to show", () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(Getting, {});
+    const scene = yield* HtmlScene.make(Getting, { hasBar: false });
     scene
       .loaded("pico", { _tag: "Paired" })
       .loaded("connection", { _tag: "Connecting" })
@@ -95,7 +95,7 @@ it.effect(
   "says that the host was unpaired instead of fetching, and leads to the app's own page",
   () =>
     Effect.gen(function* () {
-      const scene = yield* HtmlScene.make(Getting, {});
+      const scene = yield* HtmlScene.make(Getting, { hasBar: false });
       scene
         .loaded("pico", { _tag: "Unpaired" })
         .loaded("connection", { _tag: "Disconnected", reason: "pico no longer accepts this phone" })
@@ -115,7 +115,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const hosts = HtmlLocator.role("button", { name: "Hosts" });
-      const scene = yield* HtmlScene.make(Getting, {});
+      const scene = yield* HtmlScene.make(Getting, { hasBar: false });
       scene
         .loaded("pico", { _tag: "Paired" })
         .loaded("connection", { _tag: "Connecting" })
@@ -139,5 +139,34 @@ it.effect(
         .click(hosts)
         .resolve(OpenHosts, Component.noop);
       expect(scene).toBeDefined();
+    }),
+);
+
+it.effect(
+  "has no Hosts button while the app shows its bar, and keeps Pair again after an unpairing",
+  () =>
+    Effect.gen(function* () {
+      const withBar = yield* HtmlScene.make(Getting, { hasBar: true });
+      withBar
+        .loaded("pico", { _tag: "Paired" })
+        .loaded("connection", { _tag: "Connected", port: 1 })
+        .loaded("update", first)
+        .expect(HtmlLocator.role("button", { name: "Hosts" }))
+        .toBeAbsent();
+      const without = yield* HtmlScene.make(Getting, { hasBar: false });
+      without
+        .loaded("pico", { _tag: "Paired" })
+        .loaded("connection", { _tag: "Connected", port: 1 })
+        .loaded("update", first)
+        .expect(HtmlLocator.role("button", { name: "Hosts" }))
+        .toExist();
+      const unpaired = yield* HtmlScene.make(Getting, { hasBar: true });
+      unpaired
+        .loaded("pico", { _tag: "Unpaired" })
+        .loaded("connection", { _tag: "Disconnected", reason: "pico no longer accepts this phone" })
+        .loaded("update", first)
+        .expect(HtmlLocator.role("button", { name: "Pair again" }))
+        .toExist();
+      expect(unpaired).toBeDefined();
     }),
 );

@@ -47,6 +47,7 @@ describe.skipIf(process.platform !== "darwin")("the pages the app stores", () =>
       join(app, "PageStore.swift"),
       join(app, "HostList.swift"),
       join(app, "HostAsks.swift"),
+      join(app, "Swipe.swift"),
       join(mobile, "test/store/main.swift"),
       "-o",
       program(),

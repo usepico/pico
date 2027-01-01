@@ -46,18 +46,16 @@ const hiddenIn = (session: SessionId) =>
         limit: pageSize,
       });
       rewinds.push(...entries);
-      const newest = rewinds.at(-1);
-      if (entries.length < pageSize) {
+      const newest = entries.at(-1);
+      if (entries.length < pageSize || newest === undefined) {
         const ranges = rangesOf(rewinds);
-        return {
-          hidden: (seq: Seq) => hiddenFrom(ranges, seq) !== undefined,
-        };
+        return (seq: Seq) => hiddenFrom(ranges, seq) !== undefined;
       }
-      after = newest?.seq;
+      after = newest.seq;
     }
   });
 
-type Hidden = Effect.Success<ReturnType<typeof hiddenIn>>["hidden"];
+type Hidden = Effect.Success<ReturnType<typeof hiddenIn>>;
 
 const firstInput = (session: SessionId, hidden: Hidden) =>
   Effect.gen(function* () {
@@ -133,7 +131,7 @@ const modelOf = (session: SessionId) =>
 
 const exchangeOf = (session: SessionId) =>
   Effect.gen(function* () {
-    const { hidden } = yield* hiddenIn(session);
+    const hidden = yield* hiddenIn(session);
     const first = yield* firstInput(session, hidden);
     if (first === undefined) return undefined;
     return { first, reply: yield* finalReply(session, first.seq, hidden) };
@@ -161,7 +159,7 @@ const message = (cause: Cause.Cause<unknown>) => {
 
 interface Request {
   readonly first: Seq;
-  readonly reply: Seq | undefined;
+  readonly reply: Seq;
   readonly fiber: Fiber.Fiber<unknown, unknown>;
 }
 
@@ -207,8 +205,8 @@ const ask = (
     yield* store(session, first, reply.seq, title);
   });
 
-// Decides under `deciding`, so it reads the transcript after every decision before it. The request
-// itself runs outside the lock, and the fiber it holds never takes the lock again.
+// Decides under `deciding` because a try that decided on reads older than another try's decision
+// could stop the newer request.
 const attempt = (
   deciding: Semaphore.Semaphore,
   requests: Map<SessionId, Request>,

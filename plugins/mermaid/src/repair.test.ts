@@ -95,7 +95,7 @@ describe("a root session's reply", () => {
                     );
                     return value;
                   }),
-                { stage: "extend" },
+                { stage: "init" },
               ),
           },
         );

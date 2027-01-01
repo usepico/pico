@@ -196,3 +196,24 @@ file = 'plugins/mermaid/src/index.ts'
 find = 'requires: [MermaidUiApi, MarkdownUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
 replace = 'requires: [MermaidUiApi, LoopApi, CompletionApi, ModelsApi, SettingsApi],'
 catcher = { test = 'plugins/mermaid/src/requires.test.ts', title = 'is off without markdown-ui, with the plugin named as the reason' }
+
+[[mutant]]
+id = 'mermaid: the text of a reply is not parsed'
+file = 'plugins/mermaid/src/blocks.ts'
+find = '{ text }'
+replace = '{ text: "" }'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
+
+[[mutant]]
+id = 'mermaid: every fence draws'
+file = 'plugins/mermaid/src/draw.ts'
+find = 'render(text, { links: false, images: false });'
+replace = 'void text;'
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
+
+[[mutant]]
+id = 'mermaid: the setting has another key'
+file = 'plugins/mermaid/src/settings.ts'
+find = 'key: "pico/mermaid/model",'
+replace = 'key: "pico/mermaid/diagram-model",'
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "names the model the repair request asks, and none asks the session's own" }

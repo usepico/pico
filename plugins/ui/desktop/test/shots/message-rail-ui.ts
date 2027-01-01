@@ -3,7 +3,6 @@ import { inSession, runEntries, type PluginShots } from "./define.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T7H1";
 const rail = inSession(session, '[data-testid="message-rail-ui/rail"]');
-const lastTick = `${rail} button[aria-label^="Message 3: "]`;
 const row = (type: string) =>
   inSession(
     session,

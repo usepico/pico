@@ -85,6 +85,9 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
     >[0]
   > = [];
   const mainFrame = {};
+  const registered: Array<unknown> = [];
+  // What loading the window's page ends with.
+  const load = { next: (): Promise<void> => Promise.resolve() };
   const handlers: Array<(request: Request) => Response | Promise<Response>> = [];
   const parts: Parts = {
     app: {
@@ -97,7 +100,7 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
       quit: () => void events.push("quit"),
     },
     protocol: {
-      registerSchemesAsPrivileged: () => {},
+      registerSchemesAsPrivileged: (schemes) => void registered.push(schemes),
       handle: (_scheme, handler) => void handlers.push(handler),
     },
     menu: {
@@ -130,7 +133,10 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
         once: (_, listener) => void readyListeners.push(listener),
         show: () => void events.push("show"),
         close: () => void closes.push("close"),
-        loadURL: (url) => Promise.resolve(void loaded.push(url)),
+        loadURL: (url) => {
+          loaded.push(url);
+          return load.next();
+        },
       } satisfies ReturnType<Parts["openWindow"]>;
       made.push(window);
       return window;
@@ -142,6 +148,8 @@ const fakeElectron = (switches: ReadonlyArray<string>, menu: Electron.Menu = def
   };
   return {
     parts,
+    registered,
+    load,
     // Asks the app's scheme for a path, as the window does.
     fetch: (path: string) => handlers[0]?.(new Request(`app://pico${path}`)),
     // Tells that the window's page is ready to show.
@@ -471,10 +479,15 @@ describe("the desktop app's main process", () => {
   describe("when the page of the home brings window code", () => {
     const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
-    // A home whose current page has the id and the given window code.
+    // Writes the page with the id and the given window code into the home.
     // listed is what its page.json says the files hash to, when that is not what they are.
-    const homeWith = (id: string, main: string, preload: string, listed = { main, preload }) => {
-      const home = mkdtempSync(join(realpathSync(tmpdir()), "start-home-"));
+    const writePage = (
+      home: string,
+      id: string,
+      main: string,
+      preload: string,
+      listed = { main, preload },
+    ) => {
       const desktop = join(home, "page", id, "desktop");
       mkdirSync(desktop, { recursive: true });
       writeFileSync(join(desktop, "index.html"), "<p>the page</p>");
@@ -501,14 +514,24 @@ describe("the desktop app's main process", () => {
           },
         }),
       );
+    };
+
+    const makeCurrent = (home: string, id: string) =>
       writeFileSync(
         join(home, "page", "current.json"),
         JSON.stringify({ page: id, plugins: [], previous: null, pid: 1 }),
       );
+
+    // A home whose current page has the id and the given window code.
+    const homeWith = (id: string, main: string, preload: string, listed = { main, preload }) => {
+      const home = mkdtempSync(join(realpathSync(tmpdir()), "start-home-"));
+      writePage(home, id, main, preload, listed);
+      makeCurrent(home, id);
       return home;
     };
 
-    const opened = async (home: string, failed?: string) => {
+    // Starts the app on the home, lets `meanwhile` change the home, and then has the window ask for its page.
+    const opened = async (home: string, failed?: string, meanwhile?: () => void) => {
       const electron = fakeElectron([]);
       await start(electron.parts, {
         argv: [],
@@ -517,6 +540,7 @@ describe("the desktop app's main process", () => {
         failed,
         platform: "linux",
       });
+      meanwhile?.();
       const response = await electron.fetch("/index.html");
       return { status: response?.status, text: await response?.text(), events: electron.events };
     };
@@ -571,25 +595,87 @@ describe("the desktop app's main process", () => {
       }
     });
 
-    it("does not start the app again for a page whose window code did not load", async () => {
-      const home = homeWith(id, "// another window code", own.preload);
+    const broken = "// a window code that does not load";
+    const stays = { status: 200, text: "<p>the page</p>", events: ["ready"] };
+
+    it("does not start the app again for a page whose window code did not load, nor for a newer page with the same code", async () => {
+      const home = homeWith(id, broken, own.preload);
       try {
-        expect(await opened(home, id)).toStrictEqual({
-          status: 200,
-          text: "<p>the page</p>",
-          events: ["ready"],
-        });
+        expect(await opened(home, id)).toStrictEqual(stays);
+        expect(
+          await opened(home, id, () => {
+            writePage(home, "ba9876543210", broken, own.preload);
+            makeCurrent(home, "ba9876543210");
+          }),
+        ).toStrictEqual(stays);
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
     });
 
-    it("starts the app again for a newer page after one whose window code did not load", async () => {
-      const home = homeWith("ba9876543210", "// another window code", own.preload);
+    it("starts the app again for a page that got other code after its code did not load, under the same id or another", async () => {
+      const home = homeWith(id, broken, own.preload);
       try {
-        expect((await opened(home, id)).events).toStrictEqual(["ready", "relaunch", "quit"]);
+        const again = { status: 204, text: "", events: ["ready", "relaunch", "quit"] };
+        expect(
+          await opened(home, id, () => writePage(home, id, "// repaired", own.preload)),
+        ).toStrictEqual(again);
+        expect(
+          await opened(home, id, () => {
+            writePage(home, "ba9876543210", "// another", own.preload);
+            makeCurrent(home, "ba9876543210");
+          }),
+        ).toStrictEqual(again);
       } finally {
         rmSync(home, { recursive: true, force: true });
+      }
+    });
+
+    it("reports a first load that ends because the app starts again as no failure, and one that ends for any other reason as one", async () => {
+      const results: Array<string> = [];
+      for (const code of ["// another window code", own.main]) {
+        const home = homeWith(id, code, own.preload);
+        try {
+          const electron = fakeElectron([]);
+          electron.load.next = () =>
+            new Promise<void>((_, reject) => setTimeout(() => reject(new Error("aborted")), 50));
+          const started = start(electron.parts, {
+            argv: [],
+            env: { PICO_HOME: home },
+            dir: appDir,
+            platform: "linux",
+          });
+          await new Promise((done) => setTimeout(done, 10));
+          await electron.fetch("/index.html");
+          results.push(
+            await started.then(
+              () => "ends quietly",
+              (error: Error) => error.message,
+            ),
+          );
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      }
+      expect(results).toStrictEqual(["ends quietly", "aborted"]);
+    });
+
+    it("throws before it registers anything when the preload script of the window code cannot be read, so that the loader runs its copy", () => {
+      const empty = mkdtempSync(join(realpathSync(tmpdir()), "start-empty-"));
+      try {
+        writeFileSync(join(empty, "main.js"), "// the window code");
+        const electron = fakeElectron([]);
+        expect(() =>
+          start(electron.parts, {
+            argv: [],
+            env: { PICO_HOME: "/homes/a" },
+            dir: empty,
+            platform: "linux",
+          }),
+        ).toThrow();
+        expect(electron.registered).toStrictEqual([]);
+      } finally {
+        rmSync(empty, { recursive: true, force: true });
       }
     });
 

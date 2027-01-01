@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { pageCode, respond } from "@usepico/ui-desktop/routes";
+import { openPage, respond } from "@usepico/ui-desktop/routes";
 
 type Home = Parameters<typeof respond>[1];
 
@@ -131,15 +131,18 @@ describe("respond", () => {
     expect(await answer(home, `/${id}/index.html`)).toMatchObject({ status: 200 });
     expect(await answer(home, `/${id}/main.js`)).toStrictEqual(none);
     expect(await answer(home, `/${id}/preload.cjs`)).toStrictEqual(none);
-    const named = await pageCode(home);
-    expect(named?.page).toBe(id);
+    const codeOf = async (of: Home) => {
+      const open = await openPage(of);
+      return open._tag === "Page" ? open.code : undefined;
+    };
+    const named = await codeOf(home);
+    expect(named).toMatch(/^[0-9a-f]{64}:[0-9a-f]{64}$/u);
     writeFileSync(join(desktop, "main.js"), "other");
-    expect((await pageCode(home))?.name).not.toBe(named?.name);
+    expect(await codeOf(home)).not.toBe(named);
     writeFileSync(join(desktop, "main.js"), "main.js");
-    expect(await pageCode(home)).toStrictEqual(named);
+    expect(await codeOf(home)).toBe(named);
     rmSync(join(desktop, "preload.cjs"));
-    expect(await pageCode(home)).toBeUndefined();
-    expect(await pageCode({ _tag: "NoHome", problem: "none" })).toBeUndefined();
+    expect(await codeOf(home)).toBeUndefined();
   });
 
   it("answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run", async () => {

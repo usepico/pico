@@ -3323,30 +3323,30 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.t
 [[mutant]]
 id = 'desktop main: a page with other window code does not start the app again'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'page.name !== own'
-replace = 'page.name === own'
+find = 'open.code !== own'
+replace = 'open.code === own'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
 
 [[mutant]]
 id = 'desktop main: a page with the same window code starts the app again'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'page !== undefined && page.name !== own'
-replace = 'page !== undefined'
+find = '        open.code !== own &&'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "serves the page, and starts nothing again, when its window code is the code that runs" }
 
 [[mutant]]
 id = 'desktop main: the page whose window code did not load starts the app again'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = ' && page.page !== failed'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "does not start the app again for a page whose window code did not load" }
+find = '        open.code !== failedCode'
+replace = '        true'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "does not start the app again for a page whose window code did not load, nor for a newer page with the same code" }
 
 [[mutant]]
-id = 'desktop main: a newer page after a failed one is not tried'
+id = 'desktop main: a page repaired under the id that failed is not tried'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'page.page !== failed'
-replace = 'failed === undefined'
-catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again for a newer page after one whose window code did not load" }
+find = 'open.code !== failedCode'
+replace = 'open.current.page !== failed'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again for a page that got other code after its code did not load, under the same id or another" }
 
 [[mutant]]
 id = 'desktop main: the window reads its preload script from the page folder'
@@ -3358,7 +3358,7 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "runs th
 [[mutant]]
 id = 'desktop main: the app is to start again but does not quit'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = '            app.quit();'
+find = '          app.quit();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
 
@@ -3414,15 +3414,15 @@ catcher = { test = 'plugins/ui/desktop/src/main/load.test.ts', title = "does not
 [[mutant]]
 id = 'desktop main: the window code of a page is named by something that changes at each start'
 file = 'plugins/ui/desktop/src/main/routes.ts'
-find = 'name: await codeIn(desktopOf(home.dir, page))'
-replace = 'name: await codeIn(desktopOf(home.dir, page)) + String(Math.random())'
+find = 'code: codeIn(desktopOf(home.dir, current.value.page)),'
+replace = 'code: codeIn(desktopOf(home.dir, current.value.page)) + String(Math.random()),'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "does not start the app again for files that are the code that runs, whatever their page.json lists" }
 
 [[mutant]]
 id = 'desktop main: a copy of the preload script that is there is written again'
 file = 'plugins/ui/desktop/src/main/kept-preload.ts'
-find = 'await stat(path).then('
-replace = 'await stat(`${path}x`).then('
+find = 'existsSync(path)'
+replace = 'existsSync(`${path}x`)'
 catcher = { test = 'plugins/ui/desktop/src/main/kept-preload.test.ts', title = "keeps a copy of the script per content, leaves the copy of another window code in place, and does not write a copy that is there" }
 
 [[mutant]]
@@ -3456,7 +3456,7 @@ catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds t
 [[mutant]]
 id = 'desktop window code: the name of the code leaves out the preload script'
 file = 'plugins/ui/desktop/src/main/code.ts'
-find = '${sha256(await readFile(join(dir, preloadFile)))}'
+find = '${sha256(readFileSync(join(dir, preloadFile)))}'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists" }
 
@@ -3477,3 +3477,10 @@ replace = 'readonly folder: string;'
 catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
   'export default ({ dir, failed }: WindowContext) =>',
 ] }
+
+[[mutant]]
+id = 'desktop main: the first load that ends because the app starts again is a failure'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '      if (!relaunching) throw error;'
+replace = '      throw error;'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "reports a first load that ends because the app starts again as no failure, and one that ends for any other reason as one" }

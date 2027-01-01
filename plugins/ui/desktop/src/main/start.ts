@@ -15,7 +15,7 @@ import { templateOf } from "./menu.ts";
 import { openFile } from "./open-file.ts";
 import { codeIn } from "./code.ts";
 import { keptPreload } from "./kept-preload.ts";
-import { pageCode, respond } from "./routes.ts";
+import { desktopOf, indexOf, openPage, respond } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
 export interface ElectronParts<W extends AppWindow> {
@@ -144,6 +144,11 @@ export const start = <W extends AppWindow>(
   }: ElectronParts<W>,
   { argv, env, dir, failed, platform }: Process,
 ) => {
+  // Before anything is registered with Electron, so that window code whose files cannot be read throws in
+  // the loader's call and the loader runs its copy, which registers it instead.
+  const own = codeIn(dir);
+  const preload = keptPreload(join(dir, preloadFile), join(app.getPath("userData"), "preload"));
+  if (own === undefined) throw new Error(`the window code in ${dir} cannot be read`);
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
   // need; file:// pages have none.
   protocol.registerSchemesAsPrivileged([
@@ -155,31 +160,33 @@ export const start = <W extends AppWindow>(
   const background = app.commandLine.hasSwitch("background");
   if (background && platform === "darwin") app.setActivationPolicy("accessory");
   app.on("window-all-closed", () => app.quit());
-  return app.whenReady().then(async () => {
-    const own = await codeIn(dir);
-    const preload = await keptPreload(
-      join(dir, preloadFile),
-      join(app.getPath("userData"), "preload"),
-    );
-    let relaunching = false;
+  // The page that did not load here is not tried again while its code stays what it was, or the app would
+  // start over and over.
+  const failedCode =
+    failed === undefined || home._tag !== "Home" ? undefined : codeIn(desktopOf(home.dir, failed));
+  let relaunching = false;
+  return app.whenReady().then(() => {
     // A page with other window code than this runs has the app start again, as the window code cannot
-    // replace itself. The page that failed to load here is not tried again, or the app would start over
-    // and over.
+    // replace itself.
     protocol.handle(scheme, async (request) => {
       const { pathname } = new URL(request.url);
-      if (pathname === "/" || pathname === "/index.html") {
-        const page = await pageCode(home);
-        if (page !== undefined && page.name !== own && page.page !== failed) {
-          if (!relaunching) {
-            relaunching = true;
-            app.relaunch();
-            app.quit();
-          }
-          // No content leaves the window on its page, which then writes its drafts at the quit.
-          return new Response(null, { status: 204 });
+      if (pathname !== "/" && pathname !== "/index.html") return respond(request, home);
+      const open = await openPage(home);
+      if (
+        open._tag === "Page" &&
+        open.code !== undefined &&
+        open.code !== own &&
+        open.code !== failedCode
+      ) {
+        if (!relaunching) {
+          relaunching = true;
+          app.relaunch();
+          app.quit();
         }
+        // No content leaves the window on its page, which then writes its drafts at the quit.
+        return new Response(null, { status: 204 });
       }
-      return respond(request, home);
+      return indexOf(open);
     });
     const window = openWindow({
       show: false,
@@ -233,6 +240,9 @@ export const start = <W extends AppWindow>(
       window.close();
     });
     closeOncePageWritten(window);
-    return window.loadURL(url);
+    // A first load answered with no content is the app starting again, not a failure.
+    return window.loadURL(url).catch((error: unknown) => {
+      if (!relaunching) throw error;
+    });
   });
 };

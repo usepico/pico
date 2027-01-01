@@ -35,22 +35,24 @@ const serverJson = async (home: Home): Promise<Response> => {
   }
 };
 
-const desktopOf = (dir: string, id: string) => `${dir}/page/${id}/desktop`;
+export const desktopOf = (dir: string, id: string) => `${dir}/page/${id}/desktop`;
 
 const pageOf = async (dir: string, id: string) =>
   Schema.decodeOption(Page)(await readFile(`${dir}/page/${id}/page.json`, "utf8"));
 
-type Open =
+export type Open =
   | {
       readonly _tag: "Page";
       readonly current: typeof Current.Type;
       readonly html: Uint8Array<ArrayBuffer>;
+      // The name of the window code the page brings, or undefined when it brings none that can be read.
+      readonly code: string | undefined;
     }
   | { readonly _tag: "None"; readonly waiting: Waiting };
 
 // The page of the home's last start that became ready, read on every request, as each start may
 // build another.
-const openPage = async (home: Home): Promise<Open> => {
+export const openPage = async (home: Home): Promise<Open> => {
   if (home._tag === "NoHome")
     return { _tag: "None", waiting: { why: `${home.problem}.`, command: null } };
   const file = "page/current.json";
@@ -76,7 +78,12 @@ const openPage = async (home: Home): Promise<Open> => {
   }
   try {
     const bytes = await readFile(`${desktopOf(home.dir, current.value.page)}/index.html`);
-    return { _tag: "Page", current: current.value, html: bytes };
+    return {
+      _tag: "Page",
+      current: current.value,
+      html: bytes,
+      code: codeIn(desktopOf(home.dir, current.value.page)),
+    };
   } catch (error) {
     return problem(`page/${current.value.page}/desktop/index.html`, errorCode(error));
   }
@@ -102,21 +109,11 @@ const pageFile = async (home: Home, pathname: string): Promise<Response> => {
   }
 };
 
-// The window code the home's current page brings: the page's id and the name of its code, or none when the
-// home has no page or the page brings none.
-export const pageCode = async (home: Home) => {
-  if (home._tag === "NoHome") return undefined;
-  try {
-    const current = Schema.decodeOption(Current)(
-      await readFile(`${home.dir}/page/current.json`, "utf8"),
-    );
-    if (Option.isNone(current)) return undefined;
-    const { page } = current.value;
-    return { page, name: await codeIn(desktopOf(home.dir, page)) };
-  } catch {
-    return undefined;
-  }
-};
+// What the window gets at its URL: the page, or the page that waits for one.
+export const indexOf = (open: Open) =>
+  new Response(open._tag === "Page" ? open.html : waitingPage, {
+    headers: { "content-type": html },
+  });
 
 export const respond = async (request: Request, home: Home): Promise<Response> => {
   const { pathname } = new URL(request.url);
@@ -131,10 +128,7 @@ export const respond = async (request: Request, home: Home): Promise<Response> =
     }
     case "/":
     case "/index.html": {
-      const open = await openPage(home);
-      return new Response(open._tag === "Page" ? open.html : waitingPage, {
-        headers: { "content-type": html },
-      });
+      return indexOf(await openPage(home));
     }
     default:
       return pageFile(home, pathname);

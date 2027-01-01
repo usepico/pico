@@ -361,13 +361,6 @@ replace = '} else if (report.kind === "scroll" && slot === shown) scroll = 0;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version at the place last reported when the old page is too busy to answer for the next 25 seconds" }
 
 [[mutant]]
-id = "html-ui: a frame that has no size when it is given a place never takes it"
-file = 'plugins/ui/src/frame/frame.html'
-find = 'unplaced && innerHeight > 0'
-replace = 'false'
-catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, at once also when its frame has no size when it takes over, on a page that scrolls smoothly" }
-
-[[mutant]]
 id = "html-ui: a new version is not told the place its reader moved to while it loaded"
 file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'if (scroll !== 0 || slot.sent !== 0) {'

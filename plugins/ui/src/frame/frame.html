@@ -5,7 +5,6 @@
     let written = false;
     let wanted = 0;
     let placed = 0;
-    let unplaced = false;
     const post = (report) =>
       parent.postMessage(report, { targetOrigin: "*", includeUserActivation: true });
     const spacing = {
@@ -70,7 +69,6 @@
       scrollTo({ top: wanted, behavior: "instant" });
       placing ||= scrollY !== before;
       placed = scrollY;
-      unplaced = innerHeight === 0;
     };
     const listen = () => addEventListener("message", on);
     const write = ({ html, tokens, scheme, scroll, mode, font }) => {
@@ -130,10 +128,7 @@
         attributes: true,
         characterData: true,
       });
-      addEventListener("resize", () => {
-        if (unplaced && innerHeight > 0) place();
-        measure();
-      });
+      addEventListener("resize", measure);
       let pending = 0;
       let byReader = false;
       addEventListener("scroll", () => {

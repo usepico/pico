@@ -1,0 +1,87 @@
+name: merge queue
+
+on:
+  merge_group:
+
+permissions:
+  contents: read
+
+# GitHub runs this workflow on the commit that the merge queue builds from the newest main and the PRs
+# ahead of the PR, and the PR lands only when the required checks of pull-request.yml pass there. So the
+# jobs `checks`, `tests`, `slow-tests` and `mutants` are defined here too, under the same names. They
+# need their own file because a job with `if: github.event_name == ...` would be skipped on the other
+# event, and GitHub counts a skipped required job as passed. Give no job here an `if` but the `always()`
+# of a gate, which fails unless every job it needs succeeded.
+#
+# The workflow has no concurrency group: a queue run must never cancel another. It opens no issue: a
+# failed run sends its PR back, and its author reads the run. The heavy jobs are 6, as many as a push to
+# main started before the queue, because two queue builds and the pull requests share 20 runners.
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: |
+            bun run fmt:check
+            bun run lint
+            bun run typecheck
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: bun run test:all
+
+  slow-shards:
+    name: queue slow tests ${{ matrix.shard }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: true
+          webkit: true
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: bun run test:large --shard=${{ matrix.shard }}/4 packages/runtime/src/guide.large packages/runtime/src/mentions.large packages/runtime/src/tool-names.large plugins/shell/src/stop.large plugins/shell/src/tail.large plugins/files-ui/src/list.large plugins/fetch/src/page.large
+
+  slow-tests:
+    needs: slow-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - env:
+          SHARDS: ${{ needs.slow-shards.result }}
+        run: |
+          echo "slow-shards: $SHARDS"
+          test "$SHARDS" = success
+
+  # A PR cannot enter the queue before its own `mutants` check passed, and the daily run runs every mutant.
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "A PR enters the queue only after its own mutants check passed; the daily run runs all mutants."

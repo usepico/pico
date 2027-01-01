@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
-import { daemonDouble, said, show } from "../test/conversation.ts";
+import { daemonDouble, idle, said, show } from "../test/conversation.ts";
 
 class MarksDouble {
   static readonly all: Array<MarksDouble> = [];
@@ -84,6 +84,9 @@ describe("the rows of a conversation near the view", () => {
         const footer = doc.createElement("div");
         footer.append(list);
         row.append(footer);
+        // The observer reports the footer it just saw before the item opens, so the row is not checked again
+        // by that report when the item does.
+        yield* idle;
 
         marks?.run([{ target: row as unknown as Element, isIntersecting: false }]);
         expect(row.hasAttribute("data-open")).toBe(false);

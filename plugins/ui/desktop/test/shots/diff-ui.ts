@@ -15,7 +15,7 @@ const patch = `diff --git a/src/refund.ts b/src/refund.ts
 index 1111111..2222222 100644
 --- a/src/refund.ts
 +++ b/src/refund.ts
-@@ -1,5 +1,6 @@
+@@ -1,4 +1,5 @@
  export const currency = "USD";
  
  export const invoice = (cents: number) => cents;

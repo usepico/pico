@@ -10,7 +10,7 @@ Opens a list when you type `@` in the message field, and turns the item you pick
 - While another group has rows, has not answered or has failed, a group shows its first 5. A group alone shows all of its rows. Up from the first row goes to the last.
 - `@` opens the list at a line start, after white space or opening punctuation, and after a chip. It also opens after a Han, Hiragana, Katakana or Hangul character, and after full-width or CJK punctuation such as `，`, `：`, `．` and `・`.
 - After a letter, a digit or closing ASCII punctuation such as `)` it stays closed.
-- A group that fails or answers late does not stop the others. Each shows as soon as it answers.
+- A group that fails or answers late does not stop the others. A group that answers later joins the list.
 
 ## Watch out
 

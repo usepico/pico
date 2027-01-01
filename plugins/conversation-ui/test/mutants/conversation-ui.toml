@@ -2343,7 +2343,7 @@ file = 'plugins/conversation-ui/src/ui/footer/footer.module.css'
 find = '''  max-width: 100%;
   margin-top: 2px;'''
 replace = '''  margin-top: 2px;'''
-catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "shows the full time inside a 460 px window without a horizontal scrollbar" }
+catcher = { test = 'plugins/ui/desktop/src/reply-footer.large.test.ts', harness = 'vitest-large', title = "shows the full time inside a 360 px window without a horizontal scrollbar" }
 
 [[mutant]]
 id = 'conversation-ui: Copy shows the check mark before it is pressed'

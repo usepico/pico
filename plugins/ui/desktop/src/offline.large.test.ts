@@ -46,7 +46,10 @@ const conversationOf = ({ page }: Window, session: string) =>
   page.locator(`section[aria-label="Session ${session}"]`);
 
 const shows = (where: Locator, text: string) =>
-  promise(() => rowsIn(where).getByText(text).waitFor({ timeout: 15_000 }));
+  promise(() => where.getByText(text).waitFor({ timeout: 15_000 }));
+
+// The text in a row of the conversation, which the hidden copy of the rail does not repeat as a row.
+const shownInRows = (conversation: Locator, text: string) => shows(rowsIn(conversation), text);
 
 const click = (where: Locator, name: string | RegExp) =>
   promise(() => where.getByRole("button", { name }).click());
@@ -172,7 +175,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* moveToNewSpace(first, 0, "Sessions");
         yield* promise(() => sessionRow(first, s1).click());
         const one = conversationOf(first, s1);
-        yield* shows(one, "done two");
+        yield* shownInRows(one, "done two");
         const opened = rowWithSeq(one, 5);
         yield* click(opened, /^Worked for/u);
         yield* click(opened, "bash");
@@ -194,8 +197,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(
             (yield* layoutOf(window)).flatMap(({ panels }) => panels.flatMap(({ tabs }) => tabs)),
           ).toContain("fix login *");
-          yield* shows(again, "done one");
-          yield* shows(again, "done two");
+          yield* shownInRows(again, "done one");
+          yield* shownInRows(again, "done two");
           yield* modelShows(again, "Model: claude-opus-5-5");
           const [full, slim] = [rowWithSeq(again, 5), rowWithSeq(again, 15)];
           yield* click(full, /^Worked for/u);
@@ -217,7 +220,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const updated = yield* startDaemon(next);
         const online = yield* launch(home.home, userData);
         yield* settled(runsUpdate(online), Boolean);
-        yield* shows(conversationOf(online, s1), "done two");
+        yield* shownInRows(conversationOf(online, s1), "done two");
         yield* Effect.sleep("1500 millis");
         yield* quit(online);
         yield* updated.stop;
@@ -231,9 +234,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const again = conversationOf(last, s1);
         yield* click(last.page.locator(".pico-spaces"), "Space 1");
         const two = conversationOf(last, s2);
-        yield* shows(two, toolDone);
-        yield* shows(two, "Here:");
-        yield* shows(two, "why is it crooked?");
+        yield* shownInRows(two, toolDone);
+        yield* shownInRows(two, "Here:");
+        yield* shownInRows(two, "why is it crooked?");
         yield* click(batchesOf(two), /^Worked for/u);
         yield* click(batchesOf(two), "read");
         const waiting = two.getByText("Image available when connected to pico");
@@ -256,7 +259,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => waiting.count())).toBe(0);
         yield* click(last.page.locator(".pico-spaces"), "Space 2");
         yield* modelShows(again, "Model: claude-sonnet-5");
-        yield* shows(again, "new one");
+        yield* shownInRows(again, "new one");
         yield* shows(rowWithSeq(again, 15), "OUT-15");
         const { entries } = (yield* back("pico/transcript/read", {
           session: s1,

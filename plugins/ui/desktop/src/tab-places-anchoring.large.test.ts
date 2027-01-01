@@ -7,7 +7,15 @@ import { BuiltApp } from "../test/electron.ts";
 import { resizedTo } from "../test/layout-window.ts";
 import { promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
-import { body, setup, topOf, wheelBy } from "../test/tab-places-window.ts";
+import {
+  body,
+  scrolledTo,
+  setup,
+  tabTitled,
+  topOf,
+  viewOf,
+  wheelBy,
+} from "../test/tab-places-window.ts";
 
 const long = (at: number) =>
   `Paragraph ${at} of the harbor notes. ${"The tide comes in over the quay and the boats rise with it. ".repeat(3)}`;
@@ -51,13 +59,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the text in place when content grows above it, as the browser's scroll anchoring holds it",
     () =>
       Effect.gen(function* () {
-        const { window, open, project } = yield* setup;
+        const { window, open, project, reload } = yield* setup;
         yield* Effect.promise(() =>
           writeFile(`${project}/notes.md`, `# Harbor notes\n\n${notes(0, 150)}`),
         );
         yield* open(window, "notes", "notes.md");
         yield* wheelBy(window, "notes.md", 1500);
         yield* settled(topOf(window, "notes.md"), (top) => top > 1000, "20 seconds");
+        const place = yield* topOf(window, "notes.md");
+        yield* Effect.sleep("1500 millis");
+        yield* reload(window);
+        yield* promise(() => tabTitled(window, "notes.md").click());
+        yield* promise(() => viewOf(window, "notes.md").ready());
+        yield* scrolledTo(window, "notes.md", place);
         yield* Effect.sleep("1500 millis");
         const seen = yield* firstInView(window);
         if (seen === null) throw new Error("no paragraph in view");

@@ -60,6 +60,12 @@ describe("pico/aside/share", () => {
             user(`[from pico/aside]\n${message}`),
           ]);
           yield* untilRunEnds(S1, 2);
+          const notices = (yield* readAll(S1)).filter(
+            ({ kind, data }) => kind === "input" && (data as { notice?: true }).notice === true,
+          );
+          expect(notices.map(({ data }) => (data as { start?: number }).start)).toStrictEqual([
+            rendered.through,
+          ]);
           expect(asides(yield* readAll(S1)).at(-1)).toStrictEqual({
             _tag: "Shared",
             thread,

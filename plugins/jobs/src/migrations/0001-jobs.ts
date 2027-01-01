@@ -11,6 +11,7 @@ export default Effect.gen(function* () {
   cancel TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('running', 'done', 'failed', 'cancelled')),
   started INTEGER NOT NULL,
+  start INTEGER NOT NULL,
   ended INTEGER,
   report TEXT,
   delivered INTEGER NOT NULL DEFAULT 0

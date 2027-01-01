@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Seq } from "@usepico/transcript/api";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
@@ -310,7 +311,12 @@ describe("pico/loop/wait-for-user", () => {
             yield* started;
             yield* answer(models, replyWith([callOf("c1", "asker")]));
             yield* until(S1, runEnds(1));
-            yield* Actions.call(notify, { session: S1, id: I2, text: "job done" });
+            yield* Actions.call(notify, {
+              session: S1,
+              id: I2,
+              text: "job done",
+              start: Seq.make(0),
+            });
             const noticed = yield* answer(models, text("noted"));
             yield* until(S1, runEnds(2));
             yield* Actions.call(send, { session: S1, id: I3, text: "cheap one" });

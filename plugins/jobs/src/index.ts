@@ -17,7 +17,7 @@ import {
 } from "@usepico/kernel-api";
 import { Archive, LoopApi } from "@usepico/loop/api";
 import { type ToolDefinition, type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { type Job, JobsApi } from "./api.ts";
 import { archiveWait, cancelWait, endedShown, idleWait, maxWait } from "./limits.ts";
 import {
@@ -53,10 +53,13 @@ const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
 // The archive entry is read before the session: a delete that finishes between the two reads leaves
 // no session, and one that marks after the first read is caught by the start's place in starts.
+// Answers the seq of the session's newest entry from that first read, or null for a session that is
+// gone.
 const lives = (session: SessionId) =>
   Effect.gen(function* () {
     const {
       entries: [mark],
+      last,
     } = yield* Actions.call(TranscriptApi.actions.read, {
       session,
       where: { _tag: "In", field: "kind", values: ["archive"] },
@@ -64,8 +67,10 @@ const lives = (session: SessionId) =>
       limit: 1,
     });
     if (mark !== undefined && (yield* Effect.orDie(decodeArchive(mark.data))).deleting === true)
-      return false;
-    return (yield* Actions.call(TranscriptApi.actions.session, { session })) !== null;
+      return null;
+    return (yield* Actions.call(TranscriptApi.actions.session, { session })) === null
+      ? null
+      : (last ?? Seq.make(0));
   });
 
 export const jobs = Plugin.define(JobsApi, {
@@ -79,6 +84,7 @@ export const jobs = Plugin.define(JobsApi, {
           session: job.session,
           id: job.id,
           text: noticeText(job, report),
+          start: job.start,
         }).pipe(
           Effect.andThen(store.delivered(job.id)),
           Effect.as(true),
@@ -168,7 +174,8 @@ export const jobs = Plugin.define(JobsApi, {
               return Effect.gen(function* () {
                 const noSession = { _tag: "NoSession" } as const;
                 const started = { _tag: "Started" } as const;
-                if (!(yield* lives(session))) return noSession;
+                const position = yield* lives(session);
+                if (position === null) return noSession;
                 const duplicate = Effect.map(Effect.orDie(store.find(id)), (job) =>
                   job === undefined ? undefined : ({ _tag: "Duplicate", job } as const),
                 );
@@ -179,7 +186,15 @@ export const jobs = Plugin.define(JobsApi, {
                     (yield* ActionFailed.failed(startText.notOwnCancel(call.by, cancel)))
                   );
                 const at = yield* Clock.currentTimeMillis;
-                const job = { id, session, owner: call.by, title, cancel, started: at } as const;
+                const job = {
+                  id,
+                  session,
+                  owner: call.by,
+                  title,
+                  cancel,
+                  started: at,
+                  start: position,
+                } as const;
                 return yield* writes.withPermit(
                   Effect.gen(function* () {
                     if (!starts.has(starting)) return noSession;

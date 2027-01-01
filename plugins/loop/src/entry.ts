@@ -12,6 +12,7 @@ export const Input = Schema.Struct({
   text: Schema.String,
   images: Schema.optionalKey(Schema.Array(ImageRef)),
   notice: Schema.optionalKey(Schema.Literal(true)),
+  start: Schema.optionalKey(Seq),
 });
 
 export const RunStart = Schema.Struct({});

@@ -17,7 +17,7 @@ interface Row extends Job {
   readonly report: string | null;
 }
 
-const columns = "id, session, owner, title, cancel, state, started, ended";
+const columns = "id, session, owner, title, cancel, state, started, start, ended";
 
 const endedOf = ({ report, ...job }: Row): Ended => ({ job, report: report ?? "" });
 
@@ -70,8 +70,8 @@ const store = (
   insert: (job: Job) =>
     Effect.map(
       writing(sql`
-        INSERT INTO jobs (id, session, owner, title, cancel, state, started)
-        VALUES (${job.id}, ${job.session}, ${job.owner}, ${job.title}, ${job.cancel}, 'running', ${job.started})
+        INSERT INTO jobs (id, session, owner, title, cancel, state, started, start)
+        VALUES (${job.id}, ${job.session}, ${job.owner}, ${job.title}, ${job.cancel}, 'running', ${job.started}, ${job.start})
         ON CONFLICT (id) DO NOTHING
         RETURNING id
       `),

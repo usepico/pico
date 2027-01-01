@@ -4,9 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { InputId, LoopApi } from "@usepico/loop/api";
 import { RewindApi } from "@usepico/rewind/api";
-import { type Seq, TranscriptApi } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
   compact,
@@ -488,6 +488,52 @@ describe("a compact after a rewind", () => {
           const summary = yield* kit.answer(text("SUMMARY-2"));
           expect(shown(summary.messages).slice(0, -1)).toEqual(["user: first", "assistant: one"]);
           expect(yield* Fiber.join(again)).toMatchObject({ _tag: "Compacted" });
+        }),
+      ),
+  );
+});
+
+describe("a compact of a line that holds a notice a rewind kept", () => {
+  it.effect(
+    "summarizes the notice with the line, and the next request holds the summary and no copy of the notice",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          yield* kit.send(1, "first");
+          yield* kit.answer(text("one"));
+          yield* untilRunEnds(1);
+          const start = (yield* readAll()).at(-1)?.seq ?? Seq.make(0);
+          const second = yield* kit.send(2, "second");
+          yield* kit.answer(text("two"));
+          yield* untilRunEnds(2);
+          yield* Actions.call(LoopApi.actions.notify, {
+            session: S1,
+            id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXN1"),
+            text: "14 PASSED",
+            start,
+          });
+          yield* kit.answer(text("noted"));
+          yield* untilRunEnds(3);
+          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+          yield* kit.send(3, "third");
+          yield* kit.answer(text("three"));
+          yield* untilRunEnds(4);
+          const compacting = yield* Effect.forkChild(compact());
+          const summary = yield* kit.answer(text("SUMMARY"));
+          expect(shown(summary.messages).slice(0, -1)).toEqual([
+            "user: first",
+            "assistant: one",
+            "user: [from test/ui]\n14 PASSED",
+            "user: third",
+            "assistant: three",
+          ]);
+          expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
+          yield* kit.send(4, "fourth");
+          const next = shown((yield* kit.answer(text("four"))).messages);
+          expect(next.filter((message) => message.includes("14 PASSED"))).toEqual([]);
+          expect(next.filter((message) => message.includes("SUMMARY"))).toHaveLength(1);
+          expect(next.at(-1)).toBe("user: fourth");
         }),
       ),
   );

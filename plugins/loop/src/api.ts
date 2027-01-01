@@ -100,8 +100,16 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     notify: Action.define({
       description:
-        "Send a session information from your plugin that it only needs to know of, such as a job report; for a message to act on, use send. The model reads the text after a first line [from <your plugin's name>]. notify and send share ids: sending an id either one wrote answers Duplicate with the first input's seq. The notice does not interrupt an open run, which reads it after the current reply's tool results; otherwise it starts a run, except while the session is archived or its last run ended Interrupted with none since: then it answers Held, starts no run, and the next run reads it. Answers Sent once the input is written, without waiting for the run.",
-      input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
+        "Send a session information from your plugin that it only needs to know of, such as a job report; for a message to act on, use send. The model reads the text after a first line [from <your plugin's name>]. notify and send share ids: sending an id either one wrote answers Duplicate with the first input's seq. The notice does not interrupt an open run, which reads it after the current reply's tool results; otherwise it starts a run, except while the session is archived or its last run ended Interrupted with none since: then it answers Held, starts no run, and the next run reads it. Answers Sent once the input is written, without waiting for the run. Fails, writing nothing, when start is beyond the session's newest entry.",
+      input: Schema.Struct({
+        session: SessionId,
+        id: InputId,
+        text: Schema.String,
+        start: Seq.annotate({
+          description:
+            "The seq of the session's newest entry at the moment the work this notice is about began, 0 when the session had no entry. Read it when the work starts: a seq read just before notify is too late: it can lie after a message the user sent while the work ran, and a rewind to that message then drops a notice whose work began before it. A rewind that takes back the notice but not start leaves the notice in the model's requests; one that takes back both leaves it out. When it takes back start but not the notice, the model reads the notice with a line saying so. To place a notice with no work of its own, pass the session's newest seq to keep it on the current line, or its first seq to keep it on every line.",
+        }),
+      }),
       output: Schema.Union([Sent, Held, Duplicate, NoSession]),
     }),
     model: Action.define({

@@ -5,7 +5,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { transcript } from "@usepico/transcript";
-import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi, Seq } from "@usepico/transcript/api";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
 import {
@@ -88,7 +88,12 @@ describe("pico/loop/states", () => {
               seq: entries.findLast(({ kind }) => kind === "run-end")?.seq,
               tag: "WaitingForUser",
             });
-            yield* Actions.call(notify, { session: S1, id: I2, text: "Job 7 is done" });
+            yield* Actions.call(notify, {
+              session: S1,
+              id: I2,
+              text: "Job 7 is done",
+              start: Seq.make(0),
+            });
             yield* row(S1, { running: true, needsUser: true });
             yield* answer(models, text("noted"));
             const noticed = yield* row(S1, { running: false, needsUser: true });
@@ -185,6 +190,7 @@ describe("pico/loop/states", () => {
                 session: S1,
                 id: InputId.make(`01KDVDNB2B3W6KX8M3RXZ0Q4Q${notice}`),
                 text: `Job ${notice} is done`,
+                start: Seq.make(0),
               });
               yield* answer(models, text("noted"));
               yield* until(S1, runEnds(1 + notice));
@@ -213,6 +219,7 @@ describe("pico/loop/states", () => {
                 session: S1,
                 id: InputId.make(`01KDVDNC2B3W6KX8M3RXZ0Q4Q${notice % 10}`),
                 text: `Job ${notice} is done`,
+                start: Seq.make(0),
               });
               yield* answer(answered, text("noted"));
               yield* until(S1, runEnds(8 + notice - 6));

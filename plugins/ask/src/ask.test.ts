@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { RewindApi } from "@usepico/rewind/api";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { TranscriptApi, Seq } from "@usepico/transcript/api";
 import { AskApi } from "@usepico/ask/api";
 import {
   answer,
@@ -30,6 +30,8 @@ import {
 
 const askCall = (id = "call_1", asked: ReadonlyArray<unknown> = questions) =>
   calls("ask", { questions: asked } as never, id);
+
+const noticeOf = (text: string) => ({ session: S1, id: I2, text, start: Seq.make(0) });
 
 describe("the ask tool", () => {
   it.effect(
@@ -183,11 +185,7 @@ describe("the ask tool", () => {
             yield* started(S1, dir);
             yield* answer(models, askCall("call_1", [{ question: "First?" }]));
             yield* until(S1, runEnds(1));
-            yield* Actions.call(LoopApi.actions.notify, {
-              session: S1,
-              id: I2,
-              text: "[job] done",
-            });
+            yield* Actions.call(LoopApi.actions.notify, noticeOf("[job] done"));
             const request = yield* nextRequest(models);
             yield* reply(request, askCall("call_2", [{ question: "Second?" }]));
             return yield* until(S1, runEnds(2));
@@ -219,11 +217,7 @@ describe("the ask tool", () => {
             yield* started(S1, dir);
             yield* answer(models, askCall());
             yield* until(S1, runEnds(1));
-            yield* Actions.call(LoopApi.actions.notify, {
-              session: S1,
-              id: I2,
-              text: "[job] finished",
-            });
+            yield* Actions.call(LoopApi.actions.notify, noticeOf("[job] finished"));
             yield* answer(models, text("noted"));
             const entries = yield* until(S1, runEnds(2));
             const open = openAsk(entries);
@@ -423,11 +417,7 @@ describe("the answer", () => {
             yield* started(S1, dir);
             yield* answer(models, askCall("call_1", [{ question: "First?" }]));
             const first = openAsk(yield* until(S1, runEnds(1)));
-            yield* Actions.call(LoopApi.actions.notify, {
-              session: S1,
-              id: I2,
-              text: "[job] done",
-            });
+            yield* Actions.call(LoopApi.actions.notify, noticeOf("[job] done"));
             yield* answer(models, askCall("call_2", [{ question: "Second?" }]));
             const second = openAsk(yield* until(S1, runEnds(2)));
             const answers = [{ text: "x" }];

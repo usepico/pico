@@ -22,6 +22,7 @@ After
 
 ## How it behaves
 
+- A job's report that arrives after a rewound message stays when the job started before it. If the job started in the taken-back part, the model reads the report with a line saying so.
 - Rewinding writes a `rewind` entry. The messages and replies it hides stay in the transcript, and requests leave them out.
 - You can rewind again, to an earlier message. Rewinding to a message that is already left out changes nothing.
 - While the session is working on a reply, rewinding answers `Busy` and writes nothing.

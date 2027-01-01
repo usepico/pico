@@ -94,6 +94,7 @@ describe("delivery", () => {
             from: "pico/jobs",
             text: `"bun test" done (acme/worker, job ${J1})\n12 passed`,
             notice: true,
+            start: 1,
           },
         ]);
         expect(second.notified).toStrictEqual([J5, J1, J3, J4, J3, J6, J3]);

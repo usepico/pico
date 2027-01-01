@@ -22,7 +22,8 @@ Entries of other kinds belong to other plugins. A handler that picks entries by 
 
 - **Run**: the work from a `run-start` entry to its `run-end`.
 - **Input**: a message that reaches a session, from a person with `send`, or from a plugin with `send` or `notify`.
-- **Notice**: an input from `notify`. It has `notice: true`, and the model reads it after a first line `[from <plugin>]`.
+- **Notice**: an input from `notify`. It has `notice: true` and `start`, and the model reads it after a first line `[from <plugin>]`.
+- **Start**: the seq of the session's newest entry at the moment the work a notice reports began. Read it when the work starts, not before `notify`: `pico/rewind` keeps a notice its rewind took back when `start` is before the rewound input, and a value read later can lie after it. A notice with no work of its own passes the newest seq to stay on the current line, or the session's first seq to stay on every line. Ordinary inputs have no `start`.
 - **Archived**: a session whose newest `archive` entry archives. Archiving ends its open run as `Interrupted`.
 - **Plugin on for a session**: a plugin the `pico/loop/plugins` hook has left in the session's list. A plugin that is off for a session runs none of the handlers described under that hook.
 

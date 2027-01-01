@@ -21,9 +21,12 @@ const strayStyle = `
   [data-stray=slow] { visibility: visible; transition: visibility 5s; }
   [data-stray=popover], [data-stray=slowpop] { inset: auto; visibility: visible; }
   [data-stray=slowpop] { transition: visibility 5s; }
+  [data-stray=fadepop] { inset: auto; visibility: visible; transition: display 5s allow-discrete, overlay 5s allow-discrete; }
   [data-stray=forced] { inset: auto; visibility: visible !important; }
   dialog[data-stray] { inset: auto; left: 300px; }
-  dialog[data-stray]::backdrop { background: transparent; }`;
+  dialog[data-stray]::backdrop { background: transparent; }
+  dialog[data-stray=modal] { transition: display 5s allow-discrete, overlay 5s allow-discrete; }
+  dialog[data-stray=modal]::backdrop { background: rgb(255, 0, 0); transition: display 5s allow-discrete, overlay 5s allow-discrete; }`;
 
 // Space 1 is shown with a plain child and the stray styles; Space 2 exists and is not shown.
 const spaceOneShown = Effect.gen(function* () {
@@ -80,6 +83,14 @@ const paintsRed = (page: Page, names: ReadonlyArray<string>) =>
       found[name] = red === 255 && green === 0 && blue === 0;
     }
     return found;
+  });
+
+const backdropPainted = (page: Page) =>
+  promise(async () => {
+    const [red, green, blue] = pixelOf(
+      await page.screenshot({ clip: { x: 5, y: 5, width: 1, height: 1 } }),
+    );
+    return red === 255 && green === 0 && blue === 0;
   });
 
 const expectPaint = (page: Page, names: ReadonlyArray<string>, painted: boolean) =>
@@ -226,6 +237,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "popover",
           "slowpop",
           "forced",
+          "fadepop",
         ];
         yield* promise(() =>
           page.evaluate((names) => {
@@ -244,7 +256,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const host = make("shadow", "div");
             host.attachShadow({ mode: "open" }).innerHTML =
               '<button aria-label="Stray shadow" style="all: unset; display: block; width: 90px; height: 30px; background: rgb(255, 0, 0); visibility: visible !important"></button>';
-            const popovers = ["popover", "slowpop", "forced"].map((name) => {
+            const popovers = ["popover", "slowpop", "forced", "fadepop"].map((name) => {
               const popover = make(name, "div");
               popover.popover = "manual";
               return popover;
@@ -284,7 +296,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         yield* dialogIn(".pico-space-dock:not([hidden])", "modal", 100);
         yield* expectPaint(page, ["modal"], true);
+        expect(yield* backdropPainted(page)).toBe(true);
         yield* showSpaceTwo(page);
+        expect(yield* backdropPainted(page)).toBe(false);
         yield* dialogIn(".pico-space-dock[hidden]", "late", 550);
         yield* Effect.sleep("500 millis");
         yield* expectPaint(page, ["modal", "late"], false);

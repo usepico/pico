@@ -3,6 +3,7 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { type InputId, LoopApi } from "@usepico/loop/api";
+import { RewindUiApi } from "@usepico/rewind-ui/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
@@ -65,7 +66,7 @@ export const makeSend = (
       });
     return (
       session: SessionId,
-      { id, text, images }: DraftMessage,
+      { id, text, images, replaces }: DraftMessage,
     ): Effect.Effect<void, FailedSend> =>
       Effect.gen(function* () {
         const adding = yield* drafts.all.pipe(
@@ -82,6 +83,18 @@ export const makeSend = (
         yield* drafts.all.pipe(Stream.filter(isNext(session, id)), Stream.runHead);
         const started = yield* start(session, true);
         const references = yield* Fiber.join(adding);
+        if (replaces !== undefined) {
+          const taken = yield* daemon
+            .call(RewindUiApi.actions["take-back"], { session: started, input: replaces })
+            .pipe(Effect.mapError(failedSend));
+          if (taken._tag === "NotAnInput")
+            return yield* Effect.fail({
+              reason: "the message to edit is no longer in the session",
+              refused: [],
+            });
+          if (taken._tag === "NoSession")
+            return yield* Effect.fail({ reason: `no session ${started}`, refused: [] });
+        }
         const sent = yield* daemon
           .call(LoopApi.actions.send, {
             session: started,

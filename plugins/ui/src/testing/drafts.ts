@@ -68,8 +68,12 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
             }),
           image: (session, id) =>
             Effect.sync(() => {
-              const { images, messages } = draftOf(session);
-              const held = [images, ...messages.map((message) => message.images)].flat();
+              const { images, messages, edit } = draftOf(session);
+              const held = [
+                images,
+                ...messages.map((message) => message.images),
+                edit?.before.images ?? [],
+              ].flat();
               return held.some((image) => image.id === id) ? (files.get(id) ?? null) : null;
             }),
           begin: (session, workspace) =>

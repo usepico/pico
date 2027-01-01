@@ -4,7 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Struct from "effect/Struct";
 import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Draft, DraftImageId } from "@usepico/ui/client";
+import { Draft, DraftImageId, isEmpty } from "@usepico/ui/client";
 import draftTables from "./migrations/0001-drafts.ts";
 
 // A draft as the window holds it. The row of a discarded one stays, with its images, until the next
@@ -36,9 +36,6 @@ const decodeImages = Schema.decodeUnknownEffect(
 const ModelJson = Schema.fromJsonString(ModelRef);
 const encodeModel = Schema.encodeSync(ModelJson);
 const decodeModels = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ model: ModelJson })));
-
-export const isEmpty = ({ start, text, images, messages }: Draft) =>
-  start === null && text === "" && images.length === 0 && messages.length === 0;
 
 const over = (sql: SqlClient.SqlClient, pico: string) => ({
   // Each draft that can be read, with the ids of its images whose bytes are here. Those the last window

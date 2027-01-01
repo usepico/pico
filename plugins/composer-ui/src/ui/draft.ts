@@ -5,6 +5,7 @@ import {
   type DraftImageId,
   type DraftMessage,
   DraftMessageState,
+  isEmpty,
 } from "@usepico/ui/client";
 
 export interface FailedSend {
@@ -19,9 +20,6 @@ export const failedSend = (failed: DaemonFailed): FailedSend => ({
   reason: failedText(failed),
   refused: [],
 });
-
-export const isEmpty = ({ start, text, images, messages }: Draft) =>
-  start === null && text === "" && images.length === 0 && messages.length === 0;
 
 // A session starts with a model, so its first message waits until the user has chosen one.
 export const needsModel = ({ start }: Draft) => start?.model === null;
@@ -45,17 +43,25 @@ export const withoutMessage = (draft: Draft, id: InputId): Draft => ({
   messages: draft.messages.filter((message) => message.id !== id),
 });
 
-const sending = (draft: Draft, { id, text, images }: Omit<DraftMessage, "state">) => {
-  const message = { id, text, images, state: DraftMessageState.Sending() };
+const sending = (draft: Draft, held: Omit<DraftMessage, "state">) => {
+  const message = { ...held, state: DraftMessageState.Sending() };
   return [message, { ...draft, messages: [...draft.messages, message] }] as const;
 };
 
-// Each answers the message to send now, if there is one, beside the draft that holds it.
+// Each answers the message to send now, if there is one, beside the draft that holds it. A message sent
+// from an edit takes the place of the input being edited, and the field gets back what it held before.
 export const submit = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
   const text = draft.text.trim() === "" ? "" : draft.text;
-  return needsModel(draft) || needsWorkspace(draft) || (text === "" && draft.images.length === 0)
-    ? [undefined, draft]
-    : sending({ ...draft, text: "", images: [] }, { id, text, images: draft.images });
+  if (needsModel(draft) || needsWorkspace(draft) || (text === "" && draft.images.length === 0))
+    return [undefined, draft];
+  const { edit, ...rest } = draft;
+  const held = { ...rest, ...(edit?.before ?? { text: "", images: [] }) };
+  return sending(held, {
+    id,
+    text,
+    images: draft.images,
+    ...(edit !== undefined && { replaces: edit.input }),
+  });
 };
 
 export const retry = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {

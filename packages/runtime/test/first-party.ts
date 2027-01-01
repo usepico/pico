@@ -55,6 +55,7 @@ const plugins = [
   "repl",
   "retention",
   "rewind",
+  "rewind-ui",
   "scratch",
   "server",
   "session-tools",

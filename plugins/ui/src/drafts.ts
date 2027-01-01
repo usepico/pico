@@ -3,16 +3,23 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
+import { ImageRef } from "@usepico/images/api";
 import { InputId } from "@usepico/loop/api";
 import { ModelRef } from "@usepico/models/api";
 import { titleOf } from "@usepico/titles/api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { WorkspaceId } from "@usepico/workspaces/api";
 
 export const DraftImageId = Schema.String.pipe(Schema.brand("DraftImageId"));
 export type DraftImageId = typeof DraftImageId.Type;
 
-export const DraftImage = Schema.Struct({ id: DraftImageId, name: Schema.String });
+// An image with sent is one the session already holds: the device keeps no bytes for it, and a send uses
+// sent as its reference.
+export const DraftImage = Schema.Struct({
+  id: DraftImageId,
+  name: Schema.String,
+  sent: Schema.optionalKey(ImageRef),
+});
 export type DraftImage = typeof DraftImage.Type;
 
 // Interrupted is what Sending becomes once the window that sent the message is gone: pico may or may
@@ -28,6 +35,8 @@ export const DraftMessage = Schema.Struct({
   id: InputId,
   text: Schema.String,
   images: Schema.Array(DraftImage),
+  // The seq of the input this message takes the place of, which the send takes back first.
+  replaces: Schema.optionalKey(Seq),
   state: DraftMessageState,
 });
 export type DraftMessage = typeof DraftMessage.Type;
@@ -46,6 +55,13 @@ export const DraftStart = Schema.Struct({
 });
 export type DraftStart = typeof DraftStart.Type;
 
+// The earlier message the field holds for editing, and what the field held before that.
+export const DraftEdit = Schema.Struct({
+  input: Seq,
+  before: Schema.Struct({ text: Schema.String, images: Schema.Array(DraftImage) }),
+});
+export type DraftEdit = typeof DraftEdit.Type;
+
 export const Draft = Schema.Struct({
   session: SessionId,
   // null once pico has the session.
@@ -54,6 +70,7 @@ export const Draft = Schema.Struct({
   images: Schema.Array(DraftImage),
   // Sent from the field, in the order of sending, and not known to be in the session.
   messages: Schema.Array(DraftMessage),
+  edit: Schema.optionalKey(DraftEdit),
   // Every id the draft had before Drafts.move gave it this one, the oldest first.
   earlier: Schema.optionalKey(Schema.Array(SessionId)),
 });
@@ -68,9 +85,40 @@ export interface Move {
   readonly to: SessionId;
 }
 
+// Whether the draft holds nothing at all, which a device does not store.
+export const isEmpty = ({ start, text, images, messages, edit }: Draft) =>
+  start === null &&
+  text === "" &&
+  images.length === 0 &&
+  messages.length === 0 &&
+  edit === undefined;
+
 // Whether the user has put nothing in it yet; spaces alone are nothing.
-export const isBlank = ({ text, images, messages }: Draft) =>
-  text.trim() === "" && images.length === 0 && messages.length === 0;
+export const isBlank = ({ text, images, messages, edit }: Draft) =>
+  text.trim() === "" && images.length === 0 && messages.length === 0 && edit === undefined;
+
+export interface EditedMessage {
+  readonly input: Seq;
+  readonly text: string;
+  readonly images: ReadonlyArray<DraftImage>;
+}
+
+// Puts an earlier message in the field and keeps what the field held until the edit ends. Editing the
+// message already in edit changes nothing, and another message replaces the field without touching what
+// was kept.
+export const startEdit = (draft: Draft, { input, text, images }: EditedMessage): Draft =>
+  draft.edit?.input === input
+    ? draft
+    : {
+        ...draft,
+        text,
+        images,
+        edit: { input, before: draft.edit?.before ?? { text: draft.text, images: draft.images } },
+      };
+
+// Puts back what the field held before the edit.
+export const cancelEdit = ({ edit, ...draft }: Draft): Draft =>
+  edit === undefined ? draft : { ...draft, text: edit.before.text, images: edit.before.images };
 
 export const isSending = ({ messages }: Pick<Draft, "messages">) =>
   messages.some(({ state }) => state._tag === "Sending");

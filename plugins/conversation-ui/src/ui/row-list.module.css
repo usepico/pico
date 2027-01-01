@@ -40,6 +40,21 @@
   margin-top: 34px;
 }
 
+/* A footer under the message takes 30 px of the gap to the row after it, so that the gap stays as it was, at 4 px
+   or more. */
+.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"]) + .row {
+  margin-top: 4px;
+}
+
+.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"])
+  + .row[data-type="pico/conversation-ui/assistant"] {
+  margin-top: 1px;
+}
+
+.row[data-dimmed] {
+  opacity: 0.4;
+}
+
 .row[data-type="pico/conversation-ui/thinking"],
 .row[data-type="pico/conversation-ui/tool-call"] {
   margin-top: 0;

@@ -16,6 +16,7 @@
     "@usepico/mentions": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/models-ui": "workspace:*",
+    "@usepico/rewind-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "@usepico/ulid": "workspace:*",

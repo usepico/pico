@@ -324,6 +324,7 @@
         "@usepico/mentions": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/models-ui": "workspace:*",
+        "@usepico/rewind-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/ulid": "workspace:*",
@@ -998,6 +999,26 @@
         "@usepico/tools": "workspace:*",
       },
     },
+    "plugins/rewind-ui": {
+      "name": "@usepico/rewind-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/rewind": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/scratch": {
       "name": "@usepico/scratch",
       "dependencies": {
@@ -1266,6 +1287,7 @@
       "name": "@usepico/ui",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
+        "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -1306,6 +1328,7 @@
         "@usepico/mentions": "workspace:*",
         "@usepico/message-rail-ui": "workspace:*",
         "@usepico/pi-providers": "workspace:*",
+        "@usepico/rewind-ui": "workspace:*",
         "@usepico/settings": "workspace:*",
         "@usepico/theme-ui": "workspace:*",
         "@usepico/usage-ui": "workspace:*",
@@ -2739,6 +2762,8 @@
     "@usepico/retention": ["@usepico/retention@workspace:plugins/retention"],
 
     "@usepico/rewind": ["@usepico/rewind@workspace:plugins/rewind"],
+
+    "@usepico/rewind-ui": ["@usepico/rewind-ui@workspace:plugins/rewind-ui"],
 
     "@usepico/runtime": ["@usepico/runtime@workspace:packages/runtime"],
 

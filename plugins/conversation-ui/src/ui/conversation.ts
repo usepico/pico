@@ -22,6 +22,7 @@ import { SlideOnSend } from "./motion.ts";
 import { throughAttribute } from "../places.ts";
 import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
+import { DimmedFrom } from "./rows/dimmed.ts";
 import { rowsOf } from "./row-list.ts";
 import { latestAttribute, WatchAway } from "./scroll/latest.ts";
 import { Sides } from "./sides.ts";
@@ -129,6 +130,7 @@ export const ConversationView = Html.component({
       onChange: () => ConversationMessage.WorkspacesChanged(),
     },
     rows: { query: Rows, args: ($) => ({ session: $.props.session }) },
+    dimmed: { query: DimmedFrom, args: ($) => ({ session: $.props.session }) },
     page: { query: PageOf, args: ($) => ({ session: $.props.session }) },
   },
 }).make({
@@ -246,7 +248,15 @@ export const ConversationView = Html.component({
               .class(styles.column)
               .attr(throughAttribute, value.through === null ? "" : String(value.through))
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(rowsOf(h, "rows", session, value.rows)),
+              .children(
+                rowsOf(
+                  h,
+                  "rows",
+                  session,
+                  value.rows,
+                  AsyncResult.getOrElse(h.queries.dimmed, () => null) ?? undefined,
+                ),
+              ),
         }),
     });
     return h.section

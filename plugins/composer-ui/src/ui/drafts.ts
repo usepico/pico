@@ -16,10 +16,11 @@ import {
   DraftImageId,
   type DraftMessage,
   Drafts,
+  isEmpty,
 } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import { isImage, notAnImage, notAttached } from "./attaching.ts";
-import { fail, isEmpty, retry, submit, withoutImage, withoutMessage } from "./draft.ts";
+import { fail, retry, submit, withoutImage, withoutMessage } from "./draft.ts";
 import { makeSend } from "./sending.ts";
 import { makeStart, startListed } from "./starting.ts";
 import { makeUpload } from "./uploads.ts";

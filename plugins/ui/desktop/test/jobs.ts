@@ -3,6 +3,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type { Locator, Page } from "playwright";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
 type Home = Effect.Success<ReturnType<typeof picoHomeWith>>;
@@ -100,3 +101,10 @@ export const endingCommands = (home: Home) =>
 export const EndedCommands = Layer.effectDiscard(
   Effect.addFinalizer(() => Effect.forEach([...homes], ended, { discard: true })),
 );
+
+// The Stop button of the tray row whose button is named `title`.
+export const stopOf = (page: Page, tray: Locator, title: string) =>
+  tray
+    .getByTestId("jobs-ui/job")
+    .filter({ has: page.getByRole("button", { name: title }) })
+    .getByRole("button", { name: "Stop", exact: true });

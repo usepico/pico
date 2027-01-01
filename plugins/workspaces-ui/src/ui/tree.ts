@@ -235,6 +235,7 @@ export const Tree = Html.component({
                 opener(h, TreeMessage.ClickedNew)
                   .key("new")
                   .class(styles.new)
+                  .attr("data-testid", "workspaces-ui/new-session")
                   .children(icon(h, "square-pen", styles.icon), "New session"),
                 GroupingMenu(h, { key: "grouping", props: {} }),
               ),

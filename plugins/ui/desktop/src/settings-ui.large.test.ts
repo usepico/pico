@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { readFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
@@ -36,7 +37,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "Settings");
-        const field = (name: string) => page.locator(`[data-field="${name}"]`).first();
+        const field = (name: string) => fieldOf(page, name);
         const say = page.locator("[data-bar] [role=status]");
         const retention = field("pico/retention/executionsDays");
 
@@ -47,7 +48,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field("bar:main").click());
         yield* promise(() => page.getByText("Saved.").waitFor());
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator("[data-settings-ui]").first().waitFor());
+        yield* promise(() => page.locator("[data-settings-ui]").waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("30");
         expect(yield* promise(() => field("acme/settings-notes/sort").inputValue())).toBe(
           '"oldest"',
@@ -64,13 +65,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => retention.getAttribute("aria-invalid"))).toBe("true");
         yield* promise(() => retention.fill("45"));
         yield* promise(() => page.reload());
-        yield* promise(() => page.locator("[data-settings-ui]").first().waitFor());
+        yield* promise(() => page.locator("[data-settings-ui]").waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("45");
         yield* openFromMenu(window, 0, "Plugins");
         const shown = page.locator("[data-settings-ui]:visible");
         yield* promise(() => page.getByText("Off: its setup failed").waitFor());
         yield* promise(() => field("plugin:@usepico/fold").uncheck());
-        yield* promise(() => shown.locator('[data-field="bar:main"]').click());
+        yield* promise(() => fieldOf(page, "bar:main", shown).click());
         yield* promise(() =>
           shown
             .locator("[data-bar] [role=status]")
@@ -80,9 +81,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* readFile(`${home.home}/user/pico.toml`)).toContain(
           '[plugins."@usepico/fold"]\nenabled = false',
         );
-        expect(
-          yield* promise(() => page.locator('[data-field="plugin:@usepico/ui"]').count()),
-        ).toBe(0);
+        expect(yield* promise(() => field("plugin:@usepico/ui").count())).toBe(0);
       }).pipe(Effect.scoped),
     180_000,
   );

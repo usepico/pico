@@ -948,3 +948,17 @@ file = 'plugins/automation-ui/src/ui/connection.ts'
 find = '({ connected, listed }) => connected && listed'
 replace = '({ connected }) => connected'
 catcher = { test = 'plugins/automation-ui/src/mention-link.test.ts', title = "says nothing when the request for the automations failed, since the list is then empty or old" }
+
+[[mutant]]
+id = 'automation-ui: the Start button of a page does not open the form'
+file = 'plugins/automation-ui/src/ui/automation/automation.ts'
+find = '.on("click", Message.OpenedForm())'
+replace = '.on("click", Message.ClosedForm())'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = 'names each missing value at once and starts nothing, and names a text that is no integer at its field' }
+
+[[mutant]]
+id = 'automation-ui: the Start button of the form is pressable while pico is away'
+file = 'plugins/automation-ui/src/ui/form/form.ts'
+find = '"aria-disabled": model.sending || !connected ? "true" : "false",'
+replace = '"aria-disabled": "false",'
+catcher = { test = 'plugins/automation-ui/src/start.test.ts', title = 'is marked as not pressable while pico is away, and a press then starts nothing and keeps the text' }

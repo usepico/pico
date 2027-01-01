@@ -101,6 +101,7 @@ export const pluginsPane = (
       .join(" ");
     return h.div
       .key(one.package)
+      .attr("data-testid", "settings-ui/plugin")
       .class(styles.plug, (idle || crashed !== null) && styles.dark, unsaved && styles.changed)
       .children(
         h.div.children(
@@ -123,6 +124,7 @@ export const pluginsPane = (
                 role: "switch",
                 "aria-label": titleOf(one),
                 "aria-describedby": why === "" ? hintId : `${whyId} ${hintId}`,
+                "data-testid": "settings-ui/field",
                 "data-field": `plugin:${one.package}`,
               })
               .checked(chosen)

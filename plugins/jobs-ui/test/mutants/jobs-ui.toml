@@ -311,3 +311,17 @@ file = 'plugins/jobs-ui/src/index.ts'
 find = 'requires: [UiApi, ComposerUiApi, ConversationUiApi, JobsApi],'
 replace = 'requires: [UiApi, ComposerUiApi, ConversationUiApi],'
 catcher = { test = 'plugins/jobs-ui/src/requires.test.ts', title = "is on beside the plugins whose actions and features its tray needs, off without any of them, and on without the page of automations, which only a click on a row of an automation opens" }
+
+[[mutant]]
+id = "jobs-ui: a row that opens in place reads the output of its job whatever it is"
+file = 'plugins/jobs-ui/src/ui/tray.ts'
+find = 'live: kind === "shell"'
+replace = 'live: true'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "opens in place to Stop alone, with no subscription" }
+
+[[mutant]]
+id = "jobs-ui: a line of the latest output comes out blank"
+file = 'plugins/jobs-ui/src/ui/peek.ts'
+find = '.children(line === "" ? " " : line),'
+replace = '.children(" "),'
+catcher = { test = 'plugins/jobs-ui/src/tray.test.ts', title = "holds no subscription while closed, subscribes when it opens with the command and the lines as they come, and ends the subscription when it closes" }

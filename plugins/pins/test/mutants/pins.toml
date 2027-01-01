@@ -84,3 +84,10 @@ file = 'plugins/pins/src/migrations/0001-pins.ts'
 find = 'session TEXT NOT NULL UNIQUE'
 replace = 'session TEXT NOT NULL'
 catcher = { test = 'plugins/pins/src/pins.test.ts', title = "lists the pins oldest first, keeps the place of a pin pinned again, and puts a session unpinned and pinned again last" }
+
+[[mutant]]
+id = 'pins: a deleted session leaves its pin in the home'
+file = 'plugins/pins/src/index.ts'
+find = 'yield* Effect.orDie(store.remove(deleted.session));'
+replace = ''
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }

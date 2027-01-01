@@ -5,17 +5,15 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { launch, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { panel, written } from "../test/user-plugins.ts";
 
+const pluginRow = (page: Page, name: string) =>
+  page.getByTestId("settings-ui/plugin").filter({ has: fieldOf(page, `plugin:@me/${name}`) });
+
 const whyOf = (page: Page, name: string) =>
-  promise(() =>
-    page
-      .locator(`[data-field="plugin:@me/${name}"]`)
-      .locator("xpath=..")
-      .locator('[id$=":why"]')
-      .allInnerTexts(),
-  );
+  promise(() => pluginRow(page, name).locator('[id$=":why"]').allInnerTexts());
 
 const swapped = (name: string, from: string, to: string) => {
   const files = panel(name);
@@ -56,16 +54,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "Plugins");
-        yield* promise(() => page.locator('[data-field="plugin:@me/weather"]').waitFor());
-        const weatherSwitch = page.locator('[data-field="plugin:@me/weather"]');
+        const weatherSwitch = fieldOf(page, "plugin:@me/weather");
+        yield* promise(() => weatherSwitch.waitFor());
         const line = "Its UI did not load: Error: no city is set";
         yield* settled(whyOf(page, "weather"), (texts) => texts.length === 1);
         expect(yield* whyOf(page, "weather")).toStrictEqual([line]);
         expect(yield* promise(() => weatherSwitch.isChecked())).toBe(true);
         const look = (name: string) =>
           promise(() =>
-            page.locator(`[data-field="plugin:@me/${name}"]`).evaluate((element) => {
-              const row = element.parentElement as HTMLElement;
+            pluginRow(page, name).evaluate((row, field) => {
+              const element = row.querySelector(`[data-field="${field}"]`) as HTMLElement;
               const why = row.querySelector('[id$=":why"]');
               const ids = (element.getAttribute("aria-describedby") ?? "").split(" ");
               return {
@@ -75,7 +73,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
                 problem: why?.className.includes("problem") ?? false,
                 described: document.getElementById(ids[0] ?? "")?.textContent ?? null,
               };
-            }),
+            }, `plugin:@me/${name}`),
           );
         const [seen, working] = [yield* look("weather"), yield* look("clock")];
         expect(seen).toMatchObject({ idle: false, dark: false, problem: true, described: line });
@@ -101,9 +99,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* written(home.home, "weather", fixed);
         yield* startDaemon(home);
         // The window opens the page of the new start, which replaces the document.
-        yield* promise(() =>
-          page.locator('[data-field="plugin:@me/weather"]').waitFor({ timeout: 60_000 }),
-        );
+        yield* promise(() => weatherSwitch.waitFor({ timeout: 60_000 }));
         yield* settled(
           whyOf(page, "weather").pipe(Effect.catchCause(() => Effect.succeed(["reloading"]))),
           (texts) => texts.length === 0,

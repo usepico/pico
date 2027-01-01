@@ -179,7 +179,16 @@ const scaled = (requests: ReadonlyArray<unknown>, count: number) =>
 const sentMessage = ({ page }: Window) =>
   promise(async () => {
     const row = page.getByLabel("User", { exact: true });
-    await row.locator("img").last().waitFor();
+    const images = row.locator("img");
+    for (
+      let waited = 0;
+      (await images.count()) === 0 ||
+      (await images.count()) !== (await images.filter({ visible: true }).count());
+      waited += 100
+    ) {
+      if (waited >= 30_000) throw new Error("the sent message does not show all its images");
+      await page.waitForTimeout(100);
+    }
     return row.evaluate((row) => {
       const boxOf = (element: Element | null) => {
         const { left, right, top, bottom } = element?.getBoundingClientRect() ?? new DOMRect();

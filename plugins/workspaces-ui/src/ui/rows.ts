@@ -58,6 +58,7 @@ const rowOpens = (session: SessionId) =>
 const openerOf = (h: H, session: SessionId, current: boolean) =>
   h.button
     .attr("type", "button")
+    .attr("data-testid", "workspaces-ui/session-opener")
     .attr("data-session", session)
     .on("click", (click) =>
       clicked(({ where }) => TreeMessage.ClickedSession({ session, where }), click),
@@ -106,7 +107,7 @@ const ownContent = <Msg>(
       h.span.class(styles.slot).children(
         h.span
           .class(styles.shown, showsWorkspace && styles.named)
-          .attr("aria-hidden", "true")
+          .attrs({ "aria-hidden": "true", "data-testid": "workspaces-ui/own-row-slot" })
           .children(slotOf(h, session, now, showsWorkspace)),
         mark !== "running" &&
           mark !== "needs you" &&
@@ -255,6 +256,7 @@ export const groupSection = (
     .key(id)
     .class(styles.group)
     .attr("aria-label", title)
+    .attr("data-testid", "workspaces-ui/group")
     .children(
       (isWorkspace(id) ? trigger({ _tag: "Workspace", id }) : h.div)
         .key("heading")

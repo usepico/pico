@@ -54,6 +54,7 @@ export const rowView = (h: H, { root, marks, found }: Row, { show, now, unarchiv
             .class(styles.open)
             .attrs({
               type: "button",
+              "data-testid": "history-ui/open",
               "data-open": "",
               ...(note === null ? {} : { "aria-describedby": note }),
             })
@@ -67,7 +68,10 @@ export const rowView = (h: H, { root, marks, found }: Row, { show, now, unarchiv
               { preventDefault: true },
             )
             .children(
-              h.span.class(styles.title).children(pieces(h, title, marks)),
+              h.span
+                .class(styles.title)
+                .attr("data-testid", "history-ui/row-title")
+                .children(pieces(h, title, marks)),
               root.archived && show === "all" && h.span.class(styles.badge).children("Archived"),
             ),
           h.span.class(styles.meta).children(

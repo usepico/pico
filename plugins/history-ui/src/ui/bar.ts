@@ -87,7 +87,11 @@ export const bar = (
           shows.map(([value, label]) =>
             h.button
               .key(value)
-              .attrs({ type: "button", "aria-pressed": show === value ? "true" : "false" })
+              .attrs({
+                type: "button",
+                "data-testid": "history-ui/show",
+                "aria-pressed": show === value ? "true" : "false",
+              })
               .on("click", () => Message.PickedShow({ show: value }))
               .children(label),
           ),

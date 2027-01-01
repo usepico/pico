@@ -89,20 +89,22 @@ const failing = Html.component({
   view: (h, { turn, clicked, heard }) =>
     h.section.children(
       h.button.on("click", PageMessage.ClickedNext()).children("Next"),
-      NoInit.render(h, { key: "a", props: { turn }, fallback: said(h, "no init", turn) }),
-      NoView.render(h, { key: "a", props: { turn }, fallback: said(h, "no view", turn) }),
-      Press(h, {
-        onEmit: { Pressed: () => PageMessage.HeardPress() },
-        view: (press) =>
-          NoView.render(h, {
-            key: "b",
-            props: { turn },
-            fallback: () =>
-              press
-                .trigger(h.button.on("click", PageMessage.ClickedPress()))
-                .children(`clicked ${clicked}, heard ${heard}`),
-          }),
-      }),
+      h.div.attr("data-testid", "acme/fallback-ui/fallbacks").children(
+        NoInit.render(h, { key: "a", props: { turn }, fallback: said(h, "no init", turn) }),
+        NoView.render(h, { key: "a", props: { turn }, fallback: said(h, "no view", turn) }),
+        Press(h, {
+          onEmit: { Pressed: () => PageMessage.HeardPress() },
+          view: (press) =>
+            NoView.render(h, {
+              key: "b",
+              props: { turn },
+              fallback: () =>
+                press
+                  .trigger(h.button.on("click", PageMessage.ClickedPress()))
+                  .children(`clicked ${clicked}, heard ${heard}`),
+            }),
+        }),
+      ),
     ),
 });
 
@@ -158,21 +160,23 @@ const missing = Html.component({
   view: (h, { turn }) =>
     h.section.children(
       h.button.on("click", PageMessage.ClickedNext()).children("Next"),
-      Absent.render(h, { key: "a", props: { turn }, fallback: said(h, "absent", turn) }),
-      AbsentOriginal.render(h, { props: { turn }, fallback: said(h, "original", turn) }),
-      h.children.bound({ fallback: said(h, "bound", turn) }),
-      Absent.render(h, {
-        key: "b",
-        props: { turn },
-        fallback: (result) =>
-          h.div(
-            `outer: ${why(result)}, `,
-            AlsoAbsent.render(h, { props: { turn }, fallback: said(h, "inner", turn) }),
-            Shown.render(h, { props: { turn }, fallback: said(h, "shown", turn) }),
-          ),
-      }),
-      Waiting(h, { props: { turn } }),
-      Failed(h, { props: { turn } }),
+      h.div.attr("data-testid", "acme/fallback-ui/fallbacks").children(
+        Absent.render(h, { key: "a", props: { turn }, fallback: said(h, "absent", turn) }),
+        AbsentOriginal.render(h, { props: { turn }, fallback: said(h, "original", turn) }),
+        h.children.bound({ fallback: said(h, "bound", turn) }),
+        Absent.render(h, {
+          key: "b",
+          props: { turn },
+          fallback: (result) =>
+            h.div(
+              `outer: ${why(result)}, `,
+              AlsoAbsent.render(h, { props: { turn }, fallback: said(h, "inner", turn) }),
+              Shown.render(h, { props: { turn }, fallback: said(h, "shown", turn) }),
+            ),
+        }),
+        Waiting(h, { props: { turn } }),
+        Failed(h, { props: { turn } }),
+      ),
     ),
 });
 

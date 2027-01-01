@@ -301,7 +301,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           (n) => n === 2,
         );
         yield* promise(() => panel(window, 1).locator(".dv-tabs-and-actions-container").hover());
-        yield* promise(() => close.last().click());
+        yield* promise(() => panel(window, 1).getByRole("button", { name: "Close Panel" }).click());
         yield* settled(panels(window), (all) => all.length === 1);
         expect(yield* panels(window)).toStrictEqual(one);
         expect(yield* shown(window)).toBe(true);

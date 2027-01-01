@@ -105,6 +105,7 @@ export const ModelPickerView = Html.component({
           .attrs({
             id: chipId,
             type: "button",
+            "data-testid": "models-ui/chip",
             "aria-label": current.model === null ? label : `Model: ${label}`,
             "aria-haspopup": "dialog",
             "aria-expanded": `${picker !== undefined}`,
@@ -113,6 +114,7 @@ export const ModelPickerView = Html.component({
           .children(
             h.span
               .class(styles.label)
+              .attr("data-testid", "models-ui/chip-name")
               .children(
                 current.model === null ? label : current.name,
                 current.model?.effort !== undefined &&

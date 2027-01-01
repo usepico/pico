@@ -1,11 +1,12 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { s1, s1Entries } from "@usepico/conversation-ui/testing";
+import { s1, s1EntriesShown } from "@usepico/conversation-ui/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import type { Locator } from "playwright";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { firstBatch, rowWithSeq, secondBatch } from "../test/conversation-rows.ts";
 import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
@@ -89,7 +90,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           projects: [project],
         })) as { readonly id: string };
         yield* script("pico/transcript/create", { id: s1, cwd: project });
-        yield* script("pico/transcript/write", { session: s1, entries: s1Entries });
+        yield* script("pico/transcript/write", { session: s1, entries: s1EntriesShown });
         yield* script("pico/workspaces/open", { workspace, session: s1 });
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,
@@ -104,7 +105,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const received = crossed.received.join("");
         expect(received).not.toMatch(/(?:THINK|INPUT|NATIVE|OUT|OUTPUT)-\d/u);
         const outline = outlineOf(crossed);
-        expect(outline.map(({ seq }) => seq)).toStrictEqual(s1Entries.map((_, n) => n + 1));
+        expect(outline.map(({ seq }) => seq)).toStrictEqual(s1EntriesShown.map((_, n) => n + 1));
         expect(outline[1]?.data).toStrictEqual({ from: "pico/server", text: "fix login" });
         expect(outline[7]?.data).toStrictEqual({
           _tag: "Reply",
@@ -119,8 +120,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         expect(detailsAsked(crossed.sent)).toStrictEqual([]);
 
-        const batches = conversation.locator('li[data-type="pico/conversation-ui/steps"]');
-        const [first, second] = [batches.nth(0), batches.nth(1)];
+        const [first, second] = [firstBatch(conversation), secondBatch(conversation)];
         yield* click(first, /^Worked for/u);
         yield* click(first, "bash");
         yield* contains(first, "Input", "INPUT-4");
@@ -199,7 +199,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const crossed = yield* framesOf(window);
         yield* openFromTree(window, s1);
         const conversation = window.page.locator('[aria-label="Conversation"]');
-        const rows = conversation.locator('li[data-type="pico/conversation-ui/notice"]');
         yield* promise(() =>
           conversation.getByText("build 7 is green").waitFor({ timeout: 10_000 }),
         );
@@ -211,10 +210,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           { from: "acme/watch", text: "build 7 is green", notice: true },
         ]);
         expect(crossed.received.join("")).not.toMatch(/(?:FIRST|SECOND) line/u);
-        expect(yield* promise(() => rows.nth(2).getByRole("button").count())).toBe(0);
+        const [first, second, plain] = [
+          rowWithSeq(conversation, 2),
+          rowWithSeq(conversation, 3),
+          rowWithSeq(conversation, 4),
+        ];
+        expect(yield* promise(() => plain.getByText("build 7 is green").count())).toBe(1);
+        expect(yield* promise(() => plain.getByRole("button").count())).toBe(0);
         expect(detailsAsked(crossed.sent)).toStrictEqual([]);
 
-        const [first, second] = [rows.nth(0), rows.nth(1)];
         yield* click(first, title);
         yield* promise(() => first.locator("pre").waitFor({ timeout: 10_000 }));
         expect(yield* promise(() => first.textContent())).toContain("from pico/jobs");

@@ -150,6 +150,7 @@ export const AutomationView = Html.component({
                   .class(styles.button)
                   .attrs({
                     type: "button",
+                    "data-testid": "automation-ui/open-form",
                     "aria-expanded": model.form === null ? "false" : "true",
                     "aria-disabled": isConnected(link) ? "false" : "true",
                   })

@@ -1089,13 +1089,6 @@ replace = '(offered?.length ?? 0) > 0'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'names itself with a plain title while one sidebar is offered, and with the button of the menu of sidebars while two or more are' }
 
 [[mutant]]
-id = 'desktop layout: a Space whose sidebar is hidden is laid out as if it showed one'
-file = 'plugins/ui/desktop/src/page/layout/space.ts'
-find = 'saved === undefined || !showedSidebar(saved.dock)'
-replace = 'saved === undefined'
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout' }
-
-[[mutant]]
 id = 'desktop shell: the title bar drag rules apply on every platform'
 file = 'plugins/ui/desktop/src/shell.ts'
 find = '''[data-title-bar="overlay"] :is(.pico-sidebar-toggle'''
@@ -3319,3 +3312,17 @@ file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = 'Effect.andThen(places.written, Effect.andThen(drafts.written, layout.written))'
 replace = 'Effect.andThen(drafts.written, layout.written)'
 catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
+
+[[mutant]]
+id = 'desktop layout: a click on the title of a Space renames it instead of showing it'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '''title.addEventListener("click", () => actions.switchTo(space.id));'''
+replace = '''title.addEventListener("click", () => actions.rename(space.id));'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space starts with the sidebar of the Space it was made from, while one with none opens the menu by both" }
+
+[[mutant]]
+id = 'desktop layout: the blank page of a Space is not marked pending while a plugin still loads'
+file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
+find = '''root.toggleAttribute("data-pending", blank && host.pending());'''
+replace = '''root.toggleAttribute("data-pending", false);'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand" }

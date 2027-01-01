@@ -28,10 +28,11 @@ const launch = (home: string) =>
 // draws a link until its Feature has loaded.
 const shownIn = ({ page }: Window, expected: ReadonlyArray<unknown>) =>
   promise(async () => {
-    const reply = page.locator(
-      'li[data-type="pico/conversation-ui/assistant"] [aria-label="Agent"]',
-    );
-    await reply.locator("p").first().waitFor({ timeout: 10_000 });
+    const reply = page
+      .getByTestId("conversation-ui/row")
+      .and(page.locator('[data-type="pico/conversation-ui/assistant"]'))
+      .locator('[aria-label="Agent"]');
+    await reply.locator("p").waitFor({ timeout: 10_000 });
     const read = () =>
       reply.evaluate((agent) => {
         const part = (node: Node): unknown => {

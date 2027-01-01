@@ -686,3 +686,14 @@ find = '''  chosen: next.chosen,
   hover: next.hover,'''
 replace = '''  chosen: next.chosen,'''
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when an answer slides another row under a resting pointer" }
+
+[[mutant]]
+id = "palette-ui: an option of the list draws no label"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '''                                .children(...content(source, row)),
+                            ),
+                          );'''
+replace = '''                                .children(),
+                            ),
+                          );'''
+catcher = { test = 'plugins/palette-ui/src/box.test.ts', title = "opens with groups in the order the hook gives and the first row selected" }

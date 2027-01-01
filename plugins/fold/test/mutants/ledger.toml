@@ -611,3 +611,12 @@ file = 'plugins/fold/src/index.ts'
 find = 'text: `[from ${FoldApi.name}]\n${text}`'
 replace = 'text'
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'ledger: a deleted session leaves its versions and words in the home'
+file = 'plugins/fold/src/index.ts'
+find = '''
+              store.drop(deleted.session),
+'''
+replace = 'Effect.void,'
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }

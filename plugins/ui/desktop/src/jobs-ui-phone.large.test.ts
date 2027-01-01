@@ -3,9 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp } from "../test/electron.ts";
-import { promise } from "../test/layout-window.ts";
+import { promise, settled } from "../test/layout-window.ts";
 import { phoneWindow } from "../test/phone-window.ts";
-import { EndedCommands, endingCommands } from "../test/jobs.ts";
+import { EndedCommands, endingCommands, stopOf } from "../test/jobs.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -56,7 +56,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const row = (name: string) => tray.getByRole("button", { name });
         yield* promise(() => page.getByRole("button", { name: "Back", exact: true }).click());
         yield* promise(() => page.locator(`[title$="${s1}"]`).click());
-        yield* promise(() => page.locator("[data-message-field]").first().waitFor());
+        yield* promise(() => page.locator("[data-message-field]").waitFor());
         expect(yield* promise(() => tray.count())).toBe(0);
 
         yield* Effect.forkChild(
@@ -95,11 +95,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
 
         yield* promise(() => row(shellTitle).click());
         yield* promise(() => tray.getByText("progress 100%").waitFor({ timeout: 10_000 }));
-        expect(
-          yield* promise(() => tray.locator("code, [aria-label='Command']").first().innerText()),
-        ).toContain("[ -e go ]");
-        const lines = () =>
-          promise(() => tray.locator('[aria-label="Latest output"] p').allInnerTexts());
+        expect(yield* promise(() => tray.locator("[aria-label='Command']").innerText())).toContain(
+          "[ -e go ]",
+        );
+        const lines = () => promise(() => tray.getByTestId("jobs-ui/output-line").allInnerTexts());
         expect((yield* lines()).slice(0, 2)).toStrictEqual(["green", "progress 100%"]);
         expect(subscribed).toHaveLength(1);
         const wrote = now();
@@ -114,12 +113,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
 
         yield* promise(() => row(quietTitle).click());
         yield* promise(() => tray.getByText("No output yet").waitFor({ timeout: 10_000 }));
-        yield* promise(() => tray.getByRole("button", { name: "Stop" }).last().click());
+        yield* promise(() => stopOf(page, tray, quietTitle).click());
         yield* promise(() => row(quietTitle).waitFor({ state: "detached", timeout: 15_000 }));
         yield* promise(() =>
           page
-            .getByText(`"${quietTitle}" cancelled (pico/shell, job `, { exact: false })
-            .first()
+            .getByRole("button", { name: `"${quietTitle}" cancelled (pico/shell, job ` })
             .waitFor(),
         );
 
@@ -138,17 +136,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* Effect.sleep("3 seconds");
         expect(arrived.length).toBe(hiddenFrom);
         expect(hiddenFrom).toBeGreaterThanOrEqual(before);
-        const field = page
-          .locator(`section[aria-label="Session ${child}"] [data-message-field]`)
-          .first();
+        const field = page.locator(`section[aria-label="Session ${child}"] [data-message-field]`);
         yield* promise(() => field.fill("also check the index"));
         yield* promise(() => field.press("Enter"));
         yield* promise(() =>
-          page
-            .locator('[aria-label="Conversation"]')
-            .getByText("also check the index")
-            .first()
-            .waitFor(),
+          page.locator('[aria-label="Conversation"]').getByText("also check the index").waitFor(),
         );
         const childJobs = () =>
           Effect.map(script("pico/jobs/list", { session: s1 }), (listed) =>
@@ -156,12 +148,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           );
         const [running, ...others] = yield* childJobs();
         expect([running?.state, others]).toStrictEqual(["running", []]);
-        yield* promise(() => page.getByRole("button", { name: "Back" }).first().click());
-        yield* promise(() =>
-          tray
-            .getByText(/tick \d+/u)
-            .last()
-            .waitFor({ timeout: 10_000 }),
+        yield* promise(() => page.getByRole("button", { name: "Back" }).click());
+        yield* settled(
+          promise(() =>
+            tray
+              .getByText(/tick \d+/u)
+              .filter({ visible: true })
+              .count(),
+          ),
+          (shown) => shown > 0,
+          "10 seconds",
         );
         const resumed = arrived.length;
         yield* Effect.sleep("3 seconds");
@@ -179,16 +175,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(async () => {
           await page.waitForFunction(
             (n) => {
-              const text =
-                [...document.querySelectorAll('[aria-label="Latest output"] p')].at(-1)
-                  ?.textContent ?? "";
-              return Number(text.replace("tick ", "")) > n + 3;
+              const ticks = [...document.querySelectorAll('[data-testid="jobs-ui/output-line"]')]
+                .map((line) => Number((line.textContent ?? "").replace("tick ", "")))
+                .filter((tick) => !Number.isNaN(tick));
+              return Math.max(0, ...ticks) > n + 3;
             },
             lastBefore,
             { timeout: 60_000 },
           );
         });
-        yield* promise(() => tray.getByRole("button", { name: "Stop" }).first().click());
+        yield* promise(() => stopOf(page, tray, shellTitle).click());
         yield* promise(() => tray.waitFor({ state: "detached", timeout: 15_000 }));
       }).pipe(Effect.scoped),
     600_000,

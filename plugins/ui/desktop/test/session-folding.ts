@@ -1,10 +1,20 @@
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import { errors } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "./electron.ts";
 import { pickSidebar, promise, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 import { pointerAway, treeOf } from "./session-menus.ts";
+import {
+  foldsIn,
+  groupDrawn,
+  openerOf,
+  openersIn,
+  openerTestId,
+  rowTestId,
+} from "./session-tree.ts";
 import { type Files, written } from "./user-plugins.ts";
 
 export const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -63,39 +73,34 @@ export const openWindow = (home: string, userData?: string, deviceHome?: string)
     });
     yield* shownOnLinux(window);
     // The window shows the sidebar it had when it last ran on this user data.
-    const there = yield* promise(() =>
-      treeOf(window)
-        .locator("section")
-        .first()
-        .waitFor({ timeout: 5000 })
-        .then(
-          () => true,
-          () => false,
-        ),
-    );
-    if (!there) yield* pickSidebar(window, "Sessions");
-    yield* promise(() => treeOf(window).locator("section").first().waitFor());
+    const there = yield* Effect.exit(groupDrawn(window, "5 seconds"));
+    if (!Exit.isSuccess(there)) yield* pickSidebar(window, "Sessions");
+    yield* groupDrawn(window);
     yield* pointerAway(window, treeOf(window));
     return window;
   });
 
 export const drawn = (window: Window) =>
   promise(() =>
-    treeOf(window)
-      .locator("li > div > button[data-session]")
-      .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("data-session") ?? "")),
+    openersIn(treeOf(window)).evaluateAll((buttons) =>
+      buttons.map((b) => b.getAttribute("data-session") ?? ""),
+    ),
   );
 export const drawnCount = (window: Window, count: number) =>
   settled(drawn(window), (ids) => ids.length === count, "30 seconds");
+// Only an element that never shows answers with the fallback. Two matches are a strict mode violation, which
+// fails the test where a fallback would pass a check such as `mark !== "running"`.
+const whenMissing =
+  <A>(fallback: A) =>
+  (error: unknown) =>
+    error instanceof errors.TimeoutError ? fallback : Promise.reject(error);
+
 export const moreOf = (window: Window) =>
   promise(() =>
-    treeOf(window)
-      .locator("button[data-more]")
-      .first()
-      .textContent({ timeout: 1000 })
-      .catch(() => null),
+    treeOf(window).locator("[data-more]").textContent({ timeout: 1000 }).catch(whenMissing(null)),
   );
-export const heading = (window: Window) => treeOf(window).locator("h2 button").first();
+export const heading = (window: Window, title = "harbor") =>
+  foldsIn(treeOf(window)).filter({ hasText: title });
 export const spoken = (window: Window) =>
   promise(() =>
     heading(window).evaluate((button) => {
@@ -106,55 +111,56 @@ export const spoken = (window: Window) =>
   );
 export const markOf = (window: Window, session: string) =>
   promise(() =>
-    window.page
-      .locator(`nav[aria-label="Sessions"] [title$="${session}"] > button`)
-      .first()
+    openerOf(window.page.locator('nav[aria-label="Sessions"]'), session)
       .getAttribute("data-mark", { timeout: 1000 })
-      .catch(() => "absent"),
+      .catch(whenMissing("absent")),
   );
 
 // Records the rows drawn, and the row under the pointer, at each change of the list.
 export const record = (window: Window) =>
   promise(() =>
-    window.page.evaluate(() => {
-      const log: Array<{ ids: string; under: string | null; at?: number; label?: string }> = [];
-      Object.assign(globalThis, { rowsLog: log });
-      const nav = document.querySelector('nav[aria-label="Sessions"]');
-      if (nav === null) throw new Error("no tree");
-      let last = "";
-      const point = { x: 0, y: 0 };
-      addEventListener(
-        "pointermove",
-        (move) =>
-          Object.assign(point, {
-            x: (move as PointerEvent).clientX,
-            y: (move as PointerEvent).clientY,
-          }),
-        true,
-      );
-      const sample = () => {
-        const ids = [...nav.querySelectorAll("li > div > button[data-session]")]
-          .map((b) => b.getAttribute("data-session"))
-          .join(",");
-        const under =
-          document
-            .elementFromPoint(point.x, point.y)
-            ?.closest("li")
-            ?.querySelector("button[data-session]")
-            ?.getAttribute("data-session") ?? null;
-        const key = `${ids}|${under}`;
-        if (key !== last) {
-          last = key;
-          log.push({ ids, under, at: Math.round(performance.now()) });
-        }
-      };
-      new MutationObserver(sample).observe(nav, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-      });
-      sample();
-    }),
+    window.page.evaluate(
+      ({ opener, row }) => {
+        const log: Array<{ ids: string; under: string | null; at?: number; label?: string }> = [];
+        Object.assign(globalThis, { rowsLog: log });
+        const nav = document.querySelector('nav[aria-label="Sessions"]');
+        if (nav === null) throw new Error("no tree");
+        let last = "";
+        const point = { x: 0, y: 0 };
+        addEventListener(
+          "pointermove",
+          (move) =>
+            Object.assign(point, {
+              x: (move as PointerEvent).clientX,
+              y: (move as PointerEvent).clientY,
+            }),
+          true,
+        );
+        const sample = () => {
+          const ids = [...nav.querySelectorAll(`[data-testid="${opener}"]`)]
+            .map((b) => b.getAttribute("data-session"))
+            .join(",");
+          const under =
+            document
+              .elementFromPoint(point.x, point.y)
+              ?.closest(`[data-testid="${row}"]`)
+              ?.querySelector(`[data-testid="${opener}"]`)
+              ?.getAttribute("data-session") ?? null;
+          const key = `${ids}|${under}`;
+          if (key !== last) {
+            last = key;
+            log.push({ ids, under, at: Math.round(performance.now()) });
+          }
+        };
+        new MutationObserver(sample).observe(nav, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+        });
+        sample();
+      },
+      { opener: openerTestId, row: rowTestId },
+    ),
   );
 export type LogEntry = { ids: string; under: string | null; at?: number; label?: string };
 

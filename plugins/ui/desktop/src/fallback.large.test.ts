@@ -28,8 +28,8 @@ const fallbacksOf = (feature: string) =>
     const tab = yield* shownIn(window, 0);
     const texts = promise(() =>
       tab
-        .locator("section > :not(:first-child)")
-        .evaluateAll((all) => all.map((each) => each.textContent)),
+        .getByTestId("acme/fallback-ui/fallbacks")
+        .evaluate((list) => [...list.children].map((each) => each.textContent)),
     );
     return { tab, texts };
   });

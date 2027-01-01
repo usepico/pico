@@ -21,6 +21,7 @@ import {
   statusOf,
 } from "../test/layout-window.ts";
 import { betweenPico } from "../test/new-session.ts";
+import { footerId, footerUnder, rowOfText } from "../test/reply-footer-entries.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import { entries, many, reply, type Step, text, tokens } from "../test/usage-entries.ts";
 
@@ -51,7 +52,7 @@ const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromTree(window, s1);
     const conversation = window.page.locator('[aria-label="Conversation"]');
-    const footers = conversation.locator("[data-footer]");
+    const footers = conversation.getByTestId(footerId);
     yield* settled(
       promise(() => footers.count()),
       (shown) => shown === count,
@@ -67,6 +68,8 @@ const openedWith = (entries: ReadonlyArray<Step>, count: number) =>
       daemon,
       picoHome,
       footers,
+      footerOf: (text: string) => footerUnder(conversation, text),
+      rowOf: (text: string) => rowOfText(conversation, text),
       usage: (footer: Locator) => footer.getByRole("button", { name: "Usage" }),
     };
   });
@@ -105,6 +108,32 @@ const place = (button: Locator) =>
     }),
   );
 
+// Rows away from the view take their real height only when they come near, and near rows draw at the
+// window's paint rate, about once a second on Linux, so a row can change height some seconds after the
+// view stopped moving. Waits for frames, not for time: 6 frames in a row without a row changing height.
+const stillRows = (scroller: Locator, frames = 6) =>
+  Effect.gen(function* () {
+    const quiet = yield* promise(() =>
+      scroller.evaluate(async (each, frames) => {
+        const heights = () =>
+          [...each.querySelectorAll("li[data-seqs]")]
+            .map((row) => row.getBoundingClientRect().height)
+            .join(",");
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        let last = heights();
+        let same = 0;
+        for (let tries = 0; tries < 60 && same < frames; tries++) {
+          await frame();
+          const now = heights();
+          same = now === last ? same + 1 : 0;
+          last = now;
+        }
+        return same >= frames;
+      }, frames),
+    );
+    expect(quiet, "the rows kept changing height").toBe(true);
+  });
+
 const watch = (button: Locator, press: () => Promise<unknown>) =>
   Effect.gen(function* () {
     const before = yield* place(button);
@@ -126,11 +155,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows the cost and the numbers behind it for the question up to the last text, and no button under an earlier text, closes on Escape and on a click outside with the focus back on the button",
     () =>
       Effect.gen(function* () {
-        const { window, daemon, picoHome, footers, usage } = yield* opened;
-        const [first, last, old] = [footers.nth(0), footers.nth(1), footers.nth(2)] as const;
+        const { window, daemon, picoHome, footers, footerOf, rowOf, usage } = yield* opened;
+        const [first, last, old] = [
+          footerOf("First text"),
+          footerOf("Final text"),
+          footerOf("Old text"),
+        ] as const;
         expect(yield* promise(() => footers.locator('button[aria-label="Usage"]').count())).toBe(2);
+        expect(yield* promise(() => first.count())).toBe(1);
         expect(yield* promise(() => usage(first).count())).toBe(0);
-        yield* promise(() => first.locator("xpath=..").hover());
+        yield* promise(() => rowOf("First text").hover());
         yield* Effect.sleep("600 millis");
         expect(yield* promise(() => usage(first).count())).toBe(0);
         expect(yield* promise(() => panelOf(window).count())).toBe(0);
@@ -145,9 +179,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         expect(rows[2]?.[0]).toBe("Output");
         expect(rows[2]?.[1]).toMatch(speed);
-        expect(yield* promise(() => panelOf(window).locator("p").first().textContent())).toMatch(
-          /fable/iu,
-        );
+        expect(
+          yield* promise(() => panelOf(window).getByTestId("usage-ui/model").textContent()),
+        ).toMatch(/fable/iu);
         expect(yield* promise(() => usage(last).getAttribute("aria-expanded"))).toBe("true");
         expect(yield* promise(() => panelOf(window).getByRole("columnheader").count())).toBe(0);
 
@@ -203,10 +237,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the focus where a click on something focusable puts it, and returns it to the button for a second press and a click on nothing",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* opened;
+        const { window, footerOf, usage } = yield* opened;
         const { page } = window;
         yield* resize(window, 1400, 1000);
-        const last = footers.nth(1);
+        const last = footerOf("Final text");
         const field = page.getByRole("textbox", { name: "Message" });
         const closed = settled(
           promise(() => panelOf(window).count()),
@@ -240,8 +274,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "opens another reply's panel with one click and closes the first",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* opened;
-        const [last, old] = [footers.nth(1), footers.nth(2)] as const;
+        const { window, footerOf, usage } = yield* opened;
+        const [last, old] = [footerOf("Final text"), footerOf("Old text")] as const;
         yield* resize(window, 1400, 1000);
         yield* promise(() => usage(old).click());
         yield* settled(tableOf(window), (rows) => rows.length === 3);
@@ -261,8 +295,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "names the dialog Usage",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* opened;
-        yield* promise(() => usage(footers.nth(1)).click());
+        const { window, footerOf, usage } = yield* opened;
+        yield* promise(() => usage(footerOf("Final text")).click());
         yield* settled(tableOf(window), (rows) => rows.length === 4);
         expect(
           yield* promise(() => window.page.getByRole("dialog", { name: "Usage" }).count()),
@@ -294,18 +328,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
   const placed = (width: number) =>
     Effect.gen(function* () {
-      const { window, footers, usage } = yield* opened;
+      const { window, footerOf, usage } = yield* opened;
       const { page } = window;
       yield* resize(window, width, 900);
       yield* pickSidebar(window, "Sessions");
-      yield* promise(() => usage(footers.nth(1)).click());
+      yield* promise(() => usage(footerOf("Final text")).click());
       yield* settled(tableOf(window), (rows) => rows.length === 4);
       yield* Effect.sleep("300 millis");
       return {
         conversation: yield* boxOf(page.locator('[aria-label="Conversation"]')),
         sidebarBox: yield* boxOf(sidebar(window)),
         panelBox: yield* boxOf(panelOf(window)),
-        footerBox: yield* boxOf(footers.nth(1)),
+        footerBox: yield* boxOf(footerOf("Final text")),
       };
     }).pipe(Effect.scoped);
 
@@ -343,8 +377,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows no full date under the time after a click on the button, with the panel open or closed by the mouse",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* opened;
-        const first = footers.nth(1);
+        const { window, footerOf, usage } = yield* opened;
+        const first = footerOf("Final text");
         const dateShown = promise(() =>
           first
             .locator("[data-full]")
@@ -419,9 +453,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "opens by Enter, Space and the mouse, the first time and later, without scrolling the conversation, with every row in view",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* openedWith(many, 10);
+        const { window, footerOf, usage } = yield* openedWith(many, 10);
         yield* resize(window, 1000, 700);
-        const button = usage(footers.nth(6));
+        const button = usage(footerOf("Reply 6:"));
         const scroller = window.page.locator('[aria-label="Conversation"]');
         yield* promise(() => button.scrollIntoViewIfNeeded());
         yield* stillScroll(scroller);
@@ -449,10 +483,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the panel whole beside the message field, at the top edge, with a reply arriving and when the window is resized",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage, picoHome } = yield* openedWith(many, 10);
+        const { window, footers, footerOf, usage, picoHome } = yield* openedWith(many, 10);
         yield* resize(window, 1000, 700);
         const scroller = window.page.locator('[aria-label="Conversation"]');
-        const last = usage(footers.nth(9));
+        const last = usage(footerOf("Reply 9:"));
         yield* promise(() => last.scrollIntoViewIfNeeded());
         yield* stillScroll(scroller);
         yield* promise(() => last.focus());
@@ -493,7 +527,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         yield* stillScroll(scroller, true);
-        const first = usage(footers.nth(0));
+        yield* stillRows(scroller);
+        yield* stillScroll(scroller, true);
+        const first = usage(footerOf("Reply 0:"));
         yield* promise(() => first.focus());
         yield* watch(first, () => window.page.keyboard.press("Enter"));
         wholeAndStill("top", yield* shown(window));
@@ -505,10 +541,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "returns the focus to the button after a click on empty conversation space, and lets text be selected",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* openedWith(many, 10);
+        const { window, footerOf, rowOf, usage } = yield* openedWith(many, 10);
         yield* resize(window, 1000, 700);
         const { page } = window;
-        const button = usage(footers.nth(9));
+        const button = usage(footerOf("Reply 9:"));
         yield* promise(() => button.click());
         yield* wait(tableOf(window), (rows) => rows.length === 4);
         const box = yield* boxOf(page.locator('[aria-label="Conversation"]'));
@@ -521,7 +557,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => button.click());
         yield* wait(tableOf(window), (rows) => rows.length === 4);
-        const text = page.getByText("Reply 8:").first();
+        const text = rowOf("Reply 8:").getByText("Reply 8:");
         const at = yield* boxOf(text);
         const top = Math.max(at.y, box.y) + 30;
         yield* promise(() => page.mouse.move(at.x + 4, top));
@@ -542,7 +578,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the panel inside the conversation when pico answers late, on a slowed renderer",
     () =>
       Effect.gen(function* () {
-        const { window, footers, usage } = yield* openedWith(many, 10);
+        const { window, footers, footerOf, usage } = yield* openedWith(many, 10);
         yield* resize(window, 1000, 560);
         const pico = yield* betweenPico(window);
         yield* wait(
@@ -553,7 +589,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const cdp = yield* promise(() => window.page.context().newCDPSession(window.page));
         for (const rate of [1, 6]) {
           yield* promise(() => cdp.send("Emulation.setCPUThrottlingRate", { rate }));
-          const last = usage(footers.nth(8));
+          const last = usage(footerOf("Reply 8:"));
           yield* promise(() =>
             last.evaluate((each) => {
               const scroller = document.querySelector('[aria-label="Conversation"]');

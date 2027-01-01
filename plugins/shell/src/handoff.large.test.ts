@@ -47,6 +47,7 @@ describe("moving a command to the background", () => {
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* create(S1, cwd);
+            const before = yield* until(S1, () => true);
             const from = yield* Clock.currentTimeMillis;
             const result = yield* Actions.call(ShellApi.actions.run, {
               command: gated("late"),
@@ -61,7 +62,7 @@ describe("moving a command to the background", () => {
             yield* released(cwd);
             yield* until(S1, (all) => notices(all).length > 0);
             yield* Effect.sleep("2 seconds");
-            return { result, millis, alive, listed, entries: yield* until(S1, () => true) };
+            return { before, result, millis, alive, listed, entries: yield* until(S1, () => true) };
           }),
           { jobs: lostStart(1) },
         );
@@ -78,6 +79,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
+            start: seen.before.at(-1)?.seq,
             text: `"${gated("late")}" done (pico/shell, job ${job})\nlate\n[exit code 0]\n[output: ${command?.path}/out]`,
           },
         ]);
@@ -146,6 +148,7 @@ describe("moving a command to the background", () => {
                 jobs.length > 0 ? true : undefined,
               ),
             );
+            const before = yield* until(S1, () => true);
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
             const from = yield* Clock.currentTimeMillis;
             yield* groupEnded(command.pgid);
@@ -159,6 +162,7 @@ describe("moving a command to the background", () => {
             yield* Effect.sleep("2 seconds");
             return {
               command,
+              before,
               millis,
               listed: yield* Actions.call(JobsApi.actions.list, { session: S1 }),
               entries: yield* until(S1, () => true),
@@ -175,6 +179,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
+            start: seen.before.at(-1)?.seq,
             text: `"echo begun; sleep 100" failed (pico/shell, job ${job})\nbegun\n[killed: interrupted]\n[output: ${seen.command.path}/out]`,
           },
         ]);
@@ -208,11 +213,12 @@ describe("moving a command to the background", () => {
                 ({ jobs }) => jobs.at(0)?.id,
               ),
             );
+            const before = yield* until(S1, () => true);
             const cancel = yield* Actions.call(JobsApi.actions.cancel, { job, session: S1 });
             yield* groupEnded(command.pgid);
             yield* until(S1, (all) => notices(all).length > 0);
             yield* Effect.sleep("2 seconds");
-            return { command, job, cancel, entries: yield* until(S1, () => true) };
+            return { before, command, job, cancel, entries: yield* until(S1, () => true) };
           }),
           { jobs: lostStart(1) },
         );
@@ -222,6 +228,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
+            start: seen.before.at(-1)?.seq,
             text: `"echo begun; sleep 100" cancelled (pico/shell, job ${seen.job})\nbegun\n[killed: cancelled]\n[output: ${seen.command.path}/out]`,
           },
         ]);

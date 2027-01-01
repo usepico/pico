@@ -16,6 +16,7 @@ import {
   statusOf,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, reading, scriptOn, startDaemon } from "../test/pico.ts";
+import { stepsRowWith, toolResultSeq } from "../test/steps-row.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -46,7 +47,9 @@ const homeWithRead = (sizes: ReadonlyArray<readonly [width: number, height: numb
         (ended) => ended === at + 1,
       );
     }
-    return { home, daemon };
+    const calls = [];
+    for (const at of sizes.keys()) calls.push(yield* toolResultSeq(script, s1, at));
+    return { home, daemon, calls };
   });
 
 const launch = (home: string) =>
@@ -62,10 +65,11 @@ const launch = (home: string) =>
     return { window, sent };
   });
 
-// Opens the work of the session's nth run, whose only step is the read, and answers it.
-const workOf = ({ page }: Window, nth: number) =>
+// Opens the work of the run whose read got the result at this seq, and whose only step is the read.
+const workOf = (window: Window, seq: number | undefined) =>
   Effect.gen(function* () {
-    const work = page.locator('li[data-type="pico/conversation-ui/steps"]').nth(nth);
+    if (seq === undefined) return yield* Effect.die("the session has no such call");
+    const work = stepsRowWith(window, seq);
     yield* promise(() => work.getByRole("button", { name: /^Worked for/u }).click());
     yield* promise(() => work.getByRole("button", { name: "read" }).waitFor());
     return work;
@@ -94,7 +98,7 @@ const pictureIn = (work: Locator) =>
       return {
         natural: [img.naturalWidth, img.naturalHeight],
         drawn: [width, height],
-        column: img.closest("li")?.clientWidth ?? 0,
+        column: img.closest('[data-testid="conversation-ui/row"]')?.clientWidth ?? 0,
         fits: scroller !== null && scroller.scrollWidth <= scroller.clientWidth,
         corners: [color(1, 1), color(right, 1), color(1, bottom), color(right, bottom)],
       };
@@ -122,7 +126,9 @@ const record = ({ page }: Window) =>
         }
       };
       new MutationObserver(() => {
-        for (const box of document.querySelectorAll("li span[aria-busy]"))
+        for (const box of document.querySelectorAll(
+          '[data-testid="conversation-ui/row"] span[aria-busy]',
+        ))
           heights.push(box.getBoundingClientRect().height);
       }).observe(document.body, { attributes: true, childList: true, subtree: true });
       Object.assign(globalThis, { recorded: { live, heights } });
@@ -148,7 +154,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows the picture the model read once its row is opened, at its own size or as wide as the column, in a box that keeps its height, reads it once per opening and gives its object URL up on closing, while the page still loads no image from the web",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithRead([
+        const { home, calls } = yield* homeWithRead([
           [1568, 980],
           [40, 40],
         ]);
@@ -157,7 +163,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const now = recorded(window);
         const reads = () => sent.filter((each) => each === "Call pico/images/read").length;
 
-        const big = yield* workOf(window, 0);
+        const big = yield* workOf(window, calls[0]);
         expect([reads(), (yield* now).live]).toStrictEqual([0, 0]);
         yield* click(big, "read");
         yield* shown(big);
@@ -172,7 +178,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "PNG image, 1568x980",
         );
 
-        const small = yield* workOf(window, 1);
+        const small = yield* workOf(window, calls[1]);
         yield* click(small, "read");
         yield* shown(small);
         expect(yield* pictureIn(small)).toMatchObject({
@@ -219,9 +225,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "waits for pico when the row is opened while it is away and shows the picture once it is back, says when the image's file is gone, and shows the result's text and one line in the picture's place once pico/images-ui is off",
     () =>
       Effect.gen(function* () {
-        const { home, daemon } = yield* homeWithRead([[40, 40]]);
+        const { home, daemon, calls } = yield* homeWithRead([[40, 40]]);
         const { window } = yield* launch(home.home);
-        const work = yield* workOf(window, 0);
+        const work = yield* workOf(window, calls[0]);
         // The row's content comes from pico after its work is opened, so pico stops only once it is there.
         yield* click(work, "read");
         yield* shown(work);
@@ -255,7 +261,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           work.getByRole("button", { name: "read" }).waitFor({ state: "detached" }),
         );
-        yield* click(yield* workOf(window, 0), "read");
+        yield* click(yield* workOf(window, calls[0]), "read");
         const missing = work.getByText("The image is not available", { exact: true });
         yield* promise(() => missing.waitFor({ timeout: 5_000 }));
         expect(yield* promise(() => work.getByLabel("Result").innerText())).toBe(

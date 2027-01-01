@@ -402,3 +402,10 @@ replace = '''
         { concurrency: "unbounded", discard: true },
 '''
 catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'keeps the session and fails naming the plugin while interrupting fails, and deletes it once it works' }
+
+[[mutant]]
+id = 'automation-tools: a deleted session leaves its start and its execution running'
+file = 'plugins/automation-tools/src/index.ts'
+find = '(deleted) => Effect.as(forget(deleted.session), deleted),'
+replace = '(deleted) => Effect.succeed(deleted),'
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }

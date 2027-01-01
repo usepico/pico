@@ -74,11 +74,22 @@ const world = (extraToml = "", plugins: Record<string, Record<string, string>> =
     return { home, daemon, script, project, skill, window, problems };
   });
 
+const sectionOf = (window: Window, session: string) =>
+  window.page.locator(`.pico-space-dock:not([hidden]) section[aria-label="Session ${session}"]`);
+
 const chipsIn = (window: Window, session: string) =>
-  window.page
-    .locator(`.pico-space-dock:not([hidden]) section[aria-label="Session ${session}"]`)
-    .getByLabel("User")
-    .locator("[data-mention]");
+  sectionOf(window, session)
+    .getByTestId("conversation-ui/user-bubble")
+    .getByTestId("composer-ui/chip");
+
+// The chip with this name, which the chip says in its aria-label, and the element that frames it.
+const chipOf = (window: Window, session: string, name: string) =>
+  chipsIn(window, session).and(window.page.getByLabel(name, { exact: true }));
+
+const frameOf = (window: Window, session: string, name: string) =>
+  sectionOf(window, session)
+    .getByTestId("composer-ui/chip-frame")
+    .filter({ has: window.page.getByLabel(name, { exact: true }) });
 
 // Opens the session from the tree, sends the text as its message and waits until the chips are drawn.
 const sending = (
@@ -97,7 +108,11 @@ const sending = (
     );
     yield* script("pico/loop/send", { session: s1, id: inputId(), text });
     const chips = chipsIn(window, s1);
-    yield* promise(() => chips.nth(count - 1).waitFor({ timeout: 20_000 }));
+    yield* settled(
+      promise(() => chips.filter({ visible: true }).count()),
+      (shown) => shown === count,
+      "20 seconds",
+    );
     return chips;
   });
 
@@ -223,18 +238,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           Effect.map(panels(window), (shown) =>
             shown.flat().map((tab) => tab.replace(/ \*$/u, "")),
           );
-        for (const [at, title] of titles.entries()) {
+        for (const title of titles) {
           yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
-          yield* promise(() => chips.nth(at).click());
+          yield* promise(() => chipOf(window, s1, title).click());
           yield* settled(panels(window), (shown) => shown.flat().includes(`${title} *`));
         }
         const all = yield* tabsNow();
         expect(all.filter((tab) => titles.includes(tab))).toStrictEqual(titles);
         expect(all).toContain("first");
 
-        for (const [at, title] of titles.entries()) {
+        for (const title of titles) {
           yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
-          yield* promise(() => chips.nth(at).click());
+          yield* promise(() => chipOf(window, s1, title).click());
           yield* settled(panels(window), (shown) => shown.flat().includes(`${title} *`));
           expect(yield* tabsNow()).toStrictEqual(all);
         }
@@ -244,8 +259,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromTree(window, s1);
         const there = chipsIn(window, s1);
-        yield* promise(() => there.nth(3).waitFor({ timeout: 10_000 }));
-        yield* promise(() => there.nth(1).click());
+        yield* settled(
+          promise(() => there.filter({ visible: true }).count()),
+          (shown) => shown === 4,
+          "10 seconds",
+        );
+        yield* promise(() => chipOf(window, s1, "plan.md").click());
         yield* settled(spaces(window), (shown) => shown.join() === "Space 1 *,Space 2");
         yield* settled(panels(window), (shown) => shown.flat().includes("plan.md *"));
         expect(yield* tabsNow()).toStrictEqual(all);
@@ -262,14 +281,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const message = odd
           .map((name) => chip(name, "pico/files-tools/file", `${project}/${name}`))
           .join(" ");
-        const chips = yield* sending(w, message, odd.length);
+        yield* sending(w, message, odd.length);
         const reading = window.page.getByRole("tab", { name: "first", exact: true });
-        for (const [at, name] of odd.entries()) {
+        for (const name of odd) {
           yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
-          yield* promise(() => chips.nth(at).click());
+          yield* promise(() => chipOf(window, s1, name).click());
           yield* settled(panels(window), (shown) => shown.flat().includes(`${name} *`));
           yield* promise(() =>
-            window.page.getByText(`content of ${name}`).first().waitFor({ timeout: 10_000 }),
+            window.page
+              .getByText(`content of ${name}`)
+              .filter({ visible: true })
+              .waitFor({ timeout: 10_000 }),
           );
         }
         const shown = (yield* panels(window)).flat().map((tab) => tab.replace(/ \*$/u, ""));
@@ -295,29 +317,30 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           chip("never", "pico/transcript/session", neverMade),
           chip("gone", "pico/automation/automation", "acme/none/gone"),
         ].join(" ");
-        const chips = yield* sending(w, message, 5);
+        yield* sending(w, message, 5);
         const reading = window.page.getByRole("tab", { name: "first", exact: true });
         const bodyOf = Effect.flatMap(shownIn(window, 1), (tab) => promise(() => tab.innerText()));
         const says = [
-          "No file here",
-          "No file here",
-          "This session was deleted.",
-          "This session was deleted.",
-          "Could not find automation acme/none/gone.",
-        ];
-        for (const [at, text] of says.entries()) {
+          ["harbor-review", "No file here"],
+          ["plan.md", "No file here"],
+          ["Harbor tide log", "This session was deleted."],
+          ["never", "This session was deleted."],
+          ["gone", "Could not find automation acme/none/gone."],
+        ] as const;
+        for (const [name, text] of says) {
           yield* promise(() => reading.click({ position: { x: 4, y: 4 } }));
-          yield* promise(() => chips.nth(at).click());
+          yield* promise(() => chipOf(window, s1, name).click());
           yield* settled(bodyOf, (body) => body.includes(text), "20 seconds");
         }
       }).pipe(Effect.scoped),
     300_000,
   );
 
-  for (const [off, gray] of [
-    ["pico/files-ui", 1],
-    ["pico/skills-ui", 0],
-    ["pico/automation-ui", 3],
+  // The chip that the plugin that is off owns, and another chip that another plugin still opens.
+  for (const [off, gray, other] of [
+    ["pico/files-ui", "plan.md", "scratch"],
+    ["pico/skills-ui", "harbor-review", "plan.md"],
+    ["pico/automation-ui", "scratch", "harbor-review"],
   ] as const)
     it.effect(
       `leaves only the chip of its owner gray and inert while ${off} is off`,
@@ -337,16 +360,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             (roles) => roles.filter((role) => role === "link").length >= 3,
           );
           const roles = yield* rolesOf(chips);
-          expect(roles).toStrictEqual([0, 1, 2, 3].map((at) => (at === gray ? "img" : "link")));
+          expect(roles).toStrictEqual(
+            ["harbor-review", "plan.md", "Harbor tide log", "scratch"].map((name) =>
+              name === gray ? "img" : "link",
+            ),
+          );
           expect(
-            yield* promise(() => chips.nth(gray).evaluate((one) => one.getAttribute("tabindex"))),
+            yield* promise(() =>
+              chipOf(window, s1, gray).evaluate((one) => one.getAttribute("tabindex")),
+            ),
           ).toBeNull();
           const before = yield* panels(window);
-          yield* promise(() => chips.nth(gray).click());
+          yield* promise(() => chipOf(window, s1, gray).click());
           yield* Effect.sleep("1 second");
           expect(yield* panels(window)).toStrictEqual(before);
-          const other = (gray + 1) % 4 === 2 ? 3 : (gray + 1) % 4;
-          yield* promise(() => chips.nth(other).click());
+          yield* promise(() => chipOf(window, s1, other).click());
           yield* settled(panels(window), (shown) => shown[1]?.length === 2);
           if (off === "pico/files-ui") {
             yield* promise(() =>
@@ -354,7 +382,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 .getByRole("tab", { name: "first", exact: true })
                 .click({ position: { x: 4, y: 4 } }),
             );
-            yield* promise(() => chips.nth(0).click());
+            yield* promise(() => chipOf(window, s1, "harbor-review").click());
             yield* settled(panels(window), (shown) => shown[1]?.length === 3);
             const tab = yield* shownIn(window, 1);
             yield* settled(
@@ -375,7 +403,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const message = `${chip("harbor", "me/words/word", "harbor")} ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)}`;
         const chips = yield* sending(w, message, 2);
         yield* settled(rolesOf(chips), (roles) => roles.every((role) => role === "link"));
-        yield* promise(() => chips.nth(0).click());
+        yield* promise(() => chipOf(window, s1, "harbor").click());
         yield* promise(() =>
           window.page.getByLabel("Word", { exact: true }).waitFor({ timeout: 10_000 }),
         );
@@ -387,7 +415,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .getByRole("tab", { name: "first", exact: true })
             .click({ position: { x: 4, y: 4 } }),
         );
-        yield* promise(() => chips.nth(1).click());
+        yield* promise(() => chipOf(window, s1, "plan.md").click());
         yield* promise(() =>
           window.page.getByLabel("Override", { exact: true }).waitFor({ timeout: 10_000 }),
         );
@@ -407,8 +435,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { window, project, skill } = w;
         const { page } = window;
         const message = `Review ${chip("harbor-review", "pico/skills/skill", skill)} and ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)} and ${chip("harbor", "acme/words/word", "harbor")} today please`;
-        const chips = yield* sending(w, message, 3);
-        yield* settled(rolesOf(chips), (roles) => roles[0] === "link");
+        yield* sending(w, message, 3);
+        const [review, plan, word] = [
+          chipOf(window, s1, "harbor-review"),
+          chipOf(window, s1, "plan.md"),
+          chipOf(window, s1, "harbor"),
+        ];
+        yield* settled(rolesOf(review), ([role]) => role === "link");
         const measures: Array<string> = [];
         const low: Array<string> = [];
         for (const scheme of ["light", "dark"] as const) {
@@ -416,22 +449,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* Effect.sleep("500 millis");
           for (const state of ["rest", "hover", "focus"] as const) {
             yield* promise(() => page.mouse.move(2, 2));
-            if (state === "hover") yield* promise(() => chips.nth(0).hover());
-            if (state === "focus") yield* promise(() => chips.nth(0).focus());
+            if (state === "hover") yield* promise(() => review.hover());
+            if (state === "focus") yield* promise(() => review.focus());
             yield* Effect.sleep("500 millis");
-            for (const at of [0, 2]) {
-              const { ratio, opaque } = yield* contrastOf(chips.nth(at));
-              measures.push(`${scheme} ${state} chip ${at}: ${ratio.toFixed(2)} ${opaque}`);
+            for (const [name, each] of [
+              ["harbor-review", review],
+              ["harbor", word],
+            ] as const) {
+              const { ratio, opaque } = yield* contrastOf(each);
+              measures.push(`${scheme} ${state} chip ${name}: ${ratio.toFixed(2)} ${opaque}`);
               expect(opaque).toBe(true);
-              if (ratio < 4.5) low.push(`${scheme} ${state} chip ${at}`);
+              if (ratio < 4.5) low.push(`${scheme} ${state} chip ${name}`);
             }
           }
         }
         expect(low).toStrictEqual([]);
         yield* promise(() => page.emulateMedia({ colorScheme: "light" }));
-        const layout = (at: number) =>
-          chips.nth(at).evaluate((label) => {
-            const one = label.parentElement ?? label;
+        const layout = (framed: Locator) =>
+          framed.evaluate((one) => {
             const style = getComputedStyle(one);
             const box = one.getBoundingClientRect();
             return [
@@ -445,33 +480,47 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               style.outlineStyle,
             ].join("|");
           });
-        const [claimed, plain] = [yield* promise(() => layout(0)), yield* promise(() => layout(2))];
+        const reviewFrame = frameOf(window, s1, "harbor-review");
+        const [claimed, plain] = [
+          yield* promise(() => layout(reviewFrame)),
+          yield* promise(() => layout(frameOf(window, s1, "harbor"))),
+        ];
         expect(claimed.split("|").slice(0, 7)).toStrictEqual(plain.split("|").slice(0, 7));
-        const rect = yield* promise(() => chips.nth(0).boundingBox());
+        // Tab may end on a control above the chip and scroll the conversation, which moves the chip in the
+        // window, so its box is measured from its paragraph.
+        const boxInParagraph = () =>
+          review.evaluate((one) => {
+            const at = one.getBoundingClientRect();
+            const from = (one.closest("p") ?? one).getBoundingClientRect();
+            return { x: at.x - from.x, y: at.y - from.y, width: at.width, height: at.height };
+          });
+        const rect = yield* promise(boxInParagraph);
         yield* promise(async () => {
           await page.keyboard.press("Tab");
           for (let tries = 0; tries < 60; tries++) {
-            const there = await chips.nth(0).evaluate((one) => document.activeElement === one);
+            const there = await review.evaluate((one) => document.activeElement === one);
             if (there) return;
             await page.keyboard.press("Tab");
           }
           throw new Error("Tab never reached the chip");
         });
-        expect(yield* promise(() => chips.nth(0).boundingBox())).toStrictEqual(rect);
-        expect(
-          yield* promise(() => chips.nth(0).evaluate((one) => one.matches(":focus-visible"))),
-        ).toBe(true);
-        expect((yield* promise(() => layout(0))).split("|")[7]).not.toBe("none");
+        expect(yield* promise(boxInParagraph)).toStrictEqual(rect);
+        expect(yield* promise(() => review.evaluate((one) => one.matches(":focus-visible")))).toBe(
+          true,
+        );
+        expect((yield* promise(() => layout(reviewFrame))).split("|")[7]).not.toBe("none");
         yield* promise(() => page.mouse.move(2, 2));
 
         const tabs = () => Effect.map(panels(window), (shown) => shown.flat().length);
         const before = yield* tabs();
-        const box = yield* promise(() => chips.nth(0).boundingBox());
+        const box = yield* promise(() => review.boundingBox());
         if (box === null) throw new Error("no chip box");
         const y = box.y + box.height / 2;
-        const paragraph = chips.nth(0).locator("xpath=ancestor::p[1]");
+        const paragraph = sectionOf(window, s1)
+          .getByTestId("conversation-ui/user-bubble")
+          .filter({ has: page.getByLabel("harbor-review", { exact: true }) });
         const pbox = yield* promise(() => paragraph.boundingBox());
-        const last = yield* promise(() => chips.nth(2).boundingBox());
+        const last = yield* promise(() => word.boundingBox());
         if (pbox === null || last === null) throw new Error("no boxes");
         yield* promise(async () => {
           await page.mouse.move(pbox.x + 2, y);
@@ -482,7 +531,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("1 second");
         expect(yield* tabs()).toBe(before);
 
-        const frame = chips.nth(1).locator("xpath=..");
+        const frame = frameOf(window, s1, "plan.md");
         for (const [start, end] of [
           [3, 3],
           [14, 14],
@@ -509,7 +558,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => page.evaluate(() => globalThis.getSelection()?.removeAllRanges()));
         yield* promise(() => page.mouse.move(2, 2));
-        yield* promise(() => chips.nth(0).dblclick());
+        yield* promise(() => review.dblclick());
         yield* settled(panels(window), (shown) => shown.flat().includes("harbor-review *"));
         yield* Effect.sleep("1 second");
         expect(yield* tabs()).toBe(before + 1);
@@ -518,9 +567,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.getByRole("tab", { name: "first", exact: true }).click({ position: { x: 4, y: 4 } }),
         );
         yield* promise(() =>
-          page.locator('[aria-label="Conversation"]').getByText("today please").first().dblclick(),
+          sectionOf(window, s1)
+            .getByTestId("conversation-ui/user-bubble")
+            .getByText("today please")
+            .dblclick(),
         );
-        yield* promise(() => chips.nth(1).click());
+        yield* promise(() => plan.click());
         yield* settled(panels(window), (shown) => shown.flat().includes("plan.md *"));
       }).pipe(Effect.scoped),
     300_000,
@@ -534,11 +586,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { window, project, skill } = w;
         const { page } = window;
         const message = `Review ${chip("a", "pico/skills/skill", skill)} and ${chip("plan.md", "pico/files-tools/file", `${project}/plan.md`)} and ${chip("harbor", "acme/words/word", "harbor")} today please`;
-        const chips = yield* sending(w, message, 3);
-        yield* settled(rolesOf(chips), (roles) => roles[0] === "link");
-        const edge = (at: number, side: "left" | "right") =>
+        yield* sending(w, message, 3);
+        yield* settled(rolesOf(chipOf(window, s1, "a")), ([role]) => role === "link");
+        const edge = (name: string, side: "left" | "right") =>
           promise(async () => {
-            const frame = chips.nth(at).locator("xpath=..");
+            const frame = frameOf(window, s1, name);
             await frame.scrollIntoViewIfNeeded();
             const box = await frame.boundingBox();
             if (box === null) throw new Error("no frame box");
@@ -548,18 +600,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             await frame.click({ position });
             return pointer;
           });
-        expect(yield* edge(0, "left")).toBe("pointer");
+        expect(yield* edge("a", "left")).toBe("pointer");
         yield* settled(panels(window), (shown) => shown.flat().includes("harbor-review *"));
         yield* promise(() =>
           page.getByRole("tab", { name: "first", exact: true }).click({ position: { x: 4, y: 4 } }),
         );
-        expect(yield* edge(1, "right")).toBe("pointer");
+        expect(yield* edge("plan.md", "right")).toBe("pointer");
         yield* settled(panels(window), (shown) => shown.flat().includes("plan.md *"));
         yield* promise(() =>
           page.getByRole("tab", { name: "first", exact: true }).click({ position: { x: 4, y: 4 } }),
         );
         const before = (yield* panels(window)).flat().length;
-        expect(yield* edge(2, "left")).not.toBe("pointer");
+        expect(yield* edge("harbor", "left")).not.toBe("pointer");
         yield* Effect.sleep("1 second");
         expect((yield* panels(window)).flat().length).toBe(before);
       }).pipe(Effect.scoped),

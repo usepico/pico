@@ -8,7 +8,15 @@ import { BuiltApp, quit } from "../test/electron.ts";
 import { panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { storedRows } from "../test/stored-places.ts";
-import { scrolledTo, setup, tabTitled, topOf, viewOf, wheelBy } from "../test/tab-places-window.ts";
+import {
+  frame,
+  scrolledTo,
+  setup,
+  tabTitled,
+  topOf,
+  viewOf,
+  wheelBy,
+} from "../test/tab-places-window.ts";
 
 const long = Array.from({ length: 600 }, (_, at) => `line ${at + 1} of the harbor log`).join("\n");
 
@@ -135,6 +143,59 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("1 second");
         const top = yield* topOf(longer, "harbor.txt");
         expect(Math.abs(top - place), `place ${place}, now ${top}`).toBeLessThanOrEqual(2);
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+
+  it.effect(
+    "puts a page back at its place when it grows after it has loaded, until its reader scrolls it elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const { window, open, reload, project } = yield* setup;
+        const block = (id: string, count: number) =>
+          `const d=document.createElement('div');d.id='${id}';d.style.height='${count * 100}px';d.style.background='#abc';document.body.appendChild(d);`;
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/grows.html`,
+            `<style>body{margin:0}</style><p>short</p><script>setTimeout(()=>{${block("end", 40)}},1500)</script>`,
+          ),
+        );
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/halves.html`,
+            `<style>body{margin:0}</style><p>short</p><script>setTimeout(()=>{${block("part", 12)}},1500);setTimeout(()=>{${block("end", 40)}},9000)</script>`,
+          ),
+        );
+        yield* open(window, "grows", "grows.html");
+        yield* promise(() => viewOf(window, "grows.html").ready());
+        yield* wheelBy(window, "grows.html", 900);
+        yield* scrolledTo(window, "grows.html", 900);
+        yield* Effect.sleep("1 second");
+        yield* reload(window);
+        yield* promise(() => tabTitled(window, "grows.html").click());
+        yield* promise(() => viewOf(window, "grows.html").ready());
+        yield* scrolledTo(window, "grows.html", 900);
+
+        yield* open(window, "halves", "halves.html");
+        yield* promise(() => viewOf(window, "halves.html").ready());
+        yield* wheelBy(window, "halves.html", 900);
+        yield* scrolledTo(window, "halves.html", 900);
+        yield* Effect.sleep("1 second");
+        yield* reload(window);
+        yield* promise(() => tabTitled(window, "halves.html").click());
+        yield* promise(() =>
+          frame(window, "halves.html").locator("#part").waitFor({ timeout: 20_000 }),
+        );
+        yield* wheelBy(window, "halves.html", -300);
+        yield* Effect.sleep("1 second");
+        const left = yield* topOf(window, "halves.html");
+        yield* promise(() =>
+          frame(window, "halves.html").locator("#end").waitFor({ timeout: 30_000 }),
+        );
+        yield* Effect.sleep("1 second");
+        const top = yield* topOf(window, "halves.html");
+        expect(Math.abs(top - left), `left ${left}, now ${top}`).toBeLessThanOrEqual(2);
+        expect(top).toBeLessThan(800);
       }).pipe(Effect.scoped),
     400_000,
   );

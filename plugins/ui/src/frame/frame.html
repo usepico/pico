@@ -47,6 +47,7 @@
       timer = setTimeout(() => {
         const root = document.documentElement;
         if (innerHeight === 0) return;
+        if (scrollY === placed && placed < wanted - 1) place();
         const excess = root.scrollHeight - root.clientHeight;
         if (excess > 0 && excess === overflow) return;
         overflow = excess;

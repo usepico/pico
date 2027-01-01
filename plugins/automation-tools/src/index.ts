@@ -21,7 +21,6 @@ import { newUlid } from "@usepico/ulid";
 import { AutomationToolsApi } from "./api.ts";
 import { automationsGroup } from "./group.ts";
 import { type Answer, keeper } from "./keeper.ts";
-import { deleteWait } from "./limits.ts";
 import {
   executionText,
   failure,
@@ -71,7 +70,6 @@ export const automationTools = Plugin.define(AutomationToolsApi, {
         (deleted) => Effect.as(forget(deleted.session), deleted),
         {
           stage: "extend",
-          timeout: deleteWait,
         },
       );
       yield* Hooks.on(

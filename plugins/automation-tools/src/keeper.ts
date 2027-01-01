@@ -128,9 +128,9 @@ export const keeper = (store: Store) => {
         yield* store.stopSession(session),
         (id) =>
           Effect.gen(function* () {
-            const answer = yield* Effect.orDie(interrupt(id));
-            if (answer._tag !== "NotFound") yield* Effect.orDie(store.remove(id));
-          }),
+            const answer = yield* interrupt(id);
+            if (answer._tag !== "NotFound") yield* store.remove(id);
+          }).pipe(Effect.orDie),
         { concurrency: "unbounded", discard: true },
       );
     });

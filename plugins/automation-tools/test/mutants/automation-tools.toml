@@ -66,10 +66,11 @@ catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'leaves 
 id = 'automation-tools: a start stopped before its execution began is never let go of'
 file = 'plugins/automation-tools/src/keeper.ts'
 find = '''
-        return yield* retried(store.remove(id));
+        yield* retried(store.remove(id));
+        yield* Deferred.succeed(answered, { _tag: "NoSession" });
 '''
 replace = '''
-        return;
+        yield* Deferred.succeed(answered, { _tag: "NoSession" });
 '''
 catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'leaves no execution and no job when the execution had not begun' }
 
@@ -334,3 +335,50 @@ file = 'plugins/automation-tools/src/model-text.ts'
 find = 'does not exist or is being deleted, so'
 replace = 'does not exist, so'
 catcher = { test = 'plugins/automation-tools/src/gone.test.ts', title = "is not started for a session that does not exist: the call fails, no start is kept and no job is recorded" }
+
+[[mutant]]
+id = 'automation-tools: deleting a session leaves its executions running'
+file = 'plugins/automation-tools/src/index.ts'
+find = '(deleted) => Effect.as(forget(deleted.session), deleted),'
+replace = '(deleted) => Effect.succeed(deleted),'
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'interrupts its execution and keeps no start of it' }
+
+[[mutant]]
+id = 'automation-tools: deleting a session keeps the starts of its interrupted executions'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = 'if (answer._tag !== "NotFound") yield* store.remove(id);'
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'interrupts its execution and keeps no start of it' }
+
+[[mutant]]
+id = 'automation-tools: deleting a session removes the start of an execution that has not begun'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = 'if (answer._tag !== "NotFound") yield* store.remove(id);'
+replace = 'yield* store.remove(id);'
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'is interrupted when pico is on again, if its execution began after the delete asked' }
+
+[[mutant]]
+id = 'automation-tools: deleting a session does not stop the starts it keeps'
+file = 'plugins/automation-tools/src/store.ts'
+find = 'UPDATE starts SET stopped = 1 WHERE session = ${session} RETURNING id'
+replace = 'UPDATE starts SET stopped = 0 WHERE session = ${session} RETURNING id'
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'does not begin when pico is on again, if its execution had not begun' }
+
+[[mutant]]
+id = 'automation-tools: deleting a session interrupts the executions of every session'
+file = 'plugins/automation-tools/src/store.ts'
+find = 'UPDATE starts SET stopped = 1 WHERE session = ${session} RETURNING id'
+replace = 'UPDATE starts SET stopped = 1 WHERE ${session} = ${session} RETURNING id'
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = "interrupts each of its executions and leaves another session's running" }
+
+[[mutant]]
+id = 'automation-tools: a start stopped by the delete of its session is never answered'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+        yield* retried(store.remove(id));
+        yield* Deferred.succeed(answered, { _tag: "NoSession" });
+'''
+replace = '''
+        yield* retried(store.remove(id));
+'''
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'leaves no running execution and no start when the delete comes while pico/automation/start fails and is asked again' }

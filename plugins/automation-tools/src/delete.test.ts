@@ -235,8 +235,15 @@ describe("a start that is on its way while its session is deleted", { timeout: 2
       );
     }).pipe(Effect.scoped);
 
-  for (const where of ["before", "failing", "after", "jobs"] as const)
-    it.effect(`leaves no running execution and no start, ${where} the execution is made`, () =>
+  const moments = {
+    before: "before pico/automation/start makes the execution",
+    failing: "while pico/automation/start fails and is asked again",
+    after: "after pico/automation/start made the execution",
+    jobs: "before pico/jobs/start records the job",
+  } as const;
+
+  for (const [where, moment] of Object.entries(moments) as Array<[keyof typeof moments, string]>)
+    it.effect(`leaves no running execution and no start when the delete comes ${moment}`, () =>
       Effect.gen(function* () {
         const seen = yield* racing(where);
         expect(seen).toStrictEqual({
@@ -248,3 +255,80 @@ describe("a start that is on its way while its session is deleted", { timeout: 2
       }),
     );
 });
+
+describe(
+  "an execution whose start was cut by a restart after its session was deleted",
+  { timeout: 20_000 },
+  () => {
+    it.effect(
+      "is interrupted when pico is on again, if its execution began after the delete asked",
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* tempDir;
+          yield* hold(dir);
+          const called = yield* Deferred.make<void>();
+          const go = yield* Deferred.make<void>();
+          const late = around(automation, "start", (run) =>
+            Effect.andThen(
+              Effect.andThen(Deferred.succeed(called, undefined), Deferred.await(go)),
+              Effect.andThen(run, Effect.never),
+            ),
+          );
+          yield* pico(
+            dir,
+            Effect.gen(function* () {
+              yield* create();
+              yield* archive();
+              yield* Effect.forkDetach(startFor());
+              yield* Deferred.await(called);
+              yield* remove();
+              yield* Deferred.succeed(go, undefined);
+              yield* testing(dir, "pico");
+            }),
+            { automation: late },
+          );
+          const after = yield* pico(
+            dir,
+            Effect.gen(function* () {
+              yield* executionOver(dir);
+              yield* settled(dir);
+              return yield* executions;
+            }),
+          );
+          expect(after).toMatchObject([{ status: "interrupted" }]);
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect("does not begin when pico is on again, if its execution had not begun", () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* hold(dir);
+        const called = yield* Deferred.make<void>();
+        const stuck = around(automation, "start", () =>
+          Effect.andThen(Deferred.succeed(called, undefined), Effect.never),
+        );
+        yield* pico(
+          dir,
+          Effect.gen(function* () {
+            yield* create();
+            yield* archive();
+            yield* Effect.forkDetach(startFor());
+            yield* Deferred.await(called);
+            yield* remove();
+          }),
+          { automation: stuck },
+        );
+        const after = yield* pico(
+          dir,
+          Effect.gen(function* () {
+            yield* settled(dir);
+            yield* Effect.sleep("2 seconds");
+            return yield* executions;
+          }),
+        );
+        expect(after).toStrictEqual([]);
+        expect(yield* ran(dir)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+    );
+  },
+);

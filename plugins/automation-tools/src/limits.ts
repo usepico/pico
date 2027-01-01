@@ -9,4 +9,3 @@ export const retryPace = Schedule.concat(
   Schedule.spaced(Duration.seconds(5)).pipe(Schedule.upTo({ times: 60 })),
   Schedule.spaced(Duration.seconds(60)),
 );
-export const deleteWait = Duration.sum(callTimeout, Duration.seconds(5));

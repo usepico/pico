@@ -22,6 +22,7 @@ the notice, when the execution ends:
 
 - The tools are `automation_list`, `automation_start`, `automation_executions`, `automation_get` and `automation_interrupt`.
 - Cancelling the job in [pico/jobs](../jobs/README.md) interrupts the execution.
+- Deleting the session interrupts its executions and drops the starts this plugin keeps for it.
 - An execution that pico's restart cut off goes on as a job of its session.
 
 ## Watch out

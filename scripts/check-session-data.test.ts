@@ -1,0 +1,116 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { checkSessionData } from "./check-session-data.ts";
+
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+const check = (files: Record<string, string>, exemptions: Record<string, string> = {}) => {
+  const root = mkdtempSync(join(tmpdir(), "check-session-data-"));
+  roots.push(root);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return checkSessionData(root, Object.keys(files), exemptions);
+};
+
+const stores = `import { Paths } from "@usepico/kernel-api";
+import type { SessionId } from "@usepico/transcript/api";
+const dir = yield* Paths.data;
+`;
+const registers = `Hooks.on(LoopApi.hooks.deleted, (value) => Effect.succeed(value), { stage: "extend" });\n`;
+const notes = "plugins/notes/src/index.ts";
+
+it("fails a plugin that stores data and uses SessionId but registers no handler, naming it, where it stores and what to do", () => {
+  expect(check({ [notes]: stores })).toEqual([
+    expect.stringMatching(
+      /^plugins\/notes stores data \(plugins\/notes\/src\/index\.ts:3\) and uses SessionId, but registers no handler of pico\/loop's deleted hook.*Hooks\.on\(LoopApi\.hooks\.deleted, \.\.\.\).*add it to exempt in scripts\/check-session-data\.ts with the reason/u,
+    ),
+  ]);
+});
+
+it("passes the same plugin once any of its files registers a handler of the deleted hook", () => {
+  expect(check({ [notes]: stores, "plugins/notes/src/cleanup.ts": registers })).toEqual([]);
+});
+
+it("fails a plugin that only names the hook in a comment or a string", () => {
+  const mention = `// Hooks.on(LoopApi.hooks.deleted, ...) is not registered yet\nconst text = "Hooks.on(LoopApi.hooks.deleted, handler)";\n`;
+  expect(check({ [notes]: stores + mention })).toHaveLength(1);
+});
+
+it("fails a plugin that passes the hook to something other than Hooks.on", () => {
+  expect(
+    check({
+      [notes]: stores + "record(LoopApi.hooks.deleted);\nHooks.off(LoopApi.hooks.deleted);\n",
+    }),
+  ).toHaveLength(1);
+});
+
+it("fails a plugin whose handler is of another hook", () => {
+  const other = `Hooks.on(LoopApi.hooks.archived, (value) => Effect.succeed(value));\n`;
+  expect(check({ [notes]: stores + other })).toHaveLength(1);
+});
+
+it("recognizes storage by Sqlite.open as well as Paths.data", () => {
+  const opens = `import type { SessionId } from "@usepico/transcript/api";\nSqlite.open(file, {});\n`;
+  expect(check({ [notes]: opens })).toHaveLength(1);
+});
+
+it("passes a plugin that stores nothing, and one that stores data for no session", () => {
+  expect(
+    check({
+      [notes]: `import type { SessionId } from "@usepico/transcript/api";\n`,
+      "plugins/cache/src/index.ts": `const dir = yield* Paths.data;\n`,
+    }),
+  ).toEqual([]);
+});
+
+it("reads storage and SessionId in code, not in a comment or a string", () => {
+  expect(
+    check({
+      [notes]: `// Paths.data and SessionId\nconst text = "Sqlite.open SessionId Paths.data";\n`,
+    }),
+  ).toEqual([]);
+});
+
+it("reads only the source of plugins/<dir>/src, not its tests or helpers under test/", () => {
+  expect(
+    check({
+      "plugins/notes/src/index.test.ts": stores,
+      "plugins/notes/test/host.ts": stores,
+      "plugins/notes/README.md": stores,
+    }),
+  ).toEqual([]);
+});
+
+it("passes an exempt plugin that still stores session data and registers no handler", () => {
+  expect(check({ [notes]: stores }, { notes: "its rows go with the session" })).toEqual([]);
+});
+
+it("fails a stale exemption: the plugin registers a handler, no longer stores session data, or no longer exists", () => {
+  const exemptions = { notes: "a reason", gone: "a reason" };
+  expect(check({ [notes]: stores + registers }, exemptions)).toEqual([
+    expect.stringContaining(
+      "plugins/notes is exempt in scripts/check-session-data.ts but registers a handler",
+    ),
+    expect.stringContaining(
+      "scripts/check-session-data.ts exempts plugins/gone, which has no source",
+    ),
+  ]);
+  expect(check({ [notes]: "export const a = 1;\n" }, { notes: "a reason" })).toEqual([
+    expect.stringContaining(
+      "plugins/notes is exempt in scripts/check-session-data.ts but no longer stores data with a SessionId",
+    ),
+  ]);
+});
+
+it("names each failing plugin in order", () => {
+  const problems = check({ "plugins/b/src/index.ts": stores, "plugins/a/src/index.ts": stores });
+  expect(problems.map((problem) => problem.split(" ")[0])).toEqual(["plugins/a", "plugins/b"]);
+});

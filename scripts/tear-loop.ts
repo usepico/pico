@@ -50,6 +50,7 @@ const { status, output, seconds, token } = tear([
   seed,
   "--runs",
   String(trials),
+  "--no-shrink",
 ]);
 console.log(output);
 const failedAt = / (\d+)\/(\d+) passed, 1 failed/u.exec(output)?.[2];

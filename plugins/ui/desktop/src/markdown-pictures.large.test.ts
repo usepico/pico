@@ -77,7 +77,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "gone (file not found)",
           "dir (not an image)",
           "pdf (not an image)",
-          "#top",
+          ":12",
           "cut (contains errors)",
           "huge (more than 20 MiB)",
         ])
@@ -334,7 +334,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* startSampling(window, "guide.md");
         const bytes = yield* drawn(plain(100, 50), "png");
         yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, bytes.subarray(0, 4)));
-        yield* Effect.sleep("500 millis");
+        yield* Effect.sleep("1500 millis");
         yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, bytes));
         let rewritten = false;
         for (let attempt = 0; attempt < 5 && !rewritten; attempt++) {

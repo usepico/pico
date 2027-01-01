@@ -3,7 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import type { Element } from "happy-dom";
-import { quiet, settled, showPictures } from "../test/page.ts";
+import { browser, viewport } from "../test/pictures.ts";
+import { diskOver, quiet, settled, showPictures } from "../test/page.ts";
 import {
   cutPng,
   dock,
@@ -97,5 +98,37 @@ describe("a picture in a text whose file changes", () => {
       yield* settled(() => imgs(element).length === 1);
       expect(element.textContent).not.toContain("permission denied");
     }),
+  );
+  it.effect(
+    "does not call a picture broken for a damaged copy kept on this device, which pico has not answered yet",
+    () =>
+      Effect.gen(function* () {
+        const screen = yield* viewport;
+        yield* browser;
+        const kept = new Map();
+        const first = yield* diskOver(kept);
+        yield* first.file(dock, cutPng);
+        yield* first.state(dock, picture(dock, cutPng.length, "v1"));
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], first);
+            yield* settled(() => frames(element).length === 1);
+            screen.near(frames(element)[0] as Element, true);
+            yield* settled(() => element.textContent?.includes("contains errors") === true);
+            yield* settled(() => kept.get(dock)?.has("bytes") === true);
+          }),
+        );
+        const world = yield* diskOver(kept);
+        yield* world.state(dock, picture(dock, cutPng.length, "v1"));
+        world.hold(true);
+        const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => world.held.length === 1);
+        yield* TestClock.adjust("4 seconds");
+        yield* quiet;
+        expect(element.textContent).not.toContain("contains errors");
+        expect(imgs(element).length).toBe(0);
+      }),
   );
 });

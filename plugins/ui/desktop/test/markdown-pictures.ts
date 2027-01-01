@@ -17,7 +17,7 @@ const guideText = (abs: string) =>
       abs +
       "/photo.jpg>) ![y](~/pics/a.webp) ![z](<img/two words.png>) ![q](img/two%20words.png)",
     "![wide](img/wide.png)",
-    "![](#top) ![gone](img/missing.png) ![dir](img/folder) ![pdf](doc.pdf) ![cut](img/broken.png) ![huge](img/huge.png)",
+    "![](:12) ![gone](img/missing.png) ![dir](img/folder) ![pdf](doc.pdf) ![cut](img/broken.png) ![huge](img/huge.png)",
     "[![Linked](img/dock.png)](https://example.com/linked) [![Lost](img/missing.png)](https://example.com/lost)",
     "| a | b |\n|---|---|\n| ![cell](img/dock.png) | text |",
     "- item ![li](img/dock.png)",

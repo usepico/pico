@@ -2024,13 +2024,13 @@ replace = '''
 catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "draws a picture again when a read that failed is followed by the same bytes" }
 
 [[mutant]]
-id = 'files-ui: a damaged copy kept on this device is reported as broken and waited out before the answer of pico'
+id = 'files-ui: a damaged copy kept on this device is reported as broken'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = '''
             if (!whole && kept) return;'''
 replace = '''
 '''
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws the fresh bytes of a repaired picture at once, without waiting for the damaged copy this device kept" }
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "does not call a picture broken for a damaged copy kept on this device, which pico has not answered yet" }
 
 [[mutant]]
 id = 'files-ui: an svg inside a comment is taken for the root'

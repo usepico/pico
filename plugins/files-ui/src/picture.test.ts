@@ -218,6 +218,7 @@ describe("a picture in a text", () => {
         world.hold(true);
         yield* world.state(dock, picture(dock, other.length, "v2", { width: 10, height: 30 }));
         yield* settled(() => world.held.length === 1);
+        yield* quiet;
         expect(imgs(element)[0]?.getAttribute("src")).toBe(before);
         expect(frames(element)[0]?.querySelector("span")?.getAttribute("style")).toContain("40px");
         yield* world.held[0]?.answer(other) ?? Effect.void;

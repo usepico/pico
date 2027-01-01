@@ -1,20 +1,40 @@
 # @usepico/ui-page
 
-The front end that pico's apps share: it connects to pico, loads the front-end code of its plugins, keeps data on the device and shows a plugin's Features, inside the shell an app builds around it.
+The front end that pico's two apps, the [desktop window](../desktop/README.md) and the [phone app](../mobile/README.md), share. A developer who builds an app around pico adds a shell to it: the code that lays out the tabs and says where pico is.
 
-Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with, and `PluginSource`, what it gives it to list and import the plugins with; the query `ConnectionStatus`; the device database (SQLite in OPFS), the copy in it of each session the window has shown and the drafts in it with their images and the copies that plugins keep through `Copies`; a tab's content, title and identity; the menu that opens the Features and the openers plugins offer, and a plugin's presets as the window runs them, which say whether any plugin is still loading; the hidden sprite that holds a symbol for each icon of pico/ui's `Icons` hook and follows its changes, `icon`, which draws one for a shell and the menu, and `iconStyles`, the CSS that paints every icon and takes its stroke width from the `icon-stroke` token; and the colors and plugin stylesheets on the page.
+A shell passes `FrontEnd` five things: `source`, `keyPrefix`, `plugins`, `requests` and `tabs`. This finds the pico home and the key prefix, the start of every key the front end stores data under:
 
-Rules for shells:
+```ts
+import { homeFrom, launchOf } from "@usepico/ui-page/home";
+import { homeKeys } from "@usepico/ui-page/launch";
 
-- A shell says where to connect and under which key prefix its data lives. What a shell's page runs of this package knows no server.json, home directory or app URL. `@usepico/ui-page/home` finds the pico home for a process that starts a shell, the way the `usepico` command does.
-- A shell publishes the tabs it has to `shownTabs`, first once the saved ones are back and then after each change, with a tab that moves in every one, and with the Feature the current Space's sidebar is set to show, also while it is hidden, or null. `pico/workspaces-ui` discards a blank draft that is in none of them.
-- The front end asks the source again each second while it is not connected or is still connecting, so a source answers at once with where pico is now, or with a reason a person can read.
-- A shell that reaches pico through a relay pairs with `pairThrough` and gives its source the target `relayed` makes. It keeps the credential itself, out of the device database. Once pico refuses the credential, its source answers with a reason and no target, so nothing dials the relay again.
-- A shell gives each pico it can connect to a key prefix that no other prefix starts with, and everything kept for that pico, such as its sessions and plugin answers, is under it. A prefix stays with its pico: the copies of sessions the connected pico does not have are deleted.
-- A shell whose window can wait before it closes waits for `DraftStore.written`, up to a limit: the page ends with its database worker, which may not have run its last writes yet. A page that reloads need not: what it hands the worker as it goes is still written.
-- `@usepico/page-build` builds the page of a shell with every plugin in it, on one copy of effect, and a shell gives the front end the plugins of its page through `listedFrom`. One page per origin can have the device database open.
-- Only this package uses @effect/sql-sqlite-wasm and @effect/wa-sqlite, and it never imports an app.
-- Views, here and in a shell, reach pico/server and the device database only through queries and commands, those of `@usepico/ui-page/api` among them. The front-end service under `src/service/`, with the worker in `src/worker.ts` that it starts, is the only code here that opens the connection or the database.
-- Only pico's own answers are written to the copy of a session, and only `pico/conversation-ui/gone` deletes one, with the draft of its session. It is asked about each draft without a start too. The device keeps the id of a session it deletes only once pico/transcript says it was deleted, so a window that starts while pico is stopped shows it as deleted. A plugin's layer and components get the services of `@usepico/ui/client` and nothing else of the page, so no plugin reaches the device database; its `Copies` reaches only the copies of its own name in the connected pico, and the oldest copies of all plugins and picos go when their total passes 100 MB.
-- While pico answers, only the plugins it lists run. The last ones the device knows run in a page that starts without it. A shell's source imports the module of a plugin that its page holds, and lists a plugin only when pico has it on.
-- A shell offers commands of its own, such as `pico/ui/toggle-sidebar` in the desktop window, through `ShellCommands`, from where its layout can act on them. The front end hands every plugin the commands of all loaded plugins and the shell's, each ready to run: it holds the plugin's layer while one runs and has the shell open the tab it returns.
+const launch = launchOf(homeFrom(["--home", "/tmp/demo"], {}, "darwin"));
+console.log(launch);
+console.log(homeKeys(launch));
+```
+
+```
+{
+  _tag: "Home",
+  serverDir: "/tmp/demo/data/@usepico/server",
+}
+/tmp/demo/data/@usepico/server/
+```
+
+[What a shell provides](docs/what-a-shell-provides.md) explains the other four.
+
+## How it behaves
+
+- The source is the shell's answer to where pico is. While pico is not connected, the front end asks it again each second.
+- It runs the plugins pico lists as on. Without pico it runs the ones the device knows from last time.
+- It keeps each pico's sessions, drafts and the copies plugins keep in a SQLite database on the device, under the shell's key prefix.
+- A plugin reaches none of this except through `@usepico/ui/client`.
+
+## Watch out
+
+- A prefix must stay with its pico, and no other prefix may start with it: [What a shell provides](docs/what-a-shell-provides.md).
+- A shell publishes its tabs to `shownTabs`. Without them `pico/workspaces-ui` may discard a blank draft whose tab is open.
+- A shell that can wait before it closes waits for `DraftStore.written`.
+- Use one page per origin, the scheme, host and port the page loads from. Only one page can have the device database open.
+- Relay credentials stay out of the device database: [Connect through a relay](docs/relay.md).
+- Where the data comes from and what deletes it: [What the device keeps](docs/what-the-device-keeps.md).

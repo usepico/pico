@@ -83,18 +83,28 @@ interface Definition {
   readonly shots: ReadonlyArray<Shot>;
 }
 
+// Files of user plugins in the home's user/plugins/, by folder, and lines of its pico.toml.
+interface OwnHome {
+  // A daemon, home and app of the plugin's own: about 15 seconds more, and its data and any app-wide
+  // change it makes, such as a theme, stay out of every other plugin's pictures.
+  readonly home: "own";
+  readonly plugins?: Readonly<Record<string, Files>>;
+  readonly toml?: string;
+}
+
 export type PluginShots =
   | (Definition & { readonly home?: "shared" })
-  | (Definition & {
-      // A daemon, home and app of the plugin's own: about 15 seconds more, and its data and any app-wide
-      // change it makes, such as a theme, stay out of every other plugin's pictures.
-      readonly home: "own";
-      // Files of user plugins in the home's user/plugins/, by folder, and lines of its pico.toml.
-      readonly plugins?: Readonly<Record<string, Files>>;
-      readonly toml?: string;
-      // The window's size in CSS pixels, 1200 by 800 when left out.
-      readonly size?: { readonly width: number; readonly height: number };
-    });
+  | (Definition &
+      OwnHome & {
+        // The window's size in CSS pixels, 1200 by 800 when left out.
+        readonly size?: { readonly width: number; readonly height: number };
+        // The pictures are of the page the daemon built for the phone, in a window of 390 by 844 CSS pixels
+        // with the touch input of a phone and the bridge of the iOS app answered by a stand-in, not of the
+        // desktop window. It shows the page as the phone's web view does, without the parts iOS draws around
+        // it. `size` does not apply, and a shot has no `session` or `list` to open: its `act` steps make the
+        // page show what the picture is of.
+        readonly phone?: true;
+      });
 
 export const pictureOf = (plugin: string, name: string) => `plugins/${plugin}/docs/${name}.png`;
 

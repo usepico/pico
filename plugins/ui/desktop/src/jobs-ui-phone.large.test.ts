@@ -1,144 +1,15 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import electronPath from "electron";
-import { _electron } from "playwright";
-import { tempDir } from "@usepico/kernel/testing";
-import { ownedBy } from "../test/owner.ts";
-import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
+import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { promise } from "../test/layout-window.ts";
+import { phoneWindow } from "../test/phone-window.ts";
 import { EndedCommands, endingCommands } from "../test/jobs.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
-
-const methods = [
-  "readHome",
-  "readPairing",
-  "writePairing",
-  "deviceName",
-  "scan",
-  "pageStatus",
-  "beginPage",
-  "putPageFile",
-  "finishPage",
-  "pendingLink",
-  "pageOffered",
-  "usePage",
-  "pageStarted",
-  "pageFailed",
-  "showInstalledPage",
-  "showStoredPage",
-  "addListener",
-];
-
-// Outside Electron, the electron package's main export is the path of its binary.
-const binary: unknown = electronPath;
-
-const binaryOf = () => {
-  if (typeof binary !== "string") throw new Error("the electron package names no binary");
-  return binary;
-};
-
-// A window as wide as a phone that shows nothing until the test loads the phone's page into it.
-const phoneMain = `const { app, BrowserWindow } = require("electron");
-app.whenReady().then(() => {
-  const win = new BrowserWindow({ width: 390, height: 844, useContentSize: true, show: false });
-  win.loadURL("about:blank");
-  if (process.platform === "linux") win.showInactive();
-});
-app.on("window-all-closed", () => app.quit());
-`;
-
-const idOf = (text: string): string => (JSON.parse(text) as { page?: string }).page ?? "";
-const homeFileOf = (serverDir: string, text: string): string =>
-  JSON.stringify({ serverDir, serverJson: { _tag: "Read", text } });
-
-const serve = (dir: string) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        fetch: async (request) => {
-          const path = new URL(request.url).pathname;
-          const file = Bun.file(`${dir}${path === "/" ? "/index.html" : path}`);
-          return (await file.exists()) ? new Response(file) : new Response("no", { status: 404 });
-        },
-      }),
-    ),
-    (server) => Effect.promise(() => server.stop(true)),
-  );
-
-const phone = (home: string) =>
-  Effect.gen(function* () {
-    const pages = `${home}/page`;
-    const id = idOf(yield* readFile(`${pages}/current.json`));
-    const server = yield* serve(`${pages}/${id}/phone`);
-    const serverDir = `${home}/data/@usepico/server`;
-    const dir = yield* tempDir;
-    yield* Effect.promise(() => Bun.write(`${dir}/main.cjs`, phoneMain));
-    const app = yield* Effect.acquireRelease(
-      Effect.promise(() =>
-        _electron.launch({
-          executablePath: binaryOf(),
-          args: [`${dir}/main.cjs`, `--user-data-dir=${dir}/data`],
-          env: { ...process.env, ...ownedBy(process.pid) },
-        }),
-      ),
-      (opened) => Effect.promise(() => opened.close()),
-    );
-    const page = yield* Effect.promise(() => app.firstWindow());
-    yield* Effect.promise(() =>
-      page.exposeFunction("readHomeText", async () =>
-        homeFileOf(serverDir, await Bun.file(`${serverDir}/server.json`).text()),
-      ),
-    );
-    yield* Effect.promise(() =>
-      page.addInitScript(
-        ({ names, shown }) => {
-          const answers: Record<string, unknown> = {
-            deviceName: { name: "iPhone" },
-            pageStatus: {
-              text: JSON.stringify({ shown, ready: null, refused: null, detour: false }),
-            },
-            addListener: { remove: () => {} },
-          };
-          (window as unknown as Record<string, unknown>)["Capacitor"] = {
-            PluginHeaders: [
-              { name: "Shell", methods: names.map((name) => ({ name, rtype: "promise" })) },
-            ],
-            nativePromise: (_plugin: string, method: string) =>
-              method === "readHome"
-                ? (window as unknown as { readHomeText: () => Promise<string> })
-                    .readHomeText()
-                    .then((text) => ({ text }))
-                : Promise.resolve(answers[method]),
-          };
-        },
-        { names: methods, shown: id },
-      ),
-    );
-    const logs: Array<string> = [];
-    page.on("console", (m) => logs.push(`${m.type()} ${m.text().slice(0, 300)}`));
-    page.on("pageerror", (e) => logs.push(`pageerror ${String(e).slice(0, 300)}`));
-    const arrived: Array<{ readonly at: number; readonly text: string }> = [];
-    const subscribed: Array<string> = [];
-    page.on("websocket", (socket) => {
-      socket.on("framereceived", ({ payload }) => {
-        const text = String(payload);
-        if (text.includes('"lines"'))
-          arrived.push({ at: Number(process.hrtime.bigint() / 1_000_000n), text });
-      });
-      socket.on("framesent", ({ payload }) => {
-        if (String(payload).includes("pico/shell/tail")) subscribed.push(String(payload));
-      });
-    });
-    yield* Effect.promise(() => page.goto(`http://127.0.0.1:${server.port}/`));
-    return { page, logs, arrived, subscribed };
-  });
 
 const shellTitle = "Run the slow test suite";
 const quietTitle = "Wait for the chart server";
@@ -179,7 +50,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           id: "01KDVDNAZ9GMVY4WV0000000A1",
           text: "say: running",
         });
-        const { page, arrived, subscribed } = yield* phone(home.home);
+        const { page, arrived, subscribed } = yield* phoneWindow(home.home);
         const now = () => Number(process.hrtime.bigint() / 1_000_000n);
         const tray = page.locator('section[aria-label="Running jobs"]');
         const row = (name: string) => tray.getByRole("button", { name });

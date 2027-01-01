@@ -1,20 +1,25 @@
 # @usepico/ui-desktop
 
-Shows pico in a desktop window, an Electron app that lays out the front end of @usepico/ui-page in Spaces, each with a sidebar and Panels of tabs, and connects it to a running pico daemon.
+The desktop app for pico. It connects to a running pico and shows its plugins' screens in one window, as tabs you lay out side by side.
 
-Owns: the window with its Spaces, sidebars, Panels and tabs, their right-click menus, Space names and reopening of what the user closed, the blank Space with its page of layouts to start from, the chevron beside the Space strip's +, the first open of a device that has no saved layout for a home, its fonts, Onest and Geist Mono, with their licence texts, `src/shell.ts`, which each start of pico builds the window's page from, the page that waits while a home has none, `bun run desktop`, and `scripts/package-app.ts`, which makes the app that the release installs as `<home>/app/pico.app` or `<home>\app\pico.exe`.
+![The window with two sessions open side by side, numbered 1 to 4](docs/window.png)
 
-Rules:
+1 is the strip of Spaces. A Space is one layout: a sidebar (2) and Panels (3), which hold tabs (4).
 
-- Only this package uses electron and dockview.
-- Views under `src/page/view/` reach pico/server and the device database only through the queries and commands in `@usepico/ui-page/api`.
-- The app holds no page. The main process serves the one that `page/current.json` of the home names, and the files of each page under its id. The window asks `pico/daemon/plugins` at each connection, before it runs a plugin, and when pico has another page it writes its drafts and its layout and opens that one in its own place. Without pico it runs the plugins `page/current.json` says were on.
-- The window finds pico/server through the server.json of its home, which the main process serves to it, and keeps what it stores for each home under that home's keys in the device database.
-- What the page asks of the main process, other than its files, goes through `src/main/preload.ts`, which no frame in the page gets. A request to open a file is judged by the main process itself: it opens the real path of a regular file in the system's default app, and shows a file the system could run, by its mode, name or first bytes, in its folder instead. A route of the app's scheme answers every frame, and cannot tell which one asked.
-- The window never leaves its page or opens a window of its own, and a frame of the page asks the main process for nothing: any frame but the page itself is answered no to a permission, and the app's scheme is not CORS enabled, so a frame cannot read `server.json` or any other file the main process serves. A URL a page opens in a new window, such as an `<a target="_blank">` link, opens in the system's browser or mail app when its scheme is http, https or mailto, and nowhere otherwise. It loads an image only from a `blob:` URL, never from the web.
-- A Space has at most one sidebar, at its left, which shows a Feature a plugin lists in `sidebars`. It is no Panel: it holds no tabs, and `Layout.open` never opens or replaces anything in it. While no loaded plugin offers a sidebar, none shows, and each Space keeps its own for when one does.
-- The window is islands: the strip and sidebar lie on the `sidebar` token, each Panel is a `background` card with 8 px around it, and every color in its CSS is a token or a mix of tokens except a Panel's edge and the 1px outline rings of its floating layers, so a theme plugin restyles the rest, shadows included.
-- On macOS the strip is the title bar: the page leaves free the room for the system's window buttons and drags the window by the strip and by the top of the page that waits; other platforms keep the system's title bar. While connected the window says nothing about the connection, and otherwise one line at the end of the strip, which is `#root`, says so after a second. The end of the strip shows the Features that loaded plugins list in `bar`, after the connection line. The window binds no key itself and reads only which modifiers are held, for the switcher, whose open list also takes Escape: it offers the commands `pico/ui/toggle-sidebar`, `close-tab`, `close-window`, `open-tab`, `go-to-tab-1` to `go-to-tab-9`, `reopen-closed`, `next-recent-tab` and `previous-recent-tab`, which `pico/keys-ui` binds to keys. Its application menu is Electron's default with the close item on `CmdOrCtrl+Shift+W` and nothing on `CmdOrCtrl+W`, so past a dialog or with `pico/keys-ui` off Command+W closes nothing, and Shift+Command+W still closes the window.
-- The layout lives only in the device database, as one row for each home; pico/server never sees it. The window's size, position and maximized or full screen state live in the app's user data, one value for all homes, since a position only means something on this machine's displays. The order of recently used tabs lives in memory, and a restart seeds it from the layout: the shown tab of each Panel, those of the current Space first, then the other tabs in Panel order. The switcher lists every tab of every Space with its Space name; its list shows after 120 ms of holding Control, Alt or Command, never takes the focus, and ends without a switch when the window loses focus. Closed tabs and Spaces live in memory until the window closes, newest first, and a closed tab that showed a blank draft begins the draft again when it reopens. The + of the strip makes a blank Space with the sidebar state of the Space it was made from, and a chevron beside it lists Blank and each plugin's preset. A blank Space shows its name to edit and a picture of each preset on its page until a tab opens in it or a preset is chosen, and a preset is never laid out over open tabs. The window knows no plugin by name: the preset of a first open, a device with no usable saved layout for the home, is the value of `pico/ui/first-open`, and it saves nothing while its one Space is as it made it, so a quit before the preset applied leaves the next start a first open. Dockview does not save the limits of a Panel that has no tab, so the window stores them with the layout.
+`bun run desktop` opens it on a pico home, the folder where pico keeps its data. The home is `--home <dir>`, else `PICO_HOME`, else `~/.pico-next`.
 
-`bun run desktop` finds the pico home the way the `usepico` command does: `--home <dir>`, then `PICO_HOME`, then `~/.pico-next`.
+## How it behaves
+
+- The + in the strip makes a blank Space. A chevron beside it lists Blank and the layout each plugin offers.
+- A tab or a Space you close comes back with Command+Shift+T (Control+Shift+T elsewhere) until the window closes, while `pico/keys-ui` is on.
+- The window keeps each home's layout on the device, and its size and position once for all homes.
+- While the window is not connected to pico, a line at the end of the strip says so after a second. The end of the strip also shows the plugins' bar buttons.
+
+[Spaces and Panels](docs/spaces-and-panels.md) has the rules for placing and sizing, and [what the window keeps](docs/what-is-kept.md) says where each kept thing lives.
+
+## Watch out
+
+- The window binds no shortcut itself. `pico/keys-ui` turns keys into commands, so with it off Command+W closes nothing: [Keys and the menu](docs/keys-and-menu.md).
+- The window runs the page that pico built at its start. When pico has another page, the window opens that one in its place. If the home lacks it, the window stays and says so.
+- A theme plugin restyles the window through tokens, named colors and sizes: [The look](docs/look.md).
+- What the main process allows a page to do: [The page and the main process](docs/page-and-main-process.md).

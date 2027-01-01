@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 import type { Page } from "playwright";
 import { BuiltApp } from "../test/electron.ts";
+import { phoneHost } from "../test/phone-window.ts";
 import { FirstParty, paletteOff, saying } from "../test/pico.ts";
 import { ask } from "../test/shots/ask.ts";
 import { composerUi } from "../test/shots/composer-ui.ts";
@@ -331,3 +332,60 @@ it("keeps capturing until three captures in a row agree", async () => {
   expect(taken).toBe(5);
   expect(waits).toBe(4);
 });
+
+// The stand-in answers for a paired host, with a bar and the host's name, while the page finds the daemon through a
+// home file, which the real app never combines with a paired host. The picture shows what a person with a paired
+// host sees; the home file is only how the window reaches the test's daemon.
+it("takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows a paired host's", async () => {
+  const [outcome] = await takeRun([
+    {
+      plugin: "phoned",
+      home: "own",
+      phone: true,
+      prepare: () => Effect.void,
+      shots: [
+        {
+          name: "page",
+          act: async (page) => {
+            await page.getByText(phoneHost.name, { exact: true }).waitFor({ timeout: 20_000 });
+            const touch = await page.evaluate(
+              () => matchMedia("(pointer: coarse)").matches && matchMedia("(hover: none)").matches,
+            );
+            if (!touch) throw new Error("the page has no touch input");
+            if (await page.getByRole("button", { name: "Hosts", exact: true }).isVisible())
+              throw new Error("the page shows a Hosts button that the app has no use for");
+          },
+          wait: "#bar",
+          shoot: ["body"],
+          margin: 0,
+        },
+      ],
+    },
+  ]);
+  expect(outcome).toHaveProperty("png");
+  const { width, height } = decode((outcome as { png: Uint8Array }).png);
+  expect([width, height]).toEqual([780, 1688]);
+}, 180_000);
+
+it("draws a mark on an element at the window's corner whole, not cut by the picture's edge", async () => {
+  const [outcome] = await takeRun([
+    {
+      plugin: "cornered",
+      prepare: () => Effect.void,
+      shots: [
+        {
+          name: "corner",
+          wait: "body",
+          shoot: ["body"],
+          margin: 0,
+          marks: [{ on: "body", label: "1" }],
+        },
+      ],
+    },
+  ]);
+  expect(outcome).toHaveProperty("png");
+  const { width, pixels } = decode((outcome as { png: Uint8Array }).png);
+  const at = (32 * width + 32) * 4;
+  const [red = 0, green = 0, blue = 0] = pixels.slice(at, at + 3);
+  expect([red, green, blue]).toEqual([0xd6, 0x33, 0x6c]);
+}, 180_000);

@@ -48,3 +48,10 @@ file = 'plugins/guide/skills/write-plugin/SKILL.md'
 find = 'packages/host/docs/user-plugins.md'
 replace = 'packages/host/README.md'
 catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "names only files of pico that the release has, by paths from its own folder" }
+
+[[mutant]]
+id = 'guide: write-plugin names a page half doc that a release does not have'
+file = 'plugins/guide/skills/write-plugin/SKILL.md'
+find = '../../../ui/docs/write-a-page.md'
+replace = '../../../ui/docs/write-page.md'
+catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "names only files of pico that the release has, by paths from its own folder" }

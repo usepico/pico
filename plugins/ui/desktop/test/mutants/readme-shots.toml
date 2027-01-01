@@ -1,6 +1,7 @@
 select = [
   '.github/workflows/readme-shots.yml',
   'plugins/ui/desktop/test/shots/**',
+  'plugins/ui/desktop/test/phone-window.ts',
   'plugins/ui/desktop/src/readme-shots.test.ts',
   'plugins/ui/desktop/src/readme-shots.large.test.ts',
   'plugins/ask/docs/card.png',
@@ -108,7 +109,7 @@ catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness 
 [[mutant]]
 id = 'readme shots: the page clock is not set'
 file = 'plugins/ui/desktop/test/shots/take.ts'
-find = 'await window.page.clock.setFixedTime(clock);'
+find = 'await page.clock.setFixedTime(clock);'
 replace = 'await Promise.resolve(clock);'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
 
@@ -122,7 +123,7 @@ catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness 
 [[mutant]]
 id = 'readme shots: a plugin that asks for a window size gets the default one'
 file = 'plugins/ui/desktop/test/shots/take.ts'
-find = '"size" in only && only.size'
+find = '"size" in own && own.size'
 replace = 'false'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
 
@@ -198,3 +199,38 @@ find = '''Effect.catchCause((cause) =>
 replace = '''Effect.catchCause((cause) =>
             Effect.die('''
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the pictures of the other homes when one home cannot start" }
+
+[[mutant]]
+id = 'readme shots: a plugin that asks for the phone page gets the desktop window'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'own !== undefined && "phone" in own'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows a paired host's" }
+
+[[mutant]]
+id = 'readme shots: the phone window has the input of a mouse'
+file = 'plugins/ui/desktop/test/phone-window.ts'
+find = 'touch.send("Emulation.setTouchEmulationEnabled", { enabled: true })'
+replace = 'touch.send("Emulation.setTouchEmulationEnabled", { enabled: false })'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows a paired host's" }
+
+[[mutant]]
+id = 'readme shots: the phone window tells the page no host name'
+file = 'plugins/ui/desktop/test/phone-window.ts'
+find = 'if (options.eventName === "host")'
+replace = 'if (false)'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows a paired host's" }
+
+[[mutant]]
+id = 'readme shots: the phone window answers that the app has no bar'
+file = 'plugins/ui/desktop/test/phone-window.ts'
+find = 'atRoot: { bar: true }'
+replace = 'atRoot: { bar: false }'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the phone's page of a plugin that asks for it, at a phone's size, as the app shows a paired host's" }
+
+[[mutant]]
+id = 'readme shots: a mark at the picture edge is cut by it'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'left: `${Math.max(0, box.left - 10)}px`,'
+replace = 'left: `${box.left - 10}px`,'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "draws a mark on an element at the window's corner whole, not cut by the picture's edge" }

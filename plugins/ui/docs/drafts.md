@@ -26,7 +26,7 @@ A message the user sent is in `messages` until pico has it.
 
 ## Edit an earlier message
 
-- A draft's `edit` holds the earlier message in the field and what the field held before it. A message sent from the edit has `replaces`.
+- A draft's `edit` names the earlier message that the field holds (`input`) and keeps what the field held before it (`before`). A message sent from the edit names it in `replaces`.
 - A `DraftImage` with `sent` is an image the session already has. The device keeps no bytes for it.
 
 ## When a draft goes

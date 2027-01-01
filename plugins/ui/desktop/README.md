@@ -4,7 +4,7 @@ The desktop app for pico. It connects to a running pico and shows its plugins' s
 
 ![The window with two sessions open side by side, numbered 1 to 4](docs/window.png)
 
-1 the strip of Spaces; a Space is one layout: 2 its sidebar, and Panels (3), each with tabs (4).
+1 is the strip of Spaces. A Space is one layout: a sidebar (2) and Panels (3), which hold tabs (4).
 
 `bun run desktop` opens it on a pico home, the folder where pico keeps its data. The home is `--home <dir>`, else `PICO_HOME`, else `~/.pico-next`.
 

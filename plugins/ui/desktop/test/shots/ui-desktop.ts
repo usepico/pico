@@ -83,6 +83,10 @@ export const uiDesktop: PluginShots = {
         await panelWith("Retry the webhook").evaluate((el) =>
           el.setAttribute("data-shot", "right"),
         );
+        await page
+          .locator(".dv-tab")
+          .filter({ has: page.locator("[data-tab-id]").filter({ hasText: "Retry the webhook" }) })
+          .evaluate((el) => el.setAttribute("data-shot", "tab"));
       },
       wait: `section[aria-label="Session ${right}"]`,
       shoot: ["body"],
@@ -91,10 +95,7 @@ export const uiDesktop: PluginShots = {
         { on: '[data-testid="ui-desktop/space-strip"]', label: "1" },
         { on: '[data-testid="ui-desktop/sidebar"]', label: "2" },
         { on: '[data-shot="left"]', label: "3" },
-        {
-          on: `[data-shot="right"] [data-tab-id]`,
-          label: "4",
-        },
+        { on: '[data-shot="tab"]', label: "4" },
       ],
     },
   ],

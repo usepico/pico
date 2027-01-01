@@ -2,7 +2,7 @@
 
 The iPhone app for pico. It keeps a list of your computers, called hosts, pairs with each through a relay (a server between phone and computer), and shows the page each pico built for the phone.
 
-<img src="docs/page.png" width="390" alt="A conversation page at a phone's size: the host's icon beside its name under the title, a question, a working line, "Worked for 1s", and a reply">
+<img src="docs/page.png" width="390" alt="A conversation page at a phone's size: the host's icon beside its name under the title, a question, a folded line of work, and a reply">
 
 The picture is the page at a phone's size, without the iOS status bar. Its font is that of the machine that took it, and the time under the reply is left out.
 

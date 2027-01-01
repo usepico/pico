@@ -9,7 +9,14 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import { localRelay, picoBehind } from "@usepico/ui-page/testing/relay";
-import { AskPairing, Pair, RemoveHost, SavePairing, ScanCode } from "@usepico/ui-mobile/api";
+import {
+  AskPairing,
+  OpenSession,
+  Pair,
+  RemoveHost,
+  SavePairing,
+  ScanCode,
+} from "@usepico/ui-mobile/api";
 import { Hosts, type AppShell, neverAsked } from "@usepico/ui-mobile/hosts";
 import { Saved } from "@usepico/ui-mobile/which-pico";
 
@@ -21,6 +28,7 @@ const appShell = Effect.gen(function* () {
     delivered: [] as Array<ReadonlyArray<string>>,
     undeliverable: false,
     added: [] as Array<string>,
+    opened: [] as Array<readonly [string, string]>,
     broken: undefined as string | undefined,
     unremovable: undefined as string | undefined,
   };
@@ -43,7 +51,7 @@ const appShell = Effect.gen(function* () {
     unpair: () => Effect.void,
     online: Stream.empty,
     tell: () => Effect.void,
-    openSession: () => Effect.void,
+    openSession: (hostId, session) => Effect.sync(() => void kept.opened.push([hostId, session])),
     add: (pairing) =>
       Effect.suspend(() => {
         if (kept.broken !== undefined) return Effect.fail(kept.broken);
@@ -93,6 +101,17 @@ const served = (shell: AppShell) =>
   });
 
 describe("the app's own page over the phone", () => {
+  it.effect(
+    "asks the app to switch to a host and open the session of it that the user tapped",
+    () =>
+      Effect.gen(function* () {
+        const { shell, kept } = yield* appShell;
+        const { context, run } = yield* served(shell);
+        yield* run(Context.get(context, OpenSession)({ hostId: "host-a", session: "01S1" }));
+        expect(kept.opened).toStrictEqual([["host-a", "01S1"]]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "pairs with the pico and gives the app the pairing as the host's own page will read it, with the token this phone got and the pico's name",
     () =>

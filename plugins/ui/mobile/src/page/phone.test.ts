@@ -110,6 +110,63 @@ const changing = UiPlugin.define(UiPlugin.api("pico/workspaces-ui", { features: 
   ],
 });
 
+class Conversation extends Feature.Service<Conversation>()("pico/conversation-ui/conversation", {
+  props: Schema.Struct({ session: Schema.String }),
+}) {}
+const ConversationView = Html.component({
+  name: "Conversation",
+  props: Conversation.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p(`Conversation ${h.props.session}`),
+});
+const conversing = UiPlugin.define(
+  UiPlugin.api("pico/conversation-ui", { features: [Conversation] }),
+  { features: Conversation.toLayer(ConversationView) },
+);
+
+it.effect(
+  "opens a session that the app asks for as a page of the conversation, once the wait for a connection that never comes has ended",
+  () =>
+    Effect.gen(function* () {
+      const database = yield* Layer.build(deviceDbAt());
+      const store = Context.get(database, KeyValueStore.KeyValueStore);
+      yield* store.set(
+        "/pico/ui/started",
+        json({
+          page: "aaaaaaaaaaaa",
+          plugins: [
+            { package: "@acme/listing", name: "pico/workspaces-ui", status: { _tag: "On" } },
+            { package: "@acme/conversing", name: "pico/conversation-ui", status: { _tag: "On" } },
+          ],
+        }),
+      );
+      const { shell, open } = yield* phoneShell(Effect.succeed("{"));
+      launchPhone({
+        shell,
+        content: {
+          id: "aaaaaaaaaaaa",
+          plugins: [
+            { package: "@acme/listing", entry: "listing.js", id: "l" },
+            { package: "@acme/conversing", entry: "conversing.js", id: "c" },
+          ],
+        },
+        importEntry: (entry) =>
+          Effect.succeed({ default: entry.includes("conversing") ? conversing : listing }),
+        store: Layer.succeedContext(database),
+      });
+      yield* settled(() => textOf("pages").startsWith("Pages: pico"));
+      yield* open("01KDVDNA006WS0A7AS7VS1T4T1");
+      // The page runs on the real clock: its wait for a connection that never comes lasts the 5 seconds it has.
+      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5_200)));
+      yield* settled(() => textOf("pages").includes("Conversation 01KDVDNA006WS0A7AS7VS1T4T1"));
+    }).pipe(Effect.scoped),
+  { timeout: 15_000 },
+);
+
 it.effect("asks the app for its own page when the phone has no pico to show", () =>
   Effect.gen(function* () {
     const phone = yield* phoneShell();

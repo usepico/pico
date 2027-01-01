@@ -2136,3 +2136,80 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'yield* openSessions(openSession, open);'
 replace = 'void 0;'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "listens for the sessions that the app opens before it says where the page is" }
+
+[[mutant]]
+id = "phone app api: the clock's hour setting is any value"
+file = 'plugins/ui/mobile/src/app/api.ts'
+find = 'hour12: Schema.Boolean,'
+replace = 'hour12: Schema.Unknown,'
+catcher = { test = 'plugins/ui/mobile/src/app/shell.test.ts', title = "reads the pairings with the phone's clock, and says when the app is in front" }
+
+[[mutant]]
+id = "phone app shell: a refusal is saved for the wrong host"
+file = 'plugins/ui/mobile/src/app/shell.ts'
+find = 'Native.unpair({ hostId, token })'
+replace = 'Native.unpair({ hostId: token, token: hostId })'
+catcher = { test = 'plugins/ui/mobile/src/app/shell.test.ts', title = "tells the app which pairing pico refused, how many sessions wait on each host, and which session to open" }
+
+[[mutant]]
+id = "phone app shell: the app is told of no waiting sessions"
+file = 'plugins/ui/mobile/src/app/shell.ts'
+find = 'Native.counts({ waiting })'
+replace = 'Native.counts({ waiting: {} })'
+catcher = { test = 'plugins/ui/mobile/src/app/shell.test.ts', title = "tells the app which pairing pico refused, how many sessions wait on each host, and which session to open" }
+
+[[mutant]]
+id = "phone app shell: the session to open is sent as the host"
+file = 'plugins/ui/mobile/src/app/shell.ts'
+find = 'Native.openSession({ hostId, session })'
+replace = 'Native.openSession({ hostId: session, session: hostId })'
+catcher = { test = 'plugins/ui/mobile/src/app/shell.test.ts', title = "tells the app which pairing pico refused, how many sessions wait on each host, and which session to open" }
+
+[[mutant]]
+id = "phone page shell: a session to open arrives empty"
+file = 'plugins/ui/mobile/src/page/shell.ts'
+find = 'Queue.offerUnsafe(sessions, session)'
+replace = 'Queue.offerUnsafe(sessions, "")'
+catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "hears each session the app asks it to open, and asks the app to say so by listening" }
+
+[[mutant]]
+id = "phone page api: a session to open is a number"
+file = 'plugins/ui/mobile/src/page/api.ts'
+find = 'args: { hostId: Schema.String, session: Schema.String },'
+replace = 'args: { hostId: Schema.String, session: Schema.Finite },'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "opens the session that waits longest on a tap on a host with a badge, and only switches on one without" }
+
+[[mutant]]
+id = "which pico: a damaged pairing's message quotes its token"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = 'Effect.mapError(() => "it is damaged"),'
+replace = 'Effect.mapError((error) => error.message),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "is told apart from none when it cannot be read or is damaged, without a word of what it holds" }
+
+[[mutant]]
+id = "phone page: the number at Back is shown with nothing to show"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = '.pico-back-count[hidden] { display: none; }'
+replace = '.pico-back-count[hidden] { display: block; }'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/bar.test.ts', title = "draws the number as a badge over the back button, and nothing while it is hidden" }
+
+[[mutant]]
+id = "phone page: the number at Back is not a badge"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = '.pico-back-count { position: absolute;'
+replace = '.pico-back-count { position: static;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/bar.test.ts', title = "draws the number as a badge over the back button, and nothing while it is hidden" }
+
+[[mutant]]
+id = "phone hosts: the session to open is sent as the host"
+file = 'plugins/ui/mobile/src/app/service/hosts.ts'
+find = 'Effect.ignore(shell.openSession(hostId, session))'
+replace = 'Effect.ignore(shell.openSession(session, hostId))'
+catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "asks the app to switch to a host and open the session of it that the user tapped" }
+
+[[mutant]]
+id = "phone page: a session the app asks for is never opened"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'openSession: existing(shell.openSession, connection),'
+replace = 'openSession: Stream.empty,'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "opens a session that the app asks for as a page of the conversation, once the wait for a connection that never comes has ended" }

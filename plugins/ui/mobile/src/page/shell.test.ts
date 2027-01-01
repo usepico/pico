@@ -33,11 +33,26 @@ it.effect(
     }),
 );
 
-it.effect("hears the name the app tells it", () =>
-  Effect.gen(function* () {
-    const heard = yield* Effect.forkChild(Stream.runHead(nativeShell.host));
-    yield* settled(() => native.heard("Shell", "host"));
-    native.tell("Shell", "host", { name: "Trainer", hostId: "h" });
-    expect(yield* Fiber.join(heard)).toStrictEqual(Option.some({ name: "Trainer", hostId: "h" }));
-  }),
+it.effect(
+  "hears the name the app tells it, with the number of sessions that wait on the user's other hosts",
+  () =>
+    Effect.gen(function* () {
+      const heard = yield* Effect.forkChild(Stream.runHead(nativeShell.host));
+      yield* settled(() => native.heard("Shell", "host"));
+      native.tell("Shell", "host", { name: "Trainer", hostId: "h", othersNeedYou: 3 });
+      expect(yield* Fiber.join(heard)).toStrictEqual(
+        Option.some({ name: "Trainer", hostId: "h", othersNeedYou: 3 }),
+      );
+    }),
+);
+
+it.effect(
+  "hears each session the app asks it to open, and asks the app to say so by listening",
+  () =>
+    Effect.gen(function* () {
+      const opened = yield* Effect.forkChild(Stream.runHead(nativeShell.openSession));
+      yield* settled(() => native.heard("Shell", "openSession"));
+      native.tell("Shell", "openSession", { session: "01KDVDNA006WS0A7AS7VS1T4T1" });
+      expect(yield* Fiber.join(opened)).toStrictEqual(Option.some("01KDVDNA006WS0A7AS7VS1T4T1"));
+    }),
 );

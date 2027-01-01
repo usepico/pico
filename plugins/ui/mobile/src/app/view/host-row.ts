@@ -1,3 +1,4 @@
+import { markView } from "@usepico/host-mark";
 import type { HostRow } from "../../page/api.ts";
 import { button, type H, Message } from "./hosts-message.ts";
 
@@ -21,7 +22,13 @@ export const row = (h: H, host: HostRow, current: boolean, renaming: Renaming | 
     .class(current ? "pico-host pico-current" : "pico-host")
     .children(
       renaming === null
-        ? h.h2.children(host.name, current && h.span.class("pico-tag").children(" Current"))
+        ? h.h2
+            .class("pico-host-name")
+            .children(
+              markView(h, host.hostId, "22px"),
+              h.span.children(host.name),
+              current && h.span.class("pico-tag").children(" Current"),
+            )
         : h.form
             .key("rename")
             .attr("id", form)

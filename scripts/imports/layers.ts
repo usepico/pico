@@ -4,6 +4,7 @@ export type LayerName =
   | "sqlite"
   | "fts"
   | "time-text"
+  | "host-mark"
   | "ulid"
   | "highlight"
   | "device-channel"
@@ -33,6 +34,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   sqlite: { dir: "packages/sqlite", imports: [] },
   fts: { dir: "packages/fts", imports: [] },
   "time-text": { dir: "packages/time-text", imports: [] },
+  "host-mark": { dir: "packages/host-mark", imports: [] },
   ulid: { dir: "packages/ulid", imports: [] },
   highlight: { dir: "packages/highlight", imports: [] },
   "device-channel": { dir: "packages/device-channel", imports: [] },
@@ -58,7 +60,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   },
   mobile: {
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "page-build", "daemon"],
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "host-mark"],
     testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },

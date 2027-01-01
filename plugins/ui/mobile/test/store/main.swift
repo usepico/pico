@@ -18,6 +18,10 @@
 // "asks <word>..." runs the words on one Asks: listen, ask:<name>, settled:<name>, answer (a call with no mark), answer-marked, press-marked, stop:<id>, change. It prints
 // each answer, and the names of what ran, in order; a name ends in -now when it ran at once.
 //
+// "swipe offset <dx> <index> <count>" and "swipe landing <dx> <velocity> <width> <index> <count>" answer Swipe.offset and
+// Swipe.landing. "root <word>..." runs the words on one PageRoot, from its start: said:root, said:deep, started, changed, and prints
+// what each leaves and whether the bar shows.
+//
 // "names servable <path>", "names unpairing <text> <host id>" and "names gate <plugin> <json>" answer PageStore.isPageFile,
 // PairingText.isUnpairing and CallGate.allows.
 //
@@ -124,6 +128,34 @@ if arguments[0] == "asks" {
         }
     }
     print(json: ["results": results, "ran": ran, "unanswered": asks.unanswered])
+    exit(0)
+}
+
+if arguments[0] == "swipe" {
+    let numbers = arguments.dropFirst(2).map { Double($0)! }
+    switch arguments[1] {
+    case "offset": print(json: ["answer": Swipe.offset(numbers[0], index: Int(numbers[1]), count: Int(numbers[2]))])
+    case "landing":
+        print(json: ["answer": Swipe.landing(dx: numbers[0], velocity: numbers[1], width: numbers[2], index: Int(numbers[3]), count: Int(numbers[4]))])
+    default: exit(2)
+    }
+    exit(0)
+}
+
+if arguments[0] == "root" {
+    var root = PageRoot.loading
+    var results: [[String: Any]] = []
+    for word in arguments.dropFirst() {
+        switch word {
+        case "said:root": root.said(root: true)
+        case "said:deep": root.said(root: false)
+        case "started": root.started()
+        case "changed": root.changed()
+        default: exit(2)
+        }
+        results.append(["state": "\(root)", "bar": root.showsBar])
+    }
+    print(json: ["results": results])
     exit(0)
 }
 

@@ -29,8 +29,15 @@ const Native = registerPlugin<{
   readonly usePage: (value: { readonly id: string }) => Promise<void>;
   readonly pageStarted: () => Promise<void>;
   readonly pageFailed: (value: { readonly reason: string }) => Promise<void>;
+  readonly atRoot: (value: { readonly root: boolean }) => Promise<{ readonly bar: boolean }>;
   readonly showInstalledPage: (value: { readonly pressed: boolean }) => Promise<void>;
-  readonly addListener: (event: "leaving", listener: () => void) => Promise<unknown>;
+  readonly addListener: {
+    (event: "leaving", listener: () => void): Promise<unknown>;
+    (
+      event: "host",
+      listener: (self: { readonly name: string; readonly hostId: string }) => void,
+    ): Promise<unknown>;
+  };
 }>("Shell");
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -55,6 +62,7 @@ const pages: Pages = {
   use: (id) => call(() => Native.usePage({ id })),
   started: call(() => Native.pageStarted()),
   failed: (reason) => Effect.ignore(call(() => Native.pageFailed({ reason }))),
+  atRoot: (root) => call(() => Native.atRoot({ root })).pipe(Effect.map(({ bar }) => bar)),
   showInstalled: (pressed) => call(() => Native.showInstalledPage({ pressed })),
 };
 
@@ -69,6 +77,9 @@ export const nativeShell: Shell = {
     Effect.promise(() =>
       Native.addListener("leaving", () => Queue.offerUnsafe(leaving, undefined)),
     ),
+  ),
+  host: Stream.callback<{ readonly name: string; readonly hostId: string }>((hosts) =>
+    Effect.promise(() => Native.addListener("host", (self) => Queue.offerUnsafe(hosts, self))),
   ),
   pages,
 };

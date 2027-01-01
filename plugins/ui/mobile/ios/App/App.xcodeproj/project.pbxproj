@@ -26,6 +26,8 @@
 		9575E8733026840A004C1ED7 /* HostAsks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E8723026840A004C1ED7 /* HostAsks.swift */; };
 		9575E873302683D7004C1ED7 /* HostScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E872302683D5004C1ED7 /* HostScreen.swift */; };
 		9575E875302683D7004C1ED7 /* HostsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E874302683D5004C1ED7 /* HostsPlugin.swift */; };
+		9575E878302683D7004C1ED7 /* Swipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E879302683D5004C1ED7 /* Swipe.swift */; };
+		9575E87A302683D7004C1ED7 /* HostPlaceholder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E87B302683D5004C1ED7 /* HostPlaceholder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,6 +51,8 @@
 		9575E8723026840A004C1ED7 /* HostAsks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostAsks.swift; sourceTree = "<group>"; };
 		9575E872302683D5004C1ED7 /* HostScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostScreen.swift; sourceTree = "<group>"; };
 		9575E874302683D5004C1ED7 /* HostsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostsPlugin.swift; sourceTree = "<group>"; };
+		9575E879302683D5004C1ED7 /* Swipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Swipe.swift; sourceTree = "<group>"; };
+		9575E87B302683D5004C1ED7 /* HostPlaceholder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostPlaceholder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +94,8 @@
 				9575E850302683D5004C1ED7 /* ShellPlugin.swift */,
 				9575E874302683D5004C1ED7 /* HostsPlugin.swift */,
 				9575E872302683D5004C1ED7 /* HostScreen.swift */,
+				9575E87B302683D5004C1ED7 /* HostPlaceholder.swift */,
+				9575E879302683D5004C1ED7 /* Swipe.swift */,
 				9575E870302683D5004C1ED7 /* HostList.swift */,
 				9575E8723026840A004C1ED7 /* HostAsks.swift */,
 				9575E860302683D5004C1ED7 /* PageStore.swift */,
@@ -192,6 +198,8 @@
 				9575E851302683D7004C1ED7 /* ShellPlugin.swift in Sources */,
 				9575E875302683D7004C1ED7 /* HostsPlugin.swift in Sources */,
 				9575E873302683D7004C1ED7 /* HostScreen.swift in Sources */,
+				9575E87A302683D7004C1ED7 /* HostPlaceholder.swift in Sources */,
+				9575E878302683D7004C1ED7 /* Swipe.swift in Sources */,
 				9575E871302683D7004C1ED7 /* HostList.swift in Sources */,
 				9575E8733026840A004C1ED7 /* HostAsks.swift in Sources */,
 				9575E861302683D7004C1ED7 /* PageStore.swift in Sources */,

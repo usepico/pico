@@ -104,6 +104,13 @@ replace = 'velocity > fast ? true :'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger was moving to the left" }
 
 [[mutant]]
+id = "phone bar: the back button is drawn before the page has a first state"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'back.hidden = true;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "never draws the back button on the list, also before the stack has loaded" }
+
+[[mutant]]
 id = "phone bar: home has no menu"
 file = 'plugins/ui/mobile/src/page/stack/bar.ts'
 find = 'menu.hidden = !atHome;'
@@ -1443,3 +1450,346 @@ file = 'plugins/ui/mobile/scripts/simulator-window.ts'
 find = 'if (existsSync(simulator))'
 replace = 'if (false)'
 catcher = { test = 'plugins/ui/mobile/scripts/simulator-window.test.ts', title = "opens the window app of the selected Xcode: Simulator.app, or DeviceHub.app of Xcode 27" }
+
+[[mutant]]
+id = "bar: the bar shows every other host from five hosts on"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'shown: others.length > 4 ? others.slice(0, 3) : others,'
+replace = 'shown: others,'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "shows the current one, the first three others and the count of the rest from six hosts on" }
+
+[[mutant]]
+id = "bar: the bar shows four others of six hosts"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'shown: others.length > 4 ? others.slice(0, 3) : others,'
+replace = 'shown: others.length > 4 ? others.slice(0, 4) : others,'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "shows the current one, the first three others and the count of the rest from six hosts on" }
+
+[[mutant]]
+id = "bar: the hosts it does not show are not counted"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'hidden: others.length > 4 ? others.slice(3) : [],'
+replace = 'hidden: [],'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "counts the hosts it does not show from the sixth on, and opens the sheet on that count" }
+
+[[mutant]]
+id = "bar: five hosts already count the rest"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'shown: others.length > 4 ? others.slice(0, 3) : others,'
+replace = 'shown: others.length > 3 ? others.slice(0, 3) : others,'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "shows every host up to five, the current one by name and the others by icon in the list's order" }
+
+[[mutant]]
+id = "bar: the sheet does not mark the current host"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '.attr("aria-current", host.hostId === current ? "true" : undefined)'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "lists every host in the list's order with the current one marked, and has Add a host and Manage" }
+
+[[mutant]]
+id = "bar: Add a host does not ask for the form"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'add ? $.run(AskPairing.make({ scan: false }).pipe(Command.asNoop)) : $.model,'
+replace = '$.model,'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "goes to the Hosts screen on Manage, and to its form on Add a host" }
+
+[[mutant]]
+id = "hosts page: the screen draws over the bar"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = '(view._tag === "Ready" && (view.bar !== "none" || view.form))'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "shows no screen, no start screen and no notice of a removal" }
+
+[[mutant]]
+id = "phone page: the Hosts button stays when the app has a bar"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'bar.hostsButton(!has)'
+replace = 'bar.hostsButton(true)'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the app that it is at the bottom of its stack, and has no Hosts button of its own while the app has a bar" }
+
+[[mutant]]
+id = "phone page: the app is never told where the page is"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (root === reported) return;'
+replace = 'return;'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the app that it is at the bottom of its stack, and has no Hosts button of its own while the app has a bar" }
+
+[[mutant]]
+id = "phone page: the Hosts button shows only when the app has a bar"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'bar.hostsButton(!has)'
+replace = 'bar.hostsButton(has)'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the app that it is at the bottom of its stack, and has no Hosts button of its own while the app has a bar" }
+
+[[mutant]]
+id = "phone page: the host's name shows on home"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'whose.hidden = self === undefined || atHome;'
+replace = 'whose.hidden = self === undefined;'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the host's name and icon under the title of a page above home, and not on home" }
+
+[[mutant]]
+id = "getting page: the Hosts button stays under the app's bar"
+file = 'plugins/ui/mobile/src/page/view/getting.ts'
+find = 'h.props.hasBar ? undefined : hostsButton(h, "Hosts"),'
+replace = 'hostsButton(h, "Hosts"),'
+catcher = { test = 'plugins/ui/mobile/src/page/getting.test.ts', title = "has no Hosts button while the app shows its bar, and keeps Pair again after an unpairing" }
+
+[[mutant]]
+id = "phone shell: the app's answer to atRoot is taken for no bar"
+file = 'plugins/ui/mobile/src/page/shell.ts'
+find = 'Effect.map(({ bar }) => bar)'
+replace = 'Effect.map(() => false)'
+catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "asks the app whether it has a bar, and takes an app that fails the call for one without" }
+
+[[mutant]]
+id = "phone shell: the page does not hear the name"
+file = 'plugins/ui/mobile/src/page/shell.ts'
+find = 'Native.addListener("host", (self) => Queue.offerUnsafe(hosts, self))'
+replace = 'Native.addListener("host", () => {})'
+catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "hears the name the app tells it" }
+
+[[mutant]]
+id = "phone page: the host event is not wired to the page's bar"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'host: shell.host,'
+replace = 'host: Stream.empty,'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the host's name and icon under the title of a page above home, and not on home" }
+
+[[mutant]]
+id = "phone page: the page does not ask the app about its bar"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'atRoot: shell.pages.atRoot,'
+replace = 'atRoot: () => Effect.fail("no bar"),'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the app that it is at the bottom of its stack, and has no Hosts button of its own while the app has a bar" }
+
+[[mutant]]
+id = "phone pages: the status of the app's pages has a number for the shown page"
+file = 'plugins/ui/mobile/src/page/service/pages.ts'
+find = 'shown: Schema.NullOr(Schema.String),'
+replace = 'shown: Schema.NullOr(Schema.Number),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/updater.test.ts', title = "is read as the app writes it, with no page shown for the page the app came with" }
+
+[[mutant]]
+id = "which pico: an unpaired phone keeps a zero host id"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = 'const next = { _tag: "Unpaired", hostId: now.hostId } as const;'
+replace = 'const next = { _tag: "Unpaired", hostId: HostId.make("0".repeat(64)) } as const;'
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "says that the pico unpaired it, forgets the token but not which pico it was, and dials the relay no more, now or after a restart" }
+
+[[mutant]]
+id = "hosts page: a pasted link loses its last letter"
+file = 'plugins/ui/mobile/src/page/api.ts'
+find = '(link.trim())'
+replace = '(link.trim().slice(0, -1))'
+catcher = { test = 'plugins/ui/mobile/src/app/pair-page.test.ts', title = "pairs with a pasted link under the phone's name after a press on Pair, shows the relay's host before that, and closes once pico has paired" }
+
+[[mutant]]
+id = "phone page: the bar's dot is inline"
+file = 'plugins/ui/mobile/src/shell.ts'
+find = '.pico-bar-dot { display: none; }'
+replace = '.pico-bar-dot { display: inline; }'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows a dot after the title of a page its plugin marks, none on the list or on another page, and the mark of the page below after back" }
+
+[[mutant]]
+id = "app page: the bar has no element of its own"
+file = 'plugins/ui/mobile/src/app/app.ts'
+find = 'BrowserHost.mount(BarPage, {}, elementById("switcher")),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "draws the bar in its own element while the app's own page is only the bar, and tells the app each host's icon" }
+
+[[mutant]]
+id = "app page: the app is not told the icons' dots"
+file = 'plugins/ui/mobile/src/app/service/hosts.ts'
+find = 'return shell.marks(ids).pipe('
+replace = 'return Effect.void ?? shell.marks(ids).pipe('
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "draws the bar in its own element while the app's own page is only the bar, and tells the app each host's icon" }
+
+[[mutant]]
+id = "app shell: a switch on the bar is not told to the user when it fails"
+file = 'plugins/ui/mobile/src/app/shell.ts'
+find = 'Native.show({ hostId, tell: true })'
+replace = 'Native.show({ hostId })'
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "switches from the bar through the app, which tells the user when it cannot" }
+
+[[mutant]]
+id = "hosts page: a host's row has no icon"
+file = 'plugins/ui/mobile/src/app/view/host-row.ts'
+find = 'markView(h, host.hostId, "22px"),'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "draws each host's icon on the Hosts screen, and no bar" }
+
+[[mutant]]
+id = "getting page: the app is told the page is not at its root"
+file = 'plugins/ui/mobile/src/installed/installed.ts'
+find = 'shell.pages.atRoot(true)'
+replace = 'shell.pages.atRoot(false)'
+catcher = { test = 'plugins/ui/mobile/src/installed/installed.test.ts', title = "tells the app that it is at the bottom of its stack, so that the app's bar stays under it" }
+
+[[mutant]]
+id = "phone page: a menu the host's page closed still takes the bar away"
+file = 'plugins/ui/mobile/src/page/stack/covered.ts'
+find = ':not([popover], [data-closed], [hidden])'
+replace = ':not([popover], [hidden])'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "says that it is not at the bottom of its stack while a menu or a dialog of the page is open" }
+
+[[mutant]]
+id = "phone page: a dialog that opens or closes below the body is not noticed"
+file = 'plugins/ui/mobile/src/page/stack/covered.ts'
+find = '      subtree: true,'
+replace = '      subtree: false,'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "says that it is not at the bottom of its stack while a menu or a dialog of the page is open" }
+
+[[mutant]]
+id = "phone page: an open dialog does not take the bar away"
+file = 'plugins/ui/mobile/src/page/stack/covered.ts'
+find = '[role="dialog"], [role="alertdialog"]'
+replace = '[role="alertdialog"]'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "says that it is not at the bottom of its stack while a menu or a dialog of the page is open" }
+
+[[mutant]]
+id = "phone page: the page at the bottom does not keep clear of the bar"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'elementOf(first).classList.toggle("pico-barred", barred)'
+replace = 'elementOf(first).classList.toggle("pico-barred", false)'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the app that it is at the bottom of its stack, and has no Hosts button of its own while the app has a bar" }
+
+[[mutant]]
+id = "phone page: the Hosts button shows before the app has answered"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = '  hosts.hidden = true;'
+replace = '  hosts.hidden = false;'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "has no Hosts button until the app has said whether it has a bar" }
+
+[[mutant]]
+id = "bar: a bar that is away stays in reach"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'view.sheet || view.bar === "away"'
+replace = 'view.sheet'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "is out of reach while the app has it away, and in reach again when it comes back" }
+
+[[mutant]]
+id = "bar: a bar that is away does not slide out"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'away ? "pico-hbar pico-away" : "pico-hbar"'
+replace = '"pico-hbar"'
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "takes the bar out of reach while the app has it away, and keeps the closed sheet out of reach" }
+
+[[mutant]]
+id = "bar: the closed sheet stays in reach"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '.attr("inert", open ? undefined : "")'
+replace = '.attr("inert", undefined)'
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "takes the bar out of reach while the app has it away, and keeps the closed sheet out of reach" }
+
+[[mutant]]
+id = "bar: the sheet does not open"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '.class(open ? "pico-sheet-layer pico-open" : "pico-sheet-layer")'
+replace = '.class("pico-sheet-layer")'
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "opens the sheet's layer when the app says the sheet is open" }
+
+[[mutant]]
+id = "app page: an icon is drawn in the same colours in both appearances"
+file = 'plugins/ui/mobile/src/app/mark-pictures.ts'
+find = 'color-scheme:${scheme}'
+replace = 'color-scheme:light'
+catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "draws the bar in its own element while the app's own page is only the bar, and tells the app each host's icon" }
+
+[[mutant]]
+id = "bar: an icon that moved does not glide"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = 'if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
+replace = 'continue;'
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "moves an icon from where it stood to where a render put it" }
+
+[[mutant]]
+id = "bar: an icon that did not move glides anyway"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = '(Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "leaves an icon that did not move, and every icon while Reduce Motion is on" }
+
+[[mutant]]
+id = "bar: icons glide with Reduce Motion"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = 'if (matchMedia("(prefers-reduced-motion: reduce)").matches) continue;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "leaves an icon that did not move, and every icon while Reduce Motion is on" }
+
+[[mutant]]
+id = "bar: an icon that moves again during a glide starts from where it was going"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = 'from: { x: was.x + offset.x, y: was.y + offset.y }'
+replace = 'from: was'
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "starts an icon that moves again from where it is seen" }
+
+[[mutant]]
+id = "bar: a render that moves no icon cancels the glides on their way"
+file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
+find = 'if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
+replace = 'for (const running of icon.getAnimations()) running.cancel(); if (was === undefined || (Math.abs(was.x - at.x) < 1 && Math.abs(was.y - at.y) < 1)) continue;'
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "leaves a glide on its way when a render moves no icon" }
+
+[[mutant]]
+id = "hosts: the icons count as delivered before they arrived"
+file = 'plugins/ui/mobile/src/app/service/hosts.ts'
+find = 'if (key === marked) return Effect.void;'
+replace = 'if (key === marked) return Effect.void; marked = key;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "delivers the host icons again after a delivery failed, and once they arrived not again" }
+
+[[mutant]]
+id = "sheet: opening it leaves the focus where it was"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'root.querySelector<HTMLElement>(".pico-sheet")?.focus({ preventScroll: true });'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "moves the focus into the sheet when it opens and back to what opened it when it closes" }
+
+[[mutant]]
+id = "sheet: closing it does not give the focus back"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'if (opener?.isConnected === true) opener.focus();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "moves the focus into the sheet when it opens and back to what opened it when it closes" }
+
+[[mutant]]
+id = "sheet: Escape does not close it"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'event.key === "Escape" && open'
+replace = 'false'
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "closes the sheet on Escape, and only while it is open" }
+
+[[mutant]]
+id = "sheet: Escape closes it while it is closed"
+file = 'plugins/ui/mobile/src/app/view/sheet-focus.ts'
+find = 'event.key === "Escape" && open'
+replace = 'event.key === "Escape"'
+catcher = { test = 'plugins/ui/mobile/src/app/view/sheet-focus.test.ts', title = "closes the sheet on Escape, and only while it is open" }
+
+[[mutant]]
+id = "bar geometry: the page keeps less room than the bar's height and gap"
+file = 'plugins/ui/mobile/src/bar-geometry.ts'
+find = 'BAR_HEIGHT + 8'
+replace = 'BAR_HEIGHT'
+catcher = { test = 'plugins/ui/mobile/src/bar-geometry.test.ts', title = "keeps the page clear of the whole bar, with a gap above it" }
+
+[[mutant]]
+id = "pair form: Close does not tell the app, which stays on the Hosts screen the form was opened over"
+file = 'plugins/ui/mobile/src/app/view/pair.ts'
+find = 'CloseForm.make().pipe('
+replace = 'CloseHosts.make().pipe('
+catcher = { test = 'plugins/ui/mobile/src/app/pair-page.test.ts', title = "closes on Close and opens again, empty of problems, when the app asks again" }
+
+[[mutant]]
+id = "sheet: Add a host opens the whole Hosts screen and not the form"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'OpenHostsScreen.make({ form: true })'
+replace = 'OpenHostsScreen.make({ form: false })'
+catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "goes to the Hosts screen on Manage, and to its form on Add a host" }
+
+[[mutant]]
+id = "phone app: the Hosts screen shows under the form that adds a host"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = '(view.bar !== "none" || view.form)'
+replace = 'view.bar !== "none"'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "draws no Hosts screen under it" }

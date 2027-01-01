@@ -55,3 +55,16 @@ it.effect("registers pico's colors as colors, as the page pico built does", () =
     expect(registered).toContain("--background");
   }),
 );
+
+it.effect(
+  "tells the app that it is at the bottom of its stack, so that the app's bar stays under it",
+  () =>
+    Effect.gen(function* () {
+      const phone = yield* phoneShell();
+      phone.keychain.saved =
+        '{"_tag":"Unpaired","hostId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}';
+      launchGetting(phone.shell);
+      yield* settled(() => textOf("getting").includes("This phone was unpaired"));
+      expect(phone.bar.root).toStrictEqual([true]);
+    }),
+);

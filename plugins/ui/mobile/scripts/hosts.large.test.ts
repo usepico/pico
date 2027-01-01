@@ -29,6 +29,7 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
       join(app, "PageStore.swift"),
       join(app, "HostList.swift"),
       join(app, "HostAsks.swift"),
+      join(app, "Swipe.swift"),
       join(mobile, "test/store/main.swift"),
       "-o",
       program(),
@@ -481,6 +482,76 @@ describe.skipIf(process.platform !== "darwin")("the hosts the phone keeps", () =
         ),
       ).toBe(false);
       expect(await answered("unpairing", "{", "a")).toBe(false);
+    });
+  });
+  describe("a swipe along the bar", () => {
+    const answer = async (...words: ReadonlyArray<string>) => {
+      const { stdout, stderr } = await ran(program(), "swipe", ...words);
+      if (stdout === "") throw new Error(stderr);
+      return (JSON.parse(stdout) as { answer: number }).answer;
+    };
+    const lands = (dx: number, velocity: number, index: number, count = 3) =>
+      answer("landing", String(dx), String(velocity), "400", String(index), String(count));
+
+    it("switches past a fifth of the width, to the right in the list when the finger goes left", async () => {
+      expect(await lands(-81, 0, 1)).toBe(2);
+      expect(await lands(81, 0, 1)).toBe(0);
+    });
+
+    it("stays when it is let go early and slowly", async () => {
+      expect(await lands(-79, 100, 1)).toBe(1);
+      expect(await lands(-80, 0, 1)).toBe(1);
+    });
+
+    it("switches on a flick of more than 500 points a second in the direction of the finger, and not against it", async () => {
+      expect(await lands(-30, -501, 1)).toBe(2);
+      expect(await lands(-30, -500, 1)).toBe(1);
+      expect(await lands(-30, 900, 1)).toBe(1);
+    });
+
+    it("ends where it began at the ends of the list", async () => {
+      expect(await lands(300, 0, 0)).toBe(0);
+      expect(await lands(-300, -900, 2)).toBe(2);
+      expect(await lands(-300, 0, 0, 1)).toBe(0);
+    });
+
+    it("moves the pages a quarter of the finger past the ends, and all of it elsewhere", async () => {
+      expect(await answer("offset", "100", "0", "3")).toBe(25);
+      expect(await answer("offset", "-100", "2", "3")).toBe(-25);
+      expect(await answer("offset", "100", "1", "3")).toBe(100);
+      expect(await answer("offset", "-100", "0", "3")).toBe(-100);
+    });
+  });
+
+  describe("the page a host's web view shows, as the bar sees it", () => {
+    const bar = async (...words: ReadonlyArray<string>) => {
+      const { stdout, stderr } = await ran(program(), "root", ...words);
+      if (stdout === "") throw new Error(stderr);
+      return (
+        JSON.parse(stdout) as { results: ReadonlyArray<{ state: string; bar: boolean }> }
+      ).results.map(({ bar }) => bar);
+    };
+
+    it("keeps the bar while a page loads, and while it has said nothing", async () => {
+      expect(await bar("changed")).toStrictEqual([true]);
+    });
+
+    it("shows the bar on the root and not deeper in the stack", async () => {
+      expect(await bar("said:root", "said:deep", "said:root")).toStrictEqual([true, false, true]);
+    });
+
+    it("takes a page that started without saying where it is for one from before, and takes its bar away", async () => {
+      expect(await bar("started")).toStrictEqual([false]);
+      expect(await bar("said:root", "started")).toStrictEqual([true, true]);
+    });
+
+    it("forgets what a page said when another page loads", async () => {
+      expect(await bar("said:deep", "changed", "started", "changed")).toStrictEqual([
+        false,
+        true,
+        false,
+        true,
+      ]);
     });
   });
 });

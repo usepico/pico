@@ -529,10 +529,10 @@ id = 'layer table: the phone app may import the desktop app'
 file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "page-build", "daemon"],'''
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "host-mark"],'''
 replace = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "desktop"],'''
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "host-mark", "desktop"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails the phone app importing the desktop app or the kernel, and the desktop app importing the phone app" }
 
 [[mutant]]
@@ -833,10 +833,10 @@ id = "layer table: the phone app may not import relay-channel"
 file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "page-build", "daemon"],'''
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "host-mark"],'''
 replace = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "page-build", "daemon"],'''
+    imports: ["page", "plugin", "page-build", "daemon", "host-mark"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
 
 [[mutant]]
@@ -844,11 +844,11 @@ id = "layer table: the phone app's code may import relay-service"
 file = 'scripts/imports/layers.ts'
 find = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "page-build", "daemon"],
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "host-mark"],
     testImports: ["kernel", "relay-service"],'''
 replace = '''
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "relay-service"],
+    imports: ["page", "plugin", "relay-channel", "page-build", "daemon", "host-mark", "relay-service"],
     testImports: ["kernel"],'''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either" }
 

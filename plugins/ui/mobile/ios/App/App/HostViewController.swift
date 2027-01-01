@@ -14,11 +14,23 @@ final class HostViewController: CAPBridgeViewController {
     private(set) weak var shell: ShellPlugin?
     private weak var screen: HostScreen?
     private var asks = Asks()
+    // Where the page of this web view says it is. The state is the page's: a load, a reload, an ended web process and a
+    // retirement clear it, and so does the name that was told.
+    private(set) var root = PageRoot.loading
+    private var told: String?
+    // Until when the host's icon and name stand over the page while the page has said nothing.
+    private var quietUntil = Date.distantPast
+    // When the page first said something after it loaded, since its first list is not drawn yet when it says it.
+    private var spokeAt: Date?
     private var capture: CaptureDenial?
     private var closed = false
 
     // How long the app waits for a page to write what it keeps. The page gives up after three seconds.
     private static let limit = 5.0
+    // How long a page that says nothing stays covered by the host's icon and name. After it, whatever the page draws shows.
+    private static let patience = 5.0
+    // How long they stand on after the page has spoken, for the page to draw what it shows first.
+    private static let draw = 0.4
 
     init(screen: HostScreen, hostId: String, isHome: Bool, token: String?) {
         self.screen = screen
@@ -28,6 +40,7 @@ final class HostViewController: CAPBridgeViewController {
         pages = PageStore(root: HostPaths.dir(hostId).appending(path: "pages"))
         super.init(nibName: nil, bundle: nil)
         pageView = PageView(store: pages)
+        awaitPage()
     }
 
     @available(*, unavailable)
@@ -102,6 +115,54 @@ final class HostViewController: CAPBridgeViewController {
     // The web view loads another page, or the same one again.
     func pageChanged() {
         asks.pageChanged().forEach { $0() }
+        root.changed()
+        awaitPage()
+        told = nil
+        DispatchQueue.main.async { [weak screen] in screen?.refresh() }
+    }
+
+    // The host's icon and name stand over the page while it has said nothing, for five seconds at the most.
+    var covered: Bool {
+        guard Date() < quietUntil else { return false }
+        return root == .loading || spokeAt.map { Date() < $0.addingTimeInterval(Self.draw) } == true
+    }
+
+    private func awaitPage() {
+        quietUntil = Date().addingTimeInterval(Self.patience)
+        spokeAt = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience + 0.05) { [weak screen] in screen?.refresh() }
+    }
+
+    // The page said that the one it tried could not start.
+    func failed() {
+        quietUntil = .distantPast
+        screen?.refresh()
+    }
+
+    func said(root now: Bool) {
+        spoke()
+        root.said(root: now)
+        screen?.refresh()
+    }
+
+    func started() {
+        spoke()
+        root.started()
+        screen?.refresh()
+    }
+
+    private func spoke() {
+        guard root == .loading else { return }
+        spokeAt = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.draw + 0.05) { [weak screen] in screen?.refresh() }
+    }
+
+    // Tells the page what the user calls this host, and its id, when that is not what it was told last. force is for a page
+    // that has just asked to hear it. Never another host's: the name comes from this host's entry of the list.
+    func tellName(force: Bool = false) {
+        guard !closed, let name = screen?.name(of: hostId), force || name != told else { return }
+        told = name
+        shell?.notifyListeners("host", data: ["name": name, "hostId": hostId])
     }
 
     // Takes the web view apart, so that nothing of it stays: not its page, its timers or its process.
@@ -244,6 +305,16 @@ final class CaptureDenial: NSObject, WKUIDelegate {
 // hardware keyboard is in use.
 final class ShellWebView: WKWebView {
     weak var pageView: PageView?
+    // VoiceOver's escape gesture, which closes the sheet of hosts over the bar. The answer says whether it was used.
+    var escaped: (() -> Bool)?
+    // Whether the app's own page takes a touch at a point, which it does not over the host's page that it lies on.
+    var takes: ((CGPoint) -> Bool)?
+    override func accessibilityPerformEscape() -> Bool { escaped?() ?? false }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let takes, !takes(point) { return nil }
+        return super.hitTest(point, with: event)
+    }
     override var inputAccessoryView: UIView? { nil }
 
     // Capacitor reloads the page when the web view's process ends, and nothing tells the app that it did. A page

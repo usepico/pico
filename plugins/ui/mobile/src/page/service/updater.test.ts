@@ -37,6 +37,7 @@ const phone = (status: PageStatus, held: ReadonlyArray<string> = [], finishes = 
   let now = status;
   const pages: Pages = {
     status: Effect.sync(() => now),
+    atRoot: () => Effect.succeed(true),
     begin: (page) =>
       Effect.sync(() => {
         calls.push(`begin ${page.id}`);

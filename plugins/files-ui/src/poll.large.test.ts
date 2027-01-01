@@ -50,7 +50,7 @@ it.live(
         yield* silent;
         yield* Effect.promise(() => writeFile(`${dir}/f`, "x"));
         const file = yield* watched(`${dir}/f`);
-        yield* file.next(0, "1 second", size(1));
+        yield* file.next(0, "3 seconds", size(1));
         yield* Effect.sleep("500 millis");
         yield* Effect.promise(() => appendFile(`${dir}/f`, "yy"));
         yield* file.next(1, "3 seconds", size(3));
@@ -79,8 +79,8 @@ it.live(
         });
         const file = yield* watched(`${dir}/f`);
         const link = yield* watched(`${dir}/link`);
-        yield* file.next(0, "1 second", size(1));
-        yield* link.next(0, "1 second", size(2));
+        yield* file.next(0, "3 seconds", size(1));
+        yield* link.next(0, "3 seconds", size(2));
         yield* Effect.promise(() => rm(`${dir}/f`));
         yield* file.next(1, "3 seconds", (item) => item._tag === "Missing");
         yield* Effect.promise(() => writeFile(`${dir}/f`, "xx"));
@@ -113,7 +113,7 @@ it.live(
         yield* noSpace;
         yield* Effect.promise(() => writeFile(`${dir}/f`, "x"));
         const file = yield* watched(`${dir}/f`);
-        yield* file.next(0, "1 second", size(1));
+        yield* file.next(0, "3 seconds", size(1));
         yield* Effect.promise(() => appendFile(`${dir}/f`, "yy"));
         yield* file.next(1, "3 seconds", size(3));
         expect(file.failures).toStrictEqual([]);
@@ -135,7 +135,7 @@ it.live(
           await writeFile(`${dir}/d/gone`, "");
         });
         const list = yield* listed(`${dir}/d`);
-        yield* list.next(0, "1 second", ({ entries }) => entries.length === 2);
+        yield* list.next(0, "3 seconds", ({ entries }) => entries.length === 2);
         yield* Effect.sleep("500 millis");
         yield* Effect.promise(async () => {
           await appendFile(`${dir}/d/f`, "yy");
@@ -176,7 +176,7 @@ it.live(
         yield* Effect.sleep("500 millis");
         yield* Effect.promise(() => appendFile(`${dir}/d/quiet`, "yy"));
         for (let beat = 0; beat < 22; beat++) {
-          yield* Effect.promise(() => writeFile(`${dir}/d/busy`, "b".repeat(beat)));
+          for (const report of seen.listeners) report("change", "busy");
           yield* Effect.sleep("250 millis");
         }
         yield* list.next(

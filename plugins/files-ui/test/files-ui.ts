@@ -96,6 +96,7 @@ export const seen = {
   lastOpen: 0,
   beforeWatch: undefined as undefined | (() => void),
   afterReaddir: undefined as undefined | ((path: string) => Promise<void>),
+  listeners: [] as Array<(...rest: Array<unknown>) => void>,
 };
 
 export const recording = Effect.acquireRelease(
@@ -110,6 +111,7 @@ export const recording = Effect.acquireRelease(
     seen.deafMs = 0;
     seen.only = undefined;
     seen.afterReaddir = undefined;
+    seen.listeners.length = 0;
     system.watch = ((...args: Parameters<typeof watch>) => {
       const before = seen.beforeWatch;
       seen.beforeWatch = undefined;
@@ -135,6 +137,7 @@ export const recording = Effect.acquireRelease(
           if (!deaf && (seen.only === undefined || rest[1] === seen.only)) listener(...rest);
         },
       );
+      seen.listeners.push(listener);
       seen.live.add(watcher);
       Object.assign(watcher, { dir: String(args[0]) });
       const close = watcher.close.bind(watcher);

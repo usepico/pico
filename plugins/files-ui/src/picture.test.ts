@@ -405,6 +405,29 @@ describe("a picture in a text", () => {
   );
 
   it.effect(
+    "draws the fresh bytes of a repaired picture at once, without waiting for the damaged copy this device kept",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world } = yield* withDock;
+        const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        yield* world.file(dock, cutPng);
+        yield* world.state(dock, picture(dock, cutPng.length, "v2"));
+        yield* TestClock.adjust("4 seconds");
+        yield* settled(() => element.textContent?.includes("contains errors") === true);
+        yield* TestClock.adjust("1 second");
+        yield* world.file(dock, png);
+        yield* world.state(dock, picture(dock, png.length, "v3"));
+        for (let step = 0; step < 100; step += 1)
+          yield* Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis"));
+        expect(imgs(element).length).toBe(1);
+        expect(element.textContent).not.toContain("contains errors");
+      }),
+  );
+
+  it.effect(
     "keeps the picture on screen in every frame after an edit gives it another key, and ends as a box when the view is far",
     () =>
       Effect.gen(function* () {

@@ -78,7 +78,7 @@ const pixelsOf = (
       };
       const outer = yield* Effect.scope;
       let held: Scope.Closeable | undefined;
-      const draw = (file: Whole, data: Uint8Array, hash: ContentHash) =>
+      const draw = (file: Whole, data: Uint8Array, hash: ContentHash, kept: boolean) =>
         Effect.gen(function* () {
           const scope = yield* Scope.fork(outer);
           let adopted = false;
@@ -86,6 +86,7 @@ const pixelsOf = (
             const { url, whole, size } = yield* objectUrl(file.path, data).pipe(
               Scope.provide(scope),
             );
+            if (!whole && kept) return;
             if (!whole && held !== undefined) yield* Effect.sleep(patience);
             if (!whole) {
               emit({ _tag: "Broken", path });
@@ -118,7 +119,7 @@ const pixelsOf = (
           Stream.runForEach((message) => {
             switch (message._tag) {
               case "Got":
-                return draw(file, message.data, message.hash);
+                return draw(file, message.data, message.hash, message.kept);
               case "Offline":
                 return Effect.sync(() => {
                   if (screen === null) emit({ _tag: "Offline", path });

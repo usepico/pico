@@ -11,7 +11,7 @@ The desktop app for pico. It connects to a running pico and shows each plugin's 
 - The + in the strip makes a blank Space. A chevron beside it lists Blank and the layout each plugin offers.
 - A tab you close, or a Space, comes back with reopen until the window closes.
 - The window keeps each home's layout on the device, and its size and position once for all homes.
-- While pico is down, a line at the end of the strip says so after a second. The end of the strip also shows the plugins' bar buttons.
+- While the window is not connected to pico, a line at the end of the strip says so after a second. The end of the strip also shows the plugins' bar buttons.
 
 [Spaces and Panels](docs/spaces-and-panels.md) has the rules for placing and sizing.
 
@@ -19,5 +19,5 @@ The desktop app for pico. It connects to a running pico and shows each plugin's 
 
 - The window binds no key. `pico/keys-ui` binds them, so with it off Command+W closes nothing: [Keys and the menu](docs/keys-and-menu.md).
 - The window runs the page that pico built at its start. When pico has another page, the window opens that one in its place.
-- A plugin changes the look only through theme tokens: [The look](docs/look.md).
+- A theme plugin restyles the window through tokens: [The look](docs/look.md).
 - What the main process allows a page to do: [The page and the main process](docs/page-and-main-process.md).

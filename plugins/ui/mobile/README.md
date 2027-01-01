@@ -11,13 +11,14 @@ The picture is that page in a browser window the size of a phone. It leaves out 
 ## How it behaves
 
 - A tab opens as a page on top of the stack. Back returns. The session list is always at the bottom.
-- The bar under the session list names the host and opens the sheet of hosts. A swipe along it switches host.
+- The bar under the session list shows the host, and its sheet lists the hosts. A swipe along the bar switches host.
 - Removing a host leaves 6 seconds for Undo. It does not unpair the phone on the host.
-- Each host keeps the page it shows and the one before it. A new page replaces the shown one only after it has started.
+- Each host keeps the page it shows and the one before it. A new page that does not say it started within 10 seconds is refused, and the page before it comes back.
+
+[Pages and updates](docs/pages-and-updates.md), [the bar and the sheet](docs/the-bar.md) and [run it](docs/run-it.md) have the rest.
 
 ## Watch out
 
 - Only the app's own page pairs. A `usepico://` link fills in its form and nothing more.
 - At most 3 host web views are alive at once: [Hosts](docs/hosts.md).
 - A host's page cannot use the camera, the microphone or the motion sensors: [What a page can do](docs/what-a-page-can-do.md).
-- The app has two pages, its own and the host's: [Pages and updates](docs/pages-and-updates.md). [The bar and the sheet](docs/the-bar.md) and [Run it](docs/run-it.md) have the rest.

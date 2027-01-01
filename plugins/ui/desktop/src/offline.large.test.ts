@@ -208,7 +208,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* click(slim, /^Worked for/u);
           yield* shows(slim, "Available when connected to pico");
           yield* click(slim, "bash");
-          yield* shows(slim, "Not loaded");
+          yield* shows(slim.getByLabel("Result"), "Not loaded");
         });
         const offline = yield* launch(home.home, userData);
         yield* checkOffline(offline);

@@ -1,3 +1,4 @@
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { Seq } from "@usepico/transcript/api";
 import type { Mark } from "@usepico/unread/api";
 
@@ -33,3 +34,21 @@ export const lookedAt = (look: Look, patch: Partial<Look>) => {
     through,
   };
 };
+
+// The column of rows is drawn, so its mount keeps saying what the user sees, only for a Session page with
+// rows. The mount stops saying anything when the column goes, so what it said last does not stand then.
+export const lookOf = ({
+  model,
+  queries,
+}: {
+  readonly model: Omit<Look, "column">;
+  readonly queries: {
+    readonly rows: AsyncResult.AsyncResult<unknown, unknown>;
+    readonly page: AsyncResult.AsyncResult<{ readonly _tag: string }, unknown>;
+  };
+}): Look => ({
+  ...model,
+  column:
+    AsyncResult.isSuccess(queries.rows) &&
+    AsyncResult.getOrElse(queries.page, () => ({ _tag: "Session" }))._tag === "Session",
+});

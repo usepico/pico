@@ -11,7 +11,7 @@ import { Mark } from "@usepico/unread/api";
 import { Drafts, icon, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import { Conversation, NewWorkspace } from "../api.ts";
-import { type Look, lookedAt } from "../seen/look.ts";
+import { lookedAt, lookOf } from "../seen/look.ts";
 import styles from "./conversation.module.css";
 import { Rows } from "./rows/rows-query.ts";
 import { Ask, answerOf, askOf, decided, endedAs } from "./new-page/ask.ts";
@@ -65,24 +65,6 @@ const readOf = (session: SessionId, through: Seq) =>
   Read.make({ session, through }).pipe(
     Command.map((answered) => ConversationMessage.Answered({ through, answered })),
   );
-
-// The column of rows is drawn, so its mount keeps saying what the user sees, only for a Session page with
-// rows. The mount stops saying anything when the column goes, so what it said last does not stand then.
-const lookOf = ({
-  model,
-  queries,
-}: {
-  readonly model: Omit<Look, "column">;
-  readonly queries: {
-    readonly rows: AsyncResult.AsyncResult<unknown, unknown>;
-    readonly page: AsyncResult.AsyncResult<Page, unknown>;
-  };
-}): Look => ({
-  ...model,
-  column:
-    AsyncResult.isSuccess(queries.rows) &&
-    AsyncResult.getOrElse(queries.page, () => Page.Session())._tag === "Session",
-});
 
 export const ConversationView = Html.component({
   name: "Conversation",

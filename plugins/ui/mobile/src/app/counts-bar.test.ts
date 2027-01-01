@@ -5,7 +5,7 @@ import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import { type HostRow, OpenSession, SwitchHost } from "@usepico/ui-mobile/api";
 import { BarPage } from "@usepico/ui-mobile/bar-page";
-import type { CountsView, Line } from "./api.ts";
+import type { CountsView, Line } from "@usepico/ui-mobile/counts-api";
 
 const id = (at: number) => at.toString(16).repeat(64);
 const names = ["Harbor", "gpu-box", "lab", "studio", "atlas", "nest"];

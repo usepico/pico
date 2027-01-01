@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { HostRow } from "../../page/api.ts";
-import type { CountsView, Line } from "../api.ts";
-import { badgeText, lookOf, needsYou, sinceText, waitingText } from "./say.ts";
+import type { CountsView, Line } from "@usepico/ui-mobile/counts-api";
+import { badgeText, lookOf, needsYou, sinceText, waitingText } from "@usepico/ui-mobile/say";
 
 // The phone is in UTC in these tests, so 20:00 on 31 December 2026 is a Thursday.
 const NOW = Date.UTC(2026, 11, 31, 20, 0);

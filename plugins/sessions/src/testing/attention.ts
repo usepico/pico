@@ -1,11 +1,10 @@
-// The action pico/sessions/attention on a real pico, beside pico/devices and pico/relay, with a value that a test sets. The
+// For the tests of a client of the attention stream: the action pico/sessions/attention on a real pico, beside pico/devices and pico/relay, with a value that a test sets. The
 // real plugin needs a loop and a transcript; what the phone depends on is the action's name and its stream of values.
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Action, Plugin } from "@usepico/kernel-api";
-import type { Beside } from "@usepico/ui-page/testing";
 
 const Api = Plugin.api("pico/sessions", {
   actions: {
@@ -20,7 +19,7 @@ const Api = Plugin.api("pico/sessions", {
 export const attentionPico = Effect.gen(function* () {
   const value = yield* SubscriptionRef.make<Schema.Json>({ running: 0, waiting: [] });
   const state = { live: 0, asked: 0, peak: 0 };
-  const beside: Beside = {
+  const beside = {
     name: "@usepico/sessions",
     definition: Plugin.define(Api, {
       setup: () =>

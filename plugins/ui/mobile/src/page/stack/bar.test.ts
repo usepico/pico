@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "@effect/vitest";
-import { makeBar } from "./bar.ts";
+import { makeBar } from "@usepico/ui-mobile/back-count";
 import type { Stack } from "./stack.ts";
 
 const page = (id: string): Stack[number] => ({ id, tab: { feature: `f/${id}`, props: {} } });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { aboutOf, attentionOf, MAX_ABOUT, MAX_WAITING } from "./attention.ts";
+import { aboutOf, attentionOf, MAX_ABOUT, MAX_WAITING } from "@usepico/ui-mobile/attention";
 
 const row = (session: string, about: string | null = "Publish 2026.1231.1 to npm?") => ({
   session,

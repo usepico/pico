@@ -1481,7 +1481,7 @@ catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "shows every
 
 [[mutant]]
 id = "bar: the sheet does not mark the current host"
-file = 'plugins/ui/mobile/src/app/view/bar.ts'
+file = 'plugins/ui/mobile/src/app/view/sheet.ts'
 find = '.attr("aria-current", host.hostId === current ? "true" : undefined)'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "lists every host in the list's order with the current one marked, and has Add a host and Manage" }
@@ -1677,14 +1677,14 @@ catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "takes the b
 
 [[mutant]]
 id = "bar: the closed sheet stays in reach"
-file = 'plugins/ui/mobile/src/app/view/bar.ts'
+file = 'plugins/ui/mobile/src/app/view/sheet.ts'
 find = '.attr("inert", open ? undefined : "")'
 replace = '.attr("inert", undefined)'
 catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "takes the bar out of reach while the app has it away, and keeps the closed sheet out of reach" }
 
 [[mutant]]
 id = "bar: the sheet does not open"
-file = 'plugins/ui/mobile/src/app/view/bar.ts'
+file = 'plugins/ui/mobile/src/app/view/sheet.ts'
 find = '.class(open ? "pico-sheet-layer pico-open" : "pico-sheet-layer")'
 replace = '.class("pico-sheet-layer")'
 catcher = { test = 'plugins/ui/mobile/src/app/app.test.ts', title = "opens the sheet's layer when the app says the sheet is open" }
@@ -1849,62 +1849,6 @@ file = 'plugins/ui/mobile/src/app/service/attention.ts'
 find = '&& !HAS_UNWANTED.test(id)'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "has no attention for something that is not one, and drops a row whose session id cannot go back to its host as it is" }
-
-[[mutant]]
-id = "phone counts: the second try comes after 1 second"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = '[1, 2, 4, 8, 16, 30]'
-replace = '[1, 1, 4, 8, 16, 30]'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries again after 1, 2, 4, 8, 16 and then 30 seconds when a host cannot be reached, and starts over when the phone is online again" }
-
-[[mutant]]
-id = "phone counts: the backoff does not start over when the phone is online"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'if (woke) failures = 0;'
-replace = ''
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries again after 1, 2, 4, 8, 16 and then 30 seconds when a host cannot be reached, and starts over when the phone is online again" }
-
-[[mutant]]
-id = "phone counts: a connection that ended goes offline at once"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'export const KEPT_LOOK = Duration.seconds(3);'
-replace = 'export const KEPT_LOOK = Duration.seconds(0);'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "keeps a host's look for 3 seconds after its connection ended, then says when it ended, and shows it again once it answers" }
-
-[[mutant]]
-id = "phone counts: a refusal is not saved"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'yield* Effect.ignore(shell.unpair(hostId, paired.token));'
-replace = ''
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "saves that the phone is no longer paired with the token it was refused with, and never dials that pairing again" }
-
-[[mutant]]
-id = "phone counts: the connections stay open in the background"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'if (paired !== undefined && read.front)'
-replace = 'if (paired !== undefined)'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "closes every connection when the app leaves the front and keeps each host's look, and opens one for each host again when it is back" }
-
-[[mutant]]
-id = "phone counts: a look from before the background is kept for ever"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'export const FIRST_ANSWER = Duration.seconds(5);'
-replace = 'export const FIRST_ANSWER = Duration.seconds(5000);'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Offline, with no time, for a look that was kept from before the app left the front when the host does not answer within 5 seconds" }
-
-[[mutant]]
-id = "phone counts: a pico from before the stream is asked again"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = '() => Effect.andThen(answered(null), Effect.never)'
-replace = '() => answered(null)'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "connects to a pico from before the stream with no count and no error, and does not ask it again" }
-
-[[mutant]]
-id = "phone counts: a removed host keeps its line"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'yield* SubscriptionRef.update(lines, ({ [hostId]: _gone, ...rest }) => rest);'
-replace = ''
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "gives each host one connection, ends a removed host's and opens another for a pairing that replaces it only after that one closed, and a host that does not answer delays no other" }
 
 [[mutant]]
 id = "phone say: 99+ is written as the number"

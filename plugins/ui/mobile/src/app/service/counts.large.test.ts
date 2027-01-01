@@ -10,8 +10,8 @@ import * as TestClock from "effect/testing/TestClock";
 import { pairThrough } from "@usepico/ui-page/front-end";
 import { localRelay, picoBehind } from "@usepico/ui-page/testing/relay";
 import { Saved } from "../../page/service/which-pico.ts";
-import { attentionPico } from "../../../test/attention-pico.ts";
-import { type CountsShell, Counts } from "./counts.ts";
+import { attentionPico } from "@usepico/sessions/testing";
+import { type CountsShell, Counts } from "@usepico/ui-mobile/counts";
 
 // Real time, not the test clock: sockets and a restarting pico take it.
 const turn = Effect.andThen(

@@ -1370,6 +1370,7 @@
         "@usepico/models-ui": "workspace:*",
         "@usepico/relay-channel": "workspace:*",
         "@usepico/relay-service": "workspace:*",
+        "@usepico/sessions": "workspace:*",
         "@usepico/skills-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/workspaces": "workspace:*",

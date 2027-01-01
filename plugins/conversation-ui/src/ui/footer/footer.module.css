@@ -111,10 +111,15 @@
 /* The footer of a text that is not the last of its run shows while the pointer is on its parent, the
    element RowFooter is drawn in, or a keyboard focus is in it, and stays while an item is expanded or an
    alert is in it. Where there is no hover every footer shows. will-change keeps the opacity change off the
-   main thread's paint while rows pass under a resting pointer; a transition costs a style recalc per frame. */
+   main thread's paint while rows pass under a resting pointer; a transition costs a style recalc per frame. The
+   footer under a message has none: it lies over the steps row after it, and a composited layer over text
+   changes how the text is antialiased. */
 .footer[data-footer="earlier"],
 .footer[data-footer="message"] {
   opacity: 0;
+}
+
+.footer[data-footer="earlier"] {
   will-change: opacity;
 }
 

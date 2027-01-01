@@ -12,7 +12,7 @@ const png = Uint8Array.from([
   0xae, 0x42, 0x60, 0x82,
 ]);
 const other = Uint8Array.from([...png.slice(0, 8), 9, ...png.slice(9)]);
-const cutPng = Uint8Array.from([...png, 0xff]);
+const cutPng = Uint8Array.from([...png.slice(0, -1), 0xff]);
 
 const picture = (
   path: string,

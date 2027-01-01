@@ -10,7 +10,6 @@ import {
   resize,
   sessionRow,
   settled,
-  tabIn,
 } from "../test/layout-window.ts";
 import { FirstParty, holding, replyTo } from "../test/pico.ts";
 import { pictures } from "../test/files-ui-pictures.ts";
@@ -382,7 +381,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
           text: "report",
           start: 1,
         });
-        yield* promise(() => tabIn(window, 0, "Sessions").focus());
+        yield* promise(() => sessionRow(window, s1).focus());
         expect(yield* fieldIsFocused(window)).toBe(false);
         yield* command;
         yield* settled(

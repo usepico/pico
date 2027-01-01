@@ -77,9 +77,10 @@
       addEventListener(
         "click",
         (event) => {
-          const link = event
-            .composedPath()
-            .find((node) => node instanceof Element && node.matches("a[*|href], area[*|href]"));
+          const path = event.composedPath();
+          const link = path.find(
+            (node) => node instanceof Element && node.matches("a[*|href], area[*|href]"),
+          );
           if (!link) return;
           const address = () => link.getAttribute("href") ?? link.getAttributeNS(xlink, "href");
           const before = address();
@@ -94,12 +95,23 @@
             posted = true;
             post({ kind: "open", url });
           };
-          // The default action of a click with Ctrl or Command clears the activation of this frame as soon as the
-          // listeners have run, so this listener, added last, posts while the activation is still there. A page that
-          // stops the click before it reaches the window is posted for by the timer, as before.
-          addEventListener("click", announce, { once: true });
+          // The default action of a click with Ctrl or Command clears this frame's activation right after the
+          // dispatch, so the open is posted from the last listener of the dispatch, not from a timer.
+          const controller = new AbortController();
+          const last = (each) => {
+            if (event.cancelBubble || each.currentTarget === window) announce();
+          };
+          for (const node of path)
+            for (const capture of [true, false])
+              node.addEventListener("click", last, { capture, signal: controller.signal });
+          // Listeners after stopImmediatePropagation do not run, and a microtask runs before the default action.
+          const stop = event.stopImmediatePropagation;
+          event.stopImmediatePropagation = () => {
+            stop.call(event);
+            queueMicrotask(announce);
+          };
           setTimeout(() => {
-            removeEventListener("click", announce);
+            controller.abort();
             if (target === null) link.removeAttribute("target");
             else link.setAttribute("target", target);
             announce();

@@ -27,12 +27,13 @@ const PictureEmbed = Html.component({
     const { data, alt, inLink } = h.props;
     const target = Option.getOrUndefined(readTarget(data));
     const file = target === undefined ? undefined : pathOfHref(target.href, target.base);
+    const label = alt === "" ? (target?.href ?? "") : alt;
     return file === undefined
-      ? h.span.children(alt)
+      ? h.span.children(label)
       : FilePicture.render(h, {
           key: "picture",
           props: { path: file.path, alt, inLink },
-          fallback: () => h.span.children(alt),
+          fallback: () => h.span.children(label),
         });
   },
 });

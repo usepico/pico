@@ -70,16 +70,24 @@ const inline = (token: Token, embeds: Embeds): ReadonlyArray<Inline> => {
       return linkTo(known.href, inlines(known.tokens, embeds));
     case "image": {
       const href = decode(known.href);
-      const alt = plain(inlines(known.tokens, noEmbeds)) || known.href;
+      const written = plain(inlines(known.tokens, noEmbeds));
       const named = embeds.named.get(href);
-      const embed =
-        named ??
-        (embeds.local !== undefined && isLocalDestination(href)
+      const local =
+        named === undefined && embeds.local !== undefined && isLocalDestination(href)
           ? { path: href, type: embeds.local.type, data: { href, base: embeds.local.base } }
-          : undefined);
+          : undefined;
+      const embed = named ?? local;
       return embed === undefined
-        ? linkTo(known.href, [{ kind: "text", text: alt }])
-        : [{ kind: "embed", href, alt, type: embed.type, data: embed.data }];
+        ? linkTo(known.href, [{ kind: "text", text: written || known.href }])
+        : [
+            {
+              kind: "embed",
+              href,
+              alt: local === undefined ? written || known.href : written,
+              type: embed.type,
+              data: embed.data,
+            },
+          ];
     }
     case "checkbox":
       return [];

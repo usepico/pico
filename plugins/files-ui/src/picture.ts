@@ -63,6 +63,7 @@ export const isPdf = (head: Uint8Array) => ascii(head, 0, 5) === "%PDF-";
 const svgUnits: Readonly<Record<string, number>> = {
   "": 1,
   px: 1,
+  em: 16,
   pt: 4 / 3,
   pc: 16,
   mm: 96 / 25.4,
@@ -70,39 +71,55 @@ const svgUnits: Readonly<Record<string, number>> = {
   in: 96,
 };
 
+// A length a browser lays the root out at, 0 or less for a length it lays out as empty, and undefined for a
+// percentage, auto or anything else it takes as missing. An ex depends on the font, so it gives NaN.
 const lengthOf = (value: string | undefined) => {
-  const found = /^\s*(\d*\.?\d+)(px|pt|pc|mm|cm|in)?\s*$/u.exec(value ?? "");
-  const scale = svgUnits[found?.[2] ?? ""];
-  const length = found === null || scale === undefined ? 0 : Number(found[1]) * scale;
-  return length > 0 ? length : undefined;
+  if (/^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?ex\s*$/iu.test(value ?? "")) return Number.NaN;
+  const found = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|em|pt|pc|mm|cm|in)?\s*$/iu.exec(
+    value ?? "",
+  );
+  const scale = svgUnits[found?.[2]?.toLowerCase() ?? ""];
+  return found === null || scale === undefined ? undefined : Number(found[1]) * scale;
 };
 
 const attributeOf = (tag: string, name: string) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "u").exec(tag)?.slice(1).find(Boolean);
 
-const boxOf = (viewBox: string | undefined) => {
+const ratioOf = (viewBox: string | undefined) => {
   const [, , width, height] = (viewBox ?? "")
     .trim()
     .split(/[\s,]+/u)
     .map(Number);
   return width !== undefined && height !== undefined && width > 0 && height > 0
-    ? { width, height }
+    ? width / height
     : undefined;
 };
 
-// What a browser lays an SVG out at as a picture: its width and height, the one that is missing from the
-// ratio of its viewBox, or the viewBox itself.
+const defaultWidth = 300;
+const defaultHeight = 150;
+
+// What a browser lays an SVG out at as a picture: its width and height, and for the one that is missing the
+// ratio of its viewBox, or else 300 by 150; with neither given, the viewBox fitted into 300 by 150.
+// undefined when the file has no root yet in these bytes, or the root is empty or depends on the font.
 const svgDimensions = (head: Uint8Array): Dimensions | undefined => {
   const tag = /<svg(\s[^>]*)?>/u.exec(new TextDecoder().decode(head))?.[0];
   if (tag === undefined) return undefined;
   const width = lengthOf(attributeOf(tag, "width"));
   const height = lengthOf(attributeOf(tag, "height"));
-  const box = boxOf(attributeOf(tag, "viewBox"));
-  if (width !== undefined && height !== undefined) return { width, height };
-  if (box === undefined) return undefined;
-  if (width !== undefined) return { width, height: (width * box.height) / box.width };
-  if (height !== undefined) return { width: (height * box.width) / box.height, height };
-  return box;
+  const ratio = ratioOf(attributeOf(tag, "viewBox"));
+  const found =
+    width !== undefined && height !== undefined
+      ? { width, height }
+      : width !== undefined
+        ? { width, height: ratio === undefined ? defaultHeight : width / ratio }
+        : height !== undefined
+          ? { width: ratio === undefined ? defaultWidth : height * ratio, height }
+          : ratio === undefined
+            ? { width: defaultWidth, height: defaultHeight }
+            : ratio >= defaultWidth / defaultHeight
+              ? { width: defaultWidth, height: defaultWidth / ratio }
+              : { width: defaultHeight * ratio, height: defaultHeight };
+  return found.width > 0 && found.height > 0 ? found : undefined;
 };
 
 const rasterDimensions = async (head: Uint8Array): Promise<Dimensions | undefined> => {
@@ -115,15 +132,18 @@ const rasterDimensions = async (head: Uint8Array): Promise<Dimensions | undefine
 };
 
 // The size a picture shows at, from the first bytes of its file, or undefined when they do not tell it.
-// A JPEG's size sits after its EXIF block, which may be longer than the head, so a JPEG whose head tells
-// nothing is looked at again with more of its file.
+// A JPEG's size sits after its EXIF block and an SVG's root may follow a long comment, so one whose
+// head tells nothing is looked at again with more of its file.
 export const dimensionsOf = async (
   path: string,
   head: Uint8Array,
   more: () => Promise<Uint8Array>,
 ): Promise<Dimensions | undefined> => {
   const type = pictureType(head);
-  if (type === undefined) return isSvgName(path) ? svgDimensions(head) : undefined;
+  if (type === undefined) {
+    if (!isSvgName(path)) return undefined;
+    return svgDimensions(head) ?? svgDimensions(await more());
+  }
   const found = await rasterDimensions(head);
   return found === undefined && type === "image/jpeg" ? rasterDimensions(await more()) : found;
 };

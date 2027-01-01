@@ -117,8 +117,14 @@ describe("a picture in a text", () => {
         const set = (path: string, state: Parameters<typeof world.state>[1], bytes = png) =>
           Effect.andThen(world.file(path, bytes), world.state(path, state));
         yield* set("/w/none.png", { _tag: "Missing" });
-        yield* set("/w/locked.png", { _tag: "Unreadable", reason: "permission denied" });
-        yield* set("/w/dir", { _tag: "Found", file: { kind: "directory", path: "/w/dir" } });
+        yield* set("/w/locked.png", {
+          _tag: "Unreadable",
+          reason: "permission denied",
+        });
+        yield* set("/w/dir", {
+          _tag: "Found",
+          file: { kind: "directory", path: "/w/dir" },
+        });
         yield* set("/w/a.pdf", picture("/w/a.pdf", 9, "v", undefined, "binary"), pdf());
         yield* set("/w/cut.png", picture("/w/cut.png", cutPng.length), cutPng);
         yield* set("/w/huge.png", picture("/w/huge.png", 24 * 1048576, "h", undefined));
@@ -244,6 +250,7 @@ describe("a picture in a text", () => {
         yield* world.state(dock, picture(dock, other.length, "v2", { width: 10, height: 30 }));
         yield* settled(() => world.held.length === 1);
         expect(imgs(element)[0]?.getAttribute("src")).toBe(before);
+        expect(frames(element)[0]?.querySelector("span")?.getAttribute("style")).toContain("40px");
         yield* world.held[0]?.answer(other) ?? Effect.void;
         yield* settled(() => imgs(element)[0]?.getAttribute("src") !== before);
         expect(frames(element)[0]?.querySelector("span")?.getAttribute("style")).toContain("10px");
@@ -251,6 +258,89 @@ describe("a picture in a text", () => {
         yield* TestClock.adjust("2 seconds");
         expect(revoked).toStrictEqual([before]);
         expect([...live.keys()]).toStrictEqual([imgs(element)[0]?.getAttribute("src")]);
+      }),
+  );
+
+  it.effect(
+    "draws no object URL that is revoked, when its tab is hidden for longer than an entry is kept and shown again",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world, live } = yield* withDock;
+        const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        (element as unknown as HTMLElement).style.display = "none";
+        yield* TestClock.adjust("10 seconds");
+        const gone: Array<string> = [];
+        (element as unknown as HTMLElement).style.display = "";
+        yield* settled(() => {
+          gone.push(
+            ...imgs(element).flatMap((each) => {
+              const src = each.getAttribute("src") ?? "";
+              return live.has(src) ? [] : [src];
+            }),
+          );
+          return imgs(element).length === 1;
+        });
+        expect(gone).toStrictEqual([]);
+      }),
+  );
+
+  it.effect("revokes the URL of a picture whose check a newer version interrupts", () =>
+    Effect.gen(function* () {
+      const { screen, world, live } = yield* withDock;
+      const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
+      yield* settled(() => frames(element).length === 1);
+      screen.near(frames(element)[0] as Element, true);
+      yield* settled(() => imgs(element).length === 1);
+      const first = imgs(element)[0]?.getAttribute("src");
+      yield* world.file(dock, cutPng);
+      yield* world.state(dock, picture(dock, cutPng.length, "v2"));
+      yield* settled(() => world.reads.length === 2);
+      yield* quiet;
+      expect(live.size).toBe(2);
+      yield* world.file(dock, other);
+      yield* world.state(dock, picture(dock, other.length, "v3"));
+      yield* settled(() => imgs(element)[0]?.getAttribute("src") !== first);
+      yield* TestClock.adjust("5 seconds");
+      expect([...live.keys()]).toStrictEqual([imgs(element)[0]?.getAttribute("src")]);
+    }),
+  );
+
+  it.effect(
+    "gives a picture with empty alt text an empty alt attribute, and the file's name when it is not drawn",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world } = yield* withDock;
+        yield* world.state("/w/none.png", { _tag: "Missing" });
+        const { element } = yield* showPictures(
+          [
+            { path: dock, alt: "" },
+            { path: "/w/none.png", alt: "" },
+          ],
+          world,
+        );
+        yield* settled(() => frames(element).length === 2);
+        for (const frame of frames(element)) screen.near(frame, true);
+        yield* settled(() => imgs(element).length === 1);
+        expect(imgs(element)[0]?.getAttribute("alt")).toBe("");
+        yield* settled(() => frames(element)[1]?.textContent === "none.png (file not found)");
+      }),
+  );
+
+  it.effect(
+    "reads a picture under the absolute path its description names, not the path as written",
+    () =>
+      Effect.gen(function* () {
+        const { screen, world } = yield* withDock;
+        yield* world.file("/home/u/pics/a.png", png);
+        yield* world.state("~/pics/a.png", picture("/home/u/pics/a.png", png.length));
+        const { element } = yield* showPictures([{ path: "~/pics/a.png", alt: "A" }], world);
+        yield* settled(() => frames(element).length === 1);
+        screen.near(frames(element)[0] as Element, true);
+        yield* settled(() => imgs(element).length === 1);
+        expect(world.reads).toStrictEqual([{ path: "/home/u/pics/a.png", length: readLimit }]);
       }),
   );
 

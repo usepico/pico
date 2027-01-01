@@ -14,6 +14,7 @@ import {
   picturesHome,
   startSampling,
   stopSampling,
+  svgForms,
   urlCounts,
 } from "../test/markdown-pictures.ts";
 import { FirstParty, startDaemon } from "../test/pico.ts";
@@ -43,8 +44,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() =>
             drawnPictures.evaluateAll((all) => all.map((each) => (each as HTMLImageElement).alt)),
           ),
-          (alts) =>
-            ["Dock", "../logo.svg", "x", "y", "z", "q", "wide"].every((alt) => alts.includes(alt)),
+          (alts) => ["Dock", "", "x", "y", "z", "q", "wide"].every((alt) => alts.includes(alt)),
           "30 seconds",
         );
         const shown = yield* promise(() =>
@@ -57,7 +57,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(shown.map(({ alt }) => alt).slice(0, 7)).toStrictEqual([
           "Dock",
-          "../logo.svg",
+          "",
           "x",
           "y",
           "z",
@@ -77,6 +77,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "gone (file not found)",
           "dir (not an image)",
           "pdf (not an image)",
+          "#top",
           "cut (contains errors)",
           "huge (21 MiB, more than 20 MiB)",
         ])
@@ -99,6 +100,45 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => body.locator('[role="alert"], [role="status"]').count())).toBe(
           0,
         );
+      }).pipe(Effect.scoped),
+    420_000,
+  );
+
+  it.effect(
+    "reserve the box of an SVG at the size Chromium lays the file out at, whatever its root tells",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* picturesHome();
+        yield* startDaemon(home);
+        const window = yield* demoWindow(home);
+        yield* shownOnLinux(window);
+        yield* opener(window, "svgs.md");
+        const body = bodyOf(window, "svgs.md");
+        yield* settled(
+          promise(() => body.locator("img").count()),
+          (count) => count === Object.keys(svgForms).length,
+          "30 seconds",
+        );
+        yield* Effect.sleep("2 seconds");
+        const sizes = yield* promise(() =>
+          body.locator("img").evaluateAll((all) =>
+            all.map((each) => {
+              const img = each as HTMLImageElement;
+              const { width, height } = img.getBoundingClientRect();
+              return {
+                alt: img.alt,
+                width,
+                height,
+                natural: [img.naturalWidth, img.naturalHeight],
+              };
+            }),
+          ),
+        );
+        expect(sizes.length).toBe(Object.keys(svgForms).length);
+        for (const { alt, width, height, natural } of sizes) {
+          expect(Math.abs(width - (natural[0] ?? 0)), `${alt} width`).toBeLessThanOrEqual(1);
+          expect(Math.abs(height - (natural[1] ?? 0)), `${alt} height`).toBeLessThanOrEqual(1);
+        }
       }).pipe(Effect.scoped),
     420_000,
   );
@@ -214,6 +254,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         yield* settled(places(), ({ pictures }) => pictures.at(-1)?.drawn === true, "30 seconds");
+
+        yield* opener(window, "table.md");
+        const rows = bodyOf(window, "table.md");
+        yield* promise(() => rows.locator('img[alt="r1"]').waitFor({ timeout: 30_000 }));
+        yield* Effect.sleep("2 seconds");
+        const drawnRows = yield* promise(() => rows.locator("img").count());
+        expect(drawnRows).toBeGreaterThan(0);
+        expect(drawnRows).toBeLessThan(40);
       }).pipe(Effect.scoped),
     420_000,
   );

@@ -1559,35 +1559,7 @@ id = 'files-ui: a point is a pixel in an SVG'
 file = 'plugins/files-ui/src/picture.ts'
 find = 'pt: 4 / 3,'
 replace = 'pt: 1,'
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
-
-[[mutant]]
-id = 'files-ui: an SVG with a width and no height has the height of its viewBox'
-file = 'plugins/files-ui/src/picture.ts'
-find = 'height: (width * box.height) / box.width'
-replace = 'height: box.height'
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
-
-[[mutant]]
-id = 'files-ui: an SVG with a height and no width has the width of its viewBox'
-file = 'plugins/files-ui/src/picture.ts'
-find = 'width: (height * box.width) / box.height'
-replace = 'width: box.width'
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
-
-[[mutant]]
-id = 'files-ui: an SVG with only a viewBox has no size'
-file = 'plugins/files-ui/src/picture.ts'
-find = '  return box;'
-replace = '  return undefined;'
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
-
-[[mutant]]
-id = 'files-ui: a file that is not named .svg may be an SVG'
-file = 'plugins/files-ui/src/picture.ts'
-find = 'isSvgName(path) ? svgDimensions(head) : undefined'
-replace = 'svgDimensions(head)'
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as a browser lays it out, and none when its root tells nothing" }
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
 
 [[mutant]]
 id = 'files-ui: the description leaves out the size of a picture'
@@ -1607,10 +1579,10 @@ catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the s
 id = 'files-ui: a picture inside a link is a link too'
 file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = '''inLink
-            ? alt
+            ? label
             : OpenLink('''
 replace = '''false
-            ? alt
+            ? label
             : OpenLink('''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "shows the alt text as a link to the file's page, and as plain text inside a link" }
 
@@ -1750,13 +1722,6 @@ replace = 'if (true) Queue.offerUnsafe(queue, { _tag: "Offline", path });'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture seen before from the copy this device kept while pico is away, and says a picture never seen is available when connected" }
 
 [[mutant]]
-id = 'files-ui: the object URLs of a picture are not revoked when its entry ends'
-file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = '[...retiring, ...(held === undefined ? [] : [held])]'
-replace = '[...retiring]'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives the bytes up and revokes their URL when the picture is far again, keeping its box" }
-
-[[mutant]]
 id = 'files-ui: no Feature draws a picture'
 file = 'plugins/files-ui/src/ui.ts'
 find = 'FilePicture.toLayer(InlinePicture),'
@@ -1769,3 +1734,116 @@ file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = 'debounce: "200 millis",'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reads nothing of a picture that is near for less than 200 ms, as when the page scrolls past it" }
+
+[[mutant]]
+id = 'files-ui: an SVG with a width and no height is as high as a browser defaults to'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'height: ratio === undefined ? defaultHeight : width / ratio'
+replace = 'height: ratio === undefined ? 0 : width / ratio'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: an SVG with a height and no width is as wide as a browser defaults to'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'width: ratio === undefined ? defaultWidth : height * ratio'
+replace = 'width: ratio === undefined ? 0 : height * ratio'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: an SVG whose root tells no size has the default size of a browser'
+file = 'plugins/files-ui/src/picture.ts'
+find = '? { width: defaultWidth, height: defaultHeight }'
+replace = '? { width: 0, height: 0 }'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: an SVG with only a viewBox is fitted into the default size'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'ratio >= defaultWidth / defaultHeight'
+replace = 'ratio >= 1e9'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: the root of an SVG that comes after the first bytes is looked for in more of the file'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'return svgDimensions(head) ?? svgDimensions(await more());'
+replace = 'return svgDimensions(head);'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: an em is not a length of an SVG'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''  em: 16,
+'''
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: an SVG sized in ex has a size'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'return Number.NaN;'
+replace = 'return undefined;'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: an SVG that is empty has a size'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'return found.width > 0 && found.height > 0 ? found : undefined;'
+replace = 'return found;'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: a file that is not named .svg may be an SVG'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'if (!isSvgName(path)) return undefined;'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: the object URL of a picture a newer version interrupts is not revoked'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'Effect.suspend(() => (adopted ? Effect.void : Scope.close(scope, Exit.void))),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "revokes the URL of a picture whose check a newer version interrupts" }
+
+[[mutant]]
+id = 'files-ui: the object URLs of a picture are not revoked when its entry ends'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'const scope = yield* Scope.fork(outer);'
+replace = 'const scope = yield* Scope.make();'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives the bytes up and revokes their URL when the picture is far again, keeping its box" }
+
+[[mutant]]
+id = 'files-ui: a picture draws an object URL that is revoked'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'const drawn = latest?._tag === "Drawn" && !isLive(latest.url) ? undefined : latest;'
+replace = 'const drawn = latest;'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws no object URL that is revoked, when its tab is hidden for longer than an entry is kept and shown again" }
+
+[[mutant]]
+id = 'files-ui: a picture with no alt text has no name'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'const label = alt === "" ? basename(path) : alt;'
+replace = 'const label = alt;'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives a picture with empty alt text an empty alt attribute, and the file's name when it is not drawn" }
+
+[[mutant]]
+id = 'files-ui: a picture with no alt text has the name of its file as its alt attribute'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = 'h.img.class(styles.image).attr("alt", alt)'
+replace = 'h.img.class(styles.image).attr("alt", label)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives a picture with empty alt text an empty alt attribute, and the file's name when it is not drawn" }
+
+[[mutant]]
+id = 'files-ui: a picture is read under the path as written'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'reading(file.path, "bytes", screen)'
+replace = 'reading(path, "bytes", screen)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reads a picture under the absolute path its description names, not the path as written" }
+
+[[mutant]]
+id = 'files-ui: the box takes the size of the newest description while the old picture is drawn'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = '? drawn.dimensions'
+replace = '? (file?.kind === "file" ? file.dimensions : undefined)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the old picture while the new version loads and is checked, then swaps and revokes the old URL" }

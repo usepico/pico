@@ -179,6 +179,17 @@ describe("parse", () => {
     expect(parse("![a](a.png)", [], { type: frame, base: null })).toStrictEqual([
       paragraph("0", local("a.png", "a", null)),
     ]);
+    expect(
+      parse("![](a.png) ![](named.png)", [at("named.png", "named")], { type: frame, base: null }),
+    ).toStrictEqual([
+      paragraph("0", local("a.png", "", null), text(" "), {
+        kind: "embed",
+        href: "named.png",
+        alt: "named.png",
+        type: frame,
+        data: "named",
+      }),
+    ]);
   });
 
   it("labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone", () => {

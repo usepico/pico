@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import { Copies, Daemon } from "@usepico/ui/client";
 import { isSvgName } from "../../picture.ts";
-import { ContentHash, FileState } from "../../schemas.ts";
+import { ContentHash, Dimensions, FileState } from "../../schemas.ts";
 import { describing } from "../kept/described.ts";
 import { objectUrl } from "./object-url.ts";
 import { Offline } from "../queries.ts";
@@ -42,6 +42,7 @@ export const Drawn = Schema.Union([
     path: Schema.String,
     url: Schema.String,
     hash: ContentHash,
+    dimensions: Schema.optionalKey(Dimensions),
   }),
   Schema.Struct({ _tag: Schema.tag("Broken"), path: Schema.String }),
   Schema.Struct({ _tag: Schema.tag("Offline"), path: Schema.String }),
@@ -57,6 +58,7 @@ export class Pixels extends Query.StreamService<Pixels>()("pico/files-ui/Pixels"
 }) {}
 
 type Found = Extract<FileState, { readonly _tag: "Found" }>["file"];
+type Whole = Extract<Found, { readonly kind: "file" }>;
 
 export const isPicture = (file: Found) =>
   file.kind === "file" && (file.content === "image" || isSvgName(file.path));
@@ -72,43 +74,42 @@ const pixelsOf = (
       let screen: ContentHash | null = null;
       const outer = yield* Effect.scope;
       let held: Scope.Closeable | undefined;
-      const retiring = new Set<Scope.Closeable>();
-      yield* Effect.addFinalizer(() =>
-        Effect.forEach([...retiring, ...(held === undefined ? [] : [held])], (scope) =>
-          Scope.close(scope, Exit.void),
-        ),
-      );
-      const draw = (data: Uint8Array, hash: ContentHash) =>
+      const draw = (file: Whole, data: Uint8Array, hash: ContentHash) =>
         Effect.gen(function* () {
-          const scope = yield* Scope.make();
-          const { url, whole } = yield* objectUrl(path, data).pipe(Scope.provide(scope));
-          if (!whole && held !== undefined) yield* Effect.sleep(patience);
-          if (!whole) {
-            yield* Scope.close(scope, Exit.void);
-            return void Queue.offerUnsafe(queue, { _tag: "Broken", path });
-          }
-          Queue.offerUnsafe(queue, { _tag: "Drawn", path, url, hash });
-          screen = hash;
-          const old = held;
-          held = scope;
-          if (old !== undefined) {
-            retiring.add(old);
-            yield* Effect.sleep(handover).pipe(
-              Effect.andThen(
-                Effect.suspend(() =>
-                  retiring.delete(old) ? Scope.close(old, Exit.void) : Effect.void,
-                ),
-              ),
-              Effect.forkIn(outer),
-            );
-          }
+          const scope = yield* Scope.fork(outer);
+          let adopted = false;
+          yield* Effect.gen(function* () {
+            const { url, whole } = yield* objectUrl(file.path, data).pipe(Scope.provide(scope));
+            if (!whole && held !== undefined) yield* Effect.sleep(patience);
+            if (!whole) return void Queue.offerUnsafe(queue, { _tag: "Broken", path });
+            Queue.offerUnsafe(queue, {
+              _tag: "Drawn",
+              path,
+              url,
+              hash,
+              ...(file.dimensions === undefined ? {} : { dimensions: file.dimensions }),
+            });
+            screen = hash;
+            const old = held;
+            held = scope;
+            adopted = true;
+            if (old !== undefined)
+              yield* Effect.sleep(handover).pipe(
+                Effect.andThen(Scope.close(old, Exit.void)),
+                Effect.forkIn(outer),
+              );
+          }).pipe(
+            Effect.ensuring(
+              Effect.suspend(() => (adopted ? Effect.void : Scope.close(scope, Exit.void))),
+            ),
+          );
         });
-      const read = () =>
-        reading(path, "bytes", screen).pipe(
+      const read = (file: Whole) =>
+        reading(file.path, "bytes", screen).pipe(
           Stream.runForEach((message) => {
             switch (message._tag) {
               case "Got":
-                return draw(message.data, message.hash);
+                return draw(file, message.data, message.hash);
               case "Offline":
                 return Effect.sync(() => {
                   if (screen === null) Queue.offerUnsafe(queue, { _tag: "Offline", path });
@@ -137,7 +138,7 @@ const pixelsOf = (
                 : Stream.empty,
             ),
             Stream.changesWith((a, b) => a.version === b.version),
-            Stream.switchMap(() => Stream.fromEffect(read())),
+            Stream.switchMap((file) => Stream.fromEffect(read(file))),
           ),
           () => Effect.void,
         ).pipe(Effect.catch((message) => Queue.fail(queue, message))),

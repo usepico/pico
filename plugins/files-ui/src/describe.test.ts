@@ -262,7 +262,7 @@ it.live(
 );
 
 it.live(
-  "gives the size of an SVG as a browser lays it out, and none when its root tells nothing",
+  "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font",
   () =>
     Effect.gen(function* () {
       const svg = (attributes: string, before = "") =>
@@ -280,6 +280,14 @@ it.live(
           ["g.svg", svg('width="50"')],
           ["h.svg", svg("")],
           ["i.svg", svg('viewBox="0 0 0 5"')],
+          ["k.svg", svg('height="50"')],
+          ["l.svg", svg('viewBox="0 0 30 20"')],
+          ["m.svg", svg('width="2em" height="1E2"')],
+          ["n.svg", svg('width="2ex" height="20"')],
+          ["o.svg", svg('width="0" height="20"')],
+          ["p.svg", svg('width="50%" viewBox="0 0 30 20"')],
+          ["q.svg", svg('width="50" viewBox="0 0 30px 20px"')],
+          ["r.svg", svg('width="120" height="40"', `<!--${"x".repeat(9000)}-->`)],
           ["j.txt", svg('width="120" height="40"')],
         ]),
       ).toStrictEqual({
@@ -288,10 +296,18 @@ it.live(
         "c.svg": { width: 300, height: 100 },
         "d.svg": { width: 150, height: 50 },
         "e.svg": { width: 150, height: 50 },
-        "f.svg": { width: 30, height: 20 },
-        "g.svg": null,
-        "h.svg": null,
-        "i.svg": null,
+        "f.svg": { width: 225, height: 150 },
+        "g.svg": { width: 50, height: 150 },
+        "h.svg": { width: 300, height: 150 },
+        "i.svg": { width: 300, height: 150 },
+        "k.svg": { width: 300, height: 50 },
+        "l.svg": { width: 225, height: 150 },
+        "m.svg": { width: 32, height: 100 },
+        "n.svg": null,
+        "o.svg": null,
+        "p.svg": { width: 225, height: 150 },
+        "q.svg": { width: 50, height: 150 },
+        "r.svg": { width: 120, height: 40 },
         "j.txt": null,
       });
     }),

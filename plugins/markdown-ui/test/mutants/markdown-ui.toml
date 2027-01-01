@@ -188,8 +188,8 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = "markdown-ui: an image's label is its alt as written"
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'const alt = plain(inlines(known.tokens, noEmbeds)) || known.href;'
-replace = 'const alt = known.text || known.href;'
+find = 'const written = plain(inlines(known.tokens, noEmbeds));'
+replace = 'const written = known.text;'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone" }
 
 [[mutant]]
@@ -291,15 +291,15 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a te
 [[mutant]]
 id = 'markdown-ui: an image shows no text in its link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'children: [{ kind: "text", text: each.alt }]'
+find = 'children: [{ kind: "text", text: label }]'
 replace = 'children: []'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin draws its embed' }
 
 [[mutant]]
 id = 'markdown-ui: an image in a link is a link in a link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'if (inLink) return h.span.children(each.alt);'
-replace = 'if (false) return h.span.children(each.alt);'
+find = 'if (inLink) return h.span.children(label);'
+replace = 'if (false) return h.span.children(label);'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin draws its embed' }
 
 [[mutant]]
@@ -641,3 +641,25 @@ file = 'plugins/markdown-ui/src/ui/markdown.ts'
 find = '{ type: localEmbed, base: base ?? null }'
 replace = '{ type: localEmbed, base: null }'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "draws the local embed of each image with a local destination with the base of the text" }
+
+[[mutant]]
+id = 'markdown-ui: a local image with no alt text is given to its embed with its destination as text'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'alt: local === undefined ? written || known.href : written,'
+replace = 'alt: written || known.href,'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: an image with no alt text and no drawn embed is a link with no text'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'const label = each.alt === "" ? each.href : each.alt;'
+replace = 'const label = each.alt;'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "hands an image with empty alt text to its embed as empty text, and links it by its destination while no plugin draws the embed" }
+
+[[mutant]]
+id = 'markdown-ui: a table box scrolls vertically too'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''  overflow-y: hidden;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "read the pictures within one view of the page and leave the farther ones as boxes until the page scrolls to them" }

@@ -8,7 +8,9 @@ import * as Html from "effect/ui/html/Html";
 import { OpenLink, WatchShown } from "@usepico/ui/client";
 import { FilePicture } from "../../api.ts";
 import { readLimit } from "../../schemas.ts";
+import { basename } from "../names.ts";
 import { mebibytes } from "../size.ts";
+import { isLive } from "./object-url.ts";
 import { Drawn, isPicture, Pictured, Pixels, pictureQueries } from "./picture-queries.ts";
 import { NearView } from "../shown.ts";
 import styles from "./picture.module.css";
@@ -69,26 +71,34 @@ export const InlinePicture = Html.component({
     },
     view: (h, model) => {
       const { path, alt, inLink } = h.props;
+      const label = alt === "" ? basename(path) : alt;
       const own = <A extends { readonly path: string }>(value: A | undefined) =>
         value?.path === path ? value : undefined;
       const seen = own(
         Option.getOrUndefined(AsyncResult.value(h.queries.pictured)) ?? model.last ?? undefined,
       );
-      const drawn: Drawn | undefined = own(
+      const latest: Drawn | undefined = own(
         Option.getOrUndefined(AsyncResult.value(h.queries.pixels)),
       );
+      const drawn = latest?._tag === "Drawn" && !isLive(latest.url) ? undefined : latest;
       const state = seen?.state;
       const file = state?._tag === "Found" ? state.file : undefined;
-      const dimensions = file?.kind === "file" ? file.dimensions : undefined;
+      const dimensions =
+        drawn?._tag === "Drawn"
+          ? drawn.dimensions
+          : file?.kind === "file"
+            ? file.dimensions
+            : undefined;
 
       const words = (reason: string) =>
         h.span.children(
           inLink
-            ? alt
+            ? label
             : OpenLink(h, {
                 key: "open",
                 props: { href: hrefOf(path), base: null, plain: "reuse" },
-                view: (opener) => opener.frame(opener.link(h.a.class(styles.opens))).children(alt),
+                view: (opener) =>
+                  opener.frame(opener.link(h.a.class(styles.opens))).children(label),
               }),
           reason !== "" && h.span.class(styles.reason).children(` (${reason})`),
         );
@@ -109,7 +119,7 @@ export const InlinePicture = Html.component({
           );
 
       const picture = () => {
-        if (state === undefined) return h.span.children(alt);
+        if (state === undefined) return h.span.children(label);
         if (state._tag === "Offline") return words("available when connected to pico");
         if (state._tag === "Missing") return words("file not found");
         if (state._tag === "Unreadable") return words(`cannot be read: ${state.reason}`);
@@ -121,7 +131,7 @@ export const InlinePicture = Html.component({
         if (drawn?._tag === "Failed") return words(`cannot be read: ${drawn.message}`);
         if (drawn?._tag === "Offline") return words("available when connected to pico");
         if (drawn?._tag === "Drawn") return box(drawn.url);
-        return dimensions === undefined ? h.span.children(alt) : box();
+        return dimensions === undefined ? h.span.children(label) : box();
       };
       return h.span
         .onMount(WatchShown().pipe(Mount.map((shown) => Message.Shown({ shown }))))

@@ -322,6 +322,26 @@ describe("Markdown", () => {
   );
 
   it.effect(
+    "hands an image with empty alt text to its embed as empty text, and links it by its destination while no plugin draws the embed",
+    () =>
+      Effect.gen(function* () {
+        const drawn = yield* show(
+          { text: "![](img/a.png)", base: "/w/docs", localEmbed: ActionName.make(frame) },
+          [framesUi],
+        );
+        yield* settled(() => drawn.querySelectorAll('[role="img"]').length === 1);
+        expect(drawn.querySelector('[role="img"]')?.textContent).toBe(" ");
+        const bare = yield* show({
+          text: "![](img/a.png)",
+          base: "/w/docs",
+          localEmbed: ActionName.make(frame),
+        });
+        yield* settled(() => bare.querySelectorAll("a").length === 1);
+        expect(bare.querySelector("a")?.textContent).toBe("img/a.png");
+      }),
+  );
+
+  it.effect(
     "draws the local embed of each image with a local destination with the base of the text",
     () =>
       Effect.gen(function* () {

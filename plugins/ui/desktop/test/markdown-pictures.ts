@@ -17,7 +17,7 @@ const guideText = (abs: string) =>
       abs +
       "/photo.jpg>) ![y](~/pics/a.webp) ![z](<img/two words.png>) ![q](img/two%20words.png)",
     "![wide](img/wide.png)",
-    "![gone](img/missing.png) ![dir](img/folder) ![pdf](doc.pdf) ![cut](img/broken.png) ![huge](img/huge.png)",
+    "![](#top) ![gone](img/missing.png) ![dir](img/folder) ![pdf](doc.pdf) ![cut](img/broken.png) ![huge](img/huge.png)",
     "[![Linked](img/dock.png)](https://example.com/linked) [![Lost](img/missing.png)](https://example.com/lost)",
     "| a | b |\n|---|---|\n| ![cell](img/dock.png) | text |",
     "- item ![li](img/dock.png)",
@@ -28,6 +28,35 @@ const guideText = (abs: string) =>
   ].join("\n\n");
 
 const mebibyte = 1_048_576;
+
+const svgRoot = (attributes: string, lead = "") =>
+  `<?xml version="1.0"?>${lead}<svg xmlns="http://www.w3.org/2000/svg" ${attributes}><rect width="5" height="5" fill="#3a7"/></svg>`;
+
+// Roots that tell their size in each way an SVG can, the last after a comment longer than the 8 KiB a file is first read for.
+export const svgForms: Readonly<Record<string, string>> = {
+  both: svgRoot('width="120" height="40"'),
+  units: svgRoot('width="1in" height="12pt" viewBox="0 0 1 1"'),
+  box: svgRoot('viewBox="0 0 300 100"'),
+  wide: svgRoot('width="150" viewBox="0 0 300 100"'),
+  high: svgRoot('height="50" viewBox="0, 0, 300, 100"'),
+  percent: svgRoot('width="100%" height="50%" viewBox="0 0 30 20"'),
+  onlyWidth: svgRoot('width="50"'),
+  onlyHeight: svgRoot('height="50"'),
+  none: svgRoot(""),
+  ems: svgRoot('width="2em" height="3em"'),
+  late: svgRoot('width="120" height="40"', `<!--${"x".repeat(9000)}-->`),
+};
+
+const svgsText = Object.keys(svgForms)
+  .map((name) => `![${name}](svgs/${name}.svg)`)
+  .join("\n\n");
+
+// A picture in each of 100 rows of a table, which sits in a box of its own that scrolls sideways.
+const tableText = [
+  "| row | picture |",
+  "|---|---|",
+  ...Array.from({ length: 100 }, (_, at) => `| ${at + 1} | ![r${at + 1}](img/dock.png) |`),
+].join("\n");
 
 // A picture after every fourth of 160 paragraphs, so that some are within a view of the top and some are far.
 const tallText = Array.from({ length: 160 }, (_, at) =>
@@ -50,6 +79,11 @@ export const picturesHome = (extra: ReadonlyArray<Opening> = [], toml = "") =>
         await mkdir(dir, { recursive: true });
       await writeFile(`${data}/docs/guide.md`, guideText(abs));
       await writeFile(`${data}/docs/tall.md`, tallText);
+      await writeFile(`${data}/docs/table.md`, tableText);
+      await writeFile(`${data}/docs/svgs.md`, svgsText);
+      await mkdir(`${data}/docs/svgs`, { recursive: true });
+      for (const [name, text] of Object.entries(svgForms))
+        await writeFile(`${data}/docs/svgs/${name}.svg`, text);
       await writeFile(`${data}/docs/img/dock.png`, dock);
       await writeFile(`${data}/docs/img/two words.png`, png);
       await writeFile(`${data}/docs/img/wide.png`, wide);
@@ -78,6 +112,8 @@ export const picturesHome = (extra: ReadonlyArray<Opening> = [], toml = "") =>
         { label: "guide.md", path: `${data}/docs/guide.md` },
         { label: "a.md", path: `${data}/other/a.md` },
         { label: "tall.md", path: `${data}/docs/tall.md` },
+        { label: "table.md", path: `${data}/docs/table.md` },
+        { label: "svgs.md", path: `${data}/docs/svgs.md` },
         ...extra,
       ]),
     );
@@ -123,15 +159,23 @@ export const instrument = (window: Window) =>
 export const urlCounts = (window: Window) =>
   promise(() =>
     window.page.evaluate(
-      () => (globalThis as unknown as { pictures: { created: number; revoked: number } }).pictures,
+      () =>
+        (
+          globalThis as unknown as {
+            pictures: { created: number; revoked: number };
+          }
+        ).pictures,
     ),
   );
 
 interface Frame {
+  readonly t: number;
   readonly scrollTop: number;
+  readonly empty: number;
   readonly pictures: ReadonlyArray<{
     readonly alt: string;
     readonly drawn: boolean;
+    readonly broken: boolean;
     readonly width: number;
     readonly height: number;
   }>;
@@ -144,18 +188,22 @@ export const startSampling = (window: Window, name: string) =>
       const frames: Array<Frame> = [];
       let running = true;
       const tick = () => {
-        const body = [...document.querySelectorAll(`[role=region][aria-label="${label}"]`)].find(
-          (each) =>
-            (each as HTMLElement).offsetParent !== null && each.querySelector("img") !== null,
-        );
+        const body = [
+          ...document.querySelectorAll(`[role=region][tabindex="0"][aria-label="${label}"]`),
+        ].find((each) => (each as HTMLElement).offsetParent !== null);
         if (body !== undefined)
           frames.push({
+            t: performance.now(),
             scrollTop: body.scrollTop,
+            empty: [...body.querySelectorAll("[data-testid='files-ui/picture']")].filter(
+              (box) => box.querySelector("img") === null,
+            ).length,
             pictures: [...body.querySelectorAll("img")].map((img) => {
               const { width, height } = img.getBoundingClientRect();
               return {
                 alt: img.alt,
                 drawn: img.complete && img.naturalWidth > 0,
+                broken: img.complete && img.naturalWidth === 0,
                 width,
                 height,
               };

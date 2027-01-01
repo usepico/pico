@@ -209,7 +209,7 @@ export const readCurrent = (home: string) =>
   );
 
 // Makes the page of a start that is ready the one windows open, and removes every page but it and the
-// one before, whose files an open window may still load.
+// one before, whose files an open window may still load. Only the holder of the home's lock may call it.
 export const openPage = (home: string, started: Started) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

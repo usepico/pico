@@ -255,8 +255,8 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 [[mutant]]
 id = "html-ui: a link whose page handler cancels the click is still opened"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (url !== null && !event.defaultPrevented) post({ kind: "open", url });'
-replace = 'if (url !== null) post({ kind: "open", url });'
+find = 'if (posted || url === null || event.defaultPrevented) return;'
+replace = 'if (posted || url === null) return;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
@@ -297,12 +297,8 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vi
 [[mutant]]
 id = "html-ui: a click is decided before the page has handled it"
 file = 'plugins/ui/src/frame/frame.html'
-find = '''
-          setTimeout(() => {
-            if (target === null)'''
-replace = '''
-          queueMicrotask(() => {
-            if (target === null)'''
+find = 'addEventListener("click", announce, { once: true });'
+replace = 'announce();'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
@@ -394,3 +390,10 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'scrollTo({ top: wanted, behavior: "instant" });'
 replace = 'scrollTo(0, wanted);'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, at once also when its frame has no size when it takes over, on a page that scrolls smoothly" }
+
+[[mutant]]
+id = "html-ui: a click with Ctrl or Command is posted after the browser has cleared the activation of the frame"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'addEventListener("click", announce, { once: true });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }

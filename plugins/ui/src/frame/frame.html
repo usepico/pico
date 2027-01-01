@@ -87,11 +87,22 @@
           const target = link.getAttribute("target");
           // The sandbox allows no popups, so a click on a link to _blank does nothing by itself.
           link.setAttribute("target", "_blank");
+          let posted = false;
+          const announce = () => {
+            const url = address();
+            if (posted || url === null || event.defaultPrevented) return;
+            posted = true;
+            post({ kind: "open", url });
+          };
+          // The default action of a click with Ctrl or Command clears the activation of this frame as soon as the
+          // listeners have run, so this listener, added last, posts while the activation is still there. A page that
+          // stops the click before it reaches the window is posted for by the timer, as before.
+          addEventListener("click", announce, { once: true });
           setTimeout(() => {
+            removeEventListener("click", announce);
             if (target === null) link.removeAttribute("target");
             else link.setAttribute("target", target);
-            const url = address();
-            if (url !== null && !event.defaultPrevented) post({ kind: "open", url });
+            announce();
           }, 0);
         },
         true,

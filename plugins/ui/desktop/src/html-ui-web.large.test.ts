@@ -9,7 +9,14 @@ import { promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { httpsServer } from "../test/https-server.ts";
 import { probePage } from "../test/probe-page.ts";
-import { clickReceived, recording, setup, Results, strays } from "../test/html-ui-window.ts";
+import {
+  clickReceived,
+  pressWithModifier,
+  recording,
+  setup,
+  Results,
+  strays,
+} from "../test/html-ui-window.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -408,6 +415,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
 <div onclick="total.title = 'card'"><a id="stop" href="https://example.com/stop" onclick="event.stopPropagation()">stop</a></div>
 <a id="change" href="https://example.com/old" onclick="this.href = 'https://example.com/new'">change</a>
 <a id="gone" href="https://example.com/gone" onclick="this.remove()">gone</a>
+<a id="changeMod" href="https://example.com/old-mod" onclick="this.href = 'https://example.com/new-mod'">changeMod</a>
 <a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
 <a id="hash" href="#part">hash</a>
 <a id="file" href="file:///etc/hosts">file</a>
@@ -416,11 +424,7 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
 <a id="rel" href="./other.html">rel</a>
 <a id="own" href="https://example.com/own" onclick="event.preventDefault()">own</a>
 <div style="height:2000px"></div><p id="part">part</p>`;
-        // #730: a Ctrl click sometimes opens nothing, in CI only in a shown window; remove the
-        // option with the fix.
-        const { window, open, frame } = yield* setup("", { "links.html": links }, {}, [], {
-          hidden: true,
-        });
+        const { window, open, frame } = yield* setup("", { "links.html": links });
         yield* open("links-html", "links.html");
         const page = frame("links.html");
         yield* promise(() => page.locator("#count").waitFor({ timeout: 20_000 }));
@@ -476,10 +480,19 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
             "first",
           ),
         ).toStrictEqual(["https://example.com/enter"]);
+        const press = (id: string) => promise(() => pressWithModifier(window, page.locator(id)));
+        for (let each = 0; each < 3; each++) {
+          yield* afterGap;
+          expect(yield* taken(press("#mod"), "first")).toStrictEqual(["https://example.com/mod"]);
+        }
         yield* afterGap;
-        expect(
-          yield* taken(click("#mod", { modifiers: ["ControlOrMeta"] }), "first"),
-        ).toStrictEqual(["https://example.com/mod"]);
+        expect(yield* taken(press("#changeMod"), "first")).toStrictEqual([
+          "https://example.com/new-mod",
+        ]);
+        for (const id of ["#own", "#windowCancel"]) {
+          yield* afterGap;
+          expect(yield* taken(press(id), "1500 millis")).toStrictEqual([]);
+        }
         yield* afterGap;
         expect(
           yield* taken(
@@ -522,7 +535,11 @@ const spam = () => {
   for (const options of ["*", { targetOrigin: "*", includeUserActivation: true }])
     parent.postMessage({ kind: "open", url: "https://spam.example/" }, options);
 };
-document.getElementById("real").click();
+const real = document.getElementById("real");
+real.click();
+for (const bubbles of [true, false])
+  for (const key of ["ctrlKey", "metaKey"])
+    real.dispatchEvent(new MouseEvent("click", { bubbles, cancelable: true, [key]: true }));
 spam();
 setInterval(spam, 50);
 </script>`;

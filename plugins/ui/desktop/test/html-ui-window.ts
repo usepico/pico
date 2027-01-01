@@ -311,3 +311,32 @@ export const clickReceived = (target: Locator) =>
     }
     return yield* Effect.die("no click reached the page");
   });
+
+// Presses the primary button on a link with Ctrl, or Command on macOS, as the browser gets it from a person. The
+// frame is read before the press and not after it, since a read of the frame from Playwright gives it an activation
+// that a real click does not leave.
+export const pressWithModifier = async (window: Window, target: Locator) => {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  if (box === null) throw new Error("the link has no box");
+  const session = await window.page.context().newCDPSession(window.page);
+  try {
+    const at = {
+      x: box.x + 4,
+      y: box.y + box.height / 2,
+      modifiers: process.platform === "darwin" ? 4 : 2,
+      button: "left",
+      clickCount: 1,
+    } as const;
+    await session.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      ...at,
+      button: "none",
+      clickCount: 0,
+    });
+    await session.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+    await session.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+  } finally {
+    await session.detach();
+  }
+};

@@ -50,6 +50,7 @@ export const Holding = Mount.make(
       aiming(first.aimed);
 
       let armed = true;
+      let placed: number | null = null;
       const keep = (top: number) => {
         wanted = top;
         armed = false;
@@ -66,12 +67,19 @@ export const Holding = Mount.make(
       const restore = () => {
         if (!armed || wanted === null || node.clientHeight === 0) return;
         const goal = Math.min(wanted, reach());
-        if (Math.abs(node.scrollTop - goal) > 1) node.scrollTop = wanted;
+        if (Math.abs(node.scrollTop - goal) > 1) {
+          node.scrollTop = wanted;
+          placed = node.scrollTop;
+        }
         if (wanted <= reach()) armed = false;
       };
       const onScroll = () => {
         const top = node.scrollTop;
         if (node.clientHeight === 0) return;
+        if (placed !== null && Math.abs(top - placed) <= 1) {
+          placed = null;
+          return;
+        }
         if (wanted !== null && top < wanted && top >= reach() - 1) return;
         keep(Math.round(top));
       };

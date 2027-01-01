@@ -55,12 +55,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { page, region, top, radio } = yield* open("{ line: { from: 400, to: 400 } }", true);
-        yield* settled(top(), (at) => at > 3000, "20 seconds");
+        const line = yield* settled(top(), (at) => at > 3000, "20 seconds");
         yield* promise(async () => {
           await region.hover();
           await page.mouse.wheel(0, -900);
-          await page.waitForTimeout(1000);
         });
+        yield* settled(top(), (at) => at < line - 800, "20 seconds");
+        yield* Effect.sleep("1 second");
         const before = yield* top();
         yield* promise(() => radio("me/files-demo").click());
         yield* promise(() => page.getByRole("table", { name: "columns" }).waitFor());
@@ -78,12 +79,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { page, region, top, radio } = yield* open("{ line: { from: 400, to: 400 } }", true);
-        yield* settled(top(), (at) => at > 3000, "20 seconds");
+        const line = yield* settled(top(), (at) => at > 3000, "20 seconds");
         yield* promise(async () => {
           await region.hover();
           await page.mouse.wheel(0, -900);
-          await page.waitForTimeout(1000);
         });
+        yield* settled(top(), (at) => at < line - 800, "20 seconds");
+        yield* Effect.sleep("1 second");
         const before = yield* top();
         yield* promise(() => radio("pico/files-ui").click());
         yield* Effect.sleep("2 seconds");

@@ -1793,3 +1793,31 @@ find = '''type === current?.type
 replace = '''false
                               ? undefined'''
 catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "does not go to the line again when the person picks the view that is already shown" }
+
+[[mutant]]
+id = 'files-ui page: a view that goes away is not told'
+file = 'plugins/files-ui/src/ui/page/drops.ts'
+find = '&& !showsView(seen)'
+replace = '&& showsView(seen)'
+catcher = { test = 'plugins/files-ui/src/ui/page/drops.test.ts', title = "is true when the answer that showed a view is followed by one that shows none, for the same path" }
+
+[[mutant]]
+id = 'files-ui page: a view that never showed one drops it'
+file = 'plugins/files-ui/src/ui/page/drops.ts'
+find = 'last?.path === path && showsView(last.seen)'
+replace = 'last?.path === path'
+catcher = { test = 'plugins/files-ui/src/ui/page/drops.test.ts', title = "is false while a view stays, before any view was shown, and for another path" }
+
+[[mutant]]
+id = 'files-ui place: the top of a scrolled event is not a finite number'
+file = 'plugins/files-ui/src/ui/scroll/scrolled.ts'
+find = 'typeof detail === "number" && Number.isFinite(detail)'
+replace = 'typeof detail === "number"'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/scrolled.test.ts', title = "gives the top that a view emitted, and nothing for a detail that is not a finite number" }
+
+[[mutant]]
+id = 'files-ui place: a scrolled event says another top'
+file = 'plugins/files-ui/src/ui/scroll/scrolled.ts'
+find = 'detail: top }'
+replace = 'detail: top + 1 }'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/scrolled.test.ts', title = "gives the top that a view emitted, and nothing for a detail that is not a finite number" }

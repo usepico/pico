@@ -47,6 +47,7 @@ const plugins = [
   "models",
   "models-ui",
   "palette-ui",
+  "pdf-ui",
   "pi-providers",
   "pins",
   "profiles",

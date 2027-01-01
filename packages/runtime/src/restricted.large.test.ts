@@ -64,8 +64,6 @@ const entriesOf = (home: string, session: string) =>
     return (answer.output as { entries: ReadonlyArray<{ kind: string; data: unknown }> }).entries;
   }).pipe(Effect.scoped);
 
-const rows = (stdout: string, home: string) => withoutPids(stdout, home);
-
 describe("a restricted start", () => {
   it.live(
     "runs the preset, pico/ui included, whatever pico.toml turns off, with every user plugin off for the refusal, and a restart after the clash is gone starts normally with pico/ui off again",
@@ -119,15 +117,17 @@ describe("a restricted start", () => {
         yield* writeFile(file, syntax);
         const started = yield* run(["start"]);
         expect(started.code).toBe(0);
-        expect(rows(started.stdout, home)).toMatch(/<home>\/user\/pico\.toml: .+/u);
-        expect(rows(started.stdout, home)).toContain("pico runs restricted");
+        expect(withoutPids(started.stdout, home)).toMatch(
+          /<home>\/user\/pico\.toml: .*at line 1, column 20/u,
+        );
+        expect(withoutPids(started.stdout, home)).toContain("pico runs restricted");
         expect(yield* fileText(file)).toBe(syntax);
 
         yield* run(["stop"]);
         yield* writeFile(file, typed);
         const restarted = yield* run(["restart"]);
         expect(restarted.code).toBe(0);
-        expect(rows(restarted.stdout, home)).toContain(
+        expect(withoutPids(restarted.stdout, home)).toContain(
           '<home>/user/pico.toml: [plugins."@usepico/titles"]: enabled: invalid type: "yes", expected a boolean',
         );
         expect(yield* fileText(file)).toBe(typed);

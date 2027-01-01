@@ -205,7 +205,7 @@ it("fails an unknown plugin name with the plugins that have pictures, before ope
   expect(run.exitCode).toBe(2);
   expect(run.stderr.toString()).toContain("No pictures are defined for nope.");
   const listed = /Plugins with pictures: (.+)\./u.exec(run.stderr.toString())?.[1]?.split(", ");
-  expect(listed).toEqual(expect.arrayContaining(known.map(({ plugin }) => plugin)));
+  expect(listed).toEqual(known.map(({ plugin }) => plugin));
   expect(listed).toEqual(expect.arrayContaining(["ask", "composer-ui", "ui/desktop", "ui/mobile"]));
 });
 

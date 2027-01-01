@@ -2353,7 +2353,7 @@ id = "phone bar motion: a glide that is moved again is left running"
 file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
 find = 'glides.get(icon)?.cancel();'
 replace = ''
-catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "cancels the glide it started and nothing else of an icon that moves again" }
+catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "starts an icon that moves again from where it is seen" }
 
 [[mutant]]
 id = "phone stack: the page says where it is before it listens"

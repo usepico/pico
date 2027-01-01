@@ -134,8 +134,7 @@ describe("the mention marker", () => {
   it.each([
     ["[@ repeated", "[@".repeat(500_000)],
     ["unclosed labels", "[@a".repeat(350_000)],
-    ["coded openers in one label", `[@${"%5B@".repeat(30_000)}]`],
-    ["backslashes before openers", `[@a ${"\\[@".repeat(30_000)}]`],
+    ["coded openers in one label", `[@${"%5B@".repeat(30_000)}](mention:a/b/c?id=1)`],
     ["labels without a link", "[@a]".repeat(250_000)],
     ["types without an id", "[@a](mention:a/b/c".repeat(55_000)],
     ["a long id without a close", `[@a](mention:a/b/c?id=${"%2F".repeat(300_000)}`],

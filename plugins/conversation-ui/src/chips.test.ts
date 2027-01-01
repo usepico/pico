@@ -41,9 +41,10 @@ it.effect("names the chip of a file with brackets or a percent sign by the file'
   Effect.gen(function* () {
     const double = yield* daemonDouble;
     const names = ["[id].tsx", "100%.md"];
-    const marked = names.map((label) =>
-      writeMention({ label, type: "acme/words/word", id: label }),
-    );
+    const marked = [
+      "[@%5Bid%5D.tsx](mention:acme/words/word?id=%5Bid%5D.tsx)",
+      "[@100%25.md](mention:acme/words/word?id=100.md)",
+    ];
     yield* double.commit([
       entry(
         s1,

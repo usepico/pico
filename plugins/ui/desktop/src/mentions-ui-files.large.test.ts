@@ -168,6 +168,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const name of names) expect(text, name).toContain(`${dir}/${name}`);
         for (const name of ["[id].tsx", "100%.md"])
           expect(text, name).toContain(`<mention name="@${name}"`);
+        const body = (text ?? "").slice(0, (text ?? "").indexOf("<mention"));
+        for (const name of ["[id].tsx", "100%.md"]) expect(body, name).toContain(`@${name}`);
         const sentChips = yield* settled(
           promise(() => page.getByLabel("User").locator("[data-mention]").allInnerTexts()),
           (shown) => shown.length === names.length,

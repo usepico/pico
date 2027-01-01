@@ -125,9 +125,10 @@ describe("the rail", () => {
     () =>
       Effect.gen(function* () {
         const mention = writeMention({ label: "harbor", type: "acme/notes-ui/note", id: "1" });
-        const named = ["[id].tsx", "100%.md"].map((label) =>
-          writeMention({ label, type: "acme/notes-ui/note", id: label }),
-        );
+        const named = [
+          "[@%5Bid%5D.tsx](mention:acme/notes-ui/note?id=1)",
+          "[@100%25.md](mention:acme/notes-ui/note?id=2)",
+        ];
         const { list } = yield* show([
           user(1, `see ${mention}, then **bold** and *.ts`),
           user(2, "", [image]),

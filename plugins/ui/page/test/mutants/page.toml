@@ -3598,4 +3598,4 @@ file = 'plugins/ui/page/src/menu.ts'
 find = '''          row.press?.();
           menu.hidePopover();'''
 replace = '''          row.press?.();'''
-catcher = { test = 'plugins/ui/desktop/src/new-tab-focus.large.test.ts', harness = 'vitest-large', title = "takes the typing from a click on + and on New session" }
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }

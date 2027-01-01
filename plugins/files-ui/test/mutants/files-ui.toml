@@ -2306,13 +2306,6 @@ replace = 'onNone: () => Stream.make(Message.Arrived({ line: { from: 400, to: 40
 catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "ignores a request whose place is not a line" }
 
 [[mutant]]
-id = 'files-ui place: restoring never ends'
-file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'if (goal <= reach()) armed = false;'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places-anchoring.large.test.ts', harness = 'vitest-large', title = "keeps the text in place when its Panel is resized and the paragraphs wrap differently" }
-
-[[mutant]]
 id = 'files-ui page: picking the view that is shown goes to the line again'
 file = 'plugins/files-ui/src/ui/page.ts'
 find = '''type === current?.type

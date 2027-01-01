@@ -13,6 +13,7 @@ import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
 import { arrived } from "./page/arrived.ts";
 import { Message, OpenLabel, openCommand, openLine } from "./page/message.ts";
+import { dropsView } from "./page/drops.ts";
 import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
 import { placeFor } from "./place.ts";
 import { More, pathBar } from "./page/trail.ts";
@@ -30,9 +31,6 @@ const viewersOf = (viewers: ReadonlyArray<Viewer>, line: Line | undefined) => {
   const sorted = viewers.toSorted((a, b) => marks(a) - marks(b) || byOrder(a, b));
   return sorted.filter(({ type }, at) => sorted.findIndex((other) => other.type === type) === at);
 };
-
-const showsView = (seen: typeof Seen.Type | typeof Offline.Type) =>
-  seen._tag === "Seen" && seen.state._tag === "Found";
 
 export const pageViewOver = (openFile: OpenFile | null) => {
   const Open = openFile === null ? null : openCommand(openFile);
@@ -111,8 +109,7 @@ export const pageViewOver = (openFile: OpenFile | null) => {
           return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
         },
         Saw: ($, { seen }) => {
-          const dropped =
-            $.model.last?.path === $.props.path && showsView($.model.last.seen) && !showsView(seen);
+          const dropped = dropsView($.model.last, $.props.path, seen);
           return $.evolve({
             last: () => ({ path: $.props.path, seen }),
             spent: (spent) => (dropped ? $.model.arrivals : spent),

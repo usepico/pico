@@ -10,7 +10,7 @@ import { sessionGates } from "@usepico/loop/testing";
 
 const session = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
 
-const which = Schema.Literals([0, 1, 2, 3]);
+const which = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 22 }));
 const Step = Schema.Union([
   Schema.TaggedStruct("start", {}),
   Schema.TaggedStruct("start", {}),
@@ -23,6 +23,8 @@ const steps = Schema.Tuple([part, part, part, part]);
 const label = (step: typeof Step.Type) =>
   step._tag === "giveUp" ? `giveUp(${step.which})` : step._tag;
 
+const maxTurns = 100;
+
 // Fibers of the gate run on a scheduler that queues their wake-ups, so a step ends when nothing is queued.
 const queue = () => {
   const queued = new Set<() => void>();
@@ -31,11 +33,11 @@ const queue = () => {
     return () => queued.delete(run);
   });
   const settle = Effect.sync(() => {
-    for (
-      let next = queued.values().next().value;
-      next !== undefined;
-      next = queued.values().next().value
-    ) {
+    for (let turns = 0; queued.size > 0; turns += 1) {
+      if (turns >= maxTurns)
+        throw new Error(`the gate does not settle after ${maxTurns} queue turns`);
+      const next = queued.values().next().value;
+      if (next === undefined) break;
       queued.delete(next);
       next();
     }

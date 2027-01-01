@@ -257,35 +257,21 @@ id = 'READMEs: a directory without one passes'
 file = 'scripts/check-layout.ts'
 find = 'if (!listed.has(readme))'
 replace = 'if (false)'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md with an Owns: line on any line, short or long' }
 
 [[mutant]]
-id = 'READMEs: 21 lines pass'
+id = 'READMEs: an Owns: line below the first line passes'
 file = 'scripts/layout/readme-size.ts'
-find = 'const oldFormatLines = 20;'
-replace = 'const oldFormatLines = 21;'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
+find = 'const ownsLine = /^Owns:/mu;'
+replace = 'const ownsLine = /^Owns:/u;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md with an Owns: line on any line, short or long' }
 
 [[mutant]]
-id = 'READMEs: 20 lines fail'
+id = 'READMEs: a README with an Owns: line and over 300 words is judged by its size'
 file = 'scripts/layout/readme-size.ts'
-find = 'return lines > oldFormatLines'
-replace = 'return lines >= oldFormatLines'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes an old-format README.md of 20 lines, and files outside a directory under packages/ or plugins/' }
-
-[[mutant]]
-id = 'READMEs: a trailing blank line goes uncounted'
-file = 'scripts/layout/readme-size.ts'
-find = '.replace(/\n$/u, "")'
-replace = '.trimEnd()'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
-
-[[mutant]]
-id = 'READMEs: an Owns: line below the first line does not make a README old-format'
-file = 'scripts/layout/readme-size.ts'
-find = 'const oldFormat = /^Owns:/mu;'
-replace = 'const oldFormat = /^Owns:/u;'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines' }
+find = 'if (ownsLine.test(text))'
+replace = 'if (false)'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md with an Owns: line on any line, short or long' }
 
 [[mutant]]
 id = 'READMEs: 301 words pass'
@@ -334,7 +320,7 @@ id = 'READMEs: a file right under packages/ counts as a directory'
 file = 'scripts/check-layout.ts'
 find = '[^/]+(?=\/)/u'
 replace = '[^/]+/u'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes an old-format README.md of 20 lines, and files outside a directory under packages/ or plugins/' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a README.md in the new format, and files outside a directory under packages/ or plugins/' }
 
 [[mutant]]
 id = 'migrations: a migrations/ directory may hold a second migration'

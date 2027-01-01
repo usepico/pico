@@ -22,10 +22,8 @@ const checkAsIs = (files: Record<string, string>) => {
   return checkLayout(root, Object.keys(all));
 };
 
-const readme = (lines: number) =>
-  Array.from({ length: lines }, (_, at) =>
-    at === 0 ? "# @usepico/x" : at === 2 ? "Owns: a thing." : "",
-  ).join("\n") + "\n";
+const readme = "# @usepico/x\n\nIt does a thing.\n";
+const oldReadme = (blank: number) => `# @usepico/x\n${"\n".repeat(blank)}Owns: a thing.\n`;
 
 const check = (files: Record<string, string>) => checkAsIs(withReadmes(files));
 
@@ -292,17 +290,17 @@ describe("READMEs", () => {
   const w4 = "word word word word";
   const named = (body: string) => `# @usepico/x\n\nIt does a thing.\n\n${body}\n`;
 
-  it("fails a directory under packages/ or plugins/ that holds a file but no README.md, and an old-format README.md over 20 lines", () => {
+  it("fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md with an Owns: line on any line, short or long", () => {
     expect(
       checkAsIs({
         "plugins/rewind/src/index.ts": "export const a = 1;\n",
         "packages/kernel/package.json": `{ "name": "@usepico/kernel" }`,
-        "packages/kernel/README.md": readme(21),
-        "plugins/loop/README.md": `${readme(20)}\n`,
+        "packages/kernel/README.md": oldReadme(0),
+        "plugins/loop/README.md": `${oldReadme(30)}\n${words(500)}\n`,
       }),
     ).toEqual([
-      `packages/kernel/README.md has 21 lines; cut it to 20, or rewrite it in the new format: ${format}.`,
-      `plugins/loop/README.md has 21 lines; cut it to 20, or rewrite it in the new format: ${format}.`,
+      `packages/kernel/README.md has an "Owns:" line, which only the old format had; write it in the new format: ${format}.`,
+      `plugins/loop/README.md has an "Owns:" line, which only the old format had; write it in the new format: ${format}.`,
       `plugins/rewind has no README.md; write plugins/rewind/README.md as ${format}.`,
     ]);
   });
@@ -311,7 +309,7 @@ describe("READMEs", () => {
     const file = "plugins/ui/desktop/src/page/page.ts";
     expect([
       checkAsIs({ [file]: "export const a = 1;\n" }),
-      checkAsIs({ [file]: "export const a = 1;\n", "plugins/ui/desktop/README.md": readme(20) }),
+      checkAsIs({ [file]: "export const a = 1;\n", "plugins/ui/desktop/README.md": readme }),
     ]).toEqual([
       [`plugins/ui/desktop has no README.md; write plugins/ui/desktop/README.md as ${format}.`],
       [],
@@ -324,12 +322,12 @@ describe("READMEs", () => {
     ]);
   });
 
-  it("passes an old-format README.md of 20 lines, and files outside a directory under packages/ or plugins/", () => {
+  it("passes a README.md in the new format, and files outside a directory under packages/ or plugins/", () => {
     expect(
       checkAsIs({
         "plugins/rewind/src/index.ts": "export const a = 1;\n",
-        "plugins/rewind/README.md": readme(20),
-        "packages/sqlite/README.md": readme(1).trimEnd(),
+        "plugins/rewind/README.md": readme,
+        "packages/sqlite/README.md": readme.trimEnd(),
         "scripts/check.ts": "export const a = 1;\n",
         "apps/web/index.ts": "export const a = 1;\n",
         "packages/notes.md": "notes\n",

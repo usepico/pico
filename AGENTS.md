@@ -116,12 +116,6 @@ in the same PR. A new behavior earns a README line only when a person needs it t
 plugin at a glance; otherwise it goes where the rule above says, so a new edge-case rule of one hook
 goes in that hook's description, not the README.
 
-Until every README is converted, a new package or plugin and a README a PR rewrites use this
-format. A README in the old format (it has a line starting `Owns:`, and the check keeps its 20-line
-limit) may stay old when a PR only corrects it. A new README with an `Owns:` line passes the check
-but breaks this rule. Delete this paragraph and the old-format branch of
-`scripts/layout/readme-size.ts` together once the last README is converted.
-
 ### README pictures
 
 A picture in a README is a real screenshot of the desktop app, never drawn by hand. The phone app's page

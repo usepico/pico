@@ -1947,3 +1947,10 @@ file = 'plugins/composer-ui/src/ui/row/groups.ts'
 find = '''h.div.class(styles.left).children(...shown.filter(({ side }) => side === "left").map(item)),'''
 replace = '''h.div.class(styles.left).children(...shown.filter(({ side }) => side === "right").map(item)),'''
 catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows the left items in list order and then the right items in list order" }
+
+[[mutant]]
+id = 'composer-ui: an edit of a seq that is no entry of the session is sent after the newest entry'
+file = 'plugins/composer-ui/src/ui/sending.ts'
+find = 'edited?.seq !== replaces || before === undefined'
+replace = 'before === undefined'
+catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows an edit of a seq past the session's end as unsent, takes nothing back and sends nothing" }

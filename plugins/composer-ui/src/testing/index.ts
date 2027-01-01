@@ -132,9 +132,13 @@ export const sendDouble = () => {
     const next = takeBackAnswers.shift() ?? { _tag: "TakenBack" };
     return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
   };
-  // The entry before a message is the one with the seq before it, as in a session of this window's own.
-  const entryBefore = ({ before }: { readonly before: number }) =>
-    Effect.succeed({ entries: before === 0 ? [] : [{ seq: before - 1 }], last: before });
+  // The session holds an entry at every seq from 0 to its newest, as a session of this window's own.
+  let newest = Number.POSITIVE_INFINITY;
+  const entriesBefore = (read: { before: number; limit: number }) => {
+    const top = Math.min(read.before - 1, newest);
+    const seqs = Array.from({ length: Math.max(0, top + 1) }, (_, n) => top - n);
+    return Effect.succeed({ entries: seqs.slice(0, read.limit).map((seq) => ({ seq })), last: 0 });
+  };
   const read: Array<{ readonly session: string; readonly hash: string }> = [];
   const modelHolds: Array<Deferred.Deferred<void>> = [];
   const model = ({ session }: { readonly session: string }): Effect.Effect<unknown, DaemonFailed> =>
@@ -206,13 +210,14 @@ export const sendDouble = () => {
       holds.push(hold);
       return Deferred.succeed(hold, undefined);
     }),
+    endSessionAt: (seq: number) => Effect.sync(() => void (newest = seq)),
     failAddNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
     call: ((action: { readonly name: string }, input: SendInput & AddInput) => {
       calls.push(action.name);
       return action.name === "pico/rewind-ui/take-back"
         ? takeBack(input as never)
         : action.name === "pico/transcript/read"
-          ? entryBefore(input as never)
+          ? entriesBefore(input as never)
           : action.name === "pico/loop/send"
             ? send(input)
             : action.name === "pico/loop/interrupt"

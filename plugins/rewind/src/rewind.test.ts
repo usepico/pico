@@ -238,6 +238,32 @@ describe("rewind/to", () => {
   );
 
   it.effect(
+    "answers Duplicate, not Busy, when a call with the same id writes its rewind and opens a run for its message between its read of the rewinds and its next read",
+    () =>
+      Effect.gen(function* () {
+        const { answered, entries } = yield* racedBy(
+          (first) => [
+            { kind: "rewind", key: `rewind:${rewindId(1)}`, data: { after: first } },
+            {
+              kind: "input",
+              key: InputId.make("01KDVDNC7Q2YJ4TW0N8X9PRB5M"),
+              data: { from: "test/ui", text: "D" },
+            },
+            { kind: "run-start", data: {} },
+          ],
+          "rewind",
+        );
+        expect(answered._tag).toBe("Duplicate");
+        expect(entries.map(({ kind }) => kind)).toStrictEqual([
+          ...ended,
+          "rewind",
+          "input",
+          "run-start",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "checks the session again when another entry lands between its check and its write, and rewinds the session that is still idle",
     () =>
       Effect.gen(function* () {
@@ -248,12 +274,15 @@ describe("rewind/to", () => {
   );
 });
 
+type Entries = (typeof TranscriptApi.actions.write.input.Type)["entries"];
+
 const ended = ["model", "input", "run-start", "model-result", "run-end"];
 
 // S1 holds input A answered and ended; rewind/to goes back to before A, and the first read of run marks
-// after that call starts writes entries to S1 once it has answered.
-const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entries"]) =>
+// after that call (or of the kind trigger names) writes entries to S1 once it has answered.
+const racedBy = (entriesOf: Entries | ((first: Seq) => Entries), trigger = "run-start") =>
   Effect.gen(function* () {
+    let entries: Entries = [];
     const race = { armed: false };
     const racing: typeof transcript = {
       ...transcript,
@@ -263,7 +292,7 @@ const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entri
           read: {
             run: (read, call) =>
               Effect.tap(handlers.read.run(read, call), () => {
-                if (!race.armed || read.where?.values.includes("run-start") !== true)
+                if (!race.armed || read.where?.values.includes(trigger) !== true)
                   return Effect.void;
                 race.armed = false;
                 return handlers.write.run({ session: read.session, entries }, call);
@@ -277,6 +306,7 @@ const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entri
           yield* create;
           yield* turn(1, "A");
           const first = (yield* readAll(S1))[0]?.seq ?? Seq.make(0);
+          entries = typeof entriesOf === "function" ? entriesOf(first) : entriesOf;
           race.armed = true;
           const answered = yield* rewindAfter(first, rewindId(1));
           if (race.armed) return yield* Effect.die("no read of run marks raced the rewind");

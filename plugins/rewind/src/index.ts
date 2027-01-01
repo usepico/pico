@@ -69,12 +69,12 @@ const rewindTo = (session: SessionId, id: InputId, after: Seq) =>
     while (true) {
       if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
         return { _tag: "NoSession" } as const;
-      const done = (yield* markersOf(session)).find(({ key }) => key === keyOf(id));
-      if (done !== undefined) return { _tag: "Duplicate", seq: done.seq } as const;
       const {
         entries: [mark],
         last,
       } = yield* read({ session, where: kinds(["run-start", "run-end"]), order: "desc", limit: 1 });
+      const done = (yield* markersOf(session)).find(({ key }) => key === keyOf(id));
+      if (done !== undefined) return { _tag: "Duplicate", seq: done.seq } as const;
       const open = mark?.kind === "run-start";
       if (!(yield* isPlace(session, after, open))) return { _tag: "NotAPlace" } as const;
       if (open) return { _tag: "Busy" } as const;

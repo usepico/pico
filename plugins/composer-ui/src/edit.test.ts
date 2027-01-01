@@ -116,6 +116,22 @@ describe("sending an edited message", () => {
   );
 
   it.effect(
+    "shows an edit of a seq past the session's end as unsent, takes nothing back and sends nothing",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element, field } = yield* editing({ text: "B" });
+        yield* daemon.endSessionAt(b - 3);
+        typeInto(field, "B2");
+        yield* settled(() => fieldText(field) === "B2");
+        pressEnter(field, {});
+        yield* settled(() => unsent(element).length === 1);
+        expect(unsent(element)[0]?.lines.join(" ")).toContain("no longer in the session");
+        expect(daemon.takenBack).toStrictEqual([]);
+        expect(daemon.sent).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "sends the image the session already holds by its reference, with no upload, and shows it in the field",
     () =>
       Effect.gen(function* () {

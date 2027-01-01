@@ -363,3 +363,10 @@ file = 'plugins/rewind/src/hidden.ts'
 find = 'ranges.find(({ from, to }) => from <= seq && seq < to)?.from'
 replace = 'ranges.find(({ from }) => from <= seq)?.from'
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "answers the first seq of the range that holds a seq, and none for a seq outside every range" }
+
+[[mutant]]
+id = 'rewind: to reads the run mark after the rewinds, so a same-id call that opened a run in between gets Busy'
+file = 'plugins/rewind/src/index.ts'
+find = 'const open = mark?.kind === "run-start";'
+replace = 'const open = (yield* read({ session, where: kinds(["run-start", "run-end"]), order: "desc", limit: 1 })).entries[0]?.kind === "run-start";'
+catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Duplicate, not Busy, when a call with the same id writes its rewind and opens a run for its message between its read of the rewinds and its next read" }

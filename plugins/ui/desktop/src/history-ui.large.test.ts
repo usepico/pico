@@ -385,7 +385,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* emulateFocus(window, true);
         yield* messagesFor(window, "anchorage", 1);
-        yield* pickRow(window, "anchorage", "Saturday anchorage");
+        yield* pickRow(window, "anchorage");
         yield* here(window, unreadSession, "anchorage is free");
         yield* scrollToEnd(window, unreadSession);
         yield* settled(
@@ -402,7 +402,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
         yield* Effect.sleep("1 second");
         const before = yield* readThrough(script, unreadSession);
         yield* messagesFor(window, "anchorage", 1);
-        yield* pickRow(window, "anchorage", "Saturday anchorage");
+        yield* pickRow(window, "anchorage");
         yield* settled(spaces(window), (shown) => shown[0]?.endsWith("*") === true);
         yield* here(window, unreadSession, "anchorage is free");
         yield* Effect.sleep("2 seconds");

@@ -13,6 +13,7 @@ import {
   lastSeq,
   made,
   rewind,
+  rewindAfter,
   run,
   S1,
   scriptedModels,
@@ -83,6 +84,32 @@ describe("which exchange of a session is titled", () => {
             expect(sent).toContain("Why is the pool full?");
             expect(sent).toContain("Too many open connections");
             expect(sent).not.toContain("Why does login time out?");
+          }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "titles from the first input again when the conversation went back to the version that holds it",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asTitles(
+          models,
+          Effect.gen(function* () {
+            yield* made(S1);
+            yield* client(S1, "Why does login time out?");
+            const first = yield* lastSeq(S1);
+            yield* run(S1, [null]);
+            const end = yield* lastSeq(S1);
+            yield* rewind(S1, first);
+            yield* client(S1, "Why is the pool full?");
+            yield* rewindAfter(S1, end);
+            yield* run(S1, ["Too many open connections"]);
+            const sent = asked(yield* nextRequest(models));
+            expect(sent).toContain("Why does login time out?");
+            expect(sent).toContain("Too many open connections");
+            expect(sent).not.toContain("Why is the pool full?");
           }),
         );
       }).pipe(Effect.scoped),

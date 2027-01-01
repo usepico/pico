@@ -991,6 +991,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -1234,6 +1235,7 @@
         "@usepico/loop": "workspace:*",
         "@usepico/mentions": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/rewind": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/settings": "workspace:*",
         "@usepico/transcript": "workspace:*",

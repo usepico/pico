@@ -9,6 +9,7 @@ import { CompletionApi } from "@usepico/completion/api";
 import { Actions } from "@usepico/kernel-api";
 import { Input, LoopApi, ModelResult, RunEnd } from "@usepico/loop/api";
 import { textOf } from "@usepico/models/api";
+import { hiddenFrom, markerKind, rangesOf } from "@usepico/rewind/api";
 import { ServerApi } from "@usepico/server/api";
 import { Setting } from "@usepico/settings/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -32,24 +33,22 @@ const kinds = (...values: [string, ...Array<string>]) =>
 const isDone = ({ kind, data }: Entry) =>
   kind === "run-end" && Option.exists(decodeEnd(data), ({ _tag }) => _tag === "Done");
 
-const isRewind = Schema.is(Schema.Struct({ input: Seq }));
-
 const hiddenIn = (session: SessionId) =>
   Effect.gen(function* () {
-    const ranges: Array<{ readonly from: Seq; readonly to: Seq }> = [];
+    const rewinds: Array<Entry> = [];
     let after: Seq | undefined;
     for (;;) {
       const { entries } = yield* read({
         session,
         ...(after === undefined ? {} : { after }),
-        where: kinds("rewind"),
+        where: kinds(markerKind),
         limit: pageSize,
       });
-      for (const { seq, data } of entries)
-        if (isRewind(data)) ranges.push({ from: data.input, to: seq });
+      rewinds.push(...entries);
       const newest = entries.at(-1);
       if (entries.length < pageSize || newest === undefined) {
-        return (seq: Seq) => ranges.some(({ from, to }) => from <= seq && seq < to);
+        const ranges = rangesOf(rewinds);
+        return (seq: Seq) => hiddenFrom(ranges, seq) !== undefined;
       }
       after = newest.seq;
     }

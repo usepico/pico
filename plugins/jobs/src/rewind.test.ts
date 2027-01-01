@@ -6,7 +6,8 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { fable, text } from "@usepico/models/testing";
 import { rewind } from "@usepico/rewind";
 import { RewindApi } from "@usepico/rewind/api";
-import type { Seq } from "@usepico/transcript/api";
+import { rewindBefore } from "@usepico/rewind/testing";
+import { Seq } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
@@ -70,7 +71,7 @@ const textOf = (entry: { readonly data: unknown } | undefined) =>
 
 const startJob = begin({ id: J1, session: S1, title: "bun test" });
 const finishJob = end({ id: J1, state: "done", report: "14 PASSED" });
-const rewindTo = (input: Seq) => Actions.call(RewindApi.actions.to, { session: S1, input });
+const rewindTo = (input: Seq) => rewindBefore(S1, input);
 const jobStart = Effect.map(
   Actions.call(JobsApi.actions.list, { session: S1 }),
   ({ jobs }) => jobs.find((job) => job.id === J1)?.start,
@@ -207,6 +208,84 @@ describe("a job's report after a rewind", () => {
           { more },
         );
         expect(early).toStrictEqual([user("A"), said("a"), user("C")]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+const filesLine =
+  "The conversation went back to an earlier point. Files are not restored with it, so they may have changed in another version of the conversation.";
+
+describe("a job's report after a return to the version the job started in", () => {
+  it.effect(
+    "shows the report written in version 2 once, without the taken-back line, when the conversation goes back to version 1; the return starts no run, also across a restart",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const dir = yield* tempDir;
+        const first = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* turn(models, 1, "A", 1);
+            const b = yield* turn(models, 2, "B", 2, startJob);
+            const endOne = (yield* readAll(S1)).at(-1)?.seq;
+            yield* rewindTo(b);
+            yield* turn(models, 3, "B2", 3);
+            yield* finishJob;
+            const inVersionTwo = yield* answer(models, text("noted"));
+            yield* until(S1, runEnds(4));
+            const before = countOf("run-start")(yield* readAll(S1));
+            const returned = yield* Actions.call(RewindApi.actions.to, {
+              session: S1,
+              id: id(9),
+              after: endOne ?? Seq.make(0),
+            });
+            yield* settle;
+            const startedByReturn = countOf("run-start")(yield* readAll(S1)) - before;
+            const idle = !(yield* requestWaiting(models));
+            yield* send(4, "D");
+            const request = yield* answer(models, text("d"));
+            yield* until(S1, runEnds(5));
+            return {
+              inVersionTwo: inVersionTwo.input.messages,
+              returned: returned._tag,
+              startedByReturn,
+              idle,
+              messages: request.input.messages,
+              stored: inputsKeyed(J1)(yield* readAll(S1)),
+            };
+          }),
+          { dir, more },
+        );
+        const [report] = first.stored;
+        const reported = textOf(report);
+        expect(first.inVersionTwo.at(-1)).toStrictEqual(
+          user(`[from pico/jobs]\n${takenBack}\n${reported}`),
+        );
+        expect(first.returned).toBe("Rewound");
+        expect(first.startedByReturn).toBe(0);
+        expect(first.idle).toBe(true);
+        expect(first.stored).toHaveLength(1);
+        expect(first.messages).toStrictEqual([
+          user("A"),
+          said("a"),
+          user("B"),
+          said("b"),
+          user(`[from pico/jobs]\n${reported}`),
+          user(`${filesLine}\nD`),
+        ]);
+        const restarted = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* settle;
+            return {
+              runStarts: countOf("run-start")(yield* readAll(S1)),
+              idle: !(yield* requestWaiting(models)),
+            };
+          }),
+          { dir, more },
+        );
+        expect(restarted).toStrictEqual({ runStarts: 5, idle: true });
       }).pipe(Effect.scoped),
   );
 });

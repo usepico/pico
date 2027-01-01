@@ -148,6 +148,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => meterOf(window).textContent())).toBe("75%");
         yield* startDaemon(home);
         const back = yield* scriptOn(home.home);
+        const rewindBefore = (input: number, n: number) =>
+          Effect.gen(function* () {
+            const { entries } = (yield* back("pico/transcript/read", {
+              session: s1,
+              before: input,
+              order: "desc",
+              limit: 1,
+            } as never)) as { readonly entries: ReadonlyArray<{ readonly seq: number }> };
+            return yield* back("pico/rewind/to", {
+              session: s1,
+              id: `01KDVDNAZ9GMVY4WD7SY5WR00${n}`,
+              after: entries[0]?.seq,
+            } as never);
+          });
         yield* back("pico/loop/send", {
           session: s1,
           id: sentId(3),
@@ -235,9 +249,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "20k / 200k tokens · as of last reply\n\nSession cost (est.) $0.35",
         );
         yield* promise(() => page.mouse.move(0, 0));
-        yield* back("pico/rewind/to", { session: s1, input: fourth.seq });
+        yield* rewindBefore(fourth.seq, 1);
         yield* promise(() => dash.waitFor({ timeout: 20_000 }));
-        yield* back("pico/rewind/to", { session: s1, input: first.seq });
+        yield* rewindBefore(first.seq, 2);
         yield* promise(() => meterOf(window).waitFor({ state: "detached", timeout: 20_000 }));
         expect(yield* rowItems(window)).toStrictEqual(bare);
         const child = (yield* back("pico/sessions/spawn", {

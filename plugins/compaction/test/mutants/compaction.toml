@@ -248,21 +248,15 @@ catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Bu
 [[mutant]]
 id = 'compaction: a rewind does not drop the summary'
 file = 'plugins/compaction/src/compact.ts'
-find = 'kind === markerKind && isRewind(data) && data.input <= through)'
-replace = 'kind === markerKind && isRewind(data) && data.input < 0)'
+find = 'if (!kept(at)) return "Rewound";'
+replace = 'if (false) return "Rewound";'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "a rewind to an input at or before the render's through while the summary is made drops it" }
 
 [[mutant]]
 id = 'compaction: a compaction written meanwhile does not drop the summary'
 file = 'plugins/compaction/src/compact.ts'
-find = '''
-    : marks.some(({ kind }) => kind === compactionKind)
-      ? "Superseded"
-      : undefined;
-'''
-replace = '''
-    : undefined;
-'''
+find = '  return compactions.some(({ seq }) => kept(seq)) ? "Superseded" : undefined;'
+replace = '  return undefined;'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Dropped Superseded and writes nothing' }
 
 [[mutant]]
@@ -317,15 +311,15 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "while it wait
 [[mutant]]
 id = 'compaction: compact is dropped for a compaction written before it started'
 file = 'plugins/compaction/src/compact.ts'
-find = 'const early = dropReason((yield* marksIn(session, started)).marks, rendered.through);'
-replace = 'const early = dropReason((yield* marksIn(session, rendered.through)).marks, rendered.through);'
+find = 'const since = yield* sinceStart(session, started);'
+replace = 'const since = yield* sinceStart(session, rendered.through);'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "made while a reply to a request rendered after the compaction's render runs its tool call" }
 
 [[mutant]]
 id = 'compaction: the write is dropped for a compaction written before the compact started'
 file = 'plugins/compaction/src/compact.ts'
-find = '      const { marks, last } = yield* marksIn(session, start.last);'
-replace = '      const { marks, last } = yield* marksIn(session, compaction.upTo);'
+find = 'const { rewinds, compactions, last } = yield* sinceStart(session, start.last);'
+replace = 'const { rewinds, compactions, last } = yield* sinceStart(session, compaction.upTo);'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "made while a reply to a request rendered after the compaction's render runs its tool call" }
 
 [[mutant]]
@@ -338,8 +332,8 @@ catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Em
 [[mutant]]
 id = "compaction: a compaction up to exactly the render's through does not cover it"
 file = 'plugins/compaction/src/compact.ts'
-find = 'newest !== undefined && isCompaction(newest.data) && newest.data.upTo >= through,'
-replace = 'newest !== undefined && isCompaction(newest.data) && newest.data.upTo > through,'
+find = 'return newest !== undefined && isCompaction(newest.data) && newest.data.upTo >= through;'
+replace = 'return newest !== undefined && isCompaction(newest.data) && newest.data.upTo > through;'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Empty, calling no model, while a reply to the request the compaction summarized runs its tool call' }
 
 [[mutant]]
@@ -359,16 +353,16 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "while it wait
 [[mutant]]
 id = 'compaction: a compaction written after the full reply does not stop its summary'
 file = 'plugins/compaction/src/index.ts'
-find = '          return later.entries.length === 0;'
+find = '          return newest === undefined || newest.seq < reply;'
 replace = '          return true;'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'while the request that holds the reply is rendered keeps that reply from starting a summary' }
 
 [[mutant]]
 id = 'compaction: a compaction before the full reply stops its summary'
 file = 'plugins/compaction/src/index.ts'
-find = '            after: reply,'
-replace = ''
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'and then hidden by a rewind keeps no later reply from starting a summary' }
+find = '          return newest === undefined || newest.seq < reply;'
+replace = '          return newest === undefined;'
+catcher = { test = 'plugins/compaction/src/versions.test.ts', title = "starts an automatic summary for a full reply that came after the newest compaction of the conversation" }
 
 [[mutant]]
 id = 'compaction: a job that finds no summary due keeps the session busy'
@@ -426,14 +420,14 @@ catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends null
 
 [[mutant]]
 id = "compaction: the context stream counts a reply that a rewind hides"
-file = 'plugins/compaction/src/context.ts'
-find = 'const hidden = (seq: Seq) => hiddenFrom(ranges, seq);'
-replace = 'const hidden = (_seq: Seq) => undefined;'
+file = 'plugins/compaction/src/line.ts'
+find = '    return (seq: Seq) => hiddenFrom(ranges, seq);'
+replace = '    return (_seq: Seq) => undefined;'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the number of the newest reply a rewind leaves in the conversation, and null when it leaves none" }
 
 [[mutant]]
 id = "compaction: the context stream applies a rewind while pico/rewind is off for the session"
-file = 'plugins/compaction/src/context.ts'
+file = 'plugins/compaction/src/line.ts'
 find = 'on.includes(RewindApi.name) ?'
 replace = 'true ?'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "takes a rewind for nothing when pico/rewind is off for the session, as its request does" }
@@ -441,14 +435,8 @@ catcher = { test = 'plugins/compaction/src/context.test.ts', title = "takes a re
 [[mutant]]
 id = "compaction: the context stream counts a compaction that a rewind hides"
 file = 'plugins/compaction/src/context.ts'
-find = '''
-      compactionKind,
-      hidden,
-'''
-replace = '''
-      compactionKind,
-      () => false,
-'''
+find = 'const marker = yield* newestCompaction(session, hidden);'
+replace = 'const marker = yield* newestCompaction(session, () => undefined);'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "shows a rewind that hides the compaction as the rule of the trigger says" }
 
 [[mutant]]
@@ -495,14 +483,14 @@ catcher = { test = 'plugins/compaction/src/context.test.ts', title = "stays open
 
 [[mutant]]
 id = "compaction: the context stream reads a long page of replies"
-file = 'plugins/compaction/src/context.ts'
+file = 'plugins/compaction/src/line.ts'
 find = 'limit: 1,'
 replace = 'limit: 100,'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads the entries of a few kinds, one at a time, and nothing for entries it does not show" }
 
 [[mutant]]
 id = "compaction: the context stream reads a hidden range entry by entry"
-file = 'plugins/compaction/src/context.ts'
+file = 'plugins/compaction/src/line.ts'
 find = 'before = from ?? entry.seq;'
 replace = 'before = entry.seq;'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "reads a hidden range once, whatever it holds: one rewind" }
@@ -541,3 +529,31 @@ file = 'plugins/compaction/src/api.ts'
 find = 'compactsAbove: Schema.NullOr(Schema.Finite),'
 replace = 'compactsAbove: Schema.Null,'
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends null before a reply, then the tokens the newest reply's request sent without its output, and nothing when a reply leaves them as they were" }
+
+[[mutant]]
+id = 'compaction: compact takes a compaction of another version for one that covers the render'
+file = 'plugins/compaction/src/compact.ts'
+find = 'const newest = yield* newestCompaction(session, yield* hiddenOn(session));'
+replace = 'const newest = yield* newestCompaction(session, () => undefined);'
+catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'does not answer Empty to compact in version 1 because of a summary in version 2 that covers more than version 1 holds' }
+
+[[mutant]]
+id = 'compaction: a summary is due only when no compaction of another version is newer'
+file = 'plugins/compaction/src/index.ts'
+find = 'const newest = yield* newestCompaction(session, yield* hiddenOn(session));'
+replace = 'const newest = yield* newestCompaction(session, () => undefined);'
+catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'still starts an automatic summary in version 1 after a return when only version 2 has a newer compaction' }
+
+[[mutant]]
+id = 'compaction: a compaction of another version supersedes the summary'
+file = 'plugins/compaction/src/compact.ts'
+find = '  return compactions.some(({ seq }) => kept(seq)) ? "Superseded" : undefined;'
+replace = '  return compactions.length > 0 ? "Superseded" : undefined;'
+catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'drops a summary whose render a return to another version left, and keeps one when the conversation went away and came back while it was made' }
+
+[[mutant]]
+id = 'compaction: a rewind as the newest entry is taken for an entry of the line'
+file = 'plugins/compaction/src/compact.ts'
+find = '    at = rewind.data.after;'
+replace = '    break;'
+catcher = { test = 'plugins/compaction/src/versions.test.ts', title = 'drops a summary whose render a return to another version left, and keeps one when the conversation went away and came back while it was made' }

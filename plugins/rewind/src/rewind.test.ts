@@ -2,36 +2,43 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
+import { runEnds, until } from "@usepico/loop/testing";
+import { fable, reply, text } from "@usepico/models/testing";
 import { transcript } from "@usepico/transcript";
 import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   create,
   messages,
+  newest,
   readAll,
+  rewindAfter,
   rewindTo,
   S1,
+  S8,
   S9,
   said,
   user,
   withSession,
 } from "../test/rewind.ts";
 
+const rewindId = (nth: number) => InputId.make(`01KDVDNAZ9GMVY4WD7SY5WWXR${nth}`);
+
 describe("rewind/to", () => {
   it.effect(
-    "writes one rewind entry after the session's entries and answers Rewound with its seq; each later request leaves out every rewound input and all that followed it",
+    "writes one rewind entry keyed by its id after the entries of the session and answers Rewound with its seq; each later request leaves out every entry between the place and the rewind",
     () =>
       Effect.gen(function* () {
         const { value, seen } = yield* withSession(({ turn }) =>
           Effect.gen(function* () {
             yield* create;
             yield* turn(1, "A");
-            const b = yield* turn(2, "B");
+            const a = yield* newest();
+            yield* turn(2, "B");
             const before = yield* readAll(S1);
-            const rewound = yield* rewindTo(b);
+            const rewound = yield* rewindAfter(a, rewindId(1));
             const after = yield* readAll(S1);
-            yield* rewindTo(yield* turn(3, "C"));
-            yield* turn(4, "D");
-            return { b, before, rewound, after };
+            yield* turn(3, "C");
+            return { a, before, rewound, after };
           }),
         );
         const m = Seq.make((value.before.at(-1)?.seq ?? 0) + 1);
@@ -43,69 +50,173 @@ describe("rewind/to", () => {
             seq: m,
             at: value.after.at(-1)?.at,
             kind: "rewind",
-            key: null,
-            data: { input: value.b },
+            key: `rewind:${rewindId(1)}`,
+            data: { after: value.a },
           },
         ]);
-        expect(messages(seen).slice(2)).toStrictEqual([
-          [user("A"), said("a"), user("C")],
-          [user("A"), said("a"), user("D")],
-        ]);
+        expect(messages(seen).slice(2)).toStrictEqual([[user("A"), said("a"), user("C")]]);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing",
+    "answers Duplicate for an id it already rewound, whatever its place, writes nothing and leaves the run of the message sent since going on",
     () =>
       Effect.gen(function* () {
-        const { value } = yield* withSession(({ turn }) =>
+        const { value, seen } = yield* withSession(({ turn, send, next }) =>
           Effect.gen(function* () {
             yield* create;
             yield* turn(1, "A");
-            const b = yield* turn(2, "B");
-            const c = yield* turn(3, "C");
-            yield* rewindTo(b);
+            const a = yield* newest();
+            yield* turn(2, "B");
+            const first = yield* rewindAfter(a, rewindId(1));
+            yield* send(3, "B2");
+            const held = yield* next;
+            const before = yield* readAll(S1);
+            const again = yield* rewindAfter(a, rewindId(1));
+            const elsewhere = yield* rewindAfter(Seq.make(0), rewindId(1));
+            const after = yield* readAll(S1);
+            yield* reply(held, text("b2"));
+            yield* until(S1, runEnds(3));
+            return { first, again, elsewhere, before, after };
+          }),
+        );
+        expect(value.first._tag).toBe("Rewound");
+        expect(value.again).toStrictEqual({
+          _tag: "Duplicate",
+          seq: value.first._tag === "Rewound" ? value.first.seq : -1,
+        });
+        expect(value.elsewhere).toStrictEqual(value.again);
+        expect(value.after).toStrictEqual(value.before);
+        expect(messages(seen).at(-1)).toStrictEqual([user("A"), said("a"), user("B2")]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers NotAPlace for the middle of a reply, a seq past the session's end and a seq of another session, NoSession for a session that does not exist, and writes nothing",
+    () =>
+      Effect.gen(function* () {
+        const { value } = yield* withSession(({ turn, send }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* Actions.call(LoopApi.actions.create, { id: S8, cwd: "/tmp/w", model: fable });
+            const [other] = yield* readAll(S8);
+            yield* turn(1, "A");
+            yield* send(2, "B");
             const before = yield* readAll(S1);
             const runStart = before.find(({ kind }) => kind === "run-start");
-            if (runStart === undefined) return yield* Effect.die("the session has no run-start");
+            if (runStart === undefined || other === undefined)
+              return yield* Effect.die("the sessions have no such entry");
             const answers = [
-              yield* rewindTo(b),
-              yield* rewindTo(c),
-              yield* rewindTo(runStart.seq),
-              yield* rewindTo(Seq.make(999)),
-              yield* rewindTo(Seq.make(0)),
-              yield* rewindTo(Seq.make(Number.MAX_SAFE_INTEGER)),
-              yield* rewindTo(b, S9),
+              yield* rewindAfter(runStart.seq, rewindId(1)),
+              yield* rewindAfter(Seq.make(Number.MAX_SAFE_INTEGER), rewindId(2)),
+              yield* rewindAfter(other.seq, rewindId(3)),
+              yield* rewindAfter(Seq.make(0), rewindId(5)),
+              yield* rewindAfter(Seq.make(0), rewindId(4), S9),
             ];
             return { answers, before, after: yield* readAll(S1) };
           }),
         );
         expect(value.answers.map(({ _tag }) => _tag)).toStrictEqual([
-          "Hidden",
-          "Hidden",
-          "NotAnInput",
-          "NotAnInput",
-          "NotAnInput",
-          "NotAnInput",
+          "NotAPlace",
+          "NotAPlace",
+          "NotAPlace",
+          "NotAPlace",
           "NoSession",
         ]);
         expect(value.after).toStrictEqual(value.before);
       }).pipe(Effect.scoped),
   );
 
-  it.effect("answers Busy and writes nothing while the session's run is open", () =>
+  it.effect(
+    "answers Busy for a place before a message while the run is open, and NotAPlace for the session's newest entry, which is then the middle of a reply",
+    () =>
+      Effect.gen(function* () {
+        const { value } = yield* withSession(({ next, send }) =>
+          Effect.gen(function* () {
+            yield* create;
+            const a = yield* send(1, "A");
+            yield* next;
+            const before = yield* readAll(S1);
+            const placeBeforeA = (yield* readAll(S1))[0]?.seq ?? Seq.make(0);
+            const last = yield* newest();
+            return {
+              busy: yield* rewindAfter(placeBeforeA, rewindId(1)),
+              middle: yield* rewindAfter(last, rewindId(2)),
+              a,
+              before,
+              after: yield* readAll(S1),
+            };
+          }),
+        );
+        expect(value.busy).toStrictEqual({ _tag: "Busy" });
+        expect(value.middle).toStrictEqual({ _tag: "NotAPlace" });
+        expect(value.after).toStrictEqual(value.before);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "accepts the session's newest entry as a place once its run has ended, and an entry directly before a rewind",
+    () =>
+      Effect.gen(function* () {
+        const { value } = yield* withSession(({ turn }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* turn(1, "A");
+            yield* turn(2, "B");
+            const endB = yield* newest();
+            const atEnd = yield* rewindAfter(endB, rewindId(1));
+            const beforeRewind = yield* rewindAfter(endB, rewindId(2));
+            return { atEnd, beforeRewind };
+          }),
+        );
+        expect(value.atEnd._tag).toBe("Rewound");
+        expect(value.beforeRewind._tag).toBe("Rewound");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers NotAPlace for the entry directly before a job report", () =>
     Effect.gen(function* () {
-      const { value } = yield* withSession(({ next, send }) =>
+      const { value } = yield* withSession(({ turn, next }) =>
         Effect.gen(function* () {
           yield* create;
-          const a = yield* send(1, "A");
-          yield* next;
-          const before = yield* readAll(S1);
-          return { busy: yield* rewindTo(a), before, after: yield* readAll(S1) };
+          yield* turn(1, "A");
+          const end = yield* newest();
+          yield* Actions.call(LoopApi.actions.notify, {
+            session: S1,
+            id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXN1"),
+            text: "14 PASSED",
+            start: end,
+          });
+          yield* reply(yield* next, text("noted"));
+          yield* until(S1, runEnds(2));
+          return { answer: yield* rewindAfter(end, rewindId(1)), entries: yield* readAll(S1) };
         }),
       );
-      expect(value.busy).toStrictEqual({ _tag: "Busy" });
-      expect(value.after).toStrictEqual(value.before);
+      expect(value.answer).toStrictEqual({ _tag: "NotAPlace" });
+      expect(value.entries.some(({ kind }) => kind === "rewind")).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("writes one rewind entry when two calls with one id run at once", () =>
+    Effect.gen(function* () {
+      const { value } = yield* withSession(({ turn }) =>
+        Effect.gen(function* () {
+          yield* create;
+          yield* turn(1, "A");
+          const a = yield* newest();
+          yield* turn(2, "B");
+          const answers = yield* Effect.all(
+            [rewindAfter(a, rewindId(1)), rewindAfter(a, rewindId(1))],
+            { concurrency: "unbounded" },
+          );
+          return { answers, entries: yield* readAll(S1) };
+        }),
+      );
+      expect(value.answers.map(({ _tag }) => _tag).toSorted()).toStrictEqual([
+        "Duplicate",
+        "Rewound",
+      ]);
+      expect(value.entries.filter(({ kind }) => kind === "rewind")).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 
@@ -139,7 +250,7 @@ describe("rewind/to", () => {
 
 const ended = ["model", "input", "run-start", "model-result", "run-end"];
 
-// S1 holds input A answered and ended; rewind/to rewinds to A, and the first read of run marks
+// S1 holds input A answered and ended; rewind/to goes back to before A, and the first read of run marks
 // after that call starts writes entries to S1 once it has answered.
 const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entries"]) =>
   Effect.gen(function* () {
@@ -164,9 +275,10 @@ const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entri
       ({ turn }) =>
         Effect.gen(function* () {
           yield* create;
-          const a = yield* turn(1, "A");
+          yield* turn(1, "A");
+          const first = (yield* readAll(S1))[0]?.seq ?? Seq.make(0);
           race.armed = true;
-          const answered = yield* rewindTo(a);
+          const answered = yield* rewindAfter(first, rewindId(1));
           if (race.armed) return yield* Effect.die("no read of run marks raced the rewind");
           return { answered, entries: yield* readAll(S1) };
         }),

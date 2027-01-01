@@ -73,9 +73,11 @@ export const referenceOf = ({ session, data }: AddInput) => ({
   height: 30,
 });
 
+type TakeBackInput = { readonly session: string; readonly id: string; readonly after: number };
+
 export type TakeBackAnswer =
   | { readonly _tag: "TakenBack" }
-  | { readonly _tag: "NotAnInput" }
+  | { readonly _tag: "NotAPlace" }
   | { readonly _tag: "NoSession" }
   | DaemonFailed;
 
@@ -92,7 +94,7 @@ export const sendDouble = () => {
   const answers: Array<SendAnswer> = [];
   const failures: Array<DaemonFailed> = [];
   const interrupted: Array<string> = [];
-  const takenBack: Array<{ readonly session: string; readonly input: number }> = [];
+  const takenBack: Array<TakeBackInput> = [];
   const takeBackAnswers: Array<TakeBackAnswer> = [];
   // The name of each action called, in the order of the calls.
   const calls: Array<string> = [];
@@ -125,11 +127,14 @@ export const sendDouble = () => {
       const hold = interruptHolds.shift();
       return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
     });
-  const takeBack = (input: { readonly session: string; readonly input: number }) => {
+  const takeBack = (input: TakeBackInput) => {
     takenBack.push(input);
     const next = takeBackAnswers.shift() ?? { _tag: "TakenBack" };
     return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
   };
+  // The entry before a message is the one with the seq before it, as in a session of this window's own.
+  const entryBefore = ({ before }: { readonly before: number }) =>
+    Effect.succeed({ entries: before === 0 ? [] : [{ seq: before - 1 }], last: before });
   const read: Array<{ readonly session: string; readonly hash: string }> = [];
   const modelHolds: Array<Deferred.Deferred<void>> = [];
   const model = ({ session }: { readonly session: string }): Effect.Effect<unknown, DaemonFailed> =>
@@ -206,17 +211,19 @@ export const sendDouble = () => {
       calls.push(action.name);
       return action.name === "pico/rewind-ui/take-back"
         ? takeBack(input as never)
-        : action.name === "pico/loop/send"
-          ? send(input)
-          : action.name === "pico/loop/interrupt"
-            ? interrupt(input)
-            : action.name === "pico/loop/model"
-              ? model(input)
-              : action.name === "pico/images/add"
-                ? add(input)
-                : action.name === "pico/images/read"
-                  ? readImage(input as never)
-                  : Effect.die(`the double answers no ${action.name}`);
+        : action.name === "pico/transcript/read"
+          ? entryBefore(input as never)
+          : action.name === "pico/loop/send"
+            ? send(input)
+            : action.name === "pico/loop/interrupt"
+              ? interrupt(input)
+              : action.name === "pico/loop/model"
+                ? model(input)
+                : action.name === "pico/images/add"
+                  ? add(input)
+                  : action.name === "pico/images/read"
+                    ? readImage(input as never)
+                    : Effect.die(`the double answers no ${action.name}`);
     }) as never,
   };
 };

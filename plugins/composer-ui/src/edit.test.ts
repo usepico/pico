@@ -61,8 +61,14 @@ describe("sending an edited message", () => {
         yield* settled(() => fieldText(field) === "B2");
         pressEnter(field, {});
         yield* settled(() => daemon.sent.length === 1);
-        expect(daemon.calls).toStrictEqual(["pico/rewind-ui/take-back", "pico/loop/send"]);
-        expect(daemon.takenBack).toStrictEqual([{ session: s1, input: b }]);
+        expect(daemon.calls).toStrictEqual([
+          "pico/transcript/read",
+          "pico/rewind-ui/take-back",
+          "pico/loop/send",
+        ]);
+        expect(daemon.takenBack).toStrictEqual([
+          { session: s1, id: daemon.sent[0]?.id, after: b - 1 },
+        ]);
         expect(daemon.sent).toMatchObject([{ session: s1, text: "B2" }]);
         yield* settled(() => fieldText(field) === "half a thought");
         expect((yield* drafts.of(s1)).edit).toBeUndefined();
@@ -83,13 +89,15 @@ describe("sending an edited message", () => {
         click(element, '[aria-label="Unsent message"] button:first-of-type');
         yield* settled(() => daemon.sent.length === 1);
         expect(daemon.calls).toStrictEqual([
+          "pico/transcript/read",
           "pico/rewind-ui/take-back",
+          "pico/transcript/read",
           "pico/rewind-ui/take-back",
           "pico/loop/send",
         ]);
         expect(daemon.takenBack).toStrictEqual([
-          { session: s1, input: b },
-          { session: s1, input: b },
+          { session: s1, id: daemon.sent[0]?.id, after: b - 1 },
+          { session: s1, id: daemon.sent[0]?.id, after: b - 1 },
         ]);
       }).pipe(Effect.scoped),
   );
@@ -97,7 +105,7 @@ describe("sending an edited message", () => {
   it.effect("shows a message that is no longer in the session as unsent, and sends nothing", () =>
     Effect.gen(function* () {
       const { daemon, element, field } = yield* editing({ text: "B" });
-      yield* daemon.answerTakeBackNext({ _tag: "NotAnInput" });
+      yield* daemon.answerTakeBackNext({ _tag: "NotAPlace" });
       typeInto(field, "B2");
       yield* settled(() => fieldText(field) === "B2");
       pressEnter(field, {});

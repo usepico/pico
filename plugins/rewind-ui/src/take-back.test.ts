@@ -8,7 +8,15 @@ import { LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { reply, text } from "@usepico/models/testing";
 import { Seq } from "@usepico/transcript/api";
-import { create, readAll, S1, takeBack, withSession } from "../test/take-back.ts";
+import {
+  create,
+  readAll,
+  rewindId,
+  S1,
+  takeBack,
+  takeBackAfter,
+  withSession,
+} from "../test/take-back.ts";
 
 const kindsOf = (entries: ReadonlyArray<{ readonly kind: string }>) =>
   entries.map(({ kind }) => kind).filter((kind) => kind === "rewind" || kind === "run-end");
@@ -34,14 +42,15 @@ describe("pico/rewind-ui/take-back", () => {
           expect.objectContaining({ _tag: "Done" }),
           expect.objectContaining({ _tag: "Interrupted" }),
         ]);
+        const a = value.entries.findLast(({ seq, kind }) => seq < value.b && kind !== "run-start");
         expect(value.entries.filter(({ kind }) => kind === "rewind")).toMatchObject([
-          { data: { input: value.b } },
+          { key: `rewind:${rewindId}`, data: { after: a?.seq } },
         ]);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "answers NotAnInput for a seq that holds no input and NoSession for an unknown session, writing nothing",
+    "answers NotAPlace for a seq past the session's end and the middle of a reply, and NoSession for an unknown session, writing nothing",
     () =>
       Effect.gen(function* () {
         const { value } = yield* withSession(({ turn }) =>
@@ -49,22 +58,29 @@ describe("pico/rewind-ui/take-back", () => {
             yield* create;
             yield* turn(1, "A");
             const before = yield* readAll(S1);
+            const runStart = before.find(({ kind }) => kind === "run-start");
             return {
-              none: yield* takeBack(Seq.make(999)),
-              gone: yield* takeBack(Seq.make(1), "01KDVDNA006WS0A7AS7VS1T4T9" as never),
+              none: yield* takeBackAfter(Seq.make(999)),
+              middle: yield* takeBackAfter(runStart?.seq ?? Seq.make(0)),
+              gone: yield* takeBackAfter(
+                Seq.make(1),
+                rewindId,
+                "01KDVDNA006WS0A7AS7VS1T4T9" as never,
+              ),
               same: before.length === (yield* readAll(S1)).length,
             };
           }),
         );
         expect(value).toStrictEqual({
-          none: { _tag: "NotAnInput" },
+          none: { _tag: "NotAPlace" },
+          middle: { _tag: "NotAPlace" },
           gone: { _tag: "NoSession" },
           same: true,
         });
       }).pipe(Effect.scoped),
   );
 
-  it.effect("answers NotAnInput for a seq that holds no input without ending the open run", () =>
+  it.effect("answers NotAPlace for a bad place without ending the open run", () =>
     Effect.gen(function* () {
       const { value } = yield* withSession(({ turn, send, next, interrupts }) =>
         Effect.gen(function* () {
@@ -72,14 +88,16 @@ describe("pico/rewind-ui/take-back", () => {
           yield* turn(1, "A");
           const b = yield* send(2, "B");
           const held = yield* next;
-          const answer = yield* takeBack(Seq.make(b + 100));
+          const beyond = yield* takeBackAfter(Seq.make(b + 100));
+          const middle = yield* takeBackAfter((yield* readAll(S1)).at(-1)?.seq ?? Seq.make(0));
           const open = yield* readAll(S1);
           yield* reply(held, text("b"));
           yield* until(S1, runEnds(2));
-          return { answer, open, began: interrupts.began };
+          return { beyond, middle, open, began: interrupts.began };
         }),
       );
-      expect(value.answer).toStrictEqual({ _tag: "NotAnInput" });
+      expect(value.beyond).toStrictEqual({ _tag: "NotAPlace" });
+      expect(value.middle).toStrictEqual({ _tag: "NotAPlace" });
       expect(value.began).toBe(0);
       expect(kindsOf(value.open)).toStrictEqual(["run-end"]);
     }).pipe(Effect.scoped),

@@ -1,10 +1,10 @@
 select = ['plugins/rewind-ui/**', '!plugins/rewind-ui/test/mutants/**']
 
 [[mutant]]
-id = 'rewind-ui: a retry ends the run of the message sent after the first take-back'
+id = 'rewind-ui: a retry with the same id is not taken for taken back'
 file = 'plugins/rewind-ui/src/index.ts'
-find = 'if (yield* isHidden(session, input)) return { _tag: "TakenBack" } as const;'
-replace = 'if (yield* Effect.succeed(false)) return { _tag: "TakenBack" } as const;'
+find = 'if (answer._tag === "Rewound" || answer._tag === "Duplicate")'
+replace = 'if (answer._tag === "Rewound")'
 catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "a retry after the send, with the new run still open, interrupts nothing" }
 
 [[mutant]]
@@ -15,32 +15,23 @@ replace = '() => effect,'
 catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "two take-backs of one message at once interrupt once, and the first interrupt's delay never ends the run of the message sent after the first answer" }
 
 [[mutant]]
-id = 'rewind-ui: a seq that holds no input ends the open run'
+id = 'rewind-ui: a bad place ends the open run'
 file = 'plugins/rewind-ui/src/index.ts'
-find = 'if (!(yield* isInput(session, input))) return { _tag: "NotAnInput" } as const;'
-replace = ''
-catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAnInput for a seq that holds no input without ending the open run" }
+find = 'if (answer._tag !== "Busy") return answer;'
+replace = '''
+if (answer._tag !== "Busy") {
+              if (answer._tag === "NotAPlace") yield* Actions.call(LoopApi.actions.interrupt, { session });
+              return answer;
+            }
+'''
+catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = 'answers NotAPlace for a bad place without ending the open run' }
 
 [[mutant]]
-id = 'rewind-ui: an input that an earlier rewind took back is not taken back'
-file = 'plugins/rewind-ui/src/index.ts'
-find = 'answer._tag === "Rewound" || answer._tag === "Hidden"'
-replace = 'answer._tag === "Rewound"'
-catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "a retry after the rewind, with no run open, writes nothing" }
-
-[[mutant]]
-id = 'rewind-ui: a take-back reads the rewind entries as taking nothing back'
-file = 'plugins/rewind-ui/src/index.ts'
-find = 'hiddenFrom(rangesOf(markers), input) !== undefined'
-replace = 'hiddenFrom(rangesOf(markers), input) === undefined'
-catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "a retry after the send, with the new run still open, interrupts nothing" }
-
-[[mutant]]
-id = 'rewind-ui: a seq that holds no input is taken back'
+id = 'rewind-ui: a bad place is taken back'
 file = 'plugins/rewind-ui/src/index.ts'
 find = 'if (answer._tag !== "Busy") return answer;'
 replace = 'if (answer._tag !== "Busy") return { _tag: "TakenBack" } as const;'
-catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAnInput for a seq that holds no input and NoSession for an unknown session, writing nothing" }
+catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAPlace for a seq past the session's end and the middle of a reply, and NoSession for an unknown session, writing nothing" }
 
 [[mutant]]
 id = 'rewind-ui: the rewind entry shows in the conversation'
@@ -185,9 +176,9 @@ catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = '
 [[mutant]]
 id = 'rewind-ui: a take-back of a session that does not exist is answered TakenBack'
 file = 'plugins/rewind-ui/src/api.ts'
-find = 'Schema.Union([TakenBack, NotAnInput, NoSession])'
-replace = 'Schema.Union([TakenBack, NotAnInput])'
-catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAnInput for a seq that holds no input and NoSession for an unknown session, writing nothing" }
+find = 'Schema.Union([TakenBack, NotAPlace, NoSession])'
+replace = 'Schema.Union([TakenBack, NotAPlace])'
+catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAPlace for a seq past the session's end and the middle of a reply, and NoSession for an unknown session, writing nothing" }
 
 [[mutant]]
 id = 'rewind-ui: a tool result that came after the rewound message stays in its steps row'
@@ -209,3 +200,13 @@ file = 'plugins/rewind-ui/src/ui/command.ts'
 find = 'return { ...tab, where: "tab", focus: true };'
 replace = 'return { ...tab, where: "tab" };'
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message; the editing state survives a reload" }
+
+[[mutant]]
+id = 'rewind-ui: a repeated take-back ends the run of the message sent after the first'
+file = 'plugins/rewind-ui/src/index.ts'
+find = 'if (answer._tag !== "Busy") return answer;'
+replace = '''
+if (answer._tag === "Duplicate") yield* Actions.call(LoopApi.actions.interrupt, { session });
+            if (answer._tag !== "Busy") return answer;
+'''
+catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = 'a retry after the send, with the new run still open, interrupts nothing' }

@@ -6,7 +6,13 @@ import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { NewTabListeners, type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import {
+  NewTabListeners,
+  type OpenRequest,
+  PlaceStore,
+  Plugins,
+  tellTabs,
+} from "@usepico/ui-page/front-end";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
@@ -280,6 +286,11 @@ export const showLayout = (
     });
 
     const stored = yield* store.load;
+    yield* (yield* PlaceStore).keepOnly(
+      Option.isNone(stored)
+        ? []
+        : stored.value.spaces.flatMap(({ dock }) => Object.keys(dock.panels)),
+    );
     if (Option.isNone(stored)) fresh();
     else
       yield* restore(stored.value).pipe(

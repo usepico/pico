@@ -7,6 +7,7 @@ import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { type FrameCommand, FrameReport, frameFile } from "@usepico/ui/client";
+import { scrolledEvent } from "@usepico/files-ui/api";
 import { contentViewportHeight, HtmlView, maxContentHeight } from "../api.ts";
 import styles from "./view.module.css";
 
@@ -63,13 +64,18 @@ interface Slot {
 const ShowFrame = Mount.makeStream(
   "ShowFrame",
   {
-    args: { html: Schema.String, title: Schema.String, mode: Schema.Literals(["content", "fill"]) },
+    args: {
+      html: Schema.String,
+      title: Schema.String,
+      mode: Schema.Literals(["content", "fill"]),
+      top: Schema.Finite,
+    },
   },
   (node: HTMLElement, first, changes) =>
     Stream.callback<typeof Message.Type>((heights) =>
       Effect.gen(function* () {
         let current = first;
-        let scroll = 0;
+        let scroll = first.top;
         let shown: Slot | undefined;
         let waiting: Slot | undefined;
         let held: number | undefined;
@@ -192,7 +198,13 @@ const ShowFrame = Mount.makeStream(
               Queue.offerUnsafe(heights, Message.Height({ height: report.height }));
           } else if (report.kind === "open") {
             if (slot === shown) openOutside(event, report.url);
-          } else if (report.kind === "scroll" && slot === shown) scroll = report.top;
+          } else if (report.kind === "scroll" && slot === shown) {
+            scroll = report.top;
+            if (report.reader)
+              node.dispatchEvent(
+                new CustomEvent(scrolledEvent, { bubbles: true, detail: report.top }),
+              );
+          }
         };
         const retheme = () => {
           const command: FrameCommand = { kind: "theme", ...themeOf() };
@@ -254,6 +266,6 @@ export const FrameView = Html.component({
             ? { height: "0px", "--html-ui-frame": `${contentViewportHeight}px` }
             : { height: `${Math.min(height, maxContentHeight)}px` },
       )
-      .onMount(ShowFrame({ html, title, mode }));
+      .onMount(ShowFrame({ html, title, mode, top: h.props.top ?? 0 }));
   },
 });

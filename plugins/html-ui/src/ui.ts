@@ -13,7 +13,7 @@ export default UiPlugin.define(HtmlUi, {
     HtmlView.toLayer(FrameView),
     FileView(viewType).toLayer(
       FileViewer.text(
-        (h, { file, text, truncated }) =>
+        (h, { file, text, truncated, top }) =>
           truncated
             ? h.p
                 .class(styles.notice)
@@ -27,6 +27,7 @@ export default UiPlugin.define(HtmlUi, {
                   html: text,
                   title: file.path.slice(file.path.lastIndexOf("/") + 1),
                   height: "fill",
+                  top,
                 },
                 fallback: () => h.pre.class(styles.notice).children(text),
               }),

@@ -49,6 +49,11 @@ export type Line = typeof Line.Type;
 export const FileViewProps = Schema.Struct({
   file: FileDescription,
   line: Schema.optionalKey(Line),
+  // The view's type, which tags the place a tab keeps for it, so that no other view of the file reads it.
+  viewer: Schema.optionalKey(Schema.String),
+  // How many times a click on a link to the line has reached the tab. The view goes to the line for the
+  // first click and for each later one; a tab that has no click and has a kept place shows that place.
+  arrivals: Schema.optionalKey(Schema.Int),
 });
 
 export const FileOnDisk = FileViewProps.fields.file.members[1];

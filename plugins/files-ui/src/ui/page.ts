@@ -1,12 +1,15 @@
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
+import * as Subscription from "effect/ui/Subscription";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import { Layout, type OpenFile, WatchShown } from "@usepico/ui/client";
+import { Arrivals, Layout, type OpenFile, WatchShown } from "@usepico/ui/client";
 import { FilePage, FileView, type Line, type Viewer } from "../api.ts";
 import { icon, type IconName } from "@usepico/ui/client";
 import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
@@ -44,6 +47,7 @@ export const pageViewOver = (openFile: OpenFile | null) => {
         Schema.Struct({ path: Schema.String, seen: Schema.Union([Seen, Offline]) }),
       ),
       press: Schema.Int,
+      arrivals: Schema.Int,
       opening: Schema.NullOr(Schema.Struct({ reason: Schema.NullOr(Schema.String) })),
     }),
     message: Message,
@@ -78,11 +82,22 @@ export const pageViewOver = (openFile: OpenFile | null) => {
         chosen: null,
         last: null,
         press: 0,
+        arrivals: 0,
         opening: null,
       }),
       onPropsChange: (props, previous) =>
         props.path === previous.path ? undefined : Message.Moved(),
+      subscriptions: () => [
+        Subscription.make("arrivals", [], () =>
+          Stream.unwrap(
+            Effect.map(Effect.service(Arrivals), (arrivals) =>
+              Stream.map(arrivals, () => Message.Arrived()),
+            ),
+          ),
+        ),
+      ],
       update: {
+        Arrived: ($) => $.evolve({ arrivals: (arrivals) => arrivals + 1 }),
         Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
         Roomed: ($, { room }) => $.evolve({ room: () => room }),
         Menu: ($, { open }) =>
@@ -199,7 +214,12 @@ export const pageViewOver = (openFile: OpenFile | null) => {
             );
           return FileView(current.type).render(h, {
             key: current.type,
-            props: { file: found, ...(line === undefined ? {} : { line }) },
+            props: {
+              file: found,
+              ...(line === undefined ? {} : { line }),
+              viewer: current.type,
+              arrivals: model.arrivals,
+            },
             fallback: () =>
               none(
                 "search-x",

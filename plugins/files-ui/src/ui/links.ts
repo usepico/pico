@@ -53,7 +53,14 @@ export const claimPaths = Links.on("final", (link) => {
   const props = pathOf(link.href, link.base);
   return props === undefined
     ? link
-    : { ...link, target: { feature: FilePage[Feature.TypeId].name, props } };
+    : {
+        ...link,
+        target: {
+          feature: FilePage[Feature.TypeId].name,
+          props,
+          ...("line" in props ? { at: { line: props.line } } : {}),
+        },
+      };
 });
 
 // The id of a file mention is the path as it is: `:12`, `#` and `?` are part of the name.

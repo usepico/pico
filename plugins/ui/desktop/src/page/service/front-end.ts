@@ -52,6 +52,7 @@ export const FrontEnd = ({
       }),
     ),
     Layer.provideMerge(LayoutStore.layer(launch)),
+    Layer.provideMerge(Page.PlacesLive(homeKeys(launch))),
     Layer.provide([
       store,
       Layer.succeed(FolderDialog, folderDialogOver(exposed)),

@@ -15,6 +15,7 @@ export const Message = UiSchema.TaggedEnum({
   Opened: { path: Schema.String, where: Schema.Literals(["replace", "beside"]) },
   Saw: { seen: Schema.Union([Seen, Offline]) },
   Moved: {},
+  Arrived: {},
   PressedOpen: { target: Schema.String },
   OpenedByApp: { press: Schema.Int, how: Schema.Literals(["opened", "shown-in-folder"]) },
   FailedToOpen: { press: Schema.Int, reason: Schema.String },

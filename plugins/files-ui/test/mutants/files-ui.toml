@@ -1711,7 +1711,7 @@ id = 'files-ui page: a click on a link is not counted'
 file = 'plugins/files-ui/src/ui/page.ts'
 find = 'arrivals: (arrivals) => arrivals + 1,'
 replace = 'arrivals: (arrivals) => arrivals,'
-catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "goes to the line once, and a view switch afterwards shows where the reader scrolled to" }
+catcher = { test = 'plugins/files-ui/src/page-arrivals.test.ts', title = "gives a view the requests for a line that it has not gone to, and none after the view was away and came back" }
 
 [[mutant]]
 id = 'files-ui page: every view of a file shares one place'

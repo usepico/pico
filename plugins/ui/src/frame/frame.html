@@ -55,9 +55,10 @@
       }, 0);
     };
     // A scroll is the reader's unless the window's own placing caused it, which is the scroll event that comes
-    // after a scrollTo that moved the page, or the page made it while it was loading, as a page does that scrolls
-    // itself at its start. A page that is still loading clamps the placing, and load places again. No input
-    // tells a drag on the scrollbar, which a page never hears, from a script.
+    // after a scrollTo that moved the page. A scroll while the page is loading is reported once, when it has
+    // loaded, at the place the page then stands, whether its reader or the page itself scrolled it. A page that
+    // is still loading clamps the placing, and load places again. No input tells a drag on the scrollbar, which
+    // a page never hears, from a script.
     let placing = false;
     let loaded = false;
     const place = () => {
@@ -80,7 +81,9 @@
       addEventListener("load", () => {
         loaded = true;
         measure();
-        if (wanted > 0 && scrollY === placed) place();
+        if (scrollY === placed) {
+          if (wanted > 0) place();
+        } else post({ kind: "scroll", top: scrollY, reader: true });
         post({ kind: "loaded" });
       });
       addEventListener(

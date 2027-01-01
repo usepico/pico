@@ -99,11 +99,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     400_000,
   );
 
-  // The reload comes as soon as the page shows the scroll that a wheel made, so the place is in flight. The
-  // place after it is no older than the one seen and no further than the wheel's target; the time between the
-  // wheel and the unload is recorded and must be short, or the test proves nothing.
+  // The reload comes right after a wheel, while the place is still on its way. The test records where the
+  // scroller stood and when the wheel came, and when the window unloaded. Text is read in the window's
+  // beforeunload handler. An HTML page cannot be read from outside its frame, so its place is the one the frame
+  // saw when it reached the wheel's target. A round counts only when the unload came within 50 ms of the wheel,
+  // and a counted round must restore the place it recorded within 2 px.
   it.effect(
-    "keeps the last place, not an older one, when the window reloads as the scroll is on its way, for text and for an HTML page",
+    "keeps the place the scroller stood at when the window reloads right after a wheel, for text and for an HTML page",
     () =>
       Effect.gen(function* () {
         const { window, open } = yield* setup;
@@ -112,42 +114,68 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["page-a", "a.html"],
         ] as const) {
           yield* open(window, link, title);
-          const intervals: Array<number> = [];
-          let old = 0;
-          for (let round = 0; round < 3; round++) {
-            yield* wheelBy(window, title, 300);
-            yield* settled(topOf(window, title), (top) => top >= old + 299, "20 seconds");
-            yield* Effect.sleep("1 second");
-            old = yield* topOf(window, title);
+          const rounds: Array<{ before: number; gap: number; after: number }> = [];
+          for (let round = 0; round < 6; round++) {
+            yield* wheelBy(window, title, -10000);
+            yield* Effect.sleep("500 millis");
             yield* promise(() =>
-              window.page.evaluate(() =>
+              window.page.evaluate((html) => {
+                let wheel = 0;
+                document.addEventListener(
+                  "wheel",
+                  () => {
+                    wheel = performance.timeOrigin + performance.now();
+                  },
+                  { capture: true },
+                );
                 globalThis.addEventListener(
                   "beforeunload",
-                  () =>
+                  () => {
+                    const region = document.querySelector<HTMLElement>(
+                      '[role=region][tabindex="0"]',
+                    );
                     sessionStorage.setItem(
                       "unloaded",
-                      String(performance.timeOrigin + performance.now()),
-                    ),
+                      JSON.stringify({
+                        at: performance.timeOrigin + performance.now(),
+                        wheel,
+                        top: html ? null : (region?.scrollTop ?? null),
+                      }),
+                    );
+                  },
                   { once: true },
-                ),
-              ),
+                );
+              }, title === "a.html"),
             );
-            yield* wheelBy(window, title, 400);
-            const seen = yield* promise(() =>
-              (title === "a.html"
+            const html = title === "a.html";
+            if (html)
+              yield* promise(() =>
+                frame(window, title)
+                  .locator("html")
+                  .evaluate(() =>
+                    addEventListener(
+                      "wheel",
+                      () =>
+                        Reflect.set(window, "wheelAt", performance.timeOrigin + performance.now()),
+                      { capture: true },
+                    ),
+                  ),
+              );
+            yield* wheelBy(window, title, 900);
+            const reached = yield* promise(() =>
+              (html
                 ? frame(window, title).locator("html")
                 : viewOf(window, title).wheelAt()
               ).evaluate(
-                (each, before) =>
-                  new Promise<{ top: number; at: number }>((resolve) => {
+                (each) =>
+                  new Promise<{ top: number; wheel: number | null }>((resolve) => {
                     const top = () => (each instanceof HTMLHtmlElement ? scrollY : each.scrollTop);
                     const look = () =>
-                      top() > before + 50
-                        ? resolve({ top: top(), at: performance.timeOrigin + performance.now() })
+                      top() >= 800
+                        ? resolve({ top: top(), wheel: Reflect.get(window, "wheelAt") ?? null })
                         : requestAnimationFrame(look);
                     look();
                   }),
-                old,
               ),
             );
             yield* Effect.promise(() => window.page.reload());
@@ -155,20 +183,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             yield* promise(() => tabTitled(window, title).click());
             yield* promise(() => viewOf(window, title).ready());
             yield* Effect.sleep("800 millis");
-            const unloaded = Number(
-              yield* promise(() => window.page.evaluate(() => sessionStorage.getItem("unloaded"))),
-            );
-            intervals.push(unloaded - seen.at);
+            const unloaded = JSON.parse(
+              yield* promise(() =>
+                window.page.evaluate(() => sessionStorage.getItem("unloaded") ?? "{}"),
+              ),
+            ) as { at?: number; wheel?: number; top: number | null };
             const after = yield* topOf(window, title);
-            const context = `${title} round ${round}: old ${old}, seen ${seen.top}`;
-            expect(after, context).toBeGreaterThanOrEqual(seen.top - 2);
-            expect(after, context).toBeLessThanOrEqual(old + 400 + 2);
-            old = after;
+            rounds.push({
+              before: unloaded.top ?? reached.top,
+              gap:
+                (unloaded.at ?? Number.POSITIVE_INFINITY) - (reached.wheel ?? unloaded.wheel ?? 0),
+              after,
+            });
           }
+          const counted = rounds.filter((round) => round.gap <= 50 && round.before >= 800);
+          const context = `${title}: ${JSON.stringify(rounds)}`;
+          expect(counted.length, context).toBeGreaterThanOrEqual(3);
           expect(
-            intervals.toSorted((a, b) => a - b)[1] ?? Number.POSITIVE_INFINITY,
-            `${title} intervals ${intervals.join(", ")} ms`,
-          ).toBeLessThan(150);
+            counted.filter((round) => Math.abs(round.before - round.after) > 2),
+            context,
+          ).toEqual([]);
         }
       }).pipe(Effect.scoped),
     400_000,

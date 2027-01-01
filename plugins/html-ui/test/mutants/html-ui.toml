@@ -384,8 +384,8 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harnes
 [[mutant]]
 id = "html-ui: a new version placed at its place is put back there when its image arrives after its reader moved it"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'wanted > 0 && scrollY === placed'
-replace = 'wanted > 0'
+find = 'if (scrollY === placed) {'
+replace = 'if (true) {'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late and its own scroll report is not sent yet" }
 
 [[mutant]]

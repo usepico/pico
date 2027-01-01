@@ -1814,3 +1814,10 @@ file = 'plugins/files-ui/src/ui/scroll/scrolled.ts'
 find = 'detail: top }'
 replace = 'detail: top + 1 }'
 catcher = { test = 'plugins/files-ui/src/ui/scroll/scrolled.test.ts', title = "gives the top that a view emitted, and nothing for a detail that is not a finite number" }
+
+[[mutant]]
+id = "files-ui place: a shift of 1 px after the place was restored is the reader's"
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'if (rest !== null && Math.abs(top - rest) <= 1) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "returns to the place after the file was shorter during a start that did not scroll it" }

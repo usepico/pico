@@ -26,7 +26,8 @@ export const topOf = (value: Schema.Json | null, viewer: string, path: string) =
 // back, which its animationstart says, since a detached element starts at 0 without a scroll or a resize. It
 // ends once the place is reached or any other scroll happens, and stays armed while content that is too short
 // clamps it. After that a resize restores nothing, so the browser's scroll anchoring keeps the text in place
-// when content grows above the reader. A view that scrolls within itself, as a frame does, says the place with
+// when content grows above the reader. A scroll within 1 px of where the window last put the place, or of the
+// last place kept, is the browser snapping the position to a pixel as the text lays out, not the reader. A view that scrolls within itself, as a frame does, says the place with
 // Scrolled.
 export const Holding = Mount.make(
   "pico/files-ui/Holding",
@@ -50,9 +51,10 @@ export const Holding = Mount.make(
       aiming(first.aimed);
 
       let armed = true;
-      let placed: number | null = null;
+      let rest: number | null = null;
       const keep = (top: number) => {
         wanted = top;
+        rest = top;
         armed = false;
         const { viewer, path } = args;
         if (viewer === null) return;
@@ -69,17 +71,14 @@ export const Holding = Mount.make(
         const goal = Math.min(wanted, reach());
         if (Math.abs(node.scrollTop - goal) > 1) {
           node.scrollTop = wanted;
-          placed = node.scrollTop;
         }
+        rest = node.scrollTop;
         if (wanted <= reach()) armed = false;
       };
       const onScroll = () => {
         const top = node.scrollTop;
         if (node.clientHeight === 0) return;
-        if (placed !== null && Math.abs(top - placed) <= 1) {
-          placed = null;
-          return;
-        }
+        if (rest !== null && Math.abs(top - rest) <= 1) return;
         if (wanted !== null && top < wanted && top >= reach() - 1) return;
         keep(Math.round(top));
       };

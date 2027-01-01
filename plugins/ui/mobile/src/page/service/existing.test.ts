@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import type { Client } from "@usepico/server/protocol";
@@ -62,6 +63,14 @@ describe("whether pico has a session", () => {
       expect(fiber.pollUnsafe()).toBeUndefined();
       yield* SubscriptionRef.set(links, { _tag: "Connected", client: pico([]) });
       expect(yield* Fiber.join(fiber)).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not answer when the connections end without one", () =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(exists({ links: Stream.empty })("01S1"));
+      yield* TestClock.adjust("1 minute");
+      expect(fiber.pollUnsafe()).toBeUndefined();
     }).pipe(Effect.scoped),
   );
 });

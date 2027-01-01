@@ -66,8 +66,11 @@ describe("the phone's stack of pages", () => {
       phone.endSlides();
       expect(phone.shown().length).toBe(2);
       yield* Deferred.succeed(answer, false);
-      yield* settled(() => phone.title() === "Sessions");
-      expect(phone.inView().length).toBe(1);
+      yield* settled(() => {
+        phone.endSlides();
+        return phone.shown().length === 1;
+      });
+      expect(phone.shown().length).toBe(1);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

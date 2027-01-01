@@ -1,15 +1,21 @@
 # @usepico/history-ui
 
-Adds the History page, an entry for it at the bottom of the Sessions sidebar, and the group Messages to the desktop window: the page lists and searches every root session, archived ones included, and the group lists the messages whose text holds the words typed in the search box.
+Adds a History page where you find any past session, archived ones included, and a Messages group in the search box that finds a message by its words.
 
-Owns: the tab `pico/history-ui/history`, which Mod+T, the + menu and the Pages group of the search box offer; the search box group `pico/history-ui/messages`, which answers only a query, is listed after every other group, and opens `conversationAt` of the message found.
+![The History page after searching for "webhook": three sessions, one of them archived, with the message that holds the word, the workspace and the age](docs/page.png)
 
-Rules for other plugins:
+## How it behaves
 
-- It needs `pico/history`, `pico/conversation-ui` and `pico/palette-ui`. With any of them off it is off, page and group. `pico/loop`, `pico/titles`, `pico/sessions` and `pico/workspaces` are optional: while one is off its part of the page is empty, so without `pico/loop` no session is archived and none has a message time.
-- The entry in the Sessions sidebar is its handler of `pico/workspaces-ui/pages`, so it shows only while `pico/workspaces-ui` is on.
-- The page lists the sessions `pico/transcript` has, except those `pico/sessions/children` lists, newest message first. A session with no message sorts by its creation time. It opens a row with `Layout.open` on the conversation: `reuse`, or `beside` with Mod, at the message when the search found the session by one.
-- The page's search calls `pico/history/search` with `onePerSession` once for each 50 of its root sessions, so no call has a second page, and shows the result only once all of it is in. One search runs at a time, with the newest sessions: it starts a second after a session joins, leaves or gets a message, and none is cut short by a later change, so a steady run of changes gets a search about every second. A failed search is repeated every second, keeping the snippets of the last search that worked.
-- Unarchive calls `pico/loop/archive` with `archived: false` and starts no run.
-- The group calls `pico/history/search` once, 120 ms after the last letter, for the first 10 messages in that action's order, and leaves out the child sessions `pico/sessions/children` streams; without that list within half a second it searches every session. Its row shows the snippet with the words marked, and the session's title from `pico/titles/list`, "New session" while it has none, followed by " · Archived" when `pico/loop/states` says it is archived. Both lists wait together up to half a second; a row whose list is late stays without title or mark until the next letter.
-- While pico is not connected, or `pico/history` fails, the group shows the line for it and asks again every second; the page says pico is away and keeps what it showed. A list of the page that fails shows what it held, or nothing when its plugin is off, and is asked again every second until it answers; the list of sessions itself is asked again every second too.
+- The page lists every session you started, by day, newest message first, with its workspace. A session that another session started (a child session) is left out. A session with no message sorts by its creation time.
+- All and Archived narrow the list, a menu picks a workspace, and the search box looks at titles and messages.
+- A click opens a session. Mod+click (Ctrl, or ⌘ on a Mac) opens it beside, at the message when the search found the session by one.
+- An archived row has Unarchive, which brings the session back without starting a run.
+- Typing in the search box ([`palette-ui`](../palette-ui/README.md)) also lists Messages, last: the snippet with the words marked, and the session's title.
+- The Sessions sidebar gets a History entry at the bottom, while [`workspaces-ui`](../workspaces-ui/README.md) is on.
+
+## Watch out
+
+- Both parts are off while `pico/history`, [`conversation-ui`](../conversation-ui/README.md) or `palette-ui` is off.
+- Child sessions are left out of both while `pico/sessions` is on. Messages includes them when pico cannot list them in time. Without `pico/sessions` the page lists them too.
+- Without `pico/loop`, no session is archived and none has a message time.
+- The rules for timing, retries and what shows while pico is away are in [How the page and Messages search](docs/how-it-searches.md).

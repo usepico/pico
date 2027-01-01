@@ -1,13 +1,18 @@
 # @usepico/markdown-preview
 
-Shows a `.md` or `.markdown` file in pico/files-ui's file page rendered by pico/markdown-ui, with the source one click away in the page's switcher.
+Shows a Markdown file as formatted text when you open it, with its source one click away.
 
-Owns: the view `pico/markdown-preview/page`, offered for text files whose name ends in `.md` or `.markdown`, in any case.
+![A release notes file drawn as a heading, a list and a table, with a switcher for the source](docs/page.png)
 
-Rules for other plugins:
+## How it behaves
 
-- The view is read only. Local images show as links and raw HTML as text, as in a reply.
-- A relative link in the file opens from the file's own folder, as a path link of pico/files-ui.
-- The preview does not mark lines.
-- The view is offered at the default order, so it is shown before pico/files-ui's own text view, which stays in the switcher.
-- pico/files-ui and pico/markdown-ui know nothing of this plugin. Turning pico/markdown-ui off turns it off, and the file opens as source. Turning pico/files-ui off removes the file page, so there is nothing to open it in.
+- It applies to text files whose name ends in `.md` or `.markdown`, in any case.
+- The switcher above the file offers this preview and the plain text view of [`files-ui`](../files-ui/README.md). The preview comes first.
+- A relative link in the file opens from the file's own folder.
+- Every image shows as a link with its alt text, or with its address when it has none. Raw HTML shows as text.
+- The preview is read only.
+
+## Watch out
+
+- A link that names a line, such as `release.md:12`, opens the source, because the preview marks no lines.
+- With [`markdown-ui`](../markdown-ui/README.md) off, this plugin is off too, and the file opens as source. With `files-ui` off there is no file page to open it in.

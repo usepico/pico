@@ -1,15 +1,21 @@
 # @usepico/files-ui
 
-Shows a person a file or a folder in a page, and follows the path as it changes on disk, in views that other plugins offer.
+Shows a file or a folder in a page, and follows the path as it changes on disk. Other plugins add views, such as [`markdown-preview`](../markdown-preview/README.md).
 
-Owns: the Feature `pico/files-ui/file-page`, which any plugin opens with `Layout.open(FilePage, { path, line? })`; the Feature `FileView(type)`, one view of a file, with props `{ file, line? }`; the Feature `pico/files-ui/content`, which `FileViewer.text` and `FileViewer.bytes` render to read a file, and the bytes this device keeps of every file viewed, all of one path under that path and under this plugin's name; the hook `pico/files-ui/viewers`; the helpers `FilesUi.offer` and `FileViewer` (`text`, `directory` and `bytes`); the claim of path links and of file mentions (`pico/files-tools/file` with an absolute id) through `pico/ui/links`, which opens a path in a FilePage at its line, and a mention at the path as written, with no line; the actions `watch`, `list` and `read`, whose answer holds the SHA-256 of the bytes it read; the source `pico/files-ui/files`, the group Files of the list that `@` opens in the message field; the views `pico/files-ui/directory`, `pico/files-ui/text` and `pico/files-ui/image`; the "Open in default app" button of a file, which `OpenFile` of pico/ui makes, in the bar and, where no plugin shows the file, in the middle, and the line under the bar that says what became of a press.
+![A TypeScript file in the file page, with line 12 marked](docs/page.png)
 
-Rules for other plugins:
+## How it behaves
 
-- A plugin that offers a view or opens a page requires `FilesUiApi`, so that turning pico/files-ui off turns it off too.
-- A link whose href is a path, with an optional `:12`, `:62-72` or `:12:5` line suffix (the column is ignored), is claimed in the `final` stage of `pico/ui/links`, so a plugin that claims a form of its own in an earlier stage wins. A relative path needs the base the link is shown with, and `~/` and absolute paths do not; a link with another scheme, `tel:`, `sms:`, a bare `#part` or a leading `//` is not claimed. A name with a number, such as `Makefile:12` or `acme:42`, stays a path, so `acme:42` that no plugin claims opens a page that says the file is missing.
-- A view reads a file only through `FileViewer.text`, `FileViewer.bytes` or `FileViewer.directory`, or through `read`, `watch` and `list` of this plugin. `FileViewer.text` and `FileViewer.bytes` show at once the bytes this device kept from the last time the file was viewed, check them with pico by content hash, and draw again only when the bytes differ; one line below the view says when the content is not confirmed, also when pico stops while the page is open, so a view adds no such notice and needs no `Copies` of its own. The bytes are kept under this plugin's name, so deleting a path's copies reaches those of every view. A file that is missing or unreadable loses its kept bytes. The page hands a view a new `file` whenever the file changes, so a view that keys its reads on the file's path and version follows the disk. `FileViewer.bytes` gives the view the bytes, their content `hash` and the current `file`; a view that draws from the bytes keys its drawing on `hash`, as the kept bytes may be those of another version than `file`'s; it keeps them on screen while the next version loads and never shows another path's. A view that makes an object URL from them revokes it when the bytes change and when its tab closes.
-- A path is absolute or starts with `~/`, which the daemon expands. The page shows it as given and follows symbolic links.
-- The page owns the path bar and the switcher; the area below belongs to the view, which keeps its own sorting and toggles.
-- The choice in the switcher holds while the tab shows the path and line it was made on, also as the file changes, and is never stored.
-- A view that holds a subscription of its own stops it while its tab is hidden, as `FileViewer.directory` does.
+- A link to a path in a message, such as `src/billing.ts:12`, opens the page at that line. A file mention opens it with no line.
+- The page shows the path above the view. When several views fit the file, a switcher picks one. The choice holds while the tab shows the same path and line, and is never stored.
+- A link's path is absolute, starts with `~/` (pico expands it), or is relative. A link in a reply reads a relative path from the session's working folder; a mention has none. The page follows symbolic links.
+- A file you viewed before shows at once from bytes this device kept. The page checks them with pico, and draws again only when they differ.
+- Except on the phone, a file has an "Open in default app" button in the bar, and in the middle when no plugin shows it.
+- A line under the bar says when the system showed the file in its folder instead.
+- Typing `@` in the message field lists files in a Files group.
+
+## Watch out
+
+- A name with a colon and a number, such as `Makefile:12` or `acme:42`, is read as a file and a line. `acme:42` opens line 42 of a file called `acme`, or says the file is missing.
+- A link with another scheme, `tel:`, `sms:`, a bare `#part` or a leading `//` does not open a page here.
+- To open a page or add a view, read [Write a view](docs/write-a-view.md). The links it claims are in [Links and paths](docs/links-and-paths.md).

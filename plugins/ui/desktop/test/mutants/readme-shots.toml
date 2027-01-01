@@ -66,8 +66,8 @@ catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness 
 id = 'readme shots: marks of a failed shot stay on the page'
 file = 'plugins/ui/desktop/test/shots/take.ts'
 find = '''    await unmarked(page);
-    await page.keyboard.press("Escape");'''
-replace = '''    await page.keyboard.press("Escape");'''
+'''
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
 
 [[mutant]]
@@ -94,6 +94,107 @@ catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness 
 [[mutant]]
 id = 'readme shots: every plugin of a run shares one project folder'
 file = 'plugins/ui/desktop/test/shots/take.ts'
-find = 'const project = `${home.dir}/${each.plugin}/demo`;'
-replace = 'const project = `${home.dir}/demo`;'
+find = 'const project = `${home.dir}/${plugin}/${name}`;'
+replace = 'const project = `${home.dir}/${name}`;'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "keeps a failed plugin's files out of another plugin's picture" }
+
+[[mutant]]
+id = 'readme shots: a plugin that asks for a home of its own shares the home of the others'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'const isOwn = ({ home }: PluginShots) => home === "own";'
+replace = 'const isOwn = ({ home }: PluginShots) => home === "never";'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own a home that holds none of the other plugins' sessions" }
+
+[[mutant]]
+id = 'readme shots: the page clock is not set'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'await window.page.clock.setFixedTime(clock);'
+replace = 'await Promise.resolve(clock);'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
+
+[[mutant]]
+id = 'readme shots: the zone is one hour past noon'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '(12 - (Math.floor(now / 3_600_000) % 24)'
+replace = '(13 - (Math.floor(now / 3_600_000) % 24)'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
+
+[[mutant]]
+id = 'readme shots: a plugin that asks for a window size gets the default one'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '"size" in only && only.size'
+replace = 'false'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
+
+[[mutant]]
+id = 'readme shots: the picture is not limited in width'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'Math.min(right - left, most?.width ?? Infinity)'
+replace = 'right - left'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
+
+[[mutant]]
+id = 'readme shots: a shot takes no margin of its own'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'shot.margin ?? margin'
+replace = 'margin'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes a picture once the window has stopped changing" }
+
+[[mutant]]
+id = 'readme shots: a shot that asks for the Sessions list does not open it'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'session !== undefined || list === true'
+replace = 'session !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
+
+[[mutant]]
+id = 'readme shots: the user plugins of a home of its own are not written'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'yield* written(home.home, folder, files);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
+
+[[mutant]]
+id = 'readme shots: the pico.toml lines of a home of its own are left out'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'picoHomeWith(own?.toml)'
+replace = 'picoHomeWith()'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "gives a plugin with a home of its own its window size, a user plugin, and a page clock that reads a fixed time at noon" }
+
+[[mutant]]
+id = 'readme shots: the picture is taken without waiting between captures'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'await page.waitForTimeout(settleFor);'
+replace = 'await Promise.resolve();'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "keeps capturing until three captures in a row agree" }
+
+[[mutant]]
+id = 'readme shots: two captures that agree are enough for a picture'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'held.length === 3'
+replace = 'held.length === 2'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "keeps capturing until three captures in a row agree" }
+
+[[mutant]]
+id = 'readme shots: a scrolling area keeps its scrollbar in the picture'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = 'await withoutScrollbars(page);'
+replace = 'await Promise.resolve();'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the picture of a scrolling area without its scrollbar" }
+
+[[mutant]]
+id = 'readme shots: the scrollbars stay hidden in the shots after one that hides them'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '''    await withScrollbars(page);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the picture of a scrolling area without its scrollbar, and leaves it in the next shot" }
+
+[[mutant]]
+id = 'readme shots: a home that cannot start ends the run and loses the other pictures'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '''Effect.catchCause((cause) =>
+            Effect.succeed('''
+replace = '''Effect.catchCause((cause) =>
+            Effect.die('''
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the pictures of the other homes when one home cannot start" }

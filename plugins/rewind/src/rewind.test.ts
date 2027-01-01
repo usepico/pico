@@ -282,7 +282,7 @@ const ended = ["model", "input", "run-start", "model-result", "run-end"];
 // after that call (or of the kind trigger names) writes entries to S1 once it has answered.
 const racedBy = (entriesOf: Entries | ((first: Seq) => Entries), trigger = "run-start") =>
   Effect.gen(function* () {
-    let entries: Entries = [];
+    let entries: Entries = [{ kind: "acme-note", data: {} }];
     const race = { armed: false };
     const racing: typeof transcript = {
       ...transcript,

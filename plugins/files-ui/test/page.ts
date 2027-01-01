@@ -21,7 +21,15 @@ import {
   type Listing,
 } from "@usepico/files-ui/api";
 import { filesUi } from "@usepico/files-ui/testing";
-import { Copies, Daemon, type DaemonFailed, Layout, OpenFile, UiPlugin } from "@usepico/ui/client";
+import {
+  Arrivals,
+  Copies,
+  Daemon,
+  type DaemonFailed,
+  Layout,
+  OpenFile,
+  UiPlugin,
+} from "@usepico/ui/client";
 import {
   type Kept,
   memoryCopies,
@@ -224,6 +232,7 @@ export const show = (
   others: ReadonlyArray<UiPlugin.Defined> = [],
   copies: Layer.Layer<Copies> = memoryCopies(world.kept),
   opener: OpenFile | null = null,
+  arrivals: Stream.Stream<unknown> = Stream.never,
 ) =>
   Effect.gen(function* () {
     const all = [filesUi, ...others];
@@ -248,6 +257,7 @@ export const show = (
       memoryTabs(),
       Layout.toLayer((open) => Effect.sync(() => void opened.push(open))),
       Layer.succeed(OpenFile, opener),
+      Layer.succeed(Arrivals, arrivals),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>
       Layer.build(plugin.features.pipe(Layer.provide(services))),

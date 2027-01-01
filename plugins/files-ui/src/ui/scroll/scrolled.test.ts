@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Scrolled } from "./scrolled.ts";
+import { Scrolled } from "@usepico/files-ui/api";
 
 describe("Scrolled", () => {
   it("gives the top that a view emitted, and nothing for a detail that is not a finite number", () => {

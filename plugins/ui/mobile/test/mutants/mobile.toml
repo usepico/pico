@@ -104,6 +104,13 @@ replace = 'velocity > fast ? true :'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger was moving to the left" }
 
 [[mutant]]
+id = "phone bar: the back button is drawn before the page has a first state"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'back.hidden = true;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "never draws the back button on the list, also before the stack has loaded" }
+
+[[mutant]]
 id = "phone bar: home has no menu"
 file = 'plugins/ui/mobile/src/page/stack/bar.ts'
 find = 'menu.hidden = !atHome;'

@@ -18,11 +18,19 @@ final class HostViewController: CAPBridgeViewController {
     // retirement clear it, and so does the name that was told.
     private(set) var root = PageRoot.loading
     private var told: String?
+    // Until when the host's icon and name stand over the page while the page has said nothing.
+    private var quietUntil = Date.distantPast
+    // When the page first said something after it loaded, since its first list is not drawn yet when it says it.
+    private var spokeAt: Date?
     private var capture: CaptureDenial?
     private var closed = false
 
     // How long the app waits for a page to write what it keeps. The page gives up after three seconds.
     private static let limit = 5.0
+    // How long a page that says nothing stays covered by the host's icon and name. After it, whatever the page draws shows.
+    private static let patience = 5.0
+    // How long they stand on after the page has spoken, for the page to draw what it shows first.
+    private static let draw = 0.4
 
     init(screen: HostScreen, hostId: String, isHome: Bool, token: String?) {
         self.screen = screen
@@ -32,6 +40,7 @@ final class HostViewController: CAPBridgeViewController {
         pages = PageStore(root: HostPaths.dir(hostId).appending(path: "pages"))
         super.init(nibName: nil, bundle: nil)
         pageView = PageView(store: pages)
+        awaitPage()
     }
 
     @available(*, unavailable)
@@ -107,18 +116,45 @@ final class HostViewController: CAPBridgeViewController {
     func pageChanged() {
         asks.pageChanged().forEach { $0() }
         root.changed()
+        awaitPage()
         told = nil
         DispatchQueue.main.async { [weak screen] in screen?.refresh() }
     }
 
+    // The host's icon and name stand over the page while it has said nothing, for five seconds at the most.
+    var covered: Bool {
+        guard Date() < quietUntil else { return false }
+        return root == .loading || spokeAt.map { Date() < $0.addingTimeInterval(Self.draw) } == true
+    }
+
+    private func awaitPage() {
+        quietUntil = Date().addingTimeInterval(Self.patience)
+        spokeAt = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience + 0.05) { [weak screen] in screen?.refresh() }
+    }
+
+    // The page said that the one it tried could not start.
+    func failed() {
+        quietUntil = .distantPast
+        screen?.refresh()
+    }
+
     func said(root now: Bool) {
+        spoke()
         root.said(root: now)
         screen?.refresh()
     }
 
     func started() {
+        spoke()
         root.started()
         screen?.refresh()
+    }
+
+    private func spoke() {
+        guard root == .loading else { return }
+        spokeAt = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.draw + 0.05) { [weak screen] in screen?.refresh() }
     }
 
     // Tells the page what the user calls this host, and its id, when that is not what it was told last. force is for a page

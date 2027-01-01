@@ -182,16 +182,21 @@ public final class HostScreen: UIViewController {
             recent.append(shown.hostId)
         }
         if let shown { view.bringSubviewToFront(shown.view) }
+        let stands = standsOver(shown: shown)
         for (id, host) in views {
             host.view.isHidden = id != shown?.hostId
-            host.view.accessibilityElementsHidden = appPageVisible
+            host.view.accessibilityElementsHidden = appPageVisible || (stands && id == shown?.hostId)
             if id != shown?.hostId { _ = host.webView?.resignFirstResponder() }
         }
         if let before, before != shown?.hostId { views[before]?.ask() }
-        let waiting = shown == nil && !appPageVisible
-        if waiting, let target { show(placeholder: waitingPlaceholder, for: target) }
-        waitingPlaceholder.isHidden = !waiting
-        if waiting { view.bringSubviewToFront(waitingPlaceholder) }
+        if stands, let target {
+            show(placeholder: waitingPlaceholder, for: target)
+            waitingPlaceholder.reveal()
+        } else {
+            let fades = waitingPlaceholder.host == target && !coversHost && !UIAccessibility.isReduceMotionEnabled
+            waitingPlaceholder.dismiss(fade: fades)
+        }
+        if !waitingPlaceholder.isHidden { view.bringSubviewToFront(waitingPlaceholder) }
         let screen = appPageOpen || target == nil
         defer { screenWas = screen }
         if appPageVisible || pageIsBar {
@@ -209,6 +214,17 @@ public final class HostScreen: UIViewController {
         for host in views.values { host.tellName() }
         setNeedsStatusBarAppearanceUpdate()
         appPage?.listChanged()
+    }
+
+    // The app's own page is a screen, so that no host shows under it.
+    private var coversHost: Bool { appPageOpen || target == nil }
+
+    // The host's icon and name stand over the host that shows while its web view is not there, and while its page has said
+    // nothing. A host with no name in the list, the home of bun run mobile, has none.
+    private func standsOver(shown: HostViewController?) -> Bool {
+        guard !coversHost, let target else { return false }
+        guard let shown else { return true }
+        return shown.covered && name(of: target) != nil
     }
 
     private var hostIds: [String?] { (store.list?.hosts.map(\.hostId) ?? []).map(Optional.some) }
@@ -297,10 +313,10 @@ public final class HostScreen: UIViewController {
     }
 
     private func page(_ id: String, at x: CGFloat) {
-        if let host = liveView(id) {
-            host.view.transform = CGAffineTransform(translationX: x, y: 0)
-        } else if let side = ([waitingPlaceholder] + sidePlaceholders).first(where: { $0.host == id && !$0.isHidden }) {
-            side.transform = CGAffineTransform(translationX: x, y: 0)
+        let move = CGAffineTransform(translationX: x, y: 0)
+        liveView(id)?.view.transform = move
+        for placeholder in [waitingPlaceholder] + sidePlaceholders where placeholder.host == id && !placeholder.isHidden {
+            placeholder.transform = move
         }
     }
 
@@ -314,14 +330,16 @@ public final class HostScreen: UIViewController {
             side.isHidden = true
             guard ids.indices.contains(index + step) else { continue }
             let id = ids[index + step]
-            if let host = liveView(id) {
-                host.view.isHidden = false
-            } else {
+            let host = liveView(id)
+            host?.view.isHidden = false
+            if host == nil || (host?.covered == true && name(of: id) != nil) {
                 side.host = id
                 show(placeholder: side, for: id)
-                side.isHidden = false
+                side.reveal()
+                view.bringSubviewToFront(side)
             }
         }
+        if let page = appPage { view.bringSubviewToFront(page.view) }
         move(to: 0)
     }
 

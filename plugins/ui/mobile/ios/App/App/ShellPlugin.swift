@@ -180,6 +180,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func pageFailed(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak host] in host?.failed() }
         if pages.failed(call.getString("reason") ?? "it could not start") { pageView.show() }
         call.resolve()
     }

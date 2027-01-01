@@ -26,6 +26,7 @@ export const makeBar = (
   menu.addEventListener("click", () => actions.menu(menu));
   const back = button("Back", "chevron-left");
   back.addEventListener("click", actions.back);
+  back.hidden = true;
   const heading = element("h1", "pico-bar-title");
   const name = element("span", "pico-bar-name");
   const whose = element("small", "pico-bar-host");

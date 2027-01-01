@@ -5,6 +5,7 @@ import UIKit
 final class HostPlaceholder: UIView {
     // The host it stands for while it is one side of a swipe.
     var host: String?
+    private var leaving = false
     private let icon = UIImageView()
     private let name = UILabel()
 
@@ -44,7 +45,38 @@ final class HostPlaceholder: UIView {
         accessibilityLabel = text
         isAccessibilityElement = true
         icon.image = mark.flatMap(Self.dynamic)
-        icon.isHidden = mark == nil
+        // Its place stays while the picture is not there yet, so that nothing moves when it comes.
+        let shows: CGFloat = mark == nil ? 0 : 1
+        guard icon.alpha != shows else { return }
+        if UIAccessibility.isReduceMotionEnabled || isHidden { icon.alpha = shows } else {
+            UIView.animate(withDuration: 0.15) { self.icon.alpha = shows }
+        }
+    }
+
+    // Stands on its page, at once.
+    func reveal() {
+        leaving = false
+        layer.removeAllAnimations()
+        alpha = 1
+        isHidden = false
+    }
+
+    // Goes, with a short fade when fade is set.
+    func dismiss(fade: Bool) {
+        guard !isHidden else { return }
+        guard fade else { return finish() }
+        guard !leaving else { return }
+        leaving = true
+        UIView.animate(withDuration: 0.2, delay: 0, options: .beginFromCurrentState, animations: { self.alpha = 0 }) { _ in
+            if self.leaving { self.finish() }
+        }
+    }
+
+    private func finish() {
+        leaving = false
+        layer.removeAllAnimations()
+        alpha = 1
+        isHidden = true
     }
 
     private static func dynamic(_ pictures: [UIImage]) -> UIImage? {

@@ -23,6 +23,29 @@ import {
 registerStackHooks();
 
 describe("the phone's stack of pages", () => {
+  it.effect("never draws the back button on the list, also before the stack has loaded", () =>
+    Effect.gen(function* () {
+      // The bar is in the document from the moment its buttons are added, and the stack takes a moment to load.
+      const drawn: Array<string> = [];
+      const prepend: typeof Element.prototype.prepend = Reflect.get(Element.prototype, "prepend");
+      Element.prototype.prepend = function (this: Element, ...nodes: Array<Node | string>) {
+        for (const node of nodes)
+          if (node instanceof HTMLElement && !node.hidden && node.tagName === "BUTTON")
+            drawn.push(node.getAttribute("aria-label") ?? "");
+        return prepend.apply(this, nodes);
+      };
+      const phone = yield* show.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            Element.prototype.prepend = prepend;
+          }),
+        ),
+      );
+      yield* settled(() => phone.title() === "Sessions");
+      expect(drawn).toStrictEqual(["Open a page"]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element",
     () =>

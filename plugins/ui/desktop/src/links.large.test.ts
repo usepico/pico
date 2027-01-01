@@ -169,11 +169,11 @@ const consoleOf = ({ page }: Window) =>
 
 const conversationOf = ({ page }: Window) => page.locator(`section[aria-label="Session ${s1}"]`);
 
-const replyShowing = (window: Window) =>
-  conversationOf(window)
-    .locator(`[aria-label="Conversation"] > div > ol > li[data-type="${assistant}"]`)
-    .filter({ hasText: "Links:" })
-    .last();
+const replyShowing = ({ page }: Window) =>
+  page
+    .getByTestId("conversation-ui/row")
+    .and(page.locator(`[data-type="${assistant}"]`))
+    .filter({ hasText: "Links:" });
 
 const openReply = (window: Window, send: Effect.Effect<unknown>) =>
   Effect.gen(function* () {
@@ -309,7 +309,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (texts) => texts.join() === shownLinks.join(),
           "30 seconds",
         );
-        yield* promise(() => links.filter({ hasText: "app" }).first().click());
+        yield* promise(() => links.filter({ hasText: "app" }).click());
         yield* Effect.sleep("1 second");
         expect(yield* panels(window)).toStrictEqual([["Sessions *"], ["first *"]]);
 

@@ -66,6 +66,7 @@ const draw = (container: HTMLElement, hunks: Hunks, lang: string) => {
     for (const { sign, line, text } of hunk) {
       const row = document.createElement(sign === "+" ? "ins" : sign === "-" ? "del" : "div");
       row.className = styles.row ?? "";
+      row.dataset["testid"] = "diff-ui/row";
       row.dataset["sign"] = sign;
       row.dataset["line"] = String(line);
       const signElement = document.createElement("span");

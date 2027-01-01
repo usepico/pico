@@ -46,7 +46,7 @@ const launch = (home: string) =>
   });
 
 const replies = ({ page }: Window) =>
-  page.locator(`section[aria-label="Session ${s1}"] li[data-type="${assistant}"]`);
+  page.getByTestId("conversation-ui/row").and(page.locator(`[data-type="${assistant}"]`));
 
 const frameOf = ({ page }: Window, title: string) =>
   page.frameLocator(`iframe[title="${title}"]:not([inert])`);
@@ -102,13 +102,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => writeFile(file, tides("Harbor tides")));
         yield* say(`Before\n\n![Tides](${file})\n\nAfter`);
         const window = yield* launch(home.home);
-        const first = () => replies(window).first();
-        yield* promise(() => first().getByText("After").waitFor({ timeout: 20_000 }));
+        const afterReply = () => replies(window).filter({ hasText: "After" });
+        yield* promise(() => afterReply().getByText("After").waitFor({ timeout: 20_000 }));
         const page = frameOf(window, "Tides");
         yield* promise(() => page.locator("h1").waitFor({ timeout: 20_000 }));
         expect(yield* promise(() => page.locator("h1").innerText())).toBe("Harbor tides");
         const order = yield* promise(() =>
-          first().evaluate((li) => {
+          afterReply().evaluate((li) => {
             const nodes = [...li.querySelectorAll("p, iframe")];
             return nodes.map((node) => (node.tagName === "IFRAME" ? "page" : node.textContent));
           }),
@@ -143,17 +143,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* daemon.stop;
         yield* startDaemon(home);
         const again = yield* launch(home.home);
-        const inReply = (n: number) =>
-          replies(again).nth(n).frameLocator('iframe[title="Tides"]:not([inert])');
+        const inReply = (text: string) =>
+          replies(again)
+            .filter({ hasText: text })
+            .frameLocator('iframe[title="Tides"]:not([inert])');
         yield* promise(() =>
-          inReply(0).getByRole("heading", { name: "Harbor tides" }).waitFor({ timeout: 30_000 }),
+          inReply("After")
+            .getByRole("heading", { name: "Harbor tides" })
+            .waitFor({ timeout: 30_000 }),
         );
         yield* promise(() =>
-          inReply(1).getByRole("heading", { name: "Changed" }).waitFor({ timeout: 30_000 }),
+          inReply("Again").getByRole("heading", { name: "Changed" }).waitFor({ timeout: 30_000 }),
         );
 
         yield* promise(() =>
-          replies(again).first().getByRole("button", { name: "Open Tides" }).click(),
+          replies(again)
+            .filter({ hasText: "After" })
+            .getByRole("button", { name: "Open Tides" })
+            .click(),
         );
         yield* settled(panels(again), (shown) =>
           shown.flat().some((tab) => tab.startsWith("tides.html")),
@@ -194,7 +201,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const stored = (yield* entries).find(({ kind }) => kind === "model-result")?.data.embeds;
         expect(stored?.map(({ path }) => path)).toStrictEqual(["ok.html", "a%20b.html", "pic.png"]);
         const window = yield* launch(home.home);
-        const reply = replies(window).first();
+        const reply = replies(window);
         yield* promise(() => reply.getByText("Tail").waitFor({ timeout: 20_000 }));
         yield* promise(() =>
           frameOf(window, "Fine")
@@ -225,7 +232,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .filter({
               hasText: "The page could not be loaded: the page file is missing or damaged",
             })
-            .first()
             .waitFor({ timeout: 30_000 }),
         );
         yield* promise(() =>
@@ -274,9 +280,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const results = read.entries.filter(({ kind }) => kind === "model-result");
         expect(results.map(({ data }) => data.embeds?.length ?? 0)).toStrictEqual([1, 0]);
         const window = yield* launch(home.home);
-        for (const [n, name] of ["Fine", "Off"].entries())
+        for (const name of ["Fine", "Off"])
           yield* promise(() =>
-            replies(window).nth(n).getByRole("link", { name }).waitFor({ timeout: 30_000 }),
+            replies(window)
+              .filter({ hasText: name })
+              .getByRole("link", { name })
+              .waitFor({ timeout: 30_000 }),
           );
         expect(yield* promise(() => window.page.locator("iframe").count())).toBe(0);
       }).pipe(Effect.scoped),
@@ -331,13 +340,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const title of ["Above", "Below"]) {
           yield* promise(() =>
             window.page
-              .locator("li")
+              .getByTestId("conversation-ui/row")
               .filter({ has: window.page.locator(`iframe[title="${title}"]:not([inert])`) })
               .scrollIntoViewIfNeeded(),
           );
           yield* settled(heightOf(title), (height) => height < 300, "20 seconds");
         }
-        const reading = window.page.getByText("Reader line", { exact: true }).last();
+        const reading = replies(window)
+          .filter({ hasText: "Reader line" })
+          .getByText("Reader line", { exact: true });
         yield* promise(() => reading.scrollIntoViewIfNeeded());
         const offset = () => reading.evaluate((el) => el.getBoundingClientRect().top);
         const before = yield* promise(offset);

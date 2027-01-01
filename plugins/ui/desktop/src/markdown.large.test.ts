@@ -5,6 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { Theme } from "@usepico/ui/client";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { panelWith } from "../test/panel-with.ts";
 import {
   openFromTree,
   panels,
@@ -95,12 +96,12 @@ const consoleOf = ({ page }: Window) =>
 
 const conversationOf = ({ page }: Window) => page.locator(`section[aria-label="Session ${s1}"]`);
 
-// The reply of s1's conversation that shows text, the last one when several do.
-const replyShowing = (window: Window, text: string) =>
-  conversationOf(window)
-    .locator(`[aria-label="Conversation"] > div > ol > li[data-type="${assistant}"]`)
-    .filter({ hasText: text })
-    .last();
+// The reply that shows text.
+const replyShowing = ({ page }: Window, text: string) =>
+  page
+    .getByTestId("conversation-ui/row")
+    .and(page.locator(`[data-type="${assistant}"]`))
+    .filter({ hasText: text });
 
 // Opens the tree from the + menu and s1's conversation beside it.
 const openS1 = (window: Window) =>
@@ -115,7 +116,9 @@ const openS1 = (window: Window) =>
 // The notices the + menu shows above its Features.
 const menuNotices = (window: Window) =>
   Effect.gen(function* () {
-    yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).first().click());
+    yield* promise(() =>
+      panelWith(window, "Sessions").getByRole("button", { name: "Open a tab" }).click(),
+    );
     yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
     const notices = yield* texts(window.page.locator(".pico-menu-notice"));
     yield* promise(() => window.page.keyboard.press("Escape"));
@@ -140,14 +143,18 @@ const restartWith = (
     return again;
   });
 
-const shown = (window: Window, text: string, selector: string) =>
-  promise(() => replyShowing(window, text).locator(selector).first().waitFor({ timeout: 5_000 }));
+// Waits until the reply shows count visible elements that match the selector.
+const shown = (window: Window, text: string, selector: string, count = 1) =>
+  settled(
+    promise(() => replyShowing(window, text).locator(selector).filter({ visible: true }).count()),
+    (found) => found >= count,
+    "5 seconds",
+  );
 
 const computedIn = (window: Window, text: string, selector: string, property: string) =>
   promise(() =>
     replyShowing(window, text)
       .locator(selector)
-      .first()
       .evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property),
   );
 
@@ -155,7 +162,6 @@ const keywordColor = (window: Window, text: string) =>
   promise(() =>
     replyShowing(window, text)
       .locator("pre code span", { hasText: /^const\s*$/u })
-      .first()
       .evaluate((span) => getComputedStyle(span).color),
   );
 
@@ -176,7 +182,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openS1(window);
         yield* send(plan);
         const reply = replyShowing(window, "Plan");
-        yield* promise(() => reply.locator("pre code span").first().waitFor({ timeout: 5_000 }));
+        yield* shown(window, "Plan", "pre code span");
         yield* settled(textsInRows(reply.locator("ul > li")), (items) => items.length === 2);
 
         expect(yield* textInRows(reply.locator("h1"))).toBe("Plan");
@@ -208,9 +214,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["left", "right"],
         ]);
         expect(yield* textInRows(reply.locator("pre code"))).toBe("const n: number = 1");
-        const shown = yield* textInRows(reply);
-        expect(shown).not.toContain("#");
-        expect(shown).not.toContain("|");
+        const text = yield* textInRows(reply);
+        expect(text).not.toContain("#");
+        expect(text).not.toContain("|");
 
         expect(yield* keywordColor(window, "Plan")).toBe(
           rgbOf(defaults["syntax-keyword"]?.light ?? ""),
@@ -233,17 +239,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openS1(window);
         yield* send(fences);
         const reply = replyShowing(window, "Here:");
-        yield* shown(window, "Here:", '[aria-label="Tree"] >> nth=1');
+        yield* shown(window, "Here:", '[aria-label="Tree"]', 2);
         const trees = reply.locator('[aria-label="Tree"]');
         expect(yield* textsInRows(trees)).toStrictEqual(["src\na.ts\nb.ts", "lib\nc.ts"]);
         expect(yield* textsInRows(reply.locator("pre"))).toStrictEqual(["- d.ts"]);
-        const src = trees.first().getByRole("button", { name: "src" });
+        const srcTree = trees.filter({ hasText: "src" });
+        const src = srcTree.getByRole("button", { name: "src" });
         expect(yield* promise(() => src.getAttribute("aria-expanded"))).toBe("true");
         yield* promise(() => src.click());
-        yield* settled(textInRows(trees.first()), (text) => text === "src");
+        yield* settled(textInRows(srcTree), (text) => text === "src");
         expect(yield* promise(() => src.getAttribute("aria-expanded"))).toBe("false");
         yield* promise(() => src.click());
-        yield* settled(textInRows(trees.first()), (text) => text === "src\na.ts\nb.ts");
+        yield* settled(textInRows(srcTree), (text) => text === "src\na.ts\nb.ts");
 
         yield* restartWith(window, home, daemon, "@usepico/tree-ui", false);
         yield* settled(
@@ -397,7 +404,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ].join(" "),
         );
         const reply = replyShowing(window, "Links:");
-        yield* shown(window, "Links:", "a >> nth=4");
+        yield* shown(window, "Links:", "a", 5);
         const url = window.page.url();
         const stillHere = Effect.gen(function* () {
           expect(window.page.url()).toBe(url);
@@ -504,11 +511,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openS1(window);
         yield* send(diagrams);
         const reply = replyShowing(window, "Alice");
-        yield* shown(window, "Alice", '[aria-label="Diagram"] svg >> nth=1');
+        yield* shown(window, "Alice", '[aria-label="Diagram"] > svg', 2);
         expect(yield* promise(() => reply.locator('[aria-label="Diagram"] > svg').count())).toBe(2);
         expect(yield* promise(() => reply.locator("pre").count())).toBe(0);
         const svgs = reply.locator('[aria-label="Diagram"] > svg');
-        const svg = svgs.first();
+        const svg = svgs.filter({ hasText: "Start" });
         // pele's colors follow the tokens with the SVG it drew first, not a new one.
         yield* promise(() =>
           svg.evaluate((element) => {
@@ -617,7 +624,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ),
           ),
         ).toStrictEqual([]);
-        yield* promise(() => diagram.locator(".pele-node").first().click());
+        const nodes = diagram.locator(".pele-node");
+        expect(yield* promise(() => nodes.count())).toBe(2);
+        for (const node of yield* promise(() => nodes.all())) yield* promise(() => node.click());
         yield* Effect.sleep("500 millis");
         expect(yield* window.opened).toStrictEqual([]);
         expect(

@@ -534,6 +534,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* touch("touchEnd", 600, 800);
         const far = yield* settled(view(page), (now) => now.scrollTop < -300 && shown(now));
         expect(far.overlapsRail).toBe(false);
+        // A touch on a view that is still flinging stops the fling and is no tap.
+        yield* settled(
+          Effect.gen(function* () {
+            const before = (yield* view(page)).scrollTop;
+            yield* Effect.sleep("150 millis");
+            return before === (yield* view(page)).scrollTop;
+          }),
+          (atRest) => atRest,
+        );
         const box = yield* promise(() => button(page).boundingBox());
         expect(box).not.toBeNull();
         const x = (box?.x ?? 0) + 18;

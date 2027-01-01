@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import { type Content, FileView, FileViewer } from "@usepico/files-ui/api";
 import type { FileViewProps } from "@usepico/files-ui/api";
+import { FilePicture } from "@usepico/files-ui/api";
 import type { Daemon } from "@usepico/ui/client";
 
 class Chart extends Feature.Service<Chart>()("acme/chart-ui/chart", {
@@ -48,3 +49,12 @@ export const bytesCarriesChart: Same<Needs<typeof drawnBytes>, Content | Chart> 
 type Props = typeof FileViewProps.Type;
 export const viewerIsText: Same<Props["viewer"], string | undefined> = true;
 export const arrivalsAreCounted: Same<Props["arrivals"], number | undefined> = true;
+export const pictureSaysWhereItStands = Drawn.toLayer(
+  FileViewer.text((h) =>
+    FilePicture.render(h, {
+      // @ts-expect-error a picture says whether it stands in a link
+      props: { path: "/a.png", alt: "a" },
+      fallback: () => h.span("a"),
+    }),
+  ),
+);

@@ -49,7 +49,7 @@ export const ComposerMessage = UiSchema.TaggedEnum({
   Answered: { outcome: Schema.Literals(["chosen", "withdrawn"]) },
   ModelReported: { problem: Schema.NullOr(Schema.String) },
   PanelTook: { type: Schema.String },
-  PanelGave: { type: Schema.String, focus: Schema.Boolean },
+  PanelGave: { type: Schema.String },
   PanelFailed: { type: Schema.String },
   RunChanged: {
     watched: SessionId,

@@ -212,6 +212,39 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "keeps a click into a frame of the page made right after Mod+N, although the frame sends the window no focus event",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* withHalfAThought();
+        const { page } = window;
+        yield* promise(() =>
+          page.evaluate(() => {
+            const frame = document.createElement("iframe");
+            frame.title = "View";
+            frame.srcdoc = "<input aria-label='Inside'>";
+            frame.style.cssText =
+              "position:fixed;right:0;bottom:0;width:240px;height:60px;z-index:99";
+            document.body.append(frame);
+          }),
+        );
+        const inside = page.frameLocator('iframe[title="View"]').getByLabel("Inside");
+        yield* promise(() => inside.waitFor());
+        yield* press(window, mod("n"));
+        yield* promise(() => inside.click());
+        yield* settled(panels(window), (shown) => shown[0]?.length === 2, "20 seconds");
+        yield* promise(() => page.waitForTimeout(1_000));
+        yield* promise(() => page.keyboard.type("!"));
+        expect(yield* promise(() => inside.inputValue())).toBe("!");
+        expect(
+          yield* promise(() =>
+            page.evaluate(() => document.activeElement?.tagName.toLowerCase() ?? null),
+          ),
+        ).toBe("iframe");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
     "keeps the focus in the window when Mod+N starts an automation from the page of its execution",
     () =>
       Effect.gen(function* () {

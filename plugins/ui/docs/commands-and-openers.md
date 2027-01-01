@@ -27,6 +27,8 @@ commands: [{ id: "acme/todo-ui/open-first", label: "Open the first todo", run: E
 
 A command that returns `focus: true` with its tab asks the window for the focus. The focus goes to the element with `data-autofocus`, also from a field the user types in or from elsewhere in the tab. When the tab has none, the focus stays where it is inside the tab, or else goes to the tab's title.
 
+The window claims the focus when the command starts, so a click or Tab by the user while the command waits for its answer keeps the focus where the user put it; keys typed meanwhile do not. [Where the focus goes](focus.md) says how a component declares the element that takes it, and the one that takes over when the focused element goes away.
+
 ## An opener
 
 `openers` of `UiPlugin.define` is a stream of lists of openers, now and after each change. An opener has a `label` and `open(panel)`, which gets the tabs of the Panel whose + it is, the active one first, and answers the tab to open there. The plugin's layer stays open, and a new version of it waits, until `open` has answered.

@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { problemsIn, replacing, reportOf, verdictOf } from "../test/shots/compare.ts";
+import { known } from "../test/shots/index.ts";
 import { decode, type Picture } from "../test/shots/png.ts";
 
 const repo = `${import.meta.dirname}/../../../..`;
@@ -203,7 +204,9 @@ it("fails an unknown plugin name with the plugins that have pictures, before ope
   });
   expect(run.exitCode).toBe(2);
   expect(run.stderr.toString()).toContain("No pictures are defined for nope.");
-  expect(run.stderr.toString()).toMatch(/Plugins with pictures: ask, composer-ui(, [a-z-]+)*\./u);
+  const listed = /Plugins with pictures: (.+)\./u.exec(run.stderr.toString())?.[1]?.split(", ");
+  expect(listed).toEqual(known.map(({ plugin }) => plugin));
+  expect(listed).toEqual(expect.arrayContaining(["ask", "composer-ui", "ui/desktop", "ui/mobile"]));
 });
 
 // What the report job of the workflow does with a report file: its `text` step reads the file the pictures

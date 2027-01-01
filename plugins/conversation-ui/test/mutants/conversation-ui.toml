@@ -2949,21 +2949,7 @@ id = 'conversation-ui: Unarchive archives the session'
 file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
 find = '''{ session, archived: false }'''
 replace = '''{ session, archived: true }'''
-catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and moves the focus from the button to the message field" }
-
-[[mutant]]
-id = 'conversation-ui: the focus is never given to the message field'
-file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
-find = '''Message.Unarchived({ focus: focusIsFree(session) })'''
-replace = '''Message.Unarchived({ focus: false })'''
-catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and moves the focus from the button to the message field" }
-
-[[mutant]]
-id = 'conversation-ui: the focus is always given to the message field'
-file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
-find = '''Message.Unarchived({ focus: focusIsFree(session) })'''
-replace = '''Message.Unarchived({ focus: true })'''
-catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "leaves the focus where it is when the notice goes while the focus is elsewhere" }
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and declares the button as a handover of the focus" }
 
 [[mutant]]
 id = 'conversation-ui: the notice says nothing when the call fails'
@@ -3014,13 +3000,6 @@ file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
 find = '''!archivedIn(queries.archived, queries.away).includes(props.session) &&'''
 replace = '''false &&'''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "drops a failure line once the session is unarchived by another route, so that a later archive shows the notice without it" }
-
-[[mutant]]
-id = 'conversation-ui: the focus moves from the notice of another conversation'
-file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
-find = '''.closest(`[${noticeAttribute}="${session}"]`)'''
-replace = '''.closest(`[${noticeAttribute}]`)'''
-catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "moves the focus only from the notice of its own conversation" }
 
 [[mutant]]
 id = 'conversation-ui: a failed answer of pico/loop/states ends the notice for good'
@@ -3636,3 +3615,11 @@ file = 'plugins/conversation-ui/src/ui/row-list.module.css'
 find = '''  margin-top: -13px;'''
 replace = '''  margin-top: 4px;'''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "keeps the gap of 17 px between a message and the steps row after it, with Edit and the steps toggle both clickable over their shared line, the steps opened or not" }
+
+[[mutant]]
+id = "conversation-ui: the Unarchive button is not a handover of the focus"
+file = 'plugins/conversation-ui/src/ui/archived/notice.ts'
+find = '''              .attr("data-focus-handover", "")
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and declares the button as a handover of the focus" }

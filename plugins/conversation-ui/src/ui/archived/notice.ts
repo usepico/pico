@@ -18,7 +18,6 @@ import styles from "./notice.module.css";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: {},
-  Unarchived: { focus: Schema.Boolean },
   Failed: { line: Schema.String },
   Cleared: {},
 });
@@ -26,29 +25,6 @@ const Message = UiSchema.TaggedEnum({
 const Model = Schema.Struct({ problem: Schema.NullOr(Schema.String) });
 
 const noticeAttribute = "data-archived-notice";
-
-// The browser's own, which the types this package is checked with leave out.
-interface Focused {
-  readonly closest: (selector: string) => unknown;
-}
-const focused = () =>
-  (
-    globalThis as unknown as {
-      readonly document: { readonly activeElement: Focused | null; readonly body: Focused };
-    }
-  ).document;
-
-// The notice goes when the answer comes, and takes the focus with it, which then rests on the page. The
-// message field takes it back only from this session's notice or from the page, so that typing elsewhere, or
-// in the notice of another conversation beside this one, is never moved.
-const focusIsFree = (session: SessionId) => {
-  const { activeElement, body } = focused();
-  return (
-    activeElement === null ||
-    activeElement === body ||
-    activeElement.closest(`[${noticeAttribute}="${session}"]`) != null
-  );
-};
 
 // A restored list that pico has not confirmed shows no notice, unless pico is known to be away.
 const archivedIn = (
@@ -66,7 +42,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
     ({ session }) =>
       daemon.call(LoopApi.actions.archive, { session, archived: false }).pipe(
         Effect.match({
-          onSuccess: () => Message.Unarchived({ focus: focusIsFree(session) }),
+          onSuccess: () => Message.Cleared(),
           onFailure: (failed) =>
             Message.Failed({
               line:
@@ -92,7 +68,6 @@ const viewOver = (daemon: typeof Daemon.Service) => {
     init: () => ({ problem: null }),
     update: {
       Pressed: ($) => $.set({ problem: null }).run(Unarchive.make({ session: $.props.session })),
-      Unarchived: ($, { focus }) => $.set({ problem: null }).emit(PanelEvent.Gives({ focus })),
       Failed: ($, { line }) => $.set({ problem: line }),
       Cleared: ($) => $.set({ problem: null }),
     },
@@ -113,6 +88,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
             h.button
               .class(styles.button)
               .attr("type", "button")
+              .attr("data-focus-handover", "")
               .on("click", Message.Pressed())
               .children("Unarchive"),
             problem !== null && h.p.class(styles.problem).attr("role", "alert").children(problem),

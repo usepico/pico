@@ -9,6 +9,12 @@ export const ContentHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/
 );
 export type ContentHash = typeof ContentHash.Type;
 
+export const Dimensions = Schema.Struct({
+  width: Schema.Finite.check(Schema.isGreaterThan(0)),
+  height: Schema.Finite.check(Schema.isGreaterThan(0)),
+});
+export type Dimensions = typeof Dimensions.Type;
+
 export const FileDescription = Schema.Union([
   Schema.Struct({ kind: Schema.tag("directory"), path: Schema.String }),
   Schema.Struct({
@@ -18,6 +24,7 @@ export const FileDescription = Schema.Union([
     mtime: Schema.Finite,
     version: Schema.String,
     content: Schema.Literals(["text", "image", "binary"]),
+    dimensions: Schema.optionalKey(Dimensions),
   }),
 ]);
 export type FileDescription = typeof FileDescription.Type;

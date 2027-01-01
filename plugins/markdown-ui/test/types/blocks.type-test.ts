@@ -3,7 +3,7 @@ import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
-import { type Block, BlockView, Markdown, MarkdownUi } from "@usepico/markdown-ui/api";
+import { type Block, BlockView, EmbedView, Markdown, MarkdownUi } from "@usepico/markdown-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 
 export const kept = MarkdownUi.hooks.blocks.on("filter", (blocks) =>
@@ -74,3 +74,7 @@ export const restylesCode = UiPlugin.define(UiPlugin.api("acme/plain-code-ui", {
 
 // @ts-expect-error an api that lists markdown-ui's BlockView of its own block type
 export const listsMarkdownUis = UiPlugin.api("pico/tree-ui", { features: [Code] });
+
+const Frame = EmbedView("acme/frame-ui/frame");
+type EmbedInLink = (typeof Frame.props.Type)["inLink"];
+export const embedIsToldAboutLinks: EmbedInLink = true;

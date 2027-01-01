@@ -2,7 +2,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
-import * as TestClock from "effect/testing/TestClock";
 import {
   activation,
   deviceStore,
@@ -25,15 +24,15 @@ describe("when a card takes the place of the field the window put the focus in",
     answer.setAttribute("data-autofocus", "");
     tab()?.prepend(answer);
   };
-  const takePlace = (order: "removed first" | "focused first" | "unfocused", withAnswer = true) => {
+  const takePlace = (withAnswer = true) => {
     if (withAnswer) addAnswer();
     const question = document.createElement("h2");
     question.tabIndex = -1;
     question.setAttribute("aria-label", "Question");
+    question.setAttribute("data-focus-heir", "");
+    if (!withAnswer) question.setAttribute("data-autofocus", "");
     tab()?.append(question);
-    if (order === "focused first") question.focus();
     greeting()?.remove();
-    if (order === "removed first") question.focus();
   };
   const landedWindow = Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
@@ -48,154 +47,36 @@ describe("when a card takes the place of the field the window put the focus in",
   });
   const landed = Effect.asVoid(landedWindow);
 
-  const landedWithFrameHeld = Effect.gen(function* () {
-    yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
-    const frames: Array<FrameRequestCallback> = [];
-    const real = globalThis.requestAnimationFrame;
-    globalThis.requestAnimationFrame = (callback) => frames.push(callback);
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        globalThis.requestAnimationFrame = real;
-      }),
-    );
-    const { requests } = yield* show;
-    activation(true);
-    elsewhere("button");
-    yield* Queue.offer(requests, { ...ada, where: "reuse", caller: null });
-    yield* Effect.andThen(Effect.yieldNow, TestClock.adjust("20 millis")).pipe(
-      Effect.repeat({ until: () => focused() === "Greeting", times: 1_000 }),
-    );
-    expect(focused()).toBe("Greeting");
-    return () =>
-      Effect.gen(function* () {
-        for (const callback of frames.splice(0)) callback(0);
-        yield* looked;
-      });
-  });
+  it.effect("ends in the answer field", () =>
+    Effect.gen(function* () {
+      yield* landed;
+      takePlace();
+      yield* looked;
+      expect(focused()).toBe("Answer");
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
 
-  for (const order of ["removed first", "focused first"] as const) {
-    it.effect(
-      `ends in the answer field in the frame after the landing when the field is ${order}`,
-      () =>
-        Effect.gen(function* () {
-          const frame = yield* landedWithFrameHeld;
-          takePlace(order);
-          yield* frame();
-          expect(focused()).toBe("Answer");
-        }).pipe(Effect.provide(deviceStore), Effect.scoped),
-    );
-
-    it.effect(
-      `leaves the focus on the question when the person typed in the frame after the landing and the card comes later, ${order}`,
-      () =>
-        Effect.gen(function* () {
-          const frame = yield* landedWithFrameHeld;
-          document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
-          yield* frame();
-          takePlace(order);
-          yield* frame();
-          expect(focused()).toBe("Question");
-        }).pipe(Effect.provide(deviceStore), Effect.scoped),
-    );
-
-    it.effect(`ends in the answer field when the field is ${order}`, () =>
+  for (const act of ["keydown", "pointerdown", "input"] as const)
+    it.effect(`leaves the focus on the question after a ${act} of the person`, () =>
       Effect.gen(function* () {
         yield* landed;
-        takePlace(order);
+        document.dispatchEvent(new Event(act, { bubbles: true }));
+        takePlace();
         yield* looked;
-        expect(focused()).toBe("Answer");
+        expect(focused()).toBe("Question");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
     );
 
-    for (const act of ["keydown", "pointerdown", "input"] as const)
-      it.effect(`leaves the focus on the question after a ${act} of the person, ${order}`, () =>
-        Effect.gen(function* () {
-          yield* landed;
-          document.dispatchEvent(new Event(act, { bubbles: true }));
-          takePlace(order);
-          yield* looked;
-          expect(focused()).toBe("Question");
-        }).pipe(Effect.provide(deviceStore), Effect.scoped),
-      );
-  }
-
-  it.effect(
-    "lands in the answer field when the card focuses the question in the frame after the landing and the field goes a moment later",
-    () =>
-      Effect.gen(function* () {
-        const frame = yield* landedWithFrameHeld;
-        addAnswer();
-        const question = document.createElement("h2");
-        question.tabIndex = -1;
-        question.setAttribute("aria-label", "Question");
-        tab()?.append(question);
-        question.focus();
-        yield* frame();
-        expect(focused()).toBe("Answer");
-        greeting()?.remove();
-        yield* frame();
-        expect(focused()).toBe("Answer");
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
-  it.effect(
-    "lands in the answer field when the card comes after the frame that followed the landing",
-    () =>
-      Effect.gen(function* () {
-        const frame = yield* landedWithFrameHeld;
-        yield* frame();
-        takePlace("removed first");
-        yield* looked;
-        expect(focused()).toBe("Answer");
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
-  for (const card of [false, true]) {
-    it.effect(
-      `keeps a focus that something else moved to another control of the tab in the frame after the landing${card ? ", when the card takes the place of the field before the next frame" : ""}`,
-      () =>
-        Effect.gen(function* () {
-          const frame = yield* landedWithFrameHeld;
-          const other = document.createElement("button");
-          other.setAttribute("aria-label", "Other");
-          tab()?.append(other);
-          other.focus();
-          if (card) takePlace("unfocused");
-          yield* frame();
-          expect(focused()).toBe("Other");
-          yield* frame();
-          expect(focused()).toBe("Other");
-        }).pipe(Effect.provide(deviceStore), Effect.scoped),
-    );
-  }
-
-  it.effect("releases what it listens to when the window closes while it waits", () =>
+  it.effect("keeps a focus that something else moved to another control of the tab", () =>
     Effect.gen(function* () {
-      const signals: Array<AbortSignal> = [];
-      const real = document.addEventListener.bind(document);
-      document.addEventListener = ((
-        type: string,
-        listener: EventListenerOrEventListenerObject,
-        options?: boolean | AddEventListenerOptions,
-      ) => {
-        if (
-          typeof options === "object" &&
-          options.signal &&
-          ["pointerdown", "input", "focusin"].includes(type)
-        )
-          signals.push(options.signal);
-        real(type, listener, options);
-      }) as typeof document.addEventListener;
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          document.addEventListener = real;
-        }),
-      );
-      const { close } = yield* landedWindow;
-      yield* close;
+      yield* landed;
+      const other = document.createElement("button");
+      other.setAttribute("aria-label", "Other");
+      tab()?.append(other);
+      other.focus();
+      takePlace();
       yield* looked;
-      expect(signals.length).toBeGreaterThan(0);
-      expect(signals.every((signal) => signal.aborted)).toBe(true);
+      expect(focused()).toBe("Other");
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -205,7 +86,7 @@ describe("when a card takes the place of the field the window put the focus in",
       () =>
         Effect.gen(function* () {
           yield* landed;
-          takePlace("removed first", false);
+          takePlace(false);
           yield* looked;
           expect(focused()).toBe("Question");
           const moved = document.createElement("button");
@@ -234,17 +115,12 @@ describe("when a card takes the place of the field the window put the focus in",
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
-  it.effect("leaves the focus where the person moved it, and does not pull it back later", () =>
+  it.effect("leaves the focus where the person moved it when a card takes the place", () =>
     Effect.gen(function* () {
       yield* landed;
       const moved = elsewhere("textarea");
       yield* looked;
-      expect(document.activeElement).toBe(moved);
-      takePlace("removed first");
-      yield* looked;
-      expect(focused()).toBe("Question");
-      expect(document.activeElement).not.toBe(moved);
-      moved.focus();
+      takePlace();
       yield* looked;
       expect(document.activeElement).toBe(moved);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),

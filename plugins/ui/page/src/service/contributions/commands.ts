@@ -17,11 +17,18 @@ export const readyCommands = (
     plugin,
     id,
     label,
-    run: Effect.scoped(Effect.flatMap(hold, (held) => (held ? run : Effect.succeed(null)))).pipe(
-      Effect.provideContext(own),
-      Effect.tapDefect((defect) => Effect.logWarning(`${plugin} could not run "${label}"`, defect)),
-      Effect.flatMap((opened) =>
-        opened === null ? Effect.void : Queue.offer(requests, { ...opened, caller: null }),
-      ),
-    ),
+    run: Effect.suspend(() => {
+      const asked = performance.now();
+      return Effect.scoped(
+        Effect.flatMap(hold, (held) => (held ? run : Effect.succeed(null))),
+      ).pipe(
+        Effect.provideContext(own),
+        Effect.tapDefect((defect) =>
+          Effect.logWarning(`${plugin} could not run "${label}"`, defect),
+        ),
+        Effect.flatMap((opened) =>
+          opened === null ? Effect.void : Queue.offer(requests, { ...opened, caller: null, asked }),
+        ),
+      );
+    }),
   }));

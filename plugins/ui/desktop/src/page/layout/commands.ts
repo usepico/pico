@@ -2,12 +2,10 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { UiPlugin } from "@usepico/ui/client";
-import type { TabRoots } from "@usepico/ui-page/roots";
 import { ShellCommands } from "@usepico/ui-page/front-end";
 import { bridge } from "../../bridge.ts";
 import type { makeReopen } from "./closed/reopen.ts";
 import type { makeRecent } from "./recent/switcher.ts";
-import { focusShown } from "./focus.ts";
 import type { makeContextMenus } from "./menus.ts";
 import {
   closePanel,
@@ -45,8 +43,7 @@ const makeLayoutCommands = ({
   menus,
   reopening,
   recent,
-  roots,
-  run,
+  focusShown,
 }: {
   readonly spaces: () => ReadonlyArray<Space>;
   readonly current: () => Space | undefined;
@@ -54,8 +51,7 @@ const makeLayoutCommands = ({
   readonly menus: ReturnType<typeof makeContextMenus>;
   readonly reopening: Effect.Success<ReturnType<typeof makeReopen>>;
   readonly recent: Pick<Effect.Success<ReturnType<typeof makeRecent>>, "step">;
-  readonly roots: TabRoots;
-  readonly run: (effect: Effect.Effect<unknown>) => unknown;
+  readonly focusShown: (space: Space, id: string) => void;
 }): ReadonlyArray<UiPlugin.Ready> => {
   const inUse = () => {
     const space = current();
@@ -87,16 +83,9 @@ const makeLayoutCommands = ({
     return false;
   };
 
-  const focusTab = (space: Space, id: string) =>
-    run(
-      focusShown(roots.elementOf(id), () =>
-        space.element.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${id}"]`),
-      ),
-    );
-
   const focusInUse = () => {
     const use = inUse();
-    if (use?.panel.active !== undefined) focusTab(use.space, use.panel.active);
+    if (use?.panel.active !== undefined) focusShown(use.space, use.panel.active);
   };
 
   const goTo = (n: number) =>
@@ -106,7 +95,7 @@ const makeLayoutCommands = ({
       const tab = n === 9 ? tabs.at(-1) : tabs[n - 1];
       if (use === undefined || tab === undefined) return;
       use.space.api.getPanel(tab.id)?.api.setActive();
-      focusTab(use.space, tab.id);
+      focusShown(use.space, tab.id);
     });
 
   return [
@@ -128,7 +117,7 @@ const makeLayoutCommands = ({
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(goTo),
     command("pico/ui/next-recent-tab", "Next recent tab", () => recent.step(1)),
     command("pico/ui/previous-recent-tab", "Previous recent tab", () => recent.step(-1)),
-    command(reopenCommand, "Reopen closed", () => reopening.reopenNewest(focusTab)),
+    command(reopenCommand, "Reopen closed", () => reopening.reopenNewest(focusShown)),
   ];
 };
 

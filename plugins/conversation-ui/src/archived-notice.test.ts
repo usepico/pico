@@ -66,7 +66,7 @@ describe("the notice of an archived session", () => {
   );
 
   it.effect(
-    "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and moves the focus from the button to the message field",
+    "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and declares the button as a handover of the focus",
     () =>
       Effect.gen(function* () {
         const double = yield* daemonDouble;
@@ -74,31 +74,12 @@ describe("the notice of an archived session", () => {
         const { element } = yield* show(double, s1);
         yield* settled(() => noticeOf(element) !== null);
         const button = unarchive(element);
-        (button as unknown as { focus: () => void }).focus();
+        expect(button?.hasAttribute("data-focus-handover")).toBe(true);
         click(button);
         yield* settled(() => noticeOf(element) === null);
         expect(double.archives).toStrictEqual([{ session: s1, archived: false }]);
         expect(double.sent).toStrictEqual([]);
-        yield* settled(() => dom.document.activeElement === messageField(element));
-        expect(dom.document.activeElement).toBe(messageField(element));
       }),
-  );
-
-  it.effect("leaves the focus where it is when the notice goes while the focus is elsewhere", () =>
-    Effect.gen(function* () {
-      const double = yield* daemonDouble;
-      yield* double.archived([s1]);
-      const { element } = yield* show(double, s1);
-      yield* settled(() => noticeOf(element) !== null);
-      const elsewhere = dom.document.createElement("input");
-      dom.document.body.append(elsewhere);
-      yield* Effect.addFinalizer(() => Effect.sync(() => elsewhere.remove()));
-      elsewhere.focus();
-      click(unarchive(element));
-      yield* settled(() => noticeOf(element) === null);
-      yield* idle;
-      expect(dom.document.activeElement).toBe(elsewhere);
-    }),
   );
 
   it.effect(
@@ -188,24 +169,6 @@ describe("the notice of an archived session", () => {
         yield* settled(() => noticeOf(element) === null);
         expect(noticeOf(element)).toBeNull();
       }),
-  );
-
-  it.effect("moves the focus only from the notice of its own conversation", () =>
-    Effect.gen(function* () {
-      const double = yield* daemonDouble;
-      yield* double.archived([s1, s2]);
-      const first = yield* show(double, s1);
-      const second = yield* show(double, s2);
-      yield* settled(() => noticeOf(first.element) !== null && noticeOf(second.element) !== null);
-      expect(noticeOf(second.element)).not.toBeNull();
-      yield* double.failArchive(null);
-      (unarchive(second.element) as unknown as { focus: () => void }).focus();
-      click(unarchive(first.element));
-      yield* settled(() => noticeOf(first.element) === null);
-      expect(noticeOf(first.element)).toBeNull();
-      yield* idle;
-      expect(dom.document.activeElement).toBe(unarchive(second.element));
-    }),
   );
 
   it.effect(

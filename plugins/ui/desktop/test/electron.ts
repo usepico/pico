@@ -1,9 +1,10 @@
 import { inflateSync } from "node:zlib";
-// Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
-// fresh or given user data directory, through Playwright's Electron driver. Electron runs the app
-// from test-app, whose package.json is the app's own with a main module that replaces
-// shell.openExternal, shell.openPath, shell.showItemInFolder, counts the windows created while it was still the real one, and then imports
-// the app's main module.
+// Builds the desktop app once into a temporary directory and opens it in Electron through
+// Playwright's Electron driver, with a fresh or given user data directory. Windows are hidden on
+// macOS and shown without focus on Linux. Electron runs the app from test-app, whose package.json is
+// the app's own with a main module. That module replaces shell.openExternal, shell.openPath and
+// shell.showItemInFolder, counts the windows created while it was still the real one, and then
+// imports the app's main module.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -98,10 +99,14 @@ export const openApp = (
     userData,
     args,
     env,
+    hidden = false,
   }: {
     readonly userData: string;
     readonly args: ReadonlyArray<string>;
     readonly env: Readonly<Record<string, string>>;
+    // Keeps the windows hidden on Linux, for a test that a known product fault breaks more often
+    // in a shown window.
+    readonly hidden?: boolean;
   },
 ) =>
   Effect.gen(function* () {
@@ -111,7 +116,7 @@ export const openApp = (
         return _electron.launch({
           executablePath: binary,
           args: [`${dir}/${testApp}`, `--user-data-dir=${userData}`, "--background", ...args],
-          env: { ...env, ...ownedBy(process.pid) },
+          env: { ...env, ...(hidden ? { PICO_TEST_HIDDEN: "1" } : {}), ...ownedBy(process.pid) },
         });
       }),
       (app) => Effect.promise(() => app.close()),
@@ -157,7 +162,8 @@ export const openApp = (
     } satisfies Window;
   });
 
-// A hidden window paints no frames under Xvfb, so animation frames, observers and screenshots never run there; macOS paints it hidden.
+// Redundant on Linux, where electron-main.ts shows every window, except that the window is shown by
+// the time this returns.
 export const shownOnLinux = ({ app }: Window) =>
   process.platform === "linux"
     ? Effect.promise(() =>

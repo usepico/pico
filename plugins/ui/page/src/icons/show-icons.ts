@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Icons } from "@usepico/ui/client";
 import { writeIcons } from "./icons.ts";
-import { loadedFrom } from "./service/contributions/loaded.ts";
-import { Plugins } from "./service/plugins.ts";
+import { loadedFrom } from "../service/contributions/loaded.ts";
+import { Plugins } from "../service/plugins.ts";
 
 export const showIcons = Effect.gen(function* () {
   const { plugins } = yield* Plugins;

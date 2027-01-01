@@ -101,6 +101,7 @@ const Hello = Html.component({
     h.div(
       h.p(`Hello ${h.props.name}`),
       h.input.attrs({ "aria-label": "Greeting", "data-autofocus": "" }),
+      h.props.times > 1 && h.input.attrs({ "aria-label": "Subject" }),
       h.props.times > 1 &&
         h.div
           .attrs({ "aria-label": "Notes", contenteditable: "true" })
@@ -150,6 +151,7 @@ export const showWith = (
     const listeners = makeNewTabListeners();
     const plugins = [yield* todo, yield* greeting];
     const scope = yield* Scope.make();
+    yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
     document.body.replaceChildren();
     const container = document.createElement("div");
     document.body.append(container);

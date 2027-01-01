@@ -6,7 +6,9 @@
 
 An image without an embed, and an embed no plugin draws, show as a link with the alt text, a web address too.
 
-`EmbedView` is phrasing content, so it may stand inside a paragraph, list item, table cell or link. The plugin that owns the type provides it under its own name, such as `acme/csv-ui/table`, decodes the data itself, and renders `alt` when the data does not decode.
+`Markdown`'s optional `localEmbed` is an embed type for every image with a local destination (no scheme, no `//`) that has no embed of its own. Its data is `{ href, base }`, where `base` is the text's own base or null. Its `alt` is the text as written, empty for `![](a.png)`, so the view gives `alt=""` to the picture. Web addresses and other schemes stay links.
+
+`EmbedView` is phrasing content, so it may stand inside a paragraph, list item, table cell or link. Its props are `data`, `alt` and `inLink`, true when the embed stands inside a link and must not be a link itself. The plugin that owns the type provides it under its own name, such as `acme/csv-ui/table`, decodes the data itself, and renders `alt` when the data does not decode.
 
 ## Making embeds for a reply
 

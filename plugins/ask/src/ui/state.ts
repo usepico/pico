@@ -5,7 +5,6 @@ import { Stored } from "./stored.ts";
 
 export const Message = UiSchema.TaggedEnum({
   Opened: { ask: Schema.NullOr(OpenAsk), stored: Schema.NullOr(Stored) },
-  Probed: { field: Schema.Boolean, inside: Schema.Boolean },
   Picked: { label: Schema.String },
   Typed: { text: Schema.String },
   Pressed: {},
@@ -25,8 +24,6 @@ export const Model = Schema.Struct({
   // Whether the card takes the message field's place, as the composer last heard; null until it
   // has told, which every card does once, since the composer may still count an earlier card.
   taking: Schema.NullOr(Schema.Boolean),
-  // Whether the card waits for the probe of the focus before it tells the composer.
-  probing: Schema.Boolean,
   sending: Schema.Boolean,
   problem: Schema.NullOr(Schema.String),
 });

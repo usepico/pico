@@ -213,6 +213,38 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           historyOf(window).getByRole("button", { name: `Unarchive ${title}` });
         const row = (title: string) =>
           historyOf(window).locator("li[data-session]").filter({ hasText: title });
+        const trail = (from: "start" | "read" | "reset") =>
+          promise(() =>
+            page.evaluate((mode) => {
+              const scope = globalThis as typeof globalThis & { trail?: string[] };
+              if (mode === "read") return scope.trail ?? [];
+              if (mode === "reset") return scope.trail?.splice(0) ?? [];
+              const trail: string[] = [];
+              scope.trail = trail;
+              const named = (target: EventTarget | null) => {
+                if (!(target instanceof HTMLElement)) return "nothing";
+                if (target.closest("[data-history]") === null) return "outside";
+                if (target.matches("input")) return "search";
+                if (target.matches("[data-open]"))
+                  return `open ${target.closest("li")?.dataset["session"] ?? ""}`;
+                return target.tagName.toLowerCase();
+              };
+              document.addEventListener(
+                "focusin",
+                ({ target }) => trail.push(`in ${named(target)}`),
+                true,
+              );
+              document.addEventListener(
+                "focusout",
+                ({ relatedTarget }) => {
+                  if (relatedTarget === null) trail.push("out to nothing");
+                },
+                true,
+              );
+              return trail;
+            }, from),
+          );
+        yield* trail("start");
         yield* promise(() => row("Review the cache change").hover());
         yield* promise(() => unarchive("Review the cache change").click());
         yield* settled(archivedOf(2), (state) => state.archived === false);
@@ -221,6 +253,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => row("Review the cache change").innerText()),
           (text) => !text.includes("Archived") && !text.includes("Unarchive"),
         );
+        yield* Effect.sleep("500 millis");
+        expect(yield* trail("read")).toStrictEqual(["in button", `in open ${ids.get(2)}`]);
         expect(yield* titlesOf(window)).toContain("Review the cache change");
 
         yield* press1(window, "Archived");
@@ -230,9 +264,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Compare map libraries",
         ]);
         yield* promise(() => unarchive("Rename the billing table").focus());
+        yield* trail("reset");
         yield* press(window, "Enter");
         yield* settled(archivedOf(6), (state) => state.archived === false);
         yield* settled(titlesOf(window), (titles) => !titles.includes("Rename the billing table"));
+        yield* Effect.sleep("500 millis");
+        expect(yield* trail("read")).toStrictEqual([`in open ${ids.get(7)}`]);
         const focused = () =>
           promise(() =>
             page.evaluate(() => ({

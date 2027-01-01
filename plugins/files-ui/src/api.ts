@@ -78,11 +78,16 @@ export class FilePage extends Feature.Service<FilePage>()("pico/files-ui/file-pa
   props: Schema.Struct({ path: Schema.String, line: Schema.optionalKey(Line) }),
 }) {}
 
+export class FilePicture extends Feature.Service<FilePicture>()("pico/files-ui/picture", {
+  props: Schema.Struct({ path: Schema.String, alt: Schema.String, inLink: Schema.Boolean }),
+}) {}
+
 export const filesSourceType = "pico/files-ui/files";
 
 const base = UiPlugin.api("pico/files-ui", {
   features: [
     FilePage,
+    FilePicture,
     MentionSource(filesSourceType),
     FileView(viewerTypes.directory),
     FileView(viewerTypes.text),
@@ -124,5 +129,6 @@ const offer = (
 
 export const FilesUi = { ...base, offer };
 
+export { pathOfHref } from "./ui/href.ts";
 export { mebibytes } from "./ui/size.ts";
 export { FileViewer, type BytesShown, type DirectoryShown, type TextShown } from "./viewer.ts";

@@ -1793,3 +1793,11 @@ file = 'plugins/ui/mobile/src/app/view/hosts.ts'
 find = '(view.bar !== "none" || view.form)'
 replace = 'view.bar !== "none"'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "draws no Hosts screen under it" }
+
+[[mutant]]
+id = "mobile focus: the phone page gives no focus back when a control that hands it over goes"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''    yield* keepFocus;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "gives the message field the focus when a control that hands the focus over is pressed and goes, as a card's close button does, though a tap focuses no button" }

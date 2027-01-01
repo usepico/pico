@@ -77,7 +77,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             yield* promise(() =>
               page.evaluate(
                 (range) => {
-                  const rows = [...document.querySelectorAll('[data-testid="diff-ui/row"]')];
+                  const rows = [
+                    ...(document
+                      .querySelector(`[role=region][aria-label="${range.label}"]`)
+                      ?.querySelectorAll('[data-testid="diff-ui/row"]') ?? []),
+                  ];
                   const rowAt = (at: number) =>
                     rows.find((row) => row.textContent === range.texts[at]);
                   const edge = (row: Element | undefined, last: boolean) => {
@@ -96,7 +100,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   if (range.forward) selection?.setBaseAndExtent(first, 0, last, length);
                   else selection?.setBaseAndExtent(last, length, first, 0);
                 },
-                { forward, from, to, texts: rowTexts },
+                { forward, from, to, texts: rowTexts, label: "Diff of src/copy.ts" },
               ),
             );
             yield* promise(() => page.keyboard.press("ControlOrMeta+c"));
@@ -106,8 +110,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
         const scrollTo = (top: number) =>
           promise(() =>
-            page.evaluate((top) => {
-              let scroller: Element | null = document.querySelector('[data-testid="diff-ui/row"]');
+            region.evaluate((box, top) => {
+              let scroller: Element | null = box.querySelector('[data-testid="diff-ui/row"]');
               while (scroller && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY))
                 scroller = scroller.parentElement;
               (scroller ?? document.documentElement).scrollTop = top;

@@ -221,15 +221,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* settled(place(), ({ middle }) => middle);
         yield* settled(coloredIn(marked), (count) => count > 0);
         expect(yield* place()).toStrictEqual(before);
-        expect(
-          yield* promise(() =>
-            code(marked)
-              .getByTestId("files-ui/chunk")
-              .filter({ hasText: "line400 =" })
-              .locator("span")
-              .count(),
-          ),
-        ).toBe(0);
+        const plainChunk = code(marked)
+          .getByTestId("files-ui/chunk")
+          .filter({ hasText: "line400 =" });
+        expect(yield* promise(() => plainChunk.count())).toBe(1);
+        expect(yield* promise(() => plainChunk.locator("span").count())).toBe(0);
 
         const body = marked;
         yield* settled(coloredIn(body), (count) => count > 0);

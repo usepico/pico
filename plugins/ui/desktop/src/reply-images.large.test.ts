@@ -78,7 +78,11 @@ const shownWith = ({ page }: Window, count: number) =>
       }
       return {
         pictures,
-        first: [...(agent?.querySelector("p")?.childNodes ?? [])].map(
+        first: [
+          ...([...(agent?.querySelectorAll("p") ?? [])].find((p) =>
+            p.textContent?.startsWith("Here: "),
+          )?.childNodes ?? []),
+        ].map(
           (node) =>
             (node instanceof Element ? node.querySelector("img")?.alt : undefined) ??
             node.textContent,

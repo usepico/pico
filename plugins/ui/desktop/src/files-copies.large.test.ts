@@ -456,9 +456,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           page.evaluate(() => {
             const pairs: Array<string> = [];
             const read = () => {
-              const heading = document.querySelector("h2[title]")?.textContent ?? "";
-              for (const region of document.querySelectorAll('[role=region][aria-label$=".txt"]'))
+              for (const region of document.querySelectorAll('[role=region][aria-label$=".txt"]')) {
+                const headings = [
+                  ...document.querySelectorAll('[data-testid="files-ui/bar"] h2[title]'),
+                ].filter((each) => each.checkVisibility());
+                const heading = headings.map(({ textContent }) => textContent).join(",");
                 pairs.push(`${heading}|${region.getAttribute("aria-label")}|${region.textContent}`);
+              }
             };
             new MutationObserver(read).observe(document.body, {
               subtree: true,

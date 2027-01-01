@@ -88,7 +88,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* open("harbor.patch");
         const regions = page.getByRole("region", { name: /^Diff of / });
         yield* settled(
-          promise(() => regions.count()),
+          promise(() => regions.filter({ visible: true }).count()),
           (count) => count > 0,
         );
         const headers = yield* promise(() => page.getByTestId("diff-ui/header").allInnerTexts());

@@ -126,7 +126,9 @@ const record = ({ page }: Window) =>
         }
       };
       new MutationObserver(() => {
-        for (const box of document.querySelectorAll("li span[aria-busy]"))
+        for (const box of document.querySelectorAll(
+          '[data-testid="conversation-ui/row"] span[aria-busy]',
+        ))
           heights.push(box.getBoundingClientRect().height);
       }).observe(document.body, { attributes: true, childList: true, subtree: true });
       Object.assign(globalThis, { recorded: { live, heights } });

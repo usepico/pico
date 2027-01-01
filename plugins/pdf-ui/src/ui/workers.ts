@@ -1,7 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-// @ts-expect-error -- pdfjs-dist has types only for its main modules
+// @ts-ignore -- pdfjs-dist has no types for it, which a plugin of the user's is not told
 // oxlint-disable-next-line import/default -- a page build copies the file as it is and gives its address.
 import workerFile from "pdfjs-dist/legacy/build/pdf.worker.min.mjs" with { type: "file" };
 

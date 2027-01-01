@@ -394,7 +394,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const button = document.querySelector(
               "form button[type=submit], form button[data-stop]",
             );
-            if (row === undefined || button === null) return null;
+            if (row === null || button === null) return null;
             const box = row.getBoundingClientRect();
             const send = button.getBoundingClientRect();
             return {

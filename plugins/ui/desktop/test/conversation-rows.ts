@@ -1,6 +1,6 @@
 import type { Locator, Page } from "playwright";
 
-export const rowTestId = "conversation-ui/row";
+const rowTestId = "conversation-ui/row";
 
 const pageOf = (scope: Page | Locator) => ("page" in scope ? scope.page() : scope);
 

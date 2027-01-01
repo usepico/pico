@@ -113,7 +113,7 @@ const rowsShown = (window: Window, session: string) =>
           const skipped = row.style.contentVisibility;
           row.style.contentVisibility = "visible";
           const text = [...row.children]
-            .filter((part) => !/-footer$/u.test(part.getAttribute("data-testid") ?? ""))
+            .filter((part) => !(part.getAttribute("data-testid") ?? "").endsWith("-footer"))
             .map((part) => (part as HTMLElement).innerText)
             .join(" ")
             .replaceAll(/\s+/gu, " ")

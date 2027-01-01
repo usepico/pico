@@ -1801,6 +1801,7 @@ id = 'composer-ui: the padding of a chip is part of the element that takes focus
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = '''        return opener
           .frame(h.span)
+          .attr("data-testid", "composer-ui/chip-frame")
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.link(label).children(`@${shownName(piece.label)}`));'''
 replace = '''        return opener
@@ -1813,6 +1814,7 @@ id = 'composer-ui: the padding of a chip takes no click'
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = """        return opener
           .frame(h.span)
+          .attr("data-testid", "composer-ui/chip-frame")
           .class(chipClass, opener.claimed && styles.opens)
           .children(opener.link(label).children(`@${shownName(piece.label)}`));"""
 replace = """        return h.span

@@ -1363,6 +1363,7 @@
         "@usepico/jobs": "workspace:*",
         "@usepico/jobs-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "@usepico/markdown-preview": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/mentions-ui": "workspace:*",

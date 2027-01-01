@@ -129,7 +129,7 @@ const conversing = UiPlugin.define(
 );
 
 it.effect(
-  "opens a session that the app asks for as a page of the conversation, once the wait for a connection that never comes has ended",
+  "opens a session that the app asks for as a page of the conversation, when pico is not connected to answer whether it exists",
   () =>
     Effect.gen(function* () {
       const database = yield* Layer.build(deviceDbAt());
@@ -160,11 +160,8 @@ it.effect(
       });
       yield* settled(() => textOf("pages").startsWith("Pages: pico"));
       yield* open("01KDVDNA006WS0A7AS7VS1T4T1");
-      // The page runs on the real clock: its wait for a connection that never comes lasts the 5 seconds it has.
-      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5_200)));
       yield* settled(() => textOf("pages").includes("Conversation 01KDVDNA006WS0A7AS7VS1T4T1"));
     }).pipe(Effect.scoped),
-  { timeout: 15_000 },
 );
 
 it.effect("asks the app for its own page when the phone has no pico to show", () =>

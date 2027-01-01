@@ -60,6 +60,14 @@ describe("the sessions that still exist", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("opens the session at once when the pico is not connected", () =>
+    Effect.gen(function* () {
+      const links = yield* SubscriptionRef.make<Link>({ _tag: "Disconnected" });
+      const fiber = yield* opened(links, ["01S1"]);
+      expect(yield* Fiber.join(fiber)).toStrictEqual(["01S1"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("opens a session all the same when the pico does not answer the question", () =>
     Effect.gen(function* () {
       const silent: Client = {

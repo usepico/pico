@@ -2105,7 +2105,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title 
 [[mutant]]
 id = "phone existing: a pico that is not connected yet is not waited for"
 file = 'plugins/ui/mobile/src/page/service/existing.ts'
-find = 'Stream.filter((link) => link._tag === "Connected"),'
+find = 'Stream.filter((link) => link._tag !== "Connecting"),'
 replace = 'Stream.filter(() => true),'
 catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "waits for a connection that is not there yet, and then drops a deleted session" }
 
@@ -2212,4 +2212,4 @@ id = "phone page: a session the app asks for is never opened"
 file = 'plugins/ui/mobile/src/page/phone.ts'
 find = 'openSession: existing(shell.openSession, connection),'
 replace = 'openSession: Stream.empty,'
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "opens a session that the app asks for as a page of the conversation, once the wait for a connection that never comes has ended" }
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "opens a session that the app asks for as a page of the conversation, when pico is not connected to answer whether it exists" }

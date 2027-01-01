@@ -196,6 +196,7 @@ it.live(
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
         yield* looksEvery({ file: 500, folder: 500 });
+        yield* silent;
         yield* Effect.promise(() => writeFile(`${dir}/f`, "x"));
         const { stat } = system;
         const starts: Array<number> = [];

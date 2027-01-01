@@ -11,6 +11,7 @@ import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "../re
 import { pluginsOn } from "../plugins-on.ts";
 import { nextStep } from "./next-step.ts";
 import { noResultText } from "../request/messages.ts";
+import { keptContent } from "./reply-text.ts";
 import { renderRequest } from "../request/render.ts";
 import type { HeldReplies } from "./held-replies.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
@@ -116,14 +117,22 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
     held.during(
       { session, start: run.start, reply: { ...reply, seen, startedAt } },
       Effect.gen(function* () {
-        const { embeds } = yield* Hooks.run(
+        const answered = yield* Hooks.run(
           LoopApi.hooks.reply,
-          { session, cwd, content: reply.content, embeds: [] },
+          { session, cwd, content: structuredClone(reply.content), embeds: [] },
           { plugins },
         );
+        const { embeds } = answered;
+        const kept = keptContent(reply.content, answered.content);
+        if (typeof kept === "string")
+          yield* Effect.logWarning(
+            `the reply hook changed more than the text of a text part, so the reply stays as the model wrote it: ${kept}`,
+          );
+        const content = typeof kept === "string" ? reply.content : kept;
         yield* write(() => [
           newEntry.modelResult({
             ...reply,
+            content,
             seen,
             startedAt,
             ...(embeds.length === 0 ? {} : { embeds }),

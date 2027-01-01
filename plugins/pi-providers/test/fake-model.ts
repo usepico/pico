@@ -34,7 +34,7 @@ export const openaiEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usage0
         ? {
             type: "reasoning",
             id: `rs_${index}`,
-            summary: [{ type: "summary_text", text: block.text }],
+            summary: block.text === "" ? [] : [{ type: "summary_text", text: block.text }],
             encrypted_content: block.signature,
           }
         : {

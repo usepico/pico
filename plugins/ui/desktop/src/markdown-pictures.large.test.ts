@@ -165,9 +165,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* urlCounts(window);
 
         yield* startSampling(window, "guide.md");
-        const replaced = yield* drawn(plain(120, 60), "png");
-        yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, replaced));
-        yield* settled(urlCounts(window), (now) => now.created > before.created, "20 seconds");
+        // macOS sometimes reports no event at all for a write, even to a watcher of the test's own, and the
+        // file then waits for the next write. So the file is written again, with other bytes, until a picture follows.
+        let followed = false;
+        for (let attempt = 0; attempt < 5 && !followed; attempt++) {
+          const replaced = yield* drawn(plain(120, 60 - attempt), "png");
+          yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, replaced));
+          for (let wait = 0; wait < 24 && !followed; wait++) {
+            yield* Effect.sleep("250 millis");
+            followed = (yield* urlCounts(window)).created > before.created;
+          }
+        }
+        expect(followed).toBe(true);
         yield* Effect.sleep("2 seconds");
         const frames = yield* stopSampling(window);
         const dockFrames = frames.map((frame) => frame.pictures.find(({ alt }) => alt === "Dock"));
@@ -176,8 +185,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const afterReplace = yield* urlCounts(window);
         yield* startSampling(window, "guide.md");
-        yield* Effect.promise(() => appendFile(`${data}/docs/guide.md`, "\n\nAppended on disk."));
-        yield* promise(() => body.getByText("Appended on disk.").waitFor({ timeout: 20_000 }));
+        let appended = false;
+        for (let attempt = 0; attempt < 5 && !appended; attempt++) {
+          yield* Effect.promise(() =>
+            appendFile(
+              `${data}/docs/guide.md`,
+              attempt === 0 ? "\n\nAppended on disk." : "\n\nMore.",
+            ),
+          );
+          appended = yield* promise(() =>
+            body
+              .getByText("Appended on disk.")
+              .waitFor({ timeout: 6_000 })
+              .then(
+                () => true,
+                () => false,
+              ),
+          );
+        }
+        expect(appended).toBe(true);
         yield* Effect.sleep("1 second");
         const edited = yield* stopSampling(window);
         expect(

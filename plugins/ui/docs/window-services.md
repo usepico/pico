@@ -40,3 +40,18 @@ On the phone, another page covers the element by making it inert, and that count
 - It leaves out plugins still loading and plugins that pico lists as off. One tried again after a reconnect keeps its last failure for up to half a second.
 - Each window tells its own failures.
 - It is empty where the shell runs no plugin code.
+
+## Where a tab's reader left it
+
+`TabPlace` is a service with `last`, which gives the place the tab last kept for what it shows now or `null`, and `keep`, which remembers a new one. A place is any JSON value, and the plugin that draws the tab decodes `last` with its own schema and treats what it cannot read as `null`.
+
+```ts
+const place = yield * TabPlace;
+yield * place.keep({ row: 7 });
+yield * place.last; // { row: 7 } after a reload, null for content that kept nothing
+```
+
+- Both read and write memory, which the window fills from its device database before it draws the first tab. Writes reach the database at most every 0.4 seconds per tab, and when the page leaves.
+- Each tab keeps the places of its last 20 contents, so a tab that shows a file again finds where it left it.
+- A late `keep` after the tab shows other content is kept under the content it was made for.
+- The phone keeps nothing: `last` is `null` and `keep` does nothing.

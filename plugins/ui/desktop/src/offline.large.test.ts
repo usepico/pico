@@ -236,7 +236,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => spaceTitled(last.page, "Space 1").click());
         const two = conversationOf(last, s2);
         yield* shownInRows(two, toolDone);
-        yield* shownInRows(two, "Here:");
+        yield* shows(rowsOfType(two, "pico/conversation-ui/assistant"), "Here:");
         yield* shownInRows(two, "why is it crooked?");
         yield* click(batchesOf(two), /^Worked for/u);
         yield* click(batchesOf(two), "read");

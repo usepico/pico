@@ -76,7 +76,8 @@ export const RowFooterView = Html.component({
     return h.div
       .class(styles.footer)
       .attrs({
-        "data-testid": "conversation-ui/row-footer",
+        "data-testid":
+          under === "message" ? "conversation-ui/message-footer" : "conversation-ui/row-footer",
         "data-footer": under === "message" ? "message" : last ? "last" : "earlier",
         "data-pending": pending ? "" : undefined,
       })

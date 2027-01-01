@@ -115,7 +115,12 @@ describe("a host's icon in each state", () => {
     expect(svg.attributes["style"]).not.toContain("oklch");
     for (const { circle, on } of dots) {
       if (on) {
-        expect(circle.attributes).toMatchObject({ fill: "none", stroke: "currentColor", "stroke-width": "0.7", r: "1.41" });
+        expect(circle.attributes).toMatchObject({
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "0.7",
+          r: "1.41",
+        });
       } else {
         expect(circle.attributes).toMatchObject({ fill: "currentColor", r: "0.6" });
         expect(circle.attributes["stroke"]).toBeUndefined();

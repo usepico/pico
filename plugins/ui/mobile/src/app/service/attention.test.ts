@@ -9,10 +9,12 @@ const row = (session: string, about: string | null = "Publish 2026.1231.1 to npm
 
 describe("what the phone takes from a host's attention", () => {
   it("keeps a value that the host's pico sent", () => {
-    expect(attentionOf({ running: 2, waiting: [row("01KDVDNA006WS0A7AS7VS1T4T1")] })).toStrictEqual({
-      running: 2,
-      waiting: [row("01KDVDNA006WS0A7AS7VS1T4T1")],
-    });
+    expect(attentionOf({ running: 2, waiting: [row("01KDVDNA006WS0A7AS7VS1T4T1")] })).toStrictEqual(
+      {
+        running: 2,
+        waiting: [row("01KDVDNA006WS0A7AS7VS1T4T1")],
+      },
+    );
   });
 
   it("cuts `about` to 200 characters and never inside one, an emoji made of several code points included", () => {
@@ -41,18 +43,28 @@ describe("what the phone takes from a host's attention", () => {
     expect(kept?.waiting).toHaveLength(MAX_WAITING);
     expect(kept?.waiting[0]?.session).toBe("s0");
     expect(kept?.running).toBe(9999);
-    expect(
-      attentionOf({ running: -5, waiting: [{ ...row("a"), since: -1e20 }] }),
-    ).toStrictEqual({ running: 0, waiting: [{ ...row("a"), since: 0 }] });
+    expect(attentionOf({ running: -5, waiting: [{ ...row("a"), since: -1e20 }] })).toStrictEqual({
+      running: 0,
+      waiting: [{ ...row("a"), since: 0 }],
+    });
   });
 
   it("has no attention for something that is not one, and drops a row whose session id cannot go back to its host as it is", () => {
-    for (const nonsense of [null, 7, "x", {}, { running: "1", waiting: [] }, { running: 1, waiting: {} }, { running: 1, waiting: [{ session: 1 }] }])
+    for (const nonsense of [
+      null,
+      7,
+      "x",
+      {},
+      { running: "1", waiting: [] },
+      { running: 1, waiting: {} },
+      { running: 1, waiting: [{ session: 1 }] },
+    ])
       expect(attentionOf(nonsense)).toBeNull();
     expect(
-      attentionOf({ running: 0, waiting: [row("ok"), row("bad id"), row(""), row("x".repeat(201))] })?.waiting.map(
-        ({ session }) => session,
-      ),
+      attentionOf({
+        running: 0,
+        waiting: [row("ok"), row("bad id"), row(""), row("x".repeat(201))],
+      })?.waiting.map(({ session }) => session),
     ).toStrictEqual(["ok"]);
   });
 });

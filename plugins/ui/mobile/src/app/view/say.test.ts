@@ -7,8 +7,18 @@ import { badgeText, lookOf, needsYou, sinceText, waitingText } from "./say.ts";
 const NOW = Date.UTC(2026, 11, 31, 20, 0);
 const gb = { locale: "en-GB", hour12: false, timeZone: "UTC" };
 const us = { locale: "en-US", hour12: true, timeZone: "UTC" };
-const host = (name: string, paired = true): HostRow => ({ hostId: name, name, hostName: name, paired, relays: [] });
-const row = (session: string, minutes: number) => ({ session, since: NOW - minutes * 60_000, about: null });
+const host = (name: string, paired = true): HostRow => ({
+  hostId: name,
+  name,
+  hostName: name,
+  paired,
+  relays: [],
+});
+const row = (session: string, minutes: number) => ({
+  session,
+  since: NOW - minutes * 60_000,
+  about: null,
+});
 const connected = (waiting: ReadonlyArray<ReturnType<typeof row>>, running = 0): Line => ({
   _tag: "Connected",
   attention: { running, waiting },
@@ -28,7 +38,9 @@ describe("the words of the bar and the sheet", () => {
   });
 
   it("writes how long a session waits, and never a negative time", () => {
-    expect([0, 59, 60, 125, 3600, 7300, 90_000].map((s) => waitingText(NOW - s * 1000, NOW))).toStrictEqual([
+    expect(
+      [0, 59, 60, 125, 3600, 7300, 90_000].map((s) => waitingText(NOW - s * 1000, NOW)),
+    ).toStrictEqual([
       "waiting less than 1 min",
       "waiting less than 1 min",
       "waiting 1 min",
@@ -41,10 +53,15 @@ describe("the words of the bar and the sheet", () => {
   });
 
   it("says each state in its words, with the icon that goes with it", () => {
-    const look = (line: Line | undefined, paired = true) => lookOf(host("a", paired), line, NOW, gb);
+    const look = (line: Line | undefined, paired = true) =>
+      lookOf(host("a", paired), line, NOW, gb);
     expect(look(undefined)).toMatchObject({ mark: "idle", full: "Connecting…" });
     expect(look({ _tag: "Connecting" })).toMatchObject({ mark: "idle", short: "Connecting…" });
-    expect(look({ _tag: "Connected", attention: null })).toMatchObject({ mark: "idle", full: "Connected", hot: false });
+    expect(look({ _tag: "Connected", attention: null })).toMatchObject({
+      mark: "idle",
+      full: "Connected",
+      hot: false,
+    });
     expect(look(connected([]))).toMatchObject({ mark: "idle", full: "Nothing running" });
     expect(look(connected([], 2))).toMatchObject({ mark: "running", full: "2 running" });
     expect(look(connected([row("s", 1)]))).toMatchObject({ full: "1 needs you", hot: true });
@@ -54,10 +71,19 @@ describe("the words of the bar and the sheet", () => {
       short: "2 need you",
       hot: true,
     });
-    expect(look({ _tag: "Offline", since: NOW - 80 * 60_000 })).toMatchObject({ mark: "offline", full: "Offline since 18:40" });
-    expect(look({ _tag: "Offline", since: null })).toMatchObject({ mark: "offline", full: "Offline" });
+    expect(look({ _tag: "Offline", since: NOW - 80 * 60_000 })).toMatchObject({
+      mark: "offline",
+      full: "Offline since 18:40",
+    });
+    expect(look({ _tag: "Offline", since: null })).toMatchObject({
+      mark: "offline",
+      full: "Offline",
+    });
     expect(look({ _tag: "Refused" })).toMatchObject({ mark: "offline", full: "No longer paired" });
-    expect(look(connected([row("s", 1)]), false)).toMatchObject({ mark: "offline", full: "No longer paired" });
+    expect(look(connected([row("s", 1)]), false)).toMatchObject({
+      mark: "offline",
+      full: "No longer paired",
+    });
   });
 
   it("lists the waiting sessions of the other hosts, the oldest first, and counts an offline host, a refused one and the shown one nowhere", () => {
@@ -73,6 +99,10 @@ describe("the words of the bar and the sheet", () => {
         cove: { _tag: "Refused" },
       },
     };
-    expect(needsYou(view, hosts, "Harbor").map(({ session }) => session)).toStrictEqual(["g1", "l1", "g2"]);
+    expect(needsYou(view, hosts, "Harbor").map(({ session }) => session)).toStrictEqual([
+      "g1",
+      "l1",
+      "g2",
+    ]);
   });
 });

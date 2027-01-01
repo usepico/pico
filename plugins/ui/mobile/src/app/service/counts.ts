@@ -17,11 +17,11 @@ const ATTENTION = "pico/sessions/attention";
 
 // What a count connection waits between two tries that fail: 1, 2, 4, 8, 16, then 30 seconds, each with up to a quarter
 // more so that hosts behind one relay do not dial in one instant.
-export const BACKOFF_SECONDS = [1, 2, 4, 8, 16, 30] as const;
+const BACKOFF_SECONDS = [1, 2, 4, 8, 16, 30] as const;
 // A connection that ends keeps its look until the try that follows it has failed, or this long.
-export const KEPT_LOOK = Duration.seconds(3);
+const KEPT_LOOK = Duration.seconds(3);
 // A host that has not answered is "Connecting…", or whatever it looked like before, for this long.
-export const FIRST_ANSWER = Duration.seconds(5);
+const FIRST_ANSWER = Duration.seconds(5);
 // A connection that lived less than this is a failed try, whatever it said: a host that answers and hangs up again
 // cannot make the phone dial faster than the backoff.
 const WORTH_KEEPING = Duration.seconds(5);
@@ -30,7 +30,7 @@ const UPDATE_EVERY = Duration.millis(250);
 // The waits of the views show in whole minutes.
 const CLOCK_EVERY = Duration.seconds(15);
 
-export interface Pairing {
+interface Pairing {
   readonly hostId: string;
   readonly pairing: string;
 }
@@ -39,7 +39,11 @@ export interface Pairing {
 // in this service.
 export interface CountsShell {
   readonly pairings: Effect.Effect<
-    { readonly front: boolean; readonly clock: PhoneClock; readonly pairings: ReadonlyArray<Pairing> },
+    {
+      readonly front: boolean;
+      readonly clock: PhoneClock;
+      readonly pairings: ReadonlyArray<Pairing>;
+    },
     string
   >;
   // Ends each time the list or whether the app is in front may have changed.
@@ -161,7 +165,9 @@ const watch = (
             Effect.andThen(Ref.get(answers)),
             Effect.flatMap((n) =>
               n === seen
-                ? set((line) => (line?._tag === "Connected" ? { _tag: "Offline", since } : undefined))
+                ? set((line) =>
+                    line?._tag === "Connected" ? { _tag: "Offline", since } : undefined,
+                  )
                 : Effect.void,
             ),
           ),
@@ -192,10 +198,15 @@ export const Counts = (shell: CountsShell) =>
     const clock = yield* Ref.make<PhoneClock>({ locale: "en-US", hour12: false, timeZone: "UTC" });
     const online = yield* PubSub.unbounded<void>();
     // The connection each key has now, one at most, the ones that are closing, and the key each host's line was started for.
-    const running = new Map<string, { readonly hostId: string; readonly fiber: Fiber.Fiber<void> }>();
+    const running = new Map<
+      string,
+      { readonly hostId: string; readonly fiber: Fiber.Fiber<void> }
+    >();
     const closing = new Map<string, Fiber.Fiber<void>>();
     const started = new Map<string, string>();
-    yield* Effect.forkScoped(Stream.runForEach(shell.online, () => PubSub.publish(online, undefined)));
+    yield* Effect.forkScoped(
+      Stream.runForEach(shell.online, () => PubSub.publish(online, undefined)),
+    );
     const reconcile = Effect.gen(function* () {
       const read = yield* shell.pairings;
       yield* Ref.set(clock, read.clock);
@@ -206,7 +217,7 @@ export const Counts = (shell: CountsShell) =>
         if (paired !== undefined && read.front) wanted.set(keyOf(paired), paired);
       }
       // A connection that is slow to close delays no other host: the host's next connection waits for it instead.
-      for (const [key, { hostId, fiber }] of [...running]) {
+      for (const [key, { hostId, fiber }] of running) {
         if (wanted.has(key)) continue;
         running.delete(key);
         closing.set(hostId, yield* Effect.forkScoped(Fiber.interrupt(fiber)));
@@ -220,7 +231,10 @@ export const Counts = (shell: CountsShell) =>
         if (running.has(key)) continue;
         if (started.get(paired.hostId) !== key) {
           started.set(paired.hostId, key);
-          yield* SubscriptionRef.update(lines, (now): Lines => ({ ...now, [paired.hostId]: { _tag: "Connecting" } }));
+          yield* SubscriptionRef.update(lines, (now): Lines => ({
+            ...now,
+            [paired.hostId]: { _tag: "Connecting" },
+          }));
         }
         const before = closing.get(paired.hostId);
         const fiber = yield* Effect.forkScoped(
@@ -243,7 +257,11 @@ export const Counts = (shell: CountsShell) =>
       Stream.as(Stream.tick(CLOCK_EVERY), undefined),
     ).pipe(
       Stream.mapEffect(() =>
-        Effect.all({ now: Clock.currentTimeMillis, clock: Ref.get(clock), lines: SubscriptionRef.get(lines) }),
+        Effect.all({
+          now: Clock.currentTimeMillis,
+          clock: Ref.get(clock),
+          lines: SubscriptionRef.get(lines),
+        }),
       ),
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
       Stream.tap(() => Effect.sleep(UPDATE_EVERY)),

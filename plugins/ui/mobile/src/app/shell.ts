@@ -34,7 +34,10 @@ const Native = registerPlugin<{
   readonly pairings: () => Promise<unknown>;
   readonly unpair: (value: { readonly hostId: string; readonly token: string }) => Promise<void>;
   readonly counts: (value: { readonly waiting: Readonly<Record<string, number>> }) => Promise<void>;
-  readonly openSession: (value: { readonly hostId: string; readonly session: string }) => Promise<void>;
+  readonly openSession: (value: {
+    readonly hostId: string;
+    readonly session: string;
+  }) => Promise<void>;
   readonly readAgain: () => Promise<void>;
   readonly startOver: () => Promise<void>;
   readonly scan: () => Promise<Text>;

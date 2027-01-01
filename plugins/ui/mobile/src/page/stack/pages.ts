@@ -15,6 +15,7 @@ import { StackStore } from "../service/stack-store.ts";
 import { makeBar } from "./bar.ts";
 import { watchCovered } from "./covered.ts";
 import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
+import { openSessions } from "./open-sessions.ts";
 import { keepPresses } from "./press.ts";
 import { makeSlide } from "./slide.ts";
 import { back, opened, type Page, restored, type Stack, start, topOf } from "./stack.ts";
@@ -265,19 +266,7 @@ export const showStack = (
       yield* roots.show(page.id, page.tab);
       tabTitles.show(page.id, page.tab);
     }
-    yield* Effect.forkScoped(
-      Stream.runForEach(openSession, (session) =>
-        Effect.sync(() =>
-          open({
-            feature: "pico/conversation-ui/conversation",
-            props: { session },
-            where: "tab",
-            caller: null,
-          }),
-        ),
-      ),
-      { startImmediately: true },
-    );
+    yield* openSessions(openSession, open);
     showBar();
     giveTouchesToTop(stack);
     settle();

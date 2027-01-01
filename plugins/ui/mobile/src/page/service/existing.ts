@@ -18,6 +18,10 @@ export const existing = (
       const link = yield* connection.link;
       if (link._tag !== "Connected") return true;
       const asked = yield* Effect.result(link.client.call("pico/transcript/session", { session }));
-      return !(Result.isSuccess(asked) && asked.success._tag === "Success" && asked.success.output === null);
+      return !(
+        Result.isSuccess(asked) &&
+        asked.success._tag === "Success" &&
+        asked.success.output === null
+      );
     }),
   );

@@ -125,7 +125,14 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
     ).pipe(Effect.forkScoped);
     const drafts = yield* built;
     yield* showStack(
-      { bar, pages, hosts: () => {}, atRoot: () => Effect.succeed(false), host: Stream.empty, openSession: Stream.empty },
+      {
+        bar,
+        pages,
+        hosts: () => {},
+        atRoot: () => Effect.succeed(false),
+        host: Stream.empty,
+        openSession: Stream.empty,
+      },
       requests,
       tabs,
     ).pipe(

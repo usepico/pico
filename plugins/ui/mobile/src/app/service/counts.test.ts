@@ -64,10 +64,19 @@ const host = (relay: { readonly url: string }) =>
     const { secret, ...route } = yield* pico.offer;
     const credential = yield* pairThrough(route, { secret, deviceName: "test phone" });
     const pairing = yield* Schema.encodeEffect(Saved)({ _tag: "Paired", ...route, ...credential });
-    return { pico, attention, entry: { hostId: credential.hostId, pairing }, token: credential.token };
+    return {
+      pico,
+      attention,
+      entry: { hostId: credential.hostId, pairing },
+      token: credential.token,
+    };
   });
 
-const waiting = (session: string, since: number, about: string | null = null) => ({ session, since, about });
+const waiting = (session: string, since: number, about: string | null = null) => ({
+  session,
+  since,
+  about,
+});
 
 describe("the count connections of the app's own page", () => {
   it.effect(
@@ -79,20 +88,35 @@ describe("the count connections of the app's own page", () => {
         const phoneOf = yield* phone;
         const counts = yield* Counts(phoneOf.shell);
         yield* phoneOf.list(harbor.entry);
-        const connecting = yield* settled(SubscriptionRef.get(counts.lines), (now) => now[harbor.entry.hostId] !== undefined);
+        const connecting = yield* settled(
+          SubscriptionRef.get(counts.lines),
+          (now) => now[harbor.entry.hostId] !== undefined,
+        );
         expect(connecting[harbor.entry.hostId]).toStrictEqual({ _tag: "Connecting" });
 
-        const seen = yield* settled(SubscriptionRef.get(counts.lines), (now) => now[harbor.entry.hostId]?._tag === "Connected");
-        expect(seen[harbor.entry.hostId]).toStrictEqual({ _tag: "Connected", attention: { running: 0, waiting: [] } });
+        const seen = yield* settled(
+          SubscriptionRef.get(counts.lines),
+          (now) => now[harbor.entry.hostId]?._tag === "Connected",
+        );
+        expect(seen[harbor.entry.hostId]).toStrictEqual({
+          _tag: "Connected",
+          attention: { running: 0, waiting: [] },
+        });
 
-        yield* harbor.attention.set({ running: 1, waiting: [waiting("01S1", 1000, "Publish 2026.1231.1 to npm?")] });
+        yield* harbor.attention.set({
+          running: 1,
+          waiting: [waiting("01S1", 1000, "Publish 2026.1231.1 to npm?")],
+        });
         const one = yield* settled(SubscriptionRef.get(counts.lines), (now) => {
           const line = now[harbor.entry.hostId];
           return line?._tag === "Connected" && line.attention?.waiting.length === 1;
         });
         expect(one[harbor.entry.hostId]).toStrictEqual({
           _tag: "Connected",
-          attention: { running: 1, waiting: [waiting("01S1", 1000, "Publish 2026.1231.1 to npm?")] },
+          attention: {
+            running: 1,
+            waiting: [waiting("01S1", 1000, "Publish 2026.1231.1 to npm?")],
+          },
         });
         // The list changed ten times with nothing new for this host: still one connection, asked once.
         for (let i = 0; i < 10; i++) yield* phoneOf.list(harbor.entry);
@@ -122,15 +146,24 @@ describe("the count connections of the app's own page", () => {
         yield* TestClock.adjust("2 seconds");
         yield* turn;
         const kept = (yield* SubscriptionRef.get(counts.lines))[id];
-        expect(kept).toMatchObject({ _tag: "Connected", attention: { waiting: [{ session: "01S1" }] } });
+        expect(kept).toMatchObject({
+          _tag: "Connected",
+          attention: { waiting: [{ session: "01S1" }] },
+        });
         yield* TestClock.adjust("1 second");
-        const offline = yield* settled(SubscriptionRef.get(counts.lines), (now) => now[id]?._tag === "Offline");
+        const offline = yield* settled(
+          SubscriptionRef.get(counts.lines),
+          (now) => now[id]?._tag === "Offline",
+        );
         expect(offline[id]).toStrictEqual({ _tag: "Offline", since: stoppedAt });
 
         // While it is offline, tries that fail change nothing.
         yield* TestClock.adjust("20 seconds");
         yield* turn;
-        expect((yield* SubscriptionRef.get(counts.lines))[id]).toStrictEqual({ _tag: "Offline", since: stoppedAt });
+        expect((yield* SubscriptionRef.get(counts.lines))[id]).toStrictEqual({
+          _tag: "Offline",
+          since: stoppedAt,
+        });
 
         yield* harbor.pico.start;
         for (let i = 0; i < 60; i++) {
@@ -160,13 +193,19 @@ describe("the count connections of the app's own page", () => {
         });
 
         yield* phoneOf.front(false);
-        yield* settled(Effect.sync(() => harbor.attention.state.live), (live) => live === 0);
+        yield* settled(
+          Effect.sync(() => harbor.attention.state.live),
+          (live) => live === 0,
+        );
         yield* TestClock.adjust("1 minute");
         yield* turn;
         expect((yield* SubscriptionRef.get(counts.lines))[id]).toStrictEqual(before[id]);
 
         yield* phoneOf.front(true);
-        yield* settled(Effect.sync(() => harbor.attention.state.live), (live) => live === 1);
+        yield* settled(
+          Effect.sync(() => harbor.attention.state.live),
+          (live) => live === 1,
+        );
         expect(harbor.attention.state).toMatchObject({ asked: 2, peak: 1 });
         expect((yield* SubscriptionRef.get(counts.lines))[id]).toStrictEqual(before[id]);
       }).pipe(Effect.scoped),
@@ -184,7 +223,10 @@ describe("the count connections of the app's own page", () => {
         const id = harbor.entry.hostId;
         yield* settled(SubscriptionRef.get(counts.lines), (now) => now[id]?._tag === "Connected");
         yield* phoneOf.front(false);
-        yield* settled(Effect.sync(() => harbor.attention.state.live), (live) => live === 0);
+        yield* settled(
+          Effect.sync(() => harbor.attention.state.live),
+          (live) => live === 0,
+        );
         yield* harbor.pico.stop;
         yield* phoneOf.front(true);
         yield* TestClock.adjust("4 seconds");
@@ -192,7 +234,10 @@ describe("the count connections of the app's own page", () => {
         expect((yield* SubscriptionRef.get(counts.lines))[id]?._tag).toBe("Connected");
         yield* TestClock.adjust("1 second");
         yield* turn;
-        expect((yield* SubscriptionRef.get(counts.lines))[id]).toStrictEqual({ _tag: "Offline", since: null });
+        expect((yield* SubscriptionRef.get(counts.lines))[id]).toStrictEqual({
+          _tag: "Offline",
+          since: null,
+        });
       }).pipe(Effect.scoped),
   );
 
@@ -211,13 +256,23 @@ describe("the count connections of the app's own page", () => {
         const phoneOf = yield* phone;
         const counts = yield* Counts(phoneOf.shell);
         yield* phoneOf.list(entry);
-        yield* settled(SubscriptionRef.get(counts.lines), (now) => now[entry.hostId]?._tag === "Connected");
-        expect((yield* SubscriptionRef.get(counts.lines))[entry.hostId]).toStrictEqual({ _tag: "Connected", attention: null });
+        yield* settled(
+          SubscriptionRef.get(counts.lines),
+          (now) => now[entry.hostId]?._tag === "Connected",
+        );
+        expect((yield* SubscriptionRef.get(counts.lines))[entry.hostId]).toStrictEqual({
+          _tag: "Connected",
+          attention: null,
+        });
         const dialed = relay.dialed.size;
         // A minute at a time would end the connection for want of a ping answer, so the clock moves by seconds.
-        for (let i = 0; i < 120; i++) yield* turn.pipe(Effect.andThen(TestClock.adjust("1 second")));
+        for (let i = 0; i < 120; i++)
+          yield* turn.pipe(Effect.andThen(TestClock.adjust("1 second")));
         expect(relay.dialed.size).toBe(dialed);
-        expect((yield* SubscriptionRef.get(counts.lines))[entry.hostId]).toStrictEqual({ _tag: "Connected", attention: null });
+        expect((yield* SubscriptionRef.get(counts.lines))[entry.hostId]).toStrictEqual({
+          _tag: "Connected",
+          attention: null,
+        });
       }).pipe(Effect.scoped),
   );
 
@@ -261,7 +316,11 @@ describe("the count connections of the app's own page", () => {
         // The connection that is open stays open: the host refuses the next one.
         yield* harbor.pico.stop;
         yield* harbor.pico.start;
-        for (let i = 0; i < 60 && (yield* SubscriptionRef.get(counts.lines))[id]?._tag !== "Refused"; i++) {
+        for (
+          let i = 0;
+          i < 60 && (yield* SubscriptionRef.get(counts.lines))[id]?._tag !== "Refused";
+          i++
+        ) {
           yield* TestClock.adjust("1 second");
           yield* turn;
         }
@@ -313,7 +372,10 @@ describe("the count connections of the app's own page", () => {
             }
           });
         const tick = { at: 0 };
-        yield* settled(Effect.sync(() => attempts), (n) => n >= 1);
+        yield* settled(
+          Effect.sync(() => attempts),
+          (n) => n >= 1,
+        );
         stamps.push(0);
         yield* ticks(10 * (1 + 2 + 4 + 8 + 16 + 30 + 30) + 30, tick);
         const gaps = stamps.slice(1).map((at, i) => (at - (stamps[i] ?? 0)) / 10);
@@ -325,7 +387,10 @@ describe("the count connections of the app's own page", () => {
         });
         const expected = stamps.length;
         yield* PubSub.publish(phoneOf.online, undefined);
-        yield* settled(Effect.sync(() => attempts), (n) => n >= expected + 1);
+        yield* settled(
+          Effect.sync(() => attempts),
+          (n) => n >= expected + 1,
+        );
         // Back at 1 second: the next gap is short again.
         const before = tick.at;
         yield* ticks(25, tick);
@@ -350,18 +415,32 @@ describe("the count connections of the app's own page", () => {
         yield* gpu.attention.set({ running: 0, waiting: [waiting("g1", 5)] });
         yield* settled(SubscriptionRef.get(counts.lines), (now) => {
           const line = now[gpu.entry.hostId];
-          return line?._tag === "Connected" && line.attention?.waiting.length === 1 && now[harbor.entry.hostId]?._tag === "Connected";
+          return (
+            line?._tag === "Connected" &&
+            line.attention?.waiting.length === 1 &&
+            now[harbor.entry.hostId]?._tag === "Connected"
+          );
         });
-        expect((yield* SubscriptionRef.get(counts.lines))[lab.entry.hostId]).toStrictEqual({ _tag: "Connecting" });
+        expect((yield* SubscriptionRef.get(counts.lines))[lab.entry.hostId]).toStrictEqual({
+          _tag: "Connecting",
+        });
         expect([harbor, gpu].map(({ attention }) => attention.state.live)).toStrictEqual([1, 1]);
 
         // Remove gpu-box: its connection ends and its line goes.
         yield* phoneOf.list(harbor.entry, lab.entry);
-        yield* settled(Effect.sync(() => gpu.attention.state.live), (n) => n === 0);
-        expect(Object.keys(yield* SubscriptionRef.get(counts.lines)).includes(gpu.entry.hostId)).toBe(false);
+        yield* settled(
+          Effect.sync(() => gpu.attention.state.live),
+          (n) => n === 0,
+        );
+        expect(
+          Object.keys(yield* SubscriptionRef.get(counts.lines)).includes(gpu.entry.hostId),
+        ).toBe(false);
         // Undo: it counts again, with one connection.
         yield* phoneOf.list(harbor.entry, gpu.entry, lab.entry);
-        yield* settled(Effect.sync(() => gpu.attention.state.live), (n) => n === 1);
+        yield* settled(
+          Effect.sync(() => gpu.attention.state.live),
+          (n) => n === 1,
+        );
         expect(gpu.attention.state.peak).toBe(1);
         expect(harbor.attention.state).toMatchObject({ live: 1, asked: 1, peak: 1 });
       }).pipe(Effect.scoped),

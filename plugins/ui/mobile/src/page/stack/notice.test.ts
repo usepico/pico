@@ -171,7 +171,14 @@ const phone = Effect.gen(function* () {
   const [bar, pages] = [document.createElement("header"), document.createElement("main")];
   document.body.replaceChildren(bar, pages);
   yield* showStack(
-    { bar, pages, hosts: () => {}, atRoot: () => Effect.succeed(false), host: Stream.empty, openSession: Stream.empty },
+    {
+      bar,
+      pages,
+      hosts: () => {},
+      atRoot: () => Effect.succeed(false),
+      host: Stream.empty,
+      openSession: Stream.empty,
+    },
     requests,
     tabs,
   ).pipe(

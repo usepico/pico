@@ -35,7 +35,11 @@ const appShell = Effect.gen(function* () {
       form: false,
     }),
     changes: Stream.fromPubSub(changed),
-    pairings: Effect.succeed({ front: false, clock: { locale: "en-US", hour12: false, timeZone: "UTC" }, pairings: [] }),
+    pairings: Effect.succeed({
+      front: false,
+      clock: { locale: "en-US", hour12: false, timeZone: "UTC" },
+      pairings: [],
+    }),
     unpair: () => Effect.void,
     online: Stream.empty,
     tell: () => Effect.void,

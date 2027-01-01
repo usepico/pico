@@ -40,7 +40,9 @@ export const makeBar = (
   hosts.addEventListener("click", actions.hosts);
   header.prepend(menu, back, heading, hosts);
   let atHome = true;
-  let self: { readonly name: string; readonly hostId: string; readonly othersNeedYou?: number } | undefined;
+  let self:
+    | { readonly name: string; readonly hostId: string; readonly othersNeedYou?: number }
+    | undefined;
   const count = element("span", "pico-back-count");
   count.setAttribute("aria-hidden", "true");
   count.hidden = true;
@@ -55,7 +57,9 @@ export const makeBar = (
     count.textContent = others === 0 ? "" : others > 99 ? "99+" : String(others);
     back.setAttribute(
       "aria-label",
-      others === 0 ? "Back" : `Back. ${others === 1 ? "1 session needs" : `${others} sessions need`} you on other hosts`,
+      others === 0
+        ? "Back"
+        : `Back. ${others === 1 ? "1 session needs" : `${others} sessions need`} you on other hosts`,
     );
   };
   return {

@@ -18,15 +18,15 @@ export type Attention = typeof Attention.Type;
 
 export const MAX_WAITING = 100;
 export const MAX_ABOUT = 200;
-export const MAX_RUNNING = 9999;
+const MAX_RUNNING = 9999;
 const MAX_SESSION = 200;
 const MAX_TIME = 8.64e15;
 // Text that is cut before it is split into characters, so that a host cannot make the phone segment megabytes.
 const READ_AT_MOST = 16 * MAX_ABOUT;
 
 // Controls, and the characters that reorder the text around them.
-const UNWANTED = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]|\s+/gu;
-const HAS_UNWANTED = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069\s]/u;
+const UNWANTED = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]|\s+/gu;
+const HAS_UNWANTED = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069\s]/u;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -47,7 +47,8 @@ const bounded = (value: number, max: number) => Math.min(Math.max(Math.trunc(val
 const WireAttention = Schema.Struct({ running: Schema.Finite, waiting: Schema.Array(Waiting) });
 
 // The text of a session id that is safe to send back to its host and to keep as a key.
-const sessionOf = (id: string) => id.length > 0 && id.length <= MAX_SESSION && !HAS_UNWANTED.test(id);
+const sessionOf = (id: string) =>
+  id.length > 0 && id.length <= MAX_SESSION && !HAS_UNWANTED.test(id);
 
 // What a host sent, or null when it is not an attention value.
 export const attentionOf = (value: unknown): Attention | null => {
@@ -63,7 +64,13 @@ export const attentionOf = (value: unknown): Attention | null => {
     running: bounded(decoded.value.running, MAX_RUNNING),
     waiting: decoded.value.waiting.flatMap(({ session, since, about }) =>
       sessionOf(session)
-        ? [{ session, since: bounded(since, MAX_TIME), about: about === null ? null : aboutOf(about) }]
+        ? [
+            {
+              session,
+              since: bounded(since, MAX_TIME),
+              about: about === null ? null : aboutOf(about),
+            },
+          ]
         : [],
     ),
   };

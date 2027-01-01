@@ -3,10 +3,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
-import * as UiSchema from "effect/ui/UiSchema";
 import { markView } from "@usepico/host-mark";
 import { type CountsView, CountsState } from "../api.ts";
-import { badgeText, lookOf, needs as needsText, needsYou, waitingText, waitingOf } from "./say.ts";
+import { badgeText, lookOf, needs as needsText, waitingOf } from "./say.ts";
+import { type H, Message, sheetOf } from "./sheet.ts";
 import {
   AskPairing,
   type HostRow,
@@ -16,22 +16,6 @@ import {
   SetSheet,
   SwitchHost,
 } from "../../page/api.ts";
-
-const Message = UiSchema.TaggedEnum({
-  PressedHost: { hostId: Schema.String },
-  PressedWaiting: { hostId: Schema.String, session: Schema.String },
-  PressedSheet: {},
-  PressedClose: {},
-  PressedManage: {},
-  PressedAdd: {},
-  OpenedScreen: { add: Schema.Boolean },
-  Grabbed: { y: Schema.Finite },
-  Dragged: { y: Schema.Finite },
-  Released: {},
-  Succeeded: {},
-});
-
-type H = Html.H<typeof Message.Type>;
 
 // How far down the sheet is dragged before letting go closes it.
 const CLOSE_AT = 60;
@@ -54,28 +38,6 @@ const chevrons = (h: H) =>
     .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
     .children(h.path.attrs({ d: "M8 10l4-4 4 4M8 14l4 4 4-4" }));
 
-const check = (h: H) =>
-  h.svg
-    .class("pico-check")
-    .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-    .children(h.path.attrs({ d: "M5 12.5l4.5 4.5L19 7.5" }));
-
-const plus = (h: H) =>
-  h.svg
-    .class("pico-foot-icon")
-    .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-    .children(h.path.attrs({ d: "M12 5v14M5 12h14" }));
-
-const sliders = (h: H) =>
-  h.svg
-    .class("pico-foot-icon")
-    .attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" })
-    .children(
-      h.path.attrs({ d: "M4 7h8M16 7h4M4 17h4M12 17h8" }),
-      h.circle.attrs({ cx: "14", cy: "7", r: "2" }),
-      h.circle.attrs({ cx: "10", cy: "17", r: "2" }),
-    );
-
 const barOf = (
   h: H,
   hosts: ReadonlyArray<HostRow>,
@@ -88,7 +50,10 @@ const barOf = (
   if (now === undefined) return undefined;
   const look = (host: HostRow) => lookOf(host, counts.lines[host.hostId], counts.now, counts.clock);
   const nowLook = look(now);
-  const hiddenWaiting = hidden.reduce((sum, host) => sum + waitingOf(counts.lines[host.hostId]).length, 0);
+  const hiddenWaiting = hidden.reduce(
+    (sum, host) => sum + waitingOf(counts.lines[host.hostId]).length,
+    0,
+  );
   return h.nav
     .key("bar")
     .class(away ? "pico-hbar pico-away" : "pico-hbar")
@@ -108,7 +73,9 @@ const barOf = (
             .class("pico-hwho")
             .children(
               h.span.class("pico-hname").children(now.name),
-              h.span.class(nowLook.hot ? "pico-hsay pico-hot" : "pico-hsay").children(nowLook.short),
+              h.span
+                .class(nowLook.hot ? "pico-hsay pico-hot" : "pico-hsay")
+                .children(nowLook.short),
             ),
           chevrons(h),
         ),
@@ -129,7 +96,9 @@ const barOf = (
           )
           .children(
             markView(h, host.hostId, "22px", hostLook.mark).attr("data-host", host.hostId),
-            count === 0 ? undefined : h.span.class("pico-badge").attr("aria-hidden", "true").children(badgeText(count)),
+            count === 0
+              ? undefined
+              : h.span.class("pico-badge").attr("aria-hidden", "true").children(badgeText(count)),
           );
       }),
       hidden.length === 0
@@ -146,125 +115,13 @@ const barOf = (
             .on("click", Message.PressedSheet())
             .children(
               `+${hidden.length}`,
-              hiddenWaiting === 0 ? undefined : h.span.class("pico-badge").attr("aria-hidden", "true").children(badgeText(hiddenWaiting)),
-            ),
-    );
-};
-
-const sheetOf = (
-  h: H,
-  hosts: ReadonlyArray<HostRow>,
-  current: string | null,
-  open: boolean,
-  pulled: number,
-  grabbing: boolean,
-  counts: CountsView,
-) => {
-  const rows = needsYou(counts, hosts, current);
-  return h.div
-    .key("sheet")
-    .class(open ? "pico-sheet-layer pico-open" : "pico-sheet-layer")
-    .attr("inert", open ? undefined : "")
-    .children(
-      h.div.key("backdrop").class("pico-backdrop").on("click", Message.PressedClose()),
-      h.div
-        .key("panel")
-        .class("pico-sheet")
-        .attr("role", "dialog")
-        .attr("aria-modal", "true")
-        .attr("tabindex", "-1")
-        .attr("aria-labelledby", h.id("sheet-title"))
-        .attr(
-          "style",
-          open
-            ? `transform:translateY(${pulled}px);${grabbing ? "transition:none" : ""}`
-            : undefined,
-        )
-        .children(
-          h.div
-            .key("grab")
-            .class("pico-grab")
-            .on("pointerdown", ({ y }) => Message.Grabbed({ y }), { capturePointer: true })
-            .on("pointermove", ({ y }) => Message.Dragged({ y }))
-            .on("pointerup", () => Message.Released())
-            .on("pointercancel", () => Message.Released())
-            .children(
-              h.span.class("pico-handle").attr("aria-hidden", "true"),
-              h.h2.attr("id", h.id("sheet-title")).children("Hosts"),
-            ),
-          h.div
-            .key("lists")
-            .class("pico-sheet-lists")
-            .children(
-              rows.length === 0
+              hiddenWaiting === 0
                 ? undefined
-                : h.section
-                    .key("needs")
-                    .children(
-                      h.h3.class("pico-sheet-heading").children("Needs you"),
-                      h.ul.class("pico-sheet-needs").children(
-                        ...rows.map((row) =>
-                          h.li.key(`${row.host.hostId} ${row.session}`).children(
-                            h.button
-                              .attr("type", "button")
-                              .class("pico-row pico-need")
-                              .attr("aria-label", `${row.about ?? "Waiting for your answer"}. ${row.host.name}, ${waitingText(row.since, counts.now)}`)
-                              .on("click", Message.PressedWaiting({ hostId: row.host.hostId, session: row.session }))
-                              .children(
-                                markView(h, row.host.hostId, "26px", lookOf(row.host, counts.lines[row.host.hostId], counts.now, counts.clock).mark),
-                                h.span
-                                  .class("pico-who")
-                                  .children(
-                                    h.bdi.class("pico-about").attr("dir", "auto").children(row.about ?? "Waiting for your answer"),
-                                    h.span.class("pico-hsay").children(`${row.host.name}, ${waitingText(row.since, counts.now)}`),
-                                  ),
-                              ),
-                          ),
-                        ),
-                      ),
-                    ),
-              h.h3.class("pico-sheet-heading").children("Hosts"),
-          h.ul.class("pico-sheet-hosts").children(
-            ...hosts.map((host) =>
-              h.li.key(host.hostId).children(
-                h.button
-                  .attr("type", "button")
-                  .class(host.hostId === current ? "pico-row pico-row-now" : "pico-row")
-                  .attr("aria-current", host.hostId === current ? "true" : undefined)
-                  .attr("aria-label", `${host.name}. ${lookOf(host, counts.lines[host.hostId], counts.now, counts.clock).full}`)
-                  .on("click", Message.PressedHost({ hostId: host.hostId }))
-                  .children(
-                    markView(h, host.hostId, "26px", lookOf(host, counts.lines[host.hostId], counts.now, counts.clock).mark),
-                    h.span
-                      .class("pico-who pico-one")
-                      .children(
-                        h.span.class("pico-hname").children(host.name),
-                        h.span
-                          .class(lookOf(host, counts.lines[host.hostId], counts.now, counts.clock).hot ? "pico-hsay pico-hot" : "pico-hsay")
-                          .children(lookOf(host, counts.lines[host.hostId], counts.now, counts.clock).full),
-                      ),
-                    host.hostId === current ? check(h) : undefined,
-                  ),
-              ),
+                : h.span
+                    .class("pico-badge")
+                    .attr("aria-hidden", "true")
+                    .children(badgeText(hiddenWaiting)),
             ),
-          ),
-            ),
-          h.div
-            .key("foot")
-            .class("pico-sheet-foot")
-            .children(
-              h.button
-                .attr("type", "button")
-                .class("pico-button pico-filled")
-                .on("click", Message.PressedAdd())
-                .children(plus(h), "Add a host"),
-              h.button
-                .attr("type", "button")
-                .class("pico-button pico-filled")
-                .on("click", Message.PressedManage())
-                .children(sliders(h), "Manage"),
-            ),
-        ),
     );
 };
 
@@ -290,7 +147,9 @@ export const BarPage = Html.component({
     PressedHost: ($, { hostId }) =>
       $.evolve({ from: null, pulled: 0 }).run(SwitchHost.make({ hostId }).pipe(Command.asNoop)),
     PressedWaiting: ($, { hostId, session }) =>
-      $.evolve({ from: null, pulled: 0 }).run(OpenSession.make({ hostId, session }).pipe(Command.asNoop)),
+      $.evolve({ from: null, pulled: 0 }).run(
+        OpenSession.make({ hostId, session }).pipe(Command.asNoop),
+      ),
     PressedSheet: ($) =>
       $.run(
         SetSheet.make({ open: true }).pipe(
@@ -364,7 +223,14 @@ export const BarPage = Html.component({
     return h.div
       .class("pico-switch")
       .children(
-        barOf(h, view.hosts, view.current, view.bar === "away", view.sheet || view.bar === "away", counts),
+        barOf(
+          h,
+          view.hosts,
+          view.current,
+          view.bar === "away",
+          view.sheet || view.bar === "away",
+          counts,
+        ),
         sheetOf(h, view.hosts, view.current, view.sheet, model.pulled, model.from !== null, counts),
       );
   },

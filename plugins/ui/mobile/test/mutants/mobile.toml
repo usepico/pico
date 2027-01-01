@@ -1825,8 +1825,8 @@ catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title 
 [[mutant]]
 id = "phone attention: bidi overrides stay in `about`"
 file = 'plugins/ui/mobile/src/app/service/attention.ts'
-find = '\u202a-\u202e'
-replace = '\u202a-\u202a'
+find = '\u202a-\u202e\u2066-\u2069]|\s+/gu'
+replace = '\u202a-\u202a\u2066-\u2069]|\s+/gu'
 catcher = { test = 'plugins/ui/mobile/src/app/service/attention.test.ts', title = "takes out the characters that reorder the text around `about`" }
 
 [[mutant]]

@@ -41,7 +41,10 @@ const Native = registerPlugin<{
         readonly othersNeedYou?: number;
       }) => void,
     ): Promise<unknown>;
-    (event: "openSession", listener: (opened: { readonly session: string }) => void): Promise<unknown>;
+    (
+      event: "openSession",
+      listener: (opened: { readonly session: string }) => void,
+    ): Promise<unknown>;
   };
 }>("Shell");
 

@@ -68,8 +68,11 @@ export const phoneShell = (readHomeFile: Shell["readHomeFile"] = Effect.undefine
       status,
       bar,
       // The app tells the page what the user calls this host.
-      named: (self: { readonly name: string; readonly hostId: string; readonly othersNeedYou?: number }) =>
-        Queue.offer(hostNames, self),
+      named: (self: {
+        readonly name: string;
+        readonly hostId: string;
+        readonly othersNeedYou?: number;
+      }) => Queue.offer(hostNames, self),
       // The app asks the page to open a session of its host.
       open: (session: string) => Queue.offer(opened, session),
       // The app is about to put the page out of sight: it writes what it keeps, and then asks for the app's own page.

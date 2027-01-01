@@ -6,7 +6,12 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // The calendar day of a time in the phone's time zone, as a number of days that compares and subtracts.
 const dayOf = (time: number, timeZone: string) => {
-  const [year, month, day] = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone })
+  const [year, month, day] = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  })
     .format(time)
     .split("-")
     .map(Number);
@@ -22,9 +27,17 @@ export const needs = (count: number) => (count === 1 ? "1 needs you" : `${count}
 export const sinceText = (since: number, now: number, { locale, hour12, timeZone }: Clock) => {
   const days = dayOf(now, timeZone) - dayOf(since, timeZone);
   if (days <= 0) {
-    return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hour12, timeZone }).format(since);
+    return new Intl.DateTimeFormat(locale, {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12,
+      timeZone,
+    }).format(since);
   }
-  return new Intl.DateTimeFormat(locale, days < 7 ? { weekday: "long", timeZone } : { month: "short", day: "numeric", timeZone }).format(since);
+  return new Intl.DateTimeFormat(
+    locale,
+    days < 7 ? { weekday: "long", timeZone } : { month: "short", day: "numeric", timeZone },
+  ).format(since);
 };
 
 // How long a session has waited, for a row of the sheet. since is the host's clock, so a wait is never negative.
@@ -46,7 +59,12 @@ export interface Look {
   readonly hot: boolean;
 }
 
-const plain = (mark: Look["mark"], text: string): Look => ({ mark, full: text, short: text, hot: false });
+const plain = (mark: Look["mark"], text: string): Look => ({
+  mark,
+  full: text,
+  short: text,
+  hot: false,
+});
 
 export const lookOf = (host: HostRow, line: Line | undefined, now: number, clock: Clock): Look => {
   if (!host.paired || line?._tag === "Refused") return plain("offline", "No longer paired");
@@ -78,11 +96,13 @@ export const waitingOf = (line: Line | undefined) =>
   line?._tag === "Connected" && line.attention !== null ? line.attention.waiting : [];
 
 // A host that waits for an answer counts where the user can go to it: only hosts that are connected and not the one shown.
-export const othersWaiting = (view: CountsView, hosts: ReadonlyArray<HostRow>, shown: string | null) =>
-  hosts.filter((host) => host.hostId !== shown && host.paired).map((host) => ({
-    host,
-    waiting: waitingOf(view.lines[host.hostId]),
-  }));
+const othersWaiting = (view: CountsView, hosts: ReadonlyArray<HostRow>, shown: string | null) =>
+  hosts
+    .filter((host) => host.hostId !== shown && host.paired)
+    .map((host) => ({
+      host,
+      waiting: waitingOf(view.lines[host.hostId]),
+    }));
 
 export interface NeedsYou {
   readonly host: HostRow;
@@ -92,7 +112,11 @@ export interface NeedsYou {
 }
 
 // One row for each session of another host that waits, the oldest first.
-export const needsYou = (view: CountsView, hosts: ReadonlyArray<HostRow>, shown: string | null): ReadonlyArray<NeedsYou> =>
+export const needsYou = (
+  view: CountsView,
+  hosts: ReadonlyArray<HostRow>,
+  shown: string | null,
+): ReadonlyArray<NeedsYou> =>
   othersWaiting(view, hosts, shown)
     .flatMap(({ host, waiting }) => waiting.map((row: Waiting) => ({ host, ...row })))
     .toSorted((a, b) => a.since - b.since);

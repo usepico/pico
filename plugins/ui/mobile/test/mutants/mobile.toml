@@ -2177,7 +2177,7 @@ id = "phone page api: a session to open is a number"
 file = 'plugins/ui/mobile/src/page/api.ts'
 find = 'args: { hostId: Schema.String, session: Schema.String },'
 replace = 'args: { hostId: Schema.String, session: Schema.Finite },'
-catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "opens the session that waits longest on a tap on a host with a badge, and only switches on one without" }
+catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "asks the app to switch to a host and open the session of it that the user tapped" }
 
 [[mutant]]
 id = "which pico: a damaged pairing's message quotes its token"

@@ -149,13 +149,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         for (const [name, drawing] of Object.entries(Icons.defaults))
           if (name !== "plus" && name !== "panel-left")
             expect(yield* swapped(name)).toStrictEqual(drawing.paths);
-        const add = window.page.locator(".pico-panel-add svg.pico-icon").first();
-        expect(yield* promise(() => add.locator("use").getAttribute("href"))).toBe(
-          "#pico-icon-plus",
+        const added = yield* promise(() =>
+          window.page
+            .getByRole("button", { name: "Open a tab" })
+            .locator("use")
+            .evaluateAll((all) => all.map((use) => use.getAttribute("href"))),
         );
+        expect(added).not.toHaveLength(0);
+        expect(added).toStrictEqual(added.map(() => "#pico-icon-plus"));
         const toggle = window.page
-          .locator('svg.pico-icon:has(> use[href="#pico-icon-panel-left"])')
-          .first();
+          .getByRole("button", { name: "Toggle sidebar" })
+          .locator("svg.pico-icon");
         const box = yield* promise(() => toggle.boundingBox());
         const shown = yield* promise(() =>
           toggle.locator("use").evaluate((use) => {

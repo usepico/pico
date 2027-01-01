@@ -34,7 +34,7 @@ const scheme = ({ page }: Window, name: "dark" | "light") =>
 // draws a shadow, whereas a ring has none.
 const blurred = (target: Locator) =>
   promise(() =>
-    target.first().evaluate((element) =>
+    target.evaluate((element) =>
       getComputedStyle(element)
         .boxShadow.split(/,\s(?![^(]*\))/u)
         .filter((layer) => !layer.includes("inset"))

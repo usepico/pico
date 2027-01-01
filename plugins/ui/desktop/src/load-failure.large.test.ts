@@ -5,14 +5,15 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
 import { launch, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { panel, written } from "../test/user-plugins.ts";
 
 const whyOf = (page: Page, name: string) =>
   promise(() =>
     page
-      .locator(`[data-field="plugin:@me/${name}"]`)
-      .locator("xpath=..")
+      .getByTestId("settings-ui/plugin")
+      .filter({ has: fieldOf(page, `plugin:@me/${name}`) })
       .locator('[id$=":why"]')
       .allInnerTexts(),
   );

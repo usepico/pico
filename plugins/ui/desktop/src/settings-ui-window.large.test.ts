@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit } from "../test/electron.ts";
 import { writeFile } from "@usepico/ui-page/testing";
@@ -8,12 +9,14 @@ import {
   chosen,
   newSpace,
   openFromMenu,
+  panel,
   panels,
   shownIn,
   tabIn,
   promise,
   settled,
 } from "../test/layout-window.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 
 const notesOnly = `
@@ -48,7 +51,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* openFromMenu(window, 0, "Settings");
         const roots = page.locator("[data-settings-ui]");
-        const field = (name: string, at = 0) => page.locator(`[data-field="${name}"]`).nth(at);
+        const here = roots.filter({ visible: true });
+        const elsewhere = roots.filter({ visible: false });
+        const field = (name: string, within: Locator = roots) => fieldOf(page, name, within);
 
         const color = field("acme/settings-notes/color");
         yield* promise(() => color.waitFor());
@@ -58,7 +63,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const retention = field("pico/retention/executionsDays");
         yield* promise(() => retention.fill("45"));
         yield* promise(() => page.reload());
-        yield* promise(() => roots.first().waitFor());
+        yield* promise(() => roots.waitFor());
         expect(yield* promise(() => retention.inputValue())).toBe("45");
 
         yield* newSpace(window);
@@ -67,28 +72,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => roots.count()),
           (count) => count === 2,
         );
-        yield* promise(() => field("pico/retention/executionsDays", 1).fill("46"));
-        expect(yield* promise(() => field("pico/retention/executionsDays", 0).inputValue())).toBe(
-          "46",
-        );
-        const second = field("acme/settings-notes/tags#add", 1);
+        yield* promise(() => field("pico/retention/executionsDays", here).fill("46"));
+        expect(
+          yield* promise(() => field("pico/retention/executionsDays", elsewhere).inputValue()),
+        ).toBe("46");
+        const second = field("acme/settings-notes/tags#add", here);
         yield* promise(() => second.click());
         expect(
-          yield* promise(() =>
-            page.evaluate(
-              () =>
-                document.activeElement?.closest("[data-settings-ui]") ===
-                document.querySelectorAll("[data-settings-ui]")[1],
-            ),
-          ),
+          yield* promise(() => here.evaluate((root) => root.contains(document.activeElement))),
         ).toBe(true);
 
-        yield* promise(() => roots.nth(1).click({ position: { x: 4, y: 200 } }));
+        yield* promise(() => here.click({ position: { x: 4, y: 200 } }));
         yield* promise(() => page.keyboard.press("Meta+S"));
-        yield* promise(() => page.getByText("Saved.").first().waitFor());
+        yield* promise(() =>
+          here.locator("[data-bar] [role=status]").getByText("Saved.").waitFor(),
+        );
 
-        const mine = page.locator("[data-settings-ui]").nth(1);
-        yield* promise(() => field("pico/retention/executionsDays", 1).fill("50"));
+        const mine = here;
+        yield* promise(() => field("pico/retention/executionsDays", here).fill("50"));
         yield* openFromMenu(window, 0, "Sessions");
         yield* settled(panels(window), (shown) =>
           (shown[0] ?? []).some((title) => title.startsWith("Sessions *")),
@@ -172,7 +173,7 @@ enabled = true
         const { home } = first;
         const file = `${home.home}/user/pico.toml`;
         const color = (window: typeof first.window) =>
-          window.page.locator('[data-field="acme/settings-notes/color"]').first();
+          fieldOf(window.page, "acme/settings-notes/color");
         const settingsOn = (window: typeof first.window) =>
           Effect.gen(function* () {
             yield* openFromMenu(window, 0, "Settings");
@@ -180,8 +181,8 @@ enabled = true
           });
         yield* settingsOn(first.window);
         yield* promise(() => first.window.page.getByRole("radio", { name: "#06d6a0" }).click());
-        yield* promise(() => first.window.page.locator('[data-field="bar:main"]').first().click());
-        yield* promise(() => first.window.page.getByText("Saved.").first().waitFor());
+        yield* promise(() => fieldOf(first.window.page, "bar:main").click());
+        yield* promise(() => first.window.page.getByText("Saved.").waitFor());
         yield* quit(first.window);
         yield* first.daemon.stop;
 
@@ -199,8 +200,8 @@ enabled = false
         );
         expect(yield* promise(() => color(second.window).inputValue())).toBe('"#06d6a0"');
         yield* promise(() => color(second.window).fill('"#abc"'));
-        yield* promise(() => second.window.page.locator('[data-field="bar:main"]').first().click());
-        yield* promise(() => second.window.page.getByText("Saved.").first().waitFor());
+        yield* promise(() => fieldOf(second.window.page, "bar:main").click());
+        yield* promise(() => second.window.page.getByText("Saved.").waitFor());
         yield* quit(second.window);
         yield* second.daemon.stop;
 
@@ -224,19 +225,9 @@ enabled = false
         );
         const fourth = yield* launchedOn(home);
         yield* promise(() =>
-          fourth.window.page
-            .locator(".dv-groupview:not(.dv-edge-group)")
-            .first()
-            .getByRole("button", { name: "Open a tab" })
-            .click(),
+          panel(fourth.window, 0).getByRole("button", { name: "Open a tab" }).click(),
         );
-        yield* promise(() =>
-          fourth.window.page
-            .getByRole("option")
-            .or(fourth.window.page.getByRole("menuitem"))
-            .first()
-            .waitFor(),
-        );
+        yield* promise(() => chosen(fourth.window, "Sessions").waitFor());
         for (const name of ["Settings", "Plugins"])
           expect(yield* promise(() => chosen(fourth.window, name).count())).toBe(0);
       }).pipe(Effect.scoped),

@@ -12,6 +12,7 @@ import {
   shownIn,
 } from "../test/layout-window.ts";
 import { pressNew, showSidebarTree, typeMessage } from "../test/new-session.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { FirstParty, paletteOff, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 import {
   appearance,
@@ -83,7 +84,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* shownOnLinux(window);
         yield* openFromMenu(window, 0, "Settings");
-        const field = page.locator('[data-field="pico/theme-ui/theme"]').first();
+        const field = fieldOf(page, "pico/theme-ui/theme");
         yield* promise(() => field.waitFor());
         expect(yield* promise(() => field.locator("option").allInnerTexts())).toStrictEqual(
           Object.keys(background),

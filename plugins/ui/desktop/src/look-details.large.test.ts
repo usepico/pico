@@ -62,7 +62,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (texts) => texts.length === 2,
         );
         const [lined, emptied] = yield* promise(() =>
-          items.first().evaluate((item) => {
+          items.filter({ hasText: /^a$/u }).evaluate((item) => {
             const empty = item.cloneNode() as Element;
             item.after(empty);
             const heights = [item, empty].map((each) => each.getBoundingClientRect().height);

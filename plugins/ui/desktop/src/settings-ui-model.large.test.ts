@@ -7,13 +7,16 @@ import { seedSettings } from "@usepico/settings/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import {
+  chosen,
   openFromMenu,
   openFromTree,
+  panel,
   panels,
   promise,
   resize,
   settled,
 } from "../test/layout-window.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const titleKey = "pico/titles/model";
@@ -37,9 +40,13 @@ const input = (n: number) => `01KDVDNAZ9GMVY4WD7SY5WV00${n}`;
 const shots = process.env["MODEL_SELECT_SHOTS"];
 
 const trigger = (page: Page, key = titleKey) =>
-  page.locator(`[data-field="${key}"] button[aria-haspopup="dialog"]`).first();
+  fieldOf(page, key).locator('button[aria-haspopup="dialog"]');
 const menuOf = (page: Page, name = "Title model") => page.getByRole("dialog", { name });
-const field = (page: Page, name: string) => page.locator(`[data-field="${name}"]`).first();
+const field = (page: Page, name: string) => fieldOf(page, name);
+const listed = (page: Page) =>
+  menuOf(page)
+    .getByRole("option", { name: /^Claude Fable 5\.1/ })
+    .waitFor();
 const say = (page: Page) => page.locator("[data-bar] [role=status]");
 
 // Picks the first row that matches the name in the open menu, then its first effort, by the keys of the menu.
@@ -157,7 +164,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* rowTops(page);
 
         yield* promise(() => trigger(page).click());
-        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* promise(() => listed(page));
         expect(yield* withinWindow(page, menuOf(page))).toBe(true);
         yield* promise(() => page.keyboard.type("fable 5.1"));
         const found = yield* promise(() =>
@@ -225,7 +232,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         expect(yield* promise(() => trigger(page).innerText())).toBe("gone-1");
         yield* promise(() => trigger(page).click());
-        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* promise(() => listed(page));
         yield* promise(() => page.keyboard.press("Escape"));
         yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
         expect(yield* promise(() => trigger(page).innerText())).toBe("gone-1");
@@ -235,7 +242,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const pickOpus = Effect.gen(function* () {
           yield* promise(() => trigger(page).click());
-          yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+          yield* promise(() => listed(page));
           yield* pickWithKeys(page, "opus 4.8");
           expect(yield* closedText(page)).toBe(opusClosed);
         });
@@ -249,12 +256,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(review).toContain(opus.model);
         expect(review).toContain(opus.effort);
         expect(review).not.toContain("[object Object]");
-        yield* promise(() =>
-          page
-            .getByRole("button", { name: /^Undo Title model/ })
-            .first()
-            .click(),
-        );
+        yield* promise(() => page.getByRole("button", { name: /^Undo Title model/ }).click());
         expect(yield* closedText(page)).toBe("gone-1");
 
         yield* pickOpus;
@@ -264,12 +266,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByRole("button", { name: /^Reset Title model/ }).click());
         expect(yield* closedText(page)).toBe("None");
         yield* pickOpus;
-        yield* promise(() =>
-          page
-            .getByRole("button", { name: /^Undo Title model/ })
-            .first()
-            .click(),
-        );
+        yield* promise(() => page.getByRole("button", { name: /^Undo Title model/ }).click());
         expect(yield* closedText(page)).toBe("gone-1");
       }).pipe(Effect.scoped),
     240_000,
@@ -341,14 +338,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* resize(window, width, 640);
           yield* Effect.sleep("300 millis");
           expect(yield* promise(() => page.evaluate(() => innerWidth))).toBe(width);
-          yield* promise(() =>
-            page.locator('[data-field="acme/settings-notes/sort"]').first().selectOption("oldest"),
-          );
+          yield* promise(() => field(page, "acme/settings-notes/sort").selectOption("oldest"));
           yield* promise(() => say(page).getByText("1 unsaved change").waitFor());
           yield* promise(() => trigger(page).scrollIntoViewIfNeeded());
           const before = yield* rowTops(page);
           yield* promise(() => trigger(page).click());
-          yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+          yield* promise(() => listed(page));
           yield* promise(() =>
             menuOf(page).evaluate((menu) =>
               Promise.all(menu.getAnimations().map((a) => a.finished)),
@@ -365,7 +360,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
           expect(yield* rowTops(page)).toStrictEqual(before);
           yield* promise(() => trigger(page).click());
-          yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+          yield* promise(() => listed(page));
           yield* pickWithKeys(page, "opus 4.8");
           yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
           expect(yield* closedText(page)).toBe(opusClosed);
@@ -388,7 +383,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* resize(window, 390, 852);
         yield* Effect.sleep("300 millis");
         yield* promise(() => trigger(page).click());
-        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* promise(() => listed(page));
         yield* resize(window, 390, 516);
         yield* Effect.sleep("500 millis");
         const fieldTop = yield* promise(async () => (await trigger(page).boundingBox())?.y ?? 0);
@@ -414,7 +409,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => say(page).getByText("1 unsaved change").waitFor());
         expect(yield* closedText(page)).toBe(opusClosed);
         yield* promise(() => trigger(page).click());
-        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* promise(() => listed(page));
         yield* daemon.stop;
         yield* promise(() => page.keyboard.press("Escape"));
         yield* promise(() => trigger(page).click());
@@ -449,7 +444,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.keyboard.press("ArrowRight"));
         yield* promise(() => page.keyboard.press("Enter"));
         yield* promise(() => field(page, "acme/settings-notes/panel#add").click());
-        const item = page.locator('[data-field^="acme/settings-notes/panel#"][role=group]').first();
+        const item = page
+          .getByTestId("settings-ui/field")
+          .and(page.locator('[data-field^="acme/settings-notes/panel#"][role=group]'));
         yield* promise(() => item.locator("button[aria-haspopup=dialog]").click());
         yield* pressRow(
           page
@@ -477,7 +474,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* promise(() => trigger(page).focus());
         yield* promise(() => page.keyboard.press("Enter"));
-        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* promise(() => listed(page));
         expect(yield* promise(() => page.locator("[data-bar]").getAttribute("data-bar"))).toBe(
           "Clean",
         );
@@ -508,7 +505,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => trigger(page).focus());
         yield* promise(() => page.keyboard.press("Enter"));
-        yield* promise(() => menuOf(page).getByRole("option").first().waitFor());
+        yield* promise(() => listed(page));
         yield* promise(() => page.keyboard.press("Escape"));
         yield* promise(() => menuOf(page).waitFor({ state: "detached" }));
         expect(
@@ -547,7 +544,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const chip = page.getByRole("button", { name: /^Model: / });
         yield* promise(() => chip.click());
         const popup = page.getByRole("dialog", { name: "Model" });
-        yield* promise(() => popup.getByRole("option").first().waitFor());
+        yield* promise(() => popup.getByRole("option", { name: /^Claude Opus 4\.8/ }).waitFor());
         yield* promise(() => page.keyboard.type("opus 4.8"));
         yield* promise(() => page.keyboard.press("Enter"));
         yield* promise(() => page.keyboard.press("ArrowRight"));
@@ -556,10 +553,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.getByRole("button", { name: /^Model: Claude Opus 4.8/ }).waitFor(),
         );
-        yield* promise(() => page.getByRole("button", { name: "Open a tab" }).first().click());
-        yield* promise(() =>
-          page.getByRole("option").or(page.getByRole("menuitem")).first().waitFor(),
-        );
+        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() => chosen(window, "Sessions").waitFor());
         expect(
           yield* promise(() =>
             page

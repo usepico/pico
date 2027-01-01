@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off
 import { join } from "node:path";
 import { mainFile, preloadFile } from "./window-files.ts";
 

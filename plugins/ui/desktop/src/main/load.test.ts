@@ -92,7 +92,7 @@ describe("load", () => {
   it("does not run the copy for window code that fails after it was called, and logs why", async () => {
     const { home, own } = setup("export default async () => { throw new Error('late'); };\n");
     expect((await ran(home, own)).map(({ name }) => name)).toStrictEqual([]);
-    await new Promise((done) => setTimeout(done, 50));
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
     const line = readFileSync(join(home, "logs", "window.log"), "utf8");
     expect(line).toMatch(new RegExp(` ${id} late\\n$`, "u"));
   });

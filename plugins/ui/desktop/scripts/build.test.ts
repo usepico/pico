@@ -12,7 +12,7 @@ it("builds the app as a loader with a copy of the window code, which the page of
   try {
     await build(out);
     const copy = (name: string) => readFileSync(join(out, "window", name));
-    for (const name of ["main.js", "preload.cjs"]) {
+    for (const name of ["main.js", "preload.cjs"] as const) {
       expect(shell.files[name]).toStrictEqual(new Uint8Array(copy(name)));
       expect(copy(name).toString("utf8")).not.toContain(repository);
     }

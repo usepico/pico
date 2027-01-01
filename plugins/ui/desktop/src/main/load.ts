@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off
 import { appendFileSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

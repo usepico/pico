@@ -213,6 +213,31 @@ describe("pico/compaction across versions of a conversation", () => {
   );
 
   it.effect(
+    "writes no compaction for an automatic summary when the conversation goes back before the input that started it while it is made",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          yield* kit.send(1, "first");
+          yield* kit.answer(text("one", filled(0.8)));
+          yield* untilRunEnds(1);
+          const second = yield* kit.send(2, "second");
+          const first = yield* kit.next;
+          const other = yield* kit.next;
+          const summary = isSummaryRequest(first.input) ? first : other;
+          const run = summary === first ? other : first;
+          expect(isSummaryRequest(summary.input)).toBe(true);
+          yield* kit.reply(run, text("two"));
+          yield* untilRunEnds(2);
+          yield* rewindBefore(S1, second);
+          yield* kit.reply(summary, text("SUMMARY-OF-TWO"));
+          yield* settle;
+          expect(compactions(yield* readAll())).toHaveLength(0);
+        }),
+      ),
+  );
+
+  it.effect(
     "starts an automatic summary for a full reply that came after the newest compaction of the conversation",
     () =>
       withKernel((kit) =>

@@ -45,16 +45,19 @@ const hiddenIn = (session: SessionId) =>
         limit: pageSize,
       });
       rewinds.push(...entries);
-      const newest = entries.at(-1);
-      if (entries.length < pageSize || newest === undefined) {
+      const newest = rewinds.at(-1);
+      if (entries.length < pageSize) {
         const ranges = rangesOf(rewinds);
-        return (seq: Seq) => hiddenFrom(ranges, seq) !== undefined;
+        return {
+          rewind: newest?.seq ?? 0,
+          hidden: (seq: Seq) => hiddenFrom(ranges, seq) !== undefined,
+        };
       }
-      after = newest.seq;
+      after = newest?.seq;
     }
   });
 
-type Hidden = Effect.Success<ReturnType<typeof hiddenIn>>;
+type Hidden = Effect.Success<ReturnType<typeof hiddenIn>>["hidden"];
 
 const firstInput = (session: SessionId, hidden: Hidden) =>
   Effect.gen(function* () {
@@ -130,7 +133,7 @@ const modelOf = (session: SessionId) =>
 
 const exchangeOf = (session: SessionId) =>
   Effect.gen(function* () {
-    const hidden = yield* hiddenIn(session);
+    const { hidden } = yield* hiddenIn(session);
     const first = yield* firstInput(session, hidden);
     if (first === undefined) return undefined;
     return { first, reply: yield* finalReply(session, first.seq, hidden) };
@@ -158,20 +161,20 @@ const message = (cause: Cause.Cause<unknown>) => {
 
 interface Request {
   readonly first: Seq;
-  // The session's newest seq before the attempt read its first input.
-  readonly read: number;
+  // The seq of the newest rewind the attempt saw; 0 when none.
+  readonly rewind: number;
   readonly fiber: Fiber.Fiber<unknown, unknown>;
 }
 
 const attempt = (requests: Map<SessionId, Request>, session: SessionId) =>
   Effect.gen(function* () {
-    const { last } = yield* read({ session, order: "desc", limit: 1 });
-    const first = yield* firstInput(session, yield* hiddenIn(session));
+    const { hidden, rewind } = yield* hiddenIn(session);
+    const first = yield* firstInput(session, hidden);
     if (first === undefined) return;
     const self = yield* Effect.fiber;
     const old = requests.get(session);
-    if (old !== undefined && (old.first === first.seq || old.read > (last ?? 0))) return;
-    requests.set(session, { first: first.seq, read: last ?? 0, fiber: self });
+    if (old !== undefined && (old.first === first.seq || old.rewind > rewind)) return;
+    requests.set(session, { first: first.seq, rewind, fiber: self });
     yield* Effect.gen(function* () {
       if (old !== undefined) yield* Fiber.interrupt(old.fiber);
       if (first.input?.from !== ServerApi.name) return;

@@ -5,7 +5,7 @@ import { Seq } from "@usepico/transcript/api";
 import { rangesOf, versionsOf, visibilityOf } from "./api.ts";
 
 const Step = Schema.Struct({
-  kind: Schema.Literals(["message", "message", "note", "rewind", "rewind"]),
+  kind: Schema.Literals(["message", "message", "note", "notice", "rewind", "rewind"]),
   pick: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 99 })),
   foreign: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 2 })),
 });
@@ -34,10 +34,16 @@ const treeOf = (steps: ReadonlyArray<typeof Step.Type>) => {
       entries.push({ seq: at, kind: "rewind", data: { after: target.seq } });
       leaf = standing.get(target.seq) ?? null;
     } else {
+      const started = entries.filter((entry) => entry.kind !== "rewind");
+      const start = started[pick % Math.max(started.length, 1)]?.seq;
       entries.push({
         seq: at,
-        kind: kind === "message" ? "input" : "acme-note",
-        data: { from: "test/ui", text: "t" },
+        kind:
+          kind === "message" || (kind === "notice" && start !== undefined) ? "input" : "acme-note",
+        data:
+          kind === "notice" && start !== undefined
+            ? { from: "test/ui", text: "t", notice: true, start }
+            : { from: "test/ui", text: "t" },
       });
       parent.set(seq, leaf);
       leaf = seq;
@@ -53,7 +59,12 @@ const pathOf = (parent: ReadonlyMap<number, number | null>, leaf: number | null)
   return path;
 };
 
-const isMessage = (entry: Entry) => entry.kind === "input";
+const isNoticeEntry = ({ data }: Entry) =>
+  typeof data === "object" && data !== null && "notice" in data;
+
+const isMessage = (entry: Entry) => entry.kind === "input" && !isNoticeEntry(entry);
+
+const startOf = ({ data }: Entry) => (data as { readonly start: number }).start;
 
 describe("the rule of a log of entries and rewinds", () => {
   it.prop(
@@ -69,9 +80,32 @@ describe("the rule of a log of entries and rewinds", () => {
           .filter((entry) => visibilityOf(ranges, entry) !== "hidden")
           .map(({ seq }) => seq);
       };
-      expect(shown()).toStrictEqual(pathOf(parent, standing.get(entries.at(-1)?.seq ?? 0) ?? null));
-      for (const { seq } of entries)
-        expect(shown(seq)).toStrictEqual(pathOf(parent, standing.get(seq) ?? null));
+      // A notice shows when its own entry or its start is on the line, and carries the taken-back
+      // line when only its own entry is.
+      const onLine = (line: ReadonlyArray<number>) =>
+        content
+          .filter(
+            (entry) =>
+              line.includes(entry.seq) || (isNoticeEntry(entry) && line.includes(startOf(entry))),
+          )
+          .map(({ seq }) => seq);
+      const check = (end: Seq | undefined, leaf: number | null) => {
+        const line = pathOf(parent, leaf);
+        expect(shown(end)).toStrictEqual(onLine(line));
+        const ranges = rangesOf(entries, end);
+        for (const entry of content.filter(isNoticeEntry)) {
+          const expected = !line.includes(entry.seq)
+            ? line.includes(startOf(entry))
+              ? "shown"
+              : "hidden"
+            : line.includes(startOf(entry))
+              ? "shown"
+              : "start-taken-back";
+          expect(visibilityOf(ranges, entry)).toBe(expected);
+        }
+      };
+      check(undefined, standing.get(entries.at(-1)?.seq ?? 0) ?? null);
+      for (const { seq } of entries) check(seq, standing.get(seq) ?? null);
 
       const messages = content.filter(isMessage);
       const messageParent = (seq: number) => {

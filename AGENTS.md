@@ -125,7 +125,8 @@ but breaks this rule. Delete this paragraph and the old-format branch of
 
 ### README pictures
 
-A picture in a README is a real screenshot of the desktop app, never drawn by hand. One definition in
+A picture in a README is a real screenshot of the desktop app, never drawn by hand. The phone app's page
+is shot in a desktop window of a phone's size, with `phone: true` in its definition. One definition in
 `plugins/ui/desktop/test/shots/<plugin>.ts`, listed in `index.ts` beside it, says what data to prepare,
 what to wait for, what to shoot and which numbered marks to draw. The picture is written to
 `plugins/<dir>/docs/<name>.png`.

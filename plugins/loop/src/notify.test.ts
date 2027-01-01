@@ -217,7 +217,7 @@ describe("notify", () => {
         expect(seen.empty.message).toContain("start 1 is beyond");
         expect(seen.missing).toStrictEqual({ _tag: "NoSession" });
         expect(seen.unchanged).toStrictEqual(seen.before);
-        expect(seen.without._tag).toBe("Failure");
+        expect(seen.without).toMatchObject({ _tag: "Failure", code: "invalid" });
         expect(seen.written._tag).toBe("Sent");
         expect(seen.entries.find(({ kind }) => kind === "input")?.data).toStrictEqual({
           from: "acme/notifier",

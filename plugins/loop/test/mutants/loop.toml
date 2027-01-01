@@ -2956,4 +2956,4 @@ find = '  start: Schema.optionalKey(Seq),'
 replace = '''
 
 '''
-catcher = { test = 'plugins/loop/src/notify.test.ts', title = "stores start on the notice and writes it while start is the session's newest seq; start beyond it fails the call and writes nothing, also on a session with no entry, which still answers NoSession when it does not exist; a call without start fails" }
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = "sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole" }

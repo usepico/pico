@@ -11,10 +11,14 @@ export const selects = (node: HTMLElement) => {
 // second when it lays out a page of 79,000 spans, which it also does when the tab comes to the front.
 const awake = 4;
 
-export const partOf = (layers: HTMLElement) => {
+export const partOf = (layers: HTMLElement, words: string) => {
   const part = document.createElement("div");
-  const before = layers.getElementsByClassName(styles.text ?? "").length;
-  part.className = `${styles.text ?? ""} ${before < awake ? "" : (styles.asleep ?? "")}`;
+  part.className = styles.text ?? "";
+  if (layers.getElementsByClassName(part.className).length < awake) return part;
+  part.classList.add(styles.asleep ?? "");
+  // A screen reader finds nothing in a part that sleeps.
+  part.role = "img";
+  part.ariaLabel = words;
   return part;
 };
 

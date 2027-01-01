@@ -5,6 +5,7 @@ import { Pages } from "./pages/pages.ts";
 import type { Place } from "./pages/rows.ts";
 import { wakesText } from "./pages/selection.ts";
 import type { Lack, Standing } from "./standing.ts";
+import { isWhole } from "./whole.ts";
 
 export interface DataFiles {
   // Rejects with Away while pico has the file and cannot be reached.
@@ -16,20 +17,6 @@ export interface DataFiles {
 // A slow writer leaves a file cut for a while, and macOS reports the end of a write late, so a document on screen
 // stays this long without a word about newer bytes that cannot be shown.
 const patience = 3000;
-
-const marker = new TextEncoder().encode("%%EOF");
-const tail = 1024;
-
-// A PDF ends with %%EOF, which a cut one has not reached. Some programs fill up a file with zeros after it, or leave a
-// few bytes of their own. An object after it is the start of a change that was added to the file.
-export const isWhole = (data: Uint8Array) => {
-  let end = data.length;
-  while (end > 0 && data[end - 1] === 0) end -= 1;
-  for (let at = end - marker.length; at >= 0 && at >= end - tail; at--)
-    if (marker.every((byte, offset) => data[at + offset] === byte))
-      return !/\d \d+ obj/u.test(new TextDecoder("latin1").decode(data.subarray(at, end)));
-  return false;
-};
 
 export type Open = (
   data: Uint8Array,

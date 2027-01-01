@@ -30,7 +30,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const data = yield* Effect.promise(async () => {
           const dir = `${await realpath(home.dir)}/data/my docs`;
           await mkdir(dir, { recursive: true });
-          await writeFile(`${dir}/report.pdf`, "%PDF-1.7\n");
+          await writeFile(`${dir}/report.docx`, Uint8Array.from([0x50, 0x4b, 3, 4, 0, 0]));
           await writeFile(`${dir}/notes.md`, "# hi\n");
           await writeFile(
             `${dir}/chart.png`,
@@ -47,7 +47,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           home.home,
           "files-demo",
           filesDemo([
-            { label: "Pdf", path: `${data}/report.pdf` },
+            { label: "Word", path: `${data}/report.docx` },
             { label: "Notes", path: `${data}/notes.md` },
             { label: "Chart", path: `${data}/chart.png` },
             { label: "Run", path: `${data}/run.sh` },
@@ -66,8 +66,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const inBar = page.getByTestId("files-ui/open-in-bar").filter({ visible: true });
         const inMiddle = page.getByTestId("files-ui/open-in-middle").filter({ visible: true });
 
-        yield* press("Pdf");
-        yield* showsPanels(window, [["me/files-demo/demo", "report.pdf *"]]);
+        yield* press("Word");
+        yield* showsPanels(window, [["me/files-demo/demo", "report.docx *"]]);
         yield* promise(() => page.getByText("No plugin shows this file").waitFor());
         expect(yield* promise(() => open.count())).toBe(2);
         expect(yield* promise(() => inBar.count())).toBe(1);
@@ -79,14 +79,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* promise(() => inMiddle.click());
         yield* settled(reads, ({ opened }) => opened.length === 1);
-        expect(log).toStrictEqual({ opened: [`${data}/report.pdf`], shown: [] });
+        expect(log).toStrictEqual({ opened: [`${data}/report.docx`], shown: [] });
 
         yield* window.answerOpen("Failed to open path");
         yield* promise(() => inBar.click());
-        const alert = page.getByRole("alert").filter({ hasText: "Could not open report.pdf" });
+        const alert = page.getByRole("alert").filter({ hasText: "Could not open report.docx" });
         yield* promise(() => alert.waitFor());
         expect(yield* promise(() => alert.textContent())).toBe(
-          "Could not open report.pdf: the system found no app for it, or could not start the app.",
+          "Could not open report.docx: the system found no app for it, or could not start the app.",
         );
         yield* promise(() => inBar.click());
         yield* promise(() => alert.waitFor({ state: "detached" }));

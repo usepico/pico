@@ -278,8 +278,8 @@ export class Pages {
     if (ends.signal.aborted) return;
     // Without a break, the first word of a page is one word with the text before the page, and is selected with it.
     layers.append(linksLayer(links, this.#go), document.createElement("br"));
-    const part = () => {
-      const text = partOf(layers);
+    const part = (words: string) => {
+      const text = partOf(layers, words);
       layers.append(text);
       return text;
     };

@@ -46,18 +46,21 @@ type Text = Awaited<ReturnType<PDFPageProxy["getTextContent"]>>;
 
 // The rectangle that holds the text. The window asks every span of a part under the pointer whether it is hit, so a
 // part that covers no more than its text keeps a dense page quick.
-const clipOf = ({ items }: Text, view: PageViewport) => {
+const clipOf = ({ items, styles }: Text, view: PageViewport) => {
   let [left, top, right, bottom] = [view.width, view.height, 0, 0];
   for (const item of items) {
     if (!("transform" in item)) continue;
     const [a, b, c, d, x, y] = item.transform as [number, number, number, number, number, number];
     const size = Math.hypot(c, d) || item.height;
-    const along = Math.hypot(a, b) || 1;
-    for (const end of [0, item.width])
+    const unit = Math.hypot(a, b) || 1;
+    // The line of a vertical font goes down from where that of another one goes to the right.
+    const down = styles[item.fontName]?.vertical === true;
+    const [alongX, alongY] = down ? [b / unit, -a / unit] : [a / unit, b / unit];
+    for (const end of [0, down ? item.height : item.width])
       for (const side of [-size, size]) {
         const [atX = 0, atY = 0] = view.convertToViewportPoint(
-          x + (a * end - b * side) / along,
-          y + (b * end + a * side) / along,
+          x + alongX * end - alongY * side,
+          y + alongY * end + alongX * side,
         );
         left = Math.min(left, atX);
         right = Math.max(right, atX);
@@ -136,10 +139,15 @@ const pdfOf = (opened: PDFDocumentProxy, broke: Promise<never>): Pdf => {
       // A part is laid out as the page is before it is turned.
       const upright = page.getViewport({ scale: 1, rotation: 0 });
       const reader = page.streamTextContent({ disableNormalization: true }).getReader();
-      signal.addEventListener("abort", () => void reader.cancel().catch(() => undefined));
+      // pdf.js stops its worker only for a reason that is an error.
+      const stop = () => void reader.cancel(new Error("no more text")).catch(() => undefined);
+      signal.addEventListener("abort", stop);
       const held: Text = { items: [], styles: {}, lang: null };
       const lay = async () => {
-        const container = part();
+        const words = held.items.map((item) =>
+          "str" in item ? item.str + (item.hasEOL ? " " : "") : "",
+        );
+        const container = part(words.join(""));
         container.style.setProperty("--user-unit", String(viewport.userUnit));
         await new TextLayer({ textContentSource: held, container, viewport }).render();
         container.style.clipPath = clipOf(held, upright);
@@ -158,6 +166,7 @@ const pdfOf = (opened: PDFDocumentProxy, broke: Promise<never>): Pdf => {
         await new Promise(requestAnimationFrame);
       }
       if (held.items.length > 0) await lay();
+      stop();
     },
     links: async (index) => {
       const page = await opened.getPage(index + 1);

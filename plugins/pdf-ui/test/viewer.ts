@@ -54,7 +54,7 @@ export const fakePdf = (sizes: ReadonlyArray<Size>, { quick = true } = {}) => {
     text: (page, part) => {
       const span = document.createElement("span");
       span.textContent = `text of ${page + 1}`;
-      part().append(span);
+      part(`text of ${page + 1}`).append(span);
       return Promise.resolve();
     },
     links: () => Promise.resolve([]),

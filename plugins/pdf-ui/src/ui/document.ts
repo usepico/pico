@@ -32,8 +32,13 @@ export interface Pdf {
   readonly size: (page: number) => Promise<Size>;
   // Draws the page into the whole canvas. It rejects once the signal is aborted and when the page cannot be drawn.
   readonly draw: (page: number, canvas: HTMLCanvasElement, signal: AbortSignal) => Promise<void>;
-  // Writes the text of the page into as many elements as it asks for, one in a frame.
-  readonly text: (page: number, part: () => HTMLElement, signal: AbortSignal) => Promise<void>;
+  // Writes the text of the page into as many elements as it asks for, one in a frame. Each ask gives the words that go
+  // into the element.
+  readonly text: (
+    page: number,
+    part: (words: string) => HTMLElement,
+    signal: AbortSignal,
+  ) => Promise<void>;
   readonly links: (page: number) => Promise<ReadonlyArray<Link>>;
 }
 

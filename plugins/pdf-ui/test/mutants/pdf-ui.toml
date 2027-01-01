@@ -201,17 +201,17 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "is told as m
 
 [[mutant]]
 id = "pdf-ui: zeros after the end make a PDF cut"
-file = 'plugins/pdf-ui/src/ui/viewer.ts'
+file = 'plugins/pdf-ui/src/ui/whole.ts'
 find = 'while (end > 0 && data[end - 1] === 0) end -= 1;'
 replace = ''
-catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "before zeros that fill up the file" }
+catcher = { test = 'plugins/pdf-ui/src/ui/whole.test.ts', title = "before zeros that fill up the file" }
 
 [[mutant]]
 id = "pdf-ui: an end anywhere makes a PDF whole"
-file = 'plugins/pdf-ui/src/ui/viewer.ts'
+file = 'plugins/pdf-ui/src/ui/whole.ts'
 find = 'at >= 0 && at >= end - tail'
 replace = 'at >= 0'
-catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "only of its first part" }
+catcher = { test = 'plugins/pdf-ui/src/ui/whole.test.ts', title = "only of its first part" }
 
 [[mutant]]
 id = "pdf-ui: a link to a page that is not laid out is lost"
@@ -411,10 +411,14 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "puts what is
 
 [[mutant]]
 id = "pdf-ui: a change that is cut counts as whole"
-file = 'plugins/pdf-ui/src/ui/viewer.ts'
-find = 'return !/\d \d+ obj/u.test(new TextDecoder("latin1").decode(data.subarray(at, end)));'
+file = 'plugins/pdf-ui/src/ui/whole.ts'
+find = '''
+return !/\d[\0\s]+\d+[\0\s]+obj/u.test(
+        new TextDecoder("latin1").decode(data.subarray(at, end)),
+      );
+'''
 replace = 'return true;'
-catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "before an object of a change that is cut" }
+catcher = { test = 'plugins/pdf-ui/src/ui/whole.test.ts', title = "before an object of a change that is cut" }
 
 [[mutant]]
 id = "pdf-ui: links lie over the box of a page and not its drawing"
@@ -493,8 +497,8 @@ catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness 
 [[mutant]]
 id = "pdf-ui: all the text of a dense page is laid out"
 file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
-find = 'before < awake'
-replace = 'before >= 0'
+find = '.length < awake'
+replace = '.length >= 0'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
 
 [[mutant]]
@@ -517,3 +521,26 @@ file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
 find = 'page.getViewport({ scale: 1, rotation: 0 })'
 replace = 'page.getViewport({ scale: 1 })'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "goes to the point a link names on a page that is turned, and has the text over the drawing there, in larger units and on a flat page" }
+
+[[mutant]]
+id = "pdf-ui: an object after the end counts only with single spaces"
+file = 'plugins/pdf-ui/src/ui/whole.ts'
+find = '[\0\s]+\d+[\0\s]+obj'
+replace = ' \d+ obj'
+catcher = { test = 'plugins/pdf-ui/src/ui/whole.test.ts', title = "before such an object with other white space" }
+
+[[mutant]]
+id = "pdf-ui: a vertical line takes the pointer at its start only"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = 'styles[item.fontName]?.vertical === true'
+replace = 'styles[item.fontName]?.vertical === null'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "goes to the point a link names on a page that is turned, and has the text over the drawing there, in larger units and on a flat page" }
+
+[[mutant]]
+id = "pdf-ui: a screen reader misses text that sleeps"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = '''
+  part.ariaLabel = words;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }

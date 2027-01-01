@@ -60,6 +60,8 @@ const turned = pdfWith([
   })),
   { draws: line("Harbor", 40, 300, 40), more: "/UserUnit 2" },
   { draws: line("Harbor", 200, 20), box: "0 0 1600 60" },
+  // HMHM from top to bottom.
+  { draws: "BT /F4 20 Tf 200 300 Td <0048004D0048004D> Tj ET\n" },
   ...turns.map(() => ({ draws: "" })),
 ]);
 
@@ -253,6 +255,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
           yield* settled(top(at + 2), (found) => Math.abs(found - part) < 0.005);
         }
+        const column = sheet("turned.pdf", 8).getByText("HMHM", { exact: true });
+        yield* promise(() => sheet("turned.pdf", 8).scrollIntoViewIfNeeded());
+        yield* promise(() => column.waitFor());
+        yield* promise(() => column.scrollIntoViewIfNeeded());
+        const ends = yield* promise(() =>
+          column.evaluate((each) => {
+            const { left, right, top, bottom } = each.getBoundingClientRect();
+            const at = (y: number) => document.elementFromPoint((left + right) / 2, y) === each;
+            return [bottom - top > 3 * (right - left), at(top + 3), at(bottom - 3)];
+          }),
+        );
+        expect(ends).toStrictEqual([true, true, true]);
         for (const number of [2, 3, 4, 5, 6, 7]) {
           yield* promise(() => sheet("turned.pdf", number).scrollIntoViewIfNeeded());
           yield* drawn("turned.pdf", number);
@@ -324,6 +338,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => last.waitFor({ state: "attached", timeout: 30_000 }));
         const shown = promise(() => last.evaluate((each) => each.checkVisibility()));
         expect(yield* shown).toBe(false);
+        expect(
+          yield* promise(() => sheet("dense.pdf", 1).getByRole("img", { name: "w2999" }).count()),
+        ).toBe(1);
         yield* promise(() => sheet("dense.pdf", 1).evaluate((each) => each.scrollIntoView(false)));
         // The word is at 380 by 20 points of a page of 400 by 500.
         const box = yield* promise(() => sheet("dense.pdf", 1).boundingBox());

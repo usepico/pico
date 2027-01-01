@@ -25,8 +25,8 @@ export const pdfOf = (objects: ReadonlyArray<string>, trailer = "") => {
 };
 
 interface Sheet {
-  // What the page draws, in the operators of PDF. /F1 is Helvetica, /F2 a Chinese font and /F3 Helvetica whose A
-  // stands for the ligature of f and i. None is embedded.
+  // What the page draws, in the operators of PDF. /F1 is Helvetica, /F2 a Chinese font, /F3 Helvetica whose A stands
+  // for the ligature of f and i, and /F4 the Chinese font written from top to bottom. None is embedded.
   readonly draws: string;
   readonly box?: string;
   // More entries of its dictionary.
@@ -65,13 +65,14 @@ const fixed = [
       ascii(Uint8Array.fromBase64(data)),
     ),
   ),
+  "<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-V /DescendantFonts [5 0 R] >>",
 ];
 
 // A document with these pages, and with more entries in its catalog when given.
 export const pdfWith = (sheets: ReadonlyArray<Sheet>, catalog = "") => {
   const first = 3 + fixed.length;
   const resources =
-    "<< /Font << /F1 3 0 R /F2 4 0 R /F3 7 0 R >> /XObject << /Jpx 9 0 R /Jbig 10 0 R >> >>";
+    "<< /Font << /F1 3 0 R /F2 4 0 R /F3 7 0 R /F4 11 0 R >> /XObject << /Jpx 9 0 R /Jbig 10 0 R >> >>";
   return pdfOf([
     `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
     `<< /Type /Pages /Count ${sheets.length} /Kids [${sheets.map((_, at) => `${first + 2 * at} 0 R`).join(" ")}] >>`,

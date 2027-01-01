@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { vi } from "vitest";
-import { Away, isWhole, Refused } from "@usepico/pdf-ui/testing";
+import { Away, Refused } from "@usepico/pdf-ui/testing";
 import { fakePdf, square, text, turns, viewerOn } from "../../test/viewer.ts";
 
 const whole = text("%PDF-1.7 a\n%%EOF\n");
@@ -111,10 +111,10 @@ describe("the pages of a PDF", () => {
       answers.push(() =>
         Promise.resolve({
           ...pdf,
-          text: (page: number, part: () => HTMLElement, signal: AbortSignal) => {
+          text: (page: number, part: (words: string) => HTMLElement, signal: AbortSignal) => {
             if (page !== 0) return pdf.text(page, part, signal);
             signals.push(signal);
-            part().append("dense");
+            part("dense").append("dense");
             return new Promise<void>(() => undefined);
           },
         }),
@@ -611,23 +611,4 @@ describe("a picture that is too large", () => {
       expect(told.at(-1)).toStrictEqual(standing);
     }).pipe(Effect.scoped),
   );
-});
-
-describe("the end of a PDF", () => {
-  it.each([
-    ["at the end", "%PDF-1.7\nx\n%%EOF", true],
-    ["before zeros that fill up the file", `%PDF-1.7\n%%EOF\n${"\0".repeat(5000)}`, true],
-    ["before a few bytes of another program", `%PDF-1.7\n%%EOF\n${"x".repeat(900)}`, true],
-    ["only of its first part", `%PDF-1.7\n%%EOF\n${"x".repeat(3000)}`, false],
-    [
-      "before an object of a change that is cut",
-      "%PDF-1.7\n%%EOF\n12 0 obj\n<< /Type /Page",
-      false,
-    ],
-    ["after a change", "%PDF-1.7\n%%EOF\n12 0 obj\n<<>>\nendobj\n%%EOF\n", true],
-    ["nowhere", "%PDF-1.7\nx", false],
-    ["in no byte", "", false],
-  ])("%s", (_where, content, found) => {
-    expect(isWhole(text(content))).toBe(found);
-  });
 });

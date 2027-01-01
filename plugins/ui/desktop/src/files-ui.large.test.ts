@@ -187,7 +187,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 </svg>
 `;
         const formats = ["png", "jpg", "gif", "webp", "avif", "bmp", "ico"] as const;
-        const pdf = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n";
         const files: Record<string, Uint8Array> = {
           "harbor.svg": text(xml),
           "harbor16.svg": Uint8Array.from([0xff, 0xfe, ...Buffer.from(xml, "utf16le")]),
@@ -198,7 +197,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "slow.png": pictures.png,
           "BMW.txt": text("BMW is a car maker\n"),
           "BM.csv": text("BM,1\n2,3\n"),
-          "harbor.pdf": text(pdf),
           "harbor.heic": Uint8Array.from([
             0,
             0,
@@ -351,7 +349,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(yield* promise(() => picture(name).count())).toBe(0);
           yield* closeTab(window, body(name));
         }
-        for (const name of ["harbor.pdf", "harbor.heic", "harbor.mp4"]) {
+        for (const name of ["harbor.heic", "harbor.mp4"]) {
           yield* open(name);
           yield* promise(() => page.getByText("No plugin shows this file").last().waitFor());
           expect(yield* promise(() => picture(name).count())).toBe(0);

@@ -3,7 +3,7 @@ import * as FiberHandle from "effect/FiberHandle";
 
 const contentLoads = 10_000;
 
-type Want = { readonly content: HTMLElement; readonly intent: boolean; readonly since: number };
+type Want = { readonly content: HTMLElement; readonly intent: boolean; readonly until: number };
 type Used = { readonly element: HTMLElement; readonly content: HTMLElement };
 
 const tabOf = (element: Element) => element.closest<HTMLElement>(".pico-tab");
@@ -42,13 +42,18 @@ export const keepFocus = Effect.gen(function* () {
     if (want === null) return;
     if (
       want.intent &&
-      performance.now() - want.since > contentLoads &&
+      performance.now() > want.until &&
       !want.content.contains(document.activeElement)
     )
       return watch(null);
     const target = want.intent ? homeOf(want.content) : heirOf(want.content);
-    if (target === null || document.activeElement === target) return;
-    if (move(target) && !want.intent) watch(null);
+    if (target === null) {
+      if (want.until === Infinity) want = { ...want, until: performance.now() + contentLoads };
+      return;
+    }
+    if (document.activeElement !== target && !move(target)) return;
+    if (!want.intent) watch(null);
+    else want = { ...want, until: Infinity };
   };
 
   const sizes = new ResizeObserver(settle);
@@ -67,7 +72,7 @@ export const keepFocus = Effect.gen(function* () {
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
     if (isGone(used.element) && isShown(used.content))
-      watch({ content: used.content, intent: false, since: performance.now() });
+      watch({ content: used.content, intent: false, until: performance.now() + contentLoads });
   };
 
   // A microtask would run between the blur of the old element and a frame taking the focus, when the intent would take it back. iOS opens the keyboard only for a focus() inside the tap's own microtasks, so rule 2 runs in the microtask.
@@ -148,7 +153,7 @@ export const keepFocus = Effect.gen(function* () {
     opened: (content: HTMLElement, asked?: number) => {
       if (stale(asked)) return;
       if (!navigator.userActivation.isActive || isTyping(document.activeElement)) return;
-      watch({ content, intent: true, since: performance.now() });
+      watch({ content, intent: true, until: performance.now() + contentLoads });
     },
     shown: (
       content: HTMLElement,
@@ -164,7 +169,7 @@ export const keepFocus = Effect.gen(function* () {
         const target = title();
         if (target !== null) move(target);
       }
-      watch({ content, intent: true, since: performance.now() });
+      watch({ content, intent: true, until: performance.now() + contentLoads });
     },
   };
 });

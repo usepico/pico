@@ -3322,16 +3322,23 @@ catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices an elem
 [[mutant]]
 id = "page focus: an intent with no home lasts for ever"
 file = 'plugins/ui/page/src/focus.ts'
-find = 'performance.now() - want.since > contentLoads &&'
+find = 'performance.now() > want.until &&'
 replace = 'false &&'
-catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "does not take a home that appears after 11 s" }
+catcher = { test = 'plugins/ui/page/src/focus-time.test.ts', title = "does not take a home that appears after 11 s" }
+
+[[mutant]]
+id = "page focus: an intent that landed still ends after 10 s"
+file = 'plugins/ui/page/src/focus.ts'
+find = "else want = { ...want, until: Infinity };"
+replace = ""
+catcher = { test = 'plugins/ui/page/src/focus-time.test.ts', title = "hands the focus to the card that replaces the field after more than 10 s" }
 
 [[mutant]]
 id = "page focus: an intent with no home ends after a second"
 file = 'plugins/ui/page/src/focus.ts'
 find = 'const contentLoads = 10_000;'
 replace = 'const contentLoads = 1_000;'
-catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "still takes a home that appears after 9 s" }
+catcher = { test = 'plugins/ui/page/src/focus-time.test.ts', title = "still takes a home that appears after 9 s" }
 
 [[mutant]]
 id = "page focus: a key in the home does not end the intent"
@@ -3432,8 +3439,8 @@ catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves to a home
 [[mutant]]
 id = "page focus: the intent ends when the focus lands"
 file = 'plugins/ui/page/src/focus.ts'
-find = 'if (move(target) && !want.intent) watch(null);'
-replace = 'if (move(target)) watch(null);'
+find = 'if (!want.intent) watch(null);'
+replace = 'watch(null);'
 catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "moves to a home that a card adds above the one it landed in" }
 
 [[mutant]]

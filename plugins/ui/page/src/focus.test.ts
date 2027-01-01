@@ -143,57 +143,6 @@ describe("the intent of an opened tab", () => {
   );
 });
 
-describe("an intent that never gets a home", () => {
-  const later = (ms: number) => {
-    const real = performance.now.bind(performance);
-    const start = real();
-    performance.now = () => start + ms;
-    return Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        performance.now = real;
-      }),
-    );
-  };
-
-  for (const [after, taken] of [
-    [9_000, "Field"],
-    [11_000, null],
-  ] as const)
-    it.effect(
-      `${taken === null ? "does not take" : "still takes"} a home that appears after ${after / 1000} s`,
-      () =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            activation(true);
-            const focus = yield* keepFocus;
-            const content = tab();
-            focus.opened(content);
-            yield* later(after);
-            home(content);
-            yield* mutated;
-            if (taken === null) expect(document.activeElement).toBe(document.body);
-            else expect(label()).toBe(taken);
-          }),
-        ),
-    );
-
-  it.effect("keeps an intent that landed, however old", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        activation(true);
-        const focus = yield* keepFocus;
-        const content = tab();
-        home(content);
-        focus.opened(content);
-        yield* later(60_000);
-        content.prepend(home(content, "Answer"));
-        yield* mutated;
-        expect(label()).toBe("Answer");
-      }),
-    ),
-  );
-});
-
 describe("the tab a shortcut shows", () => {
   it.effect("puts the focus on the title until the home appears, then in the home", () =>
     Effect.scoped(

@@ -261,6 +261,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
           (is) => is === true,
         );
+        yield* promise(() => page.waitForTimeout(11_000));
         yield* script("pico/loop/send", {
           session: s1,
           id: "01KDVDNAZ9GMVY4WV0000000A3",

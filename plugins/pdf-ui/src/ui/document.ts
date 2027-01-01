@@ -30,13 +30,16 @@ export interface Link {
 export interface Pdf {
   readonly pages: number;
   readonly size: (page: number) => Promise<Size>;
-  // Draws the page into the whole canvas. done rejects when cancel was called and when the page cannot be drawn.
-  readonly draw: (
-    page: number,
-    canvas: HTMLCanvasElement,
-  ) => { readonly done: Promise<void>; readonly cancel: () => void };
-  readonly text: (page: number, into: HTMLElement) => Promise<void>;
+  // Draws the page into the whole canvas. It rejects once the signal is aborted and when the page cannot be drawn.
+  readonly draw: (page: number, canvas: HTMLCanvasElement, signal: AbortSignal) => Promise<void>;
+  // Writes the text of the page into as many elements as it asks for, one in a frame.
+  readonly text: (page: number, part: () => HTMLElement, signal: AbortSignal) => Promise<void>;
   readonly links: (page: number) => Promise<ReadonlyArray<Link>>;
-  // Lets the worker, the fonts and the pictures of the document go, also while a page is drawn.
-  readonly close: () => Promise<void>;
+}
+
+export interface Opening {
+  // Rejects with Refused.
+  readonly pdf: Promise<Pdf>;
+  // Ends the worker and lets the fonts and the pictures of the document go, at once and whatever it does.
+  readonly close: () => void;
 }

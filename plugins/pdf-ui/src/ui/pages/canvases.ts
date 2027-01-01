@@ -1,5 +1,7 @@
+export const onPhone = () => CSS.supports("-webkit-touch-callout", "none");
+
 // WebKit on a phone or tablet draws nothing on a canvas of more than 4096 by 4096 pixels.
-const mostPixels = () => (CSS.supports("-webkit-touch-callout", "none") ? 2 ** 24 : 2 ** 25);
+const mostPixels = () => (onPhone() ? 2 ** 24 : 2 ** 25);
 const side = 16_384;
 
 // A canvas of this many pixels, or of the same shape with the most a canvas can have.

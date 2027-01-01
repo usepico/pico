@@ -69,9 +69,13 @@
   text-align: center;
 }
 
+/* Over the drawing, which does not fill a page of an extreme shape. */
 .layers {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--drawn-width);
+  height: var(--drawn-height);
 }
 
 .links {
@@ -88,12 +92,16 @@
   outline: 2px solid var(--ring);
 }
 
-/* From pdf.js's own stylesheet: TextLayer places each span in percent and gives it its size, its width and its angle
-   through these properties. */
+/* A dense page comes in many parts. Each is contained, so that a frame lays out the newest only. Parts lie over each
+   other, and only their spans take the pointer.
+   The rest is from pdf.js's own stylesheet: TextLayer places each span in percent and gives it its size, its width and
+   its angle through these properties. */
 .text {
   position: absolute;
   inset: 0;
-  overflow: clip;
+  z-index: 1;
+  contain: strict;
+  pointer-events: none;
   line-height: 1;
   letter-spacing: normal;
   word-spacing: normal;
@@ -104,8 +112,14 @@
   --scale-round-x: 1px;
   --scale-round-y: 1px;
   --min-font-size: 1;
+  --total-scale-factor: calc(var(--drawn-scale) * var(--user-unit));
   --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
   --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.asleep:not(.under, .selected) {
+  content-visibility: hidden;
+  pointer-events: auto;
 }
 
 .text[data-main-rotation="90"] {
@@ -120,16 +134,12 @@
   transform: rotate(270deg) translateX(-100%);
 }
 
-/* A span with no role only marks what its spans belong to. */
-.text span:not([role]) {
-  display: contents;
-}
-
 .text [role="presentation"] {
   position: absolute;
   color: transparent;
   white-space: pre;
   cursor: text;
+  pointer-events: auto;
   transform-origin: 0% 0%;
   user-select: text;
   -webkit-user-select: text;
@@ -139,7 +149,6 @@
   --font-height: 0;
   --scale-x: 1;
   --rotate: 0deg;
-  z-index: 1;
   font-size: calc(var(--text-scale-factor) * var(--font-height));
   transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
 }
@@ -162,11 +171,11 @@
   -webkit-user-select: none;
 }
 
-.text:active .end {
+.layers:active .end {
   top: 0;
 }
 
-.overLink .text,
+.overLink .layers,
 .overLink .text [role="presentation"] {
   cursor: pointer;
 }

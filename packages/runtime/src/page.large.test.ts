@@ -28,7 +28,7 @@ const copied = (home: string, name: string) =>
     yield* fs.symlink(`${from}/node_modules`, `${to}/node_modules`);
     const source = yield* fs.readDirectory(`${from}/src`, { recursive: true });
     for (const path of ["package.json", ...source.map((file) => `src/${file}`)]) {
-      if (!/\.(?:tsx?|css|json|md|txt)$/u.test(path)) continue;
+      if (!/\.(?:tsx?|mjs|css|json|md|txt)$/u.test(path)) continue;
       const text = yield* fs.readFileString(`${from}/${path}`);
       // imageEmbedType comes from pico/images, which the copy does not rewrite.
       const mine = text

@@ -97,8 +97,22 @@ export class Rows {
     return { page, part: box === undefined ? 0 : (top - box.top) / box.height };
   }
 
+  // A page as large as it is drawn, which leaves the rest of a box of another shape white.
+  drawn(page: number): { readonly width: number; readonly height: number; readonly scale: number } {
+    const box = this.#boxes[page];
+    const size = this.#sizes[page];
+    if (box === undefined || size === undefined) return { width: 0, height: 0, scale: 0 };
+    const scale = Math.min(box.width / size.width, box.height / size.height);
+    return { width: size.width * scale, height: size.height * scale, scale };
+  }
+
   topOf({ page, part }: Place): number {
     const box = this.#boxes[Math.min(page, this.count - 1)];
     return box === undefined ? 0 : Math.max(0, box.top + part * box.height);
+  }
+
+  // The part is one of the drawing here, and not of the page's box.
+  topOfDrawn({ page, part }: Place): number {
+    return (this.#boxes[page]?.top ?? 0) + part * this.drawn(page).height;
   }
 }

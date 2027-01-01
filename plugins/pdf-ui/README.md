@@ -18,4 +18,4 @@ Shows a `.pdf` file as its pages in the file page, on the desktop and on the pho
 - There is no zoom, search, printing, password field or form input. On the desktop, "Open in default app" in the bar opens the file in another program.
 - Text whose font is not in the PDF is drawn with a font of the device, so it can look different elsewhere.
 - Some Chinese, Japanese and Korean text and some scans need a data file, which pico sends at the first use. When it is missing, a line below the pages says so.
-- A picture of more than 67 million pixels is left out, and no line says so.
+- A picture of more than 150 million pixels, or 40 million on a phone, is left out, and a line below the pages says that some pictures are missing.

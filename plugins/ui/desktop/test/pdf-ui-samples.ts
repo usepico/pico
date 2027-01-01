@@ -29,6 +29,8 @@ interface Sheet {
   // stands for the ligature of f and i. None is embedded.
   readonly draws: string;
   readonly box?: string;
+  // More entries of its dictionary.
+  readonly more?: string;
   // Each annotation as the entries of its dictionary.
   readonly notes?: ReadonlyArray<string>;
 }
@@ -74,8 +76,8 @@ export const pdfWith = (sheets: ReadonlyArray<Sheet>, catalog = "") => {
     `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
     `<< /Type /Pages /Count ${sheets.length} /Kids [${sheets.map((_, at) => `${first + 2 * at} 0 R`).join(" ")}] >>`,
     ...fixed,
-    ...sheets.flatMap(({ draws, box = "0 0 400 500", notes = [] }, at) => [
-      `<< /Type /Page /Parent 2 0 R /MediaBox [${box}] /Resources ${resources} /Contents ${first + 2 * at + 1} 0 R /Annots [${notes.map((note) => `<< /Type /Annot ${note} >>`).join(" ")}] >>`,
+    ...sheets.flatMap(({ draws, box = "0 0 400 500", more = "", notes = [] }, at) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [${box}] ${more} /Resources ${resources} /Contents ${first + 2 * at + 1} 0 R /Annots [${notes.map((note) => `<< /Type /Annot ${note} >>`).join(" ")}] >>`,
       stream("", draws),
     ]),
   ]);
@@ -109,6 +111,19 @@ const form = (content: string, resources = "") =>
     content,
   );
 
+// A page that a black picture of one bit for each pixel fills.
+export const blackScan = (width: number, height: number) =>
+  pdfOf([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Resources << /XObject << /Im 5 0 R >> >> >>",
+    stream("", "q 400 0 0 500 0 0 cm /Im Do Q"),
+    stream(
+      `/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode`,
+      ascii(deflateSync(new Uint8Array((width / 8) * height))),
+    ),
+  ]);
+
 // Files that are made to hurt the program that opens them.
 export const hostile = {
   "cycle.pdf": pdfOf([
@@ -125,17 +140,7 @@ export const hostile = {
   ]),
   "huge.pdf": pdfWith([{ draws: line("Huge"), box: "0 0 1000000 1000000" }]),
   "flat.pdf": pdfWith([{ draws: line("Flat"), box: "0 0 0 0" }, { draws: line("Next") }]),
-  // A picture of 400 million pixels, which is black.
-  "bomb.pdf": pdfOf([
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Resources << /XObject << /Im 5 0 R >> >> >>",
-    stream("", "q 400 0 0 500 0 0 cm /Im Do Q"),
-    stream(
-      "/Type /XObject /Subtype /Image /Width 20000 /Height 20000 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode",
-      ascii(deflateSync(new Uint8Array(50_000_000))),
-    ),
-  ]),
+  "bomb.pdf": blackScan(20_000, 20_000),
   "script.pdf": pdfWith(
     [
       {
@@ -153,3 +158,16 @@ export const hostile = {
 // A page of so many lines that drawing it takes a while.
 export const slowPdf = (lines: number) =>
   pdfWith([{ draws: "0 0 m 400 500 l S\n".repeat(lines) }, { draws: line("After") }]);
+
+// A page with the words w0, w1 and so on, each of which is a text of its own. The last one ends 5 points before the
+// right edge, 20 above the bottom.
+export const dense = (columns: number, rows: number) =>
+  pdfWith([
+    {
+      draws: Array.from({ length: columns * rows }, (_, at) => {
+        const row = Math.floor(at / columns);
+        const x = 380 - (360 / (columns - 1)) * (columns - 1 - (at % columns));
+        return line(`w${at}`, x, 20 + (460 / (rows - 1)) * (rows - 1 - row), 2);
+      }).join(""),
+    },
+  ]);

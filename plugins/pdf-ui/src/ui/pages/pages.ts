@@ -2,6 +2,7 @@ import type { Pdf } from "../document.ts";
 import styles from "../view.module.css";
 import { canvasOf, dropCanvas } from "./canvases.ts";
 import { linksLayer } from "./links.ts";
+import { partOf, selects } from "./selection.ts";
 import { type Box, type Place, Rows, type Size } from "./rows.ts";
 
 interface Page {
@@ -16,11 +17,17 @@ interface Page {
   broken: boolean;
 }
 
+// What is done for a page right now.
+interface Work {
+  readonly page: Page;
+  readonly ends: AbortController;
+}
+
 // The sizes that are asked for at once. The worker answers them between the steps of a drawing.
 const asked = 40;
 
-// The canvases a document has at a time, and one more while a page is drawn again. A page is at least 96 pixels high,
-// so they fill a view of 1300 pixels whatever shape the pages have.
+// The canvases a document has at a time, unless more pages are in view, and one more while a page is drawn again. A
+// page is at least 96 pixels high, so the height of the window bounds them.
 const most = 12;
 
 // The pixels that the pages around the view may take.
@@ -33,13 +40,6 @@ const pageError = "This page cannot be shown because it contains errors.";
 
 const isBlank = ({ canvas, broken }: Page) => canvas === null && !broken;
 const isBare = ({ canvas, layers }: Page) => canvas !== null && layers === null;
-
-const selects = (node: HTMLElement) => {
-  const selection = getSelection();
-  return (
-    selection !== null && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(node)
-  );
-};
 
 const away = (box: Box | undefined, from: number) =>
   box === undefined ? 0 : Math.abs(box.top + box.height / 2 - from);
@@ -54,8 +54,8 @@ export class Pages {
   readonly #go: (goal: Place) => void;
   readonly #changed: () => void;
   #view = { top: 0, height: 0 };
-  #drawing: { readonly page: Page; readonly cancel: () => void } | null = null;
-  #layering = false;
+  #drawing: Work | null = null;
+  #layering: Work | null = null;
   #ratio = 1;
   #closed = false;
 
@@ -74,6 +74,15 @@ export class Pages {
   // Whether the page is laid out, or the document ends before it and has all its pages.
   has(page: number) {
     return this.#pages.length > page || this.#pages.length === this.#pdf.pages;
+  }
+
+  // Where the view stands for a reader at this place, as far down as the document goes, or null while the pages in that
+  // view are not laid out.
+  topAt(place: Place, height: number) {
+    if (!this.has(place.page)) return null;
+    const top = this.rows.topOf(place);
+    const lowest = Math.max(0, this.rows.height - height);
+    return top <= lowest ? top : this.has(this.#pdf.pages) ? lowest : null;
   }
 
   // Whether every page in view has what it will show.
@@ -114,14 +123,16 @@ export class Pages {
     return page;
   }
 
-  #lay({ at, node, size }: Page) {
+  #lay({ at, node }: Page) {
     const box = this.rows.box(at);
     if (box === undefined) return;
     node.style.top = `${box.top}px`;
     node.style.width = `${box.width}px`;
     node.style.height = `${box.height}px`;
-    const scale = Math.min(box.width / size.width, box.height / size.height);
-    node.style.setProperty("--total-scale-factor", String(scale));
+    const drawn = this.rows.drawn(at);
+    node.style.setProperty("--drawn-width", `${drawn.width}px`);
+    node.style.setProperty("--drawn-height", `${drawn.height}px`);
+    node.style.setProperty("--drawn-scale", String(drawn.scale));
   }
 
   fit(space: number, ratio: number) {
@@ -136,7 +147,7 @@ export class Pages {
     this.#view = { top, height };
     const wanted = new Set(this.#wanted());
     for (const page of this.#pages) if (!wanted.has(page)) this.#release(page);
-    if (this.#drawing !== null && !wanted.has(this.#drawing.page)) this.#drawing.cancel();
+    if (this.#drawing !== null && !wanted.has(this.#drawing.page)) this.#drawing.ends.abort();
     this.#work();
   }
 
@@ -150,20 +161,22 @@ export class Pages {
 
   // The pages in view, and then those around it, nearest first.
   #wanted() {
-    const wanted = this.#inView();
+    const inView = this.#inView();
+    const wanted = [...inView];
     const { top, height } = this.#view;
     const middle = top + height / 2;
     let left = ahead;
     const around = this.#between(top - height, top + 2 * height)
-      .filter((page) => !wanted.includes(page))
-      .toSorted((a, b) => away(this.rows.box(a.at), middle) - away(this.rows.box(b.at), middle));
+      .filter((page) => !inView.includes(page))
+      .toSorted((a, b) => away(this.rows.box(a.at), middle) - away(this.rows.box(b.at), middle))
+      .slice(0, Math.max(0, most - inView.length));
     for (const page of around) {
       const { width, height: tall } = this.#pixels(page);
       left -= width * tall;
       if (left < 0) break;
       wanted.push(page);
     }
-    return wanted.slice(0, most);
+    return wanted;
   }
 
   #pixels({ at }: Page): Size {
@@ -178,9 +191,15 @@ export class Pages {
     if (page.canvas !== null) dropCanvas(page.canvas);
     page.canvas = null;
     // A selection that reaches into the page would end with its text.
-    if (page.layers === null || selects(page.layers)) return;
-    page.layers.remove();
+    if (page.layers !== null && !selects(page.layers)) this.#strip(page);
+  }
+
+  #strip(page: Page) {
+    page.layers?.remove();
     page.layers = null;
+    if (this.#layering?.page !== page) return;
+    this.#layering.ends.abort();
+    this.#layering = null;
   }
 
   #work() {
@@ -197,8 +216,18 @@ export class Pages {
         wanted.find(isStale);
       if (next !== undefined) void this.#draw(next);
     }
-    if (!this.#layering) {
-      const next = inView.find(isBare) ?? wanted.find(isBare);
+    const bare = inView.find(isBare);
+    const layered = this.#layering?.page;
+    // A dense page that the reader went past has its text after that of the pages in view.
+    if (
+      bare !== undefined &&
+      layered?.layers &&
+      !inView.includes(layered) &&
+      !selects(layered.layers)
+    )
+      this.#strip(layered);
+    if (this.#layering === null) {
+      const next = bare ?? wanted.find(isBare);
       if (next !== undefined) void this.#layer(next);
     }
   }
@@ -207,20 +236,14 @@ export class Pages {
     const { width, height } = this.#pixels(page);
     const canvas = canvasOf(width, height);
     canvas.className = styles.canvas ?? "";
-    const { done, cancel } = this.#pdf.draw(page.at, canvas);
-    let cancelled = false;
-    this.#drawing = {
-      page,
-      cancel: () => {
-        cancelled = true;
-        cancel();
-      },
-    };
-    const whole = await done.then(
+    const ends = new AbortController();
+    this.#drawing = { page, ends };
+    const whole = await this.#pdf.draw(page.at, canvas, ends.signal).then(
       () => true,
       () => false,
     );
     this.#drawing = null;
+    const cancelled = ends.signal.aborted;
     if (cancelled || this.#closed || !whole) dropCanvas(canvas);
     if (this.#closed) return;
     if (!cancelled) {
@@ -245,28 +268,35 @@ export class Pages {
 
   // The layers are in the page while the text comes, so that each frame lays out only what is new.
   async #layer(page: Page) {
-    this.#layering = true;
+    const ends = new AbortController();
+    this.#layering = { page, ends };
     const layers = document.createElement("div");
     layers.className = styles.layers ?? "";
-    const text = document.createElement("div");
-    text.className = styles.text ?? "";
     page.layers = layers;
     page.node.append(layers);
     const links = await this.#pdf.links(page.at).catch(() => []);
-    layers.append(linksLayer(links, this.#go), text);
-    await this.#pdf.text(page.at, text).catch(() => undefined);
+    if (ends.signal.aborted) return;
+    // Without a break, the first word of a page is one word with the text before the page, and is selected with it.
+    layers.append(linksLayer(links, this.#go), document.createElement("br"));
+    const part = () => {
+      const text = partOf(layers);
+      layers.append(text);
+      return text;
+    };
+    await this.#pdf.text(page.at, part, ends.signal).catch(() => undefined);
+    if (ends.signal.aborted) return;
     const end = document.createElement("div");
     end.className = styles.end ?? "";
-    text.append(end);
-    this.#layering = false;
+    layers.append(end);
+    this.#layering = null;
     this.#work();
   }
 
   close() {
     this.#closed = true;
-    this.#drawing?.cancel();
+    this.#drawing?.ends.abort();
+    this.#layering?.ends.abort();
     for (const { canvas } of this.#pages) if (canvas !== null) dropCanvas(canvas);
     this.#pages.length = 0;
-    return this.#pdf.close();
   }
 }

@@ -2,5 +2,5 @@ export { Away, dataFile } from "../ui/data-file.ts";
 export { type Pdf, Refused } from "../ui/document.ts";
 export { gap, Rows, type Size } from "../ui/pages/rows.ts";
 export { linesOf, type Standing } from "../ui/standing.ts";
-export { type DataFiles, isWhole, Viewer } from "../ui/viewer.ts";
+export { type DataFiles, isWhole, type Open, Viewer } from "../ui/viewer.ts";
 export { steadyContext } from "../ui/steady-context.ts";

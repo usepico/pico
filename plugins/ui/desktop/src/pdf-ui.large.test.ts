@@ -2,7 +2,15 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BuiltApp, pixelOf } from "../test/electron.ts";
-import { chinese, line, link, numbered, pdfWith } from "../test/pdf-ui-samples.ts";
+import {
+  blackScan,
+  chinese,
+  dense,
+  line,
+  link,
+  numbered,
+  pdfWith,
+} from "../test/pdf-ui-samples.ts";
 import { pdfWindow } from "../test/pdf-ui-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { stillScroll } from "../test/layout-window.ts";
@@ -34,6 +42,25 @@ const report = pdfWith([
   { draws: line("Second sheet") },
   { draws: line("Third sheet") },
   { draws: line("A wide sheet", 40, 140), box: "0 0 800 200" },
+]);
+
+// Each link names the point 100 from the left and 420 from the bottom of a page of 400 by 600 points.
+const turns = [0, 90, 180, 270];
+const turned = pdfWith([
+  {
+    draws: turns.map((turn, at) => line(`Turned ${turn}`, 40, 400 - 50 * at)).join(""),
+    notes: turns.map((_, at) =>
+      link(`40 ${395 - 50 * at} 200 ${420 - 50 * at}`, `/Dest [${at + 1} /XYZ 100 420 0]`),
+    ),
+  },
+  ...turns.map((turn) => ({
+    draws: line("Harbor", 100, 420),
+    box: "0 0 400 600",
+    more: `/Rotate ${turn}`,
+  })),
+  { draws: line("Harbor", 40, 300, 40), more: "/UserUnit 2" },
+  { draws: line("Harbor", 200, 20), box: "0 0 1600 60" },
+  ...turns.map(() => ({ draws: "" })),
 ]);
 
 const pictures = pdfWith([
@@ -196,6 +223,164 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* settled(third, ([view_, middle]) => Math.abs(view_ - middle) < 2);
         yield* drawn("report.pdf", 3);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "goes to the point a link names on a page that is turned, and has the text over the drawing there, in larger units and on a flat page",
+    () =>
+      Effect.gen(function* () {
+        const { open, view, sheet, drawn } = yield* pdfWindow({ "turned.pdf": turned });
+        yield* open("turned.pdf");
+        yield* drawn("turned.pdf", 1);
+        const top = (number: number) =>
+          promise(() =>
+            sheet("turned.pdf", number).evaluate((each) => {
+              const box = each.getBoundingClientRect();
+              const above = each
+                .closest('[data-testid="pdf-ui/pages"]')
+                ?.getBoundingClientRect().top;
+              return ((above ?? 0) - box.top) / box.height;
+            }),
+          );
+        // How much of the page lies above the point: 180 of 600 points, and its left, its bottom and its right edge are
+        // the top of the page when that is turned by 90, 180 and 270 degrees.
+        for (const [at, part] of [180 / 600, 100 / 400, 420 / 600, 300 / 400].entries()) {
+          yield* promise(() => view("turned.pdf").evaluate((each) => void (each.scrollTop = 0)));
+          yield* promise(() =>
+            sheet("turned.pdf", 1).getByText(`Turned ${turns[at]}`, { exact: true }).click(),
+          );
+          yield* settled(top(at + 2), (found) => Math.abs(found - part) < 0.005);
+        }
+        for (const number of [2, 3, 4, 5, 6, 7]) {
+          yield* promise(() => sheet("turned.pdf", number).scrollIntoViewIfNeeded());
+          yield* drawn("turned.pdf", number);
+          const word = sheet("turned.pdf", number).getByText("Harbor", { exact: true });
+          yield* promise(() => word.waitFor());
+          yield* promise(() => word.scrollIntoViewIfNeeded());
+          // The sides of the drawn letters, and those of the word that a pointer selects.
+          const [ink, text, hit] = yield* promise(() =>
+            word.evaluate((each) => {
+              const canvas = each.closest("[role=region]")?.querySelector("canvas");
+              const pixels = canvas
+                ?.getContext("2d")
+                ?.getImageData(0, 0, canvas.width, canvas.height);
+              if (canvas == null || pixels === undefined) throw new Error("no drawing");
+              const xs: Array<number> = [];
+              const ys: Array<number> = [];
+              for (let at = 0; at < pixels.data.length; at += 4)
+                if ((pixels.data[at] ?? 255) < 128) {
+                  xs.push((at / 4) % canvas.width);
+                  ys.push(Math.floor(at / 4 / canvas.width));
+                }
+              const box = canvas.getBoundingClientRect();
+              const scale = box.width / canvas.width;
+              const span = each.getBoundingClientRect();
+              const ends = (all: ReadonlyArray<number>) => [
+                all.reduce((a, b) => Math.min(a, b)) * scale,
+                all.reduce((a, b) => Math.max(a, b)) * scale,
+              ];
+              return [
+                [...ends(xs), ...ends(ys)],
+                [
+                  span.left - box.left,
+                  span.right - box.left,
+                  span.top - box.top,
+                  span.bottom - box.top,
+                ],
+                document.elementFromPoint(
+                  (span.left + span.right) / 2,
+                  (span.top + span.bottom) / 2,
+                ) === each,
+              ] as const;
+            }),
+          );
+          expect(hit).toBe(true);
+          const [left = 0, right = 0, high = 0, low = 0] = ink;
+          const [from, to, above, below] = text;
+          const across = number === 3 || number === 5;
+          const size = across ? to - from : below - above;
+          // A letter is lower than its line, and has some space at its sides.
+          for (const near of across ? [above - high, below - low] : [from - left, to - right])
+            expect(Math.abs(near)).toBeLessThan(size / 6);
+          for (const inside of across ? [left - from, to - right] : [high - above, below - low]) {
+            expect(inside).toBeGreaterThan(-size / 10);
+            expect(inside).toBeLessThan(size / 2);
+          }
+        }
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "lays out the text at the end of a dense page once the pointer is on it, and copies it then",
+    () =>
+      Effect.gen(function* () {
+        const { page, open, drawn, sheet } = yield* pdfWindow({ "dense.pdf": dense(20, 150) });
+        yield* open("dense.pdf");
+        yield* drawn("dense.pdf", 1);
+        const last = sheet("dense.pdf", 1).getByText("w2999", { exact: true });
+        yield* promise(() => last.waitFor({ state: "attached", timeout: 30_000 }));
+        const shown = promise(() => last.evaluate((each) => each.checkVisibility()));
+        expect(yield* shown).toBe(false);
+        yield* promise(() => sheet("dense.pdf", 1).evaluate((each) => each.scrollIntoView(false)));
+        // The word is at 380 by 20 points of a page of 400 by 500.
+        const box = yield* promise(() => sheet("dense.pdf", 1).boundingBox());
+        if (box === null) throw new Error("the page has no box");
+        const at = { x: box.x + (383 / 400) * box.width, y: box.y + (479 / 500) * box.height };
+        yield* promise(() => page.mouse.move(at.x, at.y));
+        yield* settled(shown, (visible) => visible);
+        const word = yield* promise(() => last.boundingBox());
+        if (word === null) throw new Error("the word has no box");
+        const middle = word.y + word.height / 2;
+        yield* promise(async () => {
+          await page.mouse.move(word.x + 0.5, middle);
+          await page.mouse.down();
+          await page.mouse.move(word.x + word.width - 0.5, middle, { steps: 8 });
+          await page.mouse.up();
+        });
+        expect(yield* promise(() => page.evaluate(() => getSelection()?.toString()))).toBe("w2999");
+        // The pointer goes on to a word of another part, and the selected one still shows its selection.
+        const other = sheet("dense.pdf", 1).getByText("w2099", { exact: true });
+        yield* promise(() =>
+          page.mouse.move(at.x, box.y + ((480 - (460 / 149) * 45 - 1) / 500) * box.height),
+        );
+        yield* settled(
+          promise(() => other.evaluate((each) => each.checkVisibility())),
+          (visible) => visible,
+        );
+        expect(yield* shown).toBe(true);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
+    "draws a scan of 140 million pixels, and says that a larger picture is missing",
+    () =>
+      Effect.gen(function* () {
+        const { page, open, close, drawn, sheet } = yield* pdfWindow({
+          "scan.pdf": blackScan(14_000, 10_000),
+          "larger.pdf": blackScan(16_000, 10_000),
+        });
+        const middle = (name: string) =>
+          promise(() =>
+            sheet(name, 1)
+              .locator("canvas")
+              .evaluate((canvas: HTMLCanvasElement) => [
+                ...(canvas.getContext("2d")?.getImageData(300, 300, 1, 1).data ?? []),
+              ]),
+          );
+        const missing = page.getByText("Some pictures in this PDF are missing.", { exact: true });
+        yield* open("scan.pdf");
+        yield* drawn("scan.pdf", 1);
+        expect(yield* middle("scan.pdf")).toStrictEqual([0, 0, 0, 255]);
+        expect(yield* promise(() => missing.count())).toBe(0);
+        yield* close("scan.pdf");
+        yield* open("larger.pdf");
+        yield* drawn("larger.pdf", 1);
+        yield* promise(() => missing.waitFor());
+        expect(yield* middle("larger.pdf")).toStrictEqual([255, 255, 255, 255]);
       }).pipe(Effect.scoped),
     300_000,
   );

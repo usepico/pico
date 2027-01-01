@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import type { Locator } from "playwright";
 import { BuiltApp } from "../test/electron.ts";
 import {
+  dense,
   hostile,
   line,
   locked,
@@ -101,15 +102,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "ends the worker and lets the canvases go when the tab closes while a page is drawn, and has one worker for each open PDF",
+    "ends the worker and lets the canvases go when the tab closes while a page is drawn or the file is parsed, and has one worker for each open PDF",
     () =>
       Effect.gen(function* () {
         const { page, open, close, drawn } = yield* pdfWindow({
           "slow.pdf": slowPdf(600_000),
           "log.pdf": numbered(3),
+          "stuck.pdf": numbered(4),
         });
         const workers = Effect.sync(
-          () => page.workers().filter((each) => each.url().includes("pdf.worker")).length,
+          () => page.workers().filter((each) => each.url().includes("pdf-worker")).length,
         );
         const canvases = promise(() =>
           page.evaluate(
@@ -141,6 +143,45 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* workers).toBe(2);
         yield* close("slow.pdf");
         yield* settled(workers, (count) => count === 1, "3 seconds");
+
+        // The worker never hears of the next file, so the window waits for it for good, as for one that takes long.
+        yield* promise(() =>
+          page.evaluate(() => {
+            const stuck = { sent: false, clicked: 0, ended: 0 };
+            Object.assign(window, { stuck });
+            addEventListener("click", () => (stuck.clicked = performance.now()), true);
+            window.Worker = class extends Worker {
+              override postMessage(...sent: ReadonlyArray<unknown>) {
+                const { action } = sent[0] as { readonly action?: string };
+                if (action === "GetDocRequest") stuck.sent = true;
+                else super.postMessage(...(sent as [unknown, Array<Transferable>]));
+              }
+              override terminate() {
+                stuck.ended = performance.now();
+                super.terminate();
+              }
+            };
+          }),
+        );
+        yield* open("stuck.pdf");
+        yield* promise(() =>
+          page.waitForFunction(
+            () => (window as unknown as { stuck: { readonly sent: boolean } }).stuck.sent,
+          ),
+        );
+        expect(yield* workers).toBe(2);
+        yield* close("stuck.pdf");
+        yield* settled(workers, (count) => count === 1, "3 seconds");
+        // A worker that has parsed its file gets a second to answer that it lets go, and this one cannot answer.
+        const wait = yield* promise(() =>
+          page.evaluate(() => {
+            const { stuck } = window as unknown as {
+              readonly stuck: { readonly clicked: number; readonly ended: number };
+            };
+            return stuck.ended - stuck.clicked;
+          }),
+        );
+        expect(wait).toBeLessThan(1000);
         yield* close("log.pdf");
         yield* settled(workers, (count) => count === 0, "3 seconds");
         expect(yield* canvases).toBe(0);
@@ -161,6 +202,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             "<< /Type /Pages /Count 0 /Kids [] >>",
           ]),
           ...hostile,
+          "crowd.pdf": dense(20, 6000),
         });
         const requests: Array<string> = [];
         page.on("request", (request) => requests.push(request.url()));
@@ -193,7 +235,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ]),
         );
         expect(middle).toStrictEqual([255, 255, 255, 255]);
+        yield* promise(() =>
+          page.getByText("Some pictures in this PDF are missing.", { exact: true }).waitFor(),
+        );
         yield* close("bomb.pdf");
+        // pdf.js writes no more than 100,000 texts of a page.
+        yield* open("crowd.pdf");
+        const texts = promise(() =>
+          page.evaluate(
+            () =>
+              document.querySelectorAll('[data-testid="pdf-ui/page"] [role="presentation"]').length,
+          ),
+        );
+        yield* settled(texts, (count) => count > 99_000, "60 seconds");
+        yield* Effect.sleep("1 second");
+        expect(yield* texts).toBeLessThan(101_000);
+        yield* close("crowd.pdf");
         for (const name of ["recursive.pdf", "huge.pdf", "flat.pdf", "script.pdf"]) {
           yield* open(name);
           yield* drawn(name, 1);

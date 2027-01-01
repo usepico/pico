@@ -3,6 +3,7 @@
 import * as Effect from "effect/Effect";
 import {
   type DataFiles,
+  type Open,
   type Pdf,
   type Size,
   type Standing,
@@ -21,13 +22,12 @@ interface Drawing {
   readonly canvas: HTMLCanvasElement;
   readonly finish: () => void;
   readonly fail: () => void;
-  cancelled: boolean;
+  readonly cancelled: boolean;
 }
 
 // A document whose sizes and drawings wait for the test, unless it is quick.
 export const fakePdf = (sizes: ReadonlyArray<Size>, { quick = true } = {}) => {
   const drawings: Array<Drawing> = [];
-  const state = { closed: 0 };
   let sized: () => void = () => undefined;
   const waiting = quick ? Promise.resolve() : new Promise<void>((resolve) => (sized = resolve));
   const pdf: Pdf = {
@@ -36,40 +36,30 @@ export const fakePdf = (sizes: ReadonlyArray<Size>, { quick = true } = {}) => {
       if (page >= 40) await waiting;
       return sizes[page] ?? { width: 0, height: 0 };
     },
-    draw: (page, canvas) => {
-      let drawing: Drawing | undefined;
-      const done = new Promise<void>((resolve, reject) => {
-        drawing = {
+    draw: (page, canvas, signal) =>
+      new Promise<void>((resolve, reject) => {
+        const fail = () => reject(new Error("broken"));
+        drawings.push({
           page,
           canvas,
           finish: resolve,
-          fail: () => reject(new Error("broken")),
-          cancelled: false,
-        };
-        drawings.push(drawing);
+          fail,
+          get cancelled() {
+            return signal.aborted;
+          },
+        });
+        signal.addEventListener("abort", fail);
         if (quick) resolve();
-      });
-      return {
-        done,
-        cancel: () => {
-          if (drawing !== undefined) drawing.cancelled = true;
-          drawing?.fail();
-        },
-      };
-    },
-    text: (page, into) => {
+      }),
+    text: (page, part) => {
       const span = document.createElement("span");
       span.textContent = `text of ${page + 1}`;
-      into.append(span);
+      part().append(span);
       return Promise.resolve();
     },
     links: () => Promise.resolve([]),
-    close: () => {
-      state.closed += 1;
-      return Promise.resolve();
-    },
   };
-  return { pdf, drawings, state, sized: () => sized() };
+  return { pdf, drawings, sized: () => sized() };
 };
 
 export const square = (pages: number): ReadonlyArray<Size> =>
@@ -107,20 +97,26 @@ export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
       addEventListener: (_name: string, changed: () => void) => (moved = changed),
     })) as unknown as typeof matchMedia;
     const told: Array<Standing> = [];
+    // Whether each document that was opened, in that order, is closed.
+    const closed: Array<boolean> = [];
     // The document or the failure that the next opening answers with.
     const answers: Array<() => Promise<Pdf>> = [];
     const files: { -readonly [Each in keyof DataFiles]: DataFiles[Each] } = {
       read: () => Promise.reject(new Error("no file")),
       arrives: () => new Promise(() => undefined),
     };
-    // The files that the last opening asks for.
-    let ask: (name: string) => Promise<Uint8Array> = () => Promise.reject(new Error("not open"));
+    // What the last opening can call.
+    let called: Parameters<Open>[1] | undefined;
     const viewer = new Viewer(scroller, {
       files: { read: (name) => files.read(name), arrives: (name) => files.arrives(name) },
       plain: (selected) => selected,
-      open: (_data, dataFile) => {
-        ask = dataFile;
-        return answers.shift()?.() ?? new Promise(() => undefined);
+      open: (_data, options) => {
+        called = options;
+        const at = closed.push(false) - 1;
+        return {
+          pdf: answers.shift()?.() ?? new Promise(() => undefined),
+          close: () => void (closed[at] = true),
+        };
       },
       tell: (standing) => void told.push(standing),
     });
@@ -141,7 +137,9 @@ export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
       files,
       answers,
       canvases,
-      ask: (name: string) => ask(name),
+      closed,
+      ask: async (name: string) => called?.dataFile(name),
+      leaveOut: () => called?.leftOut(),
       // What a reader sees: each page in the view by its name, with the top it has there and whether it is drawn.
       seen: () =>
         [...scroller.querySelectorAll<HTMLElement>('[data-testid="pdf-ui/page"]')]

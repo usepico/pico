@@ -73,8 +73,8 @@ catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vit
 [[mutant]]
 id = "pdf-ui: a link goes to the top of its page"
 file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
-find = 'Math.min(Math.max(y / view.height, 0), 1)'
-replace = 'Math.min(0, y)'
+find = 'tops.length === 0'
+replace = 'tops.length >= 0'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "copies exactly the text that was dragged over, also on a link, opens a web or mail link outside the window and a link to a page there, and no other link" }
 
 [[mutant]]
@@ -84,7 +84,7 @@ find = '''
     port.terminate();
 '''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "ends the worker and lets the canvases go when the tab closes while a page is drawn, and has one worker for each open PDF" }
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "ends the worker and lets the canvases go when the tab closes while a page is drawn or the file is parsed, and has one worker for each open PDF" }
 
 [[mutant]]
 id = "pdf-ui: a font that cannot be had takes the page with it"
@@ -96,7 +96,7 @@ catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vit
 [[mutant]]
 id = "pdf-ui: a picture of any size is decoded"
 file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
-find = 'maxImageSize: 2 ** 26,'
+find = 'maxImageSize: picture.most,'
 replace = 'maxImageSize: -1,'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "says in one line why a PDF cannot be shown, and opens files made to hurt it without a request, a script or a window that stops" }
 
@@ -153,14 +153,14 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "stays on scr
 [[mutant]]
 id = "pdf-ui: new pages start at the top"
 file = 'plugins/pdf-ui/src/ui/viewer.ts'
-find = 'const top = pages.rows.topOf(place);'
-replace = 'const top = 0;'
+find = 'before?.place ?? { page: 0, part: -1 }'
+replace = '{ page: 0, part: before === null ? -1 : 0 }'
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "stays on screen until the new pages are drawn, which then stand where the reader was" }
 
 [[mutant]]
 id = "pdf-ui: a cut file takes the place of the pages"
 file = 'plugins/pdf-ui/src/ui/viewer.ts'
-find = 'else if (!whole) return refuse("broken");'
+find = 'else if (!again && !whole) return refuse("broken");'
 replace = ''
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "stays on screen while its file is cut, which a line says after three seconds, until the file is whole" }
 
@@ -179,18 +179,18 @@ replace = 'this.#shown === null'
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "stays when the new bytes are no PDF, and goes when they are a protected one" }
 
 [[mutant]]
-id = "pdf-ui: a document that opens too late is never closed"
+id = "pdf-ui: a document that is parsed goes on when it is not wanted"
 file = 'plugins/pdf-ui/src/ui/viewer.ts'
-find = 'else void pdf.close();'
+find = 'ends(this.#next);'
 replace = ''
-catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "shows only the last of many versions, and ends every document it opened" }
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "ends a document at once when a newer one comes or the viewer closes, also while it is parsed" }
 
 [[mutant]]
 id = "pdf-ui: pages are not drawn again when a data file is there"
 file = 'plugins/pdf-ui/src/ui/viewer.ts'
-find = 'if (turn === this.#turn) this.show(data);'
+find = 'if (turn === this.#turn) this.#draw(data, { again: true });'
 replace = 'void data;'
-catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "is told while pico is away, and the pages are drawn again once it is there" }
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "is told of a whole PDF while pico is away, which is drawn again once it is there" }
 
 [[mutant]]
 id = "pdf-ui: a data file pico does not have is waited for"
@@ -216,7 +216,7 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "only of its 
 [[mutant]]
 id = "pdf-ui: a link to a page that is not laid out is lost"
 file = 'plugins/pdf-ui/src/ui/viewer.ts'
-find = 'pages?.has(goal.page) === true ? null : goal'
+find = 'pages.has(goal.page) ? null : goal'
 replace = 'null'
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "goes to the part of the page it names, also when that page is laid out later" }
 
@@ -241,8 +241,8 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "are drawn ag
 [[mutant]]
 id = "pdf-ui: a document has any number of canvases"
 file = 'plugins/pdf-ui/src/ui/pages/pages.ts'
-find = 'return wanted.slice(0, most);'
-replace = 'return wanted;'
+find = '.slice(0, Math.max(0, most - inView.length));'
+replace = ';'
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "never have more than 13 canvases, however fast the reader scrolls, and none in view is blank at rest" }
 
 [[mutant]]
@@ -255,7 +255,7 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "are drawn in
 [[mutant]]
 id = "pdf-ui: a page that left the view is drawn to its end"
 file = 'plugins/pdf-ui/src/ui/pages/pages.ts'
-find = 'if (this.#drawing !== null && !wanted.has(this.#drawing.page)) this.#drawing.cancel();'
+find = 'if (this.#drawing !== null && !wanted.has(this.#drawing.page)) this.#drawing.ends.abort();'
 replace = ''
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "stop being drawn when the reader leaves them" }
 
@@ -276,8 +276,8 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "keep the rea
 [[mutant]]
 id = "pdf-ui: a selection ends when its page is far"
 file = 'plugins/pdf-ui/src/ui/pages/pages.ts'
-find = 'page.layers === null || selects(page.layers)'
-replace = 'page.layers === null || (selects(page.layers) && false)'
+find = 'page.layers !== null && !selects(page.layers)'
+replace = 'page.layers !== null'
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "keep their text while a selection reaches into it" }
 
 [[mutant]]
@@ -346,3 +346,174 @@ file = 'plugins/pdf-ui/src/ui/pages/rows.ts'
 find = 'box.top + part * box.height'
 replace = 'box.top + 0 * part'
 catcher = { test = 'plugins/pdf-ui/src/ui/pages/rows.test.ts', title = "is the last page when the document has become shorter" }
+
+[[mutant]]
+id = "pdf-ui: only twelve pages in view are drawn"
+file = 'plugins/pdf-ui/src/ui/pages/pages.ts'
+find = 'const wanted = [...inView];'
+replace = 'const wanted = inView.slice(0, most);'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "are all drawn at once in a high window of flat pages, in the first document, and no more than fit in it" }
+
+[[mutant]]
+id = "pdf-ui: the text of a page the reader went past holds up that of the pages in view"
+file = 'plugins/pdf-ui/src/ui/pages/pages.ts'
+find = '''
+      this.#strip(layered);
+'''
+replace = '''
+      void layered;
+'''
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "have their text before that of a page the reader went past" }
+
+[[mutant]]
+id = "pdf-ui: the text of a page that is let go is still written"
+file = 'plugins/pdf-ui/src/ui/pages/pages.ts'
+find = '''
+    this.#layering.ends.abort();
+'''
+replace = ''
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "have their text before that of a page the reader went past" }
+
+[[mutant]]
+id = "pdf-ui: a shorter document is prepared below its end"
+file = 'plugins/pdf-ui/src/ui/pages/pages.ts'
+find = 'return top <= lowest ? top : this.has(this.#pdf.pages) ? lowest : null;'
+replace = 'return lowest < 0 ? null : top;'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "into a shorter one shows its last pages, which are drawn when they come" }
+
+[[mutant]]
+id = "pdf-ui: new pages follow a link of the old ones"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'outdated: false, goal: null'
+replace = 'outdated: false, goal: before?.goal ?? null'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "keeps no link of the old pages that had not got to its page" }
+
+[[mutant]]
+id = "pdf-ui: a cut PDF is refused when its font is there"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'this.#draw(data, { again: true });'
+replace = 'this.#draw(data, { again: false });'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "is told of a PDF whose end is missing while pico is away, which is drawn again once it is there" }
+
+[[mutant]]
+id = "pdf-ui: a picture that is left out is said to come"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'lack("pictures", false)'
+replace = 'lack("pictures", true)'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "is told as missing, and as nothing that comes" }
+
+[[mutant]]
+id = "pdf-ui: a copy of nothing empties the clipboard"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'if (selected === "") return;'
+replace = ''
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "puts what is selected on the clipboard, and leaves it alone when nothing is" }
+
+[[mutant]]
+id = "pdf-ui: a change that is cut counts as whole"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'return !/\d \d+ obj/u.test(new TextDecoder("latin1").decode(data.subarray(at, end)));'
+replace = 'return true;'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "before an object of a change that is cut" }
+
+[[mutant]]
+id = "pdf-ui: links lie over the box of a page and not its drawing"
+file = 'plugins/pdf-ui/src/ui/pages/rows.ts'
+find = 'height: size.height * scale, scale'
+replace = 'height: box.height, scale'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "has its links and its text over the drawing, and is gone to by it" }
+
+[[mutant]]
+id = "pdf-ui: a link goes to a part of the box of a page"
+file = 'plugins/pdf-ui/src/ui/pages/rows.ts'
+find = 'part * this.drawn(page).height'
+replace = 'part * (this.#boxes[page]?.height ?? 0)'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "has its links and its text over the drawing, and is gone to by it" }
+
+[[mutant]]
+id = "pdf-ui: a link goes to a wrong height on a turned page"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = 'edges[name]?.[turned ? "x" : "y"]'
+replace = 'edges[name]?.[turned ? "y" : "y"]'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "goes to the point a link names on a page that is turned, and has the text over the drawing there, in larger units and on a flat page" }
+
+[[mutant]]
+id = "pdf-ui: text has half its size on a page of larger units"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = 'String(viewport.userUnit)'
+replace = 'String(viewport.userUnit * 0 + 1)'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "goes to the point a link names on a page that is turned, and has the text over the drawing there, in larger units and on a flat page" }
+
+[[mutant]]
+id = "pdf-ui: a worker that parses gets a second to answer"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = 'if (!parsed) return end();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "ends the worker and lets the canvases go when the tab closes while a page is drawn or the file is parsed, and has one worker for each open PDF" }
+
+[[mutant]]
+id = "pdf-ui: a page has any number of texts"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = 'parts < mostParts;'
+replace = 'parts < Infinity;'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "says in one line why a PDF cannot be shown, and opens files made to hurt it without a request, a script or a window that stops" }
+
+[[mutant]]
+id = "pdf-ui: a part of a text takes the pointer where it has no text"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = '''
+        container.style.clipPath = clipOf(held, upright);
+'''
+replace = '''
+        clipOf(held, upright);
+'''
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
+
+[[mutant]]
+id = "pdf-ui: a large scan is left out"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = 'most: 150_000_000'
+replace = 'most: 2 ** 26'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "draws a scan of 140 million pixels, and says that a larger picture is missing" }
+
+[[mutant]]
+id = "pdf-ui: nothing says that a picture is left out"
+file = 'plugins/pdf-ui/src/ui/pdf-worker.mjs'
+find = 'postMessage("left out");'
+replace = 'void line;'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "draws a scan of 140 million pixels, and says that a larger picture is missing" }
+
+[[mutant]]
+id = "pdf-ui: what the window sends while pdf.js loads is lost"
+file = 'plugins/pdf-ui/src/ui/pdf-worker.mjs'
+find = 'held.push(data)'
+replace = 'data'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "replaces the pages in one step where the reader is when the file changes, and keeps them with a line while the file is cut" }
+
+[[mutant]]
+id = "pdf-ui: all the text of a dense page is laid out"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'before < awake'
+replace = 'before >= 0'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
+
+[[mutant]]
+id = "pdf-ui: text that sleeps never wakes"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'part === target'
+replace = 'part !== part'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
+
+[[mutant]]
+id = "pdf-ui: selected text sleeps when the pointer leaves it"
+file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
+find = 'styles.selected ?? "", selects(part)'
+replace = 'styles.selected ?? "", false'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
+
+[[mutant]]
+id = "pdf-ui: the text of a turned page takes no pointer"
+file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
+find = 'page.getViewport({ scale: 1, rotation: 0 })'
+replace = 'page.getViewport({ scale: 1 })'
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "goes to the point a link names on a page that is turned, and has the text over the drawing there, in larger units and on a flat page" }

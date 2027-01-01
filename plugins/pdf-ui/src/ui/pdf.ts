@@ -45,7 +45,7 @@ const ShowPdf = Mount.makeStream(
                     ),
                 },
                 plain: plainText,
-                open: (data, file) => openPdf(data, workers.take(), file),
+                open: (data, options) => openPdf(data, workers.take(), options),
                 tell: (standing) => Queue.offerUnsafe(queue, Message.Stands({ standing })),
               }),
           ),

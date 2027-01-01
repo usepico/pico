@@ -70,6 +70,69 @@ describe("the pages of a PDF", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect.each([
+    ["the first document", false],
+    ["a changed one", true],
+  ] as const)(
+    "are all drawn at once in a high window of flat pages, in %s, and no more than fit in it",
+    ([, changes]) =>
+      Effect.gen(function* () {
+        // A page is at least 96 pixels high with 12 between two, so a view of 1738 pixels touches 17 of them at most.
+        const { viewer, answers, canvases, scroll, seen } = yield* viewerOn({
+          width: 624,
+          height: 1738,
+        });
+        const flat = () => fakePdf(square(60).map(() => ({ width: 600, height: 25 })));
+        const last = flat();
+        if (changes) answers.push(() => Promise.resolve(flat().pdf));
+        answers.push(() => Promise.resolve(last.pdf));
+        if (changes) viewer.show(other);
+        yield* turns;
+        viewer.show(whole);
+        yield* turns;
+        expect(seen().map(({ name, drawn }) => [name, drawn])).toStrictEqual(
+          Array.from({ length: 16 }, (_, at) => [`Page ${at + 1} of 60`, true]),
+        );
+        expect(last.drawings.map(({ page }) => page)).toStrictEqual(
+          Array.from({ length: 16 }, (_, at) => at),
+        );
+        yield* scroll(12 + 108 * 20 + 90);
+        expect(seen().length).toBe(17);
+        expect(seen().every(({ drawn }) => drawn)).toBe(true);
+        expect(canvases().length).toBe(17);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("have their text before that of a page the reader went past", () =>
+    Effect.gen(function* () {
+      const { viewer, answers, scroll, scroller } = yield* viewerOn(view);
+      const { pdf } = fakePdf(square(40));
+      const signals: Array<AbortSignal> = [];
+      answers.push(() =>
+        Promise.resolve({
+          ...pdf,
+          text: (page: number, part: () => HTMLElement, signal: AbortSignal) => {
+            if (page !== 0) return pdf.text(page, part, signal);
+            signals.push(signal);
+            part().append("dense");
+            return new Promise<void>(() => undefined);
+          },
+        }),
+      );
+      viewer.show(whole);
+      yield* turns;
+      expect(scroller.textContent).toBe("dense");
+      // The first page is out of view here, and near enough to keep its drawing.
+      yield* scroll(150);
+      expect(signals.map(({ aborted }) => aborted)).toStrictEqual([true, false]);
+      expect(scroller.textContent).toBe("densetext of 2text of 3text of 4");
+      yield* scroll(3000);
+      expect(signals.every(({ aborted }) => aborted)).toBe(true);
+      expect(scroller.textContent).toContain("text of 28");
+      expect(scroller.textContent).not.toContain("dense");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("stop being drawn when the reader leaves them", () =>
     Effect.gen(function* () {
       const { viewer, answers, scroll } = yield* viewerOn(view);
@@ -197,6 +260,34 @@ describe("the pages of a PDF", () => {
   );
 });
 
+describe("a copy", () => {
+  const copied = (scroller: HTMLElement) => {
+    const event = new Event("copy", { bubbles: true, cancelable: true });
+    const data: Array<string> = [];
+    Object.assign(event, {
+      clipboardData: { setData: (type: string, value: string) => data.push(type, value) },
+    });
+    (scroller.querySelector("span") ?? scroller).dispatchEvent(event);
+    return { data, taken: event.defaultPrevented };
+  };
+
+  it.effect("puts what is selected on the clipboard, and leaves it alone when nothing is", () =>
+    Effect.gen(function* () {
+      const { viewer, answers, scroller } = yield* viewerOn(view);
+      answers.push(() => Promise.resolve(fakePdf(square(1)).pdf));
+      viewer.show(whole);
+      yield* turns;
+      getSelection()?.removeAllRanges();
+      expect(copied(scroller)).toStrictEqual({ data: [], taken: false });
+      const [first] = scroller.querySelectorAll("span");
+      if (first === undefined) throw new Error("no text");
+      getSelection()?.selectAllChildren(first);
+      expect(copied(scroller)).toStrictEqual({ data: ["text/plain", "text of 1"], taken: true });
+      getSelection()?.removeAllRanges();
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("a link to a page of the same PDF", () => {
   it.effect("goes to the part of the page it names, also when that page is laid out later", () =>
     Effect.gen(function* () {
@@ -224,12 +315,46 @@ describe("a link to a page of the same PDF", () => {
   );
 });
 
+describe("a page whose box is higher than its drawing", () => {
+  it.effect("has its links and its text over the drawing, and is gone to by it", () =>
+    Effect.gen(function* () {
+      const { viewer, answers, resize, scroller, seen } = yield* viewerOn({
+        width: 324,
+        height: 250,
+      });
+      const sizes = square(20).map(() => ({ width: 800, height: 200 }));
+      const { pdf } = fakePdf(sizes);
+      const links = [
+        {
+          area: { left: 0, top: 0.5, width: 1, height: 0.1 },
+          goal: { kind: "page", page: 5, part: 0.5 },
+        },
+      ] as const;
+      answers.push(() => Promise.resolve({ ...pdf, links: () => Promise.resolve(links) }));
+      viewer.show(whole);
+      yield* turns;
+      const drawn = () => {
+        const page = scroller.querySelector<HTMLElement>('[data-testid="pdf-ui/page"]');
+        return ["height", "--drawn-width", "--drawn-height", "--drawn-scale"].map((name) =>
+          page?.style.getPropertyValue(name),
+        );
+      };
+      // 800 by 200 points on 300 pixels across are 75 high, in a box of at least 96.
+      expect(drawn()).toStrictEqual(["96px", "300px", "75px", "0.375"]);
+      scroller.querySelector<HTMLElement>('[data-testid="pdf-ui/link"]')?.click();
+      expect(seen()[0]).toMatchObject({ name: "Page 6 of 20", top: -37.5 });
+      yield* resize({ width: 824, height: 250 });
+      expect(drawn()).toStrictEqual(["200px", "800px", "200px", "1"]);
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("a PDF that changes", () => {
   it.effect(
     "stays on screen until the new pages are drawn, which then stand where the reader was",
     () =>
       Effect.gen(function* () {
-        const { viewer, answers, canvases, scroll, seen } = yield* viewerOn(view);
+        const { viewer, answers, canvases, closed, scroll, seen } = yield* viewerOn(view);
         const old = fakePdf(square(60));
         const next = fakePdf(square(60), { quick: false });
         answers.push(
@@ -258,7 +383,7 @@ describe("a PDF that changes", () => {
           ["Page 33 of 60", 174, true],
         ]);
         expect(canvases().some((canvas) => before.includes(canvas))).toBe(false);
-        expect(old.state.closed).toBe(1);
+        expect(closed).toStrictEqual([true, false]);
       }).pipe(Effect.scoped),
   );
 
@@ -268,7 +393,7 @@ describe("a PDF that changes", () => {
       Effect.gen(function* () {
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
         yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
-        const { viewer, answers, canvases, told } = yield* viewerOn(view);
+        const { viewer, answers, canvases, closed, told } = yield* viewerOn(view);
         const old = fakePdf(square(3));
         const next = fakePdf(square(4));
         answers.push(
@@ -289,7 +414,7 @@ describe("a PDF that changes", () => {
         viewer.show(other);
         yield* turns;
         expect(told.at(-1)).toStrictEqual(shown);
-        expect(old.state.closed).toBe(1);
+        expect(closed).toStrictEqual([true, false]);
       }).pipe(Effect.scoped),
   );
 
@@ -297,7 +422,7 @@ describe("a PDF that changes", () => {
     Effect.gen(function* () {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
-      const { viewer, answers, canvases, told } = yield* viewerOn(view);
+      const { viewer, answers, canvases, closed, told } = yield* viewerOn(view);
       const old = fakePdf(square(3));
       answers.push(
         () => Promise.resolve(old.pdf),
@@ -314,34 +439,94 @@ describe("a PDF that changes", () => {
       yield* turns;
       expect(told.at(-1)).toStrictEqual({ kind: "refused", why: "protected" });
       expect(canvases()).toStrictEqual([]);
-      expect(old.state.closed).toBe(1);
+      expect(closed).toStrictEqual([true, true, true]);
     }).pipe(Effect.scoped),
   );
 
-  it.effect("shows only the last of many versions, and ends every document it opened", () =>
+  it.effect(
+    "ends a document at once when a newer one comes or the viewer closes, also while it is parsed",
+    () =>
+      Effect.gen(function* () {
+        const { viewer, answers, closed, scroller } = yield* viewerOn(view);
+        answers.push(
+          () => new Promise(() => undefined),
+          () => Promise.resolve(fakePdf(square(5)).pdf),
+          () => Promise.resolve(fakePdf(square(1), { quick: false }).pdf),
+          () => new Promise(() => undefined),
+        );
+        viewer.show(whole);
+        expect(closed).toStrictEqual([false]);
+        viewer.show(other);
+        expect(closed).toStrictEqual([true, false]);
+        yield* turns;
+        viewer.show(whole);
+        yield* turns;
+        expect(closed).toStrictEqual([true, false, false]);
+        viewer.show(other);
+        expect(closed).toStrictEqual([true, false, true, false]);
+        expect(scroller.querySelectorAll('[data-testid="pdf-ui/page"]').length).toBe(5);
+        viewer.close();
+        expect(closed).toStrictEqual([true, true, true, true]);
+        expect(scroller.childElementCount).toBe(0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("into a shorter one shows its last pages, which are drawn when they come", () =>
     Effect.gen(function* () {
-      const { viewer, answers, scroller } = yield* viewerOn(view);
-      const late = fakePdf(square(1));
-      const unready = fakePdf(square(1), { quick: false });
-      const last = fakePdf(square(5));
-      let open: () => void = () => undefined;
-      const held = new Promise<void>((resolve) => (open = resolve));
+      const { viewer, answers, canvases, scroll, seen } = yield* viewerOn(view);
+      const next = fakePdf(square(50), { quick: false });
       answers.push(
-        () => held.then(() => late.pdf),
-        () => Promise.resolve(unready.pdf),
-        () => Promise.resolve(last.pdf),
+        () => Promise.resolve(fakePdf(square(100)).pdf),
+        () => Promise.resolve(next.pdf),
       );
       viewer.show(whole);
+      yield* turns;
+      yield* scroll(12 + 112 * 80);
+      const before = canvases();
       viewer.show(other);
       yield* turns;
+      expect(next.drawings).toStrictEqual([]);
+      next.sized();
+      yield* turns;
+      expect(next.drawings.map(({ page }) => page)).toStrictEqual([47]);
+      for (let at = 0; at < 3; at++) {
+        expect(canvases()).toStrictEqual(before);
+        next.drawings[at]?.finish();
+        yield* turns;
+      }
+      // The pages end 12 pixels below the last one.
+      expect(seen().map(({ name, top, drawn }) => [name, top, drawn])).toStrictEqual([
+        ["Page 48 of 50", -86, true],
+        ["Page 49 of 50", 26, true],
+        ["Page 50 of 50", 138, true],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps no link of the old pages that had not got to its page", () =>
+    Effect.gen(function* () {
+      const { viewer, answers, scroller, seen } = yield* viewerOn(view);
+      const old = fakePdf(square(100), { quick: false });
+      const next = fakePdf(square(100));
+      const links = [
+        {
+          area: { left: 0, top: 0, width: 1, height: 0.1 },
+          goal: { kind: "page", page: 80, part: 0 },
+        },
+      ] as const;
+      answers.push(
+        () => Promise.resolve({ ...old.pdf, links: () => Promise.resolve(links) }),
+        () => Promise.resolve(next.pdf),
+      );
       viewer.show(whole);
       yield* turns;
-      open();
+      old.drawings[0]?.finish();
       yield* turns;
-      expect(scroller.querySelectorAll('[data-testid="pdf-ui/page"]').length).toBe(5);
-      viewer.close();
-      expect([late, unready, last].map(({ state }) => state.closed)).toStrictEqual([1, 1, 1]);
-      expect(scroller.childElementCount).toBe(0);
+      scroller.querySelector<HTMLElement>('[data-testid="pdf-ui/link"]')?.click();
+      viewer.show(other);
+      yield* turns;
+      expect(scroller.textContent).toContain("text of 1");
+      expect(seen()[0]).toMatchObject({ name: "Page 1 of 100", top: 12, drawn: true });
     }).pipe(Effect.scoped),
   );
 });
@@ -369,27 +554,35 @@ describe("a PDF opened first", () => {
 });
 
 describe("a data file that cannot be had", () => {
-  it.effect("is told while pico is away, and the pages are drawn again once it is there", () =>
-    Effect.gen(function* () {
-      const { viewer, answers, ask, files, told } = yield* viewerOn(view);
-      const first = fakePdf(square(3));
-      const again = fakePdf(square(3));
-      answers.push(
-        () => Promise.resolve(first.pdf),
-        () => Promise.resolve(again.pdf),
-      );
-      files.read = () => Promise.reject(new Away());
-      let arrive: () => void = () => undefined;
-      files.arrives = () => new Promise<void>((resolve) => (arrive = resolve));
-      viewer.show(whole);
-      yield* turns;
-      yield* Effect.promise(() => expect(ask("cmaps/H.bcmap")).rejects.toThrow());
-      expect(told.at(-1)).toStrictEqual({ ...shown, lacks: [{ what: "text", comes: true }] });
-      arrive();
-      yield* turns;
-      expect(told.at(-1)).toStrictEqual(shown);
-      expect([first.state.closed, again.state.closed]).toStrictEqual([1, 0]);
-    }).pipe(Effect.scoped),
+  it.effect.each([
+    ["a whole PDF", false],
+    ["a PDF whose end is missing", true],
+  ] as const)(
+    "is told of %s while pico is away, which is drawn again once it is there",
+    ([, cutShort]) =>
+      Effect.gen(function* () {
+        const { viewer, answers, ask, closed, files, told } = yield* viewerOn(view);
+        const bytes = cutShort ? cut : whole;
+        const standing = { ...shown, cut: cutShort };
+        answers.push(
+          () => Promise.resolve(fakePdf(square(3)).pdf),
+          () => Promise.resolve(fakePdf(square(3)).pdf),
+        );
+        files.read = () => Promise.reject(new Away());
+        let arrive: () => void = () => undefined;
+        files.arrives = () => new Promise<void>((resolve) => (arrive = resolve));
+        viewer.show(bytes);
+        yield* turns;
+        yield* Effect.promise(() => expect(ask("cmaps/H.bcmap")).rejects.toThrow());
+        expect(told.at(-1)).toStrictEqual({
+          ...standing,
+          lacks: [{ what: "text", comes: true }],
+        });
+        arrive();
+        yield* turns;
+        expect(told.at(-1)).toStrictEqual(standing);
+        expect(closed).toStrictEqual([true, false]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("is told as missing for good when pico does not have it", () =>
@@ -404,12 +597,34 @@ describe("a data file that cannot be had", () => {
   );
 });
 
+describe("a picture that is too large", () => {
+  it.effect("is told as missing, and as nothing that comes", () =>
+    Effect.gen(function* () {
+      const { viewer, answers, leaveOut, told } = yield* viewerOn(view);
+      answers.push(() => Promise.resolve(fakePdf(square(3)).pdf));
+      viewer.show(whole);
+      leaveOut();
+      yield* turns;
+      const standing = { ...shown, lacks: [{ what: "pictures", comes: false }] };
+      expect(told.at(-1)).toStrictEqual(standing);
+      leaveOut();
+      expect(told.at(-1)).toStrictEqual(standing);
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("the end of a PDF", () => {
   it.each([
     ["at the end", "%PDF-1.7\nx\n%%EOF", true],
     ["before zeros that fill up the file", `%PDF-1.7\n%%EOF\n${"\0".repeat(5000)}`, true],
     ["before a few bytes of another program", `%PDF-1.7\n%%EOF\n${"x".repeat(900)}`, true],
     ["only of its first part", `%PDF-1.7\n%%EOF\n${"x".repeat(3000)}`, false],
+    [
+      "before an object of a change that is cut",
+      "%PDF-1.7\n%%EOF\n12 0 obj\n<< /Type /Page",
+      false,
+    ],
+    ["after a change", "%PDF-1.7\n%%EOF\n12 0 obj\n<<>>\nendobj\n%%EOF\n", true],
     ["nowhere", "%PDF-1.7\nx", false],
     ["in no byte", "", false],
   ])("%s", (_where, content, found) => {

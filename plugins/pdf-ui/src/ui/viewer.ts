@@ -1,8 +1,9 @@
 import { Away } from "./data-file.ts";
-import { type Pdf, type Refusal, Refused } from "./document.ts";
+import { type Opening, type Pdf, type Refusal, Refused } from "./document.ts";
 import { followed } from "./pages/links.ts";
 import { Pages } from "./pages/pages.ts";
 import type { Place } from "./pages/rows.ts";
+import { wakesText } from "./pages/selection.ts";
 import type { Lack, Standing } from "./standing.ts";
 
 export interface DataFiles {
@@ -19,41 +20,53 @@ const patience = 3000;
 const marker = new TextEncoder().encode("%%EOF");
 const tail = 1024;
 
-// A PDF ends with %%EOF, which a cut one has not reached. Some programs fill up a file with zeros after it.
+// A PDF ends with %%EOF, which a cut one has not reached. Some programs fill up a file with zeros after it, or leave a
+// few bytes of their own. An object after it is the start of a change that was added to the file.
 export const isWhole = (data: Uint8Array) => {
   let end = data.length;
   while (end > 0 && data[end - 1] === 0) end -= 1;
   for (let at = end - marker.length; at >= 0 && at >= end - tail; at--)
-    if (marker.every((byte, offset) => data[at + offset] === byte)) return true;
+    if (marker.every((byte, offset) => data[at + offset] === byte))
+      return !/\d \d+ obj/u.test(new TextDecoder("latin1").decode(data.subarray(at, end)));
   return false;
 };
 
-export type Opening = (
+export type Open = (
   data: Uint8Array,
-  dataFile: (name: string) => Promise<Uint8Array>,
-) => Promise<Pdf>;
+  options: {
+    readonly dataFile: (name: string) => Promise<Uint8Array>;
+    readonly leftOut: () => void;
+  },
+) => Opening;
 
 // A document of some bytes, and what is known of it.
 interface Opened {
+  readonly opening: Opening;
   readonly pages: Pages;
   readonly cut: boolean;
   readonly lacks: Map<Lack["what"], boolean>;
   outdated: boolean;
   place: Place;
+  // The page that a link goes to once it is laid out.
+  goal: Place | null;
 }
+
+const ends = (document: { readonly opening: Opening; readonly pages: Pages | null } | null) => {
+  document?.pages?.close();
+  document?.opening.close();
+};
 
 // Draws the PDF it was given last into a scroller. The pages of other bytes stay until the new ones are drawn where
 // the reader is, and then change place with them in one step.
 export class Viewer {
   readonly #scroller: HTMLElement;
   readonly #files: DataFiles;
-  readonly #open: Opening;
+  readonly #open: Open;
   readonly #tell: (standing: Standing) => void;
   readonly #ends = new AbortController();
   readonly #sizes = new ResizeObserver(() => this.#fit());
   #shown: Opened | null = null;
-  #next: Pages | null = null;
-  #goal: Place | null = null;
+  #next: { readonly opening: Opening; readonly pages: Pages | null } | null = null;
   #turn = 0;
   #frame = 0;
   #waiting: ReturnType<typeof setTimeout> | undefined;
@@ -62,7 +75,7 @@ export class Viewer {
     scroller: HTMLElement,
     options: {
       readonly files: DataFiles;
-      readonly open: Opening;
+      readonly open: Open;
       // The text of a selection as the clipboard gets it.
       readonly plain: (text: string) => string;
       readonly tell: (standing: Standing) => void;
@@ -77,12 +90,16 @@ export class Viewer {
     scroller.addEventListener(
       "copy",
       (event) => {
-        event.clipboardData?.setData("text/plain", options.plain(getSelection()?.toString() ?? ""));
+        const selected = getSelection()?.toString() ?? "";
+        // The clipboard keeps what it has when nothing is selected, as it does everywhere else.
+        if (selected === "") return;
+        event.clipboardData?.setData("text/plain", options.plain(selected));
         event.preventDefault();
       },
       { signal },
     );
     followed(scroller, signal);
+    wakesText(scroller, signal);
     this.#sizes.observe(scroller);
     this.#watchRatio();
   }
@@ -100,12 +117,18 @@ export class Viewer {
   }
 
   show(data: Uint8Array) {
+    this.#draw(data, { again: false });
+  }
+
+  // again says that the document on screen is of the same bytes.
+  #draw(data: Uint8Array, { again }: { readonly again: boolean }) {
     const turn = ++this.#turn;
     clearTimeout(this.#waiting);
     this.#drop();
     const whole = isWhole(data);
     const refuse = (why: Refusal) => {
       if (turn !== this.#turn) return;
+      this.#drop();
       if (this.#shown === null || why !== "broken") {
         this.#end();
         return this.#tell({ kind: "refused", why });
@@ -118,30 +141,33 @@ export class Viewer {
       }, patience);
     };
     if (this.#shown === null) this.#tell({ kind: "opening" });
-    else if (!whole) return refuse("broken");
+    else if (!again && !whole) return refuse("broken");
     const lacks: Opened["lacks"] = new Map();
+    const lack = (what: Lack["what"], comes: boolean) => {
+      lacks.set(what, comes && lacks.get(what) !== false);
+      if (this.#shown?.lacks === lacks) this.#stands(this.#shown);
+    };
     const dataFile = async (name: string) => {
       try {
         return await this.#files.read(name);
       } catch (error) {
         const comes = error instanceof Away;
-        const what = name.startsWith("wasm/") ? "pictures" : "text";
-        lacks.set(what, comes && lacks.get(what) !== false);
-        if (this.#shown?.lacks === lacks) this.#stands(this.#shown);
+        lack(name.startsWith("wasm/") ? "pictures" : "text", comes);
         if (comes)
           this.#files.arrives(name).then(
             () => {
-              if (turn === this.#turn) this.show(data);
+              if (turn === this.#turn) this.#draw(data, { again: true });
             },
             () => undefined,
           );
         throw error;
       }
     };
-    this.#open(data, dataFile).then(
+    const opening = this.#open(data, { dataFile, leftOut: () => lack("pictures", false) });
+    this.#next = { opening, pages: null };
+    opening.pdf.then(
       (pdf) => {
-        if (turn === this.#turn) this.#prepare(pdf, { cut: !whole, lacks });
-        else void pdf.close();
+        if (turn === this.#turn) this.#prepare(pdf, { opening, cut: !whole, lacks });
       },
       (error: unknown) => refuse(error instanceof Refused ? error.why : "broken"),
     );
@@ -154,30 +180,33 @@ export class Viewer {
 
   // Lays out the new document and has it draw what the reader will see. It takes the place of the one on screen once
   // that is drawn. The first document of a viewer has no one to wait for.
-  #prepare(pdf: Pdf, known: Pick<Opened, "cut" | "lacks">) {
+  #prepare(pdf: Pdf, known: Pick<Opened, "opening" | "cut" | "lacks">) {
     const pages: Pages = new Pages(pdf, {
       go: (goal) => this.#go(goal),
       changed: () => {
         if (pages === this.#shown?.pages) {
-          if (this.#goal !== null) this.#go(this.#goal);
+          if (this.#shown.goal !== null) this.#go(this.#shown.goal);
           this.#see(pages, this.#scroller.scrollTop);
         }
-        if (pages !== this.#next) return;
+        if (pages !== this.#next?.pages) return;
         const before = this.#shown;
-        const place = before?.place ?? { page: 0, part: -1 };
-        if (!pages.has(place.page + 1)) return;
-        const top = pages.rows.topOf(place);
+        const top = pages.topAt(
+          before?.place ?? { page: 0, part: -1 },
+          this.#scroller.clientHeight,
+        );
+        if (top === null) return;
         this.#see(pages, top);
         if (before !== null && !pages.drawn) return;
         this.#next = null;
-        this.#shown = { ...known, pages, place, outdated: false };
+        const place = pages.rows.placeAt(top);
+        this.#shown = { ...known, pages, place, outdated: false, goal: null };
         this.#scroller.replaceChildren(pages.node);
         this.#scroller.scrollTop = top;
-        void before?.pages.close();
+        ends(before);
         this.#stands(this.#shown);
       },
     });
-    this.#next = pages;
+    this.#next = { opening: known.opening, pages };
     pages.fit(this.#scroller.clientWidth, devicePixelRatio);
   }
 
@@ -197,7 +226,7 @@ export class Viewer {
   #fit() {
     const { clientWidth } = this.#scroller;
     if (clientWidth === 0) return;
-    this.#next?.fit(clientWidth, devicePixelRatio);
+    this.#next?.pages?.fit(clientWidth, devicePixelRatio);
     if (this.#shown === null) return;
     const { pages, place } = this.#shown;
     pages.fit(clientWidth, devicePixelRatio);
@@ -207,19 +236,19 @@ export class Viewer {
 
   // A page that is not laid out yet is gone to once it is.
   #go(goal: Place) {
-    const pages = this.#shown?.pages;
-    this.#goal = pages?.has(goal.page) === true ? null : goal;
-    if (pages !== undefined && this.#goal === null)
-      this.#scroller.scrollTop = pages.rows.topOf(goal);
+    if (this.#shown === null) return;
+    const { pages } = this.#shown;
+    this.#shown.goal = pages.has(goal.page) ? null : goal;
+    if (this.#shown.goal === null) this.#scroller.scrollTop = pages.rows.topOfDrawn(goal);
   }
 
   #drop() {
-    void this.#next?.close();
+    ends(this.#next);
     this.#next = null;
   }
 
   #end() {
-    void this.#shown?.pages.close();
+    ends(this.#shown);
     this.#shown = null;
     this.#scroller.replaceChildren();
   }

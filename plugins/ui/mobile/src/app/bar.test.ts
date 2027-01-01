@@ -19,7 +19,11 @@ const attempted = (command: Parameters<typeof Command.match>[0]) =>
     Command.match({ onSuccess: () => Component.noop, onFailure: () => Component.noop }),
   ) as never;
 
-const button = (name: string) => HtmlLocator.role("button", { name });
+// A host that answers and runs nothing says so in the name of its button, as VoiceOver reads it.
+const button = (name: string) =>
+  HtmlLocator.role("button", {
+    name: /^(Add a host|Manage|\d+ more hosts)$/u.test(name) ? name : `${name}. Nothing running`,
+  });
 
 // A host id is 64 hex digits.
 const id = (at: number) => at.toString(16).repeat(64);
@@ -50,7 +54,20 @@ const ready = (
 });
 
 const shows = (view: HostsView) =>
-  HtmlScene.make(BarPage, {}).pipe(Effect.map((scene) => scene.loaded("hosts", view)));
+  HtmlScene.make(BarPage, {}).pipe(
+    Effect.map((scene) =>
+      scene.loaded("hosts", view).loaded("counts", {
+        now: 0,
+        clock: { locale: "en-US", hour12: false, timeZone: "UTC" },
+        lines: Object.fromEntries(
+          (view._tag === "Ready" ? view.hosts : []).map((host) => [
+            host.hostId,
+            { _tag: "Connected", attention: { running: 0, waiting: [] } } as const,
+          ]),
+        ),
+      }),
+    ),
+  );
 
 const shownBy = (count: number, current: number) => {
   const list = hosts(count);
@@ -171,9 +188,9 @@ describe("the sheet", () => {
           .toExist()
           .expect(HtmlLocator.role("listitem"))
           .toHaveCount(6)
-          .expect(HtmlLocator.role("button", { name: "nest" }))
+          .expect(button("nest"))
           .toExist()
-          .expect(HtmlLocator.role("button", { name: "lab" }))
+          .expect(button("lab"))
           .toHaveAttribute("aria-current", "true")
           .expect(button("Add a host"))
           .toExist()
@@ -204,7 +221,7 @@ describe("the sheet", () => {
     Effect.gen(function* () {
       const scene = yield* shows(ready(hosts(3), id(0), true));
       scene
-        .click(HtmlLocator.role("button", { name: "lab" }))
+        .click(button("lab"))
         .resolve(SwitchHost, Component.noop)
         .loaded("hosts", ready(hosts(3), id(2), false))
         .expect(HtmlLocator.role("dialog", { name: "Hosts" }))

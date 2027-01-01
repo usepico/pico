@@ -5,6 +5,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HostsView, type RenameProblem } from "../page/api.ts";
+import { Clock } from "./api.ts";
 import { picturesOf } from "./mark-pictures.ts";
 import type { AppShell } from "./service/hosts.ts";
 
@@ -30,6 +31,10 @@ const Native = registerPlugin<{
   }) => Promise<void>;
   readonly close: () => Promise<void>;
   readonly closeForm: () => Promise<void>;
+  readonly pairings: () => Promise<unknown>;
+  readonly unpair: (value: { readonly hostId: string; readonly token: string }) => Promise<void>;
+  readonly counts: (value: { readonly waiting: Readonly<Record<string, number>> }) => Promise<void>;
+  readonly openSession: (value: { readonly hostId: string; readonly session: string }) => Promise<void>;
   readonly readAgain: () => Promise<void>;
   readonly startOver: () => Promise<void>;
   readonly scan: () => Promise<Text>;
@@ -40,6 +45,13 @@ const Native = registerPlugin<{
     listener: () => void,
   ) => Promise<unknown>;
 }>("Hosts");
+
+// ios/App/App/HostsPlugin.swift answers the pairings with their tokens only to this page.
+const PairingsView = Schema.Struct({
+  front: Schema.Boolean,
+  clock: Clock,
+  pairings: Schema.Array(Schema.Struct({ hostId: Schema.String, pairing: Schema.String })),
+});
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -76,6 +88,14 @@ export const nativeApp: AppShell = {
           : { _tag: "Failed", problem: messageOf(error) },
     }),
   remove: (hostId) => call(() => Native.remove({ hostId })),
+  pairings: call(() => Native.pairings()).pipe(
+    Effect.flatMap((answer) => Schema.decodeUnknownEffect(PairingsView)(answer)),
+    Effect.mapError(messageOf),
+  ),
+  unpair: (hostId, token) => call(() => Native.unpair({ hostId, token })),
+  online: Stream.fromEventListener(window, "online").pipe(Stream.as(undefined)),
+  tell: (waiting) => call(() => Native.counts({ waiting })),
+  openSession: (hostId, session) => call(() => Native.openSession({ hostId, session })),
   restore: call(() => Native.restore()),
   show: (hostId) => call(() => Native.show({ hostId })),
   switchTo: (hostId) => call(() => Native.show({ hostId, tell: true })),

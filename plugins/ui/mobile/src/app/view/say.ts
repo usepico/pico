@@ -5,8 +5,8 @@ import type { Waiting } from "../service/attention.ts";
 const DAY = 24 * 60 * 60 * 1000;
 
 // The calendar day of a time in the phone's time zone, as a number of days that compares and subtracts.
-const dayOf = (time: number) => {
-  const [year, month, day] = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" })
+const dayOf = (time: number, timeZone: string) => {
+  const [year, month, day] = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone })
     .format(time)
     .split("-")
     .map(Number);
@@ -19,12 +19,12 @@ export const needs = (count: number) => (count === 1 ? "1 needs you" : `${count}
 
 // "18:40" for a time today, the weekday for the last six days, and the date for an earlier one, in the phone's locale and
 // hour setting.
-export const sinceText = (since: number, now: number, { locale, hour12 }: Clock) => {
-  const days = dayOf(now) - dayOf(since);
+export const sinceText = (since: number, now: number, { locale, hour12, timeZone }: Clock) => {
+  const days = dayOf(now, timeZone) - dayOf(since, timeZone);
   if (days <= 0) {
-    return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hour12 }).format(since);
+    return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hour12, timeZone }).format(since);
   }
-  return new Intl.DateTimeFormat(locale, days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" }).format(since);
+  return new Intl.DateTimeFormat(locale, days < 7 ? { weekday: "long", timeZone } : { month: "short", day: "numeric", timeZone }).format(since);
 };
 
 // How long a session has waited, for a row of the sheet. since is the host's clock, so a wait is never negative.

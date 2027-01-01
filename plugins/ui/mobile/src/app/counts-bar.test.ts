@@ -1,0 +1,94 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Component from "effect/ui/Component";
+import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
+import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
+import { type HostRow, OpenSession, SwitchHost } from "@usepico/ui-mobile/api";
+import { BarPage } from "@usepico/ui-mobile/bar-page";
+import type { CountsView, Line } from "./api.ts";
+
+const id = (at: number) => at.toString(16).repeat(64);
+const names = ["Harbor", "gpu-box", "lab", "studio", "atlas", "nest"];
+const hostsOf = (count: number): ReadonlyArray<HostRow> =>
+  names.slice(0, count).map((name, at) => ({ hostId: id(at), name, hostName: name, paired: true, relays: [] }));
+const button = (name: string) => HtmlLocator.role("button", { name });
+
+const NOW = Date.UTC(2026, 11, 31, 20, 0);
+const asked = (session: string, minutes: number, about: string | null = null) => ({
+  session,
+  since: NOW - minutes * 60_000,
+  about,
+});
+const connected = (waiting: ReadonlyArray<ReturnType<typeof asked>>, running = 0): Line => ({
+  _tag: "Connected",
+  attention: { running, waiting },
+});
+
+const shows = (count: number, lines: Readonly<Record<number, Line>>, sheet = false) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(BarPage, {});
+    const list = hostsOf(count);
+    const counts: CountsView = {
+      now: NOW,
+      clock: { locale: "en-GB", hour12: false, timeZone: "UTC" },
+      lines: Object.fromEntries(list.map((host, at) => [host.hostId, lines[at] ?? { _tag: "Connecting" }])),
+    };
+    return scene
+      .loaded("hosts", { _tag: "Ready", hosts: list, current: id(0), pending: null, bar: "shown", sheet, form: false })
+      .loaded("counts", counts);
+  });
+
+describe("what the bar says of the other hosts", () => {
+  it.effect("puts a badge with the number of waiting sessions on a host's icon and says it to VoiceOver", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(3, { 0: connected([]), 1: connected([asked("s1", 2), asked("s2", 1)]), 2: connected([], 2) });
+      scene.expect(button("gpu-box. 2 need you")).toExist().expect(button("lab. 2 running")).toExist();
+    }),
+  );
+
+  it.effect("writes 99+ above 99, and carries the sum of the hosts behind +N", () =>
+    Effect.gen(function* () {
+      const many = Array.from({ length: 100 }, (_, i) => asked(`s${i}`, 5));
+      const scene = yield* shows(6, { 0: connected([]), 1: connected([]), 2: connected([]), 3: connected([]), 4: connected([asked("a", 3)]), 5: connected([asked("b", 2), asked("c", 1)]) });
+      scene.expect(button("2 more hosts. 3 need you")).toExist();
+      const big = yield* shows(2, { 1: connected(many) });
+      big.expect(button("gpu-box. 100 need you")).toExist();
+    }),
+  );
+
+  it.effect("opens the session that waits longest on a tap on a host with a badge, and only switches on one without", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(3, { 0: connected([]), 1: connected([asked("old", 9), asked("new", 1)]), 2: connected([]) });
+      scene.click(button("gpu-box. 2 need you")).resolve(OpenSession, Component.noop);
+      const plain = yield* shows(3, { 0: connected([]), 1: connected([]), 2: connected([]) });
+      plain.click(button("lab. Nothing running")).resolve(SwitchHost, Component.noop);
+    }),
+  );
+
+  it.effect("says the current host's state under its name, and counts its own waiting sessions there and nowhere else", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(2, { 0: connected([asked("own", 4)]), 1: connected([]) });
+      scene.expect(button("Host: Harbor. 1 needs you")).toExist();
+      scene.expect(HtmlLocator.role("heading", { name: "Needs you" })).toBeAbsent();
+    }),
+  );
+
+  it.effect("starts the sheet with Needs you, the oldest first across hosts, with the question, the host and how long it waits", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(3, { 0: connected([asked("own", 4)]), 1: connected([asked("g", 2, "Publish 2026.1231.1 to npm?")]), 2: connected([asked("l", 1)]) }, true);
+      scene.expect(HtmlLocator.role("heading", { name: "Needs you" })).toExist();
+      scene.expect(button("Publish 2026.1231.1 to npm?. gpu-box, waiting 2 min")).toExist();
+      scene.expect(button("Waiting for your answer. lab, waiting 1 min")).toExist();
+      scene.click(button("Waiting for your answer. lab, waiting 1 min")).resolve(OpenSession, Component.noop);
+    }),
+  );
+
+  it.effect("says each host's state at the right end of its row in the sheet", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows(4, { 0: connected([]), 1: { _tag: "Offline", since: NOW - 60_000 }, 2: { _tag: "Offline", since: null }, 3: { _tag: "Connecting" } }, true);
+      scene.expect(button("gpu-box. Offline since 19:59")).toExist();
+      scene.expect(button("lab. Offline")).toExist();
+      scene.expect(button("studio. Connecting…")).toExist();
+    }),
+  );
+});

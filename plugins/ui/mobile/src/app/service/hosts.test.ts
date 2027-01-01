@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -15,7 +16,7 @@ import { Saved } from "@usepico/ui-mobile/which-pico";
 // The app's own page over a phone whose app keeps what it is given, and fails when it is told to.
 const appShell = Effect.gen(function* () {
   const links = yield* Queue.unbounded<string>();
-  const changed = yield* Queue.unbounded<void>();
+  const changed = yield* PubSub.unbounded<void>();
   const kept = {
     delivered: [] as Array<ReadonlyArray<string>>,
     undeliverable: false,
@@ -33,7 +34,12 @@ const appShell = Effect.gen(function* () {
       sheet: false,
       form: false,
     }),
-    changes: Stream.fromQueue(changed),
+    changes: Stream.fromPubSub(changed),
+    pairings: Effect.succeed({ front: false, clock: { locale: "en-US", hour12: false, timeZone: "UTC" }, pairings: [] }),
+    unpair: () => Effect.void,
+    online: Stream.empty,
+    tell: () => Effect.void,
+    openSession: () => Effect.void,
     add: (pairing) =>
       Effect.suspend(() => {
         if (kept.broken !== undefined) return Effect.fail(kept.broken);
@@ -68,7 +74,7 @@ const appShell = Effect.gen(function* () {
     shell,
     kept,
     open: (link: string) => Queue.offer(links, link),
-    change: Queue.offer(changed, undefined),
+    change: PubSub.publish(changed, undefined),
   };
 });
 

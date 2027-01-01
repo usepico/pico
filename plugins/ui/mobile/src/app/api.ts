@@ -16,6 +16,7 @@ export type Line = typeof Line.Type;
 export const Clock = Schema.Struct({
   locale: Schema.String,
   hour12: Schema.Boolean,
+  timeZone: Schema.String,
 });
 export type Clock = typeof Clock.Type;
 

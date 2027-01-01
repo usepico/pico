@@ -189,7 +189,7 @@ const watch = (
 export const Counts = (shell: CountsShell) =>
   Effect.gen(function* () {
     const lines = yield* SubscriptionRef.make<Lines>({});
-    const clock = yield* Ref.make<PhoneClock>({ locale: "en-US", hour12: false });
+    const clock = yield* Ref.make<PhoneClock>({ locale: "en-US", hour12: false, timeZone: "UTC" });
     const online = yield* PubSub.unbounded<void>();
     // The connection each key has now, one at most, the ones that are closing, and the key each host's line was started for.
     const running = new Map<string, { readonly hostId: string; readonly fiber: Fiber.Fiber<void> }>();

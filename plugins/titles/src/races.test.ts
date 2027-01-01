@@ -18,6 +18,9 @@ import {
   storedTitles,
 } from "../test/titles.ts";
 
+const asked = (request: { readonly input: { readonly messages: ReadonlyArray<unknown> } }) =>
+  JSON.stringify(request.input.messages);
+
 const answerAll = (
   models: Effect.Success<typeof scriptedModels>,
   order: "oldest first" | "newest first",
@@ -26,8 +29,7 @@ const answerAll = (
     yield* settle;
     const held = Array.from(yield* Queue.takeAll(models.requests));
     for (const request of order === "oldest first" ? held : held.toReversed()) {
-      const asked = JSON.stringify(request.input.messages);
-      yield* reply(request, text(asked.includes("Question A2") ? "Title A2" : "Title A"));
+      yield* reply(request, text(asked(request).includes("Question A2") ? "Title A2" : "Title A"));
     }
     yield* settle;
   });

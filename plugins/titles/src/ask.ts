@@ -230,8 +230,8 @@ const attempt = (
           yield* Fiber.interrupt(old.fiber);
           requests.delete(session);
         }
-        if (exchange === undefined || exchange.first.input?.from !== ServerApi.name)
-          return undefined;
+        const input = exchange?.first.input;
+        if (exchange === undefined || input?.from !== ServerApi.name) return undefined;
         const { reply, first } = exchange;
         if (reply === undefined) return undefined;
         const {
@@ -239,7 +239,7 @@ const attempt = (
         } = yield* read({ session, where: kinds(titleKind), limit: 1 });
         if (stored !== undefined) return undefined;
         requests.set(session, { first: first.seq, reply: reply.seq, fiber: self });
-        return { input: first.input, first: first.seq, reply };
+        return { input, first: first.seq, reply };
       }),
     );
     if (request === undefined) return;

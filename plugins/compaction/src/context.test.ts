@@ -8,6 +8,7 @@ import { CompactionApi, type ContextUsage } from "@usepico/compaction/api";
 import { LoopApi } from "@usepico/loop/api";
 import { ModelRef, type Usage } from "@usepico/models/api";
 import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
@@ -140,9 +141,9 @@ describe("pico/compaction/context", () => {
           expect(yield* next).toStrictEqual(line(30_000));
           const second = yield* run(kit, 2, text("two", usage(64_000)));
           expect(yield* next).toStrictEqual(line(64_000));
-          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+          yield* rewindBefore(S1, second);
           expect(yield* next).toStrictEqual(line(30_000));
-          yield* Actions.call(RewindApi.actions.to, { session: S1, input: first });
+          yield* rewindBefore(S1, first);
           expect(yield* next).toBeNull();
         }),
       ),
@@ -298,7 +299,7 @@ describe("pico/compaction/context", () => {
   );
 });
 
-type Spec = (at: ReadonlyArray<Seq>) => { kind: string; key?: string; data: unknown };
+type Spec = (at: ReadonlyArray<Seq>, start?: Seq) => { kind: string; key?: string; data: unknown };
 
 const message =
   (n: number): Spec =>
@@ -337,9 +338,11 @@ const compacted =
     kind: "compaction",
     data: { upTo: at[upTo], summary: "summary" },
   });
+// Goes back to before the entry at input, which is the entry at input - 1, or start, the entry before
+// the first.
 const rewound =
   (input: number): Spec =>
-  (at) => ({ kind: "rewind", data: { input: at[input] } });
+  (at, start) => ({ kind: "rewind", data: { after: input === 0 ? start : at[input - 1] } });
 
 interface Case {
   readonly title: string;
@@ -413,10 +416,13 @@ describe("pico/compaction/context on the transcripts the trigger meets", () => {
         Effect.gen(function* () {
           yield* create();
           const at: Array<Seq> = [];
+          const start = (yield* Actions.call(TranscriptApi.actions.read, { session: S1, limit: 1 }))
+            .entries[0]?.seq;
+          if (start === undefined) return yield* Effect.die("the session has no entry");
           for (const spec of entries) {
             const written = yield* Actions.call(TranscriptApi.actions.write, {
               session: S1,
-              entries: [spec(at)] as never,
+              entries: [spec(at, start)] as never,
             });
             if (written._tag !== "Written") return yield* Effect.die(written);
             at.push(...written.seqs);
@@ -440,7 +446,7 @@ describe("pico/compaction/context on the transcripts the trigger meets", () => {
         Effect.gen(function* () {
           yield* run(kit, 1, text("one", usage(30_000)));
           const second = yield* run(kit, 2, text("two", usage(160_000)));
-          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+          yield* rewindBefore(S1, second);
         }),
     ],
     [
@@ -487,9 +493,17 @@ describe("pico/compaction/context on the transcripts the trigger meets", () => {
             yield* create();
             yield* run(kit, 1, text("one", usage(30_000)));
             const second = yield* run(kit, 2, text("two", usage(64_000)));
+            const {
+              entries: [before],
+            } = yield* Actions.call(TranscriptApi.actions.read, {
+              session: S1,
+              before: second,
+              order: "desc",
+              limit: 1,
+            });
             yield* Actions.call(TranscriptApi.actions.write, {
               session: S1,
-              entries: [{ kind: "rewind", data: { input: second } }],
+              entries: [{ kind: "rewind", data: { after: before?.seq ?? 0 } }],
             });
             const { next } = yield* watch();
             expect(yield* next).toMatchObject({ used: 64_000 });
@@ -551,7 +565,7 @@ describe("pico/compaction/context under rewinds that hide a lot", () => {
   const rewinds: ReadonlyArray<readonly [string, ReadonlyArray<number>]> = [
     ["one rewind", [0]],
     ["a rewind inside another", [100, 0]],
-    ["rewinds that overlap", [0, 150]],
+    ["two rewinds to the same place", [0, 0]],
   ];
 
   for (const [title, shape] of rewinds)
@@ -574,9 +588,11 @@ describe("pico/compaction/context under rewinds that hide a lot", () => {
               ]).flat(),
             );
             if (pairs._tag !== "Written") return yield* Effect.die(pairs);
-            const marks = shape.map((offset) => pairs.seqs[offset * 3] as Seq);
-            for (const input of marks) {
-              const done = yield* write([{ kind: "rewind", data: { input } }]);
+            const marks = shape.map(
+              (offset) => (offset === 0 ? base.seqs[1] : pairs.seqs[offset * 3 - 1]) as Seq,
+            );
+            for (const after of marks) {
+              const done = yield* write([{ kind: "rewind", data: { after } }]);
               if (done._tag !== "Written") return yield* Effect.die(done);
             }
             const { next } = yield* watch();

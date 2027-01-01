@@ -140,11 +140,28 @@ export const run = (
     });
   });
 
-// What pico/rewind writes: every entry from the input at seq up to this entry is hidden.
+// What pico/rewind writes when the conversation goes on after the entry before the input at seq.
 export const rewind = (session: SessionId, input: Seq) =>
+  Effect.gen(function* () {
+    const {
+      entries: [before],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      before: input,
+      order: "desc",
+      limit: 1,
+    });
+    return yield* Actions.call(TranscriptApi.actions.write, {
+      session,
+      entries: [{ kind: "rewind", data: { after: before?.seq ?? 0 } }],
+    });
+  });
+
+// What pico/rewind writes when the conversation goes on after the entry at seq.
+export const rewindAfter = (session: SessionId, after: Seq) =>
   Actions.call(TranscriptApi.actions.write, {
     session,
-    entries: [{ kind: "rewind", data: { input } }],
+    entries: [{ kind: "rewind", data: { after } }],
   });
 
 export const storedTitles = (session: SessionId) =>

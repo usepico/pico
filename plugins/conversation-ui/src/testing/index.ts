@@ -53,7 +53,7 @@ export const s1Entries: ReadonlyArray<NewEntry> = [
   { kind: "tool-result", data: { call: "c2", failed: true, text: "OUT-7" } },
   reply([{ type: "text", text: "done one" }]),
   { kind: "run-end", data: { _tag: "Done" } },
-  { kind: "rewind", data: { input: 2 } },
+  { kind: "rewind", data: { after: 1 } },
   { kind: "acme/todo", data: { items: ["a"] } },
   input(12, "again"),
   { kind: "run-start", data: {} },

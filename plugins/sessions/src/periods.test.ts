@@ -32,20 +32,29 @@ describe("periods", () => {
           ],
           end: done,
           settled: 19,
+          began: 2,
         },
       ],
-      open: false,
+      open: undefined,
     });
-    expect(periods(marks.filter(({ seq }) => seq > 19))).toStrictEqual({ closed: [], open: false });
+    expect(periods(marks.filter(({ seq }) => seq > 19))).toStrictEqual({
+      closed: [],
+      open: undefined,
+    });
   });
 
   it("closes a period at a run-end whose next run starts later, and leaves the next one open", () => {
     const marks = [start(2), said(6, "Tests are running as job S1."), end(7), start(9)];
     expect(periods(marks)).toStrictEqual({
       closed: [
-        { runs: [{ end: done, reply: "Tests are running as job S1." }], end: done, settled: 7 },
+        {
+          runs: [{ end: done, reply: "Tests are running as job S1." }],
+          end: done,
+          settled: 7,
+          began: 2,
+        },
       ],
-      open: true,
+      open: { began: 9 },
     });
     expect(
       periods([...marks, said(12, "2 tests fail: a.test.ts, b.test.ts"), end(13)].slice(3)),
@@ -55,9 +64,10 @@ describe("periods", () => {
           runs: [{ end: done, reply: "2 tests fail: a.test.ts, b.test.ts" }],
           end: done,
           settled: 13,
+          began: 9,
         },
       ],
-      open: false,
+      open: undefined,
     });
   });
 
@@ -80,8 +90,8 @@ describe("periods", () => {
       ]),
     ).toStrictEqual({
       closed: [
-        { runs: [{ end: interrupted, reply: "second" }], end: interrupted, settled: 6 },
-        { runs: [{ end: failed, reply: undefined }], end: failed, settled: 9 },
+        { runs: [{ end: interrupted, reply: "second" }], end: interrupted, settled: 6, began: 1 },
+        { runs: [{ end: failed, reply: undefined }], end: failed, settled: 9, began: 8 },
         {
           runs: [
             { end: failed, reply: undefined },
@@ -89,9 +99,10 @@ describe("periods", () => {
           ],
           end: done,
           settled: 15,
+          began: 11,
         },
       ],
-      open: false,
+      open: undefined,
     });
   });
 });

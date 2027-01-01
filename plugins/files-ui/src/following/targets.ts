@@ -94,8 +94,7 @@ class Watches {
     return listener;
   }
 
-  async sync(wanted: Interest) {
-    let every = true;
+  sync(wanted: Interest) {
     for (const [dir, held] of this.#open)
       if (!wanted.has(dir)) {
         release(dir, held.listener);
@@ -103,7 +102,7 @@ class Watches {
       }
     reopenStale();
     for (const [dir, interest] of wanted) {
-      if (this.#closed) return every;
+      if (this.#closed) return;
       const held = this.#open.get(dir);
       if (held !== undefined) {
         held.interest = interest;
@@ -114,10 +113,9 @@ class Watches {
         acquire(dir, listener);
         this.#open.set(dir, { listener, interest });
       } catch {
-        every = false;
+        continue;
       }
     }
-    return every;
   }
 
   close() {

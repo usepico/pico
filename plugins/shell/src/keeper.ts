@@ -159,6 +159,8 @@ export const keeper = (commands: Store) => {
   const startJob = (command: Command, session: SessionId) =>
     Effect.gen(function* () {
       if (yield* commands.isJob(command.dir)) return true;
+      const { start } = command.meta;
+      if (start === null) return yield* Effect.die("a command with a session has no start");
       const answer = yield* retried(
         Actions.call(
           JobsApi.actions.start,
@@ -166,6 +168,7 @@ export const keeper = (commands: Store) => {
             id: command.id,
             session,
             title: command.meta.title?.trim() || command.meta.command,
+            start,
             cancel: ShellApi.actions.stop.name,
           },
           { timeout: jobCallTimeout },

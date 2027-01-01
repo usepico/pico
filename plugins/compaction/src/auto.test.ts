@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
@@ -524,7 +524,7 @@ describe("a compaction written after the reply that filled the window", () => {
         const compacting = yield* Effect.forkChild(compact());
         yield* kit.answer(text("SUMMARY-1"));
         expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
-        yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+        yield* rewindBefore(S1, second);
         yield* kit.send(3, "third");
         yield* kit.answer(calling("c1", filled(0.8)));
         const { run, summary } = yield* runAndSummary(kit);

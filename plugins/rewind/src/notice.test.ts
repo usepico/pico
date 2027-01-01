@@ -88,10 +88,10 @@ describe("a notice in the requests of a rewound session", () => {
 });
 
 describe("visibilityOf", () => {
-  const ranges = rangesOf([{ seq: Seq.make(20), kind: "rewind", data: { input: 10 } }]);
+  const ranges = rangesOf([{ seq: Seq.make(20), kind: "rewind", data: { after: 9 } }]);
   const twice = rangesOf([
-    { seq: Seq.make(20), kind: "rewind", data: { input: 10 } },
-    { seq: Seq.make(30), kind: "rewind", data: { input: 22 } },
+    { seq: Seq.make(20), kind: "rewind", data: { after: 9 } },
+    { seq: Seq.make(30), kind: "rewind", data: { after: 24 } },
   ]);
   const input = (seq: number, data: object) => ({ seq: Seq.make(seq), kind: "input", data });
   const note = (seq: number, start: number) =>

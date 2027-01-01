@@ -55,6 +55,8 @@ export const cancelText = {
 };
 
 export const startText = {
+  beyond: (start: number, newest: number) =>
+    `start ${start} is beyond the session's newest entry ${newest}; pass the seq of the session's newest entry when the work began`,
   notOwnCancel: (owner: string, cancel: string) =>
     `cancel must name an action of ${owner}, the plugin that starts the job, such as ${owner}/stop; ${cancel} is not one`,
 };

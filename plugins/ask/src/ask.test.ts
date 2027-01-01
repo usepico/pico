@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { TranscriptApi, Seq } from "@usepico/transcript/api";
 import { AskApi } from "@usepico/ask/api";
 import {
@@ -374,10 +374,7 @@ describe("the answer", () => {
             const first = yield* to("The cheap one");
             yield* answer(models, text("ok"));
             yield* until(S1, runEnds(2));
-            yield* Actions.call(RewindApi.actions.to, {
-              session: S1,
-              input: first._tag === "Sent" ? first.seq : (0 as never),
-            });
+            yield* rewindBefore(S1, first._tag === "Sent" ? first.seq : (0 as never));
             const reopened = openAsk(yield* readAll(S1))?.seq === ask?.seq;
             const second = yield* to("The session's");
             const retry = yield* to("The session's");
@@ -428,10 +425,10 @@ describe("the answer", () => {
             yield* answer(models, text("fine"));
             yield* until(S1, runEnds(3));
             const movedOn = yield* to(second?.seq ?? 0);
-            const rewound = yield* Actions.call(RewindApi.actions.to, {
-              session: S1,
-              input: (yield* readAll(S1)).find(({ kind }) => kind === "input")?.seq ?? (0 as never),
-            });
+            const rewound = yield* rewindBefore(
+              S1,
+              (yield* readAll(S1)).find(({ kind }) => kind === "input")?.seq ?? (0 as never),
+            );
             const hidden = yield* to(second?.seq ?? 0);
             const none = yield* to(9_999);
             const inputs = (yield* readAll(S1)).filter(({ kind }) => kind === "input").length;

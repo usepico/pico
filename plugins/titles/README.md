@@ -20,4 +20,4 @@ Session 2, a caller sets "Another title"             →  AlreadyTitled, title s
 ## Watch out
 
 - A model writes a title only when a client of pico/server sent the first message that is not a notice, and no title is stored. A session `pico/sessions` starts keeps the title its caller set.
-- A rewind of the first message makes the next message the first.
+- An edit of the first message makes the new message the first. A return to a version that holds the old one makes the old one the first again.

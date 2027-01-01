@@ -1888,7 +1888,7 @@ catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "takes the ed
 [[mutant]]
 id = 'composer-ui: a message that is no longer in the session looks sent'
 file = 'plugins/composer-ui/src/ui/sending.ts'
-find = 'if (taken._tag === "NotAnInput")'
+find = 'if (taken._tag === "NotAPlace")'
 replace = 'if (taken._tag === "none")'
 catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows a message that is no longer in the session as unsent, and sends nothing" }
 
@@ -1928,6 +1928,13 @@ replace = 'PastedFiles().pipe(Mount.map(() => ComposerMessage.Attached({ files: 
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up" }
 
 [[mutant]]
+id = 'composer-ui: an edit goes on after the edited message instead of the entry before it'
+file = 'plugins/composer-ui/src/ui/sending.ts'
+find = 'after: before.seq,'
+replace = 'after: replaces,'
+catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = 'takes the edited input back and then sends the new message, and the field gets back what it held before the edit' }
+
+[[mutant]]
 id = 'composer-ui: a thumbnail does not say the name of its file'
 file = 'plugins/composer-ui/src/ui/device.ts'
 find = '''.attr("alt", name)'''
@@ -1954,3 +1961,10 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'earlier: draft.earlier ?? [],'
 replace = 'earlier: [],'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }
+
+[[mutant]]
+id = 'composer-ui: an edit of a seq that is no entry of the session is sent after the newest entry'
+file = 'plugins/composer-ui/src/ui/sending.ts'
+find = 'edited?.seq !== replaces || before === undefined'
+replace = 'before === undefined'
+catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows an edit of a seq past the session's end as unsent, takes nothing back and sends nothing" }

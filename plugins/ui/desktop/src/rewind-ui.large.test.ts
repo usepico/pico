@@ -126,9 +126,8 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           (text) => text.trim() === "half a thought",
         );
         const after = yield* entries;
-        expect(after.filter(({ kind }) => kind === "rewind").map(({ data }) => data)).toStrictEqual(
-          [{ input: b }],
-        );
+        const rewinds = after.filter(({ kind }) => kind === "rewind").map(({ data }) => data);
+        expect(rewinds).toStrictEqual([{ after: before.findLast(({ seq }) => seq < b)?.seq }]);
         expect(
           after.filter(({ kind, data }) => kind === "input" && data.text === "B2"),
         ).toHaveLength(1);

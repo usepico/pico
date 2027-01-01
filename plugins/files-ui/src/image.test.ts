@@ -190,6 +190,29 @@ describe("the image view", () => {
       }),
   );
 
+  it.effect(
+    "says a JPEG that does not end with its end marker cannot be shown, though the browser decodes it, and draws one with zero padding after the marker",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        const whole = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9, 0, 0);
+        const cut = whole.slice(0, 6);
+        for (const [path, bytes] of [
+          ["/w/whole.jpg", whole],
+          ["/w/cut.jpg", cut],
+        ] as const) {
+          yield* world.file(path, bytes);
+          yield* world.state(path, image(path, bytes.length));
+        }
+        const a = yield* show({ path: "/w/whole.jpg" }, world);
+        const b = yield* show({ path: "/w/cut.jpg" }, world);
+        yield* settled(() => imgOf(a.element) !== null);
+        yield* settled(() => b.element.textContent?.includes(said) === true);
+        expect(imgOf(b.element)).toBe(null);
+      }),
+  );
+
   it.effect("judges an SVG by whether the browser loads it", () =>
     Effect.gen(function* () {
       yield* browser;

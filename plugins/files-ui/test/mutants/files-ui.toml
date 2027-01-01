@@ -2005,14 +2005,14 @@ id = 'files-ui: a PNG without its IEND chunk is drawn'
 file = 'plugins/files-ui/src/ui/pictures/object-url.ts'
 find = 'if (type === "image/png") return !endsWith(data, [0x49, 0x45, 0x4e, 0x44], 4);'
 replace = 'if (type === "image/png") return false;'
-catcher = { test = 'plugins/files-ui/src/object-url.test.ts', title = "is a PNG that does not end with its IEND chunk" }
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a PNG without its IEND chunk cannot be shown, though the browser decodes it" }
 
 [[mutant]]
 id = 'files-ui: a JPEG without its end marker is drawn'
 file = 'plugins/files-ui/src/ui/pictures/object-url.ts'
 find = 'return !endsWith(data.subarray(0, end), [0xff, 0xd9]);'
 replace = 'return false;'
-catcher = { test = 'plugins/files-ui/src/object-url.test.ts', title = "is a JPEG that does not end with its end marker, before any zero padding" }
+catcher = { test = 'plugins/files-ui/src/image.test.ts', title = "says a JPEG that does not end with its end marker cannot be shown, though the browser decodes it, and draws one with zero padding after the marker" }
 
 [[mutant]]
 id = 'files-ui: the cut check is left out of the verdict'

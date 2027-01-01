@@ -80,7 +80,7 @@ export const pdf = (text = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n") 
   new TextEncoder().encode(text);
 
 // What a browser does with a picture, for a page in happy-dom: it hands out object URLs, and draws a picture
-// unless its bytes hold 0xff. createImageBitmap judges a picture that is not an SVG, and the load or error of
+// unless its last byte is 0xff. createImageBitmap judges a picture that is not an SVG, and the load or error of
 // an image judges an SVG whose text holds "broken". Everything is put back when the scope ends.
 export const browser = Effect.gen(function* () {
   const live = new Map<string, Blob>();
@@ -104,7 +104,7 @@ export const browser = Effect.gen(function* () {
   };
   globalThis.createImageBitmap = async (source: ImageBitmapSource) => {
     const bytes = new Uint8Array(await (source as Blob).arrayBuffer());
-    if (bytes.includes(0xff)) throw new DOMException("cannot decode", "InvalidStateError");
+    if (bytes.at(-1) === 0xff) throw new DOMException("cannot decode", "InvalidStateError");
     return { close: () => undefined } as ImageBitmap;
   };
   globalThis.Image = class {

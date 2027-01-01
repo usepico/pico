@@ -6,7 +6,7 @@ const endsWith = (data: Uint8Array, tail: ReadonlyArray<number>, skip = 0) =>
 
 // WebKit decodes a cut PNG or JPEG without error on createImageBitmap, load and decode, so these two are
 // judged by their last bytes: a PNG ends with its IEND chunk and a JPEG with its end marker, maybe before zero padding.
-export const isCut = (data: Uint8Array) => {
+const isCut = (data: Uint8Array) => {
   const type = pictureType(data);
   if (type === "image/png") return !endsWith(data, [0x49, 0x45, 0x4e, 0x44], 4);
   if (type === "image/jpeg") {

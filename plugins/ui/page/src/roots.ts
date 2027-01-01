@@ -21,6 +21,7 @@ export type Plan =
   | {
       readonly _tag: "Show";
       readonly key: string;
+      readonly mounts: string;
       readonly feature: string;
       readonly context: Context.Context<never>;
       readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
@@ -51,7 +52,8 @@ export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effec
       key: `${tab.feature} ${props} missing`,
       text: `no plugin provides ${tab.feature}`,
     });
-  const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature} ${props}`;
+  const mounts = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature}`;
+  const key = `${mounts} ${props}`;
   const providers = [...new Set(chosen.map(([, { plugin }]) => plugin))];
   return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe(
     Effect.match({
@@ -63,6 +65,7 @@ export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effec
       onSuccess: (decoded): Plan => ({
         _tag: "Show",
         key,
+        mounts,
         feature: tab.feature,
         context,
         hold: Effect.map(
@@ -80,9 +83,12 @@ const mounted = (
   element: HTMLElement,
   id: string,
   arrivals: ReturnType<typeof makeArrivals>,
-): Effect.Effect<unknown, never, Scope.Scope> =>
+): Effect.Effect<(next: Plan) => void, never, Scope.Scope> =>
   plan._tag === "Problem"
-    ? BrowserHost.mountEffect(Problem, { text: plan.text }, element, { head: false, key: id })
+    ? Effect.as(
+        BrowserHost.mountEffect(Problem, { text: plan.text }, element, { head: false, key: id }),
+        () => {},
+      )
     : Effect.contextWith((window: Context.Context<Scope.Scope>) =>
         BrowserHost.mountEffect(
           FeatureRoot,
@@ -93,6 +99,9 @@ const mounted = (
             key: id,
           },
         ).pipe(
+          Effect.map((root) => (next: Plan) => {
+            if (next._tag === "Show") root.setProps({ feature: next.feature, props: next.props });
+          }),
           // The rest of the window's context leads to the device database, so a plugin's components
           // get none of it.
           Effect.setContext(
@@ -112,12 +121,21 @@ const mounted = (
 interface Shown {
   readonly element: HTMLElement;
   tab: Tab | undefined;
-  root: { readonly key: string; readonly scope: Scope.Closeable } | undefined;
+  root:
+    | {
+        key: string;
+        readonly mounts: string | undefined;
+        readonly scope: Scope.Closeable;
+        readonly update: (plan: Plan) => void;
+      }
+    | undefined;
 }
 
 // The content of every tab, each a root of its own in an element that stays the tab's for as long as
 // the tab exists, wherever the layout moves it. A root keeps its state while its plan keeps its
-// key, and holds the layers of the plugins whose Features it has while it shows a Feature.
+// key, which holds the props, and holds the layers of the plugins whose Features it has while it shows
+// a Feature. `follow` is `show` for a tab whose draft moved to another session: its root takes the new
+// props and keeps its elements and its state.
 export const makeTabRoots = Effect.gen(function* () {
   const outer = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);
@@ -134,18 +152,37 @@ export const makeTabRoots = Effect.gen(function* () {
       return root === undefined ? Effect.void : Scope.close(root.scope, Exit.void);
     });
 
-  const replan = (id: string, entry: Shown) =>
+  const replan = (id: string, entry: Shown, following: boolean) =>
     Effect.gen(function* () {
       if (plugins === undefined || entry.tab === undefined) return;
       const plan = yield* planRoot(plugins, entry.tab);
       if (entry.root?.key === plan.key) return;
+      if (following && plan._tag === "Show" && entry.root?.mounts === plan.mounts) {
+        entry.root.key = plan.key;
+        return entry.root.update(plan);
+      }
       yield* unmount(entry);
       const scope = yield* Scope.fork(outer, "sequential");
       const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;
       if (!held) return yield* Scope.close(scope, Exit.void);
-      yield* mounted(plan, entry.element, id, arrivals).pipe(Scope.provide(scope));
-      entry.root = { key: plan.key, scope };
+      const update = yield* mounted(plan, entry.element, id, arrivals).pipe(Scope.provide(scope));
+      entry.root = {
+        key: plan.key,
+        mounts: plan._tag === "Show" ? plan.mounts : undefined,
+        scope,
+        update,
+      };
     });
+
+  const showTab = (id: string, tab: Tab, following: boolean) =>
+    lock.withPermits(1)(
+      Effect.suspend(() => {
+        const entry = shown.get(id);
+        if (entry === undefined) return Effect.void;
+        entry.tab = tab;
+        return replan(id, entry, following);
+      }),
+    );
 
   return {
     arrive: arrivals.give,
@@ -158,20 +195,15 @@ export const makeTabRoots = Effect.gen(function* () {
       shown.set(id, { element, tab: undefined, root: undefined });
       return element;
     },
-    show: (id: string, tab: Tab) =>
-      lock.withPermits(1)(
-        Effect.suspend(() => {
-          const entry = shown.get(id);
-          if (entry === undefined) return Effect.void;
-          entry.tab = tab;
-          return replan(id, entry);
-        }),
-      ),
+    show: (id: string, tab: Tab) => showTab(id, tab, false),
+    follow: (id: string, tab: Tab) => showTab(id, tab, true),
     showPlugins: (list: ReadonlyArray<Plugin>) =>
       lock.withPermits(1)(
         Effect.suspend(() => {
           plugins = list;
-          return Effect.forEach(shown, ([id, entry]) => replan(id, entry), { discard: true });
+          return Effect.forEach(shown, ([id, entry]) => replan(id, entry, false), {
+            discard: true,
+          });
         }),
       ),
     keepOnly: (live: (id: string) => boolean) =>

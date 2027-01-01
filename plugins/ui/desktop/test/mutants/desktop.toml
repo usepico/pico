@@ -704,20 +704,6 @@ replace = 'Layer.empty.pipe('
 catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
 
 [[mutant]]
-id = "desktop focus: a field of lines is given no selection when a tab builds again"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'else if (field.isContentEditable) {'
-replace = 'else if (false) {'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "gives a field of lines the selection it had across the lines when the tab builds again" }
-
-[[mutant]]
-id = "desktop focus: the selection of a field of lines is not remembered when a tab builds again"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = 'if (!field.isContentEditable || selection?.anchorNode == null || selection.focusNode == null)'
-replace = 'if (true || selection?.anchorNode == null || selection.focusNode == null)'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "gives a field of lines the selection it had across the lines when the tab builds again" }
-
-[[mutant]]
 id = "desktop tabs: a tab that moves to another Space is told as closed"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
 find = '''
@@ -1199,16 +1185,6 @@ file = 'plugins/ui/desktop/src/page/layout/follow.ts'
 find = 'panel.api.updateParameters(tab.value);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "shows the draft at its new id in the place it had, saves that layout, and leaves the other tabs as they are" }
-
-[[mutant]]
-id = "desktop window: a tab that follows its draft loses the focus"
-file = 'plugins/ui/desktop/src/page/layout/focus.ts'
-find = '''
-    field?.focus();
-    if (field !== null'''
-replace = '''
-    if (field !== null'''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "keeps the focus on a field that is not the home of the tab that had it" }
 
 [[mutant]]
 id = "desktop window: the tabs do not follow the drafts that move"
@@ -3319,3 +3295,10 @@ file = 'plugins/ui/desktop/src/page/layout/presets/empty-panel.ts'
 find = '''root.toggleAttribute("data-pending", blank && host.pending());'''
 replace = '''root.toggleAttribute("data-pending", false);'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/presets/first-open.test.ts', title = "lays out the preset the hook names once its plugin has loaded, saves nothing before, and shows no tab or sidebar of its own beforehand" }
+
+[[mutant]]
+id = "desktop window: a tab that follows its draft is built again"
+file = 'plugins/ui/desktop/src/page/layout/follow.ts'
+find = 'window.roots.follow(panel.id, tab.value)'
+replace = 'window.roots.show(panel.id, tab.value)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = "keeps the field of a tab that had the focus, with its selection across the lines" }

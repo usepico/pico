@@ -387,4 +387,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       }).pipe(Effect.scoped),
     300_000,
   );
+
+  it.effect(
+    "clears the news of an older session clicked after a newer one, when it replaces the newer one in the same tab",
+    () =>
+      Effect.gen(function* () {
+        const { home, make, send } = yield* start;
+        for (const session of [done, seen]) yield* make(session);
+        yield* send(done, "say: older");
+        yield* Effect.sleep("2 seconds");
+        yield* send(seen, "say: newer");
+        const window = yield* openWindow(home);
+        yield* pickTree(window);
+        yield* marksAre(window, [done, seen], ["unread", "unread"]);
+        yield* press(sessionRow(window, seen));
+        yield* markIs(window, seen, null);
+        yield* press(sessionRow(window, done));
+        yield* promise(() => conversationOf(window, done).waitFor());
+        expect((yield* panels(window)).flat()).toHaveLength(1);
+        yield* markIs(window, done, null);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
 });

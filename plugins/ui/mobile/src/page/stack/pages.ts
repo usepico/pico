@@ -282,7 +282,7 @@ export const showStack = (
           for (const { page, tab } of pages) {
             if (tab === undefined) continue;
             tabTitles.show(page.id, tab);
-            yield* roots.show(page.id, tab);
+            yield* roots.follow(page.id, tab);
           }
           store.save(stack.slice(1).map(({ tab }) => tab));
           tell();

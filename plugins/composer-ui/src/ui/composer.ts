@@ -251,7 +251,14 @@ export const ComposerView = Html.component({
                   .on("entered", ({ held }) =>
                     held ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
                   )
-                  .onMount(MessageEditor({ session, text: draft.text, seen })),
+                  .onMount(
+                    MessageEditor({
+                      session,
+                      earlier: draft.earlier ?? [],
+                      text: draft.text,
+                      seen,
+                    }),
+                  ),
                 h.div
                   .class(styles.row)
                   .attr("data-testid", "composer-ui/row")

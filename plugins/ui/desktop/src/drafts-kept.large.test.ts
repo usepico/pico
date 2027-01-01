@@ -376,8 +376,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* run(
           window,
           `INSERT INTO device_drafts
-           SELECT pico, '${never}', '{"start":{"workspace":"01KDVDNA006WS0A7AS7VS1W0W1","model":null},"text":"new","images":[],"messages":[]}'
-           FROM device_drafts WHERE session = '${a}'`,
+           SELECT pico, '${never}', '{"session":"${never}","start":{"workspace":"01KDVDNA006WS0A7AS7VS1W0W1","model":null},"text":"new","images":[],"messages":[]}'
+           FROM device_drafts WHERE id = '${a}'`,
         );
         yield* remove(a);
         yield* settled(kept(window), ({ drafts }) => !drafts.includes(a));

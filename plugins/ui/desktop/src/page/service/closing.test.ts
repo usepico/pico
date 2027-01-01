@@ -159,7 +159,9 @@ it.effect(
       yield* Deferred.succeed(busy, undefined);
       yield* turns;
       expect(asked.answered).toBe(true);
-      const rows = yield* sql<{ readonly session: string }>`SELECT session FROM device_drafts`;
+      const rows = yield* sql<{
+        readonly session: string;
+      }>`SELECT draft ->> 'session' AS session FROM device_drafts`;
       expect(rows.map((row) => row.session)).toStrictEqual([fresh]);
     }).pipe(Effect.scoped),
 );

@@ -289,19 +289,22 @@ describe("a draft that moves to another id", () => {
             const handed = window.leave();
             yield* window.close;
             if (when !== "before the database ran the move")
-              yield* sql`UPDATE device_drafts SET session = ${s2} WHERE session = ${s1}`;
+              yield* sql`UPDATE device_drafts SET draft = json_set(draft, '$.session', ${s2}) WHERE id = ${s1}`;
             for (const statement of handed) yield* sql.unsafe(...statement.compile());
           }
 
           const next = yield* openDrafts(file);
           const all = (yield* allOf(next)) ?? [];
-          expect(all.map(({ session, text }) => [session, text])).toStrictEqual([[s2, "hello!"]]);
+          const where = when === "after the window switched" ? s2 : s1;
+          expect(all.map(({ session, text }) => [session, text])).toStrictEqual([
+            [where, "hello!"],
+          ]);
           expect(all[0]?.messages.map(({ text, state }) => [text, state._tag])).toStrictEqual([
             ["sent one", "Interrupted"],
           ]);
-          expect(yield* textOf(next, s2, a)).toBe("image/png: image a");
-          expect(yield* textOf(next, s2, b?.[0])).toBe("image/png: image b");
-          expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([s2]);
+          expect(yield* textOf(next, where, a)).toBe("image/png: image a");
+          expect(yield* textOf(next, where, b?.[0])).toBe("image/png: image b");
+          expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([where]);
         }).pipe(Effect.scoped),
     );
 });

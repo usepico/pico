@@ -1,30 +1,34 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as Struct from "effect/Struct";
 import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Draft, DraftImageId, isEmpty } from "@usepico/ui/client";
 import draftTables from "./migrations/0001-drafts.ts";
 
+// The row of a draft, which stays the same while its session changes: the session it began with.
+export const DraftId = SessionId.pipe(Schema.brand("DraftId"));
+export type DraftId = typeof DraftId.Type;
+
 // A draft as the window holds it. The row of a discarded one stays, with its images, until the next
 // window starts, so that a restore only has to store it as a draft again.
 export interface Held {
+  readonly id: DraftId;
   readonly draft: Draft;
   readonly discarded: boolean;
 }
 
 const DraftJson = Schema.fromJsonString(
   Schema.Struct({
-    ...Struct.omit(Draft.fields, ["session"]),
+    ...Draft.fields,
     discarded: Schema.optionalKey(Schema.Boolean),
   }),
 );
 const encodeDraft = Schema.encodeSync(DraftJson);
-const encodeSessions = Schema.encodeSync(Schema.fromJsonString(Schema.Array(SessionId)));
+const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(DraftId)));
 const decodeRow = Schema.decodeUnknownEffect(
   Schema.Struct({
-    session: SessionId,
+    id: DraftId,
     draft: DraftJson,
     stored: Schema.fromJsonString(Schema.Array(DraftImageId)),
   }),
@@ -46,9 +50,9 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
   `.pipe(
     Effect.catch((error) => Effect.logWarning("the discarded drafts could not be removed", error)),
     Effect.andThen(sql`
-    SELECT session, draft, (
+    SELECT id, draft, (
       SELECT json_group_array(image) FROM device_draft_images AS images
-      WHERE images.pico = device_drafts.pico AND images.session = device_drafts.session
+      WHERE images.pico = device_drafts.pico AND images.draft = device_drafts.id
     ) AS stored
     FROM device_drafts WHERE pico = ${pico}
   `),
@@ -59,37 +63,30 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
       ),
     ),
     Effect.map(([read]) =>
-      read.flatMap(({ session, draft: { discarded, ...draft }, stored }) =>
-        discarded === true ? [] : [{ draft: { session, ...draft }, stored }],
+      read.flatMap(({ id, draft: { discarded, ...draft }, stored }) =>
+        discarded === true ? [] : [{ id, draft, stored }],
       ),
     ),
   ),
   // The one statement that stores the draft as it is now.
-  save: ({ draft, discarded }: Held) =>
+  save: ({ id, draft, discarded }: Held) =>
     isEmpty(draft)
-      ? sql`DELETE FROM device_drafts WHERE pico = ${pico} AND session = ${draft.session}`
+      ? sql`DELETE FROM device_drafts WHERE pico = ${pico} AND id = ${id}`
       : sql`
-          INSERT INTO device_drafts (pico, session, draft)
-          VALUES (${pico}, ${draft.session}, ${encodeDraft(discarded ? { ...draft, discarded } : draft)})
-          ON CONFLICT (pico, session) DO UPDATE SET draft = excluded.draft
+          INSERT INTO device_drafts (pico, id, draft)
+          VALUES (${pico}, ${id}, ${encodeDraft(discarded ? { ...draft, discarded } : draft)})
+          ON CONFLICT (pico, id) DO UPDATE SET draft = excluded.draft
         `,
-  // Moves the stored draft of from, and with it its images, to the session of the draft that is given and
-  // stores that draft there; answers the row it changed, none when the database did not hold from.
-  move: (from: SessionId, draft: Draft) => sql`
-    UPDATE device_drafts SET session = ${draft.session}, draft = ${encodeDraft(draft)}
-    WHERE pico = ${pico} AND session = ${from}
-    RETURNING session
-  `,
   // The page that goes adds an image again that a write under way may have added.
-  addImage: (session: SessionId, image: DraftImageId, type: string, bytes: Uint8Array) => sql`
-    INSERT INTO device_draft_images (pico, session, image, type, bytes)
-    VALUES (${pico}, ${session}, ${image}, ${type}, ${bytes})
+  addImage: (draft: DraftId, image: DraftImageId, type: string, bytes: Uint8Array) => sql`
+    INSERT INTO device_draft_images (pico, draft, image, type, bytes)
+    VALUES (${pico}, ${draft}, ${image}, ${type}, ${bytes})
     ON CONFLICT DO NOTHING
   `,
-  image: (session: SessionId, image: DraftImageId) =>
+  image: (draft: DraftId, image: DraftImageId) =>
     sql`
       SELECT type, bytes FROM device_draft_images
-      WHERE pico = ${pico} AND session = ${session} AND image = ${image}
+      WHERE pico = ${pico} AND draft = ${draft} AND image = ${image}
     `.pipe(
       Effect.flatMap(decodeImages),
       Effect.map(([row]) => (row === undefined ? null : new Blob([row.bytes], { type: row.type }))),
@@ -102,9 +99,9 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
     INSERT INTO device_last_models (pico, model) VALUES (${pico}, ${encodeModel(model)})
     ON CONFLICT (pico) DO UPDATE SET model = excluded.model
   `,
-  forget: (sessions: ReadonlyArray<SessionId>) => sql`
+  forget: (drafts: ReadonlyArray<DraftId>) => sql`
     DELETE FROM device_drafts
-    WHERE pico = ${pico} AND session IN (SELECT value FROM json_each(${encodeSessions(sessions)}))
+    WHERE pico = ${pico} AND id IN (SELECT value FROM json_each(${encodeIds(drafts)}))
   `,
 });
 

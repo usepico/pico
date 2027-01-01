@@ -95,6 +95,27 @@ const saying = (word: string) =>
     message: Schema.Never,
   }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(word) });
 
+class Note extends Feature.Service<Note>()("acme/note/page", {
+  props: Schema.Struct({ name: Schema.String }),
+}) {}
+
+// Says its name above a field that holds what was typed.
+const noteFrom = () =>
+  pluginFrom("acme/note", {
+    features: Note.toLayer(
+      Html.component({
+        name: "Note",
+        props: Note.props,
+        model: Schema.Struct({}),
+        message: Schema.Never,
+      }).make({
+        init: () => ({}),
+        update: ($) => $.model,
+        view: (h) => h.div.children(h.p(h.props.name), h.input.attr("aria-label", "Draft")),
+      }),
+    ),
+  });
+
 // A plugin whose features layer built features and whose replaces layer built replaces.
 const pluginFrom = (
   plugin: string,
@@ -337,6 +358,61 @@ describe("the content of a tab", () => {
         yield* settled(() => input() !== null);
         yield* roots.keepOnly(() => false);
         expect([element.isConnected, holders]).toStrictEqual([false, 0]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "builds its root again for other props with show, and keeps its root for them with follow, also through a later showPlugins",
+    () =>
+      Effect.gen(function* () {
+        const note = yield* noteFrom();
+        const roots = yield* makeTabRoots;
+        const element = roots.elementOf("t1");
+        document.body.append(element);
+        const field = () => element.querySelector("input");
+        const says = () => element.querySelector("p")?.textContent;
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "a" } });
+        yield* roots.showPlugins([note]);
+        yield* settled(() => says() === "a");
+        const first = field();
+
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "b" } });
+        yield* settled(() => says() === "b");
+        expect(field() === first).toBe(false);
+
+        const second = field();
+        if (second !== null) second.value = "typed";
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { name: "c" } });
+        yield* settled(() => says() === "c");
+        expect([field() === second, field()?.value]).toStrictEqual([true, "typed"]);
+
+        yield* roots.showPlugins([note]);
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "c" } });
+        expect([says(), field() === second]).toStrictEqual(["c", true]);
+
+        yield* roots.show("t1", { feature: "acme/note/page", props: { name: "d" } });
+        yield* settled(() => says() === "d");
+        expect(field() === second).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows the props a tab follows to when its root is not mounted yet, or shows why it cannot",
+    () =>
+      Effect.gen(function* () {
+        const note = yield* noteFrom();
+        const roots = yield* makeTabRoots;
+        const element = roots.elementOf("t1");
+        document.body.append(element);
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { name: "late" } });
+        yield* roots.showPlugins([note]);
+        yield* settled(() => element.querySelector("p")?.textContent === "late");
+
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { nme: "x" } });
+        yield* settled(() => element.textContent?.startsWith("invalid props") === true);
+        yield* roots.follow("t1", { feature: "acme/note/page", props: { name: "back" } });
+        yield* settled(() => element.querySelector("p")?.textContent === "back");
+        expect(element.querySelector("input")).not.toBeNull();
       }).pipe(Effect.scoped),
   );
 

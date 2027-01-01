@@ -96,11 +96,16 @@ const emptyDoc = (doc: { readonly content: { readonly size: number } }) => doc.c
 
 // The message field: a ProseMirror editor of plain text on the element the view renders, which is the
 // element that takes the focus. `text` is what the draft shows and `seen` the number of the last change of
-// the editor whose text the draft holds.
+// the editor whose text the draft holds. A session whose draft had the one before it in `earlier` is the same draft.
 export const MessageEditor = Mount.make(
   "pico/composer-ui/MessageEditor",
   {
-    args: { session: SessionId, text: Schema.String, seen: Schema.Finite },
+    args: {
+      session: SessionId,
+      earlier: Schema.Array(SessionId),
+      text: Schema.String,
+      seen: Schema.Finite,
+    },
   },
   (node: typeof EditorView.prototype.dom, args, changes) =>
     Effect.gen(function* () {
@@ -280,10 +285,13 @@ export const MessageEditor = Mount.make(
         const { doc, selection } = view.state;
         const current = textOf(doc);
         if (shown.session !== session) {
+          const moved = shown.earlier.includes(session);
           session = shown.session;
-          latest = 0;
-          install(stateOf(shown.text));
-          return;
+          if (!moved) {
+            latest = 0;
+            install(stateOf(shown.text));
+            return;
+          }
         }
         if (!takesDraft(latest, shown.seen, current, shown.text)) return;
         const atEnd =

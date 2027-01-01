@@ -214,8 +214,8 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "is the Feature 
 [[mutant]]
 id = "page roots: a root keeps its key when a plugin changes"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature} ${props}`;'
-replace = 'const key = `${tab.feature} ${props}`;'
+find = 'const mounts = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature}`;'
+replace = 'const mounts = `${tab.feature}`;'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps its key while the plugins whose Features it has keep their code, and changes it when any of them changes, comes or goes" }
 
 [[mutant]]
@@ -228,8 +228,8 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "shows a Feature
 [[mutant]]
 id = "page roots: a plugin whose Feature the window does not choose remounts every tab"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature} ${props}`;'
-replace = 'const key = `${loadedByName(plugins).map((plugin) => `${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature} ${props}`;'
+find = 'const mounts = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature}`;'
+replace = 'const mounts = `${loadedByName(plugins).map((plugin) => `${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature}`;'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps its element and state while a plugin that provides no Feature, only a Feature outside its name, or a replacement that does not apply comes or goes, and shows afresh when a Feature the window chooses changes" }
 
 [[mutant]]
@@ -1248,10 +1248,10 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 id = "page drafts: each change is written behind the others"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-          unwritten.set(session, each);
+          unwritten.set(each.id, each);
           Queue.offerUnsafe(writes, write);'''
 replace = '''
-          unwritten.set(session, each);
+          unwritten.set(each.id, each);
           Queue.offerUnsafe(writes, Effect.ignore(table.save(each)));'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'is there in the same task, also while the database is busy, and the writes behind a slow one are one' }
 
@@ -1296,10 +1296,10 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 id = "page drafts: a draft that holds nothing is listed"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-if (isEmpty(each.draft)) held.delete(session);
-          else held.set(session, each);'''
+if (isEmpty(each.draft)) held.delete(each.id);
+          else held.set(each.id, each);'''
 replace = '''
-held.set(session, each);'''
+held.set(each.id, each);'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'are read as all drafts that hold something, again after each change, without the bytes of an image' }
 
 [[mutant]]
@@ -1396,18 +1396,18 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 id = "page drafts: a page that goes loses the images it had read"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-[...texts(true), ...readImages(true)]'''
+[...texts(), ...readImages()]'''
 replace = '''
-texts(true)'''
+texts()'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "hands an image it could not store to the page that goes, though nothing changed" }
 
 [[mutant]]
 id = "page drafts: an image holds up the texts of a page that goes"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-[...texts(true), ...readImages(true)]'''
+[...texts(), ...readImages()]'''
 replace = '''
-[...readImages(true), ...texts(true)]'''
+[...readImages(), ...texts()]'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored" }
 
 [[mutant]]
@@ -1438,10 +1438,10 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 id = "page drafts: the window goes on showing a deleted session's draft"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-              held.delete(session);
-              unwritten.delete(session);'''
+              held.delete(idOf(session));
+              unwritten.delete(idOf(session));'''
 replace = '''
-              unwritten.delete(session);'''
+              unwritten.delete(idOf(session));'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window, when it went while the window was closed, and when this device never got its content; one with a start stays, as pico never had its session' }
 
 [[mutant]]
@@ -1592,7 +1592,7 @@ id = "page drafts: an image that waits is stored ahead of a text"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
               texts().find(({ key }) => !tried.has(key)) ??
-              readImages().find(({ key, session }) => !tried.has(key) && !unwritten.has(session));'''
+              readImages().find(({ key, draft }) => !tried.has(key) && !unwritten.has(draft));'''
 replace = '''
               readImages().find(({ key }) => !tried.has(key)) ??
               texts().find(({ key }) => !tried.has(key));'''
@@ -1611,7 +1611,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title =
 id = "page drafts: an image is stored though its draft is not"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-!tried.has(key) && !unwritten.has(session)'''
+!tried.has(key) && !unwritten.has(draft)'''
 replace = '''
 !tried.has(key)'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "keeps a draft it could not store for the page that goes and for the next change of any session, with its images" }
@@ -1656,7 +1656,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title =
 id = "page drafts: a wait for the drafts goes on for an image whose draft cannot be stored"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-!bytes.pollUnsafe() && !unwritten.has(session)'''
+!bytes.pollUnsafe() && !unwritten.has(draft)'''
 replace = '''
 !bytes.pollUnsafe()'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "tries again what could not be stored before, and ends when it fails again, with what can be stored stored" }
@@ -1713,9 +1713,9 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "
 id = "page drafts: a restored draft is not stored again"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-hold({ draft: each.draft, discarded: false })'''
+hold({ ...each, discarded: false })'''
 replace = '''
-(held.set(session, { draft: each.draft, discarded: false }), show)'''
+(held.set(each.id, { ...each, discarded: false }), show)'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "leaves the device with its images at the next start when it was discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet" }
 
 [[mutant]]
@@ -1747,7 +1747,7 @@ catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', titl
 id = "page entries: a session whose draft was discarded is asked for"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-(held.get(resolve(session))?.draft.start ?? null) === null'''
+(held.get(idOf(session))?.draft.start ?? null) === null'''
 replace = '''
 draftOf(session).start === null'''
 catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "the entries of a session that has only a draft wait, while it is discarded too, and come to every reader that was there once pico has the session" }
@@ -1816,9 +1816,9 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title =
 id = "page drafts: a page that goes loses the model chosen last"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-[...texts(true), ...readImages(true)]'''
+[...texts(), ...readImages()]'''
 replace = '''
-[...texts(true).filter(({ key }) => key !== unwrittenModel), ...readImages(true)]'''
+[...texts().filter(({ key }) => key !== unwrittenModel), ...readImages()]'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "tries again to store the model chosen last, which the page that reloads hands over too while the database is busy" }
 
 [[mutant]]
@@ -1852,13 +1852,14 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "
 id = "page drafts: a discard takes the row and its images along"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-return hold({ draft: discarded ? draft : emptyOf(session), discarded }).pipe(
+return hold({ id, draft: discarded ? draft : emptyOf(session), discarded }).pipe(
 '''
 replace = '''
-return hold({ draft: discarded ? draft : emptyOf(session), discarded }).pipe(
+return hold({ id, draft: discarded ? draft : emptyOf(session), discarded }).pipe(
                 Effect.tap(() =>
                   Effect.sync(
-                    () => void unwritten.set(session, { draft: emptyOf(session), discarded: false }),
+                    () =>
+                      void unwritten.set(id, { id, draft: emptyOf(session), discarded: false }),
                   ),
                 ),
 '''
@@ -2185,27 +2186,10 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 
 [[mutant]]
 id = "page drafts: the move of a stored draft changes no row"
-file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
-find = 'WHERE pico = ${pico} AND session = ${from}'
-replace = 'WHERE pico = ${pico} AND session = ${from} AND 0'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
-
-[[mutant]]
-id = "page drafts: the images of a moved draft stay under its old id"
-file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
-find = '''
-  UPDATE device_draft_images SET session = new.session
-  WHERE pico = old.pico AND session = old.session AND old.session <> new.session;
-'''
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
-
-[[mutant]]
-id = "page drafts: an image not read yet is stored under the old id of a moved draft"
 file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
-find = 'files.set(id, { ...image, session: to })'
-replace = 'files.set(id, image)'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image attached while the move waits for the database under the new id" }
+find = 'if (next !== undefined) yield* table.save(next);'
+replace = 'if (next !== undefined) yield* Effect.void;'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
 
 [[mutant]]
 id = "page tab: a tab follows its draft to the id it had"
@@ -2223,22 +2207,22 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/follow.test.ts', title = 
 [[mutant]]
 id = "page drafts: a second move of a draft gives it another id"
 file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
-find = 'held.get(from)?.discarded !== false'
-replace = 'false'
+find = 'before.discarded || before.draft.session !== from'
+replace = 'before.discarded'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
 
 [[mutant]]
 id = "page drafts: a move the device could not store changes the draft in memory"
 file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
-find = 'if (!stored) return from;'
-replace = ''
+find = 'if (next !== undefined) yield* table.save(next);'
+replace = 'if (next !== undefined) yield* Effect.ignore(table.save(next));'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stays where it was, in memory and on the device, when the device cannot store the move" }
 
 [[mutant]]
 id = "page drafts: a draft that moved twice knows only its last old id"
 file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
-find = 'const earlier = [...(before.draft.earlier ?? []), from];'
-replace = 'const earlier = [from];'
+find = 'earlier: [...(draft.earlier ?? []), draft.session],'
+replace = 'earlier: [draft.session],'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps every id it had, so each of them reaches the draft after two moves and a restart" }
 
 [[mutant]]
@@ -2275,27 +2259,6 @@ file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = 'PubSub.unbounded<Move>({ replay: Number.POSITIVE_INFINITY })'
 replace = 'PubSub.sliding<Move>({ capacity: 1, replay: Number.POSITIVE_INFINITY })'
 catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "tells each move to a reader that is busy meanwhile, once and in order" }
-
-[[mutant]]
-id = "page drafts: a page that goes while a draft moves hands over nothing for the new id"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = 'table.move(session, draft), '
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps the newest text, the message and every image, under the new id alone, when the page goes before the database ran the move, with a letter typed and an image attached while the move is under way" }
-
-[[mutant]]
-id = "page drafts: a page that goes while a draft moves does not store the newest state under the new id"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = ', table.save({ draft, discarded: false })]'
-replace = ']'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps the newest text, the message and every image, under the new id alone, when the page goes after it ran the move and before the window switched, with a letter typed and an image attached while the move is under way" }
-
-[[mutant]]
-id = "page drafts: an image attached while a draft moves is handed over under the old id"
-file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = 'const session = move?.to ?? asked;'
-replace = 'const session = asked;'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "keeps the newest text, the message and every image, under the new id alone, when the page goes before the database ran the move, with a letter typed and an image attached while the move is under way" }
 
 [[mutant]]
 id = "page plugins: a window that starts online runs the plugins its source ran last first"
@@ -2455,9 +2418,9 @@ catcher = { test = 'plugins/ui/page/src/service/commands.test.ts', title = "a co
 [[mutant]]
 id = 'page drafts: a blank draft that was discarded and begins again is taken for a session pico had'
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = '''                  (held.get(resolve(session))?.draft.start ?? null) === null &&
+find = '''                  (held.get(idOf(session))?.draft.start ?? null) === null &&
                   !blankDiscarded.has(resolve(session)),'''
-replace = '''                  (held.get(resolve(session))?.draft.start ?? null) === null,'''
+replace = '''                  (held.get(idOf(session))?.draft.start ?? null) === null,'''
 catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "keeps a draft with a start that a blank discard and a new start brought back, while a reader waited for it, though pico has no such session" }
 
 [[mutant]]
@@ -3591,3 +3554,10 @@ file = 'plugins/ui/page/src/focus.ts'
 find = 'use(pressed ?? (document.activeElement as HTMLElement | null));'
 replace = 'use(document.activeElement as HTMLElement | null);'
 catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices a control pressed without taking the focus, as on the phone" }
+
+[[mutant]]
+id = "page drafts: a draft discarded while it moves comes back after the move"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'return now && { ...now, draft: movedTo(to, now.draft) };'
+replace = 'return now && { ...now, draft: movedTo(to, now.draft), discarded: false };'
+catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "stays away after the move ended" }

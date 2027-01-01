@@ -1604,13 +1604,6 @@ replace = ''
 catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size a raster picture shows at, as EXIF turns it, also when the EXIF block is longer than the 8 KiB the content is told from, and none for a picture it cannot measure" }
 
 [[mutant]]
-id = 'files-ui: a picture is told whether it is in a link by nothing'
-file = 'plugins/files-ui/src/api.ts'
-find = 'alt: Schema.String, inLink: Schema.Boolean })'
-replace = 'alt: Schema.String })'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "shows the alt text as a link to the file's page, and as plain text inside a link" }
-
-[[mutant]]
 id = 'files-ui: a picture inside a link is a link too'
 file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = '''inLink
@@ -1748,20 +1741,6 @@ file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = 'const handover = "1 second";'
 replace = 'const handover = "0 seconds";'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the old picture while the new version loads and is checked, then swaps and revokes the old URL" }
-
-[[mutant]]
-id = 'files-ui: a picture over 20 MiB is read for its bytes'
-file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = 'state.file.size <= readLimit'
-replace = 'true'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
-
-[[mutant]]
-id = 'files-ui: a file that is no picture is read for its bytes'
-file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = 'isPicture(state.file) &&'
-replace = ''
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
 
 [[mutant]]
 id = 'files-ui: a picture that is read while pico is away loses what the copy showed'

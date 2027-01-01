@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import { Copies, Daemon } from "@usepico/ui/client";
 import { isSvgName } from "../../picture.ts";
-import { ContentHash, FileState, readLimit } from "../../schemas.ts";
+import { ContentHash, FileState } from "../../schemas.ts";
 import { describing } from "../kept/described.ts";
 import { objectUrl } from "./object-url.ts";
 import { Offline } from "../queries.ts";
@@ -132,10 +132,7 @@ const pixelsOf = (
         Stream.runForEach(
           describing(daemon, copies, path, (state) => Stream.succeed(state)).pipe(
             Stream.flatMap((state) =>
-              state._tag === "Found" &&
-              state.file.kind === "file" &&
-              isPicture(state.file) &&
-              state.file.size <= readLimit
+              state._tag === "Found" && state.file.kind === "file"
                 ? Stream.succeed(state.file)
                 : Stream.empty,
             ),

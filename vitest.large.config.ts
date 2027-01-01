@@ -9,7 +9,16 @@ for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete
 // test:large command runs them.
 export default defineConfig({
   test: {
-    include: ["packages/runtime/src/guide.large.test.ts", "packages/runtime/src/mentions.large.test.ts", "packages/runtime/src/tool-names.large.test.ts", "plugins/shell/src/stop.large.test.ts", "plugins/shell/src/tail.large.test.ts", "plugins/files-ui/src/list.large.test.ts", "plugins/fetch/src/page.large.test.ts", "plugins/files-tools/src/large.test.ts"],
+    include: [
+      "packages/runtime/src/guide.large.test.ts",
+      "packages/runtime/src/mentions.large.test.ts",
+      "packages/runtime/src/tool-names.large.test.ts",
+      "plugins/shell/src/stop.large.test.ts",
+      "plugins/shell/src/tail.large.test.ts",
+      "plugins/files-ui/src/list.large.test.ts",
+      "plugins/fetch/src/page.large.test.ts",
+      "plugins/files-tools/src/large.test.ts",
+    ],
     exclude: [...defaultExclude, "repos/**"],
     allowOnly: false,
     forceRerunTriggers: [],

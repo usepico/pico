@@ -1,9 +1,10 @@
 // A home with a workspace and two automations of a user's plugin, and what a person sees of the keyboard
 // shortcuts in the desktop window.
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { Window } from "./electron.ts";
 import { launch, openFromMenu, panel as panelIn, panels, promise } from "./layout-window.ts";
-import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
+import { picoHomeWith, type Shared, scriptOn, sharedHome, startDaemon } from "./pico.ts";
 import { type Files, panel, written } from "./user-plugins.ts";
 
 export const nightly = "me/nightly/nightly-tests";
@@ -73,6 +74,17 @@ export const homeWithAutomations = (
     });
     return { home, daemon, script, workspace: (created as { readonly id: string }).id };
   });
+
+// The home that tests of one file share when none needs a plugin or a restart of its own: the daemon starts when
+// the first of them asks for `Harbor.home`, and each test adds the sessions it uses, with ids and words of its own.
+export class Harbor extends Context.Service<
+  Harbor,
+  Shared<Effect.Success<ReturnType<typeof homeWithAutomations>>>
+>()("test/Harbor") {
+  static readonly layer = sharedHome(Harbor, homeWithAutomations());
+
+  static readonly home = Effect.flatMap(Harbor, ({ home }) => home);
+}
 
 export const press = ({ page }: Window, key: string) => promise(() => page.keyboard.press(key));
 

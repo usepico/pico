@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, type Window } from "../test/electron.ts";
-import { mod, press } from "../test/keys-home.ts";
+import { Harbor, mod, press } from "../test/keys-home.ts";
 import { quit } from "../test/electron.ts";
 import {
   newSpace,
@@ -17,16 +17,28 @@ import {
 } from "../test/layout-window.ts";
 import { newPage } from "../test/new-session.ts";
 import {
+  addSessions,
   boxOf,
   homeWithSessions,
   launchWithBox,
   notesPlugin,
+  ownWorkspace,
   rowsOf,
-  sessions,
+  newSessionId,
 } from "../test/palette-home.ts";
 import { FirstParty } from "../test/pico.ts";
 
-const [layoutId] = sessions.layout;
+// A window on the shared home. The test adds sessions with titles of its own, so that a word it searches for finds
+// only them. The first is the layout one.
+const openedWith = (titles: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const made = yield* Effect.flatMap(Harbor.home, (shared) => ownWorkspace(shared));
+    const list = titles.map((title) => [newSessionId(), title] as const);
+    yield* addSessions(made, list);
+    const window = yield* launchWithBox(made.home.home, yield* tempDir);
+    const [[layoutId = "", layout = ""] = []] = list;
+    return { window, layoutId, layout, list };
+  });
 
 const inMessage = ({ page }: Window, id: string) =>
   page.evaluate(
@@ -57,15 +69,22 @@ export default UiPlugin.define(UiPlugin.api("me/notes", { features: [PaletteSour
 `,
 };
 
-layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
-  excludeTestServices: true,
-  timeout: "4 minutes",
-})("the search box of the desktop window", (it) => {
-  const layoutRow = (window: Window) =>
-    boxOf(window).getByTestId("palette-ui/option").filter({ hasText: sessions.layout[1] });
-  const layoutRowCentre = (window: Window) =>
+layer(
+  Layer.mergeAll(
+    BuiltApp.layer,
+    FirstParty.layer,
+    Harbor.layer.pipe(Layer.provide(FirstParty.layer)),
+  ),
+  {
+    excludeTestServices: true,
+    timeout: "4 minutes",
+  },
+)("the search box of the desktop window", (it) => {
+  const layoutRow = (window: Window, title: string) =>
+    boxOf(window).getByTestId("palette-ui/option").filter({ hasText: title });
+  const layoutRowCentre = (window: Window, title: string) =>
     Effect.gen(function* () {
-      const bounds = yield* promise(() => layoutRow(window).boundingBox());
+      const bounds = yield* promise(() => layoutRow(window, title).boundingBox());
       if (bounds === null) throw new Error("no row bounds");
       return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
     });
@@ -79,16 +98,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "does not select the row under a mouse that rests where the box opens",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions();
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { window, layout } = yield* openedWith([
+          "Fix wobbly layout test",
+          "Check the tide tables",
+        ]);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
         yield* settled(rowsOf(window), (shown) => shown.length === 3);
-        const at = yield* layoutRowCentre(window);
+        const at = yield* layoutRowCentre(window, layout);
         const first = (yield* selectedRows(window))[0];
-        expect(first).not.toBe(yield* promise(() => layoutRow(window).textContent()));
+        expect(first).not.toBe(yield* promise(() => layoutRow(window, layout).textContent()));
         yield* press(window, "Escape");
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
         yield* promise(() => page.mouse.move(at.x, at.y));
@@ -105,8 +126,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "selects a row after one pointer event onto it, and Enter opens that row",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions();
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { window, layout, list } = yield* openedWith([
+          "Fix crooked layout test",
+          "Check the tide tables",
+        ]);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* promise(() => page.mouse.move(5, 5));
@@ -114,14 +137,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => boxOf(window).waitFor());
         yield* settled(rowsOf(window), (shown) => shown.length === 3);
         yield* Effect.sleep("600 millis");
-        const layout = (yield* promise(() => layoutRow(window).textContent())) ?? "";
+        const layoutText = (yield* promise(() => layoutRow(window, layout).textContent())) ?? "";
         const first = (yield* selectedRows(window))[0];
-        expect(first).not.toBe(layout);
-        const at = yield* layoutRowCentre(window);
+        expect(first).not.toBe(layoutText);
+        const at = yield* layoutRowCentre(window, layout);
         yield* promise(() => page.mouse.move(at.x, at.y, { steps: 1 }));
-        yield* settled(selectedRows(window), ([now]) => now === layout);
+        yield* settled(selectedRows(window), ([now]) => now === layoutText);
         yield* press(window, "Enter");
-        const [id = ""] = Object.values(sessions).find(([, name]) => layout.includes(name)) ?? [];
+        const [id = ""] = list.find(([, name]) => layoutText.includes(name)) ?? [];
         expect(id).not.toBe("");
         yield* promise(() =>
           page.locator(`section[aria-label="Session ${id}"]`).waitFor({ timeout: 10_000 }),
@@ -165,8 +188,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "opens on Mod+K from a message field with the focus in it, lists sessions, commands and pages, and closes on the same key with the focus and the text back",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions();
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { window } = yield* openedWith(["Fix flaky layout test"]);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* pickSidebar(window, "Sessions");
@@ -216,8 +238,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "finds a session by a word of its title with its workspace beside it, shows the Space that holds it instead of opening it again, and runs Toggle sidebar as its key does",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions();
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { window, layoutId } = yield* openedWith(["Fix brittle layout test"]);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* pickSidebar(window, "Sessions");
@@ -227,7 +248,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* newSpace(window);
         yield* settled(spaces(window), (shown) => shown.at(-1)?.endsWith("*") === true);
         yield* press(window, mod("k"));
-        yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("layout"));
+        yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("brittle"));
         yield* settled(
           rowsOf(window),
           (shown) => shown[0]?.group === "Sessions" && (shown[0]?.rows.length ?? 0) > 0,
@@ -351,8 +372,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "draws no empty list and no list without a highlighted row between two letters that both have results",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions();
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { window } = yield* openedWith(["Draft the launch post"]);
         const { page } = window;
         yield* press(window, mod("k"));
         yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("l"));
@@ -404,8 +424,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the focus where the choice puts it, runs New session and a command that fails as their keys do, takes no Enter that confirms a composition, and opens from the sidebar and from a tab",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions();
-        const window = yield* launchWithBox(home.home, yield* tempDir);
+        const { window, layoutId, layout } = yield* openedWith([
+          "Fix shaky layout test",
+          "Check the tide tables",
+        ]);
         const { page } = window;
         const input = page.getByRole("combobox", { name: "Search" });
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -418,7 +440,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
 
         yield* press(window, mod("k"));
-        yield* promise(() => input.fill("layout"));
+        yield* promise(() => input.fill("shaky"));
         yield* settled(
           rowsOf(window),
           (shown) => shown[0]?.group === "Sessions" && (shown[0]?.rows.length ?? 0) > 0,
@@ -435,9 +457,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => textIn(section.getByRole("textbox", { name: "Message" }))),
         ).toBe("typed at once");
 
-        yield* promise(() =>
-          page.getByRole("tab", { name: sessions.layout[1], exact: true }).focus(),
-        );
+        yield* promise(() => page.getByRole("tab", { name: layout, exact: true }).focus());
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
         yield* promise(() => input.fill("tables"));

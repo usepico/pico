@@ -1,5 +1,6 @@
 // A window on a home whose model is the fake of test/pico.ts, with a session the test sends messages to
 // by pico/loop/send and reads back by pico/transcript/read, as a script outside the window would.
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
@@ -10,9 +11,9 @@ import { written } from "./user-plugins.ts";
 import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
 import { endingCommands } from "./jobs.ts";
-import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
+import { newSessionId } from "./palette-home.ts";
+import { picoHomeWith, type Shared, scriptOn, sharedHome, startDaemon } from "./pico.ts";
 
-export const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
 interface Entry {
@@ -22,8 +23,10 @@ interface Entry {
   readonly data: Record<string, unknown>;
 }
 
-// beforeStart runs with the home before its daemon starts, as a test writes a user plugin there.
-export const startRewindHome = (
+// A home with a daemon and a script connected to it. beforeStart runs with the home before its daemon starts, as a
+// test writes a user plugin there. stopDaemon stops the daemon, as a lost pico, which removes the file that tells
+// where to connect; startAgain starts it again on the same home and connects the script to it.
+export const rewindHome = (
   beforeStart: (home: {
     readonly home: string;
     readonly dir: string;
@@ -43,17 +46,49 @@ export const startRewindHome = (
     yield* Effect.addFinalizer(() => Scope.close(connection.scope, Exit.void));
     const script: typeof connection.call = (action, input) =>
       Effect.suspend(() => connection.call(action, input));
-    const project = `${home.dir}/harbor`;
+    const stopDaemon = Effect.andThen(
+      Effect.suspend(() => Scope.close(connection.scope, Exit.void)),
+      Effect.suspend(() => daemon.stop),
+    );
+    const startAgain = Effect.gen(function* () {
+      daemon = yield* startDaemon(home);
+      connection = yield* connect;
+    });
+    return { home, script, stopDaemon, startAgain };
+  });
+
+// The home that the tests of a file share when none needs a plugin or a restart of its own.
+export class RewindHarbor extends Context.Service<
+  RewindHarbor,
+  Shared<Effect.Success<ReturnType<typeof rewindHome>>>
+>()("test/RewindHarbor") {
+  static readonly layer = sharedHome(RewindHarbor, rewindHome());
+
+  // A session of the test, in a workspace and a folder of its own, and a window on the shared home.
+  static readonly start = () =>
+    Effect.flatMap(
+      Effect.flatMap(RewindHarbor, ({ home }) => home),
+      (shared) => startRewindSession(shared),
+    );
+}
+
+// As RewindHarbor.start, on any rewindHome. A request to the fake model is the session's when its system prompt names
+// the folder, which lastRequest reads.
+export const startRewindSession = (shared: Effect.Success<ReturnType<typeof rewindHome>>) =>
+  Effect.gen(function* () {
+    const { home, script, stopDaemon, startAgain } = shared;
+    const session = newSessionId();
+    const project = `${home.dir}/harbor-${session}`;
     yield* makeDirectory(project);
     const { id } = (yield* script("pico/workspaces/create", {
-      name: "harbor",
+      name: `harbor ${session}`,
       projects: [project],
     })) as { readonly id: string };
-    yield* script("pico/loop/create", { id: s1, cwd: project, model });
-    yield* script("pico/workspaces/open", { workspace: id, session: s1 });
+    yield* script("pico/loop/create", { id: session, cwd: project, model });
+    yield* script("pico/workspaces/open", { workspace: id, session });
     let sent = 0;
     const entries = Effect.map(
-      script("pico/transcript/read", { session: s1, limit: 1000 }),
+      script("pico/transcript/read", { session, limit: 1000 }),
       (out) => (out as unknown as { readonly entries: ReadonlyArray<Entry> }).entries,
     );
     const runEnds = Effect.map(entries, (all) => all.filter(({ kind }) => kind === "run-end"));
@@ -62,7 +97,7 @@ export const startRewindHome = (
     const send = (text: string) =>
       Effect.map(
         script("pico/loop/send", {
-          session: s1,
+          session,
           id: `01KDVDNAZ9GMVY4WD7SY5WW${String(++sent).padStart(3, "0")}`,
           text,
         }),
@@ -82,19 +117,10 @@ export const startRewindHome = (
       env: envWith(yield* tempDir),
     });
     yield* settled(panels(window), (shown) => shown.length === 1);
-    // Stops the daemon, as a lost pico, which removes the file that tells where to connect; startAgain starts it
-    // again on the same home and connects the script to it.
-    const stopDaemon = Effect.andThen(
-      Effect.suspend(() => Scope.close(connection.scope, Exit.void)),
-      Effect.suspend(() => daemon.stop),
-    );
-    const startAgain = Effect.gen(function* () {
-      daemon = yield* startDaemon(home);
-      connection = yield* connect;
-    });
     return {
       home,
       script,
+      session,
       project,
       window,
       entries,
@@ -107,7 +133,12 @@ export const startRewindHome = (
     };
   });
 
-export const openSession = (window: Window) => openFromTree(window, s1);
+export const startRewindHome = (
+  beforeStart?: Parameters<typeof rewindHome>[0],
+  extraToml?: string,
+) => Effect.flatMap(rewindHome(beforeStart, extraToml), (own) => startRewindSession(own));
+
+export const openSession = (window: Window, session: string) => openFromTree(window, session);
 
 export const conversationOf = ({ page }: Window) => page.locator('[aria-label="Conversation"]');
 
@@ -149,9 +180,16 @@ export const shownRows = (conversation: Locator) =>
     ),
   );
 
-// The last request the fake model got, as the role and text of each message.
-export const lastRequest = (requests: ReadonlyArray<{ readonly body?: unknown }>) => {
-  const { messages } = (requests.at(-1) as { readonly body: unknown }).body as {
+// The last request to the fake model that came from a session that works in the folder, as the role and text of
+// each message.
+export const lastRequest = (
+  requests: ReadonlyArray<{ readonly body?: unknown }>,
+  project: string,
+) => {
+  const mine = requests.findLast(({ body }) =>
+    JSON.stringify(body).includes(`Working directory: ${project}\\n`),
+  );
+  const { messages } = (mine as { readonly body: unknown }).body as {
     readonly messages: ReadonlyArray<{ readonly role: string; readonly content: unknown }>;
   };
   return messages.map(({ role, content }) => [

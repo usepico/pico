@@ -18,7 +18,9 @@ const probe = (after: ReadonlyArray<"fail" | "hang" | "ok">) =>
     const make = Effect.gen(function* () {
       const n = counts.started++;
       yield* Effect.acquireRelease(Effect.succeed(n), () =>
-        Effect.sync(() => void counts.released++),
+        Effect.sync(() => {
+          counts.released++;
+        }),
       );
       yield* Deferred.succeed(acquired, undefined);
       const what = after[n] ?? "ok";

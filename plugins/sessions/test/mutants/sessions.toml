@@ -1385,3 +1385,23 @@ file = 'plugins/sessions/src/index.ts'
 find = 'yield* newestBefore(row.parent, open.began),'
 replace = 'yield* newestEntry(row.parent),'
 catcher = { test = 'plugins/sessions/src/start.test.ts', title = "is the parent's newest entry before the run a child started by itself, also when the report comes after the parent has moved on, the run open" }
+
+[[mutant]]
+id = "sessions: a spawn reads the parent's place after the spawned hook"
+file = 'plugins/sessions/src/index.ts'
+find = 'const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;'
+replace = '''
+const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;
+                  const start = yield* newestEntry(parent);
+'''
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "a spawn reads the parent's place at the call, not after the spawned hook, and B sent meanwhile is later" }
+
+[[mutant]]
+id = "sessions: a send reads the parent's place after it got the child's lock"
+file = 'plugins/sessions/src/index.ts'
+find = 'const fresh = yield* freshJob;'
+replace = '''
+const fresh = yield* freshJob;
+                  const start = yield* newestEntry(session);
+'''
+catcher = { test = 'plugins/sessions/src/start.test.ts', title = "a send reads the parent's place at the call, not after it got the child's lock, and B sent meanwhile is later" }

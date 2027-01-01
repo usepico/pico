@@ -39,7 +39,15 @@ const recording = (models: ScriptedModels, seen: Array<ReadonlyArray<string>>) =
         seen.push(
           request.input.messages.map(
             (message) =>
-              `${message.role}: ${message.parts.map((part) => (part.type === "text" ? part.text : part.type)).join(" | ")}`,
+              `${message.role}: ${message.parts
+                .map((part) =>
+                  part.type === "text"
+                    ? part.text
+                    : part.type === "call"
+                      ? `call ${part.name}`
+                      : part.type,
+                )
+                .join(" | ")}`,
           ),
         );
         return Deferred.succeed(request.answer, text("ok"));
@@ -122,6 +130,15 @@ describe("a job that started in the foreground, after a rewind to a message sent
           expect(request?.filter((line) => line.includes("14 PASSED")).length).toBe(1);
           expect(request?.some((line) => line.includes("taken back"))).toBe(false);
           expect(request?.some((line) => line === "user: B")).toBe(false);
+          const at = (match: (line: string) => boolean) => request?.findIndex(match) ?? -1;
+          const a = at((line) => line === "user: A");
+          const call = at((line) => line === "assistant: call bash");
+          const report = at((line) => line.includes("14 PASSED"));
+          const c = at((line) => line === "user: C");
+          expect([a, call, report, c].every((index) => index >= 0)).toBe(true);
+          expect(a).toBeLessThan(call);
+          expect(call).toBeLessThan(report);
+          expect(report).toBeLessThan(c);
         }),
       120_000,
     );

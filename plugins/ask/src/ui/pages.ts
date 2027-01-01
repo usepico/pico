@@ -66,14 +66,19 @@ export const nav = (h: H, place: Place) => {
       name: "x",
       disabled: false,
       message: Message.Closed(),
-    }),
+    }).attr("data-focus-handover", ""),
   );
 };
 
 const heading = (h: H, id: string | undefined, text: string, autofocus = false) =>
   (id === undefined
     ? h.h2
-    : h.h2.ref(Question).attrs({ id, tabindex: "-1", "data-autofocus": autofocus ? "" : undefined })
+    : h.h2.ref(Question).attrs({
+        id,
+        tabindex: "-1",
+        "data-focus-heir": "",
+        "data-autofocus": autofocus ? "" : undefined,
+      })
   )
     .class(styles.question)
     .children(text);

@@ -1,10 +1,11 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { Theme } from "@usepico/ui/client";
 import { picoHome } from "@usepico/ui-page/testing";
-import { BuiltApp } from "../test/electron.ts";
+import { BuiltApp, type Window } from "../test/electron.ts";
 import {
   boxOf,
   click,
@@ -12,7 +13,6 @@ import {
   launch,
   newSpace,
   openFromMenu,
-  panel,
   panels,
   pickSidebar,
   promise,
@@ -24,7 +24,11 @@ import {
   tabIn,
   todoList,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
+
+const listPanel = (window: Window) => panelWith(window, "acme/todo/list");
+const itemPanel = (window: Window) => panelWith(window, "acme/todo/item");
 
 layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
@@ -49,12 +53,14 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* settled(panels(window), (shown) => shown.length === 2);
         const geometry = promise(() =>
           window.page.evaluate(() => {
-            const [first, second] = [
+            const groups = [
               ...document.querySelectorAll(".pico-space-dock:not([hidden]) .dv-groupview"),
-            ].map((group) => group.getBoundingClientRect());
-            const card = document.querySelectorAll(".dv-groupview")[1];
+            ];
+            const [first, second] = groups.map((group) => group.getBoundingClientRect());
             return {
-              radius: card === undefined ? "" : getComputedStyle(card).borderTopLeftRadius,
+              radius: [
+                ...new Set(groups.map((group) => getComputedStyle(group).borderTopLeftRadius)),
+              ].join(),
               between: Math.round((second?.left ?? 0) - (first?.right ?? 0)),
               right: Math.round(innerWidth - (second?.right ?? 0)),
               bottom: Math.round(innerHeight - (second?.bottom ?? 0)),
@@ -69,24 +75,21 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           bottom: 8,
           top: 44,
         });
+        const root = yield* shownIn(window, 0);
         const sizing = yield* promise(() =>
-          window.page.evaluate(() => {
-            const root = document.querySelector(".pico-space-dock:not([hidden]) .pico-tab");
-            return [root, root?.firstElementChild].map(
-              (element) => getComputedStyle(element ?? document.body).boxSizing,
-            );
-          }),
+          Promise.all(
+            [root, list].map((element) =>
+              element.evaluate((each) => getComputedStyle(each).boxSizing),
+            ),
+          ),
         );
         expect(sizing).toStrictEqual(["border-box", "content-box"]);
-        const style = (selector: string, property: string) =>
+        const style = (target: Locator, property: string) =>
           promise(() =>
-            window.page
-              .locator(selector)
-              .first()
-              .evaluate(
-                (element, name) => getComputedStyle(element).getPropertyValue(name),
-                property,
-              ),
+            target.evaluate(
+              (element, name) => getComputedStyle(element).getPropertyValue(name),
+              property,
+            ),
           );
         const dark = (token: string) => {
           const [r = 0, g = 0, b = 0] =
@@ -95,10 +98,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
               ?.map((hex) => Number.parseInt(hex, 16)) ?? [];
           return `rgb(${r}, ${g}, ${b})`;
         };
-        expect(yield* style("body", "background-color")).toBe(dark("sidebar"));
-        expect(
-          yield* style(".pico-space-dock:not([hidden]) .dv-groupview", "background-color"),
-        ).toBe(dark("background"));
+        expect(yield* style(window.page.locator("body"), "background-color")).toBe(dark("sidebar"));
+        expect(yield* style(listPanel(window), "background-color")).toBe(dark("background"));
 
         const lone = yield* promise(() =>
           tabIn(window, 1, "acme/todo/item").evaluate(
@@ -109,19 +110,23 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* click(list, "walk dog");
         yield* settled(panels(window), (shown) => shown[1]?.length === 2);
         const active = yield* promise(() =>
-          panel(window, 1)
+          itemPanel(window)
             .locator(".dv-active-tab")
             .evaluate((tab) => getComputedStyle(tab).backgroundColor),
         );
         expect(active).not.toBe("rgba(0, 0, 0, 0)");
-        yield* promise(() => tabIn(window, 1, "acme/todo/item").first().hover());
+        const idleTab = itemPanel(window).locator(".dv-tab:not(.dv-active-tab)");
+        yield* promise(() => idleTab.hover());
         yield* promise(() =>
-          panel(window, 1).getByRole("button", { name: "Close acme/todo/item" }).last().click(),
+          itemPanel(window)
+            .locator(".dv-active-tab")
+            .getByRole("button", { name: "Close acme/todo/item" })
+            .click(),
         );
         yield* settled(panels(window), (shown) => shown[1]?.length === 1);
         expect(
           yield* promise(() =>
-            panel(window, 1)
+            itemPanel(window)
               .locator(".dv-tab")
               .evaluate((tab) => getComputedStyle(tab).backgroundColor),
           ),
@@ -238,7 +243,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* newSpace(window);
         yield* promise(() => page.getByRole("button", { name: "Space 1", exact: true }).click());
         yield* settled(panels(window), (shown) => shown[1]?.length === 2);
-        const opacity = (locator: ReturnType<typeof panel>, expected: "0" | "1") =>
+        const opacity = (locator: Locator, expected: "0" | "1") =>
           settled(
             promise(() => locator.evaluate((element) => getComputedStyle(element).opacity)),
             (value) => value === expected,
@@ -256,7 +261,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() => page.keyboard.press("Tab"));
         yield* opacity(closeSpace, "1");
 
-        const tab = tabIn(window, 1, "acme/todo/item").first();
+        const tab = itemPanel(window).locator(".dv-active-tab");
         const closeTab = tab.locator(".dv-default-tab-action .pico-icon");
         yield* promise(() => tab.click());
         yield* promise(() => page.mouse.move(700, 400));
@@ -267,15 +272,15 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() => tab.hover());
         yield* opacity(closeTab, "1");
 
-        const closePanel = panel(window, 1).getByRole("button", { name: "Close Panel" });
+        const closePanel = itemPanel(window).getByRole("button", { name: "Close Panel" });
         yield* promise(() => page.mouse.move(700, 400));
-        const body = yield* boxOf(panel(window, 1));
+        const body = yield* boxOf(itemPanel(window));
         yield* promise(() => page.mouse.move(body.x + 40, body.y + body.height / 2));
         yield* opacity(closePanel, "0");
         yield* promise(() => page.mouse.move(body.x + body.width - 100, body.y + 22));
         yield* opacity(closePanel, "1");
 
-        const cross = (locator: ReturnType<typeof panel>) =>
+        const cross = (locator: Locator) =>
           promise(() =>
             locator.evaluate((element) => {
               const box = element.getBoundingClientRect();
@@ -284,8 +289,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           );
         yield* promise(() => chip.hover());
         const [spaceCross, tabCross] = [
-          yield* cross(closeSpace.locator("use").first()),
-          yield* cross(closeTab.locator("use").first()),
+          yield* cross(closeSpace.locator("use")),
+          yield* cross(closeTab.locator("use")),
         ];
         expect(tabCross).toBeGreaterThan(0);
         expect(Math.abs(tabCross - spaceCross)).toBeLessThan(0.3);
@@ -319,7 +324,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         for (const title of titles) yield* click(list, title);
         yield* settled(panels(window), (shown) => shown[1]?.length === titles.length);
         const measured = yield* promise(() =>
-          panel(window, 1).evaluate((group) => {
+          itemPanel(window).evaluate((group) => {
             const strip = group.querySelector(".dv-tabs-container")?.getBoundingClientRect();
             const tabs = [...group.querySelectorAll(".dv-tab")].map((tab) => ({
               box: tab.getBoundingClientRect(),
@@ -363,10 +368,10 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const list = todoList(yield* shownIn(window, 0));
         for (const title of titles) yield* click(list, title);
         yield* settled(panels(window), (shown) => shown[1]?.length === titles.length);
-        const head = panel(window, 1).locator(".dv-tabs-and-actions-container");
+        const head = itemPanel(window).locator(".dv-tabs-and-actions-container");
         yield* promise(() => head.hover());
-        const dropdown = panel(window, 1).locator(".dv-tabs-overflow-dropdown-default");
-        const close = panel(window, 1).getByRole("button", { name: "Close Panel" });
+        const dropdown = itemPanel(window).locator(".dv-tabs-overflow-dropdown-default");
+        const close = itemPanel(window).getByRole("button", { name: "Close Panel" });
         const [menu, cross] = [yield* boxOf(dropdown), yield* boxOf(close)];
         expect(menu.x + menu.width).toBeLessThanOrEqual(cross.x + 0.5);
         yield* promise(() => dropdown.click());
@@ -379,7 +384,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* openFromMenu(window, 0, "acme/todo/list");
         yield* click(todoList(yield* shownIn(window, 0)), long);
         yield* settled(panels(window), (shown) => shown[1]?.length === 1);
-        const lone = panel(window, 1);
+        const lone = itemPanel(window);
         yield* promise(() => lone.locator(".dv-tabs-and-actions-container").hover());
         const [add, closeLone, group] = [
           yield* boxOf(lone.getByRole("button", { name: "Open a tab" })),
@@ -410,22 +415,19 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         );
         const menu = page.getByRole("menu");
         yield* promise(() => menu.waitFor());
-        const shadow = (selector: string) =>
+        const shadow = (target: Locator) =>
           promise(() =>
-            page
-              .locator(selector)
-              .first()
-              .evaluate((element) =>
-                getComputedStyle(element)
-                  .boxShadow.split(/,\s(?![^(]*\))/u)
-                  .filter((layer) => !layer.startsWith("rgba(0, 0, 0, 0)")),
-              ),
+            target.evaluate((element) =>
+              getComputedStyle(element)
+                .boxShadow.split(/,\s(?![^(]*\))/u)
+                .filter((layer) => !layer.startsWith("rgba(0, 0, 0, 0)")),
+            ),
           );
         const focused = [] as Array<unknown>;
         const looks = [] as Array<ReadonlyArray<ReadonlyArray<string>>>;
         for (const scheme of ["dark", "light"] as const) {
           yield* promise(() => page.emulateMedia({ colorScheme: scheme }));
-          looks.push([yield* shadow(".pico-menu")]);
+          looks.push([yield* shadow(menu)]);
           yield* promise(() => page.keyboard.press("ArrowDown"));
           focused.push(
             yield* promise(() =>
@@ -535,8 +537,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* click(list, "buy milk");
         yield* click(list, "walk dog");
         yield* settled(panels(window), (shown) => shown[1]?.length === 2);
-        const from = yield* boxOf(tabIn(window, 1, "acme/todo/item").first());
-        const target = yield* boxOf(panel(window, 0));
+        const from = yield* boxOf(itemPanel(window).locator(".dv-tab:not(.dv-active-tab)"));
+        const target = yield* boxOf(listPanel(window));
         yield* promise(async () => {
           await page.mouse.move(from.x + 10, from.y + from.height / 2);
           await page.mouse.down();

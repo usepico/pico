@@ -104,6 +104,31 @@ describe("a tab of a draft that moved to another id", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect("keeps the focus on a field that is not the home of the tab that had it", () =>
+    Effect.gen(function* () {
+      const context = yield* Layer.build(memoryDrafts());
+      const drafts = Context.get(context, Drafts);
+      const window = yield* showWith(
+        (plugins) => Stream.make(plugins),
+        Layer.succeedContext(context),
+      );
+      yield* Queue.offer(window.requests, {
+        feature: hello,
+        props: { name: old, times: "2" },
+        where: "tab",
+        caller: null,
+      });
+      yield* settled(() => window.container.querySelector("[aria-label=Subject]") !== null);
+      window.container.querySelector<HTMLElement>("[aria-label=Subject]")?.focus();
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Subject");
+      yield* drafts.begin(old, workspace);
+      yield* drafts.move(old, fresh);
+      yield* settled(() => window.container.textContent?.includes(`Hello ${fresh}`) === true);
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Subject");
+      expect(window.container.contains(document.activeElement)).toBe(true);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "gives a field of lines the selection it had across the lines when the tab builds again",
     () =>

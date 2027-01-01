@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
+import { fieldOf } from "../test/settings-fields.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { missed, sweep, table } from "../test/touch-sweep.ts";
@@ -52,8 +53,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() =>
             cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }),
           );
-          const field = (name: string) =>
-            page.locator(`[data-settings-ui]:visible [data-field="${name}"]`).first();
+          const shown = page.locator("[data-settings-ui]:visible");
+          const status = shown.locator("[data-bar] [role=status]");
+          const field = (name: string) => fieldOf(page, name, shown);
           const retention = field("pico/retention/executionsDays");
           yield* promise(() => retention.waitFor());
 
@@ -93,7 +95,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             Effect.gen(function* () {
               yield* promise(() => retention.fill(days));
               yield* promise(() => field("bar:main").click());
-              yield* promise(() => page.getByText("Saved.").first().waitFor());
+              yield* promise(() => status.getByText("Saved.").waitFor());
             });
           // The old value is 90, then 69, then 3650, each in the row it left.
           yield* promise(() => retention.fill("69"));
@@ -147,7 +149,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             }),
           );
           yield* promise(() => field("bar:main").click());
-          yield* promise(() => page.getByText("Nothing was saved.").first().waitFor());
+          yield* promise(() => status.getByText("Nothing was saved.").waitFor());
           const clear = yield* promise(() =>
             page.evaluate(() => {
               const top = (selector: string) =>
@@ -176,9 +178,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => field("plugin:@usepico/mermaid-ui").uncheck());
           yield* swept("plugins, one switched off");
           yield* promise(() => field("bar:main").click());
-          yield* promise(() =>
-            page.getByText("1 change applies after a restart.").first().waitFor(),
-          );
+          yield* promise(() => status.getByText("1 change applies after a restart.").waitFor());
           yield* swept("plugins, waiting for a restart");
           console.warn(tables.join("\n\n"));
         }).pipe(Effect.scoped),

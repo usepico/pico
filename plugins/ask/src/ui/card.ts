@@ -1,13 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
 import { PanelEvent, PanelView } from "@usepico/composer-ui/api";
 import { Daemon } from "@usepico/ui/client";
 import { panelType } from "../api.ts";
 import { answersFor, hasAnswer, withPick, withText } from "./answers.ts";
 import styles from "./card.module.css";
-import { focusQuestion, Probe, Save, sendOver, Watch } from "./commands.ts";
+import { focusQuestion, Save, sendOver, Watch } from "./commands.ts";
 import { footer, nav, pages, reopenLine } from "./pages.ts";
 import { Message, Model, wantsPlace } from "./state.ts";
 
@@ -29,14 +28,12 @@ const viewOver = (daemon: typeof Daemon.Service) => {
       page: 0,
       closed: false,
       taking: null,
-      probing: false,
       sending: false,
       problem: null,
     }),
     update: {
       Opened: ($, { ask, stored }) => {
-        const same = ask?.seq === $.model.ask?.seq && ($.model.taking !== null || $.model.probing);
-        if (same) return $.model;
+        if (ask?.seq === $.model.ask?.seq && $.model.taking !== null) return $.model;
         const next: Model = {
           ...$.model,
           ask,
@@ -46,24 +43,11 @@ const viewOver = (daemon: typeof Daemon.Service) => {
           sending: false,
           problem: null,
         };
-        const replaces = ask !== null && $.model.ask !== null;
-        return wantsPlace(next) !== $.model.taking || replaces
-          ? $.set({ ...next, probing: true }).run(
-              Probe.make().pipe(Command.map((probed) => probed)),
-            )
-          : $.set(next);
-      },
-      Probed: ($, { field, inside }) => {
-        const wants = wantsPlace($.model);
-        if (!$.model.probing) return $.model;
-        const next = { ...$.model, probing: false, taking: wants };
-        if (wants === $.model.taking)
-          return wants && inside ? $.set(next).run(focusQuestion()) : $.set(next);
-        return wants
-          ? field
-            ? $.set(next).emit(PanelEvent.Takes()).run(focusQuestion())
-            : $.set(next).emit(PanelEvent.Takes())
-          : $.set(next).emit(PanelEvent.Gives({ focus: inside }));
+        const wants = wantsPlace(next);
+        if (wants === $.model.taking) return $.set(next);
+        return $.set({ ...next, taking: wants }).emit(
+          wants ? PanelEvent.Takes() : PanelEvent.Gives(),
+        );
       },
       Picked: ($, { label }) => {
         const { ask } = $.model;
@@ -108,7 +92,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
         const { ask } = $.model;
         if (ask === null) return $.model;
         return $.set({ ...$.model, closed: true, taking: false })
-          .emit(PanelEvent.Gives({ focus: true }))
+          .emit(PanelEvent.Gives())
           .run(
             Save.make({
               session: $.props.session,
@@ -143,6 +127,7 @@ const viewOver = (daemon: typeof Daemon.Service) => {
       const id = h.id("question");
       return root.children(
         h.form
+          .key(`${ask.seq}`)
           .class(styles.card)
           .attrs({ "data-ask-card": "", role: "group", "aria-labelledby": id })
           .on("submit", Message.Pressed())

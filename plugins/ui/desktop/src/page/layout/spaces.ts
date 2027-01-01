@@ -7,6 +7,7 @@ import * as Queue from "effect/Queue";
 import type { ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import { NewTabListeners, type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { keepFocus } from "@usepico/ui-page/focus";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import type { Tab } from "@usepico/ui-page/tab";
@@ -23,7 +24,7 @@ import { serveMenus } from "./menus.ts";
 import { makeNotice } from "./closed/notice.ts";
 import { firstSpace } from "./presets/first-open.ts";
 import { makePresets } from "./presets/presets.ts";
-import { fitSpace } from "./presets/shares.ts";
+import { showOnly } from "./presets/shares.ts";
 import { makeRenaming } from "./rename.ts";
 import { makeReopen } from "./closed/reopen.ts";
 import { makeSidebarControls } from "./sidebar/sidebar-controls.ts";
@@ -124,12 +125,13 @@ export const showLayout = (
       notice,
     });
 
-    const { moveTab, open, dropClosedTabs, focusTab } = makeOpening({
+    const { moveTab, open, dropClosedTabs, focusTab, focusShown } = makeOpening({
       spaces: () => spaces,
       spaceOfTab,
       held: barSlot.has,
       roots,
       titles,
+      focus: yield* keepFocus,
       run,
       save,
       addTab: (space, tab, position, moved) => addTab(space, tab, position, moved),
@@ -218,13 +220,7 @@ export const showLayout = (
     });
 
     const showSpaces = () => {
-      for (const space of spaces) {
-        const shown = space.id === current;
-        if (space.element.hidden !== shown) continue;
-        space.element.hidden = !shown;
-        space.element.inert = !shown;
-        if (shown) fitSpace(space);
-      }
+      showOnly(spaces, current);
       showStrip(strip, spaces, current, stripActions(), renaming.field());
       sidebars.refresh();
     };
@@ -317,8 +313,7 @@ export const showLayout = (
       closeSpace,
       recent,
       sidebars: sidebars.commands,
-      roots,
-      run,
+      focusShown,
     });
     yield* followPluginLists({
       lists: pluginLists,

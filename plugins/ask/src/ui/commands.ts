@@ -37,26 +37,6 @@ export const Question = Html.ref("Question", "h2");
 
 export const focusQuestion = () => HtmlCommand.focus(Question, () => Component.noop);
 
-// The browser's own, which the types this package is checked with leave out.
-interface Focused {
-  readonly matches: (selector: string) => boolean;
-  readonly closest: (selector: string) => unknown;
-}
-const focused = () =>
-  (globalThis as unknown as { readonly document: { readonly activeElement: Focused | null } })
-    .document.activeElement;
-
-// Where the focus is, to tell a card that takes a message field's place whether the field had it.
-export const Probe = Command.make("pico/ask/Probe", {}, () =>
-  Effect.sync(() => {
-    const active = focused();
-    return Message.Probed({
-      field: active?.matches("[data-message-field]") ?? false,
-      inside: active?.closest("[data-ask-card]") != null,
-    });
-  }),
-);
-
 export const Save = Command.make(
   "pico/ask/Save",
   { args: { session: SessionId, ask: Seq, stored: Stored } },

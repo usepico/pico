@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
 import {
@@ -39,8 +40,11 @@ import {
   tabHeader,
   writtenHere,
 } from "../test/keys-home.ts";
-import { newPage } from "../test/new-session.ts";
+import { betweenPico, newPage } from "../test/new-session.ts";
 import { FirstParty } from "../test/pico.ts";
+
+const focusIsOn = (locator: Locator) =>
+  promise(() => locator.evaluate((element) => element === document.activeElement));
 
 const pressed = (window: Parameters<typeof sidebarToggle>[0]) =>
   promise(() => sidebarToggle(window).getAttribute("aria-pressed"));
@@ -154,6 +158,120 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => keysList(window).waitFor());
         yield* press(window, "Escape");
         expect(yield* shownIn(window, 0)).toBeDefined();
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "leave the focus where the person put it while the start of an automation that needs a payload is still on its way to pico, and still give it to the tab when they did nothing",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        const wire = yield* betweenPico(window);
+        yield* promise(() => keysButton(window).waitFor());
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Automations");
+        yield* promise(() => sidebar(window).getByRole("button", { name: "release" }).click());
+        yield* promise(() => page.getByRole("heading", { name: "release" }).waitFor());
+        const title = page.getByRole("tab", { name: "release" });
+        const answeredOnce = (count: number) =>
+          settled(wire.answered, (answered) => answered === count);
+        // A focus step of the tab runs within a few frames of the answer, so wait a second past it.
+        const afterAnswer = promise(() => page.waitForTimeout(1_000));
+
+        yield* wire.hold("pico/automation/start");
+        yield* press(window, mod("n"));
+        yield* settled(wire.waiting, (waiting) => waiting === 1);
+        yield* promise(() => sidebarToggle(window).click());
+        yield* wire.release;
+        yield* answeredOnce(1);
+        yield* afterAnswer;
+        expect(yield* focusIsOn(sidebarToggle(window))).toBe(true);
+        expect(yield* focusIsOn(title)).toBe(false);
+
+        yield* wire.hold("pico/automation/start");
+        yield* press(window, mod("n"));
+        yield* settled(wire.waiting, (waiting) => waiting === 1);
+        yield* wire.release;
+        yield* answeredOnce(2);
+        yield* settled(focusIsOn(title), (is) => is);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "leave the focus in a frame the person clicked into while the start of an automation is still on its way to pico, although the frame sends the window no focus event",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        const wire = yield* betweenPico(window);
+        yield* promise(() => keysButton(window).waitFor());
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Automations");
+        yield* promise(() => sidebar(window).getByRole("button", { name: "release" }).click());
+        yield* promise(() => page.getByRole("heading", { name: "release" }).waitFor());
+        const title = page.getByRole("tab", { name: "release" });
+        yield* promise(() =>
+          page.evaluate(() => {
+            const frame = document.createElement("iframe");
+            frame.title = "View";
+            frame.srcdoc = "<input aria-label='Inside'>";
+            frame.style.cssText =
+              "position:fixed;right:0;bottom:0;width:240px;height:60px;z-index:99";
+            document.body.append(frame);
+          }),
+        );
+        const inside = page.frameLocator('iframe[title="View"]').getByLabel("Inside");
+        yield* promise(() => inside.waitFor());
+
+        yield* wire.hold("pico/automation/start");
+        yield* press(window, mod("n"));
+        yield* settled(wire.waiting, (waiting) => waiting === 1);
+        yield* promise(() => inside.click());
+        yield* wire.release;
+        yield* settled(wire.answered, (answered) => answered === 1);
+        yield* promise(() => page.waitForTimeout(1_000));
+        expect(
+          yield* promise(() => page.evaluate(() => document.activeElement?.tagName ?? null)),
+        ).toBe("IFRAME");
+        expect(yield* focusIsOn(title)).toBe(false);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  it.effect(
+    "give the tab the focus when the search box that started the command has closed and given the focus back while the start is still on its way to pico",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* homeWithAutomations();
+        const window = yield* launchWithKeys(home.home, yield* tempDir);
+        const { page } = window;
+        const wire = yield* betweenPico(window);
+        yield* promise(() => keysButton(window).waitFor());
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* pickSidebar(window, "Automations");
+        yield* promise(() => sidebar(window).getByRole("button", { name: "release" }).click());
+        yield* promise(() => page.getByRole("heading", { name: "release" }).waitFor());
+        const title = page.getByRole("tab", { name: "release" });
+        yield* promise(() => sidebarToggle(window).focus());
+
+        yield* wire.hold("pico/automation/start");
+        yield* press(window, mod("k"));
+        const box = page.getByRole("dialog", { name: "Search" });
+        yield* promise(() => box.waitFor());
+        yield* promise(() => page.keyboard.type("Start automation"));
+        yield* promise(() => box.getByRole("option", { name: /Start automation/u }).waitFor());
+        yield* press(window, "Enter");
+        yield* settled(wire.waiting, (waiting) => waiting === 1);
+        yield* promise(() => box.waitFor({ state: "hidden" }));
+        yield* settled(focusIsOn(sidebarToggle(window)), (is) => is);
+        yield* wire.release;
+        yield* settled(wire.answered, (answered) => answered === 1);
+        yield* settled(focusIsOn(title), (is) => is);
       }).pipe(Effect.scoped),
     240_000,
   );

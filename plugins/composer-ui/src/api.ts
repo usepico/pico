@@ -85,7 +85,7 @@ const outsideOwnTypes =
 
 export const Panels = UiHook.define({
   description:
-    "The panels a composer shows above its message field, in order. The value starts empty. A handler may keep, reorder or drop any panel, and adds panels only of types under its own plugin name, such as acme/notes-ui/card for acme/notes-ui; a handler that adds a panel of another plugin's type, lists a type twice, throws or returns panels the schema rejects is skipped. Each panel shows by the PanelView of its type, which tells the composer by its events whether it takes the message field's place. A panel that takes the place emits Takes, and Gives when it stops, with focus true when the message field gets the focus back. It tells which when it starts, since the composer may still count an earlier panel of its type. The draft, the unsent messages and the refusals stay in view. It moves the focus into itself only when document.activeElement matches [data-message-field] before it takes the place, as the field would lose it.",
+    "The panels a composer shows above its message field, in order. The value starts empty. A handler may keep, reorder or drop any panel, and adds panels only of types under its own plugin name, such as acme/notes-ui/card for acme/notes-ui; a handler that adds a panel of another plugin's type, lists a type twice, throws or returns panels the schema rejects is skipped. Each panel shows by the PanelView of its type, which tells the composer by its events whether it takes the message field's place. A panel that takes the place emits Takes, and Gives when it stops. It tells which when it starts, since the composer may still count an earlier panel of its type. The draft, the unsent messages and the refusals stay in view. Gives moves no focus: when the element that had the focus goes away with the panel, the window gives the focus to the element with data-focus-heir of the tab, else to its data-autofocus one, which is the message field once it is back. A panel that wants the focus when it takes the place puts data-focus-heir on the element that should have it, with tabindex=-1 if it is not a control.",
   value: Schema.Array(Panel),
   onFailure: "skip",
   check: outsideOwnTypes("panel"),
@@ -108,11 +108,10 @@ export const RowItems = UiHook.define({
 });
 
 // Takes: the panel is shown in place of the message field, which stays away until every panel that
-// took the place has given it back. Gives: the panel no longer takes the place; focus says whether the
-// message field gets the focus, as when the focus was inside the panel.
+// took the place has given it back. Gives: the panel no longer takes the place.
 export const PanelEvent = UiSchema.TaggedEnum({
   Takes: {},
-  Gives: { focus: Schema.Boolean },
+  Gives: {},
 });
 
 declare const PanelViewType: unique symbol;

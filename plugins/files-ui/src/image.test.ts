@@ -19,8 +19,11 @@ import {
   show,
 } from "../test/page.ts";
 
-const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const cutPng = Uint8Array.from([...png, 0xff]);
+const png = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42,
+  0x60, 0x82,
+]);
+const cutPng = Uint8Array.from([...png.slice(0, -1), 0xff]);
 
 const image = (
   path: string,
@@ -172,6 +175,79 @@ describe("the image view", () => {
     }),
   );
 
+  it.effect(
+    "says a PNG without its IEND chunk cannot be shown, though the browser decodes it",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        const noEnd = png.slice(0, -12);
+        yield* world.file("/w/cut.png", noEnd);
+        yield* world.state("/w/cut.png", image("/w/cut.png", noEnd.length));
+        const { element } = yield* show({ path: "/w/cut.png" }, world);
+        yield* settled(() => element.textContent?.includes(said) === true);
+        expect(imgOf(element)).toBe(null);
+      }),
+  );
+
+  it.effect(
+    "judges a PNG and a JPEG by their structure: bytes after the end are fine, a cut one or one whose thumbnail is whole is not",
+    () =>
+      Effect.gen(function* () {
+        yield* browser;
+        const world = yield* disk;
+        const segment = (marker: number, body: ReadonlyArray<number>) => [
+          0xff,
+          marker,
+          0,
+          body.length + 2,
+          ...body,
+        ];
+        const thumbnail = segment(0xe1, [1, 2, 0xff, 0xd9, 3]);
+        const head = [0xff, 0xd8, ...thumbnail, ...segment(0xda, [1, 2])];
+        const files = {
+          "whole.jpg": [...head, 5, 0xff, 0, 6, 0xff, 0xd9],
+          "trailer.jpg": [...head, 5, 0xff, 0xd9, 9, 9, 0xff, 0xd9, 0xff, 7, 7, 7],
+          "stray.jpg": [
+            0xff,
+            0xd8,
+            ...thumbnail,
+            0x11,
+            0x22,
+            0x33,
+            ...segment(0xda, [1, 2]),
+            5,
+            0xff,
+            0xd9,
+          ],
+          "thumb-cut.jpg": [...head, 5, 0xff, 0, 6],
+          "no-scan.jpg": [0xff, 0xd8, ...thumbnail],
+          "trailer.png": [...png, 7, 7, 7, 7, 7],
+        };
+        const bytes = (name: keyof typeof files) => Uint8Array.from(files[name]);
+        for (const name of Object.keys(files) as Array<keyof typeof files>) {
+          yield* world.file(`/w/${name}`, bytes(name));
+          yield* world.state(`/w/${name}`, image(`/w/${name}`, bytes(name).length));
+        }
+        const shown = new Map<string, boolean>();
+        for (const name of Object.keys(files)) {
+          const { element } = yield* show({ path: `/w/${name}` }, world);
+          yield* settled(
+            () => imgOf(element) !== null || element.textContent?.includes(said) === true,
+          );
+          shown.set(name, imgOf(element) !== null);
+        }
+        expect(Object.fromEntries(shown)).toStrictEqual({
+          "whole.jpg": true,
+          "trailer.jpg": true,
+          "stray.jpg": true,
+          "thumb-cut.jpg": false,
+          "no-scan.jpg": false,
+          "trailer.png": true,
+        });
+      }),
+  );
+
   it.effect("judges an SVG by whether the browser loads it", () =>
     Effect.gen(function* () {
       yield* browser;
@@ -221,7 +297,10 @@ describe("the image view", () => {
         world.hold(true);
         yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v3"));
         yield* settled(() => world.held.length === 1);
-        yield* nth(world.held, 0).answer({ _tag: "Failed", message: "permission denied" });
+        yield* nth(world.held, 0).answer({
+          _tag: "Failed",
+          message: "permission denied",
+        });
         yield* settled(
           () =>
             element.textContent?.includes(

@@ -13,7 +13,7 @@ import {
   resizedTo,
   settled,
 } from "../test/layout-window.ts";
-import { EndedCommands, endingCommands } from "../test/jobs.ts";
+import { EndedCommands, endingCommands, stopOf } from "../test/jobs.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -145,10 +145,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
 
         yield* promise(() => row(childTitle).waitFor({ state: "detached", timeout: 60_000 }));
         yield* promise(() =>
-          page
-            .getByText(`"${childTitle}" done (pico/sessions, job `, { exact: false })
-            .first()
-            .waitFor(),
+          page.getByRole("button", { name: `"${childTitle}" done (pico/sessions, job ` }).waitFor(),
         );
         const [ended, ...rest] = yield* childJobs();
         expect([ended?.id, ended?.state, rest]).toStrictEqual([firstJob?.id, "done", []]);
@@ -182,11 +179,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(() => row(shellTitle).click());
         yield* promise(() => tray.getByText("progress 100").waitFor({ timeout: 10_000 }));
         expect(yield* promise(() => tray.locator("code").innerText())).toContain("[ -e go ]");
-        const output = tray.locator('[aria-label="Latest output"]');
-        expect(yield* promise(() => output.locator("p").allInnerTexts())).toStrictEqual([
-          "green",
-          "progress 100%",
-        ]);
+        expect(
+          yield* promise(() => tray.getByTestId("jobs-ui/output-line").allInnerTexts()),
+        ).toStrictEqual(["green", "progress 100%"]);
         expect(sent.filter((each) => each.includes("pico/shell/tail"))).toHaveLength(1);
         yield* writeFile(`${project}/go`, "");
         yield* promise(() => tray.getByText("late", { exact: true }).waitFor({ timeout: 2_000 }));
@@ -201,12 +196,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(() => page.getByText("the checks run").waitFor({ timeout: 20_000 }));
 
         yield* promise(() => row(shellTitle).click());
-        yield* promise(() => tray.getByRole("button", { name: "Stop" }).click());
+        yield* promise(() => stopOf(page, tray, shellTitle).click());
         yield* promise(() => row(shellTitle).waitFor({ state: "detached", timeout: 10_000 }));
         yield* promise(() =>
           page
-            .getByText(`"${shellTitle}" cancelled (pico/shell, job `, { exact: false })
-            .first()
+            .getByRole("button", { name: `"${shellTitle}" cancelled (pico/shell, job ` })
             .waitFor(),
         );
         yield* Fiber.interrupt(shellJob);
@@ -219,7 +213,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
     () =>
       Effect.gen(function* () {
         const { home, daemon, script, project, window, tray } = yield* start;
-        const field = window.page.locator("[data-message-field]").first();
+        const field = window.page.locator("[data-message-field]");
         const stable = promise(async () => {
           let last = JSON.stringify(await field.boundingBox());
           for (let same = 0; same < 4;) {
@@ -252,7 +246,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const before = yield* last();
         yield* startDaemon(home);
         yield* settled(last(), (n) => n > before + 3, "60 seconds");
-        yield* promise(() => tray.getByRole("button", { name: "Stop" }).click());
+        yield* promise(() => stopOf(window.page, tray, shellTitle).click());
         yield* promise(() => tray.waitFor({ state: "detached", timeout: 15_000 }));
         yield* Effect.sleep("500 millis");
         expect(yield* stable).toStrictEqual(boxBefore);
@@ -349,9 +343,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(() =>
           card.getByRole("button", { name: "Send", exact: true }).press("Enter"),
         );
-        yield* promise(() =>
-          page.locator("[data-message-field]").first().waitFor({ timeout: 20_000 }),
-        );
+        yield* promise(() => page.locator("[data-message-field]").waitFor({ timeout: 20_000 }));
         expect(yield* promise(() => card.count())).toBe(0);
         expect(yield* promise(() => row.count())).toBe(1);
       }).pipe(Effect.scoped),
@@ -365,22 +357,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         const { script, project, window, tray } = yield* start;
         const { page } = window;
         const long = `: "${"c".repeat(5000)}"; for k in $(seq 1 240); do for n in 1 2 3 4 5 6; do printf '%s\\n' "$(yes w$n | head -n 60 | tr '\\n' ' ' | head -c 200)"; done; sleep 1; done`;
-        for (let pr = 1; pr <= 29; pr++)
-          yield* script("pico/automation-tools/start", {
+        const started = [] as Array<string>;
+        for (let pr = 1; pr <= 29; pr++) {
+          const { execution } = (yield* script("pico/automation-tools/start", {
             automation,
             payload: { repo: "acme/shop", pr },
             session: s1,
-          });
+          })) as { readonly execution: string };
+          started.push(execution);
+        }
         yield* Effect.forkChild(
           script("pico/shell/run", { command: long, title: shellTitle, cwd: project, session: s1 }),
         );
         const shell = tray.getByRole("button", { name: shellTitle });
         yield* promise(() => tray.getByRole("button", { name: /more running/ }).click());
         yield* promise(() => shell.waitFor({ timeout: 90_000 }));
-        const list = tray.locator(":scope > div");
+        const list = tray.getByTestId("jobs-ui/list");
         const box = (locator: import("playwright").Locator) =>
           promise(async () => (await locator.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 });
-        const field = page.locator("[data-message-field]").first();
+        const field = page.locator("[data-message-field]");
         const within = Effect.gen(function* () {
           expect((yield* box(list)).height).toBeLessThanOrEqual(401);
           const composer = yield* box(field);
@@ -392,7 +387,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         });
         yield* within;
         yield* promise(() => page.locator("body").focus());
-        yield* promise(() => tray.getByRole("button").first().focus());
+        const firstRow = tray
+          .getByTestId("jobs-ui/job")
+          .and(page.locator(`[data-job="${started[0]}"]`));
+        yield* promise(() => firstRow.getByRole("button", { name: automation }).focus());
         const focusedName = () =>
           promise(() => page.evaluate(() => document.activeElement?.textContent ?? ""));
         for (let tries = 0; tries < 60 && !(yield* focusedName()).includes(shellTitle); tries++)
@@ -404,7 +402,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(listBox.y + listBox.height + 1);
         yield* promise(() => page.keyboard.press("Enter"));
         const output = tray.locator('[aria-label="Latest output"]');
-        yield* promise(() => output.locator("p").nth(5).waitFor({ timeout: 10_000 }));
+        yield* settled(
+          promise(() => tray.getByTestId("jobs-ui/output-line").filter({ visible: true }).count()),
+          (shown) => shown >= 6,
+          "10 seconds",
+        );
         const command = tray.locator('[aria-label="Command"]');
         const bounded = Effect.gen(function* () {
           yield* within;
@@ -413,8 +415,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
             yield* promise(() => command.evaluate((el) => el.scrollHeight > el.clientHeight)),
           ).toBe(true);
           const tailBox = yield* box(output);
-          for (let n = 0; n < 6; n++) {
-            const line = yield* box(output.locator("p").nth(n));
+          const lines = yield* promise(() => tray.getByTestId("jobs-ui/output-line").all());
+          expect(lines.length).toBeGreaterThanOrEqual(6);
+          for (const each of lines) {
+            const line = yield* box(each);
             expect(line.height).toBeLessThan(24);
             expect(line.y + line.height).toBeLessThanOrEqual(tailBox.y + tailBox.height);
           }

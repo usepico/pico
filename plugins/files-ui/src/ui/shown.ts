@@ -43,3 +43,31 @@ export const WatchMenu = Mount.makeStream("pico/files-ui/WatchMenu", {}, (elemen
     ),
   ),
 );
+
+const scrollerOf = (element: HTMLElement) => {
+  for (let each = element.parentElement; each !== null; each = each.parentElement) {
+    const { overflowY } = getComputedStyle(each);
+    if (overflowY === "auto" || overflowY === "scroll") return each;
+  }
+  return null;
+};
+
+// Whether the element is within one view height of what its scroller shows.
+export const NearView = Mount.makeStream("pico/files-ui/NearView", {}, (element: HTMLElement) =>
+  Stream.callback<boolean>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const marks = new IntersectionObserver(
+          (entries) => {
+            const last = entries.at(-1);
+            if (last !== undefined) Queue.offerUnsafe(queue, last.isIntersecting);
+          },
+          { root: scrollerOf(element), rootMargin: "100% 0px" },
+        );
+        marks.observe(element);
+        return marks;
+      }),
+      (marks) => Effect.sync(() => marks.disconnect()),
+    ),
+  ).pipe(Stream.changes),
+);

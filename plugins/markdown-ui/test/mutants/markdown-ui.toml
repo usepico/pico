@@ -167,7 +167,7 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'markdown-ui: markdown shows no blocks'
 file = 'plugins/markdown-ui/src/ui/markdown.ts'
-find = 'props: { blocks: parsed(h.props.text, h.props.embeds) }'
+find = 'props: { blocks: parsed(text, embeds, local) }'
 replace = 'props: { blocks: parsed("") }'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "skips a handler that adds a block of markdown-ui's type and draws the rest" }
 
@@ -188,8 +188,8 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = "markdown-ui: an image's label is its alt as written"
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'const alt = plain(inlines(known.tokens, noEmbeds)) || known.href;'
-replace = 'const alt = known.text || known.href;'
+find = 'const written = plain(inlines(known.tokens, noEmbeds));'
+replace = 'const written = known.text;'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone" }
 
 [[mutant]]
@@ -256,8 +256,8 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps a lin
 [[mutant]]
 id = 'markdown-ui: an image is found by its destination as written'
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'embeds.get(href)'
-replace = 'embeds.get(known.href)'
+find = 'embeds.named.get(href)'
+replace = 'embeds.named.get(known.href)'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
 
 [[mutant]]
@@ -291,15 +291,15 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a te
 [[mutant]]
 id = 'markdown-ui: an image shows no text in its link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'children: [{ kind: "text", text: each.alt }]'
+find = 'children: [{ kind: "text", text: label }]'
 replace = 'children: []'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin draws its embed' }
 
 [[mutant]]
 id = 'markdown-ui: an image in a link is a link in a link while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'if (inLink) return h.span.children(each.alt);'
-replace = 'if (false) return h.span.children(each.alt);'
+find = 'if (inLink) return h.span.children(label);'
+replace = 'if (false) return h.span.children(label);'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin draws its embed' }
 
 [[mutant]]
@@ -397,7 +397,7 @@ catcher = { test = 'plugins/conversation-ui/src/links.test.ts', title = "gives t
 [[mutant]]
 id = 'markdown-ui links: the base is not given to the blocks'
 file = 'plugins/markdown-ui/src/ui/markdown.ts'
-find = 'props: { base: h.props.base ?? null },'
+find = 'props: { base: base ?? null },'
 replace = 'props: { base: null },'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a handler the href and the base the text has" }
 
@@ -554,8 +554,8 @@ catcher = { test = 'plugins/markdown-ui/src/reply-embeds.test.ts', title = 'find
 [[mutant]]
 id = 'markdown-ui: an image of a web address with an embed shows as a link'
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'const embed = embeds.get(href);'
-replace = 'const embed = /^https?:/u.test(href) ? undefined : embeds.get(href);'
+find = 'const named = embeds.named.get(href);'
+replace = 'const named = /^https?:/u.test(href) ? undefined : embeds.named.get(href);'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
 
 [[mutant]]
@@ -594,8 +594,93 @@ replace = '"reveal"'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "opens a click on it with reveal, so that a session it names never takes the place of the conversation, and a click on another link with reuse" }
 
 [[mutant]]
+id = 'markdown-ui: an embed is not told it stands in a link'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'props: { data: each.data, alt: each.alt, inLink },'
+replace = 'props: { data: each.data, alt: each.alt, inLink: false },'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "draws each embed between the words around it, also the same one twice, two in one link and one that comes later, and leaves the others links" }
+
+[[mutant]]
+id = 'markdown-ui: an image with a local destination gets no embed'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'embeds.local !== undefined && isLocalDestination(href)'
+replace = 'false'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: every image gets the local embed'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'embeds.local !== undefined && isLocalDestination(href)'
+replace = 'embeds.local !== undefined'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: a host after // is a local destination'
+file = 'plugins/markdown-ui/src/web.ts'
+find = '!target.startsWith("//")'
+replace = 'true'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: a destination with a scheme is a local destination'
+file = 'plugins/markdown-ui/src/web.ts'
+find = '!/^[a-z][a-z\d+.-]*:/iu.test(target)'
+replace = 'true'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: an image with an embed of its own gets the local embed'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'named ??'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: the local embed has no folder'
+file = 'plugins/markdown-ui/src/ui/markdown.ts'
+find = '{ type: localEmbed, base: base ?? null }'
+replace = '{ type: localEmbed, base: null }'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "draws the local embed of each image with a local destination with the base of the text" }
+
+[[mutant]]
+id = 'markdown-ui: a local image with no alt text is given to its embed with its destination as text'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'alt: local === undefined ? written || known.href : written,'
+replace = 'alt: written || known.href,'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: an image with no alt text and no drawn embed is a link with no text'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'const label = each.alt === "" ? each.href : each.alt;'
+replace = 'const label = each.alt;'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "hands an image with empty alt text to its embed as empty text, and links it by its destination while no plugin draws the embed" }
+
+[[mutant]]
+id = 'markdown-ui: a table box scrolls vertically too'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''  overflow-y: hidden;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/markdown-pictures.large.test.ts', harness = 'vitest-large', title = "read the pictures within one view of the page and leave the farther ones as boxes until the page scrolls to them" }
+
+[[mutant]]
 id = 'markdown-ui: the markdown has no test id'
 file = 'plugins/markdown-ui/src/ui/markdown.ts'
 find = '.attr("data-testid", "markdown-ui/markdown")'
 replace = '.attr("data-testid", "")'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too" }
+
+[[mutant]]
+id = 'markdown-ui: an empty destination is a local destination'
+file = 'plugins/markdown-ui/src/web.ts'
+find = 'target !== "" &&'
+replace = 'true &&'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: a fragment is a local destination'
+file = 'plugins/markdown-ui/src/web.ts'
+find = '!target.startsWith("#") &&'
+replace = 'true &&'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }

@@ -3,6 +3,7 @@ import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import { type Content, FileView, FileViewer } from "@usepico/files-ui/api";
+import { FilePicture } from "@usepico/files-ui/api";
 import type { Daemon } from "@usepico/ui/client";
 
 class Chart extends Feature.Service<Chart>()("acme/chart-ui/chart", {
@@ -43,3 +44,13 @@ const drawnBytes = Drawn.toLayer(
 export const textCarriesChart: Same<Needs<typeof drawnText>, Content | Chart> = true;
 export const directoryCarriesChart: Same<Needs<typeof drawnDirectory>, Daemon | Chart> = true;
 export const bytesCarriesChart: Same<Needs<typeof drawnBytes>, Content | Chart> = true;
+
+export const pictureSaysWhereItStands = Drawn.toLayer(
+  FileViewer.text((h) =>
+    FilePicture.render(h, {
+      // @ts-expect-error a picture says whether it stands in a link
+      props: { path: "/a.png", alt: "a" },
+      fallback: () => h.span("a"),
+    }),
+  ),
+);

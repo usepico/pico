@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { Theme } from "@usepico/ui/client";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
@@ -15,6 +16,7 @@ import {
   tabIn,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
+import { panelWith } from "../test/panel-with.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -81,12 +83,9 @@ const token = ({ page }: Window, name: string) =>
 const tokenIs = (window: Window, name: string, value: string) =>
   settled(token(window, name), (shown) => shown === value);
 
-const computed = (window: Window, selector: string, property: string) =>
+const computed = (target: Locator, property: string) =>
   promise(() =>
-    window.page
-      .locator(selector)
-      .first()
-      .evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property),
+    target.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property),
   );
 
 // The color the browser computes for a CSS color expression of the page's tokens, such as a mix of two of them.
@@ -139,30 +138,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         yield* appearance(window, "light");
         yield* openS1(window);
-        const bubble = `[aria-label="User"] > p`;
-        const session = `nav[aria-label="Sessions"] li [title] > button:not([aria-current])`;
+        const bubble = window.page.getByTestId("conversation-ui/user-bubble");
+        const other = window.page.locator(`[data-session="${s2}"]`);
+        const session = window.page
+          .getByTestId("workspaces-ui/session-row")
+          .filter({ has: other })
+          .getByRole("button", { name: "New session", exact: true });
 
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
           yield* tokenIs(window, "background", rgbOf(defaults["background"]?.[scheme] ?? ""));
-          expect(yield* computed(window, "body", "background-color")).toBe(
+          expect(yield* computed(window.page.locator("body"), "background-color")).toBe(
             rgbOf(defaults["sidebar"]?.[scheme] ?? ""),
           );
-          expect(
-            yield* computed(window, ".dv-groupview:not(.dv-edge-group)", "background-color"),
-          ).toBe(rgbOf(defaults["background"]?.[scheme] ?? ""));
+          expect(yield* computed(panelWith(window, "Sessions"), "background-color")).toBe(
+            rgbOf(defaults["background"]?.[scheme] ?? ""),
+          );
           expect(yield* token(window, "card")).toBe(rgbOf(defaults["card"]?.[scheme] ?? ""));
-          expect(yield* computed(window, bubble, "background-color")).toBe(
+          expect(yield* computed(bubble, "background-color")).toBe(
             yield* computedOf(window, bubbleMix),
           );
-          yield* promise(() => window.page.locator(session).first().hover());
+          yield* promise(() => session.hover());
           // The row's color moves to the hover tint over a moment.
           const hovered = yield* computedOf(window, hoverMix);
-          yield* settled(
-            computed(window, session, "background-color"),
-            (color) => color === hovered,
-          );
-          expect(yield* computed(window, session, "background-color")).toBe(hovered);
+          yield* settled(computed(session, "background-color"), (color) => color === hovered);
+          expect(yield* computed(session, "background-color")).toBe(hovered);
           yield* promise(() => window.page.mouse.move(0, 0));
         }
       }).pipe(Effect.scoped),
@@ -183,15 +183,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* appearance(window, "light");
         yield* openS1(window);
         yield* tokenIs(window, "card", rgbOf("#eee8d5"));
-        const panelColor = () =>
-          computed(window, ".dv-groupview:not(.dv-edge-group)", "background-color");
+        const panelColor = () => computed(panelWith(window, "Sessions"), "background-color");
         expect(yield* panelColor()).toBe(rgbOf("#fdf6e3"));
-        expect(yield* computed(window, `[aria-label="User"] > p`, "background-color")).toBe(
-          yield* computedOf(window, bubbleMix),
-        );
-        expect(yield* computed(window, "form:has([data-message-field])", "background-color")).toBe(
-          rgbOf("#eee8d5"),
-        );
+        expect(
+          yield* computed(
+            window.page.getByTestId("conversation-ui/user-bubble"),
+            "background-color",
+          ),
+        ).toBe(yield* computedOf(window, bubbleMix));
+        expect(
+          yield* computed(window.page.getByTestId("composer-ui/form"), "background-color"),
+        ).toBe(rgbOf("#eee8d5"));
         expect(yield* token(window, "acme-solarized-ui-glow")).toBe("light-dark(#b58900, #cb4b16)");
         expect(yield* token(window, "glow")).toBe("");
         expect(
@@ -270,20 +272,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const a = '[aria-label="Swatch A"]';
         const b = '[aria-label="Swatch B"]';
         const classOf = (selector: string) =>
-          promise(() => window.page.locator(selector).first().getAttribute("class"));
+          promise(() => window.page.locator(selector).getAttribute("class"));
         expect(yield* classOf(a)).toMatch(/^acme_swatch-a-ui__[0-9a-f]{16}_row$/u);
         expect(yield* classOf(`${a} > p`)).not.toBe(yield* classOf(`${b} > p`));
-        expect(yield* computed(window, `${a} > p`, "color")).toBe(
+        expect(yield* computed(window.page.locator(`${a} > p`), "color")).toBe(
           rgbOf(defaults["primary"]?.light ?? ""),
         );
-        expect(yield* computed(window, `${b} > p`, "color")).toBe(
+        expect(yield* computed(window.page.locator(`${b} > p`), "color")).toBe(
           rgbOf(defaults["destructive"]?.light ?? ""),
         );
 
         yield* promise(() => tabIn(window, 0, "acme/swatch-a-ui/swatch").click());
-        expect(yield* computed(window, a, "background-color")).toBe("rgba(0, 0, 0, 0)");
+        expect(yield* computed(window.page.locator(a), "background-color")).toBe(
+          "rgba(0, 0, 0, 0)",
+        );
         yield* promise(() => window.page.locator(a).hover());
-        expect(yield* computed(window, a, "background-color")).toBe(
+        expect(yield* computed(window.page.locator(a), "background-color")).toBe(
           rgbOf(defaults["muted"]?.light ?? ""),
         );
       }).pipe(Effect.scoped),
@@ -301,10 +305,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => window.page.getByRole("menuitem", { name: "New session" }).waitFor());
-        expect(yield* computed(window, ".pico-menu-notice", "color")).toBe(
+        expect(yield* computed(window.page.locator(".pico-menu-notice"), "color")).toBe(
           rgbOf(defaults["muted-foreground"]?.light ?? ""),
         );
-        expect(yield* computed(window, ".pico-menu-problem", "color")).toBe(
+        expect(yield* computed(window.page.locator(".pico-menu-problem"), "color")).toBe(
           rgbOf(defaults["destructive"]?.light ?? ""),
         );
       }).pipe(Effect.scoped),
@@ -331,7 +335,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => window.page.getByText("Nothing to open").waitFor());
         yield* settled(
-          computed(window, ".pico-menu-empty", "color"),
+          computed(window.page.locator(".pico-menu-empty"), "color"),
           (color) => color === rgbOf(defaults["muted-foreground"]?.light ?? ""),
         );
       }).pipe(Effect.scoped),

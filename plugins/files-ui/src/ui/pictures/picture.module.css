@@ -1,0 +1,30 @@
+.box {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: top;
+  border-radius: 8px;
+}
+
+.waiting {
+  background: var(--muted);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+}
+
+.opens {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.reason {
+  color: var(--muted-foreground);
+  font-size: 0.9em;
+}

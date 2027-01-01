@@ -1013,6 +1013,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/tools": "workspace:*",

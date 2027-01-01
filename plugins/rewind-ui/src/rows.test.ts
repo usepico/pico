@@ -1,0 +1,68 @@
+import { describe, expect, it } from "@effect/vitest";
+import { type Row, rowTypes } from "@usepico/conversation-ui/api";
+import { Seq } from "@usepico/transcript/api";
+import { hideRewound } from "./ui/rows.ts";
+
+const row = (type: string, seq: number, data: unknown): Row =>
+  ({ key: String(seq), type, seqs: [Seq.make(seq)], data }) as Row;
+const seed = (seq: number, kind: string, data: unknown) =>
+  row(rowTypes.entry, seq, { kind, key: null, at: 0, data });
+
+const user = (seq: number) => row(rowTypes.user, seq, { text: `m${seq}`, at: 0 });
+const reply = (seq: number) => row(rowTypes.assistant, seq, { text: `r${seq}`, at: 0, last: true });
+const notice = (seq: number, start?: number) =>
+  row(rowTypes.notice, seq, {
+    from: "acme/worker",
+    text: "done",
+    ...(start === undefined ? {} : { start }),
+  });
+const rewound = (seq: number, input: number) => seed(seq, "rewind", { input });
+
+const keys = (rows: ReadonlyArray<Row>) =>
+  rows.map(({ type, key }) => `${type.split("/").at(-1)} ${key}`);
+
+describe("the rows a rewind leaves out", () => {
+  const before = [
+    user(2),
+    reply(3),
+    user(5),
+    reply(6),
+    notice(7, 3),
+    notice(8, 6),
+    notice(9),
+    row(rowTypes.steps, 10, { items: [], openedAt: 0, closedAt: 0 }),
+  ];
+
+  it("shows every row when no rewind entry is there, and no rewind entry itself once one is", () => {
+    expect(keys(hideRewound(before))).toStrictEqual(keys(before));
+    expect(hideRewound([user(2), rewound(4, 2)])).toStrictEqual([]);
+  });
+
+  it("drops the rewound message and every row after it up to the rewind entry, and keeps the rows after it", () => {
+    const rows = [...before, rewound(11, 5), user(12), reply(13)];
+    expect(keys(hideRewound(rows))).toStrictEqual([
+      "user 2",
+      "assistant 3",
+      "notice 7",
+      "user 12",
+      "assistant 13",
+    ]);
+  });
+
+  it("keeps a notice whose work started before the rewound message, and drops one that started inside it or has no start", () => {
+    const rows = hideRewound([
+      user(2),
+      user(5),
+      notice(6, 3),
+      notice(7, 5),
+      notice(8),
+      rewound(9, 5),
+    ]);
+    expect(keys(rows)).toStrictEqual(["user 2", "notice 6"]);
+  });
+
+  it("leaves a row with no seq where it is", () => {
+    const bare: Row = { key: "x", type: rowTypes.steps as Row["type"], seqs: [], data: null };
+    expect(hideRewound([user(2), bare, rewound(4, 2)])).toStrictEqual([bare]);
+  });
+});

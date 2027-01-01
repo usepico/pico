@@ -5,7 +5,6 @@ import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
 import { TabPlace } from "@usepico/ui/client";
-import { scrolledEvent } from "../scrolled.ts";
 
 // What a FilePage keeps for its tab: for each view that shows the file, how far its reader scrolled it.
 // A file that another view or another path shows in the same tab, as a page embedded in another plugin's
@@ -32,8 +31,8 @@ const inputs = ["wheel", "touchstart", "touchmove", "keydown"] as const;
 // A scroll that the reader did not make is not kept: the one that restoring makes, the one a content
 // that is short or still loading clamps, and the one of an element that was detached and put back, which
 // is also put back where it was. The reader is told by their input, since the scroll events of all of
-// these look alike. A view that scrolls within itself, as a frame does, says the place by
-// scrolledEvent, which bubbles up to this element.
+// these look alike. A view that scrolls within itself, as a frame does, says the place with a
+// bubbling pico-scrolled event whose detail is the number of pixels from its top.
 export const Holding = Mount.make(
   "pico/files-ui/Holding",
   {
@@ -136,7 +135,7 @@ export const Holding = Mount.make(
           addEventListener("pointercancel", onUp, { capture: true });
           addEventListener("pagehide", onLeave, { capture: true });
           node.addEventListener("scroll", onScroll, { passive: true });
-          node.addEventListener(scrolledEvent, onScrolled);
+          node.addEventListener("pico-scrolled", onScrolled);
           watching.observe(node);
           watchChildren();
           children.observe(node, { childList: true });
@@ -150,7 +149,7 @@ export const Holding = Mount.make(
             removeEventListener("pointercancel", onUp, { capture: true });
             removeEventListener("pagehide", onLeave, { capture: true });
             node.removeEventListener("scroll", onScroll);
-            node.removeEventListener(scrolledEvent, onScrolled);
+            node.removeEventListener("pico-scrolled", onScrolled);
             watching.disconnect();
             children.disconnect();
           }),

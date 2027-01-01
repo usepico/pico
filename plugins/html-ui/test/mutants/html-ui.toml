@@ -417,3 +417,19 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'html-ui: the frame names its place to no one'
+file = 'plugins/html-ui/src/ui/frame.ts'
+find = 'new CustomEvent("pico-scrolled",'
+replace = 'new CustomEvent("pico-scrolled-x",'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'html-ui: the view has no top'
+file = 'plugins/html-ui/src/api.ts'
+find = '''
+    top: Schema.optionalKey(Schema.Finite),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }

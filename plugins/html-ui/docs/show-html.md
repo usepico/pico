@@ -17,7 +17,7 @@ A page whose head waits for a server that never answers stays blank until the br
 
 ## Place
 
-`top`, in pixels, is where the first version starts scrolled. Each time the reader scrolls the page, the frame's element sends a bubbling `scrolledEvent` of `@usepico/files-ui/api` whose `detail` is the new top, and a scroll the reader did not make sends none. `pico/files-ui` keeps that place for the tab and gives it back as `top`. A page in a reply gets no `top`, and nothing above it listens, so it keeps no place.
+`top`, in pixels, is where the first version starts scrolled. Each time the reader scrolls the page, the frame's element sends a bubbling `pico-scrolled` event whose `detail` is the new top, and a scroll the reader did not make sends none. `pico/files-ui` keeps that place for the tab and gives it back as `top`. A page in a reply gets no `top`, and nothing above it listens, so it keeps no place.
 
 ## Theme
 

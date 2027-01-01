@@ -2033,24 +2033,6 @@ replace = '''
 catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "does not call a picture broken for a damaged copy kept on this device, which pico has not answered yet" }
 
 [[mutant]]
-id = 'files-ui: an svg inside a comment is taken for the root'
-file = 'plugins/files-ui/src/picture.ts'
-find = '''
-.replace(/<!--[\s\S]*?-->/gu, "")'''
-replace = '''
-'''
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
-
-[[mutant]]
-id = 'files-ui: a comment that does not end in the head hides nothing'
-file = 'plugins/files-ui/src/picture.ts'
-find = '''
-open < 0 ? text : text.slice(0, open)'''
-replace = '''
-text'''
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
-
-[[mutant]]
 id = 'files-ui: the box of a drawn picture has the size of the newest description'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = '...(size === undefined ? {} : { dimensions: size }),'
@@ -2142,13 +2124,6 @@ replace = 'true &&'
 catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
 
 [[mutant]]
-id = 'files-ui: a quoted value with a > ends the SVG root tag'
-file = 'plugins/files-ui/src/picture.ts'
-find = '''(?:[^>"']|"[^"]*"|'[^']*')*'''
-replace = '''[^>]*'''
-catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
-
-[[mutant]]
 id = 'files-ui: a picture that was one is reported as no picture at once'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = 'if (!was) return Stream.succeed(item);'
@@ -2210,3 +2185,43 @@ file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = 'Stream.fromEffect(Effect.sleep(patience).pipe(Effect.andThen(release)))'
 replace = 'Stream.fromEffect(release)'
 catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "revokes the picture of a file that is no picture, or gone, once the 3 seconds it keeps it have passed" }
+
+[[mutant]]
+id = 'files-ui: an svg inside a comment is taken for the root'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''text.startsWith("<!--", at)'''
+replace = '''false'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: a quoted value with a > ends the SVG root tag'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''"([^"]*)"|'([^']*)')/y'''
+replace = '''"([^">]*)"|'([^']*)')/y'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: a comment that does not end in the head is searched for again from the next <'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''if (end < 0) return undefined;'''
+replace = '''if (end < 0) {
+        at += 1;
+        continue;
+      }'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "reads the root of an SVG in one pass, so that no 256 KiB file holds the daemon" }
+
+[[mutant]]
+id = 'files-ui: a length of any size is matched by the expressions'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''value.length > maxLength'''
+replace = '''false'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "reads the root of an SVG in one pass, so that no 256 KiB file holds the daemon" }
+
+[[mutant]]
+id = 'files-ui: a root tag that is not complete goes on to the next <'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''return rootAttributes(text, at + 4);'''
+replace = '''const found = rootAttributes(text, at + 4);
+      if (found !== undefined) return found;
+      at += 1;'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "reads the root of an SVG in one pass, so that no 256 KiB file holds the daemon" }

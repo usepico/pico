@@ -71,9 +71,12 @@ const svgUnits: Readonly<Record<string, number>> = {
   in: 96,
 };
 
+const maxLength = 64;
+
 // A length a browser lays the root out at, 0 or less for a length it lays out as empty, and undefined for a
 // percentage, auto or anything else it takes as missing. An ex depends on the font, so it gives NaN.
 const lengthOf = (value: string | undefined) => {
+  if (value !== undefined && value.length > maxLength) return undefined;
   if (/^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?ex\s*$/iu.test(value ?? "")) return Number.NaN;
   const found = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|em|pt|pc|mm|cm|in)?\s*$/iu.exec(
     value ?? "",
@@ -82,13 +85,48 @@ const lengthOf = (value: string | undefined) => {
   return found === null || scale === undefined ? undefined : Number(found[1]) * scale;
 };
 
-const attributesOf = (tag: string) => {
+const attributePattern = /[\s/]*([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+
+// The attributes of the root tag that starts at `from`, read one at a time so that the time is linear in the
+// bytes, or undefined when the tag is not closed by a > after its quoted values.
+const rootAttributes = (text: string, from: number) => {
   const found = new Map<string, string>();
-  for (const [, name, double, single] of tag.matchAll(
-    /([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu,
-  ))
+  let at = from;
+  for (;;) {
+    attributePattern.lastIndex = at;
+    const match = attributePattern.exec(text);
+    if (match === null) break;
+    const [whole, name, double, single] = match;
     if (name !== undefined && !found.has(name)) found.set(name, double ?? single ?? "");
-  return found;
+    at += whole.length;
+  }
+  const closing = /[\s/]*>/y;
+  closing.lastIndex = at;
+  return closing.test(text) ? found : undefined;
+};
+
+// The attributes of the first <svg> root in the text outside comments, declarations and instructions,
+// reading the text once from its start. undefined when no root is complete in it.
+const rootOf = (text: string) => {
+  let at = 0;
+  for (;;) {
+    at = text.indexOf("<", at);
+    if (at < 0) return undefined;
+    const skip = text.startsWith("<!--", at)
+      ? ["-->", 3]
+      : text.startsWith("<?", at)
+        ? ["?>", 2]
+        : text.startsWith("<!", at)
+          ? [">", 1]
+          : undefined;
+    if (skip !== undefined) {
+      const end = text.indexOf(String(skip[0]), at + (skip[0] === "-->" ? 4 : 2));
+      if (end < 0) return undefined;
+      at = end + Number(skip[1]);
+    } else if (/^<svg[\s/>]/u.test(text.slice(at, at + 5))) {
+      return rootAttributes(text, at + 4);
+    } else at += 1;
+  }
 };
 
 const ratioOf = (viewBox: string | undefined) => {
@@ -108,13 +146,8 @@ const defaultHeight = 150;
 // ratio of its viewBox, or else 300 by 150; with neither given, the viewBox fitted into 300 by 150.
 // undefined when the file has no root yet in these bytes, or the root is empty or depends on the font.
 const svgDimensions = (head: Uint8Array): Dimensions | undefined => {
-  const text = new TextDecoder().decode(head).replace(/<!--[\s\S]*?-->/gu, "");
-  const open = text.indexOf("<!--");
-  const tag = /<svg(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?>/u.exec(
-    open < 0 ? text : text.slice(0, open),
-  )?.[0];
-  if (tag === undefined) return undefined;
-  const attributes = attributesOf(tag);
+  const attributes = rootOf(new TextDecoder().decode(head));
+  if (attributes === undefined) return undefined;
   const width = lengthOf(attributes.get("width"));
   const height = lengthOf(attributes.get("height"));
   const ratio = ratioOf(attributes.get("viewBox"));

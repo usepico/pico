@@ -298,6 +298,7 @@ it.live(
           ["u.svg", svg('aria-label="a > b" width="120" height="40"')],
           ["v.svg", svg("width='1e400' height=\"20\"")],
           ["w.svg", svg('aria-label="x width=\'5\' y" width="120" height="40"')],
+          ["x.svg", svg('width="120" height="40"', '<!-- a > <svg width="9" height="9"> -->')],
           ["j.txt", svg('width="120" height="40"')],
         ]),
       ).toStrictEqual({
@@ -323,7 +324,45 @@ it.live(
         "u.svg": { width: 120, height: 40 },
         "v.svg": null,
         "w.svg": { width: 120, height: 40 },
+        "x.svg": { width: 120, height: 40 },
         "j.txt": null,
       });
     }),
+);
+
+it.live("reads the root of an SVG in one pass, so that no 256 KiB file holds the daemon", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      const size = 256 * 1024;
+      const inputs = {
+        comments: "<!--".repeat(size / 4),
+        roots: "<svg ".repeat(size / 5),
+        quotes: '<svg "'.repeat(size / 6),
+        name: `<svg ${"a".repeat(size - 10)}>`,
+        digits: `<svg width="${"1".repeat(size - 40)}" height="5"/>`,
+        broken: `<svg bad <svg width="5" height="5"/>`,
+      };
+      const found: Record<string, unknown> = {};
+      for (const [name, text] of Object.entries(inputs)) {
+        yield* Effect.promise(() =>
+          writeFile(`${dir}/${name}.svg`, new TextEncoder().encode(text).subarray(0, size)),
+        );
+        const started = performance.now();
+        const state = yield* first(`${dir}/${name}.svg`);
+        expect(performance.now() - started, name).toBeLessThan(500);
+        found[name] =
+          state._tag === "Found" && state.file.kind === "file"
+            ? (state.file.dimensions ?? null)
+            : state._tag;
+      }
+      expect(found).toStrictEqual({
+        comments: null,
+        roots: null,
+        quotes: null,
+        name: null,
+        digits: { width: 300, height: 5 },
+        broken: null,
+      });
+    }),
+  ),
 );

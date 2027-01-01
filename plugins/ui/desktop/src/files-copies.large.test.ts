@@ -457,10 +457,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const pairs: Array<string> = [];
             const read = () => {
               for (const region of document.querySelectorAll('[role=region][aria-label$=".txt"]')) {
-                const headings = [
+                const heading = [
                   ...document.querySelectorAll('[data-testid="files-ui/bar"] h2[title]'),
-                ].filter((each) => each.checkVisibility());
-                const heading = headings.map(({ textContent }) => textContent).join(",");
+                ]
+                  .map(({ textContent }) => textContent)
+                  .join(",");
                 pairs.push(`${heading}|${region.getAttribute("aria-label")}|${region.textContent}`);
               }
             };

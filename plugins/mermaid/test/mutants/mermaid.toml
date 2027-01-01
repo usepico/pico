@@ -167,7 +167,7 @@ id = 'mermaid: the line ending of the text is not kept'
 file = 'plugins/mermaid/src/splice.ts'
 find = 'const between = opening.end === "" ? "\n" : opening.end;'
 replace = 'const between = "\n";'
-catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with CRLF text is read by markdown-ui as the same blocks around the fence' }
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in no container with "\r\n", when two lines added after the first, keeps every byte outside the changed lines and reads back as the new text' }
 
 [[mutant]]
 id = 'mermaid: the second of two identical fences is not found'

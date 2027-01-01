@@ -76,4 +76,45 @@ describe("the rows a rewind leaves out", () => {
     const rows = hideRewound([user(2), user(5), rewound(9, 5), notice(10, 6), notice(11, 2)]);
     expect(keys(rows)).toStrictEqual(["user 2", "notice 10", "notice 11"]);
   });
+
+  describe("a steps row that starts before the rewound message", () => {
+    const call = (key: string, seqs: ReadonlyArray<number>, result: Schema.Json) => ({
+      key,
+      type: rowTypes.toolCall,
+      seqs,
+      data: { name: "shell", result },
+    });
+    const steps = (
+      seqs: ReadonlyArray<number>,
+      items: ReadonlyArray<ReturnType<typeof call>>,
+    ): Row => ({
+      key: "steps",
+      type: ActionName.make(rowTypes.steps),
+      seqs: seqs.map((seq) => Seq.make(seq)),
+      data: { items, openedAt: 1, closedAt: 2 },
+    });
+
+    it("keeps a call whose result came after the message, without the result and its seq", () => {
+      const shown = hideRewound([
+        user(2),
+        steps([3, 6], [call("c", [3, 6], { text: "late" })]),
+        user(5),
+        rewound(9, 5),
+      ]);
+      expect(shown[1]).toStrictEqual(steps([3], [call("c", [3], null)]));
+    });
+
+    it("drops a step that began after the message and keeps one whose result came before it", () => {
+      const shown = hideRewound([
+        user(2),
+        steps(
+          [3, 4, 6, 7],
+          [call("a", [3, 4], { text: "early" }), call("b", [6, 7], { text: "late" })],
+        ),
+        user(5),
+        rewound(9, 5),
+      ]);
+      expect(shown[1]).toStrictEqual(steps([3, 4], [call("a", [3, 4], { text: "early" })]));
+    });
+  });
 });

@@ -16,7 +16,7 @@ Press Send, and the session is taken back to before that message and your new te
 - The taken-back messages and the rewind entry leave the conversation. A job report that `pico/rewind` keeps stays.
 - A job that started in the part being taken back is named in the bar with a Stop. Jobs never stop by themselves.
 - Closing the window while you edit keeps the edit. Retry after a failed send takes the message back only once.
-- [`pico/rewind-ui/take-back`](src/api.ts) ends an open run only when the input is not yet taken back, so a repeated call never ends the run of the new message.
+- [`pico/rewind-ui/take-back`](src/api.ts) ends an open run only when the input exists and is not yet taken back, so a repeated call never ends the run of the new message.
 
 ## Watch out
 

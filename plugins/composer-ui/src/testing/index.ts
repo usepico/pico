@@ -130,6 +130,7 @@ export const sendDouble = () => {
     const next = takeBackAnswers.shift() ?? { _tag: "TakenBack" };
     return "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
   };
+  const read: Array<{ readonly session: string; readonly hash: string }> = [];
   const modelHolds: Array<Deferred.Deferred<void>> = [];
   const model = ({ session }: { readonly session: string }): Effect.Effect<unknown, DaemonFailed> =>
     Effect.suspend(() => {
@@ -153,9 +154,18 @@ export const sendDouble = () => {
         : Effect.fail(failure);
     return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
   };
+  const readImage = (input: { readonly session: string; readonly hash: string }) =>
+    Effect.suspend(() => {
+      read.push(input);
+      return away
+        ? offline
+        : Effect.succeed({ mime: "image/png", data: new Uint8Array([1, 2, 3]) });
+    });
   return {
     sent,
     added,
+    // The references asked of pico/images/read, which answers three bytes as a PNG, or fails Offline while away.
+    read,
     interrupted,
     takenBack,
     calls,
@@ -204,7 +214,9 @@ export const sendDouble = () => {
               ? model(input)
               : action.name === "pico/images/add"
                 ? add(input)
-                : Effect.die(`the double answers no ${action.name}`);
+                : action.name === "pico/images/read"
+                  ? readImage(input as never)
+                  : Effect.die(`the double answers no ${action.name}`);
     }) as never,
   };
 };

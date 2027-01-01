@@ -1,15 +1,18 @@
 // A window on a home whose model is the fake of test/pico.ts, with a session the test sends messages to
 // by pico/loop/send and reads back by pico/transcript/read, as a script outside the window would.
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Scope from "effect/Scope";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
+import { written } from "./user-plugins.ts";
 import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
 import { endingCommands } from "./jobs.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
-const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
+export const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
 interface Entry {
@@ -19,12 +22,27 @@ interface Entry {
   readonly data: Record<string, unknown>;
 }
 
-export const startRewindHome = (extraToml = "") =>
+// beforeStart runs with the home before its daemon starts, as a test writes a user plugin there.
+export const startRewindHome = (
+  beforeStart: (home: {
+    readonly home: string;
+    readonly dir: string;
+  }) => Effect.Effect<void> = () => Effect.void,
+  extraToml = "",
+) =>
   Effect.gen(function* () {
     const home = yield* picoHomeWith(extraToml);
-    yield* startDaemon(home);
+    yield* beforeStart(home);
+    let daemon = yield* startDaemon(home);
     yield* endingCommands(home);
-    const script = yield* scriptOn(home.home);
+    const connect = Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      return { scope, call: yield* Effect.provideService(scriptOn(home.home), Scope.Scope, scope) };
+    });
+    let connection = yield* connect;
+    yield* Effect.addFinalizer(() => Scope.close(connection.scope, Exit.void));
+    const script: typeof connection.call = (action, input) =>
+      Effect.suspend(() => connection.call(action, input));
     const project = `${home.dir}/harbor`;
     yield* makeDirectory(project);
     const { id } = (yield* script("pico/workspaces/create", {
@@ -64,7 +82,29 @@ export const startRewindHome = (extraToml = "") =>
       env: envWith(yield* tempDir),
     });
     yield* settled(panels(window), (shown) => shown.length === 1);
-    return { home, script, project, window, entries, runEnds, runStarts, send, turn };
+    // Stops the daemon, as a lost pico, which removes the file that tells where to connect; startAgain starts it
+    // again on the same home and connects the script to it.
+    const stopDaemon = Effect.andThen(
+      Effect.suspend(() => Scope.close(connection.scope, Exit.void)),
+      Effect.suspend(() => daemon.stop),
+    );
+    const startAgain = Effect.gen(function* () {
+      daemon = yield* startDaemon(home);
+      connection = yield* connect;
+    });
+    return {
+      home,
+      script,
+      project,
+      window,
+      entries,
+      runEnds,
+      runStarts,
+      send,
+      turn,
+      stopDaemon,
+      startAgain,
+    };
   });
 
 export const openSession = (window: Window) => openFromTree(window, s1);
@@ -115,3 +155,48 @@ export const lastRequest = (requests: ReadonlyArray<{ readonly body?: unknown }>
           .join(""),
   ]);
 };
+
+// A tap of a finger at the middle of the element: a touch start and end through the browser's input, not a click.
+export const tap = ({ page }: Window, element: Locator) =>
+  promise(async () => {
+    const box = await element.boundingBox();
+    if (box === null) throw new Error("nothing to tap");
+    const session = await page.context().newCDPSession(page);
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  });
+
+// Whether the image has loaded: it has a size of its own, which a blank thumbnail lacks.
+export const hasLoaded = (image: Locator) =>
+  promise(() => image.evaluate((each) => (each as HTMLImageElement).naturalWidth > 0));
+
+// A user plugin that holds each pico/loop/send of the text until the release file exists, and writes the entered
+// file when it holds one.
+export const holdingSend = (text: string) => ({
+  beforeStart: (home: { readonly home: string; readonly dir: string }) =>
+    written(home.home, "gate", {
+      "package.json": JSON.stringify({
+        name: "@acme/gate",
+        type: "module",
+        exports: { ".": "./src/index.ts" },
+      }),
+      "src/index.ts": `import { existsSync, writeFileSync } from "node:fs";
+import * as Effect from "effect/Effect";
+import { Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+export default Plugin.define(Plugin.api("acme/gate", {}), {
+  requires: [KernelApi],
+  setup: () => Effect.as(Hooks.on(KernelApi.hooks["action-call"], (value) => {
+    const input = value.decision._tag === "Continue" ? value.decision.input : null;
+    const held = value.call.action === "pico/loop/send" && typeof input === "object" && input !== null && "text" in input && input.text === ${JSON.stringify(text)};
+    if (!held) return Effect.succeed(value);
+    return Effect.gen(function* () {
+      yield* Effect.sync(() => writeFileSync(${JSON.stringify(`${home.dir}/entered`)}, ""));
+      while (!existsSync(${JSON.stringify(`${home.dir}/release`)})) yield* Effect.sleep("20 millis");
+      return value;
+    });
+  }, { stage: "extend" }), {}),
+});`,
+    }),
+  toml: '[plugins."@acme/gate"]\nenabled = true\n',
+});

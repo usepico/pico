@@ -1924,3 +1924,17 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'draft.edit === undefined &&'
 replace = 'true &&'
 catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "keeps the message field while an edit is open, whatever panel takes its place, and lets the panel take it once the edit is over" }
+
+[[mutant]]
+id = 'composer-ui: the thumbnail of an image the session holds is left empty'
+file = 'plugins/composer-ui/src/ui/device.ts'
+find = 'if (sent === null) return;'
+replace = 'return;'
+catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "draws the image the session already holds from what pico/images/read answers, and keeps asking each second while pico is away" }
+
+[[mutant]]
+id = 'composer-ui: the thumbnail of a held image gives up while pico is away'
+file = 'plugins/composer-ui/src/ui/device.ts'
+find = 'while: ({ _tag }) => _tag === "Offline",'
+replace = 'while: () => false,'
+catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "draws the image the session already holds from what pico/images/read answers, and keeps asking each second while pico is away" }

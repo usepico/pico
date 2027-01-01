@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 import { ImageHash } from "@usepico/images/api";
 import {
   click,
@@ -15,7 +16,7 @@ import {
 import { Seq } from "@usepico/transcript/api";
 import { DraftImageId, Drafts, startEdit } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
-import { attached, daemonDouble, openWindow, unsent } from "../test/composer.ts";
+import { attached, daemonDouble, objectUrls, openWindow, unsent } from "../test/composer.ts";
 
 const s1 = sessionId(1);
 const b = Seq.make(7);
@@ -27,9 +28,10 @@ const picture = {
   height: 30,
 } as const;
 
-const editing = (held: { text: string; images?: boolean }) =>
+const editing = (held: { text: string; images?: boolean; away?: boolean }) =>
   Effect.gen(function* () {
     const daemon = yield* daemonDouble;
+    yield* daemon.setAway(held.away === true);
     const drafts = Context.get(yield* Layer.build(memoryDrafts()), Drafts);
     const { show } = yield* openWindow(daemon, undefined, Layer.succeed(Drafts, drafts));
     const window = yield* show(s1);
@@ -116,6 +118,26 @@ describe("sending an edited message", () => {
         yield* settled(() => daemon.sent.length === 1);
         expect(daemon.sent[0]?.images).toStrictEqual([picture]);
         expect(daemon.added).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "draws the image the session already holds from what pico/images/read answers, and keeps asking each second while pico is away",
+    () =>
+      Effect.gen(function* () {
+        yield* objectUrls;
+        const { daemon, element } = yield* editing({ text: "B", images: true, away: true });
+        const thumbnail = () => element.querySelector('[aria-label="Attached images"] img');
+        yield* settled(() => daemon.read.length === 1);
+        expect(daemon.read).toHaveLength(1);
+        yield* TestClock.adjust("1 second");
+        yield* settled(() => daemon.read.length === 2);
+        expect(daemon.read).toHaveLength(2);
+        expect(thumbnail()?.getAttribute("src")).toBeNull();
+        yield* daemon.setAway(false);
+        yield* settled(() => (thumbnail()?.getAttribute("src") ?? null) !== null);
+        expect(thumbnail()?.getAttribute("src") ?? "").toMatch(/^blob:/u);
+        expect(daemon.read.at(-1)).toStrictEqual({ session: s1, hash: picture.hash });
       }).pipe(Effect.scoped),
   );
 

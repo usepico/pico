@@ -7,7 +7,7 @@ import { Conversation } from "@usepico/conversation-ui/api";
 import { hiddenFrom, rangesOf } from "@usepico/rewind/api";
 import type { Entry } from "@usepico/transcript/api";
 import { Entries, Tabs, UiPlugin } from "@usepico/ui/client";
-import { beginEdit, messageAt } from "./begin.ts";
+import { beginEdit, messageOf } from "./begin.ts";
 
 const conversation = Conversation[Feature.TypeId].name;
 const decodeProps = Schema.decodeUnknownOption(Conversation.props);
@@ -16,8 +16,7 @@ const decodeProps = Schema.decodeUnknownOption(Conversation.props);
 export const newestMessage = (entries: ReadonlyArray<Entry>) => {
   const ranges = rangesOf(entries);
   return entries.findLast(
-    (entry) =>
-      Option.isSome(messageAt(entries, entry.seq)) && hiddenFrom(ranges, entry.seq) === undefined,
+    (entry) => Option.isSome(messageOf(entry)) && hiddenFrom(ranges, entry.seq) === undefined,
   );
 };
 

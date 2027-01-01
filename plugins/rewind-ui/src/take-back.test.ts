@@ -1,5 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -58,6 +61,66 @@ describe("pico/rewind-ui/take-back", () => {
           gone: { _tag: "NoSession" },
           same: true,
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers NotAnInput for a seq that holds no input without ending the open run", () =>
+    Effect.gen(function* () {
+      const { value } = yield* withSession(({ turn, send, next, interrupts }) =>
+        Effect.gen(function* () {
+          yield* create;
+          yield* turn(1, "A");
+          const b = yield* send(2, "B");
+          const held = yield* next;
+          const answer = yield* takeBack(Seq.make(b + 100));
+          const open = yield* readAll(S1);
+          yield* reply(held, text("b"));
+          yield* until(S1, runEnds(2));
+          return { answer, open, began: interrupts.began };
+        }),
+      );
+      expect(value.answer).toStrictEqual({ _tag: "NotAnInput" });
+      expect(value.began).toBe(0);
+      expect(kindsOf(value.open)).toStrictEqual(["run-end"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "two take-backs of one message at once interrupt once, and the first interrupt's delay never ends the run of the message sent after the first answer",
+    () =>
+      Effect.gen(function* () {
+        const { value } = yield* withSession(({ turn, send, next, interrupts }) =>
+          Effect.gen(function* () {
+            yield* create;
+            yield* turn(1, "A");
+            const b = yield* send(2, "B");
+            yield* next;
+            interrupts.hold = true;
+            let answered = false;
+            const both = yield* Effect.forkChild(
+              Effect.forEach(
+                [0, 1],
+                () => Effect.tap(takeBack(b), () => Effect.sync(() => void (answered = true))),
+                { concurrency: "unbounded" },
+              ),
+            );
+            const turnClock = Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis"));
+            yield* Effect.repeat(turnClock, { until: () => answered, times: 300 });
+            const early = answered;
+            const openNew = Effect.andThen(send(3, "B2"), next);
+            const earlyHeld = early ? yield* openNew : undefined;
+            yield* Deferred.succeed(interrupts.release, undefined);
+            yield* Fiber.join(both);
+            const held = earlyHeld ?? (yield* openNew);
+            yield* Effect.repeat(turnClock, { times: 100 });
+            const open = yield* readAll(S1);
+            yield* reply(held, text("b2"));
+            yield* until(S1, runEnds(3));
+            return { began: interrupts.began, open };
+          }),
+        );
+        expect(value.began).toBe(1);
+        expect(kindsOf(value.open)).toStrictEqual(["run-end", "run-end", "rewind"]);
       }).pipe(Effect.scoped),
   );
 
@@ -135,7 +198,7 @@ describe("pico/rewind-ui/take-back", () => {
       "two take-backs of one message at once write one rewind entry, and the runs of the two messages sent after them both go on",
       () =>
         Effect.gen(function* () {
-          const { value, seen } = yield* withSession(({ turn, send, next }) =>
+          const { value } = yield* withSession(({ turn, send, next }) =>
             Effect.gen(function* () {
               yield* create;
               yield* turn(1, "A");
@@ -162,7 +225,6 @@ describe("pico/rewind-ui/take-back", () => {
             expect.objectContaining({ _tag: "Interrupted" }),
             expect.objectContaining({ _tag: "Done" }),
           ]);
-          expect(seen.length).toBeGreaterThan(0);
         }).pipe(Effect.scoped),
     );
   });

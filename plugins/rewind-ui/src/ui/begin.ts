@@ -10,10 +10,15 @@ import { type DraftImage, DraftImageId, Drafts, Entries, startEdit } from "@usep
 const decodeInput = Schema.decodeUnknownOption(Input);
 
 // The user's own message at seq: a notice is another plugin's information, not something to edit.
-export const messageAt = (entries: ReadonlyArray<Entry>, seq: Seq) => {
-  const entry = entries.find((each) => each.seq === seq && each.kind === "input");
-  const input = entry === undefined ? Option.none() : decodeInput(entry.data);
-  return Option.filter(input, ({ notice }) => notice !== true);
+export const messageOf = (entry: Entry) =>
+  Option.filter(
+    entry.kind === "input" ? decodeInput(entry.data) : Option.none(),
+    ({ notice }) => notice !== true,
+  );
+
+const messageAt = (entries: ReadonlyArray<Entry>, seq: Seq) => {
+  const entry = entries.find((each) => each.seq === seq);
+  return entry === undefined ? Option.none() : messageOf(entry);
 };
 
 export class BeginEdit extends Command.Service<BeginEdit>()("pico/rewind-ui/BeginEdit", {

@@ -15,7 +15,7 @@ The picture is the page at a phone's size, without the iOS status bar. Its font 
 - Removing a host leaves 6 seconds for Undo, for the last removal only.
 - A new page has 10 seconds, while its host is in front, to say that it started. Otherwise the app goes back to the page before it, or to its own loading page when there is none.
 
-[Pages and updates](docs/pages-and-updates.md), [the bar and the sheet](docs/the-bar.md) and [run it](docs/run-it.md) have the rest.
+[Pages and updates](docs/pages-and-updates.md), [the bar, the sheet, counts](docs/the-bar.md) and [run it](docs/run-it.md) have the rest.
 
 ## Watch out
 

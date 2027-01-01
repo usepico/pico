@@ -148,6 +148,7 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
         atRoot: () => Effect.succeed(false),
         host: Stream.empty,
         openSession: Stream.empty,
+        hasSession: () => Effect.never,
       },
       requests,
       tabs,

@@ -8,31 +8,32 @@ type Link =
   | { readonly _tag: "Connecting" | "Disconnected" }
   | { readonly _tag: "Connected"; readonly client: Client };
 
-const WAIT = Duration.seconds(5);
+const WAIT = Duration.seconds(10);
 
-// The sessions of a stream that the pico has, or may have. A session that was deleted since the user tapped on it is not
-// opened, so the page stays on its list and shows no error page. A page from a cold web view has no connection yet when the
-// session arrives, so the pico is waited for, a few seconds at most; when it is not connected, or cannot be asked, the
-// session is opened all the same.
-export const existing = (
-  sessions: Stream.Stream<string>,
-  connection: { readonly links: Stream.Stream<Link> },
-): Stream.Stream<string> =>
-  Stream.filterEffect(sessions, (session) =>
-    Effect.gen(function* () {
-      const answered = yield* connection.links.pipe(
-        Stream.filter((link) => link._tag !== "Connecting"),
-        Stream.runHead,
-      );
-      if (Option.isNone(answered) || answered.value._tag !== "Connected") return true;
-      const asked = yield* answered.value.client.call(
-        "pico/transcript/session",
-        { session },
-        { timeout: WAIT },
-      );
-      return !(asked._tag === "Success" && asked.output === null);
-    }).pipe(
-      Effect.timeoutOrElse({ duration: WAIT, orElse: () => Effect.succeed(true) }),
-      Effect.orElseSucceed(() => true),
-    ),
-  );
+// Whether pico has a session, asked of the first connection that answers, however long it takes to have one. It never
+// returns while pico cannot be asked, so the caller ends the wait when it no longer needs the answer.
+export const exists =
+  (connection: { readonly links: Stream.Stream<Link> }) =>
+  (session: string): Effect.Effect<boolean> =>
+    connection.links.pipe(
+      Stream.switchMap((link) =>
+        link._tag !== "Connected"
+          ? Stream.empty
+          : Stream.fromEffect(
+              link.client.call("pico/transcript/session", { session }, { timeout: WAIT }).pipe(
+                Effect.map((asked) =>
+                  asked._tag === "Success" ? Option.some(asked.output !== null) : Option.none(),
+                ),
+                Effect.orElseSucceed(() => Option.none<boolean>()),
+              ),
+            ),
+      ),
+      Stream.filter(Option.isSome),
+      Stream.runHead,
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.never,
+          onSome: (answer) => Effect.succeed(answer.value),
+        }),
+      ),
+    );

@@ -6,3 +6,5 @@
 - It opens a link in a new window in the system's app only for http, https and mailto.
 - The home file is read only by the page of the home `bun run mobile` started.
 - Only this package uses Capacitor.
+- It hears how many sessions wait on the user's other hosts, as `othersNeedYou` in its `host` event, and nothing else of them.
+- It is asked to open a session when the user taps one in the bar. It must ask to hear `openSession` before it says where it is, or the app drops the request. The page opens the session at once, asks its pico whether it exists, and goes back if it does not and the page is still on top.

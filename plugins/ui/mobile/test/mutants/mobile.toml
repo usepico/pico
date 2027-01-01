@@ -639,7 +639,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 [[mutant]]
 id = "mobile app: a page of a draft that moved keeps the old id"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'stack = [first, ...rest];'
+find = 'stack = next.stack;'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
 
@@ -1258,7 +1258,7 @@ catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "rena
 id = "hosts screen: the list is started over without a second press"
 file = 'plugins/ui/mobile/src/app/view/hosts.ts'
 find = '$.model.confirming'
-replace = 'true'
+replace = ' true'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "says so, reads again on a press, and starts over only after a second press that confirms" }
 
 [[mutant]]
@@ -1921,13 +1921,6 @@ replace = '`Back ${others === 1'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/bar.test.ts', title = "says how many sessions wait on the user's other hosts, to the eye and to VoiceOver, and names no host" }
 
 [[mutant]]
-id = "phone counts: a defect ends the host's watch"
-file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'if (Cause.hasInterrupts(exit.cause)) return yield* Effect.interrupt;'
-replace = 'if (Cause.hasDies(exit.cause)) return yield* Effect.failCause(exit.cause);'
-catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "treats a defect of the connection as a connection that ended badly: no count, a try again, no other host touched" }
-
-[[mutant]]
 id = "phone counts: an older pico's answer keeps the first loss"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
 find = '            endedAt = null;'
@@ -1944,8 +1937,8 @@ catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "
 [[mutant]]
 id = "phone counts: a connection that lived a moment is kept"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'ended - opened >= Duration.toMillis(WORTH_KEEPING)'
-replace = 'ended - opened >= 0'
+find = 'ended - liveSince >= Duration.toMillis(WORTH_KEEPING)'
+replace = 'ended - liveSince >= 0'
 catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "does not dial faster than the backoff for a host that answers and hangs up" }
 
 [[mutant]]
@@ -2000,7 +1993,7 @@ catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "
 [[mutant]]
 id = "phone counts: a failed try after a loss does not say offline"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = '} else if (!live && endedAt !== null) {'
+find = '} else if (liveSince === null && endedAt !== null) {'
 replace = '} else if (false) {'
 catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Offline at the loss as soon as the try that follows it fails" }
 
@@ -2021,8 +2014,8 @@ catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "
 [[mutant]]
 id = "phone counts: the connections stay open in the background"
 file = 'plugins/ui/mobile/src/app/service/counts.ts'
-find = 'if (paired !== undefined && read.front)'
-replace = 'if (paired !== undefined)'
+find = 'else if (read.front) wanted.set(keyOf(paired), paired);'
+replace = 'else wanted.set(keyOf(paired), paired);'
 catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "closes every connection in the background, keeps the looks, and opens again in front" }
 
 [[mutant]]
@@ -2077,44 +2070,23 @@ catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keep
 [[mutant]]
 id = "phone sheet: rows move under a finger"
 file = 'plugins/ui/mobile/src/app/view/bar.ts'
-find = 'model.held ?? counts,'
+find = 'view.sheet ? (model.held ?? counts) : counts,'
 replace = 'counts,'
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
 
 [[mutant]]
 id = "phone sheet: a finger on the rows holds nothing"
 file = 'plugins/ui/mobile/src/app/view/bar.ts'
-find = '$.evolve({ held: Option.getOrNull(AsyncResult.value($.queries.counts)) }),'
-replace = '$.model,'
+find = 'held: Option.getOrNull(AsyncResult.value($.queries.counts)),'
+replace = 'held: null,'
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
 
 [[mutant]]
 id = "phone sheet: the rows stay held after the finger is gone"
 file = 'plugins/ui/mobile/src/app/view/bar.ts'
-find = 'Untouched: ($) => $.evolve({ held: null }),'
-replace = 'Untouched: ($) => $.model,'
+find = '($.model.touch === touch ? $.evolve({ held: null }) : $.model)'
+replace = '$.model'
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone" }
-
-[[mutant]]
-id = "phone existing: a deleted session is opened"
-file = 'plugins/ui/mobile/src/page/service/existing.ts'
-find = 'return !(asked._tag === "Success" && asked.output === null);'
-replace = 'return true;'
-catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "drops a session that was deleted, and keeps one that is there" }
-
-[[mutant]]
-id = "phone existing: a pico that is not connected yet is not waited for"
-file = 'plugins/ui/mobile/src/page/service/existing.ts'
-find = 'Stream.filter((link) => link._tag !== "Connecting"),'
-replace = 'Stream.filter(() => true),'
-catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "waits for a connection that is not there yet, and then drops a deleted session" }
-
-[[mutant]]
-id = "phone existing: a pico that does not answer is waited for for ever"
-file = 'plugins/ui/mobile/src/page/service/existing.ts'
-find = 'Effect.timeoutOrElse({ duration: WAIT, orElse: () => Effect.succeed(true) }),'
-replace = 'Effect.map((kept) => kept),'
-catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "opens the session all the same when no connection comes within 5 seconds" }
 
 [[mutant]]
 id = "phone open sessions: the page does not listen at once"
@@ -2128,14 +2100,7 @@ id = "phone open sessions: the session is not the conversation's"
 file = 'plugins/ui/mobile/src/page/stack/open-sessions.ts'
 find = 'props: { session },'
 replace = 'props: {},'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "opens each session once as a conversation tab, and again for another one" }
-
-[[mutant]]
-id = "phone stack: the page never listens for sessions"
-file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'yield* openSessions(openSession, open);'
-replace = 'void 0;'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "listens for the sessions that the app opens before it says where the page is" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "opens each session at once as a conversation tab, before pico is asked" }
 
 [[mutant]]
 id = "phone app api: the clock's hour setting is any value"
@@ -2208,8 +2173,92 @@ replace = 'Effect.ignore(shell.openSession(session, hostId))'
 catcher = { test = 'plugins/ui/mobile/src/app/service/hosts.test.ts', title = "asks the app to switch to a host and open the session of it that the user tapped" }
 
 [[mutant]]
-id = "phone page: a session the app asks for is never opened"
-file = 'plugins/ui/mobile/src/page/phone.ts'
-find = 'openSession: existing(shell.openSession, connection),'
-replace = 'openSession: Stream.empty,'
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "opens a session that the app asks for as a page of the conversation, when pico is not connected to answer whether it exists" }
+id = "phone counts: an interruption inside the connection ends the watch"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = '      if (Exit.isFailure(exit)) {'
+replace = '      if (Exit.isFailure(exit)) { if (Cause.hasInterrupts(exit.cause)) return;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "tries again, with the backoff, after an interruption inside the connection" }
+
+[[mutant]]
+id = "phone counts: a connection is timed from before its dial"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'ended - liveSince >= Duration.toMillis(WORTH_KEEPING)'
+replace = 'ended >= Duration.toMillis(WORTH_KEEPING)'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "counts a connection from the moment it is open: a long dial and a hang-up is a failed try" }
+
+[[mutant]]
+id = "phone counts: a host without a pairing is not refused"
+file = 'plugins/ui/mobile/src/app/service/counts.ts'
+find = 'if (paired === undefined) unpaired.push(hostId);'
+replace = 'if (paired === undefined) void 0;'
+catcher = { test = 'plugins/ui/mobile/src/app/service/counts.test.ts', title = "says Refused for a listed host whose own page saved that pico unpaired it" }
+
+[[mutant]]
+id = "phone sheet: a release ends the hold of any touch"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '($.model.touch === touch ? $.evolve({ held: null }) : $.model)'
+replace = '$.evolve({ held: null })'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "ends the hold of a second touch only when that touch's own release comes" }
+
+[[mutant]]
+id = "phone sheet: a touch has no number"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = 'touch: $.model.touch + 1,'
+replace = 'touch: $.model.touch,'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "ends the hold of a second touch only when that touch's own release comes" }
+
+[[mutant]]
+id = "phone sheet: opening the sheet keeps an old hold"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '      $.evolve({ held: null }).run('
+replace = '      $.run('
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "does not hold the rows of a sheet that is closed, nor of one that opens again" }
+
+[[mutant]]
+id = "phone existing: a deleted session is there"
+file = 'plugins/ui/mobile/src/page/service/existing.ts'
+find = 'Option.some(asked.output !== null)'
+replace = 'Option.some(true)'
+catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "says a deleted session is not there, and one that is there is" }
+
+[[mutant]]
+id = "phone existing: a connection is waited for only a while"
+file = 'plugins/ui/mobile/src/page/service/existing.ts'
+find = 'onNone: () => Effect.never,'
+replace = 'onNone: () => Effect.succeed(true),'
+catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "waits for the connection however long it takes, and then answers" }
+
+[[mutant]]
+id = "phone open sessions: a session that is there is left"
+file = 'plugins/ui/mobile/src/page/stack/open-sessions.ts'
+find = ' found'
+replace = 'true'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "goes back from a session that pico does not have, and stays on one it has" }
+
+[[mutant]]
+id = "phone open sessions: goes back from another page"
+file = 'plugins/ui/mobile/src/page/stack/open-sessions.ts'
+find = 'if (now === page) back();'
+replace = 'back();'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "waits for the answer however long it takes, and does not go back for another page on top" }
+
+[[mutant]]
+id = "phone stack: the page never listens for sessions"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'yield* openSessions(openSession, {'
+replace = 'yield* openSessions(Stream.empty, {'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "listens for the sessions that the app opens before it says where the page is" }
+
+[[mutant]]
+id = "phone stack: pico is never asked whether a session exists"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'exists: hasSession,'
+replace = 'exists: () => Effect.never,'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "opens a session at once, and goes back when pico then says it does not have it" }
+
+[[mutant]]
+id = "phone stack: the top page is never told"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'run(SubscriptionRef.set(topId, top.id));'
+replace = 'void 0;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "does not go back for a missing session when another page is on top by then" }

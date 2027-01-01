@@ -223,7 +223,7 @@ describe("the sheet", () => {
       const scene = yield* shows(ready(hosts(3), id(0), true));
       scene
         .click(button("lab"))
-        .resolve(Release, Message.Untouched())
+        .resolve(Release, Message.Untouched({ touch: 1 }))
         .resolve(SwitchHost, Component.noop)
         .loaded("hosts", ready(hosts(3), id(2), false))
         .expect(HtmlLocator.role("dialog", { name: "Hosts" }))

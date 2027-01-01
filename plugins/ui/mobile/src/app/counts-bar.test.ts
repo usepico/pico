@@ -4,7 +4,7 @@ import * as Component from "effect/ui/Component";
 import * as Locator from "effect/ui/testing/Locator";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
-import { type HostRow, OpenSession, SwitchHost } from "@usepico/ui-mobile/api";
+import { type HostRow, OpenSession, SetSheet, SwitchHost } from "@usepico/ui-mobile/api";
 import { BarPage, Release } from "@usepico/ui-mobile/bar-page";
 import { Message } from "@usepico/ui-mobile/sheet";
 import type { CountsView, Line } from "@usepico/ui-mobile/counts-api";
@@ -132,7 +132,7 @@ describe("what the bar says of the other hosts", () => {
         scene.expect(button("Waiting for your answer. lab, waiting 1 min")).toExist();
         scene
           .click(button("Waiting for your answer. lab, waiting 1 min"))
-          .resolve(Release, Message.Untouched())
+          .resolve(Release, Message.Untouched({ touch: 1 }))
           .resolve(OpenSession.make({ hostId: id(2), session: "l" }), Component.noop);
       }),
   );
@@ -175,10 +175,80 @@ describe("what the bar says of the other hosts", () => {
           .toBeAbsent()
           .expect(button("Run the migration?. lab, waiting 3 min"))
           .toExist()
-          .resolve(Release, Message.Untouched())
+          .resolve(Release, Message.Untouched({ touch: 1 }))
           .expect(button("Delete the branch?. lab, waiting 9 min"))
           .toExist();
       }),
+  );
+
+  const moved = (): CountsView => ({
+    now: NOW,
+    clock: { locale: "en-GB", hour12: false, timeZone: "UTC" },
+    lines: Object.fromEntries(
+      hostsOf(3).map((host, at) => [
+        host.hostId,
+        at === 2
+          ? connected([asked("x", 9, "Delete the branch?"), asked("l", 3, "Run the migration?")])
+          : at === 1
+            ? connected([asked("g", 5, "Publish to npm?")])
+            : connected([]),
+      ]),
+    ),
+  });
+  const heldScene = () =>
+    shows(
+      3,
+      {
+        0: connected([]),
+        1: connected([asked("g", 5, "Publish to npm?")]),
+        2: connected([asked("l", 3, "Run the migration?")]),
+      },
+      true,
+    );
+
+  it.effect("ends the hold of a second touch only when that touch's own release comes", () =>
+    Effect.gen(function* () {
+      const scene = yield* heldScene();
+      const rows = Locator.className("pico-sheet-lists");
+      scene
+        .fire(rows, "pointerdown")
+        .fire(rows, "pointerup")
+        .keepPending(Release)
+        .fire(rows, "pointerdown")
+        .loaded("counts", moved())
+        .fire(rows, "pointerup")
+        .resolve(Release, Message.Untouched({ touch: 1 }))
+        .expect(button("Delete the branch?. lab, waiting 9 min"))
+        .toBeAbsent()
+        .resolve(Release, Message.Untouched({ touch: 2 }))
+        .expect(button("Delete the branch?. lab, waiting 9 min"))
+        .toExist();
+    }),
+  );
+
+  it.effect("does not hold the rows of a sheet that is closed, nor of one that opens again", () =>
+    Effect.gen(function* () {
+      const scene = yield* heldScene();
+      const list = hostsOf(3);
+      const hosts = (sheet: boolean) => ({
+        _tag: "Ready" as const,
+        hosts: list,
+        current: id(0),
+        pending: null,
+        bar: "shown" as const,
+        sheet,
+        form: false,
+      });
+      scene
+        .fire(Locator.className("pico-sheet-lists"), "pointerdown")
+        .loaded("hosts", hosts(false))
+        .loaded("counts", moved())
+        .click(button("Host: Harbor. Nothing running"))
+        .resolve(SetSheet, Component.noop)
+        .loaded("hosts", hosts(true))
+        .expect(button("Delete the branch?. lab, waiting 9 min"))
+        .toExist();
+    }),
   );
 
   it.effect(

@@ -145,11 +145,10 @@ const watch = (
     );
     let failures = 0;
     for (;;) {
-      const opened = yield* Clock.currentTimeMillis;
-      let live = false;
+      let liveSince = null as number | null;
       const exit = yield* Effect.gen(function* () {
         const { client, closed } = yield* target.open;
-        live = true;
+        liveSince = yield* Clock.currentTimeMillis;
         const read = Effect.gen(function* () {
           const values = yield* client.subscribe(ATTENTION, {});
           yield* Stream.runForEach(values, (json) => answered(attentionOf(json)));
@@ -161,7 +160,6 @@ const watch = (
       }).pipe(Effect.scoped, Effect.exit);
       const ended = yield* Clock.currentTimeMillis;
       if (Exit.isFailure(exit)) {
-        if (Cause.hasInterrupts(exit.cause)) return yield* Effect.interrupt;
         const refused = exit.cause.reasons.some(
           (reason) =>
             Cause.isFailReason(reason) &&
@@ -176,7 +174,7 @@ const watch = (
           return;
         }
       }
-      if (live && endedAt === null) {
+      if (liveSince !== null && endedAt === null) {
         endedAt = ended;
         const since = ended;
         const seen = yield* Ref.get(answers);
@@ -192,12 +190,12 @@ const watch = (
             ),
           ),
         );
-      } else if (!live && endedAt !== null) {
+      } else if (liveSince === null && endedAt !== null) {
         const since = endedAt;
         yield* set((line) => (line?._tag === "Connected" ? { _tag: "Offline", since } : undefined));
       }
       // Only a connection that lived makes the next try follow at once and the backoff start over.
-      const lasted = live && ended - opened >= Duration.toMillis(WORTH_KEEPING);
+      const lasted = liveSince !== null && ended - liveSince >= Duration.toMillis(WORTH_KEEPING);
       if (lasted) failures = 0;
       const seconds = lasted
         ? 0
@@ -238,9 +236,11 @@ export const Counts = (shell: CountsShell, dial: Dial = relay) =>
       yield* Ref.set(clock, read.clock);
       const listed = new Set(read.pairings.map(({ hostId }) => hostId));
       const wanted = new Map<string, typeof Saved.Type & { readonly _tag: "Paired" }>();
-      for (const { pairing } of read.pairings) {
+      const unpaired: Array<string> = [];
+      for (const { hostId, pairing } of read.pairings) {
         const paired = pairedOf(pairing);
-        if (paired !== undefined && read.front) wanted.set(keyOf(paired), paired);
+        if (paired === undefined) unpaired.push(hostId);
+        else if (read.front) wanted.set(keyOf(paired), paired);
       }
       // A connection that is slow to close delays no other host: the host's next connection waits for it instead, and
       // for every one that closes before it.
@@ -267,6 +267,13 @@ export const Counts = (shell: CountsShell, dial: Dial = relay) =>
         if (listed.has(hostId)) continue;
         started.delete(hostId);
         yield* SubscriptionRef.update(lines, ({ [hostId]: _gone, ...rest }) => rest);
+      }
+      for (const hostId of unpaired) {
+        started.delete(hostId);
+        yield* SubscriptionRef.update(lines, (now): Lines => ({
+          ...now,
+          [hostId]: { _tag: "Refused" },
+        }));
       }
       for (const [key, paired] of wanted) {
         if (running.has(key)) continue;

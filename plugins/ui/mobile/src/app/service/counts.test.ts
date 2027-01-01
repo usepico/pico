@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
@@ -19,7 +20,8 @@ type Attempt =
   | {
       readonly open: "ok";
       readonly items: ReadonlyArray<Schema.Json>;
-      readonly after: "holds" | "hangsUp" | "sendsNonsense" | "refusesStream";
+      readonly after: "holds" | "hangsUp" | "sendsNonsense" | "refusesStream" | "interrupts";
+      readonly dialTakes?: Duration.Input;
     };
 
 const quiet: Attempt = { open: "ok", items: [{ running: 0, waiting: [] }], after: "holds" };
@@ -33,6 +35,7 @@ const fakeHost = (script: (attempt: number) => Attempt, closes?: Deferred.Deferr
     const attempt = script(state.opens++);
     if (attempt.open === "hangs") return yield* Effect.never;
     if (attempt.open === "fails") return yield* Effect.fail({ failure: attempt.failure });
+    if (attempt.dialTakes !== undefined) yield* Effect.sleep(attempt.dialTakes);
     const closed = yield* Deferred.make<void>();
     drops.push(closed);
     state.live += 1;
@@ -62,7 +65,9 @@ const fakeHost = (script: (attempt: number) => Attempt, closes?: Deferred.Deferr
                 ? Stream.fromEffect(Deferred.succeed(closed, undefined)).pipe(Stream.drain)
                 : attempt.after === "sendsNonsense"
                   ? Stream.die("pico/server sent Ready twice")
-                  : Stream.never;
+                  : attempt.after === "interrupts"
+                    ? Stream.fromEffect(Effect.interrupt)
+                    : Stream.never;
             return Effect.succeed(Stream.concat(items, tail));
           }),
       },
@@ -91,6 +96,9 @@ const pairingOf = (name: string, token: string) => {
     }),
   );
 };
+
+const unpairedOf = (name: string) =>
+  Effect.runSync(Schema.encodeEffect(Saved)({ _tag: "Unpaired", hostId: idOf(name) as never }));
 
 const clock = { locale: "en-GB", hour12: false, timeZone: "UTC" };
 type Entry = { readonly hostId: string; readonly pairing: string };
@@ -463,5 +471,50 @@ describe("the count connections, over fake hosts", () => {
       expect(yield* Ref.get(seen)).toBeLessThanOrEqual(6);
       expect(yield* Ref.get(seen)).toBeGreaterThan(1);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("tries again, with the backoff, after an interruption inside the connection", () =>
+    Effect.gen(function* () {
+      const harbor = fakeHost((n) => (n === 0 ? { ...quiet, after: "interrupts" } : quiet));
+      const { phoneOf, line } = yield* setup({ harbor });
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+      yield* run(3);
+      expect(harbor.state.opens).toBe(2);
+      expect(yield* line("harbor")).toMatchObject({ _tag: "Connected" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("says Refused for a listed host whose own page saved that pico unpaired it", () =>
+    Effect.gen(function* () {
+      const harbor = fakeHost(() => ({
+        ...quiet,
+        items: [{ running: 0, waiting: [{ session: "s1", since: 1, about: "Yes?" }] }],
+      }));
+      const { phoneOf, line } = yield* setup({ harbor });
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+      yield* run(1);
+      expect((yield* line("harbor"))?._tag).toBe("Connected");
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: unpairedOf("harbor") });
+      yield* run(1);
+      expect(yield* line("harbor")).toStrictEqual({ _tag: "Refused" });
+      expect(harbor.state.live).toBe(0);
+      yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+      yield* run(1);
+      expect(yield* line("harbor")).toMatchObject({ _tag: "Connected" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "counts a connection from the moment it is open: a long dial and a hang-up is a failed try",
+    () =>
+      Effect.gen(function* () {
+        const harbor = fakeHost(() => ({ ...quiet, after: "hangsUp", dialTakes: "6 seconds" }));
+        const { phoneOf } = yield* setup({ harbor });
+        yield* phoneOf.list({ hostId: idOf("harbor"), pairing: pairingOf("harbor", "t1") });
+        yield* run(6);
+        expect(harbor.state.opens).toBe(1);
+        yield* run(1);
+        expect(harbor.state.opens).toBe(2);
+      }).pipe(Effect.scoped),
   );
 });

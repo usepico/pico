@@ -22,7 +22,7 @@ import { registerColors, rememberedTokens, showTheme, writeTokens } from "@usepi
 import { OpenHosts, type UpdateState, UpdateStatus, WhichPicoStatus } from "./api.ts";
 import { Connection } from "@usepico/ui-page/front-end";
 import { connectionOf, FrontEnd, type ShownPico } from "./service/front-end.ts";
-import { existing } from "./service/existing.ts";
+import { exists } from "./service/existing.ts";
 import { browserHandover } from "./service/handover.ts";
 import type { Pages } from "./service/pages.ts";
 import { StackStore } from "./service/stack-store.ts";
@@ -231,7 +231,8 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
                     hosts: () => runFork(leave(true)),
                     atRoot: shell.pages.atRoot,
                     host: shell.host,
-                    openSession: existing(shell.openSession, connection),
+                    openSession: shell.openSession,
+                    hasSession: exists(connection),
                   },
                   requests,
                   tabs,

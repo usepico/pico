@@ -129,7 +129,7 @@ const conversing = UiPlugin.define(
 );
 
 it.effect(
-  "opens a session that the app asks for as a page of the conversation, when pico is not connected to answer whether it exists",
+  "opens a session that the app asks for as a page of the conversation at once, while pico is not connected to say whether it exists",
   () =>
     Effect.gen(function* () {
       const database = yield* Layer.build(deviceDbAt());

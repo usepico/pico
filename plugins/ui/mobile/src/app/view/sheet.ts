@@ -20,7 +20,8 @@ export const Message = UiSchema.TaggedEnum({
   // A finger is on the rows of the sheet, lifted from them, or taken from them by a scroll.
   Touched: {},
   Lifted: {},
-  Untouched: {},
+  // The finger that landed as touch number `touch` is gone, or taken from the rows by a scroll.
+  Untouched: { touch: Schema.Finite },
   Succeeded: {},
 });
 
@@ -56,6 +57,7 @@ export const sheetOf = (
   pulled: number,
   grabbing: boolean,
   counts: CountsView,
+  touch: number,
 ) => {
   const rows = needsYou(counts, hosts, current);
   return h.div
@@ -98,7 +100,7 @@ export const sheetOf = (
             .class("pico-sheet-lists")
             .on("pointerdown", () => Message.Touched())
             .on("pointerup", () => Message.Lifted())
-            .on("pointercancel", () => Message.Untouched())
+            .on("pointercancel", () => Message.Untouched({ touch }))
             .children(
               rows.length === 0
                 ? undefined

@@ -21,8 +21,10 @@ import {
 // How long the rows of the sheet stand still after a finger left them, for the click that follows.
 const CLICK_WITHIN = "300 millis";
 
-export const Release = Command.make("pico/ui-mobile/ReleaseRows", { args: {} }, () =>
-  Effect.sleep(CLICK_WITHIN).pipe(Effect.as(Message.Untouched())),
+export const Release = Command.make(
+  "pico/ui-mobile/ReleaseRows",
+  { args: { touch: Schema.Finite } },
+  ({ touch }) => Effect.sleep(CLICK_WITHIN).pipe(Effect.as(Message.Untouched({ touch }))),
 );
 
 // How far down the sheet is dragged before letting go closes it.
@@ -146,6 +148,8 @@ export const BarPage = Html.component({
     // The counts the sheet draws from the moment a finger lands on its rows until the tap is over, so that a row that moves
     // under the finger does not take a tap meant for another.
     held: Schema.NullOr(CountsView),
+    // Which finger holds them: a release ends the hold of its own touch only, not of one that landed since.
+    touch: Schema.Finite,
   }),
   message: Message,
   queries: {
@@ -153,7 +157,7 @@ export const BarPage = Html.component({
     counts: { query: CountsState, args: () => ({}) },
   },
 }).make({
-  init: () => ({ from: null, pulled: 0, held: null }),
+  init: () => ({ from: null, pulled: 0, held: null, touch: 0 }),
   update: {
     PressedHost: ($, { hostId }) =>
       $.evolve({ from: null, pulled: 0, held: null }).run(
@@ -164,7 +168,7 @@ export const BarPage = Html.component({
         OpenSession.make({ hostId, session }).pipe(Command.asNoop),
       ),
     PressedSheet: ($) =>
-      $.run(
+      $.evolve({ held: null }).run(
         SetSheet.make({ open: true }).pipe(
           Command.match({
             onSuccess: () => Message.Succeeded(),
@@ -173,7 +177,7 @@ export const BarPage = Html.component({
         ),
       ),
     PressedClose: ($) =>
-      $.evolve({ from: null, pulled: 0 }).run(
+      $.evolve({ from: null, pulled: 0, held: null }).run(
         SetSheet.make({ open: false }).pipe(
           Command.match({
             onSuccess: () => Message.Succeeded(),
@@ -201,16 +205,20 @@ export const BarPage = Html.component({
       ),
     OpenedScreen: ($, { add }) =>
       add ? $.run(AskPairing.make({ scan: false }).pipe(Command.asNoop)) : $.model,
-    Touched: ($) => $.evolve({ held: Option.getOrNull(AsyncResult.value($.queries.counts)) }),
-    Lifted: ($) => $.run(Release.make({})),
-    Untouched: ($) => $.evolve({ held: null }),
+    Touched: ($) =>
+      $.evolve({
+        held: Option.getOrNull(AsyncResult.value($.queries.counts)),
+        touch: $.model.touch + 1,
+      }),
+    Lifted: ($) => $.run(Release.make({ touch: $.model.touch })),
+    Untouched: ($, { touch }) => ($.model.touch === touch ? $.evolve({ held: null }) : $.model),
     Grabbed: ($, { y }) => $.evolve({ from: y, pulled: 0 }),
     Dragged: ($, { y }) =>
       $.model.from === null ? $.model : $.evolve({ pulled: Math.max(0, y - $.model.from) }),
     Released: ($) => {
       if ($.model.from === null) return $.model;
       return $.model.pulled > CLOSE_AT
-        ? $.evolve({ from: null, pulled: 0 }).run(
+        ? $.evolve({ from: null, pulled: 0, held: null }).run(
             SetSheet.make({ open: false }).pipe(
               Command.match({
                 onSuccess: () => Message.Succeeded(),
@@ -254,7 +262,8 @@ export const BarPage = Html.component({
           view.sheet,
           model.pulled,
           model.from !== null,
-          model.held ?? counts,
+          view.sheet ? (model.held ?? counts) : counts,
+          model.touch,
         ),
       );
   },

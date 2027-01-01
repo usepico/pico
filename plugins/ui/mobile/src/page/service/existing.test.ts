@@ -1,11 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import type { Client } from "@usepico/server/protocol";
-import { existing } from "@usepico/ui-mobile/existing";
+import { exists } from "@usepico/ui-mobile/existing";
 
 type Link =
   | { readonly _tag: "Connecting" | "Disconnected" }
@@ -22,62 +21,47 @@ const pico = (has: ReadonlyArray<string>, asked: Array<string> = []): Client => 
   subscribe: () => Effect.die("not used"),
 });
 
-const opened = (links: SubscriptionRef.SubscriptionRef<Link>, sessions: ReadonlyArray<string>) =>
-  Effect.forkChild(
-    Stream.runCollect(
-      existing(Stream.fromIterable(sessions), { links: SubscriptionRef.changes(links) }),
-    ),
-  );
+const asking = (links: SubscriptionRef.SubscriptionRef<Link>, session: string) =>
+  Effect.forkChild(exists({ links: SubscriptionRef.changes(links) })(session));
 
-describe("the sessions that still exist", () => {
-  it.effect("drops a session that was deleted, and keeps one that is there", () =>
+describe("whether pico has a session", () => {
+  it.effect("says a deleted session is not there, and one that is there is", () =>
     Effect.gen(function* () {
       const links = yield* SubscriptionRef.make<Link>({
         _tag: "Connected",
         client: pico(["01S1"]),
       });
-      const fiber = yield* opened(links, ["01S1", "01GONE"]);
-      expect(yield* Fiber.join(fiber)).toStrictEqual(["01S1"]);
+      expect(yield* Fiber.join(yield* asking(links, "01S1"))).toBe(true);
+      expect(yield* Fiber.join(yield* asking(links, "01GONE"))).toBe(false);
     }).pipe(Effect.scoped),
   );
 
-  it.effect("waits for a connection that is not there yet, and then drops a deleted session", () =>
+  it.effect("waits for the connection however long it takes, and then answers", () =>
     Effect.gen(function* () {
       const links = yield* SubscriptionRef.make<Link>({ _tag: "Connecting" });
-      const fiber = yield* opened(links, ["01GONE", "01S1"]);
-      yield* TestClock.adjust("2 seconds");
+      const fiber = yield* asking(links, "01GONE");
+      yield* TestClock.adjust("10 minutes");
+      expect(fiber.pollUnsafe()).toBeUndefined();
+      yield* SubscriptionRef.set(links, { _tag: "Disconnected" });
+      yield* TestClock.adjust("10 minutes");
+      expect(fiber.pollUnsafe()).toBeUndefined();
       yield* SubscriptionRef.set(links, { _tag: "Connected", client: pico(["01S1"]) });
-      expect(yield* Fiber.join(fiber)).toStrictEqual(["01S1"]);
+      expect(yield* Fiber.join(fiber)).toBe(false);
     }).pipe(Effect.scoped),
   );
 
-  it.effect("opens the session all the same when no connection comes within 5 seconds", () =>
-    Effect.gen(function* () {
-      const links = yield* SubscriptionRef.make<Link>({ _tag: "Connecting" });
-      const fiber = yield* opened(links, ["01S1"]);
-      yield* TestClock.adjust("6 seconds");
-      expect(yield* Fiber.join(fiber)).toStrictEqual(["01S1"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("opens the session at once when the pico is not connected", () =>
-    Effect.gen(function* () {
-      const links = yield* SubscriptionRef.make<Link>({ _tag: "Disconnected" });
-      const fiber = yield* opened(links, ["01S1"]);
-      expect(yield* Fiber.join(fiber)).toStrictEqual(["01S1"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("opens a session all the same when the pico does not answer the question", () =>
+  it.effect("asks again on the next connection when the first cannot answer", () =>
     Effect.gen(function* () {
       const silent: Client = {
         call: () => Effect.never,
         subscribe: () => Effect.die("not used"),
       };
       const links = yield* SubscriptionRef.make<Link>({ _tag: "Connected", client: silent });
-      const fiber = yield* opened(links, ["01S1"]);
-      yield* TestClock.adjust("6 seconds");
-      expect(yield* Fiber.join(fiber)).toStrictEqual(["01S1"]);
+      const fiber = yield* asking(links, "01GONE");
+      yield* TestClock.adjust("30 seconds");
+      expect(fiber.pollUnsafe()).toBeUndefined();
+      yield* SubscriptionRef.set(links, { _tag: "Connected", client: pico([]) });
+      expect(yield* Fiber.join(fiber)).toBe(false);
     }).pipe(Effect.scoped),
   );
 });

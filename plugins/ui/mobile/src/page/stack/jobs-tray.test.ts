@@ -178,6 +178,7 @@ const phone = Effect.gen(function* () {
       atRoot: () => Effect.succeed(false),
       host: Stream.empty,
       openSession: Stream.empty,
+      hasSession: () => Effect.never,
     },
     requests,
     tabs,

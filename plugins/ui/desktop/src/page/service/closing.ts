@@ -8,7 +8,8 @@ import { LayoutStore } from "./layout-store.ts";
 // draft is still being read, and is written only here, while a page that goes hands over its last texts.
 const written = Effect.map(
   Effect.all([LayoutStore, DraftStore, PlaceStore]),
-  ([layout, drafts, places]) => Effect.all([drafts.written, places.written, layout.written]),
+  ([layout, drafts, places]) =>
+    Effect.andThen(places.written, Effect.andThen(drafts.written, layout.written)),
 );
 
 // The same, but no later than a close waits for it.

@@ -181,6 +181,10 @@ const ShowFrame = Mount.makeStream(
           if (slot === undefined) return;
           const report = Option.getOrUndefined(decode(event.data));
           if (report === undefined) return;
+          if (report.kind === "scroll" && report.reader && slot === shown)
+            node.dispatchEvent(
+              new CustomEvent(scrolledEvent, { bubbles: true, detail: report.top }),
+            );
           if (report.kind === "ready" || report.kind === "loaded") slot.reports += 1;
           if (report.kind === "pong") {
             slot.pongs += 1;
@@ -198,13 +202,7 @@ const ShowFrame = Mount.makeStream(
               Queue.offerUnsafe(heights, Message.Height({ height: report.height }));
           } else if (report.kind === "open") {
             if (slot === shown) openOutside(event, report.url);
-          } else if (report.kind === "scroll" && slot === shown) {
-            scroll = report.top;
-            if (report.reader)
-              node.dispatchEvent(
-                new CustomEvent(scrolledEvent, { bubbles: true, detail: report.top }),
-              );
-          }
+          } else if (report.kind === "scroll" && slot === shown) scroll = report.top;
         };
         const retheme = () => {
           const command: FrameCommand = { kind: "theme", ...themeOf() };

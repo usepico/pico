@@ -405,8 +405,8 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 [[mutant]]
 id = 'html-ui: the frame tells no place'
 file = 'plugins/html-ui/src/ui/frame.ts'
-find = 'if (report.reader)'
-replace = 'if (false)'
+find = 'report.kind === "scroll" && report.reader && slot === shown'
+replace = 'false'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
 
 [[mutant]]

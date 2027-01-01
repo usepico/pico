@@ -585,10 +585,10 @@ id = "ui frame: a page may scroll to a place that is not finite"
 file = 'plugins/ui/src/frame/frame.ts'
 find = '''
   Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
-  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite }),'''
+  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Finite, reader: Schema.Boolean }),'''
 replace = '''
   Schema.Struct({ kind: Schema.tag("height"), height: Schema.Finite }),
-  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Number }),'''
+  Schema.Struct({ kind: Schema.tag("scroll"), top: Schema.Number, reader: Schema.Boolean }),'''
 catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
 
 [[mutant]]
@@ -839,7 +839,7 @@ replace = 'reader: Schema.Number'
 catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
 
 [[mutant]]
-id = 'ui frame: every scroll is the reader's'
+id = 'ui frame: every scroll is taken for the reader'
 file = 'plugins/ui/src/frame/frame.html'
 find = 'if (performance.now() < readerUntil) {'
 replace = 'if (true) {'
@@ -855,7 +855,7 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
 
 [[mutant]]
-id = 'ui desktop: a start keeps every tab's places'
+id = 'ui desktop: a start keeps every place of every tab'
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
 find = 'Object.keys(dock.panels)),'
 replace = '[]),'

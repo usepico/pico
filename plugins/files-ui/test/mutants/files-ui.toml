@@ -1728,7 +1728,7 @@ replace = 'true'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
 
 [[mutant]]
-id = 'files-ui place: any scroll counts as the reader's'
+id = 'files-ui place: any scroll counts for the reader'
 file = 'plugins/files-ui/src/ui/kept-place.ts'
 find = 'if (!reading()) {'
 replace = 'if (false) {'

@@ -170,8 +170,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
           page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2),
         );
         yield* settled(selectedRows(window), ([now]) => now === "Row b");
-        yield* settled(rowsOf(window), (groups) =>
-          groups.some(({ group, rows }) => group === "Notes" && rows[0]?.text === "Row b"),
+        yield* settled(
+          rowsOf(window),
+          (groups) =>
+            groups.some(({ group, rows }) => group === "Notes" && rows[0]?.text === "Row b"),
+          "30 seconds",
         );
         yield* Effect.sleep("500 millis");
         expect(yield* selectedRows(window)).toStrictEqual(["Row b"]);

@@ -47,7 +47,7 @@ interface Execution {
 export const automationUi: PluginShots = {
   plugin: "automation-ui",
   home: "own",
-  size: { width: 900, height: 560 },
+  size: { width: 900, height: 384 },
   toml: '[plugins."@acme/ci"]\nenabled = true\n',
   plugins: { ci },
   prepare: (scene) =>
@@ -57,7 +57,6 @@ export const automationUi: PluginShots = {
         automation,
         payload: { repo: "acme/shop", pr: 7 },
       });
-      yield* Effect.sleep("3 seconds");
       yield* scene.call("pico/automation/start", {
         id: "01KDVDNA006WS0A7AS7VS1TAV2",
         automation,
@@ -66,7 +65,7 @@ export const automationUi: PluginShots = {
       const all = (yield* scene.call("pico/automation/list", {
         automation,
       })) as ReadonlyArray<Execution>;
-      yield* scene.clock(Math.max(...all.map(({ started }) => started)) + 19_600);
+      yield* scene.clock(Math.max(...all.map(({ started }) => started)) + 2 * 3_600_000 + 30_000);
     }),
   shots: [
     {
@@ -74,9 +73,11 @@ export const automationUi: PluginShots = {
       act: async (page) => {
         await page.getByRole("button", { name: "Toggle sidebar" }).click();
         await page.getByRole("menuitemradio", { name: "Automations", exact: true }).click();
+        await page.getByRole("button", { name: /check/ }).click();
+        await page.getByText("Last 2: none failed").waitFor();
       },
-      wait: 'nav[aria-label="Automations"] [role="img"]',
-      shoot: ['nav[aria-label="Automations"]'],
+      wait: 'nav[aria-label="Automations"] button[title^="acme/shop#7"]:has-text("2h")',
+      shoot: ["body"],
     },
   ],
 };

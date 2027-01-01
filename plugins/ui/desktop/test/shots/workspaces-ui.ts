@@ -42,7 +42,7 @@ export const workspacesUi: PluginShots = {
       yield* seen(scene, id(5));
       yield* scene.call("pico/pins/pin", { session: id(6), pinned: true });
       yield* seen(scene, id(6));
-      yield* scene.clock((yield* Clock.currentTimeMillis) + 6.5 * 60_000);
+      yield* scene.clock((yield* Clock.currentTimeMillis) + 3.5 * 3_600_000);
     }),
   shots: [
     {
@@ -50,7 +50,7 @@ export const workspacesUi: PluginShots = {
       list: true,
       wait: '[data-mark="failed"]',
       withoutScrollbars: true,
-      shoot: ['nav[aria-label="Sessions"] h2', '[data-mark="failed"]'],
+      shoot: ['[data-group="pico/workspaces-ui/pinned"]', '[data-mark="failed"]'],
       margin: 8,
       limit: { height: 324 },
     },

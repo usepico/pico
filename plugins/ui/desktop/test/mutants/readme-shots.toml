@@ -66,8 +66,8 @@ catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness 
 id = 'readme shots: marks of a failed shot stay on the page'
 file = 'plugins/ui/desktop/test/shots/take.ts'
 find = '''    await unmarked(page);
-    await page.keyboard.press("Escape");'''
-replace = '''    await page.keyboard.press("Escape");'''
+'''
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = 'takes the other pictures when one fails, and shows a conversation of several turns' }
 
 [[mutant]]
@@ -181,3 +181,20 @@ file = 'plugins/ui/desktop/test/shots/take.ts'
 find = 'await withoutScrollbars(page);'
 replace = 'await Promise.resolve();'
 catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the picture of a scrolling area without its scrollbar" }
+
+[[mutant]]
+id = 'readme shots: the scrollbars stay hidden in the shots after one that hides them'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '''    await withScrollbars(page);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the picture of a scrolling area without its scrollbar, and leaves it in the next shot" }
+
+[[mutant]]
+id = 'readme shots: a home that cannot start ends the run and loses the other pictures'
+file = 'plugins/ui/desktop/test/shots/take.ts'
+find = '''Effect.catchCause((cause) =>
+            Effect.succeed('''
+replace = '''Effect.catchCause((cause) =>
+            Effect.die('''
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.large.test.ts', harness = 'vitest-large', title = "takes the pictures of the other homes when one home cannot start" }

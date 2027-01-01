@@ -110,12 +110,14 @@ const step = <A>(what: string, run: () => Promise<A>) =>
 // session list came out with a stray pixel in about one launch in three.
 const withoutScrollbars = (page: Page) =>
   page.evaluate(() => {
-    if (document.getElementById("readme-shots-style") !== null) return;
     const style = document.createElement("style");
     style.id = "readme-shots-style";
     style.textContent = "* { scrollbar-width: none !important; }";
     document.head.append(style);
   });
+
+const withScrollbars = (page: Page) =>
+  page.evaluate(() => document.getElementById("readme-shots-style")?.remove());
 
 const capture = async (page: Page, shot: Shot) => {
   const clip = await regionOf(page, shot.shoot, shot.limit, shot.margin ?? margin);
@@ -139,6 +141,7 @@ export const stillPicture = async (page: Page, shot: Shot) => {
 const cleanUp = (page: Page) =>
   Effect.tryPromise(async () => {
     await unmarked(page);
+    await withScrollbars(page);
     await page.keyboard.press("Escape");
   }).pipe(Effect.ignore);
 
@@ -352,6 +355,21 @@ export const takeShots = (plugins: ReadonlyArray<PluginShots>) =>
       ...plugins.filter(isOwn).map((each) => [each]),
     ].filter((run) => run.length > 0);
     const taken: Array<Outcome> = [];
-    for (const run of runs) taken.push(...(yield* Effect.scoped(shotsOf(run))));
+    for (const run of runs)
+      taken.push(
+        ...(yield* Effect.scoped(shotsOf(run)).pipe(
+          // A home that cannot start costs the pictures of its own plugins, not those of the other homes.
+          Effect.catchCause((cause) =>
+            Effect.succeed(
+              run.flatMap((each) =>
+                each.shots.map((shot): Outcome => ({
+                  path: pictureOf(each.plugin, shot.name),
+                  failed: `starting its home: ${firstLine(Cause.squash(cause))}`,
+                })),
+              ),
+            ),
+          ),
+        )),
+      );
     return taken;
   }).pipe(Effect.provide(BunFileSystem.layer));

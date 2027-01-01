@@ -10,8 +10,24 @@ export const filesUi: PluginShots = {
     Effect.gen(function* () {
       yield* scene.file(
         "src/accounts/invoices/archive/2030/q1/billing.ts",
-        Array.from({ length: 16 }, (_, n) => `export const line${n + 1} = ${n + 1};`).join("\n") +
-          "\n",
+        [
+          'import { round } from "./money";',
+          "",
+          "export interface Line {",
+          "  readonly description: string;",
+          "  readonly cents: number;",
+          "}",
+          "",
+          "export const total = (lines: readonly Line[]) =>",
+          "  lines.reduce((sum, line) => sum + line.cents, 0);",
+          "",
+          "export const invoice = (lines: readonly Line[]) => {",
+          "  const net = total(lines);",
+          "  const tax = round(net / 5);",
+          "  return { net, tax, gross: net + tax };",
+          "};",
+          "",
+        ].join("\n"),
       );
       yield* scene.chat(
         session,
@@ -27,8 +43,8 @@ export const filesUi: PluginShots = {
       act: async (page) => {
         await page.getByRole("link", { name: "billing.ts" }).click();
       },
-      wait: "[data-lines]",
-      shoot: ['nav[aria-label="Path"]', "div:has(> [data-lines])"],
+      wait: 'pre:has-text("gross")',
+      shoot: ['nav[aria-label="Path"]', 'pre[aria-hidden="true"]'],
     },
   ],
 };

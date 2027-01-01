@@ -1,10 +1,8 @@
 import type { Page } from "playwright";
 
-const panel = ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)";
-
-// Opens a tab from the + of the first Panel, the way a person picks it from the New tab box.
+// Opens a tab from the + of the only Panel, the way a person picks it from the New tab box.
 export const openTab = async (page: Page, title: string) => {
-  await page.locator(panel).getByRole("button", { name: "Open a tab" }).click();
+  await page.getByRole("button", { name: "Open a tab" }).click();
   await page
     .getByRole("option", { name: new RegExp(`^${title}`, "u") })
     .or(page.getByRole("menuitem", { name: title, exact: true }))

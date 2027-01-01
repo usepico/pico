@@ -1,17 +1,17 @@
 # @usepico/palette-ui
 
-Opens one search box over the desktop window with Mod+K. It lists commands, pages, sessions and whatever other plugins add, and a pick runs or opens it.
+Opens one search box over the desktop window with Mod+K (Ctrl+K, or ⌘K on a Mac). It lists commands, pages, sessions and whatever other plugins add, and a pick runs or opens it.
 
 ![The search box after typing "set": a session, the command Open settings and the Settings page](docs/box.png)
 
-The picture is from Linux. A Mac opens the box with `⌘K` and writes the key of Open settings as `⌘,`.
+The picture is from Linux. A Mac writes the key of Open settings as `⌘,`.
 
 ## How it behaves
 
 - Mod+K again closes the box.
 - The same box opens as "New tab" for Mod+T, the + of a Panel and Open… of an empty Panel. A pick opens its tab in the Panel that asked, or shows it where it is open.
 - A group with no rows shows nothing. "No matching results." shows only when every group has answered and none has a row.
-- Each command shows its key, and a command that fails shows a one-line reason, both through [`keys-ui`](../keys-ui/README.md).
+- A command shows its key when it has one in the sidebar now chosen, and a command that fails shows a one-line reason, both through [`keys-ui`](../keys-ui/README.md).
 - A group that throws, fails or sends a malformed row shows a line such as "Notes could not be searched." The other groups go on.
 
 ## Watch out

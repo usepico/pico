@@ -55,6 +55,24 @@ it("takes the pictures of the other plugins when one plugin's prepare fails", as
   expect(outcomes[1]).toHaveProperty("png");
 }, 180_000);
 
+it("takes the pictures of the other homes when one home cannot start", async () => {
+  const card = ask.shots[0] as Shot;
+  const outcomes = await takeRun([
+    {
+      plugin: "broken",
+      home: "own",
+      toml: "this is [not toml",
+      prepare: () => Effect.void,
+      shots: [card],
+    },
+    ask,
+  ]);
+  expect(outcomes).toHaveLength(2);
+  expect(outcomes[0]).toHaveProperty("png");
+  expect(outcomes[1]).toMatchObject({ path: "plugins/broken/docs/card.png" });
+  expect(outcomes[1]).toHaveProperty("failed", expect.stringMatching(/^starting its home: /));
+}, 180_000);
+
 it("takes the other pictures when one fails, and shows a conversation of several turns", async () => {
   const card = ask.shots[0] as Shot;
   const session = "01KDVDNA006WS0A7AS7VS1T4S3";
@@ -261,21 +279,15 @@ it("takes a picture once the window has stopped changing", async () => {
   expect(Array.from(picture.pixels.subarray(at, at + 3))).toEqual([255, 0, 0]);
 }, 240_000);
 
-it("takes the picture of a scrolling area without its scrollbar", async () => {
-  const seen: Record<string, number> = {};
-  const scroller = {
-    wait: "#scroller",
-    shoot: ["#scroller"],
-    margin: 0,
-    withoutScrollbars: true as const,
-  };
-  await takeRun([
+it("takes the picture of a scrolling area without its scrollbar, and leaves it in the next shot", async () => {
+  const scroller = { wait: "#scroller", shoot: ["#scroller"], margin: 0 };
+  const outcomes = await takeRun([
     {
       plugin: "scrolling",
       prepare: () => Effect.void,
       shots: [
         {
-          name: "before",
+          name: "hidden",
           act: (page) =>
             page.evaluate(() => {
               const box = document.createElement("div");
@@ -287,22 +299,20 @@ it("takes the picture of a scrolling area without its scrollbar", async () => {
               box.append(inner);
               document.body.append(box);
             }),
+          withoutScrollbars: true as const,
           ...scroller,
         },
-        {
-          name: "after",
-          act: async (page) => {
-            seen["bar"] = await page.evaluate(() => {
-              const box = document.getElementById("scroller");
-              return box === null ? -1 : box.offsetWidth - box.clientWidth;
-            });
-          },
-          ...scroller,
-        },
+        { name: "shown", ...scroller },
+        { name: "hiddenAgain", withoutScrollbars: true as const, ...scroller },
       ],
     },
   ]);
-  expect(seen).toEqual({ bar: 0 });
+  const [hidden, shown, again] = outcomes.map((outcome) =>
+    "png" in outcome ? Buffer.from(outcome.png).toString("base64") : outcome,
+  );
+  expect(typeof hidden).toBe("string");
+  expect(shown).not.toEqual(hidden);
+  expect(again).toEqual(hidden);
 }, 240_000);
 
 it("keeps capturing until three captures in a row agree", async () => {

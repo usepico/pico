@@ -1,19 +1,18 @@
 # @usepico/relay-ui
 
-Shows a page in the desktop window where you pair a phone with this pico by a QR code, and where you list the paired phones and remove one.
+Adds a Phones page to the desktop window where you pair a phone with this pico by a QR code, see the paired phones, and remove one. Open it from the + of a tab bar, in the New tab box.
 
-![The Phones page while pico/relay is off, with the lines that turn it on](docs/phones.png)
+![The Phones page with a QR code, its expiry and two paired phones](docs/phones.png)
 
-The picture shows the page while `pico/relay` is off, since a real code lets anyone pair a phone.
-
-The page then shows the `pico.toml` lines that turn the relay on, and says to set `pico/relay/url`. With the relay on, it shows "Pair a phone" above "Paired phones".
+The QR code and the phones in the picture are made up. A real code lets anyone pair a phone.
 
 ## How it behaves
 
-- New code makes a QR code and a link, and says when it expires. Copy link copies the link for the phone.
+- Pairing goes through a relay, a server outside your machine that carries the phone's connection. `pico/relay/url` in Settings is its address, and `pico/relay` has to be on.
+- New code makes a QR code and a link, and says when they expire. Copy link copies the link for the phone.
 - A code pairs one phone. The page drops it when a phone pairs, when you revoke a phone, or when pico may have restarted.
 - Revoke asks first, then cuts the phone off at once. It needs a new code to pair again.
-- The page checks that the relay is on at each list of phones it receives.
+- While `pico/relay` is off, the page shows the `pico.toml` lines that turn it on and says to set `pico/relay/url`. It checks this at each list of phones it receives.
 
 ## Watch out
 

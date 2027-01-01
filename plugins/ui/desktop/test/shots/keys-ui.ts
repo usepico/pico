@@ -12,7 +12,7 @@ export const keysUi: PluginShots = {
       act: async (page) => {
         await press(page, "/");
       },
-      wait: "dialog[open]",
+      wait: 'dialog[open]:has-text("New session")',
       shoot: ["dialog[open]"],
       margin: 0,
     },

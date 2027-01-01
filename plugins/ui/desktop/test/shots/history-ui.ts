@@ -12,13 +12,18 @@ export const historyUi: PluginShots = {
   prepare: (scene) =>
     Effect.gen(function* () {
       const billing = yield* scene.workspace("billing");
-      yield* billing.chat(id(1), saying("The invoice rounding is fixed."));
-      yield* billing.chat(id(2), saying("The webhook retries three times now."));
-      yield* billing.chat(id(3), saying("The release notes are published."));
-      const titles = ["Fix invoice rounding", "Retry the webhook", "Publish the release notes"];
+      const docs = yield* scene.workspace("docs");
+      yield* billing.chat(id(1), saying("The webhook retries three times now."));
+      yield* billing.chat(id(2), saying("Signatures are checked before the handler runs."));
+      yield* docs.chat(id(3), saying("The events are listed in the guide."));
+      const titles = [
+        "Retry the webhook",
+        "Sign the webhook payload",
+        "Document the webhook events",
+      ];
       for (const [n, title] of titles.entries())
         yield* scene.call("pico/titles/set", { session: id(n + 1), title });
-      yield* scene.call("pico/loop/archive", { session: id(3), archived: true });
+      yield* scene.call("pico/loop/archive", { session: id(2), archived: true });
       yield* scene.clock((yield* Clock.currentTimeMillis) + 3.4 * 3_600_000);
     }),
   shots: [

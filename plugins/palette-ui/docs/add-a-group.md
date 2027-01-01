@@ -11,25 +11,49 @@ A listed type that nobody provides shows no group and is warned about once. `new
 
 ## Answer rows
 
+This is the whole `src/ui.ts` of a user plugin `@me/notes`. It adds a group Notes to the box of Mod+K:
+
 ```ts
-PaletteSource("me/notes/notes").toLayer({
-  search: (query) =>
-    Stream.succeed(
-      matchItems(query, [
-        {
-          id: "sail",
-          label: "Sail plan for Friday",
-          detail: "harbor",
-          run: Effect.succeed({
-            feature: "pico/settings-ui/settings",
-            props: {},
-            where: "reveal" as const,
-          }),
-        },
-      ]),
-    ),
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { ActionName } from "@usepico/kernel-api";
+import { matchItems, PaletteSource, PaletteUi } from "@usepico/palette-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+
+const type = "me/notes/notes";
+
+const notes = [
+  { id: "sail", label: "Sail plan for Friday", detail: "harbor" },
+  { id: "tide", label: "Tide tables to print", detail: "harbor" },
+];
+
+export default UiPlugin.define(UiPlugin.api("me/notes", { features: [PaletteSource(type)] }), {
+  features: PaletteSource(type).toLayer({
+    search: (query) =>
+      Stream.succeed(
+        matchItems(
+          query,
+          notes.map((note) => ({
+            ...note,
+            run: Effect.succeed({
+              feature: "pico/settings-ui/settings",
+              props: {},
+              where: "reveal" as const,
+            }),
+          })),
+        ),
+      ),
+  }),
+  hooks: [
+    PaletteUi.hooks.sources.on("final", (all) => [
+      { type: ActionName.make(type), title: "Notes" },
+      ...all,
+    ]),
+  ],
 });
 ```
+
+Its `src/index.ts` requires `UiApi` and its `package.json` exports `./ui`. Typing `ta` in the box, a run of this plugin listed the group first, with one row: `Tide tables to print` and its detail `harbor`. `Sail plan for Friday` did not match.
 
 `search(query, asker?)` answers a `Stream` of whole lists, and each list replaces the group's rows. The first list may take any time. The next letter interrupts it. The query `""` asks for the rows to show before the person has typed.
 
@@ -41,7 +65,8 @@ An item is `{ id, label, detail?, tab?, marks?, run }`:
 
 ## What the box does with a group
 
-- A source that throws, fails or sends a malformed item gets a line in its group, such as "Notes could not be searched.", and a warning. One that fails with `CommandFailed` shows that message and is asked again every second, and its line stays until it answers.
+- A source that throws, fails with anything but `CommandFailed`, or sends a malformed item gets a line in its group, such as "Notes could not be searched.", and a warning. It is not asked again until the next letter.
+- A source that fails with `CommandFailed` shows that message, with no warning, and is asked again every second. Its line stays until it answers.
 - An id sent twice shows once, with a warning.
 - A source with no answer after 10 seconds is warned about once, and its group goes on waiting. A stream that ends without an answer is warned about and shows no rows.
 - After a letter a group keeps drawing its last rows, which cannot be chosen, until it answers or 200 ms pass. Then it says it is loading.

@@ -2,7 +2,7 @@
 
 ## The History page
 
-- It lists the sessions `pico/transcript` has, except those `pico/sessions/children` lists, newest message first.
+- It lists the sessions `pico/transcript` has, except those `pico/sessions/children` lists, newest message first. While `pico/sessions` is off there is no such list, and child sessions show.
 - Its search calls `pico/history/search` with `onePerSession` once for each 50 root sessions, so no call has a second page. It shows the result only once all of it is in.
 - One search runs at a time, on the newest sessions. A new one starts a second after a session joins, leaves or gets a message, and none is cut short by a later change. A steady run of changes gets a search about every second.
 - A failed search is repeated every second, and the snippets of the last search that worked stay.

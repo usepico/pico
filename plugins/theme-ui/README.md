@@ -12,4 +12,4 @@ Lets you pick the window's colors by a theme name in Settings, and recolors ever
 
 ## Watch out
 
-- A plugin that sets colors at the stage `extend`, `filter` or `final` of the hook `pico/ui/theme` goes over the chosen theme, so with one installed the choice may show nothing. This plugin sets its colors at `init`.
+- A plugin that sets colors at the stage `extend`, `filter` or `final` of the hook `pico/ui/theme` goes over the chosen theme, so with one installed the chosen theme may change no color. This plugin sets its colors at `init`.

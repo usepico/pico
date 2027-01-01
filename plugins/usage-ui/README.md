@@ -2,7 +2,9 @@
 
 Adds a Usage button under the last text of each run. It opens a panel with the estimated cost of everything since your last message, and the tokens, speed and requests behind it.
 
-![The Usage panel: the model, the estimated cost, input with its cached share, output with its speed, and the number of requests](docs/panel.png)
+![The Usage panel that the button opens: the model, the estimated cost, input with its cached share, output with its speed, and the number of requests](docs/panel.png)
+
+The button is the bar-chart icon in the row of buttons under the last text of a run.
 
 ## How it behaves
 

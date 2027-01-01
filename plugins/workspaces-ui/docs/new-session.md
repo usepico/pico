@@ -1,6 +1,6 @@
 # New session
 
-New session, from any of its entries, starts a draft. The draft's workspace is the first of these that applies:
+New session, from any of its entries, starts a draft. When the conversation in use is itself a blank draft, it reuses that draft instead of starting another, and moves it to the workspace below when that differs. The draft's workspace is the first of these that applies:
 
 1. The workspace the entry names, when it is open. The Workspaces group of the search box names one.
 2. The workspace the draft in use started in, or the first open workspace when that one is no longer open.

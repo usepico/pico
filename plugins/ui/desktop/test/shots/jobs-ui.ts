@@ -31,7 +31,6 @@ export const jobsUi: PluginShots = {
         session,
         title: "Review the migration",
       });
-      yield* Effect.sleep("3 seconds");
       yield* scene.call("pico/automation-tools/start", {
         automation,
         payload: { repo: "acme/shop", pr: 7 },
@@ -41,13 +40,13 @@ export const jobsUi: PluginShots = {
         readonly jobs: ReadonlyArray<Job>;
       };
       const latest = Math.max(...jobs.map(({ started }) => started));
-      yield* scene.clock(latest + 19_600);
+      yield* scene.clock(latest + 2 * 3_600_000 + 30_000);
     }),
   shots: [
     {
       name: "tray",
       session,
-      wait: 'section[aria-label="Running jobs"] button',
+      wait: 'section[aria-label="Running jobs"] button:has-text("automations/check")',
       shoot: ['section[aria-label="Running jobs"]', "form:has([data-message-field])"],
     },
   ],

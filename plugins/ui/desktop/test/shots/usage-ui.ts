@@ -39,18 +39,18 @@ export const usageUi: PluginShots = {
             { type: "text", text: "I will read the billing module first." },
             { type: "call", id: "c1", name: "bash", input: { command: "ls" } },
           ],
-          usage(1200, 52000, 3100, 640),
-          10,
+          usage(1200, 52000, 3100, 2900),
+          300,
         ],
         [
           [{ type: "call", id: "c2", name: "bash", input: { command: "ls" } }],
-          usage(1400, 60000, 3300, 750),
-          15,
+          usage(1400, 60000, 3300, 4200),
+          420,
         ],
         [
           [{ type: "text", text: "The rounding now uses banker's rounding." }],
-          usage(2000, 69000, 3400, 1110),
-          25,
+          usage(2000, 69000, 3400, 4990),
+          480,
         ],
       ];
       for (const [n, [content, used, seconds]] of steps.entries()) {
@@ -88,7 +88,7 @@ export const usageUi: PluginShots = {
           await page.waitForTimeout(500);
         }
       },
-      wait: popupSelector,
+      wait: `${popupSelector}:has-text("Model requests")`,
       shoot: [popupSelector],
       margin: 2,
     },

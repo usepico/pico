@@ -22,7 +22,8 @@ console.log(JSON.stringify(spansOf("Café au lait", termsOf("caf"))));
 
 - `indexedText` splits a text into the words FTS5 stores. Every CJK character is a word of its own.
 - `termsOf` splits a query at spaces into terms, and `matchQuery` joins them with `AND`. A term that ends in a word other than a CJK character matches as a prefix: `caf` finds `Café`.
-- `spansOf` answers, for each term, the `[start, end]` places in the text where the term matched, for highlighting.
+- `spansOf` answers, for each term, the `[start, end]` places in the text where it matched, for highlighting.
+- `start` is the string index of the first character and `end` the index after the last. `text.slice(start, end)` is the whole word, `Café` for `caf`.
 
 ## Watch out
 

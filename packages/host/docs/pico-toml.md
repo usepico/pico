@@ -13,6 +13,8 @@ Every other setting is declared by the plugin that owns it and kept by `pico/set
 
 A plugin sets `defaultEnabled: false` in its `Plugin.define` options to stay off until the user turns it on.
 
+`true` and the default choose a plugin to start. It is still off when a plugin it requires is off, or when its checks or its setup fail.
+
 | `enabled`           | A plugin that starts by default | A plugin with `defaultEnabled: false` |
 | ------------------- | ------------------------------- | ------------------------------------- |
 | `true`              | starts                          | starts                                |
@@ -22,12 +24,12 @@ A plugin sets `defaultEnabled: false` in its `Plugin.define` options to stay off
 
 - `false` is a choice, not a problem. Another of pico's own plugins that is off only because it requires this one is off by that choice too.
 - A value that is not a boolean, such as `"yes"`, fails like a syntax error with the file, the plugin and the key. It does so in a start, in `usepico plugins check`, and in the `restart` and `update` that check first. This holds for a plugin that is installed: one of pico's own, or one in `user/plugins/`. A table of a plugin that is not installed is a warning.
-- `pico/daemon/switch` and `pico/daemon/switches` read a value that is not a boolean as off, so the settings page can repair it.
+- `pico/daemon/switch` and `pico/daemon/switches` read a value that is not a boolean as off, and switching the plugin writes a boolean over it, so the settings page can repair it. It cannot when the value spans several lines: the switch refuses, and the person edits the file.
 - Any other key in a table is a warning and changes nothing.
 
 ## pico/profiles
 
-A start is refused when `@usepico/profiles` is on and fails its module, its setup or the setup time limit. It is not refused when `pico.toml` turns the plugin off, or when a plugin it requires is off. If a plugin it requires is off and the `@usepico/profiles` module does not load, the start is still refused, because what the module requires is unknown. `enabled = false` on `@usepico/profiles` is never refused.
+A start is refused when `@usepico/profiles` is on and fails to start: its module, its setup or the setup time limit fails, its setup or the setup time limit. It is not refused when `pico.toml` turns the plugin off, or when a plugin it requires is off. If a plugin it requires is off and the `@usepico/profiles` module does not load, the start is still refused, because what the module requires is unknown. `enabled = false` on `@usepico/profiles` is never refused.
 
 The host decides this at the boot step before `pico/kernel/started`, so no plugin and no `pico.toml` setting removes it.
 

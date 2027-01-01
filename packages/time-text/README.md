@@ -13,7 +13,7 @@ console.log(localTime(Date.UTC(2026, 11, 22, 7, 40, 12), zone));
 
 ## How it behaves
 
-- `at` is a time in milliseconds since 1970. The result has no fraction of a second.
+- `localTime(at, zone)` takes `at`, a time in milliseconds since 1970, and `zone`, an Effect `DateTime` time zone. The result has no fraction of a second.
 - Call `localTime` wherever text shows a time to the model.
 
 ## Watch out

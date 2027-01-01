@@ -46,7 +46,8 @@ const claim = (file: string) =>
     ),
   );
 
-// Call it once per file, in setup, and pass a file, not :memory:: it dies when the file is already open in this process.
+// Call it once per file, in setup, and pass a file, not :memory:: it dies when the file is already
+// open in this process.
 const open = (file: string, migrations: Migrations) =>
   Effect.gen(function* () {
     const client = yield* Layer.build(SqliteClient.layer({ filename: file, disableWAL: true }));

@@ -52,7 +52,8 @@ const tokensOf = (text: string): ReadonlyArray<Token> => {
   return tokens;
 };
 
-// Index a text only as this splits it, in an FTS5 table with the default tokenizer; text indexed any other way matches CJK and marks differently.
+// Index a text only as this splits it, in an FTS5 table with the default tokenizer; text indexed
+// any other way matches CJK and marks differently.
 export const indexedText = (text: string) =>
   tokensOf(text)
     .map((token) => token.text)

@@ -1,6 +1,8 @@
 # @usepico/runtime
 
-The `usepico` command. It starts, stops and updates pico for a home, pairs a phone, and checks the plugins you wrote. `…` marks what differs on every run:
+The `usepico` command. It starts, stops and updates pico for a home, pairs a phone, and checks the plugins you wrote. A home is the folder with pico's data: `--home <dir>`, else `PICO_HOME`, else `~/.pico-next`.
+
+`…` marks what differs on every run:
 
 ```sh
 usepico --home "$home" start
@@ -25,10 +27,10 @@ pico stopped
 ## How it behaves
 
 - `usepico update --checkout <dir>` builds a release from a checkout, stages it, and restarts pico if it runs.
-- `usepico pair` prints a QR code and a link that pair a phone. `--relay <address>` turns the relay on first.
+- `usepico pair` prints a QR code and a link that pair a phone. `--relay <address>` first turns on pico's relay plugin with that address. It starts no relay of its own.
 - `usepico plugins check` type-checks and builds your plugins as a start would, without running them. `plugins install` installs the npm packages they list.
 - The commands, their exit codes and their limits are in [commands](docs/commands.md).
-- `release.json` in a release holds its version. `logs/launcher.log` in the home holds the output of the launcher and the daemon.
+- `release.json` in a release holds its version. `logs/launcher.log` in the home holds the output of the launcher and the daemon, and is not the launcher's `state/launch.log`.
 
 ## Watch out
 

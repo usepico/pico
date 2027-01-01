@@ -2,8 +2,6 @@
 
 Forwards encrypted messages between phones and the pico daemon they are paired with, as a Cloudflare Worker with one Durable Object per server id, or as a local server in Bun.
 
-A port of pico2's relay worker, partly derived from Paseo (LICENSE).
-
 A daemon opens a control socket, and the relay tells it which phones are connected:
 
 ```ts
@@ -15,7 +13,11 @@ Effect.gen(function* () {
   control.onmessage = ({ data }) => console.log(data);
   yield* Effect.sleep("100 millis");
   const connectionId = ConnectionId.make("phone");
-  new WebSocket(relayUrl(url, serverIdOf(routeSecret), { role: "client", connectionId }));
+  const phone = new WebSocket(
+    relayUrl(url, serverIdOf(routeSecret), { role: "client", connectionId }),
+  );
+  yield* Effect.sleep("100 millis");
+  phone.close();
   yield* Effect.sleep("100 millis");
 });
 ```
@@ -23,13 +25,19 @@ Effect.gen(function* () {
 ```
 {"type":"sync","connectionIds":[]}
 {"type":"connected","connectionId":"phone"}
+{"type":"disconnected","connectionId":"phone"}
 ```
+
+`serve` is `@usepico/relay-service/local`, for tests. To run the real Worker runtime here, use `WRANGLER_SEND_METRICS=false wrangler dev` in this package's directory.
 
 ## How it behaves
 
-- The relay forwards each message between a client and the server end with the same connection id. It cannot read them: [device-channel](../device-channel/README.md) encrypts.
-- A client that connects before its server end has its messages held, within limits. Over them, the relay closes it with 1009.
-- It closes a socket with 1008 when a new connection replaces it, 1009 when too much is buffered or a message is too large, 1011 when the daemon's control socket stops answering, and 1012 when the server end left.
+- The relay forwards each message between a client and the server end with the same connection id, plaintext too. It cannot read a message that [device-channel](../device-channel/README.md) encrypted.
+- A client that connects before its server end has its messages held: 200 messages or 64 KiB each, 1 MiB in all. Past that, or over 32 MiB in one message, the relay closes it with 1009.
+- A new control socket, or a server end with the same connection id, replaces the old one, which the relay closes with 1008.
+- 1012 closes a client when its server end left, or when the relay restarted before the server end connected.
+- 1011 closes the control socket when a client has waited 15 seconds for its server end and none arrived. The relay checks no reply of the control socket.
+- A port of pico2's relay worker, partly derived from Paseo (LICENSE).
 
 ## Watch out
 

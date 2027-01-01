@@ -21,4 +21,4 @@ The handlers run stage by stage: `init`, `extend`, `filter`, `final`. Within a s
 ## Who runs
 
 - `plugins` names the plugins whose handlers run: some plugins, or `"all"` for every plugin that is on, the ones `Kernel.plugins` lists. A plugin that is not on adds nothing.
-- Register a handler in the plugin's setup: a registration later dies. A handler that fails, runs past its timeout (10 seconds unless it sets one) or returns a value the hook's schema rejects is skipped when the hook has `onFailure: "skip"`. With `"fail"` it stops the hook, and `Hooks.run` fails with `HookFailed`.
+- Register a handler in the plugin's setup: a registration later dies. A handler that fails or throws, runs past its timeout (10 seconds unless it sets one) or returns a value the hook's schema rejects is skipped when the hook has `onFailure: "skip"`. With `"fail"` it stops the hook, and `Hooks.run` fails with `HookFailed`.

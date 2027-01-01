@@ -11,11 +11,12 @@ A user plugin is a folder in `<home>/user/plugins/`, or a link to one. The folde
 ```
 
 - `name` is the package name. `exports` gives the `.ts` or `.tsx` file of `.` and, for a page half, of `./ui`.
-- The plugin runs from source at the next start. Its page half runs in pico's desktop windows and on the phone app, which gets the page that this start builds from pico.
+- The plugin runs from source at the next start, when it passes the checks below and `pico.toml` leaves it on. Its page half runs in pico's desktop windows and on the phone app, which gets the page that this start builds from pico.
 
 ## Names
 
-- Two plugins with one package name are both off.
+- A plugin has a package name, in `package.json`, and a plugin name, in the `Plugin.api` of its code. The plugin name is `<scope>/<name>` in lowercase kebab, such as `me/when`.
+- Two plugins with one package name are both off. So are two with one plugin name.
 - A plugin with the package name of one of pico's own is always off.
 - A plugin with the plugin name of one of pico's own is off, unless `pico.toml` sets `enabled = false` for pico's own. It is off also when pico's own is off by default.
 

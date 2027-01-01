@@ -2,7 +2,7 @@
 
 The addresses and messages that a pico daemon, a client and `@usepico/relay-service` share to meet through a relay. A port of pico2's relay package (LICENSE).
 
-A daemon and a client work out where to meet from one secret, a made-up one here:
+A daemon and a client work out where to meet from one secret, a made-up one here: `…` stands for the random connection id, which differs on every run.
 
 ```ts
 const routeSecret = new Uint8Array(32).fill(7);

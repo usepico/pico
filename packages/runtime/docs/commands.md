@@ -23,7 +23,7 @@
 - `usepico plugins check` runs the start's `package.json` check, type check and page build on the user's plugins. It exits 1 with the start's own lines for each plugin that fails one. It runs no plugin, so it cannot see an error thrown while a plugin loads, or code that ends the daemon. [User plugins](../../host/docs/user-plugins.md) has what a start checks.
 - `usepico plugins install` runs the release's Bun in each folder of `user/plugins/` whose `package.json` lists a package, whatever `pico.toml` says. Bun's output goes to the terminal and Bun's cache to `cache/bun-install/`, unless `BUN_INSTALL_CACHE_DIR` is set.
 - A start and a check never use the network. An install does.
-- Bun runs the install scripts of the packages on its built-in trusted list, such as esbuild, and blocks those of others with "Blocked N postinstalls". To allow one, list the package in `trustedDependencies` in the plugin's `package.json`, which replaces Bun's built-in list for that folder, and run install again.
+- Bun runs the install scripts of the packages on its built-in trusted list, and blocks those of others with "Blocked N postinstalls". To allow one, list the package in `trustedDependencies` in the plugin's `package.json` and run install again.
 - A signal ends either command with exit 130, not 0.
 
 ## restart and update

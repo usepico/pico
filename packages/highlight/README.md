@@ -15,9 +15,9 @@ ts undefined
 ## How it behaves
 
 - A run is the text and its syntax, or `undefined` for text with none. Syntaxes are `keyword`, `string`, `comment`, `function`, `number`, `type`, `variable`, `punctuation`, and `inserted` and `deleted` for the lines of a diff.
-- `syntaxClass` gives the class of each syntax. It reads the theme's `--syntax-*` colors.
+- `syntaxClass` gives the class of each syntax. It reads the theme's `--syntax-*` colors, except for `inserted` and `deleted`, which use `--success` and `--destructive`.
 - `languageOf` gives the language of a file name, or `undefined` for plain text and a language the library does not know.
-- `slices` highlights a large text a piece at a time. `paint` colors text that is already on a page, only near the view.
+- `slices` highlights a large text a piece at a time. `paint` colors text that is already on a page. It draws colors only near the view. A source it opened is tokenized to its end.
 
 ## Watch out
 

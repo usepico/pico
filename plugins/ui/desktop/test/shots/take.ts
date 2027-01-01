@@ -276,6 +276,7 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
         );
         return each.prepare({
           file: (relative, text) => Effect.flatMap(inDemo, (it) => it.file(relative, text)),
+          bytes: (relative, data) => Effect.flatMap(inDemo, (it) => it.bytes(relative, data)),
           create: (session) => Effect.flatMap(inDemo, (it) => it.create(session)),
           send: (session, message) => Effect.flatMap(inDemo, (it) => it.send(session, message)),
           chat: (session, message) => Effect.flatMap(inDemo, (it) => it.chat(session, message)),

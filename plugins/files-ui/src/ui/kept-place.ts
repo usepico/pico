@@ -88,11 +88,17 @@ export const Holding = Mount.make(
         held = true;
       };
       const onUp = () => {
+        if (!held) return;
         held = false;
         readerUntil = now() + afterInput;
       };
+      // A detached element starts at 0 when it is attached again, and nothing but a reader scrolls to 0 again.
+      const lost = () => node.scrollTop === 0 && wanted !== null && wanted > 0;
       const onScroll = () => {
-        if (!reading()) return;
+        if (!reading()) {
+          if (lost()) restore();
+          return;
+        }
         readerScrolled = true;
         keep(Math.round(node.scrollTop));
       };
@@ -109,7 +115,7 @@ export const Holding = Mount.make(
         const wasHidden = hidden;
         hidden = node.clientHeight === 0;
         if (hidden || held || now() < readerUntil) return;
-        if (!readerScrolled || wasHidden) restore();
+        if (!readerScrolled || wasHidden || lost()) restore();
       });
       const watched = new Set<Element>();
       const watchChildren = () => {

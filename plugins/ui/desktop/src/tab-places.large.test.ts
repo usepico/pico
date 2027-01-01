@@ -191,12 +191,15 @@ const setup = Effect.gen(function* () {
   );
   yield* demo.send;
   yield* promise(() => replyShowing(window).waitFor({ timeout: 10_000 }));
-  const link = (name: string) => replyShowing(window).getByRole("link", { name, exact: true });
+  const link = (on: Window, name: string) =>
+    replyShowing(on).getByRole("link", { name, exact: true });
   // A plain click shows the file in the tab that shows a file, a click with the modifier in a tab of its own.
   const open = (window: Window, name: string, title: string, beside = true) =>
     Effect.gen(function* () {
       yield* promise(() => tabTitled(window, "first").click());
-      yield* promise(() => link(name).click(beside ? { modifiers: ["ControlOrMeta"] } : {}));
+      yield* promise(() =>
+        link(window, name).click(beside ? { modifiers: ["ControlOrMeta"] } : {}),
+      );
       yield* settled(panels(window), (shown) => shown.some((each) => each.includes(`${title} *`)));
       yield* promise(() => viewOf(window, title).ready());
     });
@@ -389,6 +392,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "keeps the places of a text, a markdown and an HTML tab that move to a new Space, and of a Space that was closed and reopened",
+    () =>
+      Effect.gen(function* () {
+        const { window, open } = yield* setup;
+        const places = yield* scrollAll(window, open);
+        for (const [, title] of kinds) {
+          yield* promise(() =>
+            window.page.locator(".pico-space-title", { hasText: /^Space 1$/u }).click(),
+          );
+          yield* promise(async () => {
+            await tabTitled(window, title).click({ button: "right" });
+            await window.page.locator(".pico-menu").getByText("New Space", { exact: true }).click();
+          });
+          yield* promise(() => viewOf(window, title).ready());
+          yield* scrolledTo(window, title, places[title] ?? -1);
+        }
+        yield* promise(async () => {
+          const current = await window.page
+            .locator('.pico-space-title[aria-pressed="true"]')
+            .innerText();
+          await window.page
+            .getByRole("button", { name: `Close ${current}`, exact: true })
+            .click({ force: true });
+        });
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Reopen", exact: true }).click(),
+        );
+        yield* promise(() => viewOf(window, "a.html").ready());
+        yield* scrolledTo(window, "a.html", places["a.html"] ?? -1);
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+
+  it.effect(
     "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled",
     () =>
       Effect.gen(function* () {
@@ -493,6 +530,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (text) => text === '{"row":7}',
           "20 seconds",
         );
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+});
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "8 minutes",
+})("a tab id that a restart gives again", (it) => {
+  it.effect(
+    "opens the file at the top, though the closed tab it is named after was scrolled down",
+    () =>
+      Effect.gen(function* () {
+        const { window, open, launch, link } = yield* setup;
+        const idOf = (on: Window) =>
+          promise(() =>
+            body(on, "harbor.txt").evaluate((each) =>
+              each.closest(".pico-tab")?.getAttribute("data-tab"),
+            ),
+          );
+        yield* open(window, "log", "harbor.txt");
+        yield* wheelBy(window, "harbor.txt", 900);
+        yield* settled(topOf(window, "harbor.txt"), (top) => top > 500, "20 seconds");
+        const closed = yield* idOf(window);
+        yield* promise(() => tabTitled(window, "harbor.txt").click({ button: "middle" }));
+        yield* Effect.sleep("1 second");
+        yield* quit(window);
+        const again = yield* launch();
+        yield* settled(panels(again), (shown) => shown.length >= 1);
+        yield* promise(() => tabTitled(again, "first").click());
+        yield* promise(() => link(again, "log").click({ modifiers: ["ControlOrMeta"] }));
+        yield* promise(() => viewOf(again, "harbor.txt").ready());
+        expect(yield* idOf(again)).toBe(closed);
+        yield* scrolledTo(again, "harbor.txt", 0);
       }).pipe(Effect.scoped),
     400_000,
   );

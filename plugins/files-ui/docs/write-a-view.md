@@ -34,7 +34,7 @@ The page hands a view a new `file` whenever the file changes. A view that keys i
 
 The element around a `FileViewer.text` view scrolls, and the tab keeps how far its reader scrolled it for each view and file. A view writes no code for it.
 
-A view that scrolls inside itself, as a frame does, reads `top`, the pixels its reader left it at, and starts there. Each time its reader scrolls, it dispatches a bubbling `pico-scrolled` event on one of its elements, with the new top as `detail`. It sends none for a scroll the reader did not make, such as its own restore.
+A view that scrolls inside itself, as a frame does, reads `top`, the pixels its reader left it at, and starts there. Each time it scrolls, it calls `Scrolled.emit(element, top)` from `@usepico/files-ui/api` on one of its elements, and sends none for its own restore.
 
 ## Subscriptions
 

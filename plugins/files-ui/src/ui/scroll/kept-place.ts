@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
 import { TabPlace } from "@usepico/ui/client";
+import { Scrolled } from "./scrolled.ts";
 
 // What a FilePage keeps for its tab: for each view that shows the file, how far its reader scrolled it.
 // A file that another view or another path shows in the same tab, as a page embedded in another plugin's
@@ -19,20 +20,11 @@ export const topOf = (value: Schema.Json | null, viewer: string, path: string) =
   return view?.path === path ? view.top : null;
 };
 
-// How long after the reader's last input a scroll is still theirs: a wheel or a key goes on scrolling a
-// little after the event.
-const afterInput = 500;
-// How long after an aim the scroll it made is counted as the reader's, so that it is kept.
-const afterAim = 400;
-
-const inputs = ["wheel", "touchstart", "touchmove", "keydown"] as const;
-
-// Restores the place this tab kept for the view and the file, and keeps the place its reader scrolls to.
-// A scroll that the reader did not make is not kept: the one that restoring makes, the one a content
-// that is short or still loading clamps, and the one of an element that was detached and put back, which
-// is also put back where it was. The reader is told by their input, since the scroll events of all of
-// these look alike. A view that scrolls within itself, as a frame does, says the place with a
-// bubbling pico-scrolled event whose detail is the number of pixels from its top.
+// Restores the place this tab kept for the view and the file, and keeps each place its reader scrolls to.
+// Every scroll is kept, since it is where the reader is, except the one where content that is short or still
+// loading clamps the place to its end. The restore itself leaves the place it restored. An element that was
+// detached and put back starts at 0 without a scroll or a resize, so it is restored each time it is attached,
+// which its animationstart says. A view that scrolls within itself, as a frame does, says the place with Scrolled.
 export const Holding = Mount.make(
   "pico/files-ui/Holding",
   {
@@ -44,21 +36,13 @@ export const Holding = Mount.make(
       const services = yield* Effect.context<never>();
       const run = Effect.runSyncWith(services);
       let args = first;
-      let readerUntil = 0;
-      let held = false;
-      let aimUntil = 0;
-      let readerScrolled = false;
-      let hidden = node.clientHeight === 0;
       let wanted =
         first.viewer === null
           ? null
           : run(Effect.map(place.last, (last) => topOf(last, first.viewer ?? "", first.path)));
-      const now = () => performance.now();
+      // A line that is aimed at is where the reader is, so it is kept as any scroll is.
       const aiming = (aimed: string) => {
-        if (aimed === "") return;
-        aimUntil = now() + afterAim;
-        readerScrolled = true;
-        wanted = null;
+        if (aimed !== "") wanted = null;
       };
       aiming(first.aimed);
 
@@ -73,44 +57,27 @@ export const Holding = Mount.make(
           }),
         );
       };
+      const reach = () => Math.max(0, node.scrollHeight - node.clientHeight);
       const restore = () => {
-        if (wanted === null) return;
-        const reachable = Math.min(wanted, node.scrollHeight - node.clientHeight);
-        if (Math.abs(node.scrollTop - reachable) > 1) node.scrollTop = wanted;
+        if (wanted === null || node.clientHeight === 0) return;
+        const goal = Math.min(wanted, reach());
+        if (Math.abs(node.scrollTop - goal) <= 1) return;
+        node.scrollTop = wanted;
       };
-      const reading = () => held || now() < readerUntil || now() < aimUntil;
-
-      const onInput = () => {
-        readerUntil = now() + afterInput;
-      };
-      const onDown = () => {
-        held = true;
-      };
-      const onUp = () => {
-        if (!held) return;
-        held = false;
-        readerUntil = now() + afterInput;
-      };
-      // A detached element starts at 0 when it is attached again, and nothing but a reader scrolls to 0 again.
-      const lost = () => node.scrollTop === 0 && wanted !== null && wanted > 0;
       const onScroll = () => {
-        if (!reading()) {
-          if (lost()) restore();
-          return;
-        }
-        readerScrolled = true;
-        keep(Math.round(node.scrollTop));
+        const top = node.scrollTop;
+        if (node.clientHeight === 0) return;
+        if (wanted !== null && top < wanted && top >= reach() - 1) return;
+        keep(Math.round(top));
       };
       const onScrolled = (event: Event) => {
-        const top = (event as CustomEvent<unknown>).detail;
-        if (typeof top === "number") keep(top);
+        const top = Scrolled.topOf(event);
+        if (top !== undefined) keep(top);
       };
-      const watching = new ResizeObserver(() => {
-        const wasHidden = hidden;
-        hidden = node.clientHeight === 0;
-        if (hidden || held || now() < readerUntil) return;
-        if (!readerScrolled || wasHidden || lost()) restore();
-      });
+      const onAttached = (event: AnimationEvent) => {
+        if (event.target === node) restore();
+      };
+      const watching = new ResizeObserver(restore);
       const watched = new Set<Element>();
       const watchChildren = () => {
         for (const child of node.children)
@@ -123,13 +90,9 @@ export const Holding = Mount.make(
 
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          for (const type of inputs)
-            node.addEventListener(type, onInput, { passive: true, capture: true });
-          node.addEventListener("pointerdown", onDown, { capture: true });
-          addEventListener("pointerup", onUp, { capture: true });
-          addEventListener("pointercancel", onUp, { capture: true });
           node.addEventListener("scroll", onScroll, { passive: true });
-          node.addEventListener("pico-scrolled", onScrolled);
+          node.addEventListener(Scrolled.name, onScrolled);
+          node.addEventListener("animationstart", onAttached);
           watching.observe(node);
           watchChildren();
           children.observe(node, { childList: true });
@@ -137,12 +100,9 @@ export const Holding = Mount.make(
         }),
         () =>
           Effect.sync(() => {
-            for (const type of inputs) node.removeEventListener(type, onInput, { capture: true });
-            node.removeEventListener("pointerdown", onDown, { capture: true });
-            removeEventListener("pointerup", onUp, { capture: true });
-            removeEventListener("pointercancel", onUp, { capture: true });
             node.removeEventListener("scroll", onScroll);
-            node.removeEventListener("pico-scrolled", onScrolled);
+            node.removeEventListener(Scrolled.name, onScrolled);
+            node.removeEventListener("animationstart", onAttached);
             watching.disconnect();
             children.disconnect();
           }),

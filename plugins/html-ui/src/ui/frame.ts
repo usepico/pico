@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
+import { Scrolled } from "@usepico/files-ui/api";
 import { type FrameCommand, FrameReport, frameFile } from "@usepico/ui/client";
 import { contentViewportHeight, HtmlView, maxContentHeight } from "../api.ts";
 import styles from "./view.module.css";
@@ -181,9 +182,7 @@ const ShowFrame = Mount.makeStream(
           const report = Option.getOrUndefined(decode(event.data));
           if (report === undefined) return;
           if (report.kind === "scroll" && report.reader && slot === shown)
-            node.dispatchEvent(
-              new CustomEvent("pico-scrolled", { bubbles: true, detail: report.top }),
-            );
+            Scrolled.emit(node, report.top);
           if (report.kind === "ready" || report.kind === "loaded") slot.reports += 1;
           if (report.kind === "pong") {
             slot.pongs += 1;

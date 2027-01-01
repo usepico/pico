@@ -421,6 +421,6 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 [[mutant]]
 id = 'html-ui: the frame names its place to no one'
 file = 'plugins/html-ui/src/ui/frame.ts'
-find = 'new CustomEvent("pico-scrolled",'
-replace = 'new CustomEvent("pico-scrolled-x",'
+find = 'Scrolled.emit(node, report.top);'
+replace = 'node.dispatchEvent(new Event("x"));'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }

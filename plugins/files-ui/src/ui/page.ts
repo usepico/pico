@@ -1,19 +1,17 @@
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
-import * as Subscription from "effect/ui/Subscription";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import { Arrivals, Layout, type OpenFile, WatchShown } from "@usepico/ui/client";
-import { FilePage, FileView, type Line, type Viewer } from "../api.ts";
+import { Layout, type OpenFile, WatchShown } from "@usepico/ui/client";
+import { FilePage, FileView, Line, type Viewer } from "../api.ts";
 import { icon, type IconName } from "@usepico/ui/client";
 import { crumbsOf, basename, byOrder, fitCrumbs, labelsOf } from "./names.ts";
 import { Offline } from "./queries.ts";
+import { arrived } from "./page/arrived.ts";
 import { Message, OpenLabel, openCommand, openLine } from "./page/message.ts";
 import { Nearest, Opened, pageQueries, Seen } from "./page-queries.ts";
 import { placeFor } from "./place.ts";
@@ -48,6 +46,8 @@ export const pageViewOver = (openFile: OpenFile | null) => {
       ),
       press: Schema.Int,
       arrivals: Schema.Int,
+      spent: Schema.Int,
+      reached: Schema.NullOr(Schema.Struct({ path: Schema.String, line: Line })),
       opening: Schema.NullOr(Schema.Struct({ reason: Schema.NullOr(Schema.String) })),
     }),
     message: Message,
@@ -83,21 +83,19 @@ export const pageViewOver = (openFile: OpenFile | null) => {
         last: null,
         press: 0,
         arrivals: 0,
+        spent: 0,
+        reached: null,
         opening: null,
       }),
       onPropsChange: (props, previous) =>
         props.path === previous.path ? undefined : Message.Moved(),
-      subscriptions: () => [
-        Subscription.make("arrivals", [], () =>
-          Stream.unwrap(
-            Effect.map(Effect.service(Arrivals), (arrivals) =>
-              Stream.map(arrivals, () => Message.Arrived()),
-            ),
-          ),
-        ),
-      ],
+      subscriptions: () => [arrived],
       update: {
-        Arrived: ($) => $.evolve({ arrivals: (arrivals) => arrivals + 1 }),
+        Arrived: ($, { line }) =>
+          $.evolve({
+            arrivals: (arrivals) => arrivals + 1,
+            reached: () => ({ path: $.props.path, line }),
+          }),
         Shown: ($, { shown }) => $.evolve({ shown: () => shown }),
         Roomed: ($, { room }) => $.evolve({ room: () => room }),
         Menu: ($, { open }) =>
@@ -106,7 +104,7 @@ export const pageViewOver = (openFile: OpenFile | null) => {
             : $.evolve({ menu: () => false }).run(HtmlCommand.focus(More, () => Component.noop)),
         Left: ($) => $.evolve({ menu: () => false }),
         Picked: ($, { page, type, focus }) => {
-          const next = $.evolve({ chosen: () => ({ page, type }) });
+          const next = $.evolve({ chosen: () => ({ page, type }), spent: () => $.model.arrivals });
           return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
         },
         Saw: ($, { seen }) => $.evolve({ last: () => ({ path: $.props.path, seen }) }),
@@ -126,7 +124,8 @@ export const pageViewOver = (openFile: OpenFile | null) => {
           $.evolve({ menu: () => false }).run(Layout.open(FilePage, { path }, { where })),
       },
       view: (h, model) => {
-        const { path, line } = h.props;
+        const { path } = h.props;
+        const line = model.reached?.path === path ? model.reached.line : h.props.line;
         const seen =
           Option.getOrUndefined(AsyncResult.value(h.queries.page)) ??
           (model.last?.path === path ? model.last.seen : undefined);
@@ -218,7 +217,7 @@ export const pageViewOver = (openFile: OpenFile | null) => {
               file: found,
               ...(line === undefined ? {} : { line }),
               viewer: current.type,
-              arrivals: model.arrivals,
+              arrivals: model.arrivals - model.spent,
             },
             fallback: () =>
               none(

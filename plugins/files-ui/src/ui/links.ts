@@ -2,7 +2,7 @@ import * as Feature from "effect/ui/Feature";
 import { fileMention, isFileMentionId } from "@usepico/files-tools/api";
 import { readMention } from "@usepico/mentions/api";
 import { Links } from "@usepico/ui/client";
-import { FilePage } from "../api.ts";
+import { FileAt, FilePage } from "../api.ts";
 import type { Line } from "../schemas.ts";
 
 const scheme = /^[a-z][a-z0-9+.-]*:/iu;
@@ -58,7 +58,7 @@ export const claimPaths = Links.on("final", (link) => {
         target: {
           feature: FilePage[Feature.TypeId].name,
           props,
-          ...("line" in props ? { at: { line: props.line } } : {}),
+          ...("line" in props ? { at: { line: props.line } satisfies typeof FileAt.Type } : {}),
         },
       };
 });

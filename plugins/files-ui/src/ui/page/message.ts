@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as UiSchema from "effect/ui/UiSchema";
 import type { OpenFile } from "@usepico/ui/client";
+import { Line } from "../../schemas.ts";
 import { Offline } from "../queries.ts";
 import { Seen } from "../page-queries.ts";
 
@@ -15,7 +16,7 @@ export const Message = UiSchema.TaggedEnum({
   Opened: { path: Schema.String, where: Schema.Literals(["replace", "beside"]) },
   Saw: { seen: Schema.Union([Seen, Offline]) },
   Moved: {},
-  Arrived: {},
+  Arrived: { line: Line },
   PressedOpen: { target: Schema.String },
   OpenedByApp: { press: Schema.Int, how: Schema.Literals(["opened", "shown-in-folder"]) },
   FailedToOpen: { press: Schema.Int, reason: Schema.String },

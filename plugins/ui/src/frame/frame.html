@@ -54,8 +54,16 @@
         if (height !== last) post({ kind: "height", height: (last = height) });
       }, 0);
     };
+    // A scroll is the reader's unless the window's own placing caused it, which is the scroll event that comes
+    // after a scrollTo that moved the page, or the page made it while it was loading, as a page does that scrolls
+    // itself at its start. A page that is still loading clamps the placing, and load places again. No input
+    // tells a drag on the scrollbar, which a page never hears, from a script.
+    let placing = false;
+    let loaded = false;
     const place = () => {
+      const before = scrollY;
       scrollTo({ top: wanted, behavior: "instant" });
+      placing = scrollY !== before;
       placed = scrollY;
       unplaced = innerHeight === 0;
     };
@@ -70,6 +78,7 @@
       // and WebKit fires load while the document is closed. readyState is no sign that the page has loaded: it
       // says complete while images are still on their way.
       addEventListener("load", () => {
+        loaded = true;
         measure();
         if (wanted > 0 && scrollY === placed) place();
         post({ kind: "loaded" });
@@ -119,21 +128,11 @@
         if (unplaced && innerHeight > 0) place();
         measure();
       });
-      // A scroll is the reader's when they just did something that scrolls, or goes on from a scroll that was
-      // theirs, as a drag on the scrollbar does. The page's own scripts, a clamp by a page that is still
-      // loading and the window's own restore scroll the same way, so that only the input tells them apart.
-      let readerUntil = 0;
-      const touch = () => (readerUntil = performance.now() + 500);
-      for (const type of ["wheel", "touchstart", "touchmove", "keydown"])
-        addEventListener(type, touch, { passive: true, capture: true });
-      addEventListener("mousedown", touch, true);
       let pending = 0;
       let byReader = false;
       addEventListener("scroll", () => {
-        if (performance.now() < readerUntil) {
-          byReader = true;
-          readerUntil = Math.max(readerUntil, performance.now() + 200);
-        }
+        byReader ||= loaded && !placing;
+        placing = false;
         cancelAnimationFrame(pending);
         pending = requestAnimationFrame(() => {
           post({ kind: "scroll", top: scrollY, reader: byReader });

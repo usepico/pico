@@ -84,6 +84,23 @@ describe("the places of a tab", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("keep the content just kept when it is kept again with the same place", () =>
+    Effect.gen(function* () {
+      const file = yield* deviceFile;
+      const window = yield* openPlaces(file);
+      for (let n = 0; n < 20; n++) yield* keptBy(window, "tab-1", `f${n}`, { top: n });
+      yield* keptBy(window, "tab-1", "f0", { top: 0 });
+      yield* keptBy(window, "tab-1", "new", { top: 7 });
+      expect(yield* lastOf(window, "tab-1", "f0")).toStrictEqual({ top: 0 });
+      expect(yield* lastOf(window, "tab-1", "f1")).toBeNull();
+      yield* window.places.written;
+      yield* window.close;
+      const next = yield* openPlaces(file);
+      expect(yield* lastOf(next, "tab-1", "f0")).toStrictEqual({ top: 0 });
+      expect(yield* lastOf(next, "tab-1", "f1")).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("of a tab that is not in the restored layout go at start, and stay gone", () =>
     Effect.gen(function* () {
       const file = yield* deviceFile;

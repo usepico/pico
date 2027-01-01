@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalJsonInEffect:off
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -99,42 +99,75 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     400_000,
   );
 
+  // The reload comes as soon as the page shows the scroll that a wheel made, so the place is in flight. The
+  // place after it is no older than the one seen and no further than the wheel's target; the time between the
+  // wheel and the unload is recorded and must be short, or the test proves nothing.
   it.effect(
-    "keeps the last place, not an older one, when the window reloads as the scroll is on its way",
+    "keeps the last place, not an older one, when the window reloads as the scroll is on its way, for text and for an HTML page",
     () =>
       Effect.gen(function* () {
         const { window, open } = yield* setup;
-        yield* open(window, "log", "harbor.txt");
-        let old = 0;
-        for (let round = 0; round < 5; round++) {
-          yield* wheelBy(window, "harbor.txt", 300);
-          yield* settled(topOf(window, "harbor.txt"), (top) => top >= old + 299, "20 seconds");
-          yield* Effect.sleep("1 second");
-          old = yield* topOf(window, "harbor.txt");
-          yield* wheelBy(window, "harbor.txt", 400);
-          const seen = yield* promise(() =>
-            viewOf(window, "harbor.txt")
-              .wheelAt()
-              .evaluate(
+        for (const [link, title] of [
+          ["log", "harbor.txt"],
+          ["page-a", "a.html"],
+        ] as const) {
+          yield* open(window, link, title);
+          const intervals: Array<number> = [];
+          let old = 0;
+          for (let round = 0; round < 3; round++) {
+            yield* wheelBy(window, title, 300);
+            yield* settled(topOf(window, title), (top) => top >= old + 299, "20 seconds");
+            yield* Effect.sleep("1 second");
+            old = yield* topOf(window, title);
+            yield* promise(() =>
+              window.page.evaluate(() =>
+                globalThis.addEventListener(
+                  "beforeunload",
+                  () =>
+                    sessionStorage.setItem(
+                      "unloaded",
+                      String(performance.timeOrigin + performance.now()),
+                    ),
+                  { once: true },
+                ),
+              ),
+            );
+            yield* wheelBy(window, title, 400);
+            const wheeled = Date.now();
+            const seen = yield* promise(() =>
+              (title === "a.html"
+                ? frame(window, title).locator("html")
+                : viewOf(window, title).wheelAt()
+              ).evaluate(
                 (each, before) =>
                   new Promise<number>((resolve) => {
+                    const top = () => (each instanceof HTMLHtmlElement ? scrollY : each.scrollTop);
                     const look = () =>
-                      each.scrollTop > before + 50
-                        ? resolve(each.scrollTop)
-                        : requestAnimationFrame(look);
+                      top() > before + 50 ? resolve(top()) : requestAnimationFrame(look);
                     look();
                   }),
                 old,
               ),
-          );
-          yield* Effect.promise(() => window.page.reload());
-          yield* settled(panels(window), (shown) => shown.length === 2);
-          yield* promise(() => viewOf(window, "harbor.txt").ready());
-          const after = yield* topOf(window, "harbor.txt");
-          expect(after, `round ${round}: seen ${seen}, old ${old}`).toBeGreaterThanOrEqual(
-            seen - 2,
-          );
-          old = after;
+            );
+            yield* Effect.promise(() => window.page.reload());
+            yield* settled(panels(window), (shown) => shown.length === 2);
+            yield* promise(() => tabTitled(window, title).click());
+            yield* promise(() => viewOf(window, title).ready());
+            yield* Effect.sleep("800 millis");
+            const unloaded = Number(
+              yield* promise(() => window.page.evaluate(() => sessionStorage.getItem("unloaded"))),
+            );
+            intervals.push(unloaded - wheeled);
+            const after = yield* topOf(window, title);
+            const context = `${title} round ${round}: old ${old}, seen ${seen}`;
+            expect(after, context).toBeGreaterThanOrEqual(seen - 2);
+            expect(after, context).toBeLessThanOrEqual(old + 400 + 2);
+            old = after;
+          }
+          expect(
+            Math.max(...intervals),
+            `${title} intervals ${intervals.join(", ")} ms`,
+          ).toBeLessThan(150);
         }
       }).pipe(Effect.scoped),
     400_000,
@@ -209,6 +242,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             await window.page.locator(".pico-menu").getByText("New Space", { exact: true }).click();
           });
           yield* promise(() => viewOf(window, title).ready());
+          yield* scrolledTo(window, title, places[title] ?? -1);
+          // Now the tab is alone in a Panel of its own Space, so moving it again leaves it the same size, and
+          // the element is put back within one frame.
+          yield* Effect.sleep("2 seconds");
+          yield* promise(async () => {
+            await tabTitled(window, title).click({ button: "right" });
+            await window.page.locator(".pico-menu").getByText("New Space", { exact: true }).click();
+          });
+          yield* promise(() => viewOf(window, title).ready());
+          yield* Effect.sleep("3 seconds");
           yield* scrolledTo(window, title, places[title] ?? -1);
         }
         yield* promise(async () => {
@@ -337,7 +380,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     400_000,
   );
   it.effect(
-    "keeps where its reader scrolled to, not where a script of the page or of the window put it",
+    "keeps where its reader dragged the scrollbar to, with a pause in the drag, for text and for an HTML page",
     () =>
       Effect.gen(function* () {
         const { window, open, reload } = yield* setup;
@@ -346,19 +389,41 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["page-a", "a.html"],
         ] as const) {
           yield* open(window, link, title);
-          yield* wheelBy(window, title, 900);
-          yield* settled(topOf(window, title), (top) => top > 500, "20 seconds");
-          const place = yield* topOf(window, title);
-          yield* Effect.sleep("1 second");
+          // A wide scrollbar that the system does not hide, so that the drag can take hold of its thumb.
+          const wide =
+            "::-webkit-scrollbar{width:24px;background:#ddd}::-webkit-scrollbar-thumb{background:#444}";
           yield* promise(() =>
             title === "a.html"
               ? frame(window, title)
                   .locator("html")
-                  .evaluate(() => scrollTo(0, 300))
-              : body(window, title).evaluate((each) => void (each.scrollTop = 300)),
+                  .evaluate((root, css) => {
+                    const style = document.createElement("style");
+                    style.textContent = css;
+                    root.ownerDocument.head.append(style);
+                  }, wide)
+              : body(window, title).evaluate((each, css) => {
+                  const style = document.createElement("style");
+                  style.textContent = css;
+                  document.head.append(style);
+                  each.style.scrollbarWidth = "auto";
+                  each.style.scrollbarColor = "auto";
+                }, wide),
           );
-          yield* scrolledTo(window, title, 300);
+          yield* promise(async () => {
+            const box = await viewOf(window, title).wheelAt().boundingBox();
+            if (box === null) throw new Error(`${title} has no box`);
+            const x = box.x + box.width - 12;
+            const y = box.y + 30;
+            await window.page.mouse.move(x, y);
+            await window.page.mouse.down();
+            await window.page.mouse.move(x, y + 20, { steps: 4 });
+            await window.page.waitForTimeout(1100);
+            await window.page.mouse.move(x, y + 90, { steps: 10 });
+            await window.page.mouse.up();
+          });
           yield* Effect.sleep("1 second");
+          const place = yield* topOf(window, title);
+          expect(place, `${title} was dragged`).toBeGreaterThan(100);
           yield* reload(window);
           yield* promise(() => tabTitled(window, title).click());
           yield* promise(() => viewOf(window, title).ready());
@@ -382,8 +447,74 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => radio("pico/files-ui").click());
         yield* promise(() => body(window, "notes.md").getByText("# Harbor notes").waitFor());
         yield* scrolledTo(window, "notes.md", 0);
+        yield* wheelBy(window, "notes.md", 400);
+        yield* settled(topOf(window, "notes.md"), (top) => top > 300, "20 seconds");
+        const source = yield* topOf(window, "notes.md");
+        yield* Effect.sleep("1 second");
         yield* promise(() => radio("pico/markdown-preview").click());
         yield* scrolledTo(window, "notes.md", rendered);
+        yield* Effect.sleep("1 second");
+        yield* promise(() => radio("pico/files-ui").click());
+        yield* scrolledTo(window, "notes.md", source);
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+
+  it.effect(
+    "brings back each of several tabs at its own place when a closed Space is reopened",
+    () =>
+      Effect.gen(function* () {
+        const { window, open } = yield* setup;
+        const wheels = { "harbor.txt": 700, "notes.md": 1300, "a.html": 1000 } as const;
+        const places: Record<string, number> = {};
+        for (const [, title] of kinds) {
+          yield* open(window, linkOf(title), title);
+          yield* wheelBy(window, title, wheels[title]);
+          yield* settled(topOf(window, title), (top) => top > 400, "20 seconds");
+          yield* Effect.sleep("1 second");
+          places[title] = yield* topOf(window, title);
+        }
+        expect(new Set(Object.values(places)).size).toBe(3);
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "New Space", exact: true }).click(),
+        );
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Space 1", exact: true }).hover(),
+        );
+        yield* promise(() => window.page.getByRole("button", { name: "Close Space 1" }).click());
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Reopen", exact: true }).click(),
+        );
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Space 1", exact: true }).click(),
+        );
+        for (const [, title] of kinds) {
+          yield* promise(() => tabTitled(window, title).click());
+          yield* promise(() => viewOf(window, title).ready());
+          yield* scrolledTo(window, title, places[title] ?? -1);
+        }
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+
+  it.effect(
+    "keeps the place when a page scrolls itself while it loads",
+    () =>
+      Effect.gen(function* () {
+        const { window, open, reload, userData } = yield* setup;
+        yield* open(window, "script", "script.html");
+        yield* Effect.sleep("2 seconds");
+        yield* wheelBy(window, "script.html", 900);
+        yield* settled(topOf(window, "script.html"), (top) => top > 500, "20 seconds");
+        const place = yield* topOf(window, "script.html");
+        yield* Effect.sleep("1 second");
+        yield* reload(window);
+        yield* promise(() => tabTitled(window, "script.html").click());
+        yield* promise(() => viewOf(window, "script.html").ready());
+        yield* Effect.sleep("2 seconds");
+        yield* quit(window);
+        const rows = yield* storedRows(userData);
+        expect(JSON.stringify(rows)).toContain(`\\"top\\":${place}`);
       }).pipe(Effect.scoped),
     400_000,
   );

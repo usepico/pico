@@ -46,13 +46,16 @@ export type Listing = typeof Listing.Type;
 export const Line = Schema.Struct({ from: Schema.Int, to: Schema.Int });
 export type Line = typeof Line.Type;
 
+// The place inside a FilePage tab that a request to open it names, as Layout.open's at and a link's target give it.
+export const FileAt = Schema.Struct({ line: Line });
+
 export const FileViewProps = Schema.Struct({
   file: FileDescription,
   line: Schema.optionalKey(Line),
   // The view's type, which tags the place a tab keeps for it, so that no other view of the file reads it.
   viewer: Schema.optionalKey(Schema.String),
-  // How many times a click on a link to the line has reached the tab. The view goes to the line for the
-  // first click and for each later one; a tab that has no click and has a kept place shows that place.
+  // How many requests for the line have reached this view since it was shown: it goes to the line for each,
+  // and for none it shows the place its reader left, else the line.
   arrivals: Schema.optionalKey(Schema.Int),
 });
 

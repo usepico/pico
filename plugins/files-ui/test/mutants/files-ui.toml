@@ -1702,16 +1702,16 @@ catcher = { test = 'plugins/ui/desktop/src/files-bar.large.test.ts', harness = '
 [[mutant]]
 id = 'files-ui links: a line link names no place'
 file = 'plugins/files-ui/src/ui/links.ts'
-find = '...("line" in props ? { at: { line: props.line } } : {}),'
+find = '...("line" in props ? { at: { line: props.line } satisfies typeof FileAt.Type } : {}),'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
 
 [[mutant]]
 id = 'files-ui page: a click on a link is not counted'
 file = 'plugins/files-ui/src/ui/page.ts'
-find = 'Arrived: ($) => $.evolve({ arrivals: (arrivals) => arrivals + 1 }),'
-replace = 'Arrived: ($) => $.model,'
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
+find = 'arrivals: (arrivals) => arrivals + 1,'
+replace = 'arrivals: (arrivals) => arrivals,'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "goes to the line once, and a view switch afterwards shows where the reader scrolled to" }
 
 [[mutant]]
 id = 'files-ui page: every view of a file shares one place'
@@ -1728,24 +1728,24 @@ replace = 'true'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
 
 [[mutant]]
-id = 'files-ui place: any scroll counts for the reader'
+id = 'files-ui place: a clamp by short content is kept'
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'if (!reading()) {'
-replace = 'if (false) {'
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps where its reader scrolled to, not where a script of the page or of the window put it" }
+find = 'if (wanted !== null && top < wanted && top >= reach() - 1) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "shows the end of a file that got shorter while the app was closed, keeps the place for when it grows, and shows the same line when lines were added below" }
 
 [[mutant]]
-id = 'files-ui place: a view that moved is not put back'
+id = 'files-ui place: an element put back is not restored'
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'const lost = () => node.scrollTop === 0 && wanted !== null && wanted > 0;'
-replace = 'const lost = () => false;'
+find = 'node.addEventListener("animationstart", onAttached);'
+replace = 'node.addEventListener("animationstart-x", onAttached);'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the places of a text, a markdown and an HTML tab that move to a new Space, and of a Space that was closed and reopened" }
 
 [[mutant]]
 id = 'files-ui page: no message for a click'
 file = 'plugins/files-ui/src/ui/page/message.ts'
 find = '''
-  Arrived: {},
+  Arrived: { line: Line },
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "goes to a clicked line, also in a tab that shows the file, and then to where its reader scrolled" }
@@ -1753,6 +1753,27 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 [[mutant]]
 id = 'files-ui place: the page of a frame is not heard'
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
-find = 'node.addEventListener("pico-scrolled", onScrolled);'
-replace = 'node.addEventListener("pico-scrolled-x", onScrolled);'
+find = 'node.addEventListener(Scrolled.name, onScrolled);'
+replace = 'node.addEventListener("x-" + Scrolled.name, onScrolled);'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'files-ui page: a request is counted again after a view switch'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'spent: () => $.model.arrivals'
+replace = 'spent: () => 0'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "goes to the line once, and a view switch afterwards shows where the reader scrolled to" }
+
+[[mutant]]
+id = 'files-ui page: the line of a request is not used'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'reached: () => ({ path: $.props.path, line }),'
+replace = 'reached: () => null,'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "goes to the line that only the request names, not the tab's props" }
+
+[[mutant]]
+id = 'files-ui page: a request whose place is not a line counts'
+file = 'plugins/files-ui/src/ui/page/arrived.ts'
+find = 'onNone: () => Stream.empty,'
+replace = 'onNone: () => Stream.make(Message.Arrived({ line: { from: 400, to: 400 } })),'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "ignores a request whose place is not a line" }

@@ -3397,3 +3397,15 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'places.of(id, identityOf(entry.tab))'
 replace = 'places.of(id, "")'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps a place for each file that a tab shows, and for a tab moved to a new Space" }
+
+[[mutant]]
+id = 'page places: keeping the same place again leaves the content where it was in the order'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = '''
+          places.delete(content);
+          places.set(content, place);'''
+replace = '''
+          if (unchanged) return;
+          places.delete(content);
+          places.set(content, place);'''
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "keep the content just kept when it is kept again with the same place" }

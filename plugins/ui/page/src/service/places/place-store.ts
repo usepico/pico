@@ -88,7 +88,8 @@ export const PlacesLive = (pico: string, throttle: Duration.Input = "400 millis"
       const keep = (tab: string, content: string, place: Schema.Json) =>
         Effect.sync(() => {
           const places = memory.get(tab) ?? new Map<string, Schema.Json>();
-          if (same(places.get(content), place)) return;
+          const unchanged =
+            same(places.get(content), place) && [...places.keys()].at(-1) === content;
           places.delete(content);
           places.set(content, place);
           for (const [oldest] of places) {
@@ -96,6 +97,7 @@ export const PlacesLive = (pico: string, throttle: Duration.Input = "400 millis"
             places.delete(oldest);
           }
           memory.set(tab, places);
+          if (unchanged) return;
           versions.set(tab, (versions.get(tab) ?? 0) + 1);
           unwritten.add(tab);
           Queue.offerUnsafe(wake, undefined);

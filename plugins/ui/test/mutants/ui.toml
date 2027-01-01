@@ -839,11 +839,11 @@ replace = 'reader: Schema.Number'
 catcher = { test = 'plugins/ui/src/frame/frame.test.ts', title = "takes a report of the frame only with a finite number, and no other kind of message" }
 
 [[mutant]]
-id = 'ui frame: every scroll is taken for the reader'
+id = "ui frame: a scroll of the page while it loads is the reader's"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (performance.now() < readerUntil) {'
-replace = 'if (true) {'
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps where its reader scrolled to, not where a script of the page or of the window put it" }
+find = 'byReader ||= loaded && !placing;'
+replace = 'byReader ||= !placing;'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps the place when a page scrolls itself while it loads" }
 
 [[mutant]]
 id = 'ui desktop: the window keeps no places'

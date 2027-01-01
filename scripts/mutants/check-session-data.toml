@@ -119,3 +119,17 @@ file = 'scripts/check-session-data.ts'
 find = '(aliases.get(node.name) ?? node.name) === name'
 replace = '(node.name === name || aliases.get(node.name) === name)'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'does not take a name imported under the alias of another for the original' }
+
+[[mutant]]
+id = 'session data: a property name is resolved through the import aliases'
+file = 'scripts/check-session-data.ts'
+find = 'node.property.name === property;'
+replace = '(aliases.get(node.property.name) ?? node.property.name) === property;'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'resolves import aliases only for objects, never for property names' }
+
+[[mutant]]
+id = 'session data: the deleted property name is resolved through the import aliases'
+file = 'scripts/check-session-data.ts'
+find = 'node.property.name === "deleted" &&'
+replace = '(aliases.get(node.property.name) ?? node.property.name) === "deleted" &&'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'resolves import aliases only for objects, never for property names' }

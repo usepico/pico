@@ -78,6 +78,17 @@ Paths.data;
   expect(check({ [notes]: renamed })).toEqual([]);
 });
 
+it("resolves import aliases only for objects, never for property names", () => {
+  const imports = `import { openStore as open, read as data, make as on, list as hooks, gone as deleted } from "./store.ts";
+import type { SessionId } from "@usepico/transcript/api";
+`;
+  const opens = `${imports}Sqlite.open(path);\n`;
+  const registers = `Hooks.on(LoopApi.hooks.deleted, (value) => Effect.succeed(value));\n`;
+  expect(check({ [notes]: opens })).toHaveLength(1);
+  expect(check({ [notes]: `${imports}Paths.data;\n` })).toHaveLength(1);
+  expect(check({ [notes]: opens + registers })).toEqual([]);
+});
+
 it("does not exempt a plugin named like a property of Object.prototype", () => {
   expect(check({ "plugins/constructor/src/index.ts": stores })).toHaveLength(1);
 });

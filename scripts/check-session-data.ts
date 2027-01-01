@@ -47,12 +47,14 @@ const isMember = (
   node?.type === "MemberExpression" &&
   !node.computed &&
   isName(node.object, object, aliases) &&
-  isName(node.property, property, aliases);
+  node.property.type === "Identifier" &&
+  node.property.name === property;
 
 const isDeletedHook = (node: Node | null | undefined, aliases: Aliases) =>
   node?.type === "MemberExpression" &&
   !node.computed &&
-  isName(node.property, "deleted", aliases) &&
+  node.property.type === "Identifier" &&
+  node.property.name === "deleted" &&
   isMember(node.object, "LoopApi", "hooks", aliases);
 
 const factsOf = (path: string, text: string, facts: Facts) => {

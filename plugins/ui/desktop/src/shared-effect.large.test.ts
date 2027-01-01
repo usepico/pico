@@ -30,8 +30,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, BarePage.layer), {
         const home = yield* picoHomeWith('[plugins."@acme/picker-ui"]\nenabled = true\n');
         yield* startDaemon(home);
         const window = yield* open(home.home, yield* tempDir);
-        yield* openFromMenu(window, 0, "acme/picker-ui/picker");
-        const tab = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "acme/picker-ui/picker");
+        const tab = yield* shownIn(window);
         yield* promise(async () => {
           const [chooser] = await Promise.all([
             window.page.waitForEvent("filechooser", { timeout: 5_000 }),

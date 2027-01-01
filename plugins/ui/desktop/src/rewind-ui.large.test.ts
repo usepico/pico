@@ -511,7 +511,7 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
         yield* promise(() => fieldOf(window).click());
         yield* promise(() => page.keyboard.press("ControlOrMeta+A"));
         yield* promise(() => page.keyboard.type("B edited"));
-        yield* moveToNewSpace(window, 0, "Sessions");
+        yield* moveToNewSpace(window, "Sessions");
         yield* promise(() => sessionRow(window, session).click());
         const fields = page.locator(
           `section[aria-label="Session ${session}"] [data-message-field]`,

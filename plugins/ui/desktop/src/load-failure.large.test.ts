@@ -53,7 +53,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Plugins");
+        yield* openFromMenu(window, "Plugins");
         const weatherSwitch = fieldOf(page, "plugin:@me/weather");
         yield* promise(() => weatherSwitch.waitFor());
         const line = "Its UI did not load: Error: no city is set";

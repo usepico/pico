@@ -79,7 +79,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         const row = page.locator(`[data-setting="${key}"]`);
         const isSet = row.locator('[data-secret-state="set"]');
         const notSet = row.locator('[data-secret-state="not-set"]');
@@ -202,7 +202,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         const row = page.locator(`[data-setting="${key}"]`);
         const field = fieldOf(page, `secret:${key}`);
         yield* promise(() => row.locator('[data-secret-state="not-set"]').waitFor());

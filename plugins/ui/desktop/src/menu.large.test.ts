@@ -9,7 +9,6 @@ import {
   click,
   launch,
   openFromMenu,
-  panel,
   panels,
   promise,
   resize,
@@ -17,6 +16,7 @@ import {
   shownIn,
   todoList,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
 
 // How far the open menu reaches past each edge of the window, 0 where it stays inside.
@@ -53,19 +53,25 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         const window = yield* launch(home, userData);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        yield* click(todoList(yield* shownIn(window, 0)), "one");
+        yield* openFromMenu(window, "acme/todo/list");
+        yield* click(todoList(yield* shownIn(window)), "one");
         yield* settled(panels(window), (shown) => shown.length === 2);
 
         yield* resize(window, 300, 120);
-        yield* promise(() => panel(window, 1).getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() =>
+          panelWith(window, "acme/todo/item").getByRole("button", { name: "Open a tab" }).click(),
+        );
         yield* settled(overflow(window), (shown) => shown !== null);
         expect(yield* overflow(window)).toStrictEqual(inside);
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* settled(overflow(window), (shown) => shown === null);
         yield* resize(window, 420, 600);
-        const plus = yield* boxOf(panel(window, 1).getByRole("button", { name: "Open a tab" }));
-        yield* promise(() => panel(window, 1).getByRole("button", { name: "Open a tab" }).click());
+        const plus = yield* boxOf(
+          panelWith(window, "acme/todo/item").getByRole("button", { name: "Open a tab" }),
+        );
+        yield* promise(() =>
+          panelWith(window, "acme/todo/item").getByRole("button", { name: "Open a tab" }).click(),
+        );
         yield* settled(overflow(window), (shown) => shown !== null);
         expect(yield* overflow(window)).toStrictEqual(inside);
         const menu = window.page.getByRole("menu");
@@ -73,7 +79,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() => menu.getByRole("menuitem", { name: "acme/todo/list" }).click());
         yield* settled(
           promise(() =>
-            panel(window, 0).evaluate((group) => group.classList.contains("dv-active-group")),
+            panelWith(window, "acme/todo/list").evaluate((group) =>
+              group.classList.contains("dv-active-group"),
+            ),
           ),
           (focused) => focused,
         );

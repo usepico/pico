@@ -36,7 +36,7 @@ const chat = (window: Window) =>
 const menuItems = ({ page }: Window) =>
   promise(() =>
     page
-      .locator(".pico-menu")
+      .getByTestId("ui-page/menu")
       .getByRole("menuitem")
       .evaluateAll((items) =>
         items.map(
@@ -137,7 +137,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* promise(() => chosen(window, "Sessions").waitFor());
         yield* press(window, "Escape");
         yield* press(window, mod("1"));
-        yield* promise(() => tabIn(window, 1, "Notes").click({ button: "right" }));
+        yield* promise(() => tabIn(window, "Notes").click({ button: "right" }));
         yield* promise(() =>
           window.page.getByRole("menuitem", { name: "Space 1", exact: true }).click(),
         );

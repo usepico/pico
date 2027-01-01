@@ -13,7 +13,7 @@ import {
   layoutOf,
   newSpace,
   openFromMenu,
-  panel,
+  onlyPanel,
   panels,
   pickSidebar,
   promise,
@@ -26,6 +26,7 @@ import {
   tabIn,
   todoList,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
 
 const list = "acme/todo/list";
@@ -43,7 +44,7 @@ const gone = (window: Window) =>
 // The width of the sidebar and of the first Panel, and where that Panel starts.
 const widths = (window: Window) =>
   Effect.gen(function* () {
-    const [side, first] = [yield* boxOf(sidebar(window)), yield* boxOf(panel(window, 0))];
+    const [side, first] = [yield* boxOf(sidebar(window)), yield* boxOf(onlyPanel(window))];
     return {
       sidebar: Math.round(side.width),
       at: Math.round(first.x),
@@ -125,11 +126,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() => sidebar(second).getByRole("textbox", { name: "New todo" }).focus());
         yield* shortcut(second);
         yield* gone(second);
-        yield* settled(boxOf(panel(second, 0)), ({ x, width }) => x === 8 && width === 984);
+        yield* settled(boxOf(onlyPanel(second)), ({ x, width }) => x === 8 && width === 984);
         expect(yield* onToggle(second)).toBe(true);
 
         const third = yield* relaunched(second);
-        yield* settled(boxOf(panel(third, 0)), ({ x, width }) => x === 8 && width === 984);
+        yield* settled(boxOf(onlyPanel(third)), ({ x, width }) => x === 8 && width === 984);
         yield* gone(third);
         yield* promise(() => sidebarToggle(third).click());
         yield* widthsAre(third, 310, 674);
@@ -169,7 +170,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* gone(window);
         expect(yield* promise(() => menu.isVisible())).toBe(false);
         expect(yield* promise(() => sidebarToggle(window).isVisible())).toBe(false);
-        yield* settled(boxOf(panel(window, 0)), ({ x, width }) => x === 8 && width === 984);
+        yield* settled(boxOf(onlyPanel(window)), ({ x, width }) => x === 8 && width === 984);
         yield* without.stop;
         yield* startPico(home, serverDir, [ui, keysUi, todo, swatchUi]);
         yield* settled(shown(window), (is) => is);
@@ -250,9 +251,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* startPico(home, serverDir, [ui, todo, swatchUi]);
         const window = yield* launch(home, yield* tempDir);
         yield* resize(window, 1000, 700);
-        yield* openFromMenu(window, 0, swatch);
+        yield* openFromMenu(window, swatch);
         const close = window.page.getByRole("button", { name: "Close Panel" });
-        const dropAt = (x: number) => drag(window, tabIn(window, 0, swatch), { x, y: 300 });
+        const dropAt = (x: number) => drag(window, tabIn(window, swatch), { x, y: 300 });
         const one = [[`${swatch} *`]];
 
         yield* pickSidebar(window, list);
@@ -267,7 +268,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         // A new Space starts with the sidebar of the one it was made from.
         yield* promise(() => todoList(sidebar(window)).waitFor());
         yield* promise(() => sidebar(window).getByRole("textbox", { name: "New todo" }).click());
-        expect(yield* promise(() => panel(window, 0).getAttribute("class"))).toContain(
+        expect(yield* promise(() => onlyPanel(window).getAttribute("class"))).toContain(
           "dv-active-group",
         );
         yield* click(window.page.locator(".pico-spaces"), "Space 1");
@@ -275,7 +276,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const chip = yield* boxOf(
           window.page.getByRole("button", { name: "Space 2", exact: true }),
         );
-        yield* drag(window, tabIn(window, 0, swatch), {
+        yield* drag(window, tabIn(window, swatch), {
           x: chip.x + chip.width / 2,
           y: chip.y + chip.height / 2,
         });
@@ -283,12 +284,12 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual(one);
         yield* promise(() => todoList(sidebar(window)).waitFor());
 
-        yield* openFromMenu(window, 0, list);
+        yield* openFromMenu(window, list);
         yield* settled(panels(window), (all) => all[0]?.length === 2);
         expect(yield* panels(window)).toStrictEqual([[swatch, `${list} *`]]);
         yield* laidOut(window);
-        const content = yield* contentOf(window, 0);
-        yield* drag(window, tabIn(window, 0, list), {
+        const content = yield* contentOf(window);
+        yield* drag(window, tabIn(window, list), {
           x: content.x + content.width - 10,
           y: content.y + content.height / 2,
         });
@@ -300,8 +301,12 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           promise(() => close.count()),
           (n) => n === 2,
         );
-        yield* promise(() => panel(window, 1).locator(".dv-tabs-and-actions-container").hover());
-        yield* promise(() => panel(window, 1).getByRole("button", { name: "Close Panel" }).click());
+        yield* promise(() =>
+          panelWith(window, list).locator(".dv-tabs-and-actions-container").hover(),
+        );
+        yield* promise(() =>
+          panelWith(window, list).getByRole("button", { name: "Close Panel" }).click(),
+        );
         yield* settled(panels(window), (all) => all.length === 1);
         expect(yield* panels(window)).toStrictEqual(one);
         expect(yield* shown(window)).toBe(true);

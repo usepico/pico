@@ -2,8 +2,8 @@ import type * as Effect from "effect/Effect";
 import type { Page } from "playwright";
 
 // What a plugin's pictures may use of the run. The home, daemon and app are shared by every plugin of one run;
-// the workspace, its project folder and the sessions a plugin makes are its own, so another plugin's files
-// and sessions never show in its pictures.
+// files are per plugin, so another plugin's files never show in its pictures. The sessions list shows the
+// sessions of all plugins of the run, so a picture of it is not stable until its plugin gets a home of its own.
 export interface Scene {
   // Writes a file of the demo workspace's project, such as a file that a mention in the message field lists.
   readonly file: (relative: string, text: string) => Effect.Effect<void>;

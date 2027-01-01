@@ -2,15 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BuiltApp, pixelOf } from "../test/electron.ts";
-import {
-  blackScan,
-  chinese,
-  dense,
-  line,
-  link,
-  numbered,
-  pdfWith,
-} from "../test/pdf-ui-samples.ts";
+import { chinese, dense, line, link, numbered, pdfWith, scan } from "../test/pdf-ui-samples.ts";
 import { pdfWindow } from "../test/pdf-ui-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { stillScroll } from "../test/layout-window.ts";
@@ -377,27 +369,41 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { page, open, close, drawn, sheet } = yield* pdfWindow({
-          "scan.pdf": blackScan(14_000, 10_000),
-          "larger.pdf": blackScan(16_000, 10_000),
+          "scan.pdf": scan(14_000, 10_000),
+          "larger.pdf": scan(16_000, 10_000),
         });
-        const middle = (name: string) =>
+        // The color at the upper bar of the F, below that bar and at its stem.
+        const seen = (name: string) =>
           promise(() =>
             sheet(name, 1)
               .locator("canvas")
-              .evaluate((canvas: HTMLCanvasElement) => [
-                ...(canvas.getContext("2d")?.getImageData(300, 300, 1, 1).data ?? []),
-              ]),
+              .evaluate((canvas: HTMLCanvasElement) =>
+                [
+                  [0.7, 0.2],
+                  [0.7, 0.8],
+                  [0.3, 0.8],
+                ].map(([x = 0, y = 0]) => [
+                  ...(canvas
+                    .getContext("2d")
+                    ?.getImageData(x * canvas.width, y * canvas.height, 1, 1)
+                    .data.slice(0, 3) ?? []),
+                ]),
+              ),
           );
+        const [black, white] = [
+          [0, 0, 0],
+          [255, 255, 255],
+        ];
         const missing = page.getByText("Some pictures in this PDF are missing.", { exact: true });
         yield* open("scan.pdf");
         yield* drawn("scan.pdf", 1);
-        expect(yield* middle("scan.pdf")).toStrictEqual([0, 0, 0, 255]);
+        expect(yield* seen("scan.pdf")).toStrictEqual([black, white, black]);
         expect(yield* promise(() => missing.count())).toBe(0);
         yield* close("scan.pdf");
         yield* open("larger.pdf");
         yield* drawn("larger.pdf", 1);
         yield* promise(() => missing.waitFor());
-        expect(yield* middle("larger.pdf")).toStrictEqual([255, 255, 255, 255]);
+        expect(yield* seen("larger.pdf")).toStrictEqual([white, white, white]);
       }).pipe(Effect.scoped),
     300_000,
   );

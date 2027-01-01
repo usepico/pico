@@ -112,18 +112,39 @@ const form = (content: string, resources = "") =>
     content,
   );
 
-// A page that a black picture of one bit for each pixel fills.
-export const blackScan = (width: number, height: number) =>
-  pdfOf([
+// A black F on white paper, as the parts of its width that each tenth of its height has black.
+const letter: ReadonlyArray<readonly [from: number, to: number]> = [
+  [0, 0],
+  [0.2, 0.8],
+  [0.2, 0.8],
+  [0.2, 0.4],
+  [0.2, 0.6],
+  [0.2, 0.6],
+  [0.2, 0.4],
+  [0.2, 0.4],
+  [0.2, 0.4],
+  [0, 0],
+];
+
+// A page that a picture of an F fills, of one bit for each pixel.
+export const scan = (width: number, height: number) => {
+  const across = width / 8;
+  const bits = new Uint8Array(across * height).fill(0xff);
+  for (let row = 0; row < height; row++) {
+    const [from, to] = letter[Math.floor((10 * row) / height)] ?? [0, 0];
+    bits.fill(0, (row + from) * across, (row + to) * across);
+  }
+  return pdfOf([
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 500] /Contents 4 0 R /Resources << /XObject << /Im 5 0 R >> >> >>",
     stream("", "q 400 0 0 500 0 0 cm /Im Do Q"),
     stream(
       `/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode`,
-      ascii(deflateSync(new Uint8Array((width / 8) * height))),
+      ascii(deflateSync(bits)),
     ),
   ]);
+};
 
 // Files that are made to hurt the program that opens them.
 export const hostile = {
@@ -141,7 +162,7 @@ export const hostile = {
   ]),
   "huge.pdf": pdfWith([{ draws: line("Huge"), box: "0 0 1000000 1000000" }]),
   "flat.pdf": pdfWith([{ draws: line("Flat"), box: "0 0 0 0" }, { draws: line("Next") }]),
-  "bomb.pdf": blackScan(20_000, 20_000),
+  "bomb.pdf": scan(20_000, 20_000),
   "script.pdf": pdfWith(
     [
       {

@@ -1,0 +1,159 @@
+select = [
+  'plugins/ui/desktop/test/page-cache-child.ts',
+  'plugins/ui/desktop/test/pico.ts',
+  'plugins/ui/desktop/src/page-cache.test.ts',
+  'plugins/ui/desktop/src/page-cache.large.test.ts',
+]
+[[mutant]]
+id = 'page cache: the key leaves out the version'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'sha(release, version, releaseKey,'
+replace = 'sha(release, releaseKey,'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds again for another version' }
+
+[[mutant]]
+id = 'page cache: the key leaves out what a file of the plugin holds'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'else if (content) keyed.push(`${rel} ${sha(readFileSync(path))}`);'
+replace = 'else if (content) keyed.push(rel);'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds again when a file of the plugin changed, also one in its node_modules' }
+
+[[mutant]]
+id = 'page cache: the stamps leave out the symlink itself'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'stamped.push(`${rel} link ${stampOf(link)}`);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'stores nothing of a build during which a symlink of the plugin led elsewhere and back' }
+
+[[mutant]]
+id = 'page cache: a symlink to a folder is not followed'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'if (link.isSymbolicLink()) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds again when a file of the plugin is a symlink whose target changed, and ends on a link to a parent' }
+
+[[mutant]]
+id = 'page cache: the key leaves out the stamps of the release'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'const releaseKey = sha(...released);'
+replace = 'const releaseKey = "";'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds again when a file of the release was rewritten, also with the same text, or the release was copied' }
+
+[[mutant]]
+id = 'page cache: the key leaves out the name of a user plugin'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'return [pkg, from, relative(dir, ui)];'
+replace = 'return [from, relative(dir, ui)];'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'reuses a page whichever folder and home its plugin is in, and builds for another set of plugins' }
+
+[[mutant]]
+id = 'page cache: the key holds the place of the home'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'return [pkg, from, relative(dir, ui)];'
+replace = 'return [pkg, from, dir, ui];'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'copies the page and answer of the same content to another home, and notes that it did' }
+
+[[mutant]]
+id = 'page cache: a build during which a file was written is stored'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'fingerprint(request, false).stamps === before.stamps'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'stores nothing of a build during which a file of the plugin was written' }
+
+[[mutant]]
+id = 'page cache: a symlink cycle is walked again'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'if (above.has(real)) keyed.push(`${rel} cycle`);'
+replace = 'if (false) keyed.push(`${rel} cycle`);'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds again when a file of the plugin is a symlink whose target changed, and ends on a link to a parent' }
+
+[[mutant]]
+id = 'page cache: the key leaves out the order of the plugins'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'JSON.stringify(keyed)'
+replace = 'JSON.stringify(keyed.toSorted())'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'reuses a page whichever folder and home its plugin is in, and builds for another set of plugins' }
+
+[[mutant]]
+id = 'page cache: a build that left a plugin out is stored'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'outcome.failed?.length === 0'
+replace = 'outcome.failed !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'stores nothing of a build that left a plugin out or did not build' }
+
+[[mutant]]
+id = 'page cache: a start that loses the race to a key fails'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'if (!existsSync(join(store, key, "result.json"))) throw error;'
+replace = 'throw error;'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'publishes one entry when two starts finish the same key, and leaves no half made one' }
+
+[[mutant]]
+id = 'page cache: copied files take the umask of the daemon'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = '  process.umask(0o077);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'gives the files the modes a real build does' }
+
+[[mutant]]
+id = 'page cache: a reused page is traced as built'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'return traced(store, out, "reused");'
+replace = 'return traced(store, out, "built");'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'copies the page and answer of the same content to another home, and notes that it did' }
+
+[[mutant]]
+id = 'page cache: a start with no store still uses one'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'if (store === undefined) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds every time without a store' }
+
+[[mutant]]
+id = 'page cache: a daemon is not given the store'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = ': pageStore(home.release),'
+replace = ': undefined,'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.large.test.ts', harness = 'vitest-large', title = 'is the stored one, opens in its window and gets the reply to a message, unless the start asks to build it' }
+
+[[mutant]]
+id = 'page cache: a start that asks to build the page still gets a stored one'
+file = 'plugins/ui/desktop/test/pico.ts'
+find = 'builds === "page" ? undefined :'
+replace = 'false ? undefined :'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.large.test.ts', harness = 'vitest-large', title = 'is the stored one, opens in its window and gets the reply to a message, unless the start asks to build it' }
+
+[[mutant]]
+id = 'page cache: a page that read a file outside its plugin is stored'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = '[...read].every((file) => roots.some((dir) => isBelow(dir, realpathSync(file))))'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds a page made of a file outside its plugin at every start, and shows the text of that file' }
+
+[[mutant]]
+id = 'page cache: a page is stored though a build gave no list of its files'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'if (result.metafile === undefined) complete = false;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'stores nothing when a build gave no list of the files it read, or no build ran' }
+
+[[mutant]]
+id = 'page cache: a page is stored though no build ran'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'complete && read.size > 0'
+replace = 'complete'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'stores nothing when a build gave no list of the files it read, or no build ran' }
+
+[[mutant]]
+id = 'page cache: a file of the plugin that is not a regular file is read'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = '} else if (!stat.isFile()) keyed.push(`${rel} ${kindOf(stat)}`);'
+replace = '} else if (false) keyed.push(`${rel} ${kindOf(stat)}`);'
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'goes past a file of the plugin that is not a regular file, without reading it' }
+
+[[mutant]]
+id = 'page cache: the key leaves out where a symlink leads'
+file = 'plugins/ui/desktop/test/page-cache-child.ts'
+find = 'keyed.push(`${rel} link ${target.startsWith("..") ? "outside" : target}`);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page-cache.test.ts', title = 'builds again when a symlink of the plugin leads to another file of the same text' }

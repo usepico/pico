@@ -2837,8 +2837,9 @@ catcher = { test = 'plugins/ui/desktop/src/daemon-owner.large.test.ts', harness 
 [[mutant]]
 id = 'desktop test: a daemon is not told which test process owns it'
 file = 'plugins/ui/desktop/test/pico.ts'
-find = '''...home.env, ...ownedBy(process.pid) },'''
-replace = '''...home.env },'''
+find = '''...home.env,
+              ...ownedBy(process.pid),'''
+replace = '''...home.env,'''
 catcher = { test = 'plugins/ui/desktop/src/daemon-owner.large.test.ts', harness = 'vitest-large', title = 'is gone within 10 s of the test process being killed' }
 
 [[mutant]]

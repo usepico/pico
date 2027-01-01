@@ -96,7 +96,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
 
         yield* first.stop;
         yield* disconnected(window);
-        const second = yield* startDaemon(home);
+        const second = yield* startDaemon(home, { builds: "page" });
         yield* connected(window);
         yield* Effect.sleep("1500 millis");
         expect(yield* page.stays).toBe(true);

@@ -31,8 +31,31 @@ const desktop = "plugins/ui/desktop";
 const releaseOf = Effect.gen(function* () {
   const release = `${yield* tempDir}/release`;
   yield* finished("scripts/release.ts", "--out", release);
+  const build = `${release}/packages/page-build/src`;
+  yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs.rename(`${build}/child.ts`, `${build}/child-real.ts`),
+  ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+  yield* writeFile(
+    `${build}/child.ts`,
+    yield* readFile(`${import.meta.dirname}/page-cache-child.ts`),
+  );
   return release;
 });
+
+const pageStore = (release: string) => `${release}/../page-cache`;
+
+// Whether each page build of the home's starts so far ran the bundler or took a stored page, in order.
+export const pageBuilds = (home: { readonly home: string; readonly release: string }) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const mine = `${yield* fs.realPath(home.home)}/page/`;
+    return (yield* fs.readFileString(`${pageStore(home.release)}/starts.log`))
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line): { readonly out: string; readonly page: "built" | "reused" } => JSON.parse(line))
+      .filter(({ out }) => out.startsWith(mine))
+      .map(({ page }) => page);
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
 // Runs the page in `file` of the release's window, in place of the app's own.
 const pageIn = (release: string, file: string, text: string) =>
@@ -243,11 +266,15 @@ export const updateUi = <A extends { readonly dir: string; readonly release: str
 const readyLine = /^pico-daemon ready$/mu;
 
 // The daemon on the home until stop or the end of the scope, with its report of each plugin.
-export const startDaemon = (home: {
-  readonly home: string;
-  readonly release: string;
-  readonly env: Record<string, string>;
-}) =>
+// builds: "page" skips the stored page, for a test whose claim is about a build.
+export const startDaemon = (
+  home: {
+    readonly home: string;
+    readonly release: string;
+    readonly env: Record<string, string>;
+  },
+  { builds }: { readonly builds?: "page" } = {},
+) =>
   Effect.gen(function* () {
     const child = yield* Effect.acquireRelease(
       Effect.sync(() =>
@@ -265,7 +292,12 @@ export const startDaemon = (home: {
           ],
           {
             cwd: home.home,
-            env: { ...process.env, ...home.env, ...ownedBy(process.pid) },
+            env: {
+              ...process.env,
+              ...home.env,
+              ...ownedBy(process.pid),
+              PICO_TEST_PAGE_CACHE: builds === "page" ? undefined : pageStore(home.release),
+            },
             stdout: "pipe",
             stderr: "pipe",
           },

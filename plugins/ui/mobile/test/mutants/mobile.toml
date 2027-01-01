@@ -2241,7 +2241,7 @@ id = "phone open sessions: goes back from another page"
 file = 'plugins/ui/mobile/src/page/stack/open-sessions.ts'
 find = 'if (now === page) back();'
 replace = 'back();'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "waits for the answer however long it takes, and does not go back for another page on top" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/open-sessions.test.ts', title = "does not go back for a page that came on top while pico said the session is not there" }
 
 [[mutant]]
 id = "phone stack: the page never listens for sessions"
@@ -2381,11 +2381,11 @@ id = "phone stack: a draft that moved to no page of the stack still replaces the
 file = 'plugins/ui/mobile/src/page/stack/stack.ts'
 find = 'pages.every(({ tab }) => tab === undefined)'
 replace = 'false'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "is nothing when no page follows the draft" }
 
 [[mutant]]
 id = "phone stack: the pages that followed a draft are not named"
 file = 'plugins/ui/mobile/src/page/stack/stack.ts'
 find = 'moved: pages.flatMap(({ page, tab }) => (tab === undefined ? [] : [{ id: page.id, tab }])),'
 replace = 'moved: [],'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "names the pages that follow the draft and keeps the others as they were, each page with its id" }

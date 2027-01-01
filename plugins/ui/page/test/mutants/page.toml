@@ -3632,4 +3632,4 @@ id = "page relay: text counts for nothing"
 file = 'plugins/ui/page/src/service/relay.ts'
 find = 'typeof frame === "string" ? frame.length : frame.byteLength'
 replace = 'typeof frame === "string" ? 0 : frame.byteLength'
-catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "passes what a host sends within its budget, strings and bytes alike" }
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "ends the connection with a read error at the first byte over the budget" }

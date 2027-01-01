@@ -3299,101 +3299,6 @@ replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts', title = "are what the next window finds after the window closed" }
 
 [[mutant]]
-id = 'page places: a tab keeps 21 contents'
-file = 'plugins/ui/page/src/service/places/place-store.ts'
-find = 'places.size <= placesPerTab'
-replace = 'places.size <= placesPerTab + 1'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of at most twenty contents stay for a tab, the one kept longest ago going first" }
-
-[[mutant]]
-id = 'page places: the limit is 21'
-file = 'plugins/ui/page/src/service/places/device-places.ts'
-find = 'export const placesPerTab = 20;'
-replace = 'export const placesPerTab = 21;'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of at most twenty contents stay for a tab, the one kept longest ago going first" }
-
-[[mutant]]
-id = 'page places: the first content answers for every content'
-file = 'plugins/ui/page/src/service/places/place-store.ts'
-find = 'memory.get(tab)?.get(content) ?? null'
-replace = 'memory.get(tab)?.values().next().value ?? null'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "come back for the content they were kept for and for no other" }
-
-[[mutant]]
-id = 'page places: nothing is handed over as the page goes'
-file = 'plugins/ui/page/src/service/places/place-store.ts'
-find = 'leaving.run(() => [...unwritten].map((tab) => table.save(tab, placesOf(tab))))'
-replace = 'leaving.run(() => [])'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "are what the next window finds after a reload before the throttle wrote them" }
-
-[[mutant]]
-id = 'page places: a close waits for no write'
-file = 'plugins/ui/page/src/service/places/place-store.ts'
-find = 'written: write,'
-replace = 'written: Effect.void,'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "are what the next window finds after the window closed" }
-
-[[mutant]]
-id = 'page places: a start keeps the memory of a tab that is not in the layout'
-file = 'plugins/ui/page/src/service/places/place-store.ts'
-find = '''
-              memory.delete(tab);
-'''
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of a tab that is not in the restored layout go at start, and stay gone" }
-
-[[mutant]]
-id = 'page places: a start keeps the rows of a tab that is not in the layout'
-file = 'plugins/ui/page/src/service/places/place-store.ts'
-find = 'return writing.withPermits(1)(table.keepOnly(live));'
-replace = 'return Effect.void;'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of a tab that is not in the restored layout go at start, and stay gone" }
-
-[[mutant]]
-id = 'page places: a row per pico, not per tab'
-file = 'plugins/ui/page/src/service/places/migrations/0001-places.ts'
-find = 'PRIMARY KEY (pico, tab)'
-replace = 'PRIMARY KEY (pico)'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of a tab that is not in the restored layout go at start, and stay gone" }
-
-[[mutant]]
-id = 'page places: a tab of another pico is removed at start'
-file = 'plugins/ui/page/src/service/places/device-places.ts'
-find = 'WHERE pico = ${pico} AND tab NOT IN'
-replace = 'WHERE tab NOT IN'
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of another pico stay" }
-
-[[mutant]]
-id = 'page places: the store is not exported'
-file = 'plugins/ui/page/src/service/front-end.ts'
-find = 'export { PlaceStore, PlacesLive } from "./places/place-store.ts";'
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "come back for the content they were kept for and for no other" }
-
-[[mutant]]
-id = 'page roots: a tab gets no place service'
-file = 'plugins/ui/page/src/roots.ts'
-find = 'Context.add(TabPlace, place),'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
-
-[[mutant]]
-id = 'page roots: a root keeps its place under no content'
-file = 'plugins/ui/page/src/roots.ts'
-find = 'places.of(id, identityOf(entry.tab))'
-replace = 'places.of(id, "")'
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps a place for each file that a tab shows, and for a tab moved to a new Space" }
-
-[[mutant]]
-id = 'page places: keeping the same place again leaves the content where it was in the order'
-file = 'plugins/ui/page/src/service/places/place-store.ts'
-find = '''
-          places.delete(content);
-          places.set(content, place);'''
-replace = '''
-          places.set(content, place);'''
-catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "keep the content just kept when it is kept again with the same place" }
-
 id = "page focus: a tab opened takes the focus from a field the person types in"
 file = 'plugins/ui/page/src/focus.ts'
 find = '!navigator.userActivation.isActive || isTyping(document.activeElement)'
@@ -3686,3 +3591,99 @@ file = 'plugins/ui/page/src/focus.ts'
 find = 'use(pressed ?? (document.activeElement as HTMLElement | null));'
 replace = 'use(document.activeElement as HTMLElement | null);'
 catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices a control pressed without taking the focus, as on the phone" }
+
+[[mutant]]
+id = 'page places: a tab keeps 21 contents'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = 'places.size <= placesPerTab'
+replace = 'places.size <= placesPerTab + 1'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of at most twenty contents stay for a tab, the one kept longest ago going first" }
+
+[[mutant]]
+id = 'page places: the limit is 21'
+file = 'plugins/ui/page/src/service/places/device-places.ts'
+find = 'export const placesPerTab = 20;'
+replace = 'export const placesPerTab = 21;'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of at most twenty contents stay for a tab, the one kept longest ago going first" }
+
+[[mutant]]
+id = 'page places: the first content answers for every content'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = 'memory.get(tab)?.get(content) ?? null'
+replace = 'memory.get(tab)?.values().next().value ?? null'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "come back for the content they were kept for and for no other" }
+
+[[mutant]]
+id = 'page places: nothing is handed over as the page goes'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = 'leaving.run(() => [...unwritten].map((tab) => table.save(tab, placesOf(tab))))'
+replace = 'leaving.run(() => [])'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "are what the next window finds after a reload before the throttle wrote them" }
+
+[[mutant]]
+id = 'page places: a close waits for no write'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = 'written: write,'
+replace = 'written: Effect.void,'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "are what the next window finds after the window closed" }
+
+[[mutant]]
+id = 'page places: a start keeps the memory of a tab that is not in the layout'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = '''
+              memory.delete(tab);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of a tab that is not in the restored layout go at start, and stay gone" }
+
+[[mutant]]
+id = 'page places: a start keeps the rows of a tab that is not in the layout'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = 'return writing.withPermits(1)(table.keepOnly(live));'
+replace = 'return Effect.void;'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of a tab that is not in the restored layout go at start, and stay gone" }
+
+[[mutant]]
+id = 'page places: a row per pico, not per tab'
+file = 'plugins/ui/page/src/service/places/migrations/0001-places.ts'
+find = 'PRIMARY KEY (pico, tab)'
+replace = 'PRIMARY KEY (pico)'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of a tab that is not in the restored layout go at start, and stay gone" }
+
+[[mutant]]
+id = 'page places: a tab of another pico is removed at start'
+file = 'plugins/ui/page/src/service/places/device-places.ts'
+find = 'WHERE pico = ${pico} AND tab NOT IN'
+replace = 'WHERE tab NOT IN'
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "of another pico stay" }
+
+[[mutant]]
+id = 'page places: the store is not exported'
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'export { PlaceStore, PlacesLive } from "./places/place-store.ts";'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "come back for the content they were kept for and for no other" }
+
+[[mutant]]
+id = 'page roots: a tab gets no place service'
+file = 'plugins/ui/page/src/roots.ts'
+find = 'Context.add(TabPlace, place),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "comes back where its reader left it after a reload, for text, markdown and an HTML page" }
+
+[[mutant]]
+id = 'page roots: a root keeps its place under no content'
+file = 'plugins/ui/page/src/roots.ts'
+find = 'places.of(id, identityOf(entry.tab))'
+replace = 'places.of(id, "")'
+catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps a place for each file that a tab shows, and for a tab moved to a new Space" }
+
+[[mutant]]
+id = 'page places: keeping the same place again leaves the content where it was in the order'
+file = 'plugins/ui/page/src/service/places/place-store.ts'
+find = '''
+          places.delete(content);
+          places.set(content, place);'''
+replace = '''
+          places.set(content, place);'''
+catcher = { test = 'plugins/ui/page/src/service/places/places.test.ts', title = "keep the content just kept when it is kept again with the same place" }

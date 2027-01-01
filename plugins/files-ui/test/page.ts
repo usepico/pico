@@ -276,9 +276,10 @@ export const show = (
   others: ReadonlyArray<UiPlugin.Defined> = [],
   copies: Layer.Layer<Copies> = memoryCopies(world.kept),
   opener: OpenFile | null = null,
+  arrivals: Stream.Stream<unknown> = Stream.never,
 ) =>
   Effect.gen(function* () {
-    const { context, opened } = yield* windowOf(world, others, copies, opener);
+    const { context, opened } = yield* windowOf(world, others, copies, opener, arrivals);
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));

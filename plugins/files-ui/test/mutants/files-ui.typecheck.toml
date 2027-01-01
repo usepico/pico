@@ -2,7 +2,6 @@ select = [
   'plugins/files-ui/src/api.ts',
   'plugins/files-ui/src/viewer.ts',
   'plugins/files-ui/src/bytes.ts',
-  'plugins/files-ui/src/schemas.ts',
   'plugins/files-ui/test/types/**',
 ]
 
@@ -47,6 +46,15 @@ catcher = { test = 'plugins/files-ui/test/types/viewer.type-test.ts', harness = 
 ] }
 
 [[mutant]]
+id = 'files-ui types: a picture needs no word on whether it stands in a link'
+file = 'plugins/files-ui/src/api.ts'
+find = 'alt: Schema.String, inLink: Schema.Boolean })'
+replace = 'alt: Schema.String })'
+catcher = { test = 'plugins/files-ui/test/types/viewer.type-test.ts', harness = 'typecheck', lines = [
+  '      // @ts-expect-error a picture says whether it stands in a link',
+] }
+
+[[mutant]]
 id = 'files-ui types: a view is told its type as a number'
 file = 'plugins/files-ui/src/schemas.ts'
 find = '  viewer: Schema.optionalKey(Schema.String),'
@@ -62,11 +70,4 @@ find = '  arrivals: Schema.optionalKey(Schema.Int),'
 replace = '  arrivals: Schema.optionalKey(Schema.String),'
 catcher = { test = 'plugins/files-ui/test/types/viewer.type-test.ts', harness = 'typecheck', lines = [
   'export const arrivalsAreCounted: Same<Props["arrivals"], number | undefined> = true;',
-
-id = 'files-ui types: a picture needs no word on whether it stands in a link'
-file = 'plugins/files-ui/src/api.ts'
-find = 'alt: Schema.String, inLink: Schema.Boolean })'
-replace = 'alt: Schema.String })'
-catcher = { test = 'plugins/files-ui/test/types/viewer.type-test.ts', harness = 'typecheck', lines = [
-  '      // @ts-expect-error a picture says whether it stands in a link',
 ] }

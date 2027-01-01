@@ -3261,12 +3261,6 @@ replace = 'sidebar.dataset["testid"] = "";'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "marks the strip of Spaces and a sidebar with test ids" }
 
 [[mutant]]
-id = 'desktop closing: the window closes before its places are written'
-file = 'plugins/ui/desktop/src/page/service/closing.ts'
-find = 'Effect.andThen(places.written, Effect.andThen(drafts.written, layout.written))'
-replace = 'Effect.andThen(drafts.written, layout.written)'
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
-
 id = 'desktop test: a window that openApp opens on Linux stays hidden'
 file = 'plugins/ui/desktop/test/electron-main.ts'
 find = 'window.once("ready-to-show", () => window.showInactive());'
@@ -3318,3 +3312,10 @@ replace = '''      sidebars: sidebars.commands,
       focusShown: () => undefined,
 '''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab of a Space that a key reopens" }
+
+[[mutant]]
+id = 'desktop closing: the window closes before its places are written'
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = 'Effect.andThen(places.written, Effect.andThen(drafts.written, layout.written))'
+replace = 'Effect.andThen(drafts.written, layout.written)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }

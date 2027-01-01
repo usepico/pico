@@ -1,11 +1,29 @@
 # @usepico/relay-channel
 
-The addresses and messages that a pico daemon, a client and `@usepico/relay-service` share to meet through a relay; a port of pico2's relay package (LICENSE).
+The addresses and messages that a pico daemon, a client and `@usepico/relay-service` share to meet through a relay. A port of pico2's relay package (LICENSE).
 
-Owns: the server id that derives from a route secret, connection ids, the relay URLs for a control, server and client connection, the Authorization header that carries the route secret, the control messages, and `maxMessageBytes`, the largest message a relay takes.
+A daemon and a client work out where to meet from one secret, a made-up one here:
 
-Rules for other plugins:
+```ts
+const routeSecret = new Uint8Array(32).fill(7);
+const serverId = serverIdOf(routeSecret);
+console.log(serverId);
+console.log(serverDial({ relay: "wss://relay.example", routeSecret }).url);
+console.log(clientUrl("wss://relay.example", serverId));
+```
+
+```
+Bt--6dRx8nJRHfDA9dsWr7yTwyw-g4c1tGDgRb_B8Ic
+wss://relay.example/ws?serverId=Bt--6dRx8nJRHfDA9dsWr7yTwyw-g4c1tGDgRb_B8Ic&role=server
+wss://relay.example/ws?serverId=Bt--6dRx8nJRHfDA9dsWr7yTwyw-g4c1tGDgRb_B8Ic&role=client&connectionId=…
+```
+
+## How it behaves
+
+- The server id derives from the route secret. `serverDial` gives the daemon's address, with the route secret in an `Authorization` header. `clientUrl` gives a client's, with a new connection id.
+- The control messages tell the daemon which connections exist. `maxMessageBytes` is the largest message a relay takes.
+
+## Watch out
 
 - Keep the route secret on the daemon. A client needs only the server id, which reveals nothing of the secret.
-- A relay takes messages up to `maxMessageBytes`. The channel of `@usepico/device-channel` sends records up to its `maxRecordBytes`, so keep the first at least the second.
 - The relay sees who connects to which server, when, and how long each message is.

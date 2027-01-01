@@ -22,6 +22,7 @@ interface LocalRoom {
   readonly members: Map<Socket, ReadonlyArray<string>>;
 }
 
+// For tests. WRANGLER_SEND_METRICS=false wrangler dev in this package's directory runs the real runtime.
 export const serve = (
   options: ServeOptions = {},
 ): Effect.Effect<{ readonly url: string }, never, Scope.Scope> =>

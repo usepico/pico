@@ -17,7 +17,7 @@ export type Peer =
   | { readonly role: "control" }
   | { readonly role: "server" | "client"; readonly connectionId: ConnectionId };
 
-// Cloudflare closes a websocket that sends a Durable Object a larger message.
+// Cloudflare closes a websocket that sends a Durable Object a larger message. The channel of @usepico/device-channel sends records up to its maxRecordBytes, so keep this at least that.
 export const maxMessageBytes = 32 * 1024 * 1024;
 
 export const relayPath = "/ws";

@@ -20,6 +20,7 @@ const EMPTY_AD = new Uint8Array(0);
 
 export const MAX_CHUNK_DATA_BYTES = NOISE_MAX_MESSAGE_BYTES - NOISE_TAG_BYTES - HEADER_BYTES;
 // Cloudflare closes a websocket that sends a Durable Object a larger message.
+// A record holds one message, up to 64 MiB, and the websocket carries records up to this many bytes. A write over either fails and leaves the channel open.
 export const maxRecordBytes = 32 * 1024 * 1024;
 export const MAX_FRAME_BYTES = 64 * 1024 * 1024;
 export const COMPRESS_MIN_BYTES = 2048;

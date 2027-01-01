@@ -65,9 +65,11 @@ describe("the text of the message field", () => {
     return found;
   };
 
-  it("holds each mention of the text as one chip and gives the text back as written, for labels with brackets, a backslash, quotes, a long name and right-to-left text", () => {
+  it("holds each mention of the text as one chip and gives the text back as written, for labels with brackets, a percent sign, a backslash, quotes, a long name and right-to-left text", () => {
     const labels = [
       "a]b[c",
+      "[id].tsx",
+      "100%.md",
       "back\\slash",
       'say "hi"',
       "it's",

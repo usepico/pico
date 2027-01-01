@@ -1760,8 +1760,8 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 [[mutant]]
 id = 'files-ui page: a request is counted again after a view switch'
 file = 'plugins/files-ui/src/ui/page.ts'
-find = 'spent: () => $.model.arrivals'
-replace = 'spent: () => 0'
+find = 'chosen: () => ({ page, type }), spent: () => $.model.arrivals'
+replace = 'chosen: () => ({ page, type }), spent: () => 0'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "goes to the line once, and a view switch afterwards shows where the reader scrolled to" }
 
 [[mutant]]
@@ -1777,3 +1777,19 @@ file = 'plugins/files-ui/src/ui/page/arrived.ts'
 find = 'onNone: () => Stream.empty,'
 replace = 'onNone: () => Stream.make(Message.Arrived({ line: { from: 400, to: 400 } })),'
 catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "ignores a request whose place is not a line" }
+
+[[mutant]]
+id = 'files-ui place: restoring never ends'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'if (wanted <= reach()) armed = false;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places-anchoring.large.test.ts', harness = 'vitest-large', title = "keeps the text in place when content grows above it, as the browser's scroll anchoring holds it" }
+
+[[mutant]]
+id = 'files-ui page: picking the view that is shown goes to the line again'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = '''type === current?.type
+                              ? undefined'''
+replace = '''false
+                              ? undefined'''
+catcher = { test = 'plugins/ui/desktop/src/tab-places-line.large.test.ts', harness = 'vitest-large', title = "does not go to the line again when the person picks the view that is already shown" }

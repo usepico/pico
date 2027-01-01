@@ -31,6 +31,9 @@ const viewersOf = (viewers: ReadonlyArray<Viewer>, line: Line | undefined) => {
   return sorted.filter(({ type }, at) => sorted.findIndex((other) => other.type === type) === at);
 };
 
+const showsView = (seen: typeof Seen.Type | typeof Offline.Type) =>
+  seen._tag === "Seen" && seen.state._tag === "Found";
+
 export const pageViewOver = (openFile: OpenFile | null) => {
   const Open = openFile === null ? null : openCommand(openFile);
   return Html.component({
@@ -107,8 +110,20 @@ export const pageViewOver = (openFile: OpenFile | null) => {
           const next = $.evolve({ chosen: () => ({ page, type }), spent: () => $.model.arrivals });
           return focus ? next.run(HtmlCommand.focus(Choice.at(type), () => Component.noop)) : next;
         },
-        Saw: ($, { seen }) => $.evolve({ last: () => ({ path: $.props.path, seen }) }),
-        Moved: ($) => $.evolve({ press: (press) => press + 1, opening: () => null }),
+        Saw: ($, { seen }) => {
+          const dropped =
+            $.model.last?.path === $.props.path && showsView($.model.last.seen) && !showsView(seen);
+          return $.evolve({
+            last: () => ({ path: $.props.path, seen }),
+            spent: (spent) => (dropped ? $.model.arrivals : spent),
+          });
+        },
+        Moved: ($) =>
+          $.evolve({
+            press: (press) => press + 1,
+            opening: () => null,
+            spent: () => $.model.arrivals,
+          }),
         PressedOpen: ($, { target }) => {
           const press = $.model.press + 1;
           const next = $.evolve({ press: () => press, opening: () => null });
@@ -252,7 +267,11 @@ export const pageViewOver = (openFile: OpenFile | null) => {
                             "aria-checked": type === current?.type ? "true" : "false",
                             tabindex: type === current?.type ? "0" : "-1",
                           })
-                          .on("click", Message.Picked({ page, type, focus: false }))
+                          .on("click", () =>
+                            type === current?.type
+                              ? undefined
+                              : Message.Picked({ page, type, focus: false }),
+                          )
                           .on("keydown", (press) => {
                             const to = {
                               ArrowRight: viewers[(at + 1) % viewers.length],

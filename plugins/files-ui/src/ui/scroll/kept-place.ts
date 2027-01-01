@@ -22,9 +22,12 @@ export const topOf = (value: Schema.Json | null, viewer: string, path: string) =
 
 // Restores the place this tab kept for the view and the file, and keeps each place its reader scrolls to.
 // Every scroll is kept, since it is where the reader is, except the one where content that is short or still
-// loading clamps the place to its end. The restore itself leaves the place it restored. An element that was
-// detached and put back starts at 0 without a scroll or a resize, so it is restored each time it is attached,
-// which its animationstart says. A view that scrolls within itself, as a frame does, says the place with Scrolled.
+// loading clamps the place to its end. Restoring is armed when the view mounts and each time its element is put
+// back, which its animationstart says, since a detached element starts at 0 without a scroll or a resize. It
+// ends once the place is reached or any other scroll happens, and stays armed while content that is too short
+// clamps it. After that a resize restores nothing, so the browser's scroll anchoring keeps the text in place
+// when content grows above the reader. A view that scrolls within itself, as a frame does, says the place with
+// Scrolled.
 export const Holding = Mount.make(
   "pico/files-ui/Holding",
   {
@@ -46,8 +49,10 @@ export const Holding = Mount.make(
       };
       aiming(first.aimed);
 
+      let armed = true;
       const keep = (top: number) => {
         wanted = top;
+        armed = false;
         const { viewer, path } = args;
         if (viewer === null) return;
         run(
@@ -59,10 +64,10 @@ export const Holding = Mount.make(
       };
       const reach = () => Math.max(0, node.scrollHeight - node.clientHeight);
       const restore = () => {
-        if (wanted === null || node.clientHeight === 0) return;
+        if (!armed || wanted === null || node.clientHeight === 0) return;
         const goal = Math.min(wanted, reach());
-        if (Math.abs(node.scrollTop - goal) <= 1) return;
-        node.scrollTop = wanted;
+        if (Math.abs(node.scrollTop - goal) > 1) node.scrollTop = wanted;
+        if (wanted <= reach()) armed = false;
       };
       const onScroll = () => {
         const top = node.scrollTop;
@@ -75,7 +80,9 @@ export const Holding = Mount.make(
         if (top !== undefined) keep(top);
       };
       const onAttached = (event: AnimationEvent) => {
-        if (event.target === node) restore();
+        if (event.target !== node) return;
+        armed = true;
+        restore();
       };
       const watching = new ResizeObserver(restore);
       const watched = new Set<Element>();

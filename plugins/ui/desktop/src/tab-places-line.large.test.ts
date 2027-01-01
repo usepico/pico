@@ -74,6 +74,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "does not go to the line again when the person picks the view that is already shown",
+    () =>
+      Effect.gen(function* () {
+        const { page, region, top, radio } = yield* open("{ line: { from: 400, to: 400 } }", true);
+        yield* settled(top(), (at) => at > 3000, "20 seconds");
+        yield* promise(async () => {
+          await region.hover();
+          await page.mouse.wheel(0, -900);
+          await page.waitForTimeout(1000);
+        });
+        const before = yield* top();
+        yield* promise(() => radio("pico/files-ui").click());
+        yield* Effect.sleep("2 seconds");
+        expect(before).toBeGreaterThan(1000);
+        expect(Math.abs((yield* top()) - before)).toBeLessThanOrEqual(2);
+      }).pipe(Effect.scoped),
+    600_000,
+  );
+
+  it.effect(
     "goes to the line that only the request names, not the tab's props",
     () =>
       Effect.gen(function* () {

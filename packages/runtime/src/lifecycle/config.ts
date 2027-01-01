@@ -16,7 +16,8 @@ const startable = (target: Target, status: LauncherStatus) =>
     return [...new Set(versions)].map((version) => path.join(target.home, "versions", version));
   });
 
-// Refuses with the exit code of a start that pico.toml makes fail, before anything is stopped or staged.
+// While pico runs, refuses with the exit code of a start that pico.toml makes fail, before anything is
+// stopped or staged. With pico stopped nothing is lost by a start that fails on it: the restricted start follows.
 // The check reads the plugins of every release the launcher may start, or of the current version and
 // `staged` when the caller has a release to stage.
 export const refuseBadConfig = (
@@ -25,6 +26,7 @@ export const refuseBadConfig = (
 ) =>
   Effect.gen(function* () {
     const status = yield* launcherStatus(target);
+    if (status.launcher === null) return;
     const [current] = yield* startable(target, { ...status, staged: null });
     const releases =
       options.staged === undefined
@@ -38,9 +40,7 @@ export const refuseBadConfig = (
             failWith(
               DaemonExit.badConfig,
               reason(error),
-              status.launcher === null
-                ? "pico was not started"
-                : `pico was not ${options.verb} and keeps running`,
+              `pico was not ${options.verb} and keeps running`,
             ),
           ),
         ),

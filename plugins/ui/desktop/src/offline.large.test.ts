@@ -237,7 +237,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const two = conversationOf(last, s2);
         yield* shownInRows(two, toolDone);
         yield* shows(rowsOfType(two, "pico/conversation-ui/assistant"), "Here:");
-        yield* shownInRows(two, "why is it crooked?");
+        yield* shows(two.getByTestId("conversation-ui/user-bubble"), "why is it crooked?");
         yield* click(batchesOf(two), /^Worked for/u);
         yield* click(batchesOf(two), "read");
         const waiting = two.getByText("Image available when connected to pico");

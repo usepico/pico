@@ -26,7 +26,6 @@ import {
   rowsOf,
   newSessionId,
 } from "../test/palette-home.ts";
-import { FirstParty } from "../test/pico.ts";
 
 // A window on the shared home. The test adds sessions with titles of its own, so that a word it searches for finds
 // only them. The first is the layout one.
@@ -72,17 +71,10 @@ export default UiPlugin.define(UiPlugin.api("me/notes", { features: [PaletteSour
 `,
 };
 
-layer(
-  Layer.mergeAll(
-    BuiltApp.layer,
-    FirstParty.layer,
-    Harbor.layer.pipe(Layer.provide(FirstParty.layer)),
-  ),
-  {
-    excludeTestServices: true,
-    timeout: "4 minutes",
-  },
-)("the search box of the desktop window", (it) => {
+layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
+  excludeTestServices: true,
+  timeout: "4 minutes",
+})("the search box of the desktop window", (it) => {
   const layoutRow = (window: Window, title: string) =>
     boxOf(window).getByTestId("palette-ui/option").filter({ hasText: title });
   const layoutRowCentre = (window: Window, title: string) =>
@@ -103,7 +95,7 @@ layer(
       Effect.gen(function* () {
         const { window, layout } = yield* openedWith(
           "Fix wobbly layout test",
-          "Check the tide tables",
+          "Read the reef notes",
         );
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -131,7 +123,7 @@ layer(
       Effect.gen(function* () {
         const { window, layout, list } = yield* openedWith(
           "Fix crooked layout test",
-          "Check the tide tables",
+          "Read the shoal notes",
         );
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);

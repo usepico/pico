@@ -120,8 +120,8 @@ export const sharedHome = <I, A, R>(
         if (made !== undefined) return made.value;
         const scope = yield* Scope.fork(file);
         const value = yield* make.pipe(
-          Effect.provideContext(context),
           Scope.provide(scope),
+          Effect.provideContext(context),
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
         made = { value };

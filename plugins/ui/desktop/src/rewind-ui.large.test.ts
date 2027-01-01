@@ -1,5 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { BuiltApp } from "../test/electron.ts";
 import {
   fieldValue,
   moveToNewSpace,
@@ -31,7 +33,7 @@ import {
   userRow,
 } from "../test/rewind-home.ts";
 
-layer(RewindHarbor.layer, {
+layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
   excludeTestServices: true,
   timeout: "8 minutes",
 })("editing an earlier message in the desktop window", (it) => {

@@ -2,9 +2,17 @@
 // shortcuts in the desktop window.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import type { Window } from "./electron.ts";
 import { launch, openFromMenu, panel as panelIn, panels, promise } from "./layout-window.ts";
-import { picoHomeWith, type Shared, scriptOn, sharedHome, startDaemon } from "./pico.ts";
+import {
+  FirstParty,
+  picoHomeWith,
+  type Shared,
+  scriptOn,
+  sharedHome,
+  startDaemon,
+} from "./pico.ts";
 import { type Files, panel, written } from "./user-plugins.ts";
 
 export const nightly = "me/nightly/nightly-tests";
@@ -81,7 +89,10 @@ export class Harbor extends Context.Service<
   Harbor,
   Shared<Effect.Success<ReturnType<typeof homeWithAutomations>>>
 >()("test/Harbor") {
-  static readonly layer = sharedHome(Harbor, homeWithAutomations());
+  // Brings the release along, as a test that asks for the home needs it too.
+  static readonly layer = sharedHome(Harbor, homeWithAutomations()).pipe(
+    Layer.provideMerge(FirstParty.layer),
+  );
 
   static readonly home = Effect.flatMap(Harbor, ({ home }) => home);
 }

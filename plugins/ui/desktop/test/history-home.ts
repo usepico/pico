@@ -110,9 +110,14 @@ export const longTalk = (made: Made, session: string, words: Words) =>
   });
 
 // A session that ended a run after pico/unread started, so that its mark is unread.
-export const unreadTalk = (made: Made, session: string, berth: string) =>
+export const unreadTalk = (
+  made: Made,
+  session: string,
+  berth: string,
+  title = "Berth for Saturday",
+) =>
   Effect.gen(function* () {
-    yield* addSessions(made, [[session, "Berth for Saturday"]]);
+    yield* addSessions(made, [[session, title]]);
     yield* write(made, session, [
       said(`Which ${berth} is free on Saturday?`),
       runDone[0],
@@ -125,9 +130,9 @@ export const unreadTalk = (made: Made, session: string, berth: string) =>
   });
 
 // Three messages and a run that ended after pico/unread started: the whole conversation fits the view.
-export const shortTalk = (made: Made, session: string, craft: string) =>
+export const shortTalk = (made: Made, session: string, craft: string, title = "Tug for noon") =>
   Effect.gen(function* () {
-    yield* addSessions(made, [[session, "Tug for noon"]]);
+    yield* addSessions(made, [[session, title]]);
     const Craft = craft.replace(/^./u, (first) => first.toUpperCase());
     yield* write(made, session, [
       said(`Good morning, the ${craft} desk is open.`),

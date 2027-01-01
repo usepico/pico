@@ -32,7 +32,6 @@ import {
   textIn,
 } from "../test/layout-window.ts";
 import { addSessions, boxOf, launchWithBox, rowsOf, newSessionId } from "../test/palette-home.ts";
-import { FirstParty } from "../test/pico.ts";
 
 const launched = (home: string, userData: string) =>
   Effect.tap(launchWithBox(home, userData), watchMarks);
@@ -104,17 +103,10 @@ const here = (window: Window, session: string, words: string) =>
     "30 seconds",
   );
 
-layer(
-  Layer.mergeAll(
-    BuiltApp.layer,
-    FirstParty.layer,
-    Harbor.layer.pipe(Layer.provide(FirstParty.layer)),
-  ),
-  {
-    excludeTestServices: true,
-    timeout: "5 minutes",
-  },
-)("the messages group of the desktop window's search box", (it) => {
+layer(Layer.mergeAll(BuiltApp.layer, Harbor.layer), {
+  excludeTestServices: true,
+  timeout: "5 minutes",
+})("the messages group of the desktop window's search box", (it) => {
   it.effect(
     "finds a word said by the user and by the assistant, Chinese words too, and opens the session at the message, marked also with reduced motion, with the message field focused, and at the text of a reply that began with thinking and a command",
     () =>
@@ -239,10 +231,10 @@ layer(
         const words: Words = { place: "beacon", fix: "polishing", reading: "Tide" };
         const beam = beamOf(words);
         yield* longTalk(made, longSession, words);
-        yield* addSessions(made, [[tideId, "Check the tide tables"]]);
-        yield* tideTalk(made, tideId, "tide", false);
+        yield* addSessions(made, [[tideId, "Check the quay tables"]]);
+        yield* tideTalk(made, tideId, "quay", false);
         yield* script("pico/sessions/spawn", {
-          prompt: "the tide chart for the child",
+          prompt: "the quay chart for the child",
           cwd: made.home.dir,
           session: tideId,
           id: childId,
@@ -312,7 +304,7 @@ layer(
         const kept = yield* standing(window, longSession, beam);
         expect(Math.abs((kept?.off ?? 9999) - (landed?.off ?? 0))).toBeLessThan(5);
 
-        yield* messagesFor(window, "tide chart", 2);
+        yield* messagesFor(window, "quay chart", 2);
         const texts = (yield* rowsOf(window)).at(-1)?.rows.map(({ text }) => text) ?? [];
         // The parent holds a notice of the child's run, which matches; the child's own prompt, in a session without a
         // title, would show as "New session".
@@ -343,9 +335,9 @@ layer(
         const made = yield* Harbor.home;
         const { script } = made;
         const unreadSession = newSessionId();
-        yield* unreadTalk(made, unreadSession, "mooring");
+        yield* unreadTalk(made, unreadSession, "mooring", "Saturday mooring");
         const shortSession = newSessionId();
-        yield* shortTalk(made, shortSession, "tugboat");
+        yield* shortTalk(made, shortSession, "tugboat", "Noon tugboat");
         const window = yield* launched(made.home.home, yield* tempDir);
         yield* emulateFocus(window, true);
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -387,13 +379,13 @@ layer(
         const made = yield* Harbor.home;
         const { script } = made;
         const unreadSession = newSessionId();
-        yield* unreadTalk(made, unreadSession, "anchorage");
+        yield* unreadTalk(made, unreadSession, "anchorage", "Saturday anchorage");
         const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* emulateFocus(window, true);
         yield* messagesFor(window, "anchorage", 1);
-        yield* pickRow(window, "anchorage");
+        yield* pickRow(window, "anchorage", "Saturday anchorage");
         yield* here(window, unreadSession, "anchorage is free");
         yield* scrollToEnd(window, unreadSession);
         yield* settled(
@@ -410,7 +402,7 @@ layer(
         yield* Effect.sleep("1 second");
         const before = yield* readThrough(script, unreadSession);
         yield* messagesFor(window, "anchorage", 1);
-        yield* pickRow(window, "anchorage");
+        yield* pickRow(window, "anchorage", "Saturday anchorage");
         yield* settled(spaces(window), (shown) => shown[0]?.endsWith("*") === true);
         yield* here(window, unreadSession, "anchorage is free");
         yield* Effect.sleep("2 seconds");
@@ -437,17 +429,17 @@ layer(
         const made = yield* Harbor.home;
         const { script } = made;
         const unreadSession = newSessionId();
-        yield* unreadTalk(made, unreadSession, "quay");
+        yield* unreadTalk(made, unreadSession, "wharf", "Saturday wharf");
         const window = yield* launched(made.home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* emulateFocus(window, true);
-        yield* messagesFor(window, "quay", 1);
-        yield* pickRow(window, "quay");
-        yield* here(window, unreadSession, "quay is free");
+        yield* messagesFor(window, "wharf", 1);
+        yield* pickRow(window, "wharf");
+        yield* here(window, unreadSession, "wharf is free");
         yield* scrollToEnd(window, unreadSession);
         yield* settled(
-          standing(window, unreadSession, "quay is free"),
+          standing(window, unreadSession, "wharf is free"),
           (now) => now !== null && !now.visible && now.atEnd,
         );
         yield* closeTab(window, page.locator(`section[aria-label="Session ${unreadSession}"]`));
@@ -461,9 +453,9 @@ layer(
         } as never);
         yield* Effect.sleep("1 second");
         const before = yield* readThrough(script, unreadSession);
-        yield* messagesFor(window, "quay", 1);
-        yield* pickRow(window, "quay");
-        yield* here(window, unreadSession, "quay is free");
+        yield* messagesFor(window, "wharf", 1);
+        yield* pickRow(window, "wharf");
+        yield* here(window, unreadSession, "wharf is free");
         yield* Effect.sleep("2 seconds");
         expect(yield* readThrough(script, unreadSession)).toBe(before);
         yield* scrollToEnd(window, unreadSession);
@@ -482,7 +474,7 @@ layer(
       Effect.gen(function* () {
         const made = yield* Harbor.home;
         const [shortSession, longSession] = [newSessionId(), newSessionId()];
-        yield* shortTalk(made, shortSession, "ferry");
+        yield* shortTalk(made, shortSession, "ferry", "Noon ferry");
         yield* longTalk(made, longSession, { place: "buoy", fix: "painting", reading: "Gauge" });
         const window = yield* launched(made.home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -515,8 +507,8 @@ layer(
         const { script } = made;
         const [layoutId, tideId] = [newSessionId(), newSessionId()];
         yield* addSessions(made, [
-          [layoutId, "Fix flaky layout test"],
-          [tideId, "Check the tide tables"],
+          [layoutId, "Fix stale dredge chart"],
+          [tideId, "Check the dredge tables"],
         ]);
         yield* layoutTalk(
           made,

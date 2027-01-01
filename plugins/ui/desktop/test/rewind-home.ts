@@ -70,13 +70,11 @@ export class RewindHarbor extends Context.Service<
   RewindHarbor,
   Shared<Effect.Success<ReturnType<typeof rewindHome>>>
 >()("test/RewindHarbor") {
-  // With what every test of the file needs: the app, the release and the end of the commands a test started.
+  // Brings the release along, and the end of the commands that a test started.
   static readonly layer = Layer.mergeAll(
-    BuiltApp.layer,
-    FirstParty.layer,
+    sharedHome(RewindHarbor, rewindHome()),
     EndedCommands,
-    sharedHome(RewindHarbor, rewindHome()).pipe(Layer.provide(FirstParty.layer)),
-  );
+  ).pipe(Layer.provideMerge(FirstParty.layer));
 
   // A session of the test, in a workspace and a folder of its own, and a window on the shared home.
   static readonly start = () =>

@@ -169,7 +169,9 @@ describe("a child session's reply", () => {
           });
           if (spawned._tag !== "Spawned") return yield* Effect.die(spawned._tag);
           const requests = [yield* nextRequest(models), yield* nextRequest(models)];
-          const forChild = requests.find(({ input }) => JSON.stringify(input.messages).includes("Say ok"));
+          const forChild = requests.find(({ input }) =>
+            JSON.stringify(input.messages).includes("Say ok"),
+          );
           if (forChild === undefined) return yield* Effect.die("no request for the child");
           yield* reply(forChild, text(broken));
           const entries = yield* until(spawned.session, runEnds(1));

@@ -92,7 +92,9 @@ describe("a root session's reply", () => {
                 LoopApi.hooks.reply,
                 (value) =>
                   Effect.sync(() => {
-                    extended.push(value.content.flatMap((part) => (part.type === "text" ? [part.text] : [])));
+                    extended.push(
+                      value.content.flatMap((part) => (part.type === "text" ? [part.text] : [])),
+                    );
                     return value;
                   }),
                 { stage: "extend" },
@@ -206,7 +208,9 @@ describe("a root session's reply", () => {
         ]);
         expect(storedReplies(entries)).toStrictEqual([original]);
         expect(completionsIn(entries)).toHaveLength(3);
-        expect(models.seen.filter(({ system }) => system?.[0]?.startsWith("You fix"))).toHaveLength(3);
+        expect(models.seen.filter(({ system }) => system?.[0]?.startsWith("You fix"))).toHaveLength(
+          3,
+        );
         expect(warnings).toHaveLength(1);
         expect(warnings[0]).not.toMatch(/retry|Done/u);
       }).pipe(Effect.scoped),
@@ -261,29 +265,31 @@ describe("a repair that does not finish", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("stores the reply as written, with one warning, when the provider answers an error", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const warnings: Array<string> = [];
-      const rejected: ReplyOutput = {
-        _tag: "Error",
-        model: fable,
-        error: { _tag: "Rejected", message: "invalid api key" },
-      };
-      const entries = yield* asMermaid(
-        models,
-        Effect.gen(function* () {
-          yield* start();
-          yield* answer(models, text(original));
-          yield* answer(models, rejected);
-          return yield* until(R1, runEnds(1));
-        }),
-      ).pipe(Effect.provide(warningsInto(warnings)));
-      expect(storedReplies(entries)).toStrictEqual([original]);
-      expect(models.seen).toHaveLength(2);
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain("invalid api key");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "stores the reply as written, with one warning, when the provider answers an error",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const warnings: Array<string> = [];
+        const rejected: ReplyOutput = {
+          _tag: "Error",
+          model: fable,
+          error: { _tag: "Rejected", message: "invalid api key" },
+        };
+        const entries = yield* asMermaid(
+          models,
+          Effect.gen(function* () {
+            yield* start();
+            yield* answer(models, text(original));
+            yield* answer(models, rejected);
+            return yield* until(R1, runEnds(1));
+          }),
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        expect(storedReplies(entries)).toStrictEqual([original]);
+        expect(models.seen).toHaveLength(2);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain("invalid api key");
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

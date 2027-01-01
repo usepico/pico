@@ -46,7 +46,7 @@ const rules = [
   },
   {
     snippet: "merge",
-    good: 'gitGraph\n  commit\n  branch feature\n  commit\n  checkout main\n  merge feature',
+    good: "gitGraph\n  commit\n  branch feature\n  commit\n  checkout main\n  merge feature",
     bad: "gitGraph\n  commit\n  merge feature",
   },
   {

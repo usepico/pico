@@ -31,9 +31,10 @@ const statusWithout = (left: string | undefined) =>
       ["tools", tools],
       ["jobs", jobs],
     ];
-    const plugins = [mermaid, ...named.filter(([name]) => name !== left).map(([, each]) => each)].map(
-      (definition) => ({ definition, paths: { data: dir, user: dir, homedir: dir } }),
-    );
+    const plugins = [
+      mermaid,
+      ...named.filter(([name]) => name !== left).map(([, each]) => each),
+    ].map((definition) => ({ definition, paths: { data: dir, user: dir, homedir: dir } }));
     const statuses = Context.get(yield* Layer.build(layer({ plugins })), PluginStatuses);
     return statuses.find(({ plugin }) => plugin.definition === mermaid)?.status;
   }).pipe(Effect.scoped);

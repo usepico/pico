@@ -5,7 +5,17 @@ import { parse } from "@usepico/markdown-ui/parse";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
 import { spliceFence } from "./splice.ts";
 
-const line = Schema.Literals(["flowchart TD", "  A --> B", "    deep", "", "  ", "x", "%% note", "- item", "> q"]);
+const line = Schema.Literals([
+  "flowchart TD",
+  "  A --> B",
+  "    deep",
+  "",
+  "  ",
+  "x",
+  "%% note",
+  "- item",
+  "> q",
+]);
 const lines = Schema.NonEmptyArray(line).check(Schema.isMaxLength(5));
 const container = Schema.Literals(["none", "list", "quote"]);
 const ending = Schema.Literals(["\n", "\r\n"]);
@@ -16,7 +26,7 @@ const blanked = (source: string) => JSON.stringify(mapDiagramFences(parse(source
 
 // The fence's own text lines are first and last non-blank, so that they read back as typed.
 const trimmed = (each: ReadonlyArray<string>) => {
-  const kept = each.map((entry) => entry.trim() === "" ? "" : entry);
+  const kept = each.map((entry) => (entry.trim() === "" ? "" : entry));
   while (kept.length > 0 && kept[0] === "") kept.shift();
   while (kept.length > 0 && kept.at(-1) === "") kept.pop();
   return kept;

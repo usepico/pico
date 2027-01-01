@@ -10,7 +10,10 @@ interface Line {
 const linesOf = (source: string): ReadonlyArray<Line> =>
   (source.match(/[^\r\n]*(?:\r\n|\r|\n|$)/gu) ?? [])
     .filter((line) => line !== "")
-    .map((line) => ({ content: line.replace(/[\r\n]+$/u, ""), end: line.slice(line.search(/[\r\n]|$/u)) }));
+    .map((line) => ({
+      content: line.replace(/[\r\n]+$/u, ""),
+      end: line.slice(line.search(/[\r\n]|$/u)),
+    }));
 
 const blanked = (source: string) => mapDiagramFences(parse(source), () => "");
 
@@ -53,7 +56,8 @@ export const spliceFence = (source: string, index: number, after: string): strin
     const between = opening.end === "" ? "\n" : opening.end;
     const lastEnd = count === 0 ? between : (inside.at(-1)?.end ?? "");
     const replacement = written.map(
-      (line, at) => `${line === "" ? prefix.trimEnd() : `${prefix}${line}`}${at === written.length - 1 ? lastEnd : between}`,
+      (line, at) =>
+        `${line === "" ? prefix.trimEnd() : `${prefix}${line}`}${at === written.length - 1 ? lastEnd : between}`,
     );
     const spliced = [
       ...lines.slice(0, open + 1).map((line) => line.content + line.end),

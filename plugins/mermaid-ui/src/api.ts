@@ -46,7 +46,8 @@ export const mapDiagramFences = (
   const level = (each: ReadonlyArray<Block>): ReadonlyArray<Block> =>
     each.map((block) => {
       const fence = diagramFence(block);
-      if (fence !== undefined) return { ...block, data: { ...fence, text: text(fence.text, index++) } };
+      if (fence !== undefined)
+        return { ...block, data: { ...fence, text: text(fence.text, index++) } };
       const list = Option.getOrUndefined(listOf(block.data));
       if (block.type === blockTypes.list && list !== undefined)
         return {

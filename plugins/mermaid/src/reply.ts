@@ -60,7 +60,8 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
         system: [repairSystem],
         messages,
       });
-      if (answer._tag === "NoSession") return { _tag: "GaveUp", reason: "the session is gone" } as const;
+      if (answer._tag === "NoSession")
+        return { _tag: "GaveUp", reason: "the session is gone" } as const;
       if (answer._tag === "Error")
         return { _tag: "GaveUp", reason: `the model failed: ${answer.error.message}` } as const;
       const said = textOf(answer.content);
@@ -161,6 +162,7 @@ export const repairReply = (reply: Reply) =>
     );
     if (done._tag === "None")
       for (const each of failing)
-        if (!settled.has(each)) yield* keptAsWritten(each, `no answer in ${Duration.toSeconds(repairBudget)} seconds`);
+        if (!settled.has(each))
+          yield* keptAsWritten(each, `no answer in ${Duration.toSeconds(repairBudget)} seconds`);
     return fixed.size === 0 ? reply : yield* applied(reply, fixed);
   });

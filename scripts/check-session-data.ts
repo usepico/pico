@@ -2,10 +2,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "@babel/parser";
-import { type Node, traverseFast } from "@babel/types";
+import { type Node, type Program, traverseFast } from "@babel/types";
 
-// A plugin that keeps nothing for a session, or that cleans up through another path, is listed here
-// with the code that makes it so. An entry that no longer applies fails the check.
 const exempt: Readonly<Record<string, string>> = {
   transcript:
     "owns the entries and the delete itself: pico/transcript/delete removes a session's rows after the deleted hook has run",
@@ -22,20 +20,40 @@ interface Facts {
   handler: boolean;
 }
 
-const isName = (node: Node | null | undefined, name: string) =>
-  node?.type === "Identifier" && node.name === name;
+type Aliases = ReadonlyMap<string, string>;
 
-const isMember = (node: Node | null | undefined, object: string, property: string) =>
+const aliasesOf = (program: Program): Aliases =>
+  new Map(
+    program.body.flatMap((statement) =>
+      statement.type === "ImportDeclaration"
+        ? statement.specifiers.flatMap((specifier): Array<[string, string]> =>
+            specifier.type === "ImportSpecifier" && specifier.imported.type === "Identifier"
+              ? [[specifier.local.name, specifier.imported.name]]
+              : [],
+          )
+        : [],
+    ),
+  );
+
+const isName = (node: Node | null | undefined, name: string, aliases: Aliases) =>
+  node?.type === "Identifier" && (aliases.get(node.name) ?? node.name) === name;
+
+const isMember = (
+  node: Node | null | undefined,
+  object: string,
+  property: string,
+  aliases: Aliases,
+) =>
   node?.type === "MemberExpression" &&
   !node.computed &&
-  isName(node.object, object) &&
-  isName(node.property, property);
+  isName(node.object, object, aliases) &&
+  isName(node.property, property, aliases);
 
-const isDeletedHook = (node: Node | null | undefined) =>
+const isDeletedHook = (node: Node | null | undefined, aliases: Aliases) =>
   node?.type === "MemberExpression" &&
   !node.computed &&
-  isName(node.property, "deleted") &&
-  isMember(node.object, "LoopApi", "hooks");
+  isName(node.property, "deleted", aliases) &&
+  isMember(node.object, "LoopApi", "hooks", aliases);
 
 const factsOf = (path: string, text: string, facts: Facts) => {
   const ast = parse(text, {
@@ -43,17 +61,18 @@ const factsOf = (path: string, text: string, facts: Facts) => {
     plugins: ["typescript", "jsx"],
     errorRecovery: true,
   });
+  const aliases = aliasesOf(ast.program);
   traverseFast(ast.program, (node) => {
-    if (node.type === "Identifier" && node.name === "SessionId") facts.sessionId = true;
+    if (isName(node, "SessionId", aliases)) facts.sessionId = true;
     if (
       facts.storage === undefined &&
-      (isMember(node, "Sqlite", "open") || isMember(node, "Paths", "data"))
+      (isMember(node, "Sqlite", "open", aliases) || isMember(node, "Paths", "data", aliases))
     )
       facts.storage = `${path}:${node.loc?.start.line ?? 1}`;
     if (
       node.type === "CallExpression" &&
-      isMember(node.callee, "Hooks", "on") &&
-      isDeletedHook(node.arguments[0])
+      isMember(node.callee, "Hooks", "on", aliases) &&
+      isDeletedHook(node.arguments[0], aliases)
     )
       facts.handler = true;
   });
@@ -77,7 +96,7 @@ export const checkSessionData = (
   const problems: string[] = [];
   for (const [dir, facts] of [...plugins].sort(([a], [b]) => a.localeCompare(b))) {
     const stores = facts.storage !== undefined && facts.sessionId;
-    if (dir in exemptions) {
+    if (Object.hasOwn(exemptions, dir)) {
       if (facts.handler)
         problems.push(
           `plugins/${dir} is exempt in ${fix} but registers a handler of LoopApi.hooks.deleted; remove the exemption`,
@@ -88,7 +107,7 @@ export const checkSessionData = (
         );
     } else if (stores && !facts.handler)
       problems.push(
-        `plugins/${dir} stores data (${facts.storage}) and uses SessionId, but registers no handler of pico/loop's deleted hook, so a deleted session's data stays behind. Register one: Hooks.on(LoopApi.hooks.deleted, ...), which deletes what the plugin keeps for the session and succeeds when it is already gone. If the plugin cleans up another way, add it to exempt in ${fix} with the reason.`,
+        `plugins/${dir} stores data (${facts.storage}) and uses SessionId, but registers no handler of pico/loop's deleted hook, so a deleted session's data stays behind. Register one: Hooks.on(LoopApi.hooks.deleted, ...), which deletes what the plugin keeps for the session and succeeds when it is already gone. If the plugin cleans up another way, or keeps nothing for a session, add it to exempt in ${fix} with the reason.`,
       );
   }
   for (const dir of Object.keys(exemptions))

@@ -35,7 +35,6 @@ const store = (sql: SqlClient.SqlClient) => ({
       sql`UPDATE starts SET stopped = 1 WHERE id = ${id} RETURNING id`,
       (rows) => rows.length > 0,
     ),
-  // Marks every start of a session stopped and answers their ids.
   stopSession: (session: SessionId) =>
     Effect.map(
       Effect.orDie(

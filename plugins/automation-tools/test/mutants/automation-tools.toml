@@ -382,3 +382,23 @@ replace = '''
         yield* retried(store.remove(id));
 '''
 catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'leaves no running execution and no start when the delete comes while pico/automation/start fails and is asked again' }
+
+[[mutant]]
+id = 'automation-tools: the delete hook gives up before a slow interrupt answers'
+file = 'plugins/automation-tools/src/limits.ts'
+find = 'export const deleteWait = Duration.seconds(45);'
+replace = 'export const deleteWait = Duration.seconds(10);'
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'waits for an interrupt that takes longer than the default hook timeout' }
+
+[[mutant]]
+id = 'automation-tools: a failed interrupt lets the delete go on'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+          }).pipe(Effect.orDie),
+        { concurrency: "unbounded", discard: true },
+'''
+replace = '''
+          }).pipe(Effect.ignore),
+        { concurrency: "unbounded", discard: true },
+'''
+catcher = { test = 'plugins/automation-tools/src/delete.test.ts', title = 'keeps the session and fails naming the plugin while interrupting fails, and deletes it once it works' }

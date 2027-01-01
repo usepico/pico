@@ -7,7 +7,7 @@ import { automation } from "@usepico/automation";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { LoopApi } from "@usepico/loop/api";
-import { SessionId } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { AutomationToolsApi } from "@usepico/automation-tools/api";
 import {
   around,
@@ -139,18 +139,45 @@ describe("deleting a session that has executions", { timeout: 20_000 }, () => {
               onFailure: ({ message }) => message,
               onSuccess: () => "deleted",
             });
+            const kept = yield* Actions.call(TranscriptApi.actions.session, { session: S1 });
             broken = false;
             const second = yield* remove();
             yield* executionOver(dir);
-            return { first, second, all: yield* executions };
+            return { first, kept, second, all: yield* executions };
           }),
           { automation: failing },
         );
         expect(seen.first).toContain("pico/automation-tools");
         expect(seen.first).toContain(`kept session ${S1}`);
+        expect(seen.kept).toMatchObject({ id: S1 });
         expect(seen.second).toStrictEqual({ _tag: "Deleted" });
         expect(seen.all).toMatchObject([{ status: "interrupted" }]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("waits for an interrupt that takes longer than the default hook timeout", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* hold(dir);
+      const slow = around(automation, "interrupt", (run) =>
+        Effect.andThen(Effect.sleep("11 seconds"), run),
+      );
+      const seen = yield* pico(
+        dir,
+        Effect.gen(function* () {
+          yield* create();
+          yield* archive();
+          yield* startFor();
+          yield* testing(dir, "pico");
+          const answer = yield* remove();
+          yield* executionOver(dir);
+          return { answer, all: yield* executions };
+        }),
+        { automation: slow },
+      );
+      expect(seen.answer).toStrictEqual({ _tag: "Deleted" });
+      expect(seen.all).toMatchObject([{ status: "interrupted" }]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("starts nothing again for it after pico restarts", () =>
@@ -254,6 +281,39 @@ describe("a start that is on its way while its session is deleted", { timeout: 2
         });
       }),
     );
+});
+
+describe("a start whose job pico/jobs has recorded but not answered", { timeout: 20_000 }, () => {
+  it.effect("leaves no running execution and no start when the delete comes then", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* hold(dir);
+      const called = yield* Deferred.make<void>();
+      const go = yield* Deferred.make<void>();
+      const stall = Effect.andThen(Deferred.succeed(called, undefined), Deferred.await(go));
+      const seen = yield* pico(
+        dir,
+        Effect.gen(function* () {
+          yield* create();
+          yield* archive();
+          const starting = yield* Effect.forkScoped(Effect.exit(startFor()));
+          yield* Deferred.await(called);
+          const answer = yield* remove();
+          yield* Deferred.succeed(go, undefined);
+          yield* Fiber.join(starting);
+          yield* executionOver(dir);
+          yield* settled(dir);
+          return {
+            answer,
+            running: (yield* executions).filter(({ status }) => status === "running"),
+            starts: startsOf(dir, S1),
+          };
+        }),
+        { jobs: around(jobs, "start", (run) => Effect.tap(run, () => stall)) },
+      );
+      expect(seen).toStrictEqual({ answer: { _tag: "Deleted" }, running: [], starts: [] });
+    }).pipe(Effect.scoped),
+  );
 });
 
 describe(

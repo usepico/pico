@@ -1,28 +1,28 @@
 [[mutant]]
 id = 'session data: a call that is not Hooks.on registers the hook'
 file = 'scripts/check-session-data.ts'
-find = 'isMember(node.callee, "Hooks", "on") &&'
+find = 'isMember(node.callee, "Hooks", "on", aliases) &&'
 replace = ''
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that passes the hook to something other than Hooks.on' }
 
 [[mutant]]
 id = 'session data: a handler of any hook registers the deleted hook'
 file = 'scripts/check-session-data.ts'
-find = 'isDeletedHook(node.arguments[0])'
+find = 'isDeletedHook(node.arguments[0], aliases)'
 replace = 'node.arguments.length > 0'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin whose handler is of another hook' }
 
 [[mutant]]
 id = 'session data: Sqlite.open is not storage'
 file = 'scripts/check-session-data.ts'
-find = '(isMember(node, "Sqlite", "open") ||'
+find = '(isMember(node, "Sqlite", "open", aliases) ||'
 replace = '(false ||'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'recognizes storage by Sqlite.open as well as Paths.data' }
 
 [[mutant]]
 id = 'session data: Paths.data is not storage'
 file = 'scripts/check-session-data.ts'
-find = 'isMember(node, "Paths", "data"))'
+find = 'isMember(node, "Paths", "data", aliases))'
 replace = 'false)'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores data and uses SessionId but registers no handler, naming it, where it stores and what to do' }
 
@@ -64,7 +64,7 @@ catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a stale 
 [[mutant]]
 id = 'session data: an exempt plugin fails as if it were not'
 file = 'scripts/check-session-data.ts'
-find = 'if (dir in exemptions) {'
+find = 'if (Object.hasOwn(exemptions, dir)) {'
 replace = 'if (false) {'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'passes an exempt plugin that still stores session data and registers no handler' }
 
@@ -74,3 +74,48 @@ file = 'scripts/check-session-data.ts'
 find = '.sort(([a], [b]) => a.localeCompare(b))'
 replace = ''
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'names each failing plugin in order' }
+
+[[mutant]]
+id = 'session data: a plugin named like a property of Object.prototype is exempt'
+file = 'scripts/check-session-data.ts'
+find = 'if (Object.hasOwn(exemptions, dir)) {'
+replace = 'if (dir in exemptions) {'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'does not exempt a plugin named like a property of Object.prototype' }
+
+[[mutant]]
+id = 'session data: the hook named in a comment is a registration'
+file = 'scripts/check-session-data.ts'
+find = 'const factsOf = (path: string, text: string, facts: Facts) => {'
+replace = '''
+const factsOf = (path: string, text: string, facts: Facts) => {
+  if (text.includes("LoopApi.hooks.deleted")) facts.handler = true;
+'''
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that only names the hook in a comment or a string' }
+
+[[mutant]]
+id = 'session data: an import alias of Paths is not storage'
+file = 'scripts/check-session-data.ts'
+find = 'isMember(node, "Paths", "data", aliases)'
+replace = 'isMember(node, "Paths", "data", new Map())'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores through an import alias of Paths, and passes one that registers through aliases of Hooks and LoopApi' }
+
+[[mutant]]
+id = 'session data: an import alias of Hooks is not a registration'
+file = 'scripts/check-session-data.ts'
+find = 'isMember(node.callee, "Hooks", "on", aliases)'
+replace = 'isMember(node.callee, "Hooks", "on", new Map())'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores through an import alias of Paths, and passes one that registers through aliases of Hooks and LoopApi' }
+
+[[mutant]]
+id = 'session data: an import alias of LoopApi is not the deleted hook'
+file = 'scripts/check-session-data.ts'
+find = 'isMember(node.object, "LoopApi", "hooks", aliases)'
+replace = 'isMember(node.object, "LoopApi", "hooks", new Map())'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'fails a plugin that stores through an import alias of Paths, and passes one that registers through aliases of Hooks and LoopApi' }
+
+[[mutant]]
+id = 'session data: a local name that is another import is taken for the original'
+file = 'scripts/check-session-data.ts'
+find = '(aliases.get(node.name) ?? node.name) === name'
+replace = '(node.name === name || aliases.get(node.name) === name)'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'does not take a name imported under the alias of another for the original' }

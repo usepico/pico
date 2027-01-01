@@ -57,6 +57,31 @@ it("fails a plugin whose handler is of another hook", () => {
   expect(check({ [notes]: stores + other })).toHaveLength(1);
 });
 
+it("fails a plugin that stores through an import alias of Paths, and passes one that registers through aliases of Hooks and LoopApi", () => {
+  const aliasedStorage = `import { Paths as PluginPaths } from "@usepico/kernel-api";
+import type { SessionId } from "@usepico/transcript/api";
+const dir = yield* PluginPaths.data;
+`;
+  const aliasedHandler = `import { Hooks as H } from "@usepico/kernel-api";
+import { LoopApi as Loop } from "@usepico/loop/api";
+H.on(Loop.hooks.deleted, (value) => Effect.succeed(value));
+`;
+  expect(check({ [notes]: aliasedStorage })).toHaveLength(1);
+  expect(check({ [notes]: aliasedStorage + aliasedHandler })).toEqual([]);
+});
+
+it("does not take a name imported under the alias of another for the original", () => {
+  const renamed = `import { Other as Paths } from "./other.ts";
+import type { SessionId } from "@usepico/transcript/api";
+Paths.data;
+`;
+  expect(check({ [notes]: renamed })).toEqual([]);
+});
+
+it("does not exempt a plugin named like a property of Object.prototype", () => {
+  expect(check({ "plugins/constructor/src/index.ts": stores })).toHaveLength(1);
+});
+
 it("recognizes storage by Sqlite.open as well as Paths.data", () => {
   const opens = `import type { SessionId } from "@usepico/transcript/api";\nSqlite.open(file, {});\n`;
   expect(check({ [notes]: opens })).toHaveLength(1);

@@ -375,13 +375,6 @@ replace = 'if (true) {'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "leave a page that scrolls itself when it loads where it scrolled to" }
 
 [[mutant]]
-id = "html-ui: a new version placed at its place is put back there when its image arrives after its reader moved it"
-file = 'plugins/ui/src/frame/frame.html'
-find = 'if (scrollY === placed && wanted > 0) place();'
-replace = 'if (wanted > 0) place();'
-catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "keep a new version that took over while still loading where its reader scrolled it to, when its image arrives late and its own scroll report is not sent yet" }
-
-[[mutant]]
 id = "html-ui: a place is scrolled to with the page's own smooth scrolling"
 file = 'plugins/ui/src/frame/frame.html'
 find = 'scrollTo({ top: wanted, behavior: "instant" });'

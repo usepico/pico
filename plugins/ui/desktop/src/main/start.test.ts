@@ -517,12 +517,8 @@ describe("the desktop app's main process", () => {
         failed,
         platform: "linux",
       });
-      const answer = electron.fetch("/index.html");
-      const text = await Promise.race([
-        Promise.resolve(answer).then((response) => response?.text()),
-        new Promise<string>((done) => setTimeout(() => done("no answer"), 200)),
-      ]);
-      return { text, events: electron.events };
+      const response = await electron.fetch("/index.html");
+      return { status: response?.status, text: await response?.text(), events: electron.events };
     };
 
     const id = "0123456789ab";
@@ -531,13 +527,17 @@ describe("the desktop app's main process", () => {
     it("serves the page, and starts nothing again, when its window code is the code that runs", async () => {
       const home = homeWith(id, own.main, own.preload);
       try {
-        expect(await opened(home)).toStrictEqual({ text: "<p>the page</p>", events: ["ready"] });
+        expect(await opened(home)).toStrictEqual({
+          status: 200,
+          text: "<p>the page</p>",
+          events: ["ready"],
+        });
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
     });
 
-    it("starts the app again, once, when the page's window code differs, and answers the page nothing meanwhile", async () => {
+    it("starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile", async () => {
       for (const changed of [
         { main: "// another window code", preload: own.preload },
         { main: own.main, preload: "// another preload script" },
@@ -545,7 +545,8 @@ describe("the desktop app's main process", () => {
         const home = homeWith(id, changed.main, changed.preload);
         try {
           expect(await opened(home)).toStrictEqual({
-            text: "no answer",
+            status: 204,
+            text: "",
             events: ["ready", "relaunch", "quit"],
           });
         } finally {
@@ -560,7 +561,11 @@ describe("the desktop app's main process", () => {
         preload: "// and another",
       });
       try {
-        expect(await opened(home)).toStrictEqual({ text: "<p>the page</p>", events: ["ready"] });
+        expect(await opened(home)).toStrictEqual({
+          status: 200,
+          text: "<p>the page</p>",
+          events: ["ready"],
+        });
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
@@ -570,6 +575,7 @@ describe("the desktop app's main process", () => {
       const home = homeWith(id, "// another window code", own.preload);
       try {
         expect(await opened(home, id)).toStrictEqual({
+          status: 200,
           text: "<p>the page</p>",
           events: ["ready"],
         });

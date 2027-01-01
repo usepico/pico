@@ -175,7 +175,8 @@ export const start = <W extends AppWindow>(
             app.relaunch();
             app.quit();
           }
-          return new Promise<Response>(() => {});
+          // No content leaves the window on its page, which then writes its drafts at the quit.
+          return new Response(null, { status: 204 });
         }
       }
       return respond(request, home);

@@ -3325,7 +3325,7 @@ id = 'desktop main: a page with other window code does not start the app again'
 file = 'plugins/ui/desktop/src/main/start.ts'
 find = 'page.name !== own'
 replace = 'page.name === own'
-catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again, once, when the page's window code differs, and answers the page nothing meanwhile" }
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
 
 [[mutant]]
 id = 'desktop main: a page with the same window code starts the app again'
@@ -3360,7 +3360,7 @@ id = 'desktop main: the app is to start again but does not quit'
 file = 'plugins/ui/desktop/src/main/start.ts'
 find = '            app.quit();'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again, once, when the page's window code differs, and answers the page nothing meanwhile" }
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "starts the app again, once, when the page's window code differs, and leaves the window on its page meanwhile" }
 
 [[mutant]]
 id = 'desktop loader: a page named by a path is run'

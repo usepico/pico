@@ -29,7 +29,7 @@ describe("the conversation", () => {
       );
       expect(foldRows(seedRows([cut, typed])).map(({ type, data }) => [type, data])).toStrictEqual([
         ["pico/conversation-ui/notice", { from: "acme/worker", firstLine }],
-        ["pico/conversation-ui/user", { text: `${firstLine}\nmore` }],
+        ["pico/conversation-ui/user", { text: `${firstLine}\nmore`, at: 0 }],
       ]);
     });
 

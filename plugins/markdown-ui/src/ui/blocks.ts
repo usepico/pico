@@ -93,17 +93,18 @@ const inlines = <M>(
         return h.span.class(styles.image).children(
           EmbedView(each.type).render(h, {
             key: at.key,
-            props: { data: each.data, alt: each.alt },
+            props: { data: each.data, alt: each.alt, inLink },
             fallback: () => {
-              if (inLink) return h.span.children(each.alt);
+              const label = each.alt === "" ? each.href : each.alt;
+              if (inLink) return h.span.children(label);
               return webHref(each.href) === undefined
                 ? pathLink(h, {
                     key: `link ${at.key}`,
                     href: each.href,
                     base,
-                    children: [{ kind: "text", text: each.alt }],
+                    children: [{ kind: "text", text: label }],
                   })
-                : linkTo(h, each.href).children(each.alt);
+                : linkTo(h, each.href).children(label);
             },
           }),
         );

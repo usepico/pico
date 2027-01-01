@@ -27,7 +27,7 @@ const Root = Html.component({
   view: (h) => {
     const embed = EmbedView(pageEmbedType).render(h, {
       key: "embed",
-      props: { data: h.props.embed, alt: h.props.alt },
+      props: { data: h.props.embed, alt: h.props.alt, inLink: h.props.link },
       fallback: () => h.span("Loading the Feature"),
     });
     return h.p.children(

@@ -8,6 +8,7 @@ import {
   builtInOrder,
   Content,
   FilePage,
+  FilePicture,
   FileView,
   FilesUi,
   filesSourceType,
@@ -17,7 +18,9 @@ import { filesSource } from "./mentions.ts";
 import { ContentView } from "./ui/content.ts";
 import { claimFileMentions, claimPaths } from "./ui/links.ts";
 import { DirectoryView } from "./ui/directory.ts";
-import { ImageView } from "./ui/image.ts";
+import { ImageView } from "./ui/pictures/image.ts";
+import { InlinePicture } from "./ui/pictures/inline-picture.ts";
+import { pictureQueries } from "./ui/pictures/picture-queries.ts";
 import { basename } from "./ui/names.ts";
 import { isSvgName } from "./picture.ts";
 import { pageViewOver } from "./ui/page.ts";
@@ -28,6 +31,7 @@ const order = { order: builtInOrder };
 export default UiPlugin.define(FilesUi, {
   features: Layer.mergeAll(
     Layer.unwrap(Effect.map(OpenFile, (openFile) => FilePage.toLayer(pageViewOver(openFile)))),
+    FilePicture.toLayer(InlinePicture).pipe(Layer.provide(pictureQueries)),
     FileView(viewerTypes.directory).toLayer(DirectoryView),
     FileView(viewerTypes.text).toLayer(TextView),
     FileView(viewerTypes.image).toLayer(ImageView),

@@ -137,7 +137,7 @@ export interface EmbedViewOf<T extends string> {
 
 const embedViewOf = <T extends string>(type: T) =>
   Feature.Service<EmbedViewOf<T>>()(`${type}/embed-view`, {
-    props: Schema.Struct({ data: Schema.Json, alt: Schema.String }),
+    props: Schema.Struct({ data: Schema.Json, alt: Schema.String, inLink: Schema.Boolean }),
   });
 
 const embedViews = new Map<string, unknown>();
@@ -158,6 +158,7 @@ export class Markdown extends Feature.Service<Markdown>()("pico/markdown-ui/mark
     text: Schema.String,
     embeds: Schema.optionalKey(Schema.Array(Embed)),
     base: Schema.optionalKey(Schema.String),
+    localEmbed: Schema.optionalKey(ActionName),
   }),
 }) {}
 

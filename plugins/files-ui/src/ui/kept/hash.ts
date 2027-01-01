@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { ContentHash } from "../schemas.ts";
+import { ContentHash } from "../../schemas.ts";
 
 const plain = (data: Uint8Array): Uint8Array<ArrayBuffer> =>
   data.buffer instanceof ArrayBuffer

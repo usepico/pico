@@ -2,7 +2,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
-import { drawn, plain } from "@usepico/images/testing";
+import { drawn, plain, quarters, turned } from "@usepico/images/testing";
 import { watched, withFilesUi } from "../test/files-ui.ts";
 import {
   avif,
@@ -63,7 +63,9 @@ it.live(
           _tag: "Found",
           file: { kind: "directory", path: `${dir}/to-d` },
         });
-        expect(yield* first(`${dir}/dangling`)).toStrictEqual({ _tag: "Missing" });
+        expect(yield* first(`${dir}/dangling`)).toStrictEqual({
+          _tag: "Missing",
+        });
         expect(yield* first(`${dir}/locked`)).toStrictEqual({
           _tag: "Unreadable",
           reason: "permission denied",
@@ -196,4 +198,173 @@ it.live(
         "e.svg": "text",
       });
     }),
+);
+
+const dimensionsOfFiles = (files: ReadonlyArray<readonly [string, Uint8Array]>) =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() =>
+        Promise.all(files.map(([name, bytes]) => writeFile(`${dir}/${name}`, bytes))),
+      );
+      const found = yield* Effect.forEach(files, ([name]) =>
+        first(`${dir}/${name}`).pipe(
+          Effect.map((state) =>
+            state._tag === "Found" && state.file.kind === "file"
+              ? (state.file.dimensions ?? null)
+              : state._tag,
+          ),
+        ),
+      );
+      return Object.fromEntries(files.map(([name], at) => [name, found[at]]));
+    }),
+  );
+
+const padded = (jpeg: Uint8Array, length: number) => {
+  const segment = new Uint8Array(4 + length);
+  segment.set([0xff, 0xe1, (length + 2) >> 8, (length + 2) & 255]);
+  return Uint8Array.from([...jpeg.subarray(0, 2), ...segment, ...jpeg.subarray(2)]);
+};
+
+it.live(
+  "gives the size a raster picture shows at, as EXIF turns it, also when the EXIF block is longer than the 8 KiB the content is told from, and none for a picture it cannot measure",
+  () =>
+    Effect.gen(function* () {
+      const jpeg = yield* drawn(quarters(30, 10), "jpeg");
+      expect(
+        yield* dimensionsOfFiles([
+          ["a.png", yield* drawn(plain(16, 24))],
+          ["b.jpg", jpeg],
+          ["c.jpg", turned(jpeg, 6)],
+          ["d.jpg", padded(turned(jpeg, 8), 20_000)],
+          ["e.webp", yield* drawn(plain(7, 5), "webp")],
+          [
+            "f.gif",
+            Uint8Array.fromBase64(
+              "R0lGODdhEAAQAIEAAPDIeDx4vgAAAAAAACwAAAAAEAAQAEAINgADCBxIsKBBgQAAHDyYcCHChBAjOgzQcOLAig4jSrTIsaNBjBZBThT5USNJiiYhFkyp0SPBgAA7",
+            ),
+          ],
+          ["g.ico", ico()],
+          ["h.png", (yield* drawn(plain(16, 24))).subarray(0, 12)],
+          ["i.txt", encoded("not a picture")],
+          ["j.bin", new Uint8Array([0, 1, 2])],
+        ]),
+      ).toStrictEqual({
+        "a.png": { width: 16, height: 24 },
+        "b.jpg": { width: 30, height: 10 },
+        "c.jpg": { width: 10, height: 30 },
+        "d.jpg": { width: 10, height: 30 },
+        "e.webp": { width: 7, height: 5 },
+        "f.gif": { width: 16, height: 16 },
+        "g.ico": null,
+        "h.png": null,
+        "i.txt": null,
+        "j.bin": null,
+      });
+    }),
+);
+
+it.live(
+  "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font",
+  () =>
+    Effect.gen(function* () {
+      const svg = (attributes: string, before = "") =>
+        encoded(
+          `<?xml version="1.0"?>${before}<svg xmlns="http://www.w3.org/2000/svg" ${attributes}><rect/></svg>`,
+        );
+      expect(
+        yield* dimensionsOfFiles([
+          ["a.svg", svg('width="120" height="40"')],
+          ["b.svg", svg('width="1in" height="12pt" viewBox="0 0 1 1"')],
+          ["c.svg", svg('viewBox="0 0 300 100"')],
+          ["d.svg", svg('width="150" viewBox="0 0 300 100"')],
+          ["e.svg", svg('height="50" viewBox="0, 0, 300, 100"', "<!-- a > b -->")],
+          ["f.svg", svg('width="100%" height="50%" viewBox="0 0 30 20"')],
+          ["g.svg", svg('width="50"')],
+          ["h.svg", svg("")],
+          ["i.svg", svg('viewBox="0 0 0 5"')],
+          ["k.svg", svg('height="50"')],
+          ["l.svg", svg('viewBox="0 0 30 20"')],
+          ["m.svg", svg('width="2em" height="1E2"')],
+          ["n.svg", svg('width="2ex" height="20"')],
+          ["o.svg", svg('width="0" height="20"')],
+          ["p.svg", svg('width="50%" viewBox="0 0 30 20"')],
+          ["q.svg", svg('width="50" viewBox="0 0 30px 20px"')],
+          ["r.svg", svg('width="120" height="40"', `<!--${"x".repeat(9000)}-->`)],
+          ["s.svg", svg('width="120" height="40"', '<!-- <svg width="9" height="9"> -->')],
+          [
+            "t.svg",
+            svg('width="120" height="40"', `<!-- <svg width="9" height="9">${"x".repeat(9000)}-->`),
+          ],
+          ["u.svg", svg('aria-label="a > b" width="120" height="40"')],
+          ["v.svg", svg("width='1e400' height=\"20\"")],
+          ["w.svg", svg('aria-label="x width=\'5\' y" width="120" height="40"')],
+          ["x.svg", svg('width="120" height="40"', '<!-- a > <svg width="9" height="9"> -->')],
+          ["j.txt", svg('width="120" height="40"')],
+        ]),
+      ).toStrictEqual({
+        "a.svg": { width: 120, height: 40 },
+        "b.svg": { width: 96, height: 16 },
+        "c.svg": { width: 300, height: 100 },
+        "d.svg": { width: 150, height: 50 },
+        "e.svg": { width: 150, height: 50 },
+        "f.svg": { width: 225, height: 150 },
+        "g.svg": { width: 50, height: 150 },
+        "h.svg": { width: 300, height: 150 },
+        "i.svg": { width: 300, height: 150 },
+        "k.svg": { width: 300, height: 50 },
+        "l.svg": { width: 225, height: 150 },
+        "m.svg": { width: 32, height: 100 },
+        "n.svg": null,
+        "o.svg": null,
+        "p.svg": { width: 225, height: 150 },
+        "q.svg": { width: 50, height: 150 },
+        "r.svg": { width: 120, height: 40 },
+        "s.svg": { width: 120, height: 40 },
+        "t.svg": { width: 120, height: 40 },
+        "u.svg": { width: 120, height: 40 },
+        "v.svg": null,
+        "w.svg": { width: 120, height: 40 },
+        "x.svg": { width: 120, height: 40 },
+        "j.txt": null,
+      });
+    }),
+);
+
+it.live("reads the root of an SVG in one pass, so that no 256 KiB file holds the daemon", () =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      const size = 256 * 1024;
+      const inputs = {
+        comments: "<!--".repeat(size / 4),
+        roots: "<svg ".repeat(size / 5),
+        quotes: '<svg "'.repeat(size / 6),
+        name: `<svg ${"a".repeat(size - 10)}>`,
+        digits: `<svg width="${"1".repeat(size - 40)}" height="5"/>`,
+        broken: `<svg bad <svg width="5" height="5"/>`,
+        unended: `<!-- <svg width="5" height="5"/>`,
+      };
+      const found: Record<string, unknown> = {};
+      for (const [name, text] of Object.entries(inputs)) {
+        yield* Effect.promise(() =>
+          writeFile(`${dir}/${name}.svg`, new TextEncoder().encode(text).subarray(0, size)),
+        );
+        const started = performance.now();
+        const state = yield* first(`${dir}/${name}.svg`);
+        expect(performance.now() - started, name).toBeLessThan(500);
+        found[name] =
+          state._tag === "Found" && state.file.kind === "file"
+            ? (state.file.dimensions ?? null)
+            : state._tag;
+      }
+      expect(found).toStrictEqual({
+        comments: null,
+        roots: null,
+        quotes: null,
+        name: null,
+        digits: { width: 300, height: 5 },
+        broken: null,
+        unended: null,
+      });
+    }),
+  ),
 );

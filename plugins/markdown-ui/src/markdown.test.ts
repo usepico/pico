@@ -87,6 +87,8 @@ const framesUi = UiPlugin.define(UiPlugin.api("acme/frame-ui", { features: [Fram
       view: (h) =>
         h.span
           .attr("role", "img")
+          .attr("data-in-link", String(h.props.inLink))
+          .attr("data-data", JSON.stringify(h.props.data))
           .children(`${h.props.alt} ${typeof h.props.data === "string" ? h.props.data : ""}`),
     }),
   ),
@@ -125,6 +127,8 @@ const harborUi = UiPlugin.define(UiPlugin.api("acme/harbor-ui", {}), {
     ),
   ],
 });
+
+const localData = JSON.stringify({ href: "img/a.png", base: "/w/docs" });
 
 const imageAt = (path: string, mark: string) => ({
   path,
@@ -279,6 +283,11 @@ describe("Markdown", () => {
         yield* settled(() => element.querySelectorAll('[role="img"]').length === 5);
         expect(paragraphs()).toStrictEqual(["a x a b y b c x a d w", "p aq b"]);
         expect(
+          [...element.querySelectorAll('[role="img"]')].map((each) =>
+            each.getAttribute("data-in-link"),
+          ),
+        ).toStrictEqual(["false", "false", "false", "true", "true"]);
+        expect(
           [...element.querySelectorAll("a")].map((link) => [
             link.getAttribute("href"),
             link.textContent,
@@ -310,6 +319,44 @@ describe("Markdown", () => {
           ["/a.png", null, "x"],
           ["https://example.com", "https://example.com/", "p"],
         ]);
+      }),
+  );
+
+  it.effect(
+    "hands an image with empty alt text to its embed as empty text, and links it by its destination while no plugin draws the embed",
+    () =>
+      Effect.gen(function* () {
+        const drawn = yield* show(
+          { text: "![](img/a.png)", base: "/w/docs", localEmbed: ActionName.make(frame) },
+          [framesUi],
+        );
+        yield* settled(() => drawn.querySelectorAll('[role="img"]').length === 1);
+        expect(drawn.querySelector('[role="img"]')?.textContent).toBe(" ");
+        const bare = yield* show({
+          text: "![](img/a.png)",
+          base: "/w/docs",
+          localEmbed: ActionName.make(frame),
+        });
+        yield* settled(() => bare.querySelectorAll("a").length === 1);
+        expect(bare.querySelector("a")?.textContent).toBe("img/a.png");
+      }),
+  );
+
+  it.effect(
+    "draws the local embed of each image with a local destination with the base of the text",
+    () =>
+      Effect.gen(function* () {
+        const element = yield* show(
+          {
+            text: "![a](img/a.png) ![w](https://example.com/w.png)",
+            base: "/w/docs",
+            localEmbed: ActionName.make(frame),
+          },
+          [framesUi],
+        );
+        yield* settled(() => element.querySelectorAll('[role="img"]').length === 1);
+        expect(element.querySelector('[role="img"]')?.getAttribute("data-data")).toBe(localData);
+        expect(element.querySelectorAll("a").length).toBe(1);
       }),
   );
 

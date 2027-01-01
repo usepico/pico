@@ -33,3 +33,11 @@ The page hands a view a new `file` whenever the file changes. A view that keys i
 ## Subscriptions
 
 A view that holds a subscription of its own stops it while its tab is hidden, as `FileViewer.directory` does.
+
+## Show a picture in a text
+
+`FilePicture` is phrasing content for a text that shows a picture of a file, with props `{ path, alt, inLink }`. `path` is absolute or starts with `~/`. Set `inLink` when the picture stands inside a link.
+
+- It follows the file while shown and reads the bytes only near the scroller's view.
+- It shows the alt text, or the file's name when the alt text is empty, with the reason when it cannot draw the file.
+- It keeps the room of the picture while it loads, from the `dimensions` of the file's description, `{ width, height }` as a viewer lays it out. The description has them when the first bytes tell the size.

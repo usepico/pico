@@ -1,0 +1,14 @@
+select = [
+  'plugins/markdown-preview/src/api.ts',
+  'plugins/markdown-preview/src/ui.ts',
+  'plugins/markdown-preview/test/types/**',
+]
+
+[[mutant]]
+id = 'markdown-preview types: the Feature list names an embed view the UI plugin does not provide'
+file = 'plugins/markdown-preview/src/api.ts'
+find = 'features: [FileView(previewType), EmbedView(pictureType)],'
+replace = 'features: [FileView(previewType), EmbedView(pictureType), EmbedView("pico/markdown-preview/other")],'
+catcher = { test = 'plugins/markdown-preview/test/types/features.type-test.ts', harness = 'typecheck', lines = [
+  '  features,',
+] }

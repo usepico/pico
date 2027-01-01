@@ -9,6 +9,7 @@ Shows markdown, such as the model's replies, as headings, lists, tables and high
 - Web and mail links open in the system's browser or mail app.
 - Any other link opens in the plugin that handles it through the `pico/ui/links` hook, such as a session or a skill. With no handler it shows its target and opens nothing.
 - `![alt](destination)` shows the embed a caller gave for that destination, such as an image. An image with no embed, and an embed no plugin draws, show as a link with the alt text, a web address too.
+- `![alt](destination)` of a file on this machine shows that picture in place when the caller asks for it, as [`markdown-preview`](../markdown-preview/README.md) does. Web addresses stay links.
 - A plugin can draw a kind of code fence itself. [`mermaid-ui`](../mermaid-ui/README.md) and [`tree-ui`](../tree-ui/README.md) do.
 
 ## Watch out

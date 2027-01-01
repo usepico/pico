@@ -416,6 +416,28 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           expect(Math.abs(width - (widths(before)[at] ?? 0))).toBeLessThanOrEqual(1),
         );
         yield* waitFor((yield* shownIn(window, 1)).getByText("buy milk", { exact: true }));
+
+        // Space 2 came back without being shown: a button in it that sets itself visible takes no Tab stop.
+        const { page } = window;
+        yield* promise(() =>
+          page.evaluate(() => {
+            const stray = document.createElement("button");
+            stray.dataset["stray"] = "";
+            stray.setAttribute("style", "visibility: visible !important");
+            document.querySelector(".pico-space-dock[hidden]")?.append(stray);
+          }),
+        );
+        expect(yield* promise(() => page.locator("[data-stray]").count())).toBe(1);
+        yield* promise(() => page.locator(".pico-space-title").first().focus());
+        const tabbed: Array<number> = [];
+        for (let press = 0; press < 40; press++) {
+          yield* promise(() => page.keyboard.press("Tab"));
+          const inside = yield* promise(() =>
+            page.evaluate(() => document.activeElement?.closest("[data-stray]") !== null),
+          );
+          if (inside) tabbed.push(press);
+        }
+        expect(tabbed).toEqual([]);
       }).pipe(Effect.scoped),
     120_000,
   );

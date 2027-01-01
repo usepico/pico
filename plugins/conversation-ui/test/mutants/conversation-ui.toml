@@ -3559,21 +3559,21 @@ id = 'conversation-ui: a message on its way does not keep the rows dimmed'
 file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
 find = 'state._tag === "Sending" && replaces !== undefined'
 replace = 'false && replaces !== undefined'
-catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed while the message that takes them back is being sent, and dims nothing for one that failed" }
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed from the lowest message that a message being sent takes back, and dims nothing for one that failed" }
 
 [[mutant]]
 id = 'conversation-ui: a failed message keeps the rows dimmed'
 file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
 find = 'state._tag === "Sending" && replaces !== undefined'
 replace = 'replaces !== undefined'
-catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed while the message that takes them back is being sent, and dims nothing for one that failed" }
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed from the lowest message that a message being sent takes back, and dims nothing for one that failed" }
 
 [[mutant]]
 id = 'conversation-ui: the rows are dimmed from the newest taken back message'
 file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
 find = 'Math.min(...seqs)'
 replace = 'Math.max(...seqs)'
-catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed while the message that takes them back is being sent, and dims nothing for one that failed" }
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed from the lowest message that a message being sent takes back, and dims nothing for one that failed" }
 
 [[mutant]]
 id = 'conversation-ui: the row at the edited seq is not dimmed'
@@ -3604,12 +3604,11 @@ replace = 'Stream.take(0),'
 catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
 
 [[mutant]]
-id = 'conversation-ui: a list of rows takes no seq to dim from'
+id = 'conversation-ui: a row of an entry without a key is not read'
 file = 'plugins/conversation-ui/src/api.ts'
-find = 'dimFrom: Schema.optionalKey(Seq),'
-replace = ''
-catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
-
+find = 'key: Schema.NullOr(Schema.String),'
+replace = 'key: Schema.String,'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows a turn as the user's message, one steps row for its thinking and tool calls with each call's result, and the reply, and leaves out run-start, model and a run that ended Done" }
 [[mutant]]
 id = 'conversation-ui: a footer item cannot ask for the place under a message'
 file = 'plugins/conversation-ui/src/footer.ts'

@@ -129,28 +129,30 @@ describe("the dimmed rows of an edit", () => {
   );
 
   it.effect(
-    "keeps the rows dimmed while the message that takes them back is being sent, and dims nothing for one that failed",
+    "keeps the rows dimmed from the lowest message that a message being sent takes back, and dims nothing for one that failed",
     () =>
       Effect.gen(function* () {
         const { all, drafts, dimmed } = yield* open;
-        const message = (state: DraftMessageState) => ({
-          id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001"),
+        const message = (n: number, at: number, state: DraftMessageState) => ({
+          id: InputId.make(`01KDVDNAZ9GMVY4WD7SY5WV00${n}`),
           text: "B2",
           images: [],
-          replaces: all[0]?.seq as never,
+          replaces: all[at]?.seq as never,
           state,
         });
+        const both = (state: DraftMessageState) => [message(1, 3, state), message(2, 0, state)];
         yield* drafts.update(s1, (draft) => ({
           ...draft,
-          messages: [message(DraftMessageState.Sending())],
+          messages: both(DraftMessageState.Sending()),
         }));
         yield* settled(() => dimmed().length > 0);
         expect(dimmed()).toStrictEqual([0, 1, 2, 3, 4]);
         yield* drafts.update(s1, (draft) => ({
           ...draft,
-          messages: [message(DraftMessageState.Failed({ reason: "x" }))],
+          messages: both(DraftMessageState.Failed({ reason: "x" })),
         }));
         yield* settled(() => dimmed().length === 0);
+        expect(dimmed()).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

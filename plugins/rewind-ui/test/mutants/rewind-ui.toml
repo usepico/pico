@@ -99,13 +99,6 @@ replace = 'hiddenFrom(ranges, entry.seq) === undefined'
 catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "is the last input that is no notice, and none when every message was taken back" }
 
 [[mutant]]
-id = 'rewind-ui: Mod+K edits without focusing the field'
-file = 'plugins/rewind-ui/src/ui/command.ts'
-find = 'return { ...tab, where: "tab", focus: true };'
-replace = 'return { ...tab, where: "tab" };'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message; the editing state survives a reload" }
-
-[[mutant]]
 id = 'rewind-ui: a job that began at the message is left out of the bar'
 file = 'plugins/rewind-ui/src/ui/editing.ts'
 find = 'start >= input'

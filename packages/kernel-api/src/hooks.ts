@@ -87,11 +87,13 @@ interface HooksShape {
 }
 
 export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@usepico/kernel-api/Hooks") {
+  // Only the plugin that defines the hook runs it. `plugins` names whose handlers run, or "all" for every plugin that is on; a plugin that is not on adds nothing.
   static readonly run = <A, F extends OnFailure>(
     hook: HookDef<A, string, F>,
     value: A,
     options: RunOptions,
   ) => Hooks.use((hooks) => hooks.run(hook, value, options));
+  // Call it in setup. A handler that fails, runs past its timeout or returns a value the hook's schema rejects is skipped when the hook has onFailure "skip", and stops the hook with HookFailed when it has "fail".
   static readonly on = <A, R extends HandlerNeeds>(
     hook: HookDef<A>,
     handler: (value: A) => Effect.Effect<A, unknown, R>,

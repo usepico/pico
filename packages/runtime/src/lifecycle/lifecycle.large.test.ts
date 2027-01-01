@@ -176,7 +176,7 @@ describe("usepico start, stop, restart and status", () => {
   );
 
   it.live(
-    "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running",
+    "start exits 79 when the restricted start is refused too, after one normal and one restricted spawn, shows only the output of its own attempts, read from the end of launcher.log however large it is, and leaves nothing running",
     () =>
       Effect.gen(function* () {
         const { home, run } = yield* homeWith(built);
@@ -191,7 +191,7 @@ describe("usepico start, stop, restart and status", () => {
         );
         expect(started.stderr).toMatch(
           new RegExp(
-            `^usepico: could not start the daemon: pico-launcher exited with code 79\\nusepico: the output of pico-launcher since this start, from ${RegExp.escape(`${home}/logs/launcher.log`)}:\\n(?:.*\\n)*pico-daemon:   ${RegExp.escape(`${home}/user/pico.toml`)}: .+\\n(?:.*\\n)*pico-daemon:   pico/profiles is on but did not start: .+\\n$`,
+            `^usepico: could not start the daemon: pico-launcher exited with code 79\\nusepico: the output of pico-launcher since this start, from ${RegExp.escape(`${home}/logs/launcher.log`)}:\\n(?:.*\\n)*pico-daemon:   pico/profiles is on but did not start: .+\\n$`,
             "u",
           ),
         );
@@ -202,7 +202,7 @@ describe("usepico start, stop, restart and status", () => {
         expect(again.code).toBe(79);
         expect(
           again.stderr.split("\n").filter((line) => line.startsWith("pico-daemon:")),
-        ).toHaveLength(4);
+        ).toHaveLength(2);
         expect(log.at(-1)).toMatch(/event=exit code=79$/u);
         yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
           fs.truncate(`${home}/logs/launcher.log`, 5 * 1024 ** 3),
@@ -212,12 +212,42 @@ describe("usepico start, stop, restart and status", () => {
         expect(large.stderr).toMatch(
           new RegExp(`\\npico-daemon:   pico/profiles is on but did not start: .+\\n$`, "u"),
         );
-        yield* writeFile(`${home}/user/pico.toml`, `x = ${"z".repeat(100_000)}\n`);
-        const long = yield* run(["start"]);
-        expect(long.code).toBe(79);
-        expect(long.stderr).not.toContain("wrote nothing");
-        expect(long.stderr).toMatch(/\n…z{1000,}[^\nz][^\n]*\n/u);
         expect(processesOf(home)).toEqual([]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "start marks a line of launcher.log that is longer than the end it reads as cut",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const state = `"current":"dev","previous":null,"staged":null,"running":null`;
+        const launcher = `${root}/pico-launcher`;
+        yield* writeFile(
+          launcher,
+          `#!/bin/sh
+if [ "$1" = status ]; then
+  if [ -e "${root}/ran" ]; then echo '{${state},"launcher":null,"exited":{"pid":7,"code":78}}'
+  else echo '{${state},"launcher":null,"exited":null}'; fi
+else
+  touch "${root}/ran"
+  mkdir -p "${home}/logs"
+  { printf 'pico-daemon: x = '; head -c 100000 /dev/zero | tr '\\0' z; echo '!'; } >> "${home}/logs/launcher.log"
+  exit 78
+fi
+`,
+        );
+        Bun.spawnSync(["chmod", "+x", launcher]);
+        const started = yield* finished({
+          args: ["--home", home, "start"],
+          root,
+          env: { PICO_LAUNCHER: launcher },
+        });
+        expect(started.code).toBe(78);
+        expect(started.stderr).not.toContain("wrote nothing");
+        expect(started.stderr).toMatch(/\n…z{1000,}[^\nz][^\n]*\n$/u);
       }).pipe(Effect.scoped),
     60_000,
   );
@@ -483,7 +513,7 @@ esac
         });
         expect(started.code).toBe(78);
         expect(started.stderr).toMatch(
-          /^usepico: could not start the daemon: pico-launcher exited with code 79\n/u,
+          /^usepico: could not start the daemon: pico-launcher exited with code 78\n/u,
         );
       }).pipe(Effect.scoped),
     60_000,

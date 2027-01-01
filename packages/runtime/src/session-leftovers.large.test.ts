@@ -174,7 +174,7 @@ const keptBy = (client: Client, session: string) =>
         session,
       ),
       title: titles.find((row) => row.session === session),
-      jobs: yield* call(client, "pico/jobs/list", { session }),
+      jobs: ((yield* call(client, "pico/jobs/list", { session })) as { jobs: unknown }).jobs,
       workspace: yield* call(client, "pico/workspaces/of", { session }),
     };
   });

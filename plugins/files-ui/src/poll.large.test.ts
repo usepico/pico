@@ -1,9 +1,34 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { appendFile, chmod, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { system } from "@usepico/files-ui/testing";
-import { listed, watched, withFilesUi } from "../test/files-ui.ts";
+import {
+  listed,
+  looksEvery,
+  realLooksEvery,
+  recording,
+  seen,
+  watched,
+  withFilesUi,
+} from "../test/files-ui.ts";
+
+const size = (bytes: number) => (item: { readonly _tag: string; readonly file?: unknown }) =>
+  item._tag === "Found" && (item.file as { readonly size?: number }).size === bytes;
+
+const silent = Effect.acquireRelease(
+  Effect.sync(() => {
+    const { watch } = system;
+    system.watch = ((path: string, options: object) =>
+      (watch as (...rest: Array<unknown>) => ReturnType<typeof watch>)(
+        path,
+        options,
+        () => {},
+      )) as typeof watch;
+    return watch;
+  }),
+  (watch) => Effect.sync(() => void (system.watch = watch)),
+);
 
 const noSpace = Effect.acquireRelease(
   Effect.sync(() => {
@@ -16,28 +41,23 @@ const noSpace = Effect.acquireRelease(
   (watch) => Effect.sync(() => void (system.watch = watch)),
 );
 
-const size = (bytes: number) => (item: { readonly _tag: string; readonly file?: unknown }) =>
-  item._tag === "Found" && (item.file as { readonly size?: number }).size === bytes;
-
 it.live(
-  "describes a file again every 5 seconds while the system cannot watch its folder",
+  "shows each write to a file within 3 seconds, although the system reports none",
   () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
-        yield* Effect.promise(async () => {
-          await mkdir(`${dir}/d`);
-          await writeFile(`${dir}/d/f`, "x");
-          await chmod(`${dir}/d`, 0o300);
-        });
-        yield* Effect.addFinalizer(() => Effect.promise(() => chmod(`${dir}/d`, 0o700)));
-        const file = yield* watched(`${dir}/d/f`);
+        yield* realLooksEvery;
+        yield* silent;
+        yield* Effect.promise(() => writeFile(`${dir}/f`, "x"));
+        const file = yield* watched(`${dir}/f`);
         yield* file.next(0, "1 second", size(1));
-        yield* Effect.sleep("6 seconds");
-        expect(file.items.length).toBe(1);
-        yield* Effect.promise(() => appendFile(`${dir}/d/f`, "yy"));
-        yield* file.next(1, "7 seconds", size(3));
-        yield* Effect.promise(() => appendFile(`${dir}/d/f`, "z"));
-        yield* file.next(2, "7 seconds", size(4));
+        yield* Effect.sleep("500 millis");
+        yield* Effect.promise(() => appendFile(`${dir}/f`, "yy"));
+        yield* file.next(1, "3 seconds", size(3));
+        yield* Effect.promise(() => appendFile(`${dir}/f`, "z"));
+        yield* file.next(2, "3 seconds", size(4));
+        yield* Effect.sleep("2500 millis");
+        expect(file.items.length).toBe(3);
         expect(file.failures).toStrictEqual([]);
       }),
     ),
@@ -45,26 +65,124 @@ it.live(
 );
 
 it.live(
-  "lists a folder again every 5 seconds while the system cannot watch it",
+  "shows a file's writes within 3 seconds when the system cannot watch its folder",
   () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
+        yield* realLooksEvery;
+        yield* noSpace;
+        yield* Effect.promise(() => writeFile(`${dir}/f`, "x"));
+        const file = yield* watched(`${dir}/f`);
+        yield* file.next(0, "1 second", size(1));
+        yield* Effect.promise(() => appendFile(`${dir}/f`, "yy"));
+        yield* file.next(1, "3 seconds", size(3));
+        expect(file.failures).toStrictEqual([]);
+      }),
+    ),
+  30_000,
+);
+
+it.live(
+  "lists a folder in full within 6 seconds of an entry added, grown and removed that the system does not report",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        yield* realLooksEvery;
+        yield* silent;
         yield* Effect.promise(async () => {
           await mkdir(`${dir}/d`);
           await writeFile(`${dir}/d/f`, "x");
+          await writeFile(`${dir}/d/gone`, "");
         });
-        yield* noSpace;
         const list = yield* listed(`${dir}/d`);
-        yield* list.next(0, "1 second", () => true);
-        yield* Effect.sleep("1 second");
-        yield* Effect.promise(() => appendFile(`${dir}/d/f`, "yy"));
-        yield* list.next(1, "7 seconds", ({ entries }) => entries[0]?.size === 3);
-        yield* Effect.sleep("6 seconds");
-        const count = list.items.length;
-        yield* Effect.promise(() => writeFile(`${dir}/d/g`, ""));
-        yield* list.next(count, "7 seconds", ({ entries }) => entries.length === 2);
+        yield* list.next(0, "1 second", ({ entries }) => entries.length === 2);
+        yield* Effect.sleep("500 millis");
+        yield* Effect.promise(async () => {
+          await appendFile(`${dir}/d/f`, "yy");
+          await writeFile(`${dir}/d/g`, "");
+          await rm(`${dir}/d/gone`);
+        });
+        const now = yield* list.next(
+          1,
+          "6 seconds",
+          ({ entries }) =>
+            entries
+              .map((entry) => `${entry.name}:${entry.size}`)
+              .sort()
+              .join() === "f:3,g:0",
+        );
+        expect(now.truncated).toBe(false);
         expect(list.failures).toStrictEqual([]);
       }),
     ),
   30_000,
 );
+
+it.live(
+  "lists a folder in full within 6 seconds of an entry that grows, however often another entry reports a change",
+  () =>
+    withFilesUi(({ dir }) =>
+      Effect.gen(function* () {
+        yield* realLooksEvery;
+        yield* recording;
+        seen.only = "busy";
+        yield* Effect.promise(async () => {
+          await mkdir(`${dir}/d`);
+          await writeFile(`${dir}/d/busy`, "");
+          await writeFile(`${dir}/d/quiet`, "x");
+        });
+        const list = yield* listed(`${dir}/d`);
+        yield* list.next(0, "3 seconds", () => true);
+        yield* Effect.sleep("500 millis");
+        yield* Effect.promise(() => appendFile(`${dir}/d/quiet`, "yy"));
+        for (let beat = 0; beat < 22; beat++) {
+          yield* Effect.promise(() => writeFile(`${dir}/d/busy`, "b".repeat(beat)));
+          yield* Effect.sleep("250 millis");
+        }
+        yield* list.next(
+          1,
+          "1 second",
+          ({ entries }) => entries.find((entry) => entry.name === "quiet")?.size === 3,
+        );
+        expect(list.failures).toStrictEqual([]);
+      }),
+    ),
+  30_000,
+);
+
+const statsOf = (path: string) => {
+  const { stat } = system;
+  const calls: Array<string> = [];
+  system.stat = ((target: string, ...rest: Array<never>) => {
+    if (target === path) calls.push(target);
+    return (stat as (...args: Array<unknown>) => Promise<never>)(target, ...rest);
+  }) as typeof stat;
+  return { calls, restore: () => void (system.stat = stat) };
+};
+
+const stops = (follow: "watch" | "list") =>
+  withFilesUi(({ dir }) =>
+    Effect.gen(function* () {
+      yield* looksEvery({ file: 100, folder: 100 });
+      yield* Effect.promise(() => writeFile(`${dir}/f`, "x"));
+      const path = follow === "watch" ? `${dir}/f` : dir;
+      const counted = statsOf(path);
+      yield* Effect.addFinalizer(() => Effect.sync(counted.restore));
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const stream = follow === "watch" ? yield* watched(path) : yield* listed(path);
+          yield* stream.next(0, "1 second", () => true);
+          yield* Effect.sleep("1 second");
+          expect(counted.calls.length).toBeGreaterThan(2);
+        }),
+      );
+      yield* Effect.sleep("300 millis");
+      const after = counted.calls.length;
+      yield* Effect.sleep("1 second");
+      expect(counted.calls.length).toBe(after);
+    }),
+  );
+
+it.live("stops looking at a file when its stream ends", () => stops("watch"), 30_000);
+
+it.live("stops looking at a folder when its stream ends", () => stops("list"), 30_000);

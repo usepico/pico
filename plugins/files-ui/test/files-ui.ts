@@ -15,9 +15,24 @@ export interface Place {
   readonly home: string;
 }
 
-// A kernel with pico/files-ui, whose home folder is dir/home, and a script that gets both folders.
+const realLooks = { ...system.looks };
+
+// Streams look at their path again every few seconds, which would let a test that waits for a system event pass without one. Tests turn the look on with looksEvery.
+export const looksEvery = (looks: typeof system.looks) =>
+  Effect.acquireRelease(
+    Effect.sync(() => void (system.looks = looks)),
+    () => Effect.sync(() => void (system.looks = { file: 1e9, folder: 1e9 })),
+  );
+
+export const realLooksEvery = looksEvery(realLooks);
+
+// A kernel with pico/files-ui, whose home folder is dir/home, and a script that gets both folders. Streams look again only when the system reports a change.
 export const withFilesUi = <A>(script: (place: Place) => Script<A>) =>
   Effect.gen(function* () {
+    yield* Effect.acquireRelease(
+      Effect.sync(() => void (system.looks = { file: 1e9, folder: 1e9 })),
+      () => Effect.sync(() => void (system.looks = realLooks)),
+    );
     const dir = yield* tempDir;
     const home = `${dir}/home`;
     yield* Effect.promise(() => Bun.write(`${home}/.keep`, ""));

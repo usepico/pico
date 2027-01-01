@@ -22,7 +22,7 @@ import {
   layoutOf,
   newSpace,
   openFromMenu,
-  panel,
+  onlyPanel,
   panels,
   promise,
   resize,
@@ -32,6 +32,7 @@ import {
   spaces,
   tabIn,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { FirstParty, replyTo } from "../test/pico.ts";
 
 const rightClick = (window: Window, target: Locator) =>
@@ -41,10 +42,10 @@ const rightClick = (window: Window, target: Locator) =>
 const becomes = <A>(read: Effect.Effect<A>, expected: A) =>
   settled(read, (value) => JSON.stringify(value) === JSON.stringify(expected));
 
-const items = ({ page }: Window) => page.locator(".pico-menu").getByRole("menuitem");
+const items = ({ page }: Window) => page.getByTestId("ui-page/menu").getByRole("menuitem");
 
 const menuOf = (window: Window) =>
-  promise(() => window.page.locator(".pico-menu").locator("button, p").allInnerTexts());
+  promise(() => window.page.getByTestId("ui-page/menu").locator("button, p").allInnerTexts());
 
 const disabledIn = (window: Window) =>
   promise(() => items(window).and(window.page.locator('[aria-disabled="true"]')).allInnerTexts());
@@ -53,13 +54,14 @@ const activeName = ({ page }: Window) =>
   promise(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null));
 
 const widthOf = (window: Window) =>
-  promise(() => panel(window, 0).evaluate((each) => each.getBoundingClientRect().width));
+  promise(() => onlyPanel(window).evaluate((each) => each.getBoundingClientRect().width));
 
 // The composer's form, read once its Send button shows: a slow runner shows the page later.
 const formBox = (scope: Locator) =>
   promise(async () => {
-    await scope.getByRole("button", { name: "Send" }).locator("visible=true").first().waitFor();
-    return scope.locator("form").locator("visible=true").first().boundingBox();
+    const form = scope.getByTestId("composer-ui/form").filter({ visible: true });
+    await form.getByRole("button", { name: "Send" }).waitFor();
+    return form.boundingBox();
   });
 
 const covers = (
@@ -87,13 +89,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
         for (const feature of ["Phones", "Sessions", "New session"])
-          yield* openFromMenu(window, 0, feature);
+          yield* openFromMenu(window, feature);
         yield* showsPanels(window, [["Phones", "Sessions", "New session *"]]);
 
-        yield* promise(() => tabIn(window, 0, "Phones").click({ button: "middle" }));
+        yield* promise(() => tabIn(window, "Phones").click({ button: "middle" }));
         yield* showsPanels(window, [["Sessions", "New session *"]]);
 
-        yield* rightClick(window, tabIn(window, 0, "Sessions"));
+        yield* rightClick(window, tabIn(window, "Sessions"));
         yield* becomes(menuOf(window), [
           "Close",
           "Close others",
@@ -104,13 +106,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         ]);
         yield* choose(window, "Reopen closed tab");
         yield* showsPanels(window, [["Phones *", "Sessions", "New session"]]);
-        yield* rightClick(window, tabIn(window, 0, "Sessions"));
+        yield* rightClick(window, tabIn(window, "Sessions"));
         yield* becomes(disabledIn(window), ["Reopen closed tab"]);
         yield* promise(() => window.page.keyboard.press("Escape"));
 
         yield* resize(window, 560, 640);
         yield* settled(widthOf(window), (width) => width < 568);
-        yield* rightClick(window, tabIn(window, 0, "Sessions"));
+        yield* rightClick(window, tabIn(window, "Sessions"));
         yield* becomes(disabledIn(window), ["Split right", "Reopen closed tab"]);
         yield* promise(() => items(window).getByText("Split right").click({ force: true }));
         for (const key of ["Home", "ArrowDown", "ArrowDown", "Enter"])
@@ -122,13 +124,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* showsPanels(window, [["Phones *", "Sessions", "New session"]]);
         yield* promise(() => window.page.keyboard.press("Escape"));
         yield* becomes(
-          promise(() => window.page.locator(".pico-menu").isVisible()),
+          promise(() => window.page.getByTestId("ui-page/menu").isVisible()),
           false,
         );
         yield* resize(window, 1024, 640);
         yield* settled(widthOf(window), (width) => width >= 568);
 
-        const sessions = tabIn(window, 0, "Sessions");
+        const sessions = tabIn(window, "Sessions");
         yield* promise(() => sessions.focus());
         yield* promise(() => window.page.keyboard.press("Shift+F10"));
         yield* becomes(
@@ -141,9 +143,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* choose(window, "Split right");
         yield* showsPanels(window, [["Phones *", "New session"], ["Sessions *"]]);
 
-        const content = (yield* shownIn(window, 1)).first();
+        const content = yield* shownIn(window, panelWith(window, "Sessions"));
         yield* promise(() => content.evaluate((each) => Object.assign(each, { marked: true })));
-        yield* rightClick(window, tabIn(window, 1, "Sessions"));
+        yield* rightClick(window, tabIn(window, "Sessions"));
         yield* choose(window, "New Space");
         yield* settled(spaces(window), (each) => each.length === 2);
         yield* becomes(spaces(window), ["Space 1", "Space 2 *"]);
@@ -160,10 +162,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           window.page.getByRole("button", { name: "Space 1", exact: true }).click(),
         );
         yield* showsPanels(window, [["Phones *", "New session"], []]);
-        yield* rightClick(window, tabIn(window, 0, "Phones"));
+        yield* rightClick(window, tabIn(window, "Phones"));
         yield* choose(window, "Close others");
         yield* showsPanels(window, [["Phones *"], []]);
-        yield* rightClick(window, tabIn(window, 0, "Phones"));
+        yield* rightClick(window, tabIn(window, "Phones"));
         yield* becomes(disabledIn(window), ["Close others", "Split right"]);
         yield* choose(window, "Reopen closed tab");
         yield* showsPanels(window, [["Phones", "New session *"], []]);
@@ -182,8 +184,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             const window = yield* launch(home.home, userData);
             yield* settled(panels(window), (shown) => shown.length === 1);
             for (const feature of ["Phones", "Sessions", "New session"])
-              yield* openFromMenu(window, 0, feature);
-            yield* rightClick(window, tabIn(window, 0, "Sessions"));
+              yield* openFromMenu(window, feature);
+            yield* rightClick(window, tabIn(window, "Sessions"));
             yield* choose(window, "Split right");
             yield* showsPanels(window, [["Phones", "New session *"], ["Sessions *"]]);
 
@@ -220,7 +222,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
             yield* newSpace(window);
             yield* settled(spaces(window), (each) => each.length === 2);
             yield* becomes(spaces(window), ["Release work", "Space 1 *"]);
-            yield* openFromMenu(window, 0, "New session");
+            yield* openFromMenu(window, "New session");
             yield* promise(() => newPage(window).field.fill("hello"));
             yield* promise(() =>
               window.page.getByRole("button", { name: "Release work", exact: true }).click(),
@@ -297,15 +299,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const { home } = yield* project();
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Phones");
-        yield* openFromMenu(window, 0, "New session");
+        yield* openFromMenu(window, "Phones");
+        yield* openFromMenu(window, "New session");
         yield* promise(() => newPage(window).field.waitFor());
         const draft = (yield* kept(window)).drafts;
         expect(draft).toHaveLength(1);
 
-        yield* promise(() => tabIn(window, 0, "New session").click({ button: "middle" }));
+        yield* promise(() => tabIn(window, "New session").click({ button: "middle" }));
         yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
-        yield* rightClick(window, tabIn(window, 0, "Phones"));
+        yield* rightClick(window, tabIn(window, "Phones"));
         yield* choose(window, "Reopen closed tab");
         yield* promise(() => newPage(window).field.waitFor());
         yield* becomes(
@@ -324,8 +326,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const { home } = yield* project();
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Phones");
-        yield* openFromMenu(window, 0, "Sessions");
+        yield* openFromMenu(window, "Phones");
+        yield* openFromMenu(window, "Sessions");
         yield* newSpace(window);
         yield* settled(spaces(window), (each) => each.length === 2);
         yield* promise(() =>
@@ -341,7 +343,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           window.page.getByRole("button", { name: "Harbor", exact: true }).click(),
         );
         yield* promise(() =>
-          tabIn(window, 0, "Sessions")
+          tabIn(window, "Sessions")
             .getByRole("button", { name: /^Close/u })
             .locator("svg")
             .click({ button: "middle" }),
@@ -356,7 +358,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* becomes(spaces(window), ["Harbor *"]);
 
         for (const feature of ["Sessions", "Plugins", "Automations", "Settings"])
-          yield* openFromMenu(window, 0, feature);
+          yield* openFromMenu(window, feature);
         yield* resize(window, 200, 800);
         const dropdown = window.page.locator(".dv-tabs-overflow-dropdown-default");
         const rows = window.page.locator(".dv-tabs-overflow-container .dv-tab");
@@ -391,7 +393,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           Effect.gen(function* () {
             const window = yield* launch(home.home, userData);
             yield* settled(panels(window), (shown) => shown.length === 1);
-            yield* openFromMenu(window, 0, "Phones");
+            yield* openFromMenu(window, "Phones");
             yield* newSpace(window);
             yield* settled(spaces(window), (each) => each.length === 2);
             yield* showSidebarTree(window);
@@ -425,7 +427,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
 
         // The notice has gone by now on a slow machine, so the tab's menu reopens the Space.
-        yield* rightClick(window, panel(window, 0).getByRole("tab").first());
+        yield* rightClick(window, onlyPanel(window).getByRole("tab"));
         yield* choose(window, "Reopen closed Space");
         yield* settled(spaces(window), (each) => each.length === 2);
         yield* promise(() =>
@@ -441,8 +443,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
 
         // The left Panel of two shows the started conversation, whose composer is at the window's bottom.
         yield* resize(window, 1024, 680);
-        yield* openFromMenu(window, 0, "Phones");
-        yield* rightClick(window, tabIn(window, 0, "Phones"));
+        yield* openFromMenu(window, "Phones");
+        yield* rightClick(window, tabIn(window, "Phones"));
         yield* choose(window, "Split right");
         yield* settled(panels(window), (shown) => shown.length === 2);
         const form = yield* formBox(started(window).locator("visible=true"));

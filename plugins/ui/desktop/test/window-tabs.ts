@@ -3,6 +3,7 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
+import type { Locator } from "playwright";
 import type { Window } from "./electron.ts";
 
 export const promise = <A>(run: () => Promise<A>) => Effect.promise(run);
@@ -24,9 +25,15 @@ export const settled = <A>(
 
 export const panelGroup = ".dv-groupview:not(.dv-edge-group)";
 const panelsOf = ({ page }: Window) => page.locator(`.pico-space-dock:not([hidden]) ${panelGroup}`);
-export const panel = (window: Window, n: number) => panelsOf(window).nth(n);
-export const tabIn = (window: Window, n: number, title: string) =>
-  panel(window, n).getByRole("tab", { name: title, exact: true });
+
+// The Panel of the Space on screen, for a window that has one. With several it matches each of them, so
+// an action on it fails instead of acting on one: use panelWith or emptyPanel from panel-with.ts.
+export const onlyPanel = panelsOf;
+
+// The tab with this title among the Panels of the Space on screen. Two such tabs make an action on it fail:
+// find the tab through panelWith(window, otherTab) then.
+export const tabIn = (window: Window, title: string) =>
+  panelsOf(window).getByRole("tab", { name: title, exact: true });
 
 // Each Panel of the current Space as the titles of its tabs, the active one marked.
 export const panels = (window: Window) =>
@@ -58,11 +65,15 @@ export const chosen = ({ page }: Window, entry: string, rows: "any" | "command" 
     })
     .or(page.getByRole("menuitem", { name: entry, exact: true }));
 
-// Opens an entry of the + of Panel n. The tab of a row of the box opens a moment after the box has closed, so
-// this waits until the Panel has one more.
-export const openFromMenu = (window: Window, n: number, entry: string, rows?: "any" | "command") =>
+// Opens an entry of the + of a Panel, the only one of the Space by default. The tab of a row of the box
+// opens a moment after the box has closed, so this waits until the Panel has one more.
+export const openFromMenu = (
+  window: Window,
+  entry: string,
+  rows?: "any" | "command",
+  group: Locator = onlyPanel(window),
+) =>
   promise(async () => {
-    const group = panel(window, n);
     const tabs = group.locator(".dv-tab");
     const before = await tabs.count();
     await group.getByRole("button", { name: "Open a tab" }).click();
@@ -71,9 +82,10 @@ export const openFromMenu = (window: Window, n: number, entry: string, rows?: "a
       await window.page.waitForTimeout(50);
   });
 
-// Opens the session tree as a tab of the current Space's first Panel, and the session with a click in it.
-export const openFromTree = (window: Window, session: string) =>
+// Opens the session tree as a tab of a Panel, the only one of the Space by default, and the session with a
+// click in it.
+export const openFromTree = (window: Window, session: string, group?: Locator) =>
   Effect.andThen(
-    openFromMenu(window, 0, "Sessions"),
+    openFromMenu(window, "Sessions", undefined, group),
     promise(() => sessionRow(window, session).click()),
   );

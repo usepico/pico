@@ -8,7 +8,7 @@ import { homeWithMessages } from "../test/history-home.ts";
 import { homeWithSessions, sessions } from "../test/palette-home.ts";
 import {
   newSpace,
-  panel,
+  onlyPanel,
   panels,
   pickSidebar,
   promise,
@@ -18,6 +18,7 @@ import {
   showsPanels,
   sidebarToggle,
   spaces,
+  tabIn,
   textIn,
 } from "../test/layout-window.ts";
 import { newPage } from "../test/new-session.ts";
@@ -35,7 +36,10 @@ import {
   tabBox,
   typeIn,
 } from "../test/new-tab-box.ts";
+import { emptyPanel, panelWith, panelWithout } from "../test/panel-with.ts";
 import { FirstParty, paletteOff } from "../test/pico.ts";
+
+const fixLayout = "Fix flaky layout test";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -164,12 +168,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           sessionRow(window, sessions.layout[0]).click({ modifiers: ["ControlOrMeta"] }),
         );
-        yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
-        const left = yield* panels(window).pipe(Effect.map((shown) => shown[0]));
-        expect(left).toStrictEqual(["New session *"]);
+        yield* settled(
+          panels(window),
+          (shown) => shown.length === 2 && shown[1]?.[0]?.startsWith(fixLayout) === true,
+        );
+        const left = panelWithout(window, fixLayout);
+        const right = panelWith(window, fixLayout);
+        yield* promise(() => left.getByRole("tab").click());
+        const leftTabs = yield* panels(window).pipe(Effect.map((shown) => shown[0]));
+        expect(leftTabs).toStrictEqual(["New session *"]);
 
-        yield* promise(() => plus(window, 1).click());
+        yield* promise(() => plus(window, right).click());
         const box = tabBox(window);
         yield* promise(() => box.waitFor());
         yield* typeIn(box, "harbor");
@@ -184,14 +193,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(workspaces?.rows.map(({ text }) => text)).toStrictEqual(["harbor"]);
         yield* promise(() => box.getByRole("option", { name: /^harbor/u }).click());
         yield* settled(panels(window), (shown) => shown[1]?.length === 2, "20 seconds");
-        expect((yield* panels(window))[0]).toStrictEqual(left);
+        expect((yield* panels(window))[0]).toStrictEqual(leftTabs);
         expect((yield* panels(window))[1]?.at(-1)).toBe("New session *");
         expect(
           yield* promise(() => page.locator('section[aria-label="New session"]').count()),
         ).toBe(2);
 
-        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
-        yield* promise(() => plus(window, 1).click());
+        yield* promise(() => left.getByRole("tab").click());
+        yield* promise(() => plus(window, right).click());
         yield* promise(() => box.waitFor());
         yield* typeIn(box, "settings");
         yield* settled(
@@ -206,7 +215,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "20 seconds",
         );
         expect((yield* panels(window))[1]?.at(-1)).toBe("Settings *");
-        expect((yield* panels(window))[0]).toStrictEqual(left);
+        expect((yield* panels(window))[0]).toStrictEqual(leftTabs);
       }).pipe(Effect.scoped),
     300_000,
   );
@@ -223,7 +232,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       yield* settled(panels(window), (shown) => shown.length === 1);
       yield* pickSidebar(window, "Sessions");
       yield* promise(() => sessionRow(window, id).click());
-      const field = page.locator("[data-message-field]").first();
+      const field = page.locator(`section[aria-label="Session ${id}"] [data-message-field]`);
       yield* promise(() => field.click());
       yield* promise(() => page.keyboard.type("half a thought"));
       if (entrance === "palette-workspace") {
@@ -301,7 +310,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           sessionRow(window, sessions.tide[0]).click({ modifiers: ["ControlOrMeta"] }),
         );
         yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        yield* promise(() => tabIn(window, fixLayout).click());
         const before = yield* showsPanels(window, [
           ["Fix flaky layout test *"],
           ["Check the tide tables *"],
@@ -360,18 +369,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() =>
-          panel(window, 1)
+          tabIn(window, fixLayout)
             .getByRole("button", { name: /^Close/u })
-            .first()
             .click(),
         );
         yield* settled(panels(window), (shown) => shown[1]?.length === 0);
-        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        yield* promise(() => tabIn(window, "New session").click());
         const left = (yield* panels(window))[0];
         const search = yield* placeOf(window, searchBox(window), () => press(window, mod("k")));
         const box = tabBox(window);
         const openIt = () =>
-          promise(() => panel(window, 1).getByRole("button", { name: "Open…" }).click());
+          promise(() => emptyPanel(window).getByRole("button", { name: "Open…" }).click());
         expect(yield* placeOf(window, box, openIt)).toStrictEqual(search);
         yield* openIt();
         yield* promise(() => box.waitFor());
@@ -440,16 +448,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           sessionRow(window, sessions.layout[0]).click({ modifiers: ["ControlOrMeta"] }),
         );
-        yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* promise(() => panel(window, 0).getByRole("tab").first().click());
+        yield* settled(
+          panels(window),
+          (shown) => shown.length === 2 && shown[1]?.[0]?.startsWith(fixLayout) === true,
+        );
+        yield* promise(() => tabIn(window, "New session").click());
 
+        const left = panelWithout(window, fixLayout);
+        const right = panelWith(window, fixLayout);
         const around = (name: string) =>
           Effect.gen(function* () {
             const search = yield* placeOf(window, searchBox(window), () => press(window, mod("k")));
             const entrances = {
               "Mod+T": () => press(window, mod("t")),
-              "+ left": () => promise(() => plus(window, 0).click()),
-              "+ right": () => promise(() => plus(window, 1).click()),
+              "+ left": () => promise(() => plus(window, left).click()),
+              "+ right": () => promise(() => plus(window, right).click()),
             };
             for (const [entrance, open] of Object.entries(entrances)) {
               const found = yield* placeOf(window, tabBox(window), open);
@@ -483,17 +496,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launchWithKeys(home.home, yield* tempDir);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        const shown = () => promise(() => page.locator(".pico-menu:popover-open").count());
+        const shown = () => promise(() => page.getByTestId("ui-page/menu").and(page.locator(":popover-open")).count());
         const rows = () =>
           promise(() =>
-            page.locator(".pico-menu:popover-open").getByRole("menuitem").allInnerTexts(),
+            page.getByTestId("ui-page/menu").and(page.locator(":popover-open")).getByRole("menuitem").allInnerTexts(),
           );
         const want = ["New session", "Automations", "Phones", "Settings", "Plugins", "Sessions"];
         yield* settled(
-          promise(() => plus(window, 0).isVisible()),
+          promise(() => plus(window).isVisible()),
           (visible) => visible,
         );
-        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open…" }).click());
+        yield* promise(() => onlyPanel(window).getByRole("button", { name: "Open…" }).click());
         yield* settled(shown(), (n) => n === 1);
         expect(yield* rows()).toStrictEqual(want);
         yield* press(window, "Escape");
@@ -504,7 +517,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => page.getByRole("dialog", { name: "New tab" }).count())).toBe(0);
         yield* promise(() => page.getByRole("menuitem", { name: "Settings", exact: true }).click());
         yield* settled(panels(window), (all) => all[0]?.[0]?.startsWith("Settings") === true);
-        yield* promise(() => plus(window, 0).click());
+        yield* promise(() => plus(window).click());
         yield* settled(shown(), (n) => n === 1);
         expect(yield* rows()).toStrictEqual(want);
         expect(yield* promise(() => page.getByRole("dialog", { name: "New tab" }).count())).toBe(0);

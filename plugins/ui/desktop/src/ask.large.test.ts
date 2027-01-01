@@ -13,6 +13,7 @@ import {
   promise,
   settled,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { asking, FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -184,7 +185,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           );
         const own = { inCard: true, what: "Your own answer" };
 
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings", undefined, panelWith(window, "Sessions"));
         yield* press(window, mod("l"));
         yield* settled(where(), (now) => now.what === own.what);
         yield* promise(() => page.keyboard.type("hello"));
@@ -192,14 +193,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => card.getByRole("textbox", { name: "Your own answer" }).inputValue()),
         ).toBe("hello");
 
-        yield* openFromMenu(window, 0, "Settings");
-        yield* openFromTree(window, s1);
+        yield* openFromMenu(window, "Settings", undefined, panelWith(window, "Sessions"));
+        yield* openFromTree(window, s1, panelWith(window, "Sessions"));
         yield* settled(where(), (now) => now.what === own.what);
 
         for (let n = 0; n < 3; n += 1)
           yield* promise(() => card.getByRole("button", { name: "Next question" }).click());
         yield* promise(() => card.getByRole("heading", { name: "Review your answers" }).waitFor());
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings", undefined, panelWith(window, "Sessions"));
         yield* press(window, mod("l"));
         yield* settled(where(), (now) => now.what === "Review your answers");
 
@@ -239,7 +240,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* press(window, mod("w"));
         yield* settled(panels(window), (shown) => shown.at(-1)?.length === 0);
-        yield* openFromTree(window, s1);
+        yield* openFromTree(window, s1, panelWith(window, "Sessions"));
         yield* stays;
       }).pipe(Effect.scoped),
     180_000,

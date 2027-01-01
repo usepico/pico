@@ -12,6 +12,7 @@ import {
   launchWithKeys,
   message,
   mod,
+  noticeTexts,
   openTab,
   plus,
   press,
@@ -25,13 +26,14 @@ import {
   launch,
   newSpace,
   openFromMenu,
-  panel,
   panels,
   promise,
   settled,
   sidebarToggle,
   spaces,
+  tabIn,
 } from "../test/layout-window.ts";
+import { panelWithout } from "../test/panel-with.ts";
 import { flat, menuOf, defaultMenu } from "../test/menu-of.ts";
 import { FirstParty, paletteOff, picoHomeWith } from "../test/pico.ts";
 
@@ -114,9 +116,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("Shift+t"));
         yield* promise(() => page.waitForTimeout(500));
         expect(yield* show(window)).toBe("Automations, Settings, New session *");
-        expect(yield* promise(() => page.locator('p[role="status"]').first().textContent())).toBe(
-          "",
-        );
+        expect((yield* noticeTexts(window)).join("")).toBe("");
         expect(yield* promise(() => page.locator(".pico-notice").isVisible())).toBe(false);
 
         // The focus is in the composer of the tab that closes.
@@ -343,7 +343,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         const openMenus = promise(() =>
-          page.locator(".pico-menu").evaluate((menu) => menu.matches(":popover-open")),
+          page.getByTestId("ui-page/menu").evaluate((menu) => menu.matches(":popover-open")),
         );
         const chip = page.getByRole("button", { name: "Space 1", exact: true });
         // The keys do nothing until the list of shortcuts, which a closed dialog holds, has its rows.
@@ -356,11 +356,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(openMenus, (is) => is);
         // A plugin whose page code is still loading adds its entry to the open menu later.
         yield* settled(
-          promise(() => page.locator(".pico-menu button", { hasText: "Automations" }).count()),
+          promise(() => page.getByTestId("ui-page/menu").locator("button", { hasText: "Automations" }).count()),
           (entries) => entries > 0,
         );
         const [menu, button] = yield* promise(() =>
-          Promise.all([page.locator(".pico-menu").boundingBox(), plus(window).boundingBox()]),
+          Promise.all([page.getByTestId("ui-page/menu").boundingBox(), plus(window).boundingBox()]),
         );
         expect(Math.abs((menu?.x ?? 0) - (button?.x ?? 99))).toBeLessThan(8);
         expect(menu?.y ?? 0).toBeGreaterThanOrEqual((button?.y ?? 0) + (button?.height ?? 0));
@@ -500,15 +500,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .click(),
         );
         yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* openFromMenu(window, 1, "acme/todo/list");
+        yield* openFromMenu(window, "acme/todo/list", undefined, panelWithout(window, "Sessions"));
         yield* settled(
           panels(window),
           (shown) =>
             shown[1]?.length === 2 && shown[1].every((title) => !title.startsWith("Loading")),
           "30 seconds",
         );
-        const conversation = panel(window, 1).getByRole("tab").nth(0);
-        const todo = panel(window, 1).getByRole("tab").nth(1);
+        const conversation = tabIn(window, "New session");
+        const todo = tabIn(window, "acme/todo/list");
         // A hidden window on Linux draws a frame a second, and dockview makes a tab active in a frame, so a
         // key pressed before the tab a click chose is active is undone by that click when the frame comes.
         const active = (n: number) =>

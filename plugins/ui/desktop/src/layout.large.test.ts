@@ -10,7 +10,7 @@ import {
   launch,
   promise,
   settled,
-  panel,
+  onlyPanel,
   tabIn,
   texts,
   spaces,
@@ -29,6 +29,7 @@ import {
   requestsSent,
   onlyPluginData,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
 import { tabStopsInHiddenSpace } from "../test/hidden-space.ts";
 
@@ -50,7 +51,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual([[]]);
         expect(yield* promise(() => window.page.locator(".pico-tab").count())).toBe(0);
 
-        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() => onlyPanel(window).getByRole("button", { name: "Open a tab" }).click());
         const items = texts(window.page.getByRole("menuitem"));
         yield* settled(items, (listed) => listed.includes("acme/todo/list"), "15 seconds");
         yield* waitFor(
@@ -60,10 +61,10 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         );
         expect(yield* items).toStrictEqual(["acme/todo/list"]);
         yield* promise(() => window.page.getByRole("menuitem", { name: "acme/todo/list" }).click());
-        yield* waitFor(todoList(yield* shownIn(window, 0)));
+        yield* waitFor(todoList(yield* shownIn(window)));
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"]]);
 
-        yield* openFromMenu(window, 0, "acme/todo/list");
+        yield* openFromMenu(window, "acme/todo/list");
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"]]);
       }).pipe(Effect.scoped),
     120_000,
@@ -82,12 +83,12 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const window = yield* launch(home, yield* tempDir);
         const sent = yield* requestsSent(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const list = todoList(yield* shownIn(window, 0));
+        yield* openFromMenu(window, "acme/todo/list");
+        const list = todoList(yield* shownIn(window));
 
         yield* click(list, "buy milk");
         yield* settled(panels(window), (shown) => shown.length === 2);
-        yield* waitFor((yield* shownIn(window, 1)).getByText("buy milk", { exact: true }));
+        yield* waitFor((yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", { exact: true }));
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], ["acme/todo/item *"]]);
 
         yield* click(list, "walk dog");
@@ -103,7 +104,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           ["acme/todo/item *", "acme/todo/item"],
         ]);
 
-        const milk = yield* shownIn(window, 1);
+        const milk = yield* shownIn(window, panelWith(window, "acme/todo/item"));
         yield* click(milk, "Edit here");
         yield* settled(panels(window), (shown) => shown[1]?.[0] === "acme/todo/edit *");
         yield* waitFor(milk.getByText("Editing buy milk"));
@@ -118,10 +119,10 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* settled(spaces(window), (shown) => shown.length === 2);
         expect(yield* spaces(window)).toStrictEqual(["Space 1", "Space 2 *"]);
         expect(yield* panels(window)).toStrictEqual([["acme/todo/item *"]]);
-        yield* waitFor((yield* shownIn(window, 0)).getByText("buy milk", { exact: true }));
+        yield* waitFor((yield* shownIn(window)).getByText("buy milk", { exact: true }));
 
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        yield* click(todoList(yield* shownIn(window, 0)), "walk dog");
+        yield* openFromMenu(window, "acme/todo/list");
+        yield* click(todoList(yield* shownIn(window)), "walk dog");
         yield* settled(panels(window), (shown) => shown.length === 2);
         expect(yield* panels(window)).toStrictEqual([
           ["acme/todo/item", "acme/todo/list *"],
@@ -150,16 +151,16 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const window = yield* launch(home, yield* tempDir);
         const sent = yield* requestsSent(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const list = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "acme/todo/list");
+        const list = yield* shownIn(window);
         yield* click(todoList(list), "buy milk");
         yield* settled(panels(window), (shown) => shown.length === 2);
         const input = list.getByRole("textbox", { name: "New todo" });
         yield* promise(() => input.fill("half"));
         const draft = promise(() => input.inputValue());
 
-        const right = yield* contentOf(window, 1);
-        yield* drag(window, tabIn(window, 0, "acme/todo/list"), {
+        const right = yield* contentOf(window, panelWith(window, "acme/todo/item"));
+        yield* drag(window, tabIn(window, "acme/todo/list"), {
           x: right.x + right.width / 2,
           y: right.y + right.height / 2,
         });
@@ -167,8 +168,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual([[], ["acme/todo/item", "acme/todo/list *"]]);
         expect(yield* draft).toBe("half");
 
-        const below = yield* contentOf(window, 1);
-        yield* drag(window, tabIn(window, 1, "acme/todo/list"), {
+        const below = yield* contentOf(window, panelWith(window, "acme/todo/item"));
+        yield* drag(window, tabIn(window, "acme/todo/list"), {
           x: below.x + below.width / 2,
           y: below.y + below.height - 10,
         });
@@ -187,7 +188,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const space2 = yield* boxOf(
           window.page.getByRole("button", { name: "Space 2", exact: true }),
         );
-        yield* drag(window, tabIn(window, 2, "acme/todo/list"), {
+        yield* drag(window, tabIn(window, "acme/todo/list"), {
           x: space2.x + space2.width / 2,
           y: space2.y + space2.height / 2,
         });
@@ -205,7 +206,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const add = yield* boxOf(
           window.page.getByRole("button", { name: "New Space", exact: true }),
         );
-        yield* drag(window, tabIn(window, 0, "acme/todo/list"), {
+        yield* drag(window, tabIn(window, "acme/todo/list"), {
           x: add.x + add.width / 2,
           y: add.y + add.height / 2,
         });
@@ -227,7 +228,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* startPico(home, serverDir, [ui, todo]);
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
+        yield* openFromMenu(window, "acme/todo/list");
         const add = window.page.getByRole("button", { name: "New Space", exact: true });
         for (let n = 2; n <= 20; n += 1) yield* promise(() => add.click());
         expect((yield* spaces(window)).at(-1)).toBe("Space 20 *");
@@ -252,7 +253,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect((yield* spaces(window))[0]).toBe("Space 1 *");
 
         const target = yield* boxOf(chip("Space 2"));
-        yield* drag(window, tabIn(window, 0, "acme/todo/list"), {
+        yield* drag(window, tabIn(window, "acme/todo/list"), {
           x: target.x + target.width / 2,
           y: target.y + target.height / 2,
         });
@@ -290,11 +291,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         const close = window.page.getByRole("button", { name: "Close Panel" });
         expect(yield* promise(() => close.isVisible())).toBe(false);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        yield* click(todoList(yield* shownIn(window, 0)), "buy milk");
+        yield* openFromMenu(window, "acme/todo/list");
+        yield* click(todoList(yield* shownIn(window)), "buy milk");
         yield* settled(panels(window), (shown) => shown.length === 2);
 
-        const before = yield* boxOf(panel(window, 1));
+        const before = yield* boxOf(panelWith(window, "acme/todo/item"));
         yield* promise(async () => {
           await window.page.mouse.move(before.x - 4, before.y + before.height / 2);
           await window.page.mouse.down();
@@ -303,11 +304,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
           });
           await window.page.mouse.up();
         });
-        const after = yield* boxOf(panel(window, 1));
+        const after = yield* boxOf(panelWith(window, "acme/todo/item"));
         expect(Math.round(after.x - before.x)).toBeGreaterThan(80);
 
         yield* promise(() =>
-          tabIn(window, 1, "acme/todo/item")
+          tabIn(window, "acme/todo/item")
             .getByRole("button", { name: "Close acme/todo/item" })
             .click(),
         );
@@ -315,8 +316,9 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], []]);
 
         expect(yield* promise(() => close.count())).toBe(2);
-        yield* promise(() => panel(window, 0).locator(".dv-tabs-and-actions-container").hover());
-        yield* promise(() => close.first().click());
+        const listPanel = panelWith(window, "acme/todo/list");
+        yield* promise(() => listPanel.locator(".dv-tabs-and-actions-container").hover());
+        yield* promise(() => listPanel.getByRole("button", { name: "Close Panel" }).click());
         yield* settled(panels(window), (shown) => shown.length === 1);
         expect(yield* panels(window)).toStrictEqual([[]]);
         expect(yield* promise(() => window.page.locator(".pico-tab").count())).toBe(0);
@@ -326,7 +328,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() =>
           window.page.getByRole("button", { name: "New Space", exact: true }).click(),
         );
-        yield* openFromMenu(window, 0, "acme/todo/list");
+        yield* openFromMenu(window, "acme/todo/list");
         yield* watching(1);
         yield* promise(() =>
           window.page.getByRole("button", { name: "Space 2", exact: true }).hover(),
@@ -356,13 +358,13 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
             const window = yield* launch(home, userData);
             const sent = yield* requestsSent(window);
             yield* settled(panels(window), (shown) => shown.length === 1);
-            yield* openFromMenu(window, 0, "acme/todo/list");
-            const list = todoList(yield* shownIn(window, 0));
+            yield* openFromMenu(window, "acme/todo/list");
+            const list = todoList(yield* shownIn(window));
             yield* click(list, "buy milk");
             yield* click(list, "walk dog");
             yield* settled(panels(window), (shown) => shown[1]?.length === 2);
-            yield* promise(() => tabIn(window, 1, "acme/todo/item").first().click());
-            const divider = yield* boxOf(panel(window, 1));
+            yield* promise(() => panelWith(window, "acme/todo/item").locator(".dv-tab:not(.dv-active-tab)").click());
+            const divider = yield* boxOf(panelWith(window, "acme/todo/item"));
             yield* promise(async () => {
               await window.page.mouse.move(divider.x - 1, divider.y + divider.height / 2);
               await window.page.mouse.down();
@@ -374,7 +376,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
             yield* promise(() =>
               window.page.getByRole("button", { name: "New Space", exact: true }).click(),
             );
-            yield* openFromMenu(window, 0, "acme/todo/list");
+            yield* openFromMenu(window, "acme/todo/list");
             yield* click(window.page.locator(".pico-spaces"), "Space 1");
             yield* settled(panels(window), (shown) => shown[1]?.[0] === "acme/todo/item *");
             const shown = yield* layoutOf(window);
@@ -416,7 +418,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         widths(after).forEach((width, at) =>
           expect(Math.abs(width - (widths(before)[at] ?? 0))).toBeLessThanOrEqual(1),
         );
-        yield* waitFor((yield* shownIn(window, 1)).getByText("buy milk", { exact: true }));
+        yield* waitFor((yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", { exact: true }));
 
         // Space 2 came back without being shown: a button in it that sets itself visible takes no Tab stop.
         expect(yield* tabStopsInHiddenSpace(window)).toEqual([]);
@@ -463,8 +465,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
             yield* (yield* agentAt(server)).add("buy milk");
             const window = yield* launch(home, userData);
             yield* settled(panels(window), (shown) => shown.length === 1);
-            yield* openFromMenu(window, 0, "acme/todo/list");
-            yield* click(todoList(yield* shownIn(window, 0)), "buy milk");
+            yield* openFromMenu(window, "acme/todo/list");
+            yield* click(todoList(yield* shownIn(window)), "buy milk");
             yield* settled(panels(window), (shown) => shown.length === 2);
             yield* quit(window);
           }),
@@ -472,14 +474,18 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         const without = yield* startPico(home, serverDir, [ui]);
         const window = yield* launch(home, userData);
-        yield* waitFor((yield* shownIn(window, 0)).getByText("no plugin provides acme/todo/list"));
-        yield* waitFor((yield* shownIn(window, 1)).getByText("no plugin provides acme/todo/item"));
+        yield* waitFor(
+          (yield* shownIn(window, panelWith(window, "acme/todo/list"))).getByText("no plugin provides acme/todo/list"),
+        );
+        yield* waitFor(
+          (yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("no plugin provides acme/todo/item"),
+        );
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], ["acme/todo/item *"]]);
 
         yield* without.stop;
         yield* (yield* agentAt(yield* startPico(home, serverDir, [ui, todo]))).add("buy milk");
-        yield* waitFor(todoList(yield* shownIn(window, 0)));
-        yield* waitFor((yield* shownIn(window, 1)).getByText("buy milk", { exact: true }));
+        yield* waitFor(todoList(yield* shownIn(window, panelWith(window, "acme/todo/list"))));
+        yield* waitFor((yield* shownIn(window, panelWith(window, "acme/todo/item"))).getByText("buy milk", { exact: true }));
 
         yield* promise(() =>
           window.page.evaluate(
@@ -537,11 +543,11 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* quit(window);
         const again = yield* launch(home, userData);
         yield* waitFor(
-          (yield* shownIn(again, 1)).getByText(
+          (yield* shownIn(again, panelWith(again, "acme/todo/item"))).getByText(
             'invalid props for acme/todo/item: Missing key at ["id"]',
           ),
         );
-        yield* waitFor(todoList(yield* shownIn(again, 0)));
+        yield* waitFor(todoList(yield* shownIn(again, panelWith(again, "acme/todo/list"))));
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -556,8 +562,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         const agent = yield* agentAt(server);
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const first = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "acme/todo/list");
+        const first = yield* shownIn(window);
         yield* promise(async () => {
           await first.getByRole("textbox", { name: "New todo" }).fill("buy milk");
           await first.getByRole("button", { name: "Add" }).click();
@@ -569,8 +575,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* promise(() =>
           window.page.getByRole("button", { name: "New Space", exact: true }).click(),
         );
-        yield* openFromMenu(window, 0, "acme/todo/list");
-        const second = yield* shownIn(window, 0);
+        yield* openFromMenu(window, "acme/todo/list");
+        const second = yield* shownIn(window);
         yield* waitFor(second.getByText("from agent"));
         expect(yield* texts(second.getByRole("listitem"))).toStrictEqual([
           "buy milk",
@@ -610,8 +616,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
             yield* agent.add("from agent");
             const first = yield* launch(home, userData);
             yield* settled(panels(first), (shown) => shown.length === 1);
-            yield* openFromMenu(first, 0, "acme/todo/list");
-            yield* waitFor((yield* shownIn(first, 0)).getByText("from agent"));
+            yield* openFromMenu(first, "acme/todo/list");
+            yield* waitFor((yield* shownIn(first)).getByText("from agent"));
             // QueryPersistence writes a changed answer to the device database within a second.
             yield* Effect.sleep("1500 millis");
             yield* quit(first);
@@ -620,7 +626,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
 
         const window = yield* launch(home, userData);
         yield* settled(statusOf(window), (status) => status === "Disconnected");
-        const list = yield* shownIn(window, 0);
+        const list = yield* shownIn(window);
         yield* waitFor(list.getByText("from agent"));
         expect(yield* texts(list.getByRole("listitem"))).toStrictEqual(["buy milk", "from agent"]);
 

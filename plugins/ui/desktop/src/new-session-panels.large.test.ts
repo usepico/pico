@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { a, b, conversation, kept, open } from "../test/drafts.ts";
 import { BuiltApp, type Window } from "../test/electron.ts";
@@ -27,6 +28,7 @@ import {
   started,
   twoWorkspaces,
 } from "../test/new-session.ts";
+import { panelWith, panelWithout } from "../test/panel-with.ts";
 import { FirstParty, replyTo } from "../test/pico.ts";
 
 const title = "New session";
@@ -83,15 +85,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
         yield* open(window, a);
-        yield* openFromMenu(window, 0, phones);
-        const content = yield* contentOf(window, 0);
-        yield* drag(window, tabIn(window, 0, phones), {
+        yield* openFromMenu(window, phones);
+        const content = yield* contentOf(window);
+        yield* drag(window, tabIn(window, phones), {
           x: content.x + content.width - 20,
           y: content.y + content.height / 2,
         });
         yield* settled(panels(window), (all) => all.length === 2);
         const plus = Effect.andThen(
-          openFromMenu(window, 1, "New session", "command"),
+          openFromMenu(window, "New session", "command", panelWith(window, phones)),
           settled(focusedName(window), (name) => name === "Message"),
         );
         yield* plus;
@@ -102,7 +104,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* showsPanels(window, three);
         expect(yield* promise(() => conversation(window, a).section.count())).toBe(1);
         expect(yield* promise(() => conversation(window, b).section.count())).toBe(1);
-        const right = yield* shownIn(window, 1);
+        const right = yield* shownIn(window, panelWith(window, phones));
         yield* promise(() =>
           right.getByRole("heading", { name: "What should we do in site?" }).waitFor(),
         );
@@ -111,10 +113,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect((yield* kept(window)).drafts).toHaveLength(1);
 
         yield* promise(() => window.page.keyboard.type("in the right"));
-        yield* promise(() => tabIn(window, 0, title).click());
+        yield* promise(() =>
+          panelWithout(window, phones).getByRole("tab", { name: title, exact: true }).click(),
+        );
         yield* settled(focusedPanel(window), (at) => at === 0);
         yield* promise(() => newButton(window).click());
-        const left = yield* shownIn(window, 0);
+        const left = yield* shownIn(window, panelWithout(window, phones));
         yield* promise(() => left.getByRole("heading").waitFor());
         yield* settled(kept(window), ({ drafts }) => drafts.length === 2);
         yield* plus;
@@ -137,12 +141,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
           name === "New session" ? newButton(window) : tree.getByRole("button", { name });
         const modClick = (name: string) =>
           promise(() => named(name).click({ modifiers: ["ControlOrMeta"] }));
-        const shows = (n: number, wanted: string) =>
+        const left = panelWith(window, "typed in a");
+        const rightPanel = panelWithout(window, "typed in a");
+        const shows = (panel: Locator, wanted: string) =>
           settled(
-            Effect.flatMap(shownIn(window, n), (tab) =>
-              promise(() => tab.locator("section[aria-label]").first().getAttribute("aria-label")),
+            Effect.flatMap(shownIn(window, panel), (tab) =>
+              promise(() => tab.locator(`section[aria-label="${wanted}"]`).count()),
             ),
-            (label) => label === wanted,
+            (count) => count === 1,
           );
         const messageFocused = settled(focusedName(window), (name) => name === "Message");
 
@@ -151,8 +157,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* modClick("New session");
         yield* settled(panels(window), (all) => all.length === 2);
         yield* showsPanels(window, [["typed in a *"], [`${title} *`]]);
-        yield* shows(0, `Session ${a}`);
-        yield* shows(1, "New session");
+        yield* shows(left, `Session ${a}`);
+        yield* shows(rightPanel, "New session");
         yield* messageFocused;
         yield* modClick("New session");
         yield* messageFocused;
@@ -163,12 +169,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
 
         yield* open(window, b);
         yield* settled(panels(window), (all) => all.length === 2);
-        yield* shows(1, `Session ${b}`);
+        yield* shows(rightPanel, `Session ${b}`);
         yield* promise(() => conversation(window, a).field.click());
         yield* settled(focusedPanel(window), (at) => at === 0);
         yield* modClick("a draft Draft");
         yield* settled(panels(window), (all) => all[1]?.length === 2);
-        yield* shows(1, "New session");
+        yield* shows(rightPanel, "New session");
         yield* promise(() => conversation(window, a).field.click());
         yield* settled(focusedPanel(window), (at) => at === 0);
         yield* modClick("New session");
@@ -209,7 +215,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => page.locator("button", { hasText: /^Select model$/u }).waitFor());
         yield* tabTo(window, /^Select model$/u);
         yield* press(window, "Enter");
-        yield* promise(() => page.getByRole("option").first().waitFor());
+        yield* promise(() =>
+          page.waitForFunction(
+            () => document.querySelector('[data-testid="models-ui/option"]') !== null,
+          ),
+        );
         yield* promise(() => page.keyboard.type("claude-fable-5"));
         yield* press(window, "ArrowRight", "Enter");
         yield* settled(focusedName(window), (name) => name.startsWith("Model: Claude Fable 5"));

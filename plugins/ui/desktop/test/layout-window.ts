@@ -12,7 +12,7 @@ import {
   panelGroup,
   openFromMenu,
   openFromTree,
-  panel,
+  onlyPanel,
   panels,
   promise,
   sessionRow,
@@ -20,7 +20,7 @@ import {
   tabIn,
 } from "./window-tabs.ts";
 
-export { chosen, openFromMenu, openFromTree, panel, panels, promise, sessionRow, settled, tabIn };
+export { chosen, openFromMenu, openFromTree, onlyPanel, panels, promise, sessionRow, settled, tabIn };
 
 export const launch = (home: string, userData: string, { hidden = false } = {}) =>
   Effect.gen(function* () {
@@ -208,7 +208,7 @@ export const pickSidebar = (window: Window, feature: string) =>
 // Presses an entry of the menu that the name of the current Space's sidebar opens.
 export const sidebarMenu = (window: Window, entry: string) =>
   promise(async () => {
-    await sidebar(window).getByRole("button").first().click();
+    await sidebar(window).getByTestId("ui-desktop/sidebar-name").click();
     await window.page.getByRole("menu").getByText(entry, { exact: true }).click();
   });
 
@@ -216,26 +216,35 @@ export const newSpace = ({ page }: Window) =>
   promise(() => page.getByRole("button", { name: "New Space", exact: true }).click());
 
 // The New tab box reveals a tab that is open already, so a second tab of one session comes from moving the tree.
-export const moveToNewSpace = (window: Window, n: number, title: string) =>
+export const moveToNewSpace = (window: Window, title: string) =>
   promise(async () => {
-    await tabIn(window, n, title).click({ button: "right" });
-    await window.page.locator(".pico-menu").getByText("New Space", { exact: true }).click();
+    await tabIn(window, title).click({ button: "right" });
+    await window.page.getByTestId("ui-page/menu").getByText("New Space", { exact: true }).click();
   });
 
-// The content of the tab active in the current Space's Panel n, which dockview draws over the Panel.
-export const shownIn = (window: Window, n: number) =>
+// The content of the tab active in a Panel of the current Space, the only one by default, which dockview
+// draws over the Panel.
+export const shownIn = (window: Window, group: Locator = onlyPanel(window)) =>
   Effect.map(
     promise(() =>
-      panel(window, n).locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id"),
+      group.locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id"),
     ),
     (id) => window.page.locator(`.pico-tab[data-tab="${id}"]`),
   );
 
 // The tab, among those of the Panels, whose content holds the element.
-const tabShowing = ({ page }: Window, element: Locator) =>
+export const tabShowing = ({ page }: Window, element: Locator) =>
   Effect.map(
     promise(() => element.evaluate((each) => each.closest(".pico-tab")?.getAttribute("data-tab"))),
     (id) => page.locator(`.dv-tab[data-tab-panel-id="${id}"]`),
+  );
+
+// The Panel whose active tab's content holds the element, for Panels whose tabs share a title.
+export const panelShowing = (window: Window, element: Locator) =>
+  Effect.map(tabShowing(window, element), (tab) =>
+    window.page
+      .locator(`.pico-space-dock:not([hidden]) ${panelGroup}`)
+      .filter({ has: tab }),
   );
 
 export const closeTab = (window: Window, element: Locator) =>
@@ -275,8 +284,8 @@ export const drag = (
     }),
   );
 
-export const contentOf = (window: Window, n: number) =>
-  boxOf(panel(window, n).locator(".dv-content-container"));
+export const contentOf = (window: Window, group: Locator = onlyPanel(window)) =>
+  boxOf(group.locator(".dv-content-container"));
 
 export const layersOf = ({ page }: Window) =>
   promise((): Promise<Hooks["layers"]> =>

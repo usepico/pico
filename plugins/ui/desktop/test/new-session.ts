@@ -82,17 +82,21 @@ export const showSidebarTree = (window: Window) =>
 
 // Waits for the tree of a window that has just started, for as long as a slow computer takes.
 export const treeShown = (window: Window) =>
-  promise(() => sessionTree(window).locator("section").first().waitFor());
+  settled(
+    promise(() => sessionTree(window).getByTestId("workspaces-ui/group").count()),
+    (groups) => groups > 0,
+    "30 seconds",
+  );
 
 // The tree's groups, each as its name and its rows.
 export const rowsOf = (window: Window) =>
   promise(() =>
     sessionTree(window)
-      .locator("section")
+      .getByTestId("workspaces-ui/group")
       .evaluateAll((groups) =>
         groups.map((group) => [
           group.getAttribute("aria-label"),
-          ...[...group.querySelectorAll("li > div > button:first-child")].map(
+          ...[...group.querySelectorAll('[data-testid="workspaces-ui/session-opener"]')].map(
             (row) => row.textContent,
           ),
         ]),
@@ -120,8 +124,7 @@ export const shownDraft = (window: Window) =>
     return [
       await textIn(field),
       await model
-        .locator("span")
-        .first()
+        .getByTestId("models-ui/chip-name")
         .evaluate((label) => [...label.childNodes].map((node) => node.textContent).join(" · ")),
       await workspace.innerText(),
       await images.count(),
@@ -143,7 +146,7 @@ export const focusedName = ({ page }: Window) =>
   );
 
 // The button above the groups, as a session without a title is New session too.
-export const newButton = (window: Window) => sessionTree(window).locator("header > button");
+export const newButton = (window: Window) => sessionTree(window).getByTestId("workspaces-ui/new-session");
 
 export const pressNew = (window: Window) =>
   promise(async () => {
@@ -163,7 +166,9 @@ export const openDraft = (window: Window, name: string) =>
 export const pickModel = (window: Window, search: string) =>
   promise(async () => {
     await newPage(window).model.click();
-    await window.page.getByRole("option").first().waitFor();
+    await window.page.waitForFunction(
+      () => document.querySelector('[data-testid="models-ui/option"]') !== null,
+    );
     await window.page.getByRole("combobox", { name: "Search models" }).fill(search);
     await window.page.keyboard.press("ArrowRight");
     await window.page.keyboard.press("ArrowLeft");

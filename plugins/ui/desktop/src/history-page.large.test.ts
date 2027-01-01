@@ -104,13 +104,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Review the cache change",
           "Draft release notes",
         ]);
-        const rows = historyOf(window).locator("li[data-session]");
-        expect(yield* promise(() => rows.nth(0).locator("p").count())).toBe(0);
-        expect(yield* promise(() => rows.nth(1).locator("p").innerText())).toContain("cache");
-        expect(yield* promise(() => rows.nth(1).locator("p mark").allInnerTexts())).toContain(
-          "cache",
-        );
-        expect(yield* promise(() => rows.nth(2).locator("p mark").allInnerTexts())).toStrictEqual([
+        const row = (title: string) =>
+          historyOf(window)
+            .locator("li[data-session]")
+            .filter({
+              has: page
+                .getByTestId("history-ui/row-title")
+                .filter({ hasText: new RegExp(`^${title}$`, "u") }),
+            });
+        const warm = row("Warm the cache at start");
+        const review = row("Review the cache change");
+        const notes = row("Draft release notes");
+        expect(yield* promise(() => warm.count())).toBe(1);
+        expect(yield* promise(() => review.count())).toBe(1);
+        expect(yield* promise(() => notes.count())).toBe(1);
+        expect(yield* promise(() => warm.locator("p").count())).toBe(0);
+        expect(yield* promise(() => review.locator("p").innerText())).toContain("cache");
+        expect(yield* promise(() => review.locator("p mark").allInnerTexts())).toContain("cache");
+        expect(yield* promise(() => notes.locator("p mark").allInnerTexts())).toStrictEqual([
           "cache",
         ]);
         yield* press1(window, "Archived");
@@ -163,8 +174,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() =>
           historyOf(window)
-            .getByRole("button", { name: "Draft release notes", exact: false })
-            .first()
+            .getByTestId("history-ui/open")
+            .filter({ hasText: "Draft release notes" })
             .click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] }),
         );
         yield* promise(() => page.locator(`section[aria-label="Session ${notes}"]`).waitFor());

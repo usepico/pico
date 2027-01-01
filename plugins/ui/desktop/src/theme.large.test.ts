@@ -9,7 +9,6 @@ import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   openFromMenu,
   openFromTree,
-  panel,
   panels,
   promise,
   settled,
@@ -17,6 +16,7 @@ import {
   tabIn,
 } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
+import { panelWith } from "../test/panel-with.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -138,8 +138,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         yield* appearance(window, "light");
         yield* openS1(window);
-        const bubble = `[aria-label="User"] > p`;
-        const session = `nav[aria-label="Sessions"] li [title] > button:not([aria-current])`;
+        const bubble = window.page.getByTestId("conversation-ui/user-bubble");
+        const other = window.page.locator(`[data-session="${s2}"]`);
+        const session = window.page
+          .getByTestId("workspaces-ui/session-row")
+          .filter({ has: other })
+          .getByRole("button", { name: "New session", exact: true });
 
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
@@ -147,21 +151,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(yield* computed(window.page.locator("body"), "background-color")).toBe(
             rgbOf(defaults["sidebar"]?.[scheme] ?? ""),
           );
-          expect(yield* computed(panel(window, 0), "background-color")).toBe(
+          expect(yield* computed(panelWith(window, "Sessions"), "background-color")).toBe(
             rgbOf(defaults["background"]?.[scheme] ?? ""),
           );
           expect(yield* token(window, "card")).toBe(rgbOf(defaults["card"]?.[scheme] ?? ""));
-          expect(yield* computed(window.page.locator(bubble), "background-color")).toBe(
+          expect(yield* computed(bubble, "background-color")).toBe(
             yield* computedOf(window, bubbleMix),
           );
-          yield* promise(() => window.page.locator(session).hover());
+          yield* promise(() => session.hover());
           // The row's color moves to the hover tint over a moment.
           const hovered = yield* computedOf(window, hoverMix);
-          yield* settled(
-            computed(window.page.locator(session), "background-color"),
-            (color) => color === hovered,
-          );
-          expect(yield* computed(window.page.locator(session), "background-color")).toBe(hovered);
+          yield* settled(computed(session, "background-color"), (color) => color === hovered);
+          expect(yield* computed(session, "background-color")).toBe(hovered);
           yield* promise(() => window.page.mouse.move(0, 0));
         }
       }).pipe(Effect.scoped),
@@ -182,16 +183,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* appearance(window, "light");
         yield* openS1(window);
         yield* tokenIs(window, "card", rgbOf("#eee8d5"));
-        const panelColor = () => computed(panel(window, 0), "background-color");
+        const panelColor = () => computed(panelWith(window, "Sessions"), "background-color");
         expect(yield* panelColor()).toBe(rgbOf("#fdf6e3"));
         expect(
-          yield* computed(window.page.locator(`[aria-label="User"] > p`), "background-color"),
-        ).toBe(yield* computedOf(window, bubbleMix));
-        expect(
           yield* computed(
-            window.page.locator("form:has([data-message-field])"),
+            window.page.getByTestId("conversation-ui/user-bubble"),
             "background-color",
           ),
+        ).toBe(yield* computedOf(window, bubbleMix));
+        expect(
+          yield* computed(window.page.getByTestId("composer-ui/form"), "background-color"),
         ).toBe(rgbOf("#eee8d5"));
         expect(yield* token(window, "acme-solarized-ui-glow")).toBe("light-dark(#b58900, #cb4b16)");
         expect(yield* token(window, "glow")).toBe("");

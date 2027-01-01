@@ -84,7 +84,7 @@ const openS1 = (window: Window) =>
   Effect.gen(function* () {
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromTree(window, s1);
-    yield* promise(() => window.page.locator("form:has([data-message-field])").waitFor());
+    yield* promise(() => window.page.getByTestId("composer-ui/form").waitFor());
   });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {

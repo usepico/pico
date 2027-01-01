@@ -9,7 +9,6 @@ import {
   chosen,
   newSpace,
   openFromMenu,
-  panel,
   panels,
   shownIn,
   tabIn,
@@ -18,6 +17,7 @@ import {
 } from "../test/layout-window.ts";
 import { fieldOf } from "../test/settings-fields.ts";
 import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { emptyPanel } from "../test/panel-with.ts";
 
 const notesOnly = `
 [plugins."@acme/settings-notes"]
@@ -113,7 +113,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openFromMenu(window, 0, "Settings");
         const shown = (selector: string) =>
           Effect.map(shownIn(window, 0), (tab) => tab.locator(selector));
-        const field = (name: string) => shown(`[data-field="${name}"]`);
+        const field = (name: string) =>
+          Effect.map(shownIn(window, 0), (tab) => fieldOf(window.page, name, tab));
         const say = shown("[data-bar] [role=status]");
         const activate = (title: string) =>
           Effect.andThen(
@@ -225,7 +226,7 @@ enabled = false
         );
         const fourth = yield* launchedOn(home);
         yield* promise(() =>
-          panel(fourth.window, 0).getByRole("button", { name: "Open a tab" }).click(),
+          emptyPanel(fourth.window).getByRole("button", { name: "Open a tab" }).click(),
         );
         yield* promise(() => chosen(fourth.window, "Sessions").waitFor());
         for (const name of ["Settings", "Plugins"])

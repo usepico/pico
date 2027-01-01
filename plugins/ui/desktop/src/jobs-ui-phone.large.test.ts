@@ -98,8 +98,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         expect(yield* promise(() => tray.locator("[aria-label='Command']").innerText())).toContain(
           "[ -e go ]",
         );
-        const lines = () =>
-          promise(() => tray.locator('[aria-label="Latest output"] p').allInnerTexts());
+        const lines = () => promise(() => tray.getByTestId("jobs-ui/output-line").allInnerTexts());
         expect((yield* lines()).slice(0, 2)).toStrictEqual(["green", "progress 100%"]);
         expect(subscribed).toHaveLength(1);
         const wrote = now();
@@ -176,10 +175,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(async () => {
           await page.waitForFunction(
             (n) => {
-              const text =
-                [...document.querySelectorAll('[aria-label="Latest output"] p')].at(-1)
-                  ?.textContent ?? "";
-              return Number(text.replace("tick ", "")) > n + 3;
+              const ticks = [...document.querySelectorAll('[data-testid="jobs-ui/output-line"]')]
+                .map((line) => Number((line.textContent ?? "").replace("tick ", "")))
+                .filter((tick) => !Number.isNaN(tick));
+              return Math.max(0, ...ticks) > n + 3;
             },
             lastBefore,
             { timeout: 60_000 },

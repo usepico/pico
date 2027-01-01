@@ -91,7 +91,12 @@ export const peekOver = (daemon: typeof Daemon.Service) => {
                   ? h.p.children("Loading…")
                   : lines.length === 0
                     ? h.p.children("No output yet")
-                    : lines.map((line, at) => h.p.key(`${at}`).children(line === "" ? " " : line)),
+                    : lines.map((line, at) =>
+                        h.p
+                          .key(`${at}`)
+                          .attr("data-testid", "jobs-ui/output-line")
+                          .children(line === "" ? " " : line),
+                      ),
               ),
           problem !== null && h.p.class(styles.problem).attr("role", "alert").children(problem),
           h.div.class(styles.actions).children(

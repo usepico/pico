@@ -62,8 +62,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "4 minutes",
 })("the search box of the desktop window", (it) => {
   const layoutRow = (window: Window) =>
-    boxOf(window).getByRole("option").filter({ hasText: sessions.layout[1] });
-  const thirdRow = (window: Window) =>
+    boxOf(window).getByTestId("palette-ui/option").filter({ hasText: sessions.layout[1] });
+  const layoutRowCentre = (window: Window) =>
     Effect.gen(function* () {
       const bounds = yield* promise(() => layoutRow(window).boundingBox());
       if (bounds === null) throw new Error("no row bounds");
@@ -86,8 +86,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press(window, mod("k"));
         yield* promise(() => boxOf(window).waitFor());
         yield* settled(rowsOf(window), (shown) => shown.length === 3);
-        const at = yield* thirdRow(window);
+        const at = yield* layoutRowCentre(window);
         const first = (yield* selectedRows(window))[0];
+        expect(first).not.toBe(yield* promise(() => layoutRow(window).textContent()));
         yield* press(window, "Escape");
         yield* promise(() => boxOf(window).waitFor({ state: "hidden" }));
         yield* promise(() => page.mouse.move(at.x, at.y));
@@ -113,14 +114,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => boxOf(window).waitFor());
         yield* settled(rowsOf(window), (shown) => shown.length === 3);
         yield* Effect.sleep("600 millis");
-        const third = (yield* promise(() => layoutRow(window).textContent())) ?? "";
+        const layout = (yield* promise(() => layoutRow(window).textContent())) ?? "";
         const first = (yield* selectedRows(window))[0];
-        expect(first).not.toBe(third);
-        const at = yield* thirdRow(window);
+        expect(first).not.toBe(layout);
+        const at = yield* layoutRowCentre(window);
         yield* promise(() => page.mouse.move(at.x, at.y, { steps: 1 }));
-        yield* settled(selectedRows(window), ([now]) => now === third);
+        yield* settled(selectedRows(window), ([now]) => now === layout);
         yield* press(window, "Enter");
-        const [id = ""] = Object.values(sessions).find(([, name]) => third.includes(name)) ?? [];
+        const [id = ""] = Object.values(sessions).find(([, name]) => layout.includes(name)) ?? [];
         expect(id).not.toBe("");
         yield* promise(() =>
           page.locator(`section[aria-label="Session ${id}"]`).waitFor({ timeout: 10_000 }),
@@ -144,7 +145,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           groups.some(({ group, rows }) => group === "Notes" && rows.length === 3),
         );
         const bounds = yield* promise(() =>
-          boxOf(window).getByRole("option").filter({ hasText: "Row b" }).boundingBox(),
+          boxOf(window).getByTestId("palette-ui/option").filter({ hasText: "Row b" }).boundingBox(),
         );
         if (bounds === null) throw new Error("no row bounds");
         yield* promise(() =>

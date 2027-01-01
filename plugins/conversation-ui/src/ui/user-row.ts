@@ -53,13 +53,16 @@ export const User = Html.component({
             ),
           ),
         (text !== "" || images.length === 0) &&
-          h.p.class(styles.bubble).children(
-            MessageText.render(h, {
-              key: "text",
-              props: { text },
-              fallback: () => h.span.children(text),
-            }),
-          ),
+          h.p
+            .class(styles.bubble)
+            .attr("data-testid", "conversation-ui/user-bubble")
+            .children(
+              MessageText.render(h, {
+                key: "text",
+                props: { text },
+                fallback: () => h.span.children(text),
+              }),
+            ),
       );
   },
 });

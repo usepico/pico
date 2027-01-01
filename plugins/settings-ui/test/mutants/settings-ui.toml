@@ -1181,47 +1181,36 @@ replace = '"pico/settings-ui/plugins"'
 catcher = { test = 'plugins/settings-ui/src/open-settings.test.ts', title = "reveals the Settings tab, wherever it is open" }
 
 [[mutant]]
-id = "settings-ui: the review button of the bar has a name no tab can find it by"
+id = "settings-ui: the Review button of the bar does nothing when pressed"
 file = 'plugins/settings-ui/src/ui/bar-view.ts'
-find = '"data-field": "bar:review",'
-replace = '"data-field": "bar:look",'
+find = '.on("click", ask.ToggledReview())'
+replace = '.on("click", () => undefined)'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "draws a row for each setting by its owner, sends nothing before Save, lists three changes, and saves them in one call with the bar saying one change waits for a restart" }
 
 [[mutant]]
-id = "settings-ui: the main button of the bar has a name no tab can find it by"
+id = "settings-ui: the Save button of the bar sends nothing"
 file = 'plugins/settings-ui/src/ui/bar-view.ts'
-find = '"data-field": "bar:main",'
-replace = '"data-field": "bar:go",'
+find = '? ask.PressedSave()'
+replace = '? undefined'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "draws a row for each setting by its owner, sends nothing before Save, lists three changes, and saves them in one call with the bar saying one change waits for a restart" }
 
 [[mutant]]
-id = "settings-ui: a control has no name to find it by"
+id = "settings-ui: the add button of a list adds nothing"
 file = 'plugins/settings-ui/src/ui/fields.ts'
-find = '''
-  "data-testid": "settings-ui/field",
-  "data-field": place.field,'''
-replace = '''
-  "data-testid": "settings-ui/field",
-  "data-field": "",'''
+find = '.on("click", Message.Added({ key }))'
+replace = '.on("click", () => undefined)'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "draws a row for each setting by its owner, sends nothing before Save, lists three changes, and saves them in one call with the bar saying one change waits for a restart" }
 
 [[mutant]]
-id = "settings-ui: the add button of a list has a name no tab can find it by"
-file = 'plugins/settings-ui/src/ui/fields.ts'
-find = '"data-field": `${key}#add`,'
-replace = '"data-field": `${key}#more`,'
-catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "draws a row for each setting by its owner, sends nothing before Save, lists three changes, and saves them in one call with the bar saying one change waits for a restart" }
-
-[[mutant]]
-id = "settings-ui: the switch of a plugin has a name no tab can find it by"
+id = "settings-ui: the switch of a plugin puts the opposite of its position in the draft"
 file = 'plugins/settings-ui/src/ui/plugins-view.ts'
-find = '"data-field": `plugin:${one.package}`,'
-replace = '"data-field": one.package,'
-catcher = { test = 'plugins/ui/desktop/src/settings-ui.large.test.ts', harness = 'vitest-large', title = "saves several settings in one press, refuses a wrong one at its row, draws a named type with the control another plugin supplies, switches a plugin in pico.toml, and keeps what is unsaved over a reload" }
+find = 'PluginsMessage.Flipped({ package: one.package, on: checked })'
+replace = 'PluginsMessage.Flipped({ package: one.package, on: !checked })'
+catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "turns off what needs a plugin with it: names them on the rows, counts them in the bar and in Review, and brings them back with Undo" }
 
 [[mutant]]
-id = "settings-ui: the secret field has a name no tab can find it by"
+id = "settings-ui: the secret field drafts nothing of what is typed"
 file = 'plugins/settings-ui/src/ui/settings-view.ts'
-find = '"data-field": field(""),'
-replace = '"data-field": field(":input"),'
+find = 'SettingsMessage.TypedSecret({ key, text: value })'
+replace = 'SettingsMessage.TypedSecret({ key, text: "" })'
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }

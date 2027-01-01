@@ -83,7 +83,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const row = page.locator(`[data-setting="${key}"]`);
         const isSet = row.locator('[data-secret-state="set"]');
         const notSet = row.locator('[data-secret-state="not-set"]');
-        const field = page.locator(`[data-field="secret:${key}"]`);
+        const field = fieldOf(page, `secret:${key}`);
         const open = (name: string) =>
           promise(() => row.getByRole("button", { name: `${name} Linear API key` }).click());
         const save = promise(() =>
@@ -204,7 +204,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "Settings");
         const row = page.locator(`[data-setting="${key}"]`);
-        const field = page.locator(`[data-field="secret:${key}"]`);
+        const field = fieldOf(page, `secret:${key}`);
         yield* promise(() => row.locator('[data-secret-state="not-set"]').waitFor());
         yield* promise(() => row.getByRole("button", { name: "Set Linear API key" }).click());
         yield* promise(() => field.fill(typed));

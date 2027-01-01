@@ -10,7 +10,6 @@ import {
   chosen,
   openFromMenu,
   openFromTree,
-  panel,
   panels,
   promise,
   resize,
@@ -18,6 +17,7 @@ import {
 } from "../test/layout-window.ts";
 import { fieldOf } from "../test/settings-fields.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { panelWith } from "../test/panel-with.ts";
 
 const titleKey = "pico/titles/model";
 const notes = `
@@ -553,7 +553,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.getByRole("button", { name: /^Model: Claude Opus 4.8/ }).waitFor(),
         );
-        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() =>
+          panelWith(window, "New session").getByRole("button", { name: "Open a tab" }).click(),
+        );
         yield* promise(() => chosen(window, "Sessions").waitFor());
         expect(
           yield* promise(() =>

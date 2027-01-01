@@ -19,6 +19,7 @@ const piece = Schema.Literals([
   "n",
   "%",
   "%zz",
+  "%5B",
   "](mention:",
   "?id=",
   "登",
@@ -27,18 +28,6 @@ const piece = Schema.Literals([
 ]);
 const text = Schema.Array(piece).check(Schema.isMaxLength(12));
 const filled = Schema.NonEmptyArray(piece).check(Schema.isMaxLength(12));
-
-// An odd run of backslashes after a `[@` whose label is still open makes the parser read one wrong marker from
-// the earlier `[@`: https://github.com/usepico/pico/issues/689
-const openLabel = /^(?:[^\\[\]\r\n]|\\[\\[\]nr]|\\(?![\\[\]nr]))*$/u;
-const escapesMarker = (before: string) => {
-  const open = before.lastIndexOf("[@");
-  return (
-    open !== -1 &&
-    /(?:^|[^\\])(?:\\\\)*\\$/u.test(before) &&
-    openLabel.test(before.slice(open + 2, -1))
-  );
-};
 
 describe("a mention marker", () => {
   it.prop(
@@ -49,7 +38,6 @@ describe("a mention marker", () => {
       const label = pieces.label.join("");
       const id = pieces.id.join("");
       const after = pieces.after.join("");
-      if (escapesMarker(before)) return;
       const marker = writeMention({ label, type, id });
       const found = parseMentions(before + marker + after).find(
         (mention) => mention.start === before.length,

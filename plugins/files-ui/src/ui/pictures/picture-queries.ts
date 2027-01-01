@@ -19,7 +19,7 @@ import { reading } from "../kept/reading.ts";
 // an edit of its document gives the block it stands in another key and so another view.
 const carried = "3 seconds";
 
-// macOS reports a file open for writing only at its first write and at its close (issue #648), so a cut picture waits 3 s.
+// A picture still being written is cut when it is read, and the next look at the file comes within 2 s, so a cut picture waits 3 s before it counts as broken.
 const patience = "3 seconds";
 
 // A picture that is replaced keeps the object URL of the one it replaced for this long, which is more than

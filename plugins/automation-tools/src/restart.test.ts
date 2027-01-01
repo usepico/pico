@@ -1,8 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
+import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { automation } from "@usepico/automation";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, type Uses } from "@usepico/kernel-api";
+import { jobs } from "@usepico/jobs";
+import { JobsApi } from "@usepico/jobs/api";
+import { LoopApi } from "@usepico/loop/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { AutomationApi } from "@usepico/automation/api";
 import { KillPoint } from "../test/kill-points.ts";
 import {
@@ -16,6 +21,7 @@ import {
   notices,
   livePico,
   release,
+  S1,
   say,
   settled,
   tempDir,
@@ -147,5 +153,58 @@ describe("after a stop of pico", () => {
       );
       expect(seen).toEqual(doneOnce(seen.all[0]?.id ?? ""));
     }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "a job that pico stopped before recording gets the place of the tool call, not of a message sent after it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const called = yield* Deferred.make<void>();
+        let services:
+          | Context.Context<Actions | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name>>
+          | undefined;
+        let place: number | null | undefined;
+        let sent: number | undefined;
+        const moved = Effect.gen(function* () {
+          place = (yield* Actions.call(TranscriptApi.actions.read, { session: S1, limit: 1 })).last;
+          const written = yield* say("B");
+          sent = written._tag === "Sent" ? written.seq : undefined;
+          yield* Deferred.succeed(called, undefined);
+          return yield* Effect.never;
+        });
+        yield* livePico(
+          dir,
+          Effect.gen(function* () {
+            services = yield* Effect.context<
+              Actions | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name>
+            >();
+            yield* create();
+            yield* say('automation_start {"automation":"acme/ci/check","payload":{"repo":"pico"}}');
+            yield* Deferred.await(called);
+          }),
+          {
+            jobs: around(jobs, "start", () =>
+              Effect.suspend(() =>
+                services === undefined
+                  ? Effect.die("the script has not started")
+                  : Effect.provideContext(moved, services),
+              ),
+            ),
+          },
+        );
+        const starts = yield* livePico(
+          dir,
+          Effect.gen(function* () {
+            yield* noticed();
+            yield* settled(dir);
+            return (yield* Actions.call(JobsApi.actions.list, { session: S1 })).jobs.map(
+              (job) => job.start,
+            );
+          }),
+        );
+        expect(starts).toStrictEqual([place]);
+        expect(place).toBeLessThan(sent ?? 0);
+      }).pipe(Effect.scoped),
   );
 });

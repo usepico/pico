@@ -48,7 +48,7 @@ const readFolder = async (folder: string) => {
 };
 
 const folderStats = (path: string) =>
-  stat(path).then(
+  system.stat(path).then(
     (stats) => (stats.isDirectory() ? stats : undefined),
     () => undefined,
   );
@@ -85,9 +85,9 @@ class Folder {
     this.#publish({ entries: [...this.#entries.values()], truncated: this.#truncated });
   }
 
-  async evaluate(polled: boolean, strict: boolean) {
+  async evaluate(full: boolean, strict: boolean) {
     const batch = this.#names;
-    const full = this.#rescan;
+    const heard = this.#rescan;
     this.#names = new Set();
     this.#rescan = false;
     const stats = await folderStats(this.path);
@@ -102,7 +102,7 @@ class Folder {
     }
     let changed = this.#present !== true;
     const names = [...batch];
-    const rescan = full || polled || this.#present !== true || names.length >= rescanFrom;
+    const rescan = heard || full || this.#present !== true || names.length >= rescanFrom;
     const seen = rescan ? [] : await this.#statAll(names);
     const patchable =
       !rescan &&
@@ -153,17 +153,16 @@ export const listFolder = (home: string, given: string) =>
       const poke = () => Queue.offerUnsafe(poked, undefined);
       const folder = new Folder(path, given, (listing) => Queue.offerUnsafe(out, listing), poke);
       const folders = yield* watches((dir, name) => folder.heard(dir, name));
-      const evaluate = (polled: boolean, strict = false) =>
+      const evaluate = (full: boolean, strict = false) =>
         Effect.tryPromise({
           try: async () => {
-            const watched = await folders.sync(await targetsFor(path, true));
-            await folder.evaluate(polled, strict);
-            return watched;
+            folders.sync(await targetsFor(path, true));
+            await folder.evaluate(full, strict);
           },
           catch: (error) =>
             error instanceof ActionFailed ? error : ActionFailed.failed(String(error)),
         });
-      const watched = yield* evaluate(false, true);
-      return yield* loop(poked, (polled) => Effect.orDie(evaluate(polled)), watched);
+      yield* evaluate(false, true);
+      return yield* loop(poked, "folder", (full) => Effect.orDie(evaluate(full)));
     }),
   );

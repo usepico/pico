@@ -50,6 +50,7 @@ export const asUi = <A>(
   script: Script<A>,
   options: {
     readonly jobs?: Definition;
+    readonly more?: ReadonlyArray<readonly [string, Definition]>;
     readonly handlers?: Effect.Effect<void, never, Hooks | Uses<string>>;
   } = {},
 ) =>
@@ -61,6 +62,7 @@ export const asUi = <A>(
       ["tools", tools],
       ["jobs", options.jobs ?? jobs],
       ["shell", shell],
+      ...(options.more ?? []),
     ],
     script,
     { dir, ...(options.handlers === undefined ? {} : { handlers: options.handlers }) },

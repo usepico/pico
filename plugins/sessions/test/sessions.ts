@@ -25,7 +25,7 @@ import { titles } from "@usepico/titles";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
-import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { type Entry, Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { settingsMount } from "@usepico/settings/testing";
 import { workspaces } from "@usepico/workspaces";
 
@@ -120,20 +120,25 @@ export const WorkApi = Plugin.api("acme/work", {
 });
 
 const work = Plugin.define(WorkApi, {
-  requires: [JobsApi],
+  requires: [JobsApi, TranscriptApi],
   setup: () =>
     Effect.succeed({
       begin: {
         run: ({ id, session }) =>
-          Effect.as(
-            Actions.call(JobsApi.actions.start, {
+          Effect.gen(function* () {
+            const { last } = yield* Actions.call(TranscriptApi.actions.read, {
+              session,
+              limit: 1,
+            });
+            yield* Actions.call(JobsApi.actions.start, {
               id,
               session,
               title: "tests",
+              start: last ?? Seq.make(0),
               cancel: WorkApi.actions.stop.name,
-            }),
-            null,
-          ),
+            });
+            return null;
+          }),
       },
       end: {
         run: ({ id, report }) =>

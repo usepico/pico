@@ -135,7 +135,7 @@ it.live(
 );
 
 it.live(
-  "tells every stream on a folder that it could not be watched again, so each lists it again every 5 seconds",
+  "tells every stream on a folder that it could not be opened again, so each opens it again",
   () =>
     withFilesUi(({ dir }) =>
       Effect.gen(function* () {
@@ -147,16 +147,16 @@ it.live(
         const list = yield* listed(folder);
         yield* file.next(0, "1 second", () => true);
         yield* list.next(0, "1 second", () => true);
-        seen.failing = true;
+        seen.throwOnce = true;
         yield* replaceFolder(folder, "x");
         yield* Effect.sleep("600 millis");
         yield* Effect.promise(() => appendFile(`${folder}/f`, "abc"));
         yield* file.next(
           1,
-          "8 seconds",
+          "3 seconds",
           (item) => item._tag === "Found" && item.file.kind === "file" && item.file.size === 4,
         );
-        yield* list.next(1, "8 seconds", ({ entries }) => entries[0]?.size === 4);
+        yield* list.next(1, "3 seconds", ({ entries }) => entries[0]?.size === 4);
       }),
     ),
   30_000,

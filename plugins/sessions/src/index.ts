@@ -16,7 +16,7 @@ import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { delivery } from "./delivery.ts";
 import { sessionLocks } from "./locks.ts";
-import { marksAfter, parentLives, questionOf } from "./marks.ts";
+import { marksAfter, newestBefore, newestEntry, parentLives, questionOf } from "./marks.ts";
 import { reportText, spawnText, subAgentPart } from "./model-text.ts";
 import { endStateOf, periods } from "./periods.ts";
 import { childRows } from "./rows.ts";
@@ -56,15 +56,29 @@ export const sessions = Plugin.define(SessionsApi, {
           const { closed, open } = periods(yield* marksAfter(child, row.reported));
           const waiting = (yield* questionOf(child)) !== undefined;
           for (const period of closed) {
-            const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));
+            const job = yield* Effect.orDie(
+              store.ensureOpen(
+                child,
+                yield* freshJob,
+                null,
+                yield* newestBefore(row.parent, period.began),
+              ),
+            );
             if (!(yield* startJob(row.parent, job))) return false;
             yield* finish(job.job, endStateOf(period.end), reportText(child, period.runs, waiting));
             yield* Effect.orDie(store.reported(child, period.settled));
           }
-          if (open)
+          if (open !== undefined)
             return yield* startJob(
               row.parent,
-              yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null)),
+              yield* Effect.orDie(
+                store.ensureOpen(
+                  child,
+                  yield* freshJob,
+                  null,
+                  yield* newestBefore(row.parent, open.began),
+                ),
+              ),
             );
           return true;
         });
@@ -136,6 +150,7 @@ export const sessions = Plugin.define(SessionsApi, {
         spawn: {
           run: ({ prompt, cwd, session: parent, id, model, title }) =>
             Effect.gen(function* () {
+              const start = yield* newestEntry(parent);
               if (!(yield* isDirectory(cwd))) return { _tag: "CwdNotFound", cwd } as const;
               const parentModel = yield* Actions.call(LoopApi.actions.model, { session: parent });
               if (!("model" in parentModel))
@@ -172,12 +187,17 @@ export const sessions = Plugin.define(SessionsApi, {
                   const root = (yield* Effect.orDie(store.child(parent)))?.root ?? parent;
                   const job = yield* freshJob;
                   yield* Effect.orDie(
-                    store.spawned({ child, parent, root, reported: Seq.make(0) }, job, prompt),
+                    store.spawned(
+                      { child, parent, root, reported: Seq.make(0) },
+                      job,
+                      prompt,
+                      start,
+                    ),
                   );
                   children.add(child);
                   everChildren.add(child);
                   yield* giveTitle(child, title, prompt);
-                  const open = { child, job, prompt };
+                  const open = { child, job, prompt, start };
                   if (
                     !(yield* dropped(parent, open, Seq.make(0))) &&
                     !(yield* deliver(parent, open, prompt)) &&
@@ -195,6 +215,7 @@ export const sessions = Plugin.define(SessionsApi, {
         send: {
           run: ({ child: id, prompt, session }) =>
             Effect.gen(function* () {
+              const start = yield* newestEntry(session);
               const row = yield* rows.rowOf(id, gone);
               if (row?.parent !== session) return { _tag: "NotYourChild", child: id } as const;
               const { child } = row;
@@ -202,7 +223,7 @@ export const sessions = Plugin.define(SessionsApi, {
                 Effect.gen(function* () {
                   if (!(yield* reconcile(child))) return false;
                   const fresh = yield* freshJob;
-                  const open = yield* Effect.orDie(store.ensureOpen(child, fresh, prompt));
+                  const open = yield* Effect.orDie(store.ensureOpen(child, fresh, prompt, start));
                   return open.job === fresh
                     ? yield* deliver(session, open, prompt)
                     : yield* sendTo(session, child, InputId.make(yield* newUlid), prompt);

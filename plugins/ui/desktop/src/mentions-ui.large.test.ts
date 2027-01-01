@@ -253,17 +253,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* press("ControlOrMeta+z");
         yield* clear;
 
-        yield* promise(() =>
-          field.evaluate((element, text) => {
-            const data = new DataTransfer();
-            data.setData("text/plain", text);
-            element.dispatchEvent(
-              new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
-            );
-          }, "[@mystery](mention:acme/gone/thing?id=7)"),
-        );
-        yield* shape("[mystery]");
-        yield* clear;
+        for (const [label, shown] of [
+          ["mystery", "mystery"],
+          ["%5Bid%5D.tsx", "[id].tsx"],
+        ] as const) {
+          yield* promise(() =>
+            field.evaluate((element, text) => {
+              const data = new DataTransfer();
+              data.setData("text/plain", text);
+              element.dispatchEvent(
+                new ClipboardEvent("paste", {
+                  clipboardData: data,
+                  bubbles: true,
+                  cancelable: true,
+                }),
+              );
+            }, `[@${label}](mention:acme/gone/thing?id=7)`),
+          );
+          yield* shape(`[${shown}]`);
+          yield* clear;
+        }
 
         yield* pick("@harbor-r");
         yield* type("kept");

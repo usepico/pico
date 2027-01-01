@@ -520,6 +520,7 @@ describe("a bash call that lost its result in a restart", () => {
             cwd,
             timeout: 300,
             session: S1,
+            start: 0,
             started: Date.now(),
             call: "call_1",
           }),

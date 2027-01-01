@@ -14,7 +14,7 @@ import styles from "../files.module.css";
 
 const Message = UiSchema.TaggedEnum({ Drawn: { url: Schema.String }, Broken: {} });
 
-// macOS reports a file open for writing only at its first write and at its close (issue #648), so a cut picture waits 3 s.
+// A picture still being written is cut when it is read, and the next look at the file comes within 2 s, so a cut picture waits 3 s before it counts as broken.
 const patience = "3 seconds";
 
 const drawing = (file: typeof FileOnDisk.Type, data: Uint8Array, patient: boolean) =>

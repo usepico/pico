@@ -87,10 +87,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* open("harbor.patch");
         const regions = page.getByRole("region", { name: /^Diff of / });
-        yield* promise(() => regions.first().waitFor());
-        const headers = yield* promise(() =>
-          page.locator("p:has(+ [role=region]), p:has(b)").allInnerTexts(),
+        yield* settled(
+          promise(() => regions.count()),
+          (count) => count > 0,
         );
+        const headers = yield* promise(() => page.getByTestId("diff-ui/header").allInnerTexts());
         expect(headers).toStrictEqual([
           "Modified assets/logo.png",
           "Added src/crane.ts",
@@ -105,7 +106,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(
           yield* promise(() =>
             dock
-              .locator("[data-sign]")
+              .getByTestId("diff-ui/row")
               .evaluateAll((rows) =>
                 rows.map(
                   (row) =>
@@ -115,13 +116,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         ).toStrictEqual(["del -1", "del -2", "ins +1", "ins +2", "div  3", "div  4", "div  5"]);
 
-        const keyword = dock.locator("div[data-sign=' '] span span", { hasText: "export" }).first();
+        const dockRows = dock.getByTestId("diff-ui/row");
+        const keyword = dockRows
+          .and(page.locator('[data-sign=" "]'))
+          .filter({ hasText: "export function dock" })
+          .getByText("export", { exact: true });
         yield* settled(
           promise(() => keyword.count()),
           (count) => count > 0,
         );
         expect(yield* colorOf(keyword)).toBe(yield* probe("var(--syntax-keyword)"));
-        const mixed = dock.locator("ins span span", { hasText: "export" }).first();
+        const mixed = dockRows
+          .and(page.locator('[data-sign="+"]'))
+          .filter({ hasText: "berths = 14" })
+          .getByText("export", { exact: true });
         expect(yield* colorOf(mixed)).toBe(
           yield* probe("color-mix(in oklab, var(--syntax-keyword) 55%, var(--foreground))"),
         );
@@ -157,7 +165,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .click(),
         );
         const source = page.getByRole("region", { name: "harbor.patch", exact: true });
-        const added = source.locator("span span", { hasText: "src/dock.ts" }).last();
+        const added = source
+          .getByTestId("files-ui/chunk")
+          .getByText("b/src/dock.ts", { exact: true });
         yield* settled(
           promise(() => added.count()),
           (count) => count > 0,
@@ -173,11 +183,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByRole("region", { name: "Diff of src/dock.ts" }).waitFor());
 
         yield* open("spaced.patch");
-        const spaced = page.locator("p:has(b):visible");
-        yield* promise(() => spaced.first().waitFor());
-        expect(yield* promise(() => spaced.first().innerText())).toBe(
-          "Renamed  lead.txt → new.txt",
-        );
+        const spaced = page.getByTestId("diff-ui/header").filter({ visible: true });
+        yield* promise(() => spaced.waitFor());
+        expect(yield* promise(() => spaced.innerText())).toBe("Renamed  lead.txt → new.txt");
 
         yield* open("mails.patch");
         yield* promise(() => page.getByText("Subject: [PATCH 1/2] Raise the berths").waitFor());
@@ -189,7 +197,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() =>
             page
               .getByRole("region", { name: /^Diff of / })
-              .locator("[data-sign]")
+              .getByTestId("diff-ui/row")
               .count(),
           ),
         ).toBe(3);
@@ -199,7 +207,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => marks.waitFor());
         expect(
           yield* promise(() =>
-            marks.locator("[data-sign]").evaluateAll((rows) => rows.map((row) => row.textContent)),
+            marks
+              .getByTestId("diff-ui/row")
+              .evaluateAll((rows) => rows.map((row) => row.textContent)),
           ),
         ).toStrictEqual([" first", "--- dashes", "+++ plus", "+tab\there"]);
 
@@ -226,16 +236,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* open("annot.patch");
         yield* promise(() =>
-          page
-            .getByText("\\ IMPORTANT unparsed annotation")
-            .locator("visible=true")
-            .first()
-            .waitFor(),
+          page.getByText("\\ IMPORTANT unparsed annotation").locator("visible=true").waitFor(),
         );
         yield* open("nested.diff");
         const nested = page.getByRole("region", { name: "Diff of notes.diff" });
         yield* promise(() => nested.waitFor());
-        const removedInserted = nested.locator("del span span", { hasText: "old line" }).first();
+        const removedInserted = nested
+          .getByTestId("diff-ui/row")
+          .and(page.locator('[data-sign="-"]'))
+          .getByText("old line");
         yield* settled(
           promise(() => removedInserted.count()),
           (count) => count > 0,
@@ -297,7 +306,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           startSampling(page, "frames", () => {
             const rows = [
               ...document.querySelectorAll(
-                "[role=region][aria-label='Diff of src/frames.ts'] [data-sign]",
+                "[role=region][aria-label='Diff of src/frames.ts'] [data-testid='diff-ui/row']",
               ),
             ];
             if (rows.length === 0) return undefined;
@@ -308,7 +317,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page.getByRole("button", { name: "frames.patch", exact: true }).click(),
         );
-        const rows = page.locator("[role=region][aria-label='Diff of src/frames.ts'] [data-sign]");
+        const rows = page
+          .getByRole("region", { name: "Diff of src/frames.ts" })
+          .getByTestId("diff-ui/row");
         yield* settled(
           promise(() => rows.count()),
           (count) => count === 7,
@@ -322,7 +333,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           startSampling(page, "changed", () => {
             const rows = [
               ...document.querySelectorAll(
-                "[role=region][aria-label='Diff of src/frames.ts'] [data-sign]",
+                "[role=region][aria-label='Diff of src/frames.ts'] [data-testid='diff-ui/row']",
               ),
             ];
             if (rows.length === 0) return undefined;

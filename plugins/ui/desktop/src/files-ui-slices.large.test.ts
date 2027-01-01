@@ -41,25 +41,26 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const pane = page.locator(
           '[role=region][tabindex="0"][aria-label="long.ts"] >> visible=true',
         );
-        yield* promise(() => pane.locator("pre:not([aria-hidden])").waitFor());
+        yield* promise(() => pane.getByTestId("files-ui/text").waitFor());
         yield* promise(() =>
           pane.evaluate((each) => {
             each.scrollTop = each.scrollHeight;
           }),
         );
         const tail = yield* promise(() =>
-          pane.locator("pre:not([aria-hidden]) > span:last-child").evaluate(async (chunk) => {
-            const until = performance.now() + 20_000;
-            while (chunk.querySelector("span") === null && performance.now() < until)
-              await new Promise((resolve) => requestAnimationFrame(resolve));
-            return [...chunk.querySelectorAll("span")].map((each) => each.textContent?.trim());
-          }),
+          pane
+            .getByTestId("files-ui/chunk")
+            .filter({ hasText: "lastLine" })
+            .evaluate(async (chunk) => {
+              const until = performance.now() + 20_000;
+              while (chunk.querySelector("span") === null && performance.now() < until)
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+              return [...chunk.querySelectorAll("span")].map((each) => each.textContent?.trim());
+            }),
         );
         expect(tail).toContain("export");
         expect(tail).toContain('"end"');
-        expect(yield* promise(() => pane.locator("pre:not([aria-hidden])").textContent())).toBe(
-          body,
-        );
+        expect(yield* promise(() => pane.getByTestId("files-ui/text").textContent())).toBe(body);
       }).pipe(Effect.scoped),
     240_000,
   );

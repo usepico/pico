@@ -58,6 +58,7 @@ export const DiffComponent = Html.component({
     return h.div.class(styles.diff).children(
       h.p
         .class(styles.header)
+        .attr("data-testid", "diff-ui/header")
         .children(
           change !== undefined && [
             h.b.class(styles.change).attr("data-change", change).children(labels[change]),

@@ -16,6 +16,7 @@ const chunked = (text: string) => {
     const end = newline === -1 ? text.length : newline + 1;
     const element = document.createElement("span");
     element.className = styles.chunk ?? "";
+    element.dataset["testid"] = "files-ui/chunk";
     element.textContent = text.slice(start, end);
     chunks.push({ element, start, end });
     start = end;

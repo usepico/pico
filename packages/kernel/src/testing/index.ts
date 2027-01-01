@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -41,11 +42,7 @@ export const tempDir = Effect.gen(function* () {
 }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
 const makeDirectories = (paths: ReadonlyArray<string>) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) =>
-    Effect.forEach(paths, (path) => fs.makeDirectory(path, { recursive: true }), {
-      discard: true,
-    }),
-  ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+  Effect.sync(() => paths.forEach((path) => mkdirSync(path, { recursive: true })));
 
 // Boots plugins with their data under dir/<name>, and user and homedir under dir unless given, beside
 // test/ui, which requires every one of them and the kernel, registers handlers, and runs script once

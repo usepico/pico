@@ -84,4 +84,12 @@ describe("Sqlite.open", () => {
         expect((yield* opened(dir)).rows).toEqual([{ text: "first" }]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
+
+  it.effect("dies, naming the file, when the file to claim does not exist", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(Effect.scoped(Sqlite.open(":memory:", notes)));
+      expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+      expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(":memory:");
+    }),
+  );
 });

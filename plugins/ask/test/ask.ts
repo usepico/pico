@@ -107,9 +107,15 @@ export const userTexts = (input: {
 // The ask the conversation still shows, read from the entries as the requirement words it: the
 // newest ask that no rewind hides and no message that is not a notice follows.
 export const openAsk = (entries: ReadonlyArray<Entry>) => {
-  const rewinds = entries.flatMap(({ seq, kind, data }) =>
-    kind === "rewind" ? [{ from: (data as { input: number }).input, to: seq }] : [],
-  );
+  // The conversation goes on after the entry a rewind names, so what it hides is what was hidden as of
+  // that entry and everything between that entry and the rewind.
+  const hiddenAt = (at: number): ReadonlyArray<{ from: number; to: number }> => {
+    const rewind = entries.findLast(({ seq, kind }) => kind === "rewind" && seq <= at);
+    if (rewind === undefined) return [];
+    const after = (rewind.data as { after: number }).after;
+    return [...hiddenAt(after), { from: after + 1, to: rewind.seq }];
+  };
+  const rewinds = hiddenAt(Infinity);
   const shown = entries.filter(
     ({ seq, kind }) =>
       kind !== "rewind" && !rewinds.some(({ from, to }) => from <= seq && seq < to),

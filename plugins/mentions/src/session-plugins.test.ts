@@ -13,7 +13,7 @@ import { Actions } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { rewind } from "@usepico/rewind";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { writeMention } from "./api.ts";
 import {
   S1,
@@ -98,7 +98,7 @@ describe("with pico/compaction, pico/fold, pico/aside and pico/rewind on", () =>
           if (sent._tag !== "Sent") return yield* Effect.die("the input was not sent");
           yield* until(S1, runEnds(2));
           const before = yield* rendered;
-          yield* Actions.call(RewindApi.actions.to, { session: S1, input: sent.seq });
+          yield* rewindBefore(S1, sent.seq);
           return { before, after: yield* rendered };
         }),
       );

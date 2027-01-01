@@ -4,7 +4,7 @@ import { Actions } from "@usepico/kernel-api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { answer } from "@usepico/models/testing";
 import { rewind } from "@usepico/rewind";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import { SessionsApi } from "@usepico/sessions/api";
 import {
   boot,
@@ -91,10 +91,7 @@ describe("pico/stats/report", () => {
             yield* completed(models, "compaction", costing(used(100), 0.34), S1);
             yield* chatted(models, costing(used(100), 5), S2, 1);
             const before = costsBySession(yield* report({ by: ["session"] }));
-            const rewound = yield* Actions.call(RewindApi.actions.to, {
-              session: S1,
-              input: second,
-            });
+            const rewound = yield* rewindBefore(S1, second);
             const spawned = yield* Actions.call(SessionsApi.actions.spawn, {
               prompt: "help",
               cwd: dir,

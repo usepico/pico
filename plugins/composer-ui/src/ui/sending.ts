@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { type InputId, LoopApi } from "@usepico/loop/api";
 import { RewindUiApi } from "@usepico/rewind-ui/api";
-import type { SessionId } from "@usepico/transcript/api";
+import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   Daemon,
   type Draft,
@@ -84,10 +84,27 @@ export const makeSend = (
         const started = yield* start(session, true);
         const references = yield* Fiber.join(adding);
         if (replaces !== undefined) {
-          const taken = yield* daemon
-            .call(RewindUiApi.actions["take-back"], { session: started, input: replaces })
+          const {
+            entries: [edited, before],
+          } = yield* daemon
+            .call(TranscriptApi.actions.read, {
+              session: started,
+              before: Seq.make(replaces + 1),
+              order: "desc",
+              limit: 2,
+            })
             .pipe(Effect.mapError(failedSend));
-          if (taken._tag === "NotAnInput")
+          const taken =
+            edited?.seq !== replaces || before === undefined
+              ? ({ _tag: "NotAPlace" } as const)
+              : yield* daemon
+                  .call(RewindUiApi.actions["take-back"], {
+                    session: started,
+                    id,
+                    after: before.seq,
+                  })
+                  .pipe(Effect.mapError(failedSend));
+          if (taken._tag === "NotAPlace")
             return yield* Effect.fail({
               reason: "the message to edit is no longer in the session",
               refused: [],

@@ -7,7 +7,7 @@ import { JobsApi } from "@usepico/jobs/api";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { type ScriptedModels } from "@usepico/models/testing";
 import { rewind } from "@usepico/rewind";
-import { RewindApi } from "@usepico/rewind/api";
+import { rewindBefore } from "@usepico/rewind/testing";
 import type { Entry } from "@usepico/transcript/api";
 import {
   answer,
@@ -84,7 +84,7 @@ const scenario = (restart: "never" | "after the job" | "in the foreground") =>
       )?.seq;
       if (b === undefined) return yield* Effect.die("B was not written");
       const listed = yield* newJob;
-      yield* Actions.call(RewindApi.actions.to, { session: S1, input: b });
+      yield* rewindBefore(S1, b);
       const before = seen.length;
       yield* sendC;
       yield* polled(Effect.sync(() => (seen.length > before ? true : undefined)));

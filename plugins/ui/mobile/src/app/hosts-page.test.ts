@@ -61,6 +61,7 @@ const ready = (
   pending: pending === null ? null : { name: pending },
   bar: "none",
   sheet: false,
+  form: false,
 });
 
 const shows = (view: HostsView) =>
@@ -135,6 +136,20 @@ describe("the app's own page while it is only the bar", () => {
         .expect(HtmlLocator.role("heading", { name: "Harbor Current" }))
         .toBeAbsent()
         .expect(Locator.text("Removed lab. Its sessions stay there."))
+        .toBeAbsent()
+        .expect(button("Add a host"))
+        .toBeAbsent();
+      expect(scene).toBeDefined();
+    }),
+  );
+});
+
+describe("the app's own page while the form that adds a host opens or closes over the bar", () => {
+  it.effect("draws no Hosts screen under it", () =>
+    Effect.gen(function* () {
+      const scene = yield* shows({ ...ready([harbor, gpu], h1), form: true } as HostsView);
+      scene
+        .expect(HtmlLocator.role("heading", { name: "Harbor Current" }))
         .toBeAbsent()
         .expect(button("Add a host"))
         .toBeAbsent();

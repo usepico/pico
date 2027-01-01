@@ -28,6 +28,7 @@ const appShell = Effect.gen(function* () {
       pending: null,
       bar: "none",
       sheet: false,
+      form: false,
     }),
     changes: Stream.never,
     add: (pairing) =>

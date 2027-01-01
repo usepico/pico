@@ -1489,7 +1489,7 @@ catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "goes to the
 [[mutant]]
 id = "hosts page: the screen draws over the bar"
 file = 'plugins/ui/mobile/src/app/view/hosts.ts'
-find = '(view._tag === "Ready" && view.bar !== "none")'
+find = '(view._tag === "Ready" && (view.bar !== "none" || view.form))'
 replace = 'false'
 catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "shows no screen, no start screen and no notice of a removal" }
 
@@ -1730,3 +1730,10 @@ file = 'plugins/ui/mobile/src/app/view/bar.ts'
 find = 'OpenHostsScreen.make({ form: true })'
 replace = 'OpenHostsScreen.make({ form: false })'
 catcher = { test = 'plugins/ui/mobile/src/app/bar.test.ts', title = "goes to the Hosts screen on Manage, and to its form on Add a host" }
+
+[[mutant]]
+id = "phone app: the Hosts screen shows under the form that adds a host"
+file = 'plugins/ui/mobile/src/app/view/hosts.ts'
+find = '(view.bar !== "none" || view.form)'
+replace = 'view.bar !== "none"'
+catcher = { test = 'plugins/ui/mobile/src/app/hosts-page.test.ts', title = "draws no Hosts screen under it" }

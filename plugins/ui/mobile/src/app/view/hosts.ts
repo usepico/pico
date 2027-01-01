@@ -106,7 +106,8 @@ export const HostsPage = Html.component({
   },
   view: (h, model) => {
     const view = Option.getOrUndefined(AsyncResult.value(h.queries.hosts));
-    if (view === undefined || (view._tag === "Ready" && view.bar !== "none")) return h.div;
+    if (view === undefined || (view._tag === "Ready" && (view.bar !== "none" || view.form)))
+      return h.div;
     const body = (() => {
       switch (view._tag) {
         case "Home":

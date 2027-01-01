@@ -111,13 +111,13 @@ public final class HostScreen: UIViewController {
     // up. When it does not, it is out of sight and takes no touch, and the page's layer stays for the sheet.
     var barVisible: Bool {
         guard pageIsBar, !keyboard, let target else { return false }
-        return views[target]?.root.showsBar ?? true
+        return liveView(target)?.root.showsBar ?? true
     }
 
     var pendingName: String? { pending?.removed.host.name }
 
     func isShown(_ host: HostViewController) -> Bool {
-        host.hostId == target && !appPageVisible
+        host.hostId == target && liveView(host.hostId) === host && !appPageVisible
     }
 
     // The host is in front when the app is active, it shows, and the app's own page is closed.
@@ -268,7 +268,9 @@ public final class HostScreen: UIViewController {
 
     func remember(marks: [String: [UIImage]]) {
         self.marks = marks
-        if waitingPlaceholder.isHidden == false, let target { show(placeholder: waitingPlaceholder, for: target) }
+        for placeholder in [waitingPlaceholder] + sidePlaceholders where !placeholder.isHidden {
+            if let id = placeholder.host { show(placeholder: placeholder, for: id) }
+        }
     }
 
     @objc private func keyboardShown() {
@@ -444,7 +446,7 @@ public final class HostScreen: UIViewController {
     }
 
     public override var childForStatusBarStyle: UIViewController? {
-        appPageVisible ? appPage : target.flatMap { views[$0] }
+        appPageVisible ? appPage : target.flatMap(liveView)
     }
 
     public override var childForStatusBarHidden: UIViewController? { childForStatusBarStyle }
@@ -632,7 +634,7 @@ public final class HostScreen: UIViewController {
     @objc private func resigned() {
         endSwipe()
         for host in views.values { host.pages.front(false) }
-        views[target ?? ""]?.ask()
+        target.flatMap(liveView)?.ask()
         // The page may still be handing over, and the app is suspended soon after it leaves the front.
         background = UIApplication.shared.beginBackgroundTask { [self] in endBackground() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [self] in endBackground() }

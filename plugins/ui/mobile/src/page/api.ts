@@ -67,6 +67,9 @@ export const HostsView = Schema.Union([
     bar: Schema.Literals(["none", "away", "shown"]),
     // True while the sheet of hosts is open over the bar. The app decides, since VoiceOver's escape gesture closes it too.
     sheet: Schema.Boolean,
+    // True while the form that adds a host is open over the bar or the sheet. The page draws no screen under it, so that the
+    // Hosts screen does not show while the form opens or closes.
+    form: Schema.Boolean,
   }),
   // The list is in the keychain and could not be read, or is damaged. Nothing was changed.
   Schema.TaggedStruct("Unreadable", { problem: Schema.String }),

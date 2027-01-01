@@ -69,6 +69,7 @@ final class HostsPlugin: CAPPlugin, CAPBridgedPlugin {
                 state["pending"] = screen.pendingName.map { ["name": $0] } ?? NSNull()
                 state["bar"] = !screen.pageIsBar ? "none" : screen.barVisible ? "shown" : "away"
                 state["sheet"] = screen.sheetOpen
+                state["form"] = screen.cover == .form
                 return state
             }
         }

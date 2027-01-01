@@ -32,6 +32,7 @@ const ready = (bar: "none" | "shown" | "away", hosts = [row(hostId, "Harbor")]) 
   pending: null,
   bar,
   sheet: false,
+  form: false,
   hosts,
 });
 

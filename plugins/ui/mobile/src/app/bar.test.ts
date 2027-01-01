@@ -46,6 +46,7 @@ const ready = (
   pending: null,
   bar,
   sheet,
+  form: false,
 });
 
 const shows = (view: HostsView) =>

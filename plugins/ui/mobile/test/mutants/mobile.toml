@@ -1880,10 +1880,17 @@ replace = 'const mark = "idle";'
 catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "says each state in its words, with the icon that goes with it" }
 
 [[mutant]]
-id = "phone say: a wait can be negative"
+id = "phone say: a wait of a minute is not written yet"
 file = 'plugins/ui/mobile/src/app/view/say.ts'
-find = 'Math.max(0, now - since)'
-replace = 'now - since'
+find = 'if (minutes < 1) return "just now";'
+replace = 'if (minutes < 2) return "just now";'
+catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "writes how long a session waits, and never a negative time" }
+
+[[mutant]]
+id = "phone say: a host's clock ahead writes a negative wait"
+file = 'plugins/ui/mobile/src/app/view/say.ts'
+find = 'if (minutes < 1) return "just now";'
+replace = 'if (minutes === 0) return "just now";'
 catcher = { test = 'plugins/ui/mobile/src/app/view/say.test.ts', title = "writes how long a session waits, and never a negative time" }
 
 [[mutant]]
@@ -2389,3 +2396,24 @@ file = 'plugins/ui/mobile/src/page/stack/stack.ts'
 find = 'moved: pages.flatMap(({ page, tab }) => (tab === undefined ? [] : [{ id: page.id, tab }])),'
 replace = 'moved: [],'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "names the pages that follow the draft and keeps the others as they were, each page with its id" }
+
+[[mutant]]
+id = "phone bar: the badge of a host draws no number"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '.children(badgeText(count)),'
+replace = '.children(""),'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "puts a badge with the number of waiting sessions on a host's icon and says it to VoiceOver" }
+
+[[mutant]]
+id = "phone bar: the badge of +N draws the count of one host"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '.children(badgeText(hiddenWaiting)),'
+replace = '.children(badgeText(1)),'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "writes 99+ above 99, and carries the sum of the hosts behind +N" }
+
+[[mutant]]
+id = "phone bar: the badge writes a hundred as it is"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '.children(badgeText(count)),'
+replace = '.children(String(count)),'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "writes 99+ above 99, and carries the sum of the hosts behind +N" }

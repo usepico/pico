@@ -66,7 +66,9 @@ describe("what the bar says of the other hosts", () => {
           .expect(button("gpu-box. 2 need you"))
           .toExist()
           .expect(button("lab. 2 running"))
-          .toExist();
+          .toExist()
+          .expect(Locator.className("pico-badge"))
+          .toHaveText("2");
       }),
   );
 
@@ -81,9 +83,17 @@ describe("what the bar says of the other hosts", () => {
         4: connected([asked("a", 3)]),
         5: connected([asked("b", 2), asked("c", 1)]),
       });
-      scene.expect(button("2 more hosts. 3 need you")).toExist();
+      scene
+        .expect(button("2 more hosts. 3 need you"))
+        .toExist()
+        .expect(Locator.className("pico-badge"))
+        .toHaveText("3");
       const big = yield* shows(2, { 1: connected(many) });
-      big.expect(button("gpu-box. 100 need you")).toExist();
+      big
+        .expect(button("gpu-box. 100 need you"))
+        .toExist()
+        .expect(Locator.className("pico-badge"))
+        .toHaveText("99+");
     }),
   );
 

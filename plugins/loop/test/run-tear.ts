@@ -44,7 +44,7 @@ if (flag === "--replay") {
   if (replayToken === undefined) throw new Error("usage: bun run tear:loop [--replay <token>]");
   const { status, output, how } = tear(["--test", "interrupt-vs-send", "--replay", replayToken]);
   say(output);
-  if (status !== 0 && output.trim() === "") say(`tear: ${how}`);
+  if (status !== 0) say(`tear: ${how}`);
   process.exit(status);
 }
 
@@ -66,9 +66,13 @@ const { status, output, seconds, token, how } = tear([
 say(output);
 const failedAt = / (\d+)\/(\d+) passed, 1 failed/u.exec(output)?.[2];
 if (status === 0) say(`tear: ${trials} trials passed in ${seconds} s`);
-else if (token !== undefined)
+else {
   say(
-    `tear: trial ${failedAt} of ${trials} failed, after ${seconds} s. To replay it, run this in a checkout of the same commit:\n  bun run tear:loop --replay ${token}`,
+    `tear: ${how} after ${seconds} s${failedAt === undefined ? "" : `, at trial ${failedAt} of ${trials}`}`,
   );
-else say(`tear: ${how} after ${seconds} s`);
+  if (token !== undefined)
+    say(
+      `To replay it, run this in a checkout of the same commit:\n  bun run tear:loop --replay ${token}`,
+    );
+}
 process.exit(status);

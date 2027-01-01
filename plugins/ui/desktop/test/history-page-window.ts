@@ -114,7 +114,12 @@ export const titlesAre = (
   );
 
 export const press1 = (window: Window, name: string) =>
-  promise(() => window.page.getByRole("button", { name, exact: true }).first().click());
+  promise(() =>
+    window.page
+      .getByTestId("history-ui/show")
+      .filter({ hasText: new RegExp(`^${name}$`, "u") })
+      .click(),
+  );
 
 export const pressed = ({ page }: Window, name: string) =>
   page.getByRole("button", { name, exact: true }).getAttribute("aria-pressed");

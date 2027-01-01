@@ -6,9 +6,11 @@ import { promise, settled } from "../test/layout-window.ts";
 import { asking, FirstParty } from "../test/pico.ts";
 import { needsYouFirst } from "../test/row-plugins.ts";
 import { pointerAway, treeOf } from "../test/session-menus.ts";
+import { openerOf, rowOf } from "../test/session-tree.ts";
 import {
   drawn,
   drawnCount,
+  heading,
   moreOf,
   idle,
   idOf,
@@ -43,7 +45,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(before).toHaveLength(5);
         expect(yield* headings(window)).toStrictEqual(["harbor"]);
         const target = before[3] as string;
-        const row = treeOf(window).locator(`li:has(button[data-session="${target}"])`);
+        const row = rowOf(treeOf(window), target);
 
         yield* record(window);
         yield* promise(() => row.hover());
@@ -89,9 +91,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         // A click at the point where the pointer is opens the session that was under it.
         yield* promise(() => window.page.mouse.click(point.x, point.y));
         yield* settled(
-          promise(() =>
-            treeOf(window).locator(`[title$="${target}"] > button`).getAttribute("aria-current"),
-          ),
+          promise(() => openerOf(treeOf(window), target).getAttribute("aria-current")),
           (current) => current === "true",
           "30 seconds",
         );
@@ -114,7 +114,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         const tree = treeOf(window);
         yield* promise(async () => {
-          await tree.locator("h2 button").first().click({ button: "right" });
+          await heading(window).click({ button: "right" });
           await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
         });
         yield* drawnCount(window, 0);

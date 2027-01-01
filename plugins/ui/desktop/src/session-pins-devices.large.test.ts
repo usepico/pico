@@ -8,6 +8,7 @@ import { promise, settled, statusOf } from "../test/layout-window.ts";
 import { failing, FirstParty } from "../test/pico.ts";
 import { drawn, idle, idOf, markOf, openWindow, start } from "../test/session-folding.ts";
 import { noticeOf, pointerAway, treeOf } from "../test/session-menus.ts";
+import { rowOf } from "../test/session-pins.ts";
 import { choose, pickFromMenu, pinnedRows, sessionsPinned } from "../test/session-pins.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -57,8 +58,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* disconnected("Disconnected");
         yield* pickFromMenu(online, d, "Pin");
         yield* sessionsPinned(online, [b, d]);
-        yield* promise(() => treeOf(cut).locator("li").first().hover());
         const held = yield* drawn(cut);
+        yield* promise(() => rowOf(cut, held[0] ?? "").hover());
         yield* proxy.restore;
         yield* disconnected("Connected");
         yield* idle(cut, 2500);

@@ -17,7 +17,7 @@ import {
   startDaemon,
 } from "../test/pico.ts";
 import { pointerAway, treeOf } from "../test/session-menus.ts";
-
+import { foldTestId, openerOf, openerTestId, rowOf } from "../test/session-tree.ts";
 import {
   model,
   question,
@@ -129,9 +129,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const [f0, f1] = others.slice(5) as [string, string];
 
         yield* record(window);
-        const row = treeOf(window).locator(
-          `li:has(button[data-session="${(yield* drawn(window))[2]}"])`,
-        );
+        const row = rowOf(treeOf(window), (yield* drawn(window))[2] ?? "");
         yield* promise(() => row.hover());
         yield* mark(window, "hover");
         const before = yield* drawn(window);
@@ -272,10 +270,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(atEnd).toMatchObject({ overlap: false });
 
         // The pill stays clear of the Undo notice that an archive leaves below the list.
+        const bottom = (yield* drawn(window)).at(-1) ?? "";
         yield* promise(() =>
-          page
-            .locator('nav[aria-label="Sessions"] button[aria-label^="Archive"]')
-            .last()
+          rowOf(treeOf(window), bottom)
+            .getByRole("button", { name: /^Archive/ })
             .click({ force: true }),
         );
         const undo = treeOf(window).getByRole("button", { name: "Undo" });
@@ -389,7 +387,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(true);
 
         // A row that loses its mark stays while it has the focus, and goes when the focus does.
-        const row = treeOf(window).locator(`[title$="${asked}"] > button`);
+        const row = openerOf(treeOf(window), asked);
         yield* promise(() => row.focus());
         yield* script("pico/loop/interrupt", { session: asked });
         yield* settled(markOf(window, asked), (mark) => mark !== "running", "30 seconds");
@@ -428,12 +426,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ) =>
           promise(() => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [...points] }));
         const sizes = yield* promise(() =>
-          treeOf(window).evaluate((tree) => ({
-            heading: tree.querySelector("h2 button")?.getBoundingClientRect().height,
-            row: tree.querySelector("li > div > button[data-session]")?.getBoundingClientRect()
-              .height,
-            more: tree.querySelector("button[data-more]")?.getBoundingClientRect().height,
-          })),
+          treeOf(window).evaluate(
+            (tree, ids) => ({
+              heading: tree.querySelector(`[data-testid="${ids.fold}"]`)?.getBoundingClientRect()
+                .height,
+              row: tree.querySelector(`[data-testid="${ids.opener}"]`)?.getBoundingClientRect()
+                .height,
+              more: tree.querySelector("button[data-more]")?.getBoundingClientRect().height,
+            }),
+            { fold: foldTestId, opener: openerTestId },
+          ),
         );
         expect(sizes).toStrictEqual({ heading: 44, row: 44, more: 44 });
         // Nothing else says that a heading folds where no pointer hovers.
@@ -498,26 +500,29 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "60 seconds",
         );
         yield* pointerAway(window, treeOf(window));
-        yield* promise(() => heading(window).click());
+        yield* promise(() => heading(window, "A workspace with a name").click());
         yield* pointerAway(window, treeOf(window));
         yield* drawnCount(window, 0);
         for (const width of [200, 256]) {
           const fit = yield* promise(() =>
-            treeOf(window).evaluate((tree, width) => {
-              (tree as HTMLElement).style.width = `${width}px`;
-              const list = tree.querySelector("section")?.parentElement;
-              const button = tree.querySelector("h2 button");
-              const counts = button?.lastElementChild?.getBoundingClientRect();
-              const box = list?.getBoundingClientRect();
-              const name = button?.querySelector("span")?.getBoundingClientRect();
-              return {
-                sideways: (list?.scrollWidth ?? 0) > (list?.clientWidth ?? 0),
-                countsInside:
-                  counts !== undefined && box !== undefined && counts.right <= box.right,
-                nameBeforeCounts:
-                  name !== undefined && counts !== undefined && name.right <= counts.left,
-              };
-            }, width),
+            treeOf(window).evaluate(
+              (tree, [width, fold]) => {
+                (tree as HTMLElement).style.width = `${width}px`;
+                const list = tree.querySelector("section")?.parentElement;
+                const button = tree.querySelector(`[data-testid="${fold}"]`);
+                const counts = button?.lastElementChild?.getBoundingClientRect();
+                const box = list?.getBoundingClientRect();
+                const name = button?.querySelector("span")?.getBoundingClientRect();
+                return {
+                  sideways: (list?.scrollWidth ?? 0) > (list?.clientWidth ?? 0),
+                  countsInside:
+                    counts !== undefined && box !== undefined && counts.right <= box.right,
+                  nameBeforeCounts:
+                    name !== undefined && counts !== undefined && name.right <= counts.left,
+                };
+              },
+              [width, foldTestId],
+            ),
           );
           expect(fit).toStrictEqual({
             sideways: false,

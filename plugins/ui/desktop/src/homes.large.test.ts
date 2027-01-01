@@ -13,7 +13,10 @@ const offered = (window: Window) =>
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
     const items = window.page.getByRole("menuitem");
-    yield* promise(() => items.first().waitFor());
+    yield* settled(
+      promise(() => items.count()),
+      (count) => count > 0,
+    );
     return yield* texts(items);
   });
 

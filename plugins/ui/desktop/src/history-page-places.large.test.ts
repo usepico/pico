@@ -34,7 +34,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launched(home.home);
         yield* openHistory(window);
         const open = (title: string) =>
-          historyOf(window).getByRole("button", { name: title, exact: false }).first();
+          historyOf(window).getByTestId("history-ui/open").filter({ hasText: title });
         yield* promise(() => open("Plan the move").focus());
         yield* press(window, mod("Enter"));
         yield* settled(panels(window), (shown) => shown.length === 2);

@@ -6,6 +6,7 @@ import { BuiltApp, quit } from "../test/electron.ts";
 import { promise, settled } from "../test/layout-window.ts";
 import { failing, FirstParty, saying, scriptOn } from "../test/pico.ts";
 import { noticeOf, pointerAway, treeOf } from "../test/session-menus.ts";
+import { openerOf } from "../test/session-tree.ts";
 import { drawn, idle, idOf, input, markOf, openWindow, start } from "../test/session-folding.ts";
 import {
   choose,
@@ -79,7 +80,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* openWindow(world.home.home, yield* tempDir);
         const other = ids[4] as string;
         const mine = ids[2] as string;
-        yield* promise(() => treeOf(window).locator("li").first().hover());
+        const [top] = yield* drawn(window);
+        yield* promise(() => rowOf(window, top ?? "").hover());
         const before = yield* drawn(window);
         yield* world.script("pico/pins/pin", { session: other, pinned: true });
         yield* idle(window, 2000);
@@ -150,7 +152,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               return `${el?.getAttribute("aria-label") ?? ""}|${el?.getAttribute("data-session") ?? ""}`;
             }),
           );
-        yield* promise(() => rowOf(window, failed).locator("button[data-session]").first().focus());
+        yield* promise(() => openerOf(treeOf(window), failed).focus());
         yield* promise(() => window.page.keyboard.press("Tab"));
         expect(yield* focused()).toMatch(/^Unpin /);
         yield* promise(() => window.page.keyboard.press("Enter"));

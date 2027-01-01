@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
@@ -17,6 +18,7 @@ import {
 } from "../test/pico.ts";
 import { pins, rows as stacked, needsYouFirst } from "../test/row-plugins.ts";
 import { pointerAway, treeOf } from "../test/session-menus.ts";
+import { foldsIn, openerOf, openersIn, rowOf } from "../test/session-tree.ts";
 import {
   drawn,
   idle,
@@ -33,15 +35,13 @@ import { type Files, written } from "../test/user-plugins.ts";
 
 const headings = (window: Window) =>
   promise(() =>
-    treeOf(window)
-      .locator("h2 button")
-      .evaluateAll((all) =>
-        all.map((button) => {
-          const copy = button.cloneNode(true) as Element;
-          copy.querySelectorAll("[aria-hidden]").forEach((each) => each.remove());
-          return copy.textContent ?? "";
-        }),
-      ),
+    foldsIn(treeOf(window)).evaluateAll((all) =>
+      all.map((button) => {
+        const copy = button.cloneNode(true) as Element;
+        copy.querySelectorAll("[aria-hidden]").forEach((each) => each.remove());
+        return copy.textContent ?? "";
+      }),
+    ),
   );
 
 const choose = (window: Window, label: string) =>
@@ -147,9 +147,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         // The failure is seen with the pointer on the list: its row stays until the pointer leaves.
         const failed = ids[1] as string;
-        yield* promise(() =>
-          treeOf(window).locator(`li:has(button[data-session="${failed}"]) button`).first().click(),
-        );
+        yield* promise(() => openerOf(treeOf(window), failed).click());
         yield* settled(markOf(window, failed), (m) => m !== "failed", "60 seconds");
         yield* idle(window, 1500);
         expect((yield* headings(window))[0]).toBe("Needs you, 2 sessions");
@@ -186,14 +184,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() => page.waitForFunction(() => matchMedia("(pointer: coarse)").matches));
         const tree = treeOf(window);
-        const heights = (selector: string) =>
+        const heights = (each: Locator) =>
           promise(() =>
-            tree
-              .locator(selector)
-              .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height)),
+            each.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height)),
           );
-        expect(new Set(yield* heights("li > div > button"))).toStrictEqual(new Set([44]));
-        expect(new Set(yield* heights("section > div > h2"))).toStrictEqual(new Set([44]));
+        expect(new Set(yield* heights(openersIn(tree)))).toStrictEqual(new Set([44]));
+        expect(new Set(yield* heights(tree.getByRole("heading")))).toStrictEqual(new Set([44]));
         const bar = yield* promise(() =>
           tree.locator("header").evaluate((header) => {
             const box = header.getBoundingClientRect();
@@ -274,12 +270,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     600_000,
   );
 
-  const rowButton = (window: Window, session: string) =>
-    treeOf(window).locator(`li:has(button[data-session="${session}"]) button`).first();
-  const overList = (window: Window) => promise(() => treeOf(window).locator("li").first().hover());
+  const rowButton = (window: Window, session: string) => openerOf(treeOf(window), session);
+  const overList = (window: Window) =>
+    Effect.gen(function* () {
+      const [top] = yield* drawn(window);
+      yield* promise(() => rowOf(treeOf(window), top ?? "").hover());
+    });
   const archiveAndUndo = (window: Window, session: string) =>
     Effect.gen(function* () {
-      const row = treeOf(window).locator(`li:has(button[data-session="${session}"])`);
+      const row = rowOf(treeOf(window), session);
       yield* promise(async () => {
         await row.hover();
         await row.locator('button[title="Archive"]').click();
@@ -407,7 +406,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "30 seconds",
         );
         const failed = ids[1] as string;
-        const row = treeOf(window).locator(`li:has(button[data-session="${failed}"])`);
+        const row = rowOf(treeOf(window), failed);
         yield* promise(async () => {
           await row.hover();
           await row.locator('button[title="Archive"]').click();
@@ -432,7 +431,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settledMarks(window, ids);
         const frames = yield* promise(async () => {
           await treeOf(window).getByRole("button", { name: "Group sessions" }).click();
-          await window.page.getByRole("menuitemradio").first().waitFor();
+          await window.page
+            .getByRole("menuitemradio", { name: "Group by workspace", exact: true })
+            .waitFor();
           return window.page.evaluate(
             () =>
               new Promise<ReadonlyArray<readonly [number, number]>>((done) => {

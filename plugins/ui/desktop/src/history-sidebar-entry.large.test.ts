@@ -21,6 +21,7 @@ import {
 } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { treeOf } from "../test/session-menus.ts";
+import { openerOf, openersIn, rowOf } from "../test/session-tree.ts";
 import { panel } from "../test/user-plugins.ts";
 
 const historyTabs = (window: Parameters<typeof tabTitles>[0]) =>
@@ -39,9 +40,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         const entry = entryOf(window);
         yield* promise(() => entry.waitFor());
-        const rows = treeOf(window).locator("button[data-session]");
-        yield* promise(() => rows.first().waitFor());
-        yield* promise(() => treeOf(window).getByRole("button", { name: "Show 35 more" }).click());
+        const rows = openersIn(treeOf(window));
+        const more = treeOf(window).getByRole("button", { name: "Show 35 more" });
+        yield* promise(() => more.waitFor());
+        yield* promise(() => more.click());
         yield* settled(
           promise(() =>
             rows.evaluateAll(
@@ -54,9 +56,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const height = yield* promise(() => page.evaluate(() => innerHeight));
         expect(before.y + before.height).toBeLessThanOrEqual(height);
         expect(before.y + before.height).toBeGreaterThanOrEqual(height - 16);
-        const oldest = treeOf(window).locator(`[title$="${ids[0]}"]`);
+        const oldest = rowOf(treeOf(window), ids[0] ?? "");
         const scrolled = yield* promise(() =>
-          rows.first().evaluate((button) => {
+          openerOf(treeOf(window), ids[0] ?? "").evaluate((button) => {
             let scroller: HTMLElement | null = button.parentElement;
             while (scroller !== null && scroller.scrollHeight <= scroller.clientHeight)
               scroller = scroller.parentElement;
@@ -69,7 +71,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const tail = yield* boxOf(oldest);
         expect(tail.y + tail.height).toBeLessThanOrEqual(before.y);
 
-        yield* promise(() => treeOf(window).locator("button[data-session]").first().click());
+        yield* promise(() => openerOf(treeOf(window), ids.at(-1) ?? "").click());
         yield* settled(panels(window), (shown) => shown[0]?.[0]?.startsWith("Session") === true);
         const named = (tabs: ReadonlyArray<string> = []) =>
           tabs.map((tab) => tab.replace(/ \*$/u, ""));
@@ -101,12 +103,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "opens beside at Mod+click, nothing at Control+click on a Mac, and by keyboard is reached with Tab after the list, named History, and opened by Enter and Space with a focus ring",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions(3);
+        const { home, ids } = yield* homeWithSessions(3);
         const window = yield* openSidebar(home.home);
         const { page } = window;
         const entry = entryOf(window);
         yield* promise(() => entry.waitFor());
-        yield* promise(() => treeOf(window).locator("button[data-session]").first().click());
+        yield* promise(() => openerOf(treeOf(window), ids.at(-1) ?? "").click());
         yield* settled(panels(window), (shown) => shown[0]?.length === 1);
         const mac = process.platform === "darwin";
         yield* promise(() => entry.click({ modifiers: ["Control"] }));
@@ -123,7 +125,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => tab.getByRole("button", { name: /^Close/u }).click());
         yield* settled(historyTabs(window), (tabs) => tabs.length === 0);
 
-        yield* promise(() => treeOf(window).locator("button[data-session]").last().focus());
+        yield* promise(() =>
+          rowOf(treeOf(window), ids[0] ?? "")
+            .getByRole("button", { name: /^Archive/u })
+            .focus(),
+        );
         yield* press(window, "Tab");
         const focused = yield* promise(() =>
           page.evaluate(() => {
@@ -198,9 +204,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const entry = entryOf(window);
         yield* promise(() => entry.waitFor());
         const before = yield* boxOf(entry);
-        yield* promise(() =>
-          treeOf(window).locator(`[title$="${ids[0]}"]`).click({ button: "right" }),
-        );
+        yield* promise(() => rowOf(treeOf(window), ids[0] ?? "").click({ button: "right" }));
         yield* promise(() => page.getByRole("menuitem", { name: "Archive" }).click());
         const status = treeOf(window).locator("[role=status]");
         yield* settled(
@@ -313,12 +317,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows the History tab, active, where it is open in another Panel or another Space, and opens no second one",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* homeWithSessions(3);
+        const { home, ids } = yield* homeWithSessions(3);
         const window = yield* openSidebar(home.home);
         const { page } = window;
         const entry = sidebar(window).getByRole("button", { name: "History", exact: true });
         yield* promise(() => entry.waitFor());
-        yield* promise(() => treeOf(window).locator("button[data-session]").first().click());
+        yield* promise(() => openerOf(treeOf(window), ids.at(-1) ?? "").click());
         yield* settled(panels(window), (shown) => shown[0]?.length === 1);
         const modifier = process.platform === "darwin" ? "Meta" : "Control";
         yield* promise(() => entry.click({ modifiers: [modifier] }));

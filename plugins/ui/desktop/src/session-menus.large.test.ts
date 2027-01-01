@@ -7,6 +7,7 @@ import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import { panels, pickSidebar, promise, sessionRow, settled } from "../test/layout-window.ts";
 import { newPage } from "../test/new-session.ts";
 import { FirstParty, holding, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+import { rowsIn } from "../test/session-tree.ts";
 import {
   copiedIn,
   menuItems,
@@ -57,18 +58,20 @@ const start = Effect.gen(function* () {
   });
   yield* standInForClipboard(window);
   yield* pickSidebar(window, tree);
-  yield* promise(() => treeOf(window).locator("section").first().waitFor());
+  yield* promise(() =>
+    treeOf(window).getByRole("region", { name: "harbor", exact: true }).waitFor(),
+  );
   return { home, daemon, script, project, harbor, bare, workspaces, window };
 });
 
 const headings = (window: Parameters<typeof treeOf>[0]) =>
-  promise(() => treeOf(window).locator("section > div > h2").allInnerTexts());
+  promise(() => treeOf(window).getByRole("heading").allInnerTexts());
 
 const rowsOf = (window: Parameters<typeof treeOf>[0]) =>
   promise(() =>
-    treeOf(window)
-      .locator("li > div[title]")
-      .evaluateAll((rows) => rows.map((row) => row.getAttribute("title")?.split("\n").at(-1))),
+    rowsIn(treeOf(window)).evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("title")?.split("\n").at(-1)),
+    ),
   );
 
 const rightClick = (window: Parameters<typeof treeOf>[0], target: ReturnType<typeof sessionRow>) =>

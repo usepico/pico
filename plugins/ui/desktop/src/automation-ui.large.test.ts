@@ -28,12 +28,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => list.getByRole("button", { name: "check" }).click());
         yield* settled(panels(window), (shown) => shown.length === 1);
 
-        yield* promise(() =>
-          page.getByRole("button", { name: "Start", exact: true }).first().click(),
-        );
-        const start = page.getByRole("button", { name: "Start", exact: true }).last();
+        yield* promise(() => page.getByTestId("automation-ui/open-form").click());
+        const start = page.getByTestId("automation-ui/start");
         yield* promise(() => start.click());
-        yield* promise(() => page.getByText("Please fill out this field.").first().waitFor());
+        yield* settled(
+          promise(() => page.getByText("Please fill out this field.").count()),
+          (count) => count === 2,
+        );
         yield* promise(() => page.getByLabel("repo", { exact: true }).fill("acme/shop"));
         yield* promise(() => page.getByLabel("pr", { exact: true }).fill("7"));
         yield* promise(() => start.click());
@@ -61,7 +62,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => stop.click());
         expect(yield* promise(() => stop.innerText())).toBe("Press again to stop");
         yield* promise(() => stop.click());
-        yield* promise(() => page.getByText("Interrupted", { exact: true }).first().waitFor());
+        yield* promise(() =>
+          execution.getByRole("status").filter({ hasText: "Interrupted" }).waitFor(),
+        );
       }).pipe(Effect.scoped),
     180_000,
   );

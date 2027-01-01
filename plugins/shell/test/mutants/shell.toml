@@ -1038,6 +1038,7 @@ find = 'yield* commands.removeSession(value.session);'
 replace = 'yield* Effect.void;'
 catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }
 
+[[mutant]]
 id = "shell: a command's job starts at a place it was not launched at"
 file = 'plugins/shell/src/keeper.ts'
 find = 'const { start } = command.meta;'

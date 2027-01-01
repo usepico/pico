@@ -410,6 +410,7 @@ find = '(deleted) => Effect.as(forget(deleted.session), deleted),'
 replace = '(deleted) => Effect.succeed(deleted),'
 catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }
 
+[[mutant]]
 id = 'automation-tools: a job starts at no place'
 file = 'plugins/automation-tools/src/index.ts'
 find = 'start: last ?? Seq.make(0) }'

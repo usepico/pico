@@ -97,7 +97,7 @@ export const settling = ({ store, childrenOf, reportRuns }: Family) => {
           reply: asked.reply ?? null,
         } as const;
       const last = closed.at(-1);
-      if (open || last === undefined) return undefined;
+      if (open !== undefined || last === undefined) return undefined;
       const { end, runs, settled } = last;
       const answer = { _tag: "Settled", end, reply: runs.at(-1)?.reply ?? null } as const;
       if (end._tag === "Interrupted") return answer;

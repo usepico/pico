@@ -10,12 +10,13 @@ import type { Child, Open, Store } from "./store.ts";
 import { childTitle } from "./titles.ts";
 
 export const delivery = (store: Store) => {
-  const startJob = (parent: SessionId, { child, job }: Open) =>
+  const startJob = (parent: SessionId, { child, job, start }: Open) =>
     Effect.gen(function* () {
       const { _tag } = yield* Actions.call(JobsApi.actions.start, {
         id: job,
         session: parent,
         title: yield* childTitle(child),
+        start,
         cancel: SessionsApi.actions.cancel.name,
       });
       return _tag !== "NoSession";

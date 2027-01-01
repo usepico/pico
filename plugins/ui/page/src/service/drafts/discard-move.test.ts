@@ -33,4 +33,16 @@ describe("a draft discarded while its move is being written", () => {
         expect(yield* allOf(yield* openDrafts(file))).toStrictEqual([]);
       }).pipe(Effect.scoped),
     );
+
+  it.effect("is not moved once it was discarded", () =>
+    Effect.gen(function* () {
+      const { drafts } = yield* openDrafts(yield* deviceFile);
+      yield* drafts.begin(s1, workspace);
+      yield* drafts.update(s1, (draft) => ({ ...draft, text: "typed" }));
+      expect(yield* drafts.discard(s1)).toBe(true);
+      expect(yield* drafts.move(s1, s2)).toBe(s1);
+      yield* drafts.restore(s1);
+      expect(yield* drafts.of(s1)).toMatchObject({ session: s1, text: "typed" });
+    }).pipe(Effect.scoped),
+  );
 });

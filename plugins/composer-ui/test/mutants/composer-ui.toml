@@ -1940,3 +1940,10 @@ file = 'plugins/composer-ui/src/ui/row/groups.ts'
 find = '''h.div.class(styles.left).children(...shown.filter(({ side }) => side === "left").map(item)),'''
 replace = '''h.div.class(styles.left).children(...shown.filter(({ side }) => side === "right").map(item)),'''
 catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "shows the left items in list order and then the right items in list order" }
+
+[[mutant]]
+id = "composer field: a draft that moved to another id starts the field again"
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'const moved = shown.earlier.includes(session);'
+replace = 'const moved = false;'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }

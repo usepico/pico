@@ -1801,3 +1801,10 @@ find = '''    yield* keepFocus;
 '''
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "gives the message field the focus when a control that hands the focus over is pressed and goes, as a card's close button does, though a tap focuses no button" }
+
+[[mutant]]
+id = "mobile app: a page of a draft that moved is built again"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'yield* roots.follow(page.id, tab);'
+replace = 'yield* roots.show(page.id, tab);'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/moved-draft.test.ts', title = "shows a page of a draft that moved to another id at its new id, in its place, and saves the stack so" }

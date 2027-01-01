@@ -2185,13 +2185,6 @@ replace = 'if (row.checked === false) item.append(icon("check"));'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'draws the check of the sidebar shown as an icon after its name, and no check on the others' }
 
 [[mutant]]
-id = "page drafts: the move of a stored draft changes no row"
-file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
-find = 'if (next !== undefined) yield* table.save(next);'
-replace = 'if (next !== undefined) yield* Effect.void;'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is held by the new id alone with its text, start and images, stored in the device database, and answers to the old id" }
-
-[[mutant]]
 id = "page tab: a tab follows its draft to the id it had"
 file = 'plugins/ui/page/src/tab.ts'
 find = '''
@@ -2230,21 +2223,14 @@ id = "page drafts: an image attached with the old id of a moved draft is stored 
 file = 'plugins/ui/src/drafts.ts'
 find = 'attach: (session, files) => Effect.suspend(() => drafts.attach(resolve(session), files)),'
 replace = 'attach: (session, files) => Effect.suspend(() => drafts.attach(session, files)),'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "stores an image attached with the old id after the move under the new one" }
+catcher = { test = 'plugins/ui/src/testing/drafts.test.ts', title = "attach and discard by the id the draft left reach the draft" }
 
 [[mutant]]
 id = "page drafts: a draft is discarded by its new id only"
 file = 'plugins/ui/src/drafts.ts'
 find = 'discard: (session) => Effect.suspend(() => drafts.discard(resolve(session))),'
 replace = 'discard: (session) => Effect.suspend(() => drafts.discard(session)),'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is discarded and restored by the old id as by the new one" }
-
-[[mutant]]
-id = "page drafts: a draft is restored by its new id only"
-file = 'plugins/ui/src/drafts.ts'
-find = 'restore: (session) => Effect.suspend(() => drafts.restore(resolve(session))),'
-replace = 'restore: (session) => Effect.suspend(() => drafts.restore(session)),'
-catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "is discarded and restored by the old id as by the new one" }
+catcher = { test = 'plugins/ui/src/testing/drafts.test.ts', title = "attach and discard by the id the draft left reach the draft" }
 
 [[mutant]]
 id = "page drafts: the moves of a draft before the window started are told to no one"
@@ -3561,3 +3547,24 @@ file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
 find = 'return now && { ...now, draft: movedTo(to, now.draft) };'
 replace = 'return now && { ...now, draft: movedTo(to, now.draft), discarded: false };'
 catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "stays away after the move ended" }
+
+[[mutant]]
+id = "page roots: a tab that follows its draft is built again"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'if (following && plan._tag === "Show" && entry.root?.mounts === plan.mounts) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "builds its root again for other props with show, and keeps its root for them with follow, also through a later showPlugins" }
+
+[[mutant]]
+id = "page roots: a tab that follows its draft keeps a root that shows a problem"
+file = 'plugins/ui/page/src/roots.ts'
+find = 'entry.root?.mounts === plan.mounts'
+replace = 'entry.root !== undefined'
+catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "shows the props a tab follows to when its root is not mounted yet, or shows why it cannot" }
+
+[[mutant]]
+id = "page drafts: a draft that was discarded is moved"
+file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
+find = 'before.discarded || before.draft.session !== from'
+replace = 'before.draft.session !== from'
+catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "is not moved once it was discarded" }

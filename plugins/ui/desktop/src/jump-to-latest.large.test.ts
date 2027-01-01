@@ -183,11 +183,27 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);
         yield* promise(() => button(page).focus());
+        // Runs after the button's own click listener, so it sees where the focus is once that has run, before the glide ends.
+        yield* promise(() =>
+          button(page).evaluate((each) => {
+            Reflect.set(globalThis, "focusAtClick", null);
+            each.addEventListener("click", () =>
+              Reflect.set(
+                globalThis,
+                "focusAtClick",
+                document.activeElement?.matches("[data-autofocus]") === true,
+              ),
+            );
+          }),
+        );
         yield* press(window, "Enter");
         yield* atEnd(page);
         const keyed = yield* settled(view(page), hidden);
         expect(keyed.onField).toBe(true);
         expect(keyed.activeVisible).toBe(true);
+        expect(
+          yield* promise(() => page.evaluate(() => Reflect.get(globalThis, "focusAtClick"))),
+        ).toBe(true);
 
         yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);

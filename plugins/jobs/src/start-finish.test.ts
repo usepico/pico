@@ -151,6 +151,7 @@ describe("start and finish", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+
   it.effect(
     "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position",
     () =>

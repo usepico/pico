@@ -107,7 +107,7 @@ export const LoopApi = Plugin.api("pico/loop", {
         text: Schema.String,
         start: Seq.annotate({
           description:
-            "The seq of the session's newest entry at the moment the work this notice is about began, 0 when the session had no entry. Read it when the work starts: a seq read just before notify is too late: it can lie after a message the user sent while the work ran, and a rewind to that message then drops a notice whose work began before it. A rewind that takes back the notice but not start leaves the notice in the model's requests; one that takes back both leaves it out. When it takes back start but not the notice, the model reads the notice with a line saying so. To place a notice with no work of its own, pass the session's newest seq to keep it on the current line, or its first seq to keep it on every line.",
+            "The seq of the session's newest entry when the work this notice is about began, 0 when the session had none. Read it when the work starts: read just before notify, it lies after the messages the user sent while the work ran, and a rewind to one of them drops the notice. After a rewind the model reads the notice as long as the notice or its start is still in the conversation; when only the notice is, an added line says its start was taken back. For a notice with no work of its own, pass the session's newest seq, so that a rewind past it drops the notice, or the session's first seq, which no rewind takes back, so that the notice stays after every rewind.",
         }),
       }),
       output: Schema.Union([Sent, Held, Duplicate, NoSession]),

@@ -53,8 +53,6 @@ const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
 // The archive entry is read before the session: a delete that finishes between the two reads leaves
 // no session, and one that marks after the first read is caught by the start's place in starts.
-// Answers the seq of the session's newest entry from that first read, or null for a session that is
-// gone.
 const lives = (session: SessionId) =>
   Effect.gen(function* () {
     const {

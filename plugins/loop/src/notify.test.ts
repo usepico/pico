@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions, Kernel } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import type { Reply } from "@usepico/models/api";
-import { TranscriptApi, Seq } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   acmeNotifier,
   answer,
@@ -186,6 +186,7 @@ describe("notify", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+
   it.effect(
     "stores start on the notice and writes it while start is the session's newest seq; start beyond it fails the call and writes nothing, also on a session with no entry, which still answers NoSession when it does not exist; a call without start fails",
     () =>

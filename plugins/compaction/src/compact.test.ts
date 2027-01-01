@@ -495,7 +495,7 @@ describe("a compact after a rewind", () => {
 
 describe("a compact of a line that holds a notice a rewind kept", () => {
   it.effect(
-    "summarizes the notice with the line, and the next request holds the summary and no copy of the notice",
+    "summarizes the notice with the conversation, and the next request holds the summary and no copy of the notice",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {

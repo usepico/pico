@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Seq } from "@usepico/transcript/api";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -157,6 +158,7 @@ describe("cancelling a child session's job", () => {
               session: child,
               id: I2,
               text: "The tests passed",
+              start: Seq.make(0),
             });
             const second = yield* models.next(child);
             yield* Deferred.succeed(finish.release, undefined);

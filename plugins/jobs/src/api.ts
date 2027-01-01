@@ -2,7 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, ActionName, Plugin, PluginName } from "@usepico/kernel-api";
 import { InputId } from "@usepico/loop/api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { endedShown, maxWait } from "./limits.ts";
 
 export const JobId = InputId;
@@ -18,7 +18,13 @@ export const Job = Schema.Struct({
   title: Schema.String,
   cancel: ActionName,
   state: Schema.Union([Schema.Literal("running"), EndState]),
-  started: Schema.Int,
+  started: Schema.Int.annotate({
+    description: "When the job started, in milliseconds since the epoch",
+  }),
+  start: Seq.annotate({
+    description:
+      "Where the job started in the session: the seq of the session's newest entry when pico/jobs/start recorded it, 0 when the session had none. A job began after a message when its start is at or after the message's seq.",
+  }),
   ended: Schema.NullOr(Schema.Int),
 });
 export type Job = typeof Job.Type;

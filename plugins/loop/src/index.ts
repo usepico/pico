@@ -15,7 +15,7 @@ import { archivedRuns } from "./archived-runs.ts";
 import { awaitInput } from "./await-input.ts";
 import { boundedLine } from "./bounded.ts";
 import { deletion, refusal } from "./deletion.ts";
-import { deliveryOf, entriesOf, notHeld, type Sender } from "./delivery.ts";
+import { deliveryOf, entriesOf, notHeld, type Sender, startWithin } from "./delivery.ts";
 import { type Input, interrupted, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { pluginsOn } from "./plugins-on.ts";
@@ -97,6 +97,8 @@ export const loop = Plugin.define(LoopApi, {
             const { state, last } = yield* stateOf(session);
             const delivery = deliveryOf(state, sender);
             if (delivery._tag === "Refuse") return { _tag: "NoSession" } as const;
+            const within = yield* startWithin(session, data.start, last);
+            if (within._tag === "NoSession") return within;
             const answer = yield* Actions.call(TranscriptApi.actions.write, {
               session,
               entries: entriesOf(delivery, input),
@@ -164,8 +166,8 @@ export const loop = Plugin.define(LoopApi, {
             ),
         },
         notify: {
-          run: ({ session, id, text }, call) =>
-            deliver(session, id, { from: call.by, text, notice: true }, "notice"),
+          run: ({ session, id, text, start }, call) =>
+            deliver(session, id, { from: call.by, text, notice: true, start }, "notice"),
         },
         model: {
           run: ({ session }) =>

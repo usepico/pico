@@ -1,9 +1,9 @@
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { isForeign, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { RewindApi } from "./api.ts";
-import { hides, marker, markerKind, rangesOf, shown } from "./hidden.ts";
+import { hides, marker, markerKind, rangesOf, visibilityOf } from "./hidden.ts";
 
 const kinds = (values: readonly [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;
@@ -25,6 +25,14 @@ const markersOf = (session: SessionId) =>
       markers.push(...page.entries);
     }
   });
+
+const startTakenBack =
+  "This work started in a part of the conversation that the user took back, so its start is not shown above.";
+
+const withStartTakenBack = (entry: LoopEntry): LoopEntry =>
+  !isForeign(entry) && entry.kind === "input"
+    ? { ...entry, data: { ...entry.data, text: `${startTakenBack}\n${entry.data.text}` } }
+    : entry;
 
 const rewindTo = (session: SessionId, input: Seq) =>
   Effect.gen(function* () {
@@ -65,7 +73,22 @@ export const rewind = Plugin.define(RewindApi, {
     Effect.gen(function* () {
       yield* Hooks.on(
         LoopApi.hooks.request,
-        (request) => Effect.succeed({ ...request, entries: shown(request.entries) }),
+        (request) => {
+          const ranges = rangesOf(request.entries);
+          return Effect.succeed({
+            ...request,
+            entries: request.entries.flatMap((entry) => {
+              switch (visibilityOf(ranges, entry)) {
+                case "hidden":
+                  return [];
+                case "shown":
+                  return [entry];
+                case "start-taken-back":
+                  return [withStartTakenBack(entry)];
+              }
+            }),
+          });
+        },
         { stage: "init" },
       );
       return { to: { run: ({ session, input }) => rewindTo(session, input) } };

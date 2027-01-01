@@ -10,7 +10,15 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
-import { Daemon, Drafts, Entries, FolderDialog, Layout, UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  Drafts,
+  Entries,
+  FolderDialog,
+  Layout,
+  OpenFile,
+  UiPlugin,
+} from "@usepico/ui/client";
 import { Leaving } from "@usepico/ui-page/front-end";
 import { deviceDbAt, picoHome, startServer } from "@usepico/ui-page/testing";
 import {
@@ -164,6 +172,32 @@ describe("what the window gives a plugin's module", () => {
           }).pipe(Effect.scoped, Effect.provide(dialog));
         const dialog = { choose: Effect.succeed("/a") };
         expect(yield* seenWith(Layer.succeed(FolderDialog, dialog))).toBe(dialog);
+        expect(yield* seenWith(Layer.empty)).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives a module's layer the shell's way to open a file, and null in a shell without one",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        yield* startServer(home, serverDir, []);
+        const { importBundle } = bundles([], {
+          [textA]: uiModule(
+            "acme/todo",
+            Layer.effect(Review, Effect.map(OpenFile, Effect.succeed)),
+          ),
+        });
+        const seenWith = (service: Layer.Layer<never>) =>
+          Effect.gen(function* () {
+            const source = listing(importBundle);
+            source.set([{ plugin: "acme/todo", text: textA }]);
+            const { until } = yield* pluginsWith(serverDir, yield* deviceStore, source.layer);
+            const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
+            return yield* reviewOf(plugin);
+          }).pipe(Effect.scoped, Effect.provide(service));
+        const opener = { open: () => Effect.succeed("opened" as const) };
+        expect(yield* seenWith(Layer.succeed(OpenFile, opener))).toBe(opener);
         expect(yield* seenWith(Layer.empty)).toBeNull();
       }).pipe(Effect.scoped),
   );

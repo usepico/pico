@@ -19,6 +19,7 @@ Effect.gen(function* () {
 });
 ```
 
+- `pico/jobs` records the seq of the session's newest entry when `start` runs, passes it to `pico/loop/notify` as `start` with the report, and lists it as the job's `start`. Call `start` when the work begins, not later: a later call places the job after messages the user sent in between.
 - The cancel action gets `{ job }`, stops the work, and calls `finish` with the state `cancelled`. It runs when the model cancels the job and when the session is archived.
 - Start the same `id` again after a restart. It answers `Duplicate` with the job and records nothing. Run the work again only when the job is still `running`, as the example does.
 - Only the plugin that started a job ends it with `finish`, also after pico restarted. `pico/jobs` ends a job itself only as cancelled, when the cancel action fails.

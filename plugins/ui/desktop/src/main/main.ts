@@ -12,6 +12,8 @@ void start(
       install: (template) => Menu.setApplicationMenu(Menu.buildFromTemplate(template)),
     },
     openExternal: (url) => shell.openExternal(url),
+    openPath: (path) => shell.openPath(path),
+    showItemInFolder: (path) => shell.showItemInFolder(path),
     openWindow: (options) => new BrowserWindow(options),
     showOpenDialog: (window, options) => dialog.showOpenDialog(window, options),
   },

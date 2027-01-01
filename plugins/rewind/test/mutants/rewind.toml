@@ -53,8 +53,14 @@ catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'answers Hidden 
 [[mutant]]
 id = 'rewind: requests keep the hidden range'
 file = 'plugins/rewind/src/index.ts'
-find = '(request) => Effect.succeed({ ...request, entries: shown(request.entries) }),'
-replace = '(request) => Effect.succeed(request),'
+find = '''
+                case "hidden":
+                  return [];
+'''
+replace = '''
+                case "hidden":
+                  return [entry];
+'''
 catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewind entry after the session's entries and answers Rewound with its seq; each later request leaves out every rewound input and all that followed it" }
 
 [[mutant]]
@@ -74,12 +80,9 @@ catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "writes one rewi
 [[mutant]]
 id = "rewind: a rewind keeps entries of other plugins' kinds in its range"
 file = 'plugins/rewind/src/hidden.ts'
-find = 'entries.filter((entry) => !hides(ranges, entry.seq))'
-replace = '''entries.filter(
-    (entry) =>
-      !["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(entry.kind) ||
-      !hides(ranges, entry.seq),
-  )'''
+find = 'if (kind !== "input" || !isNotice(data)) return entryHidden ? "hidden" : "shown";'
+replace = '''if (kind !== "input" || !isNotice(data))
+    return entryHidden && ["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(kind) ? "hidden" : "shown";'''
 catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = 'reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind' }
 
 [[mutant]]
@@ -161,3 +164,54 @@ file = 'plugins/rewind/src/hidden.ts'
 find = 'hides([range], seq) &&'
 replace = ''
 catcher = { test = 'plugins/compaction/src/context.test.ts', title = "sends the number of the newest reply a rewind leaves in the conversation, and null when it leaves none" }
+
+[[mutant]]
+id = 'rewind: a notice is left out when a rewind takes back the notice but not its start'
+file = 'plugins/rewind/src/hidden.ts'
+find = '''
+  if (entryHidden) return startHidden ? "hidden" : "shown";
+'''
+replace = '''
+  if (entryHidden) return "hidden";
+'''
+catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "stays once, as it is, when a rewind takes back the notice but not its start" }
+
+[[mutant]]
+id = 'rewind: a notice is shown when a rewind takes back the notice and its start'
+file = 'plugins/rewind/src/hidden.ts'
+find = '''
+  if (entryHidden) return startHidden ? "hidden" : "shown";
+'''
+replace = '''
+  if (entryHidden) return "shown";
+'''
+catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "tells hidden, shown and shown with its start taken back apart" }
+
+[[mutant]]
+id = 'rewind: a notice whose start a rewind took back carries no line'
+file = 'plugins/rewind/src/hidden.ts'
+find = '''
+  return startHidden ? "start-taken-back" : "shown";
+'''
+replace = '''
+  return "shown";
+'''
+catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "reaches the model with one line after [from ...] when a rewind takes back its start only, leaving the stored entry as written" }
+
+[[mutant]]
+id = 'rewind: the taken-back line comes after the notice text'
+file = 'plugins/rewind/src/index.ts'
+find = '`${startTakenBack}\n${entry.data.text}`'
+replace = '`${entry.data.text}\n${startTakenBack}`'
+catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "reaches the model with one line after [from ...] when a rewind takes back its start only, leaving the stored entry as written" }
+
+[[mutant]]
+id = 'rewind: a notice is judged by its own seq only'
+file = 'plugins/rewind/src/hidden.ts'
+find = '''
+  if (kind !== "input" || !isNotice(data)) return entryHidden ? "hidden" : "shown";
+'''
+replace = '''
+  if (kind !== "input" || !isNotice(data) || true) return entryHidden ? "hidden" : "shown";
+'''
+catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "tells hidden, shown and shown with its start taken back apart" }

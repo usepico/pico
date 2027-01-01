@@ -14,7 +14,7 @@ import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { composerUi, sendDouble } from "@usepico/composer-ui/testing";
 import { type Job, JobId } from "@usepico/jobs/api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
 import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import jobsUi from "@usepico/jobs-ui/ui";
@@ -39,6 +39,7 @@ export const job = (
   cancel: `${owner}/stop` as Job["cancel"],
   state,
   started: 0,
+  start: Seq.make(0),
   ended: state === "running" ? null : 1_000,
 });
 

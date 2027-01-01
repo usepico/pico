@@ -291,6 +291,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: s1,
           id: "01KDVDNAZ9GMVY4WD7SY5WZ021",
           text: "tide table\nhigh at nine",
+          start: 0,
         });
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,
@@ -325,6 +326,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: s1,
           id: "01KDVDNAZ9GMVY4WD7SY5WZ022",
           text: "crash the list",
+          start: 0,
         });
         yield* promise(() =>
           conversation.getByText(/^harbor notice .*crash the list/u).waitFor({ timeout: 10_000 }),

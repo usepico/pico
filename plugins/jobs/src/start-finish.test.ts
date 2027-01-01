@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   asUi,
   begin,
@@ -17,6 +18,7 @@ import {
   nextRequest,
   notice,
   S1,
+  S2,
   scriptedModels,
   until,
 } from "../test/jobs.ts";
@@ -83,6 +85,7 @@ describe("start and finish", () => {
           cancel: "acme/worker/stop",
           state: "running",
           started: 0,
+          start: 1,
           ended: null,
         };
         expect(seen.duplicates).toStrictEqual([
@@ -107,7 +110,9 @@ describe("start and finish", () => {
           seen.entries
             .filter(({ kind }) => kind === "input")
             .map(({ key, data }) => ({ key, data })),
-        ).toStrictEqual([{ key: J1, data: { from: "pico/jobs", text: report, notice: true } }]);
+        ).toStrictEqual([
+          { key: J1, data: { from: "pico/jobs", text: report, notice: true, start: 1 } },
+        ]);
         expect(seen.request.input.messages).toStrictEqual([notice(report)]);
       }).pipe(Effect.scoped),
   );
@@ -143,6 +148,41 @@ describe("start and finish", () => {
           `"bun run build &&…" failed (acme/worker, job ${J1})\nexit 1`,
           `"bun run build" cancelled (acme/worker, job ${J2})\nstopped`,
           `"bun run build && bun test --very-long-flag" done (acme/worker, job ${J3})\nok`,
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "start records the seq of the session's newest entry, 0 for a session with no entry, and a second start of the same id keeps the first position",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const starts = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* Actions.call(TranscriptApi.actions.create, { id: S2, cwd: "/tmp/w" });
+            yield* begin({ id: J1, session: S1, title: "bun test" });
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [{ kind: "acme-note", data: {} }],
+            });
+            yield* begin({ id: J1, session: S1, title: "bun test" });
+            yield* begin({ id: J2, session: S1, title: "bun lint" });
+            yield* begin({ id: J3, session: S2, title: "bun fmt" });
+            const startOf = (session: typeof S1) =>
+              Effect.map(Actions.call(JobsApi.actions.list, { session }), ({ jobs }) =>
+                jobs.map(({ id, start }) => ({ id, start })).toSorted((a, b) => a.start - b.start),
+              );
+            return [yield* startOf(S1), yield* startOf(S2)];
+          }),
+        );
+        expect(starts).toStrictEqual([
+          [
+            { id: J1, start: 1 },
+            { id: J2, start: 2 },
+          ],
+          [{ id: J3, start: 0 }],
         ]);
       }).pipe(Effect.scoped),
   );

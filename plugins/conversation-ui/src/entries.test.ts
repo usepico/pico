@@ -124,7 +124,7 @@ describe("pico/conversation-ui/outline", () => {
             height: 20,
           };
           const inputs = [
-            { from: "pico/jobs", text: `\n  ${report}\n${body}`, notice: true },
+            { from: "pico/jobs", text: `\n  ${report}\n${body}`, notice: true, start: 3 },
             { from: "pico/jobs", text: `${report}\n`, notice: true },
             { from: "acme/watch", text: "build 7 is green", notice: true },
             { from: "pico/jobs", text: "  \n", notice: true },
@@ -141,7 +141,7 @@ describe("pico/conversation-ui/outline", () => {
           );
           const { entries } = yield* Actions.call(TranscriptApi.actions.read, { session: s1 });
           expect(first?.map(({ data }) => data)).toStrictEqual([
-            { from: "pico/jobs", notice: true, firstLine: `  ${report}` },
+            { from: "pico/jobs", notice: true, firstLine: `  ${report}`, start: 3 },
             ...inputs.slice(1, 5),
             { from: "acme/watch", notice: true, firstLine: report, images: [image] },
           ]);

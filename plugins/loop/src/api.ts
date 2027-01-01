@@ -100,8 +100,16 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     notify: Action.define({
       description:
-        "Send a session information from your plugin that it only needs to know of, such as a job report; for a message to act on, use send. The model reads the text after a first line [from <your plugin's name>]. notify and send share ids: sending an id either one wrote answers Duplicate with the first input's seq. The notice does not interrupt an open run, which reads it after the current reply's tool results; otherwise it starts a run, except while the session is archived or its last run ended Interrupted with none since: then it answers Held, starts no run, and the next run reads it. Answers Sent once the input is written, without waiting for the run.",
-      input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
+        "Send a session information from your plugin that it only needs to know of, such as a job report; for a message to act on, use send. The model reads the text after a first line [from <your plugin's name>]. notify and send share ids: sending an id either one wrote answers Duplicate with the first input's seq. The notice does not interrupt an open run, which reads it after the current reply's tool results; otherwise it starts a run, except while the session is archived or its last run ended Interrupted with none since: then it answers Held, starts no run, and the next run reads it. Answers Sent once the input is written, without waiting for the run. Fails, writing nothing, when start is beyond the session's newest entry.",
+      input: Schema.Struct({
+        session: SessionId,
+        id: InputId,
+        text: Schema.String,
+        start: Seq.annotate({
+          description:
+            "The seq of the session's newest entry when the work this notice is about began, 0 when the session had none. Read it when the work starts: read just before notify, it lies after the messages the user sent while the work ran, and a rewind to one of them drops the notice. After a rewind the model reads the notice as long as the notice or its start is still in the conversation; when only the notice is, an added line says its start was taken back. For a notice with no work of its own, pass the session's newest seq, so that a rewind past it drops the notice, or the session's first seq, which no rewind takes back, so that the notice stays after every rewind.",
+        }),
+      }),
       output: Schema.Union([Sent, Held, Duplicate, NoSession]),
     }),
     model: Action.define({

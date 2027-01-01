@@ -22,7 +22,7 @@ import {
   type Listing,
 } from "@usepico/files-ui/api";
 import { filesUi } from "@usepico/files-ui/testing";
-import { Copies, Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import { Copies, Daemon, type DaemonFailed, Layout, OpenFile, UiPlugin } from "@usepico/ui/client";
 import {
   type Kept,
   memoryCopies,
@@ -220,8 +220,9 @@ export type Disk = Effect.Success<typeof disk>;
 // The services of the window over a disk, and the Features of pico/files-ui and the given other UI plugins.
 const windowOf = (
   world: Disk,
-  others: ReadonlyArray<UiPlugin.Defined>,
-  copies: Layer.Layer<Copies>,
+  others: ReadonlyArray<UiPlugin.Defined> = [],
+  copies: Layer.Layer<Copies> = memoryCopies(world.kept),
+  opener: OpenFile | null = null,
 ) =>
   Effect.gen(function* () {
     const all = [filesUi, ...others];
@@ -245,6 +246,7 @@ const windowOf = (
       copies,
       memoryTabs(),
       Layout.toLayer((open) => Effect.sync(() => void opened.push(open))),
+      Layer.succeed(OpenFile, opener),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>
       Layer.build(plugin.features.pipe(Layer.provide(services))),

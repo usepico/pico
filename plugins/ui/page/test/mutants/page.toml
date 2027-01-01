@@ -1979,6 +1979,13 @@ replace = 'Context.add(FolderDialog, null)'
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer the folder dialog of the shell, and null in a shell without one" }
 
 [[mutant]]
+id = "page: the shell's way to open a file does not reach the plugins"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Context.add(OpenFile, yield* OpenFile)'
+replace = 'Context.add(OpenFile, null)'
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer the shell's way to open a file, and null in a shell without one" }
+
+[[mutant]]
 id = "ui page: the title of a closed tab is followed on"
 file = 'plugins/ui/page/src/titles.ts'
 find = '''

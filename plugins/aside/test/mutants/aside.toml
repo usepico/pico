@@ -358,3 +358,10 @@ file = 'plugins/aside/src/prompt.ts'
 find = '  tail.length === 0'
 replace = '  true'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the render's tail as one user message after the conversation and before the thread's earlier exchanges and the question" }
+
+[[mutant]]
+id = 'aside: the shared notice starts at the session start'
+file = 'plugins/aside/src/index.ts'
+find = 'start: rendered.through,'
+replace = 'start: 0 as never,'
+catcher = { test = 'plugins/aside/src/share.test.ts', title = "asks the model for a message with the render, the thread and the note, sends its text with notify, and the session's next run reads it after [from pico/aside]" }

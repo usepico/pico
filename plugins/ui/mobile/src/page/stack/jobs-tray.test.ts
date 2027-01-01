@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Seq } from "@usepico/transcript/api";
 import { beforeEach, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -46,6 +47,7 @@ const job = (n: number, owner: string, title: string): Job => ({
   cancel: `${owner}/stop` as Job["cancel"],
   state: "running",
   started: 0,
+  start: Seq.make(0),
   ended: null,
 });
 const tests = job(1, "pico/shell", "Run the slow test suite");

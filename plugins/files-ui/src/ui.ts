@@ -1,8 +1,9 @@
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { ActionName } from "@usepico/kernel-api";
 import { MentionsUi } from "@usepico/mentions-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { OpenFile, UiPlugin } from "@usepico/ui/client";
 import {
   builtInOrder,
   Content,
@@ -21,14 +22,14 @@ import { ImageView } from "./ui/pictures/image.ts";
 import { InlinePicture } from "./ui/pictures/inline-picture.ts";
 import { basename } from "./ui/names.ts";
 import { isSvgName } from "./picture.ts";
-import { PageView } from "./ui/page.ts";
+import { pageViewOver } from "./ui/page.ts";
 import { TextView } from "./ui/text.ts";
 
 const order = { order: builtInOrder };
 
 export default UiPlugin.define(FilesUi, {
   features: Layer.mergeAll(
-    FilePage.toLayer(PageView),
+    Layer.unwrap(Effect.map(OpenFile, (openFile) => FilePage.toLayer(pageViewOver(openFile)))),
     FilePicture.toLayer(InlinePicture),
     FileView(viewerTypes.directory).toLayer(DirectoryView),
     FileView(viewerTypes.text).toLayer(TextView),

@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-import type { LoopEntry } from "@usepico/loop/api";
 import { Seq } from "@usepico/transcript/api";
 
 export const markerKind = "rewind";
@@ -35,7 +34,18 @@ export const hiddenFrom = (ranges: ReadonlyArray<Range>, seq: Seq): Seq | undefi
     undefined,
   );
 
-export const shown = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<LoopEntry> => {
-  const ranges = rangesOf(entries);
-  return entries.filter((entry) => !hides(ranges, entry.seq));
+const Notice = Schema.Struct({ notice: Schema.Literal(true), start: Seq });
+const isNotice = Schema.is(Notice);
+
+export type Visibility = "hidden" | "shown" | "start-taken-back";
+
+export const visibilityOf = (
+  ranges: ReadonlyArray<Range>,
+  { seq, kind, data }: Read,
+): Visibility => {
+  const entryHidden = hides(ranges, seq);
+  if (kind !== "input" || !isNotice(data)) return entryHidden ? "hidden" : "shown";
+  const startHidden = hides(ranges, data.start);
+  if (entryHidden) return startHidden ? "hidden" : "shown";
+  return startHidden ? "start-taken-back" : "shown";
 };

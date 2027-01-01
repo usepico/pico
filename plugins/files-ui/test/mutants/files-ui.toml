@@ -574,8 +574,8 @@ catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the f
 
 [[mutant]]
 id = 'files-ui: the button for the far folders does not open its list'
-file = 'plugins/files-ui/src/ui/page.ts'
-find = 'Message.Menu({ open: !model.menu })'
+file = 'plugins/files-ui/src/ui/page/trail.ts'
+find = 'Message.Menu({ open: !menu })'
 replace = 'Message.Menu({ open: false })'
 catcher = { test = 'plugins/files-ui/src/page.test.ts', title = "collapses the far folders of a long path behind a button that lists them, keeps the nearest and the last name, and opens the one picked" }
 
@@ -1847,3 +1847,155 @@ file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = '? drawn.dimensions'
 replace = '? (file?.kind === "file" ? file.dimensions : undefined)'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the old picture while the new version loads and is checked, then swaps and revokes the old URL" }
+
+[[mutant]]
+id = 'files-ui page: the button shows in a shell that cannot open files'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'const target = Open !== null && found?.kind === "file" ? found.path : null;'
+replace = 'const target = found?.kind === "file" ? found.path : null;'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "offers no button in a shell that cannot open files, and none while pico is away with nothing shown" }
+
+[[mutant]]
+id = 'files-ui page: a folder gets the button'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'found?.kind === "file" ? found.path : null'
+replace = 'found !== undefined ? found.path : null'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "offers no button for a folder, a missing path or an unreadable one" }
+
+[[mutant]]
+id = 'files-ui page: the page is asked to open the path it was given, not the one found'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'Open.make({ target, press })'
+replace = 'Open.make({ target: $.props.path, press })'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "puts the button in the bar of a text file and leaves its view as it is, and asks for the path the daemon found, not the one the page was given" }
+
+[[mutant]]
+id = 'files-ui page: a file no plugin shows has no button in the middle'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = '''
+target === null
+                ? undefined
+                : h.button
+                    .class(styles.action)
+'''
+replace = '''
+true
+                ? undefined
+                : h.button
+                    .class(styles.action)
+'''
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "offers the button in the middle too where no plugin shows the file, and a click asks the system for the file's absolute path once" }
+
+[[mutant]]
+id = 'files-ui page: the bar has no button'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'target !== null &&'
+replace = 'false &&'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "puts the button in the bar of a text file and leaves its view as it is, and asks for the path the daemon found, not the one the page was given" }
+
+[[mutant]]
+id = 'files-ui page: the button has no name for a screen reader'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = '"aria-label": OpenLabel,'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "offers the button in the middle too where no plugin shows the file, and a click asks the system for the file's absolute path once" }
+
+[[mutant]]
+id = 'files-ui page: an opened file leaves a line'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'opening: () => (how === "opened" ? null : { reason: null })'
+replace = 'opening: () => ({ reason: null })'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "says in one line that a file was shown in its folder, or why it could not be opened, and the button works again afterwards" }
+
+[[mutant]]
+id = 'files-ui page: a failure is announced as a status'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'opening.reason === null ? "status" : "alert"'
+replace = '"status"'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "says in one line that a file was shown in its folder, or why it could not be opened, and the button works again afterwards" }
+
+[[mutant]]
+id = 'files-ui page: the reason is left out of the line'
+file = 'plugins/files-ui/src/ui/page/message.ts'
+find = '`Could not open ${name}: ${reason}.`'
+replace = '`Could not open ${name}.`'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "says in one line that a file was shown in its folder, or why it could not be opened, and the button works again afterwards" }
+
+[[mutant]]
+id = 'files-ui page: an answer to an earlier press shown after the page moved shows'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = '''
+OpenedByApp: ($, { press, how }) =>
+          press !== $.model.press
+'''
+replace = '''
+OpenedByApp: ($, { press, how }) =>
+          false
+'''
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "never shows the answer for one path under another, not even when the page goes back to the first, and drops the line when the page shows another path" }
+
+[[mutant]]
+id = 'files-ui page: a failed answer to an earlier press shows'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'press !== $.model.press ? $.model : $.evolve({ opening: () => ({ reason }) })'
+replace = '$.evolve({ opening: () => ({ reason }) })'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "shows only the answer to the last press: a first press that fails after a second one succeeded leaves no line" }
+
+[[mutant]]
+id = 'files-ui page: the line of a path stays when the page shows another path'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'Moved: ($) => $.evolve({ press: (press) => press + 1, opening: () => null }),'
+replace = 'Moved: ($) => $.model,'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "never shows the answer for one path under another, not even when the page goes back to the first, and drops the line when the page shows another path" }
+
+[[mutant]]
+id = 'files-ui page: a press that was pending when the page moved still answers'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'Moved: ($) => $.evolve({ press: (press) => press + 1, opening: () => null }),'
+replace = 'Moved: ($) => $.evolve({ opening: () => null }),'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "never shows the answer for one path under another, not even when the page goes back to the first, and drops the line when the page shows another path" }
+
+[[mutant]]
+id = 'files-ui page: the line of an earlier press stays at the next press'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'const next = $.evolve({ press: () => press, opening: () => null });'
+replace = 'const next = $.evolve({ press: () => press });'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "takes the line of the last press away at the next press, before the system answers it" }
+
+[[mutant]]
+id = 'files-ui page: two presses carry the same number'
+file = 'plugins/files-ui/src/ui/page.ts'
+find = 'const press = $.model.press + 1;'
+replace = 'const press = $.model.press;'
+catcher = { test = 'plugins/files-ui/src/open.test.ts', title = "shows only the answer to the last press: a first press that fails after a second one succeeded leaves no line" }
+
+[[mutant]]
+id = 'files-ui page: a long name can outgrow the bar on a narrow screen'
+file = 'plugins/files-ui/src/ui/files.module.css'
+find = '''
+.current {
+  flex-shrink: 1;
+}
+'''
+replace = '''
+.current {
+  flex-shrink: 0;
+}
+'''
+catcher = { test = 'plugins/ui/desktop/src/files-bar.large.test.ts', harness = 'vitest-large', title = "keeps a long name, three views and the button inside the bar at 390 px wide, with and without the sidebar" }
+
+[[mutant]]
+id = 'files-ui page: the folders-above button can be squeezed under the name on a narrow screen'
+file = 'plugins/files-ui/src/ui/files.module.css'
+find = '''
+.step[data-root],
+.fixed {
+  flex: none;
+}
+'''
+replace = '''
+.step[data-root] {
+  flex: none;
+}
+'''
+catcher = { test = 'plugins/ui/desktop/src/files-bar.large.test.ts', harness = 'vitest-large', title = "keeps a long name, three views and the button inside the bar at 390 px wide, with and without the sidebar" }

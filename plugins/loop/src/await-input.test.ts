@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Seq } from "@usepico/transcript/api";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -108,7 +109,12 @@ describe("await-input", () => {
             yield* TestClock.adjust(Duration.seconds(1));
             const early = yield* Deferred.isDone(waited);
             const sent = yield* acme.as(
-              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+              Actions.call(notify, {
+                session: S1,
+                id: I2,
+                text: "job j1 done",
+                start: Seq.make(0),
+              }),
             );
             const got = yield* Deferred.await(waited);
             const next = yield* answer(models, text("好的"));
@@ -339,10 +345,20 @@ describe("await-input", () => {
               Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
             );
             const sending = yield* Effect.forkChild(
-              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+              Actions.call(notify, {
+                session: S1,
+                id: I2,
+                text: "job j1 done",
+                start: Seq.make(0),
+              }),
             );
             const [older] = yield* Deferred.await(held.committed);
-            const newer = yield* Actions.call(notify, { session: S1, id: I3, text: "job j2 done" });
+            const newer = yield* Actions.call(notify, {
+              session: S1,
+              id: I3,
+              text: "job j2 done",
+              start: Seq.make(0),
+            });
             const got = yield* Fiber.join(waiter);
             yield* Deferred.succeed(held.release, undefined);
             const sent = yield* Fiber.join(sending);

@@ -510,3 +510,10 @@ file = 'plugins/images/src/web-picture.ts'
 find = '        if (!permitted(url)) return undefined;'
 replace = '        if (!permitted(url)) return yield* ActionFailed.failed(`refused ${url.href}`);'
 catcher = { test = 'plugins/images/src/reply-web-images.test.ts', title = 'are not requested when the address has a user name or a password, or a scheme that is not http or https, also after a redirect' }
+
+[[mutant]]
+id = 'images: a deleted session leaves its folder in the home'
+file = 'plugins/images/src/index.ts'
+find = 'fs.remove(folderOf(deleted.session), { recursive: true, force: true })'
+replace = 'Effect.void'
+catcher = { test = 'packages/runtime/src/session-leftovers.large.test.ts', harness = 'vitest-large', title = "leaves nothing in the home that names it or its child, also after a restart, and changes nothing of another session" }

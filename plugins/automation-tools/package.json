@@ -11,6 +11,7 @@
     "@usepico/automation": "workspace:*",
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
     "@usepico/sqlite": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
@@ -20,7 +21,6 @@
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
-    "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/settings": "workspace:*"
   }

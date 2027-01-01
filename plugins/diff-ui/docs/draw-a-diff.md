@@ -13,7 +13,7 @@ The syntax is the language of `path`, tokenized for each hunk as its old side (c
 ## Height
 
 - `height: "capped"`: the rows are at most 220 px high and scroll inside. The header and the notes stay outside.
-- `height: "content"`: the rows are as high as they are and the page scrolls.
+- `height: "content"`: every row shows and the page scrolls.
 
 ## Copying
 

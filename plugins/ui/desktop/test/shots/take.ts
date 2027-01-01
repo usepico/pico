@@ -219,7 +219,13 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
       );
     const window = yield* openApp(yield* BuiltApp, {
       userData: yield* tempDir,
-      args: ["--home", home.home, `--force-device-scale-factor=${deviceScale}`],
+      args: [
+        "--home",
+        home.home,
+        `--force-device-scale-factor=${deviceScale}`,
+        // a part of a tile painted again anti-aliases its edges slightly differently from a full paint
+        "--disable-partial-raster",
+      ],
       env: envWith(yield* tempDir),
     });
     yield* shownOnLinux(window);

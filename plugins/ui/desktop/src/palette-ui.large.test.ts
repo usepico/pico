@@ -30,13 +30,16 @@ import { FirstParty } from "../test/pico.ts";
 
 // A window on the shared home. The test adds sessions with titles of its own, so that a word it searches for finds
 // only them. The first is the layout one.
-const openedWith = (titles: ReadonlyArray<string>) =>
+const openedWith = (layout: string, ...others: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const made = yield* Effect.flatMap(Harbor.home, (shared) => ownWorkspace(shared));
-    const list = titles.map((title) => [newSessionId(), title] as const);
+    const made = yield* Effect.flatMap(Harbor.home, ownWorkspace);
+    const layoutId = newSessionId();
+    const list = [
+      [layoutId, layout],
+      ...others.map((title) => [newSessionId(), title] as const),
+    ] as const;
     yield* addSessions(made, list);
     const window = yield* launchWithBox(made.home.home, yield* tempDir);
-    const [[layoutId = "", layout = ""] = []] = list;
     return { window, layoutId, layout, list };
   });
 
@@ -98,10 +101,10 @@ layer(
     "does not select the row under a mouse that rests where the box opens",
     () =>
       Effect.gen(function* () {
-        const { window, layout } = yield* openedWith([
+        const { window, layout } = yield* openedWith(
           "Fix wobbly layout test",
           "Check the tide tables",
-        ]);
+        );
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* press(window, mod("k"));
@@ -126,10 +129,10 @@ layer(
     "selects a row after one pointer event onto it, and Enter opens that row",
     () =>
       Effect.gen(function* () {
-        const { window, layout, list } = yield* openedWith([
+        const { window, layout, list } = yield* openedWith(
           "Fix crooked layout test",
           "Check the tide tables",
-        ]);
+        );
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* promise(() => page.mouse.move(5, 5));
@@ -188,7 +191,7 @@ layer(
     "opens on Mod+K from a message field with the focus in it, lists sessions, commands and pages, and closes on the same key with the focus and the text back",
     () =>
       Effect.gen(function* () {
-        const { window } = yield* openedWith(["Fix flaky layout test"]);
+        const { window } = yield* openedWith("Fix flaky layout test");
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* pickSidebar(window, "Sessions");
@@ -238,7 +241,7 @@ layer(
     "finds a session by a word of its title with its workspace beside it, shows the Space that holds it instead of opening it again, and runs Toggle sidebar as its key does",
     () =>
       Effect.gen(function* () {
-        const { window, layoutId } = yield* openedWith(["Fix brittle layout test"]);
+        const { window, layoutId } = yield* openedWith("Fix brittle layout test");
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* pickSidebar(window, "Sessions");
@@ -372,7 +375,7 @@ layer(
     "draws no empty list and no list without a highlighted row between two letters that both have results",
     () =>
       Effect.gen(function* () {
-        const { window } = yield* openedWith(["Draft the launch post"]);
+        const { window } = yield* openedWith("Draft the launch post");
         const { page } = window;
         yield* press(window, mod("k"));
         yield* promise(() => page.getByRole("combobox", { name: "Search" }).fill("l"));
@@ -424,10 +427,10 @@ layer(
     "keeps the focus where the choice puts it, runs New session and a command that fails as their keys do, takes no Enter that confirms a composition, and opens from the sidebar and from a tab",
     () =>
       Effect.gen(function* () {
-        const { window, layoutId, layout } = yield* openedWith([
+        const { window, layoutId, layout } = yield* openedWith(
           "Fix shaky layout test",
           "Check the tide tables",
-        ]);
+        );
         const { page } = window;
         const input = page.getByRole("combobox", { name: "Search" });
         yield* settled(panels(window), (shown) => shown.length === 1);

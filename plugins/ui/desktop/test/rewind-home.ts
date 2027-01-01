@@ -3,6 +3,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
@@ -10,9 +11,16 @@ import { makeDirectory } from "@usepico/ui-page/testing";
 import { written } from "./user-plugins.ts";
 import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
-import { endingCommands } from "./jobs.ts";
+import { EndedCommands, endingCommands } from "./jobs.ts";
 import { newSessionId } from "./palette-home.ts";
-import { picoHomeWith, type Shared, scriptOn, sharedHome, startDaemon } from "./pico.ts";
+import {
+  FirstParty,
+  picoHomeWith,
+  type Shared,
+  scriptOn,
+  sharedHome,
+  startDaemon,
+} from "./pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
@@ -62,7 +70,13 @@ export class RewindHarbor extends Context.Service<
   RewindHarbor,
   Shared<Effect.Success<ReturnType<typeof rewindHome>>>
 >()("test/RewindHarbor") {
-  static readonly layer = sharedHome(RewindHarbor, rewindHome());
+  // With what every test of the file needs: the app, the release and the end of the commands a test started.
+  static readonly layer = Layer.mergeAll(
+    BuiltApp.layer,
+    FirstParty.layer,
+    EndedCommands,
+    sharedHome(RewindHarbor, rewindHome()).pipe(Layer.provide(FirstParty.layer)),
+  );
 
   // A session of the test, in a workspace and a folder of its own, and a window on the shared home.
   static readonly start = () =>
@@ -74,7 +88,7 @@ export class RewindHarbor extends Context.Service<
 
 // As RewindHarbor.start, on any rewindHome. A request to the fake model is the session's when its system prompt names
 // the folder, which lastRequest reads.
-export const startRewindSession = (shared: Effect.Success<ReturnType<typeof rewindHome>>) =>
+const startRewindSession = (shared: Effect.Success<ReturnType<typeof rewindHome>>) =>
   Effect.gen(function* () {
     const { home, script, stopDaemon, startAgain } = shared;
     const session = newSessionId();

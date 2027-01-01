@@ -7,10 +7,10 @@ import { promise } from "./layout-window.ts";
 import { addSessions, homeWithSessions, sessions } from "./palette-home.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
-export const longSession = "01KDVDNA006WS0A7AS7VS1T4S4";
+const longSession = "01KDVDNA006WS0A7AS7VS1T4S4";
 const childSession = "01KDVDNA006WS0A7AS7VS1T4S5";
-export const unreadSession = "01KDVDNA006WS0A7AS7VS1T4S6";
-export const shortSession = "01KDVDNA006WS0A7AS7VS1T4S7";
+const unreadSession = "01KDVDNA006WS0A7AS7VS1T4S6";
+const shortSession = "01KDVDNA006WS0A7AS7VS1T4S7";
 
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
 const reply = (text: string, steps: ReadonlyArray<unknown> = []) => ({
@@ -66,7 +66,7 @@ type Made = Pick<
   "home" | "script" | "workspace"
 >;
 
-export const write = (made: Made, session: string, entries: ReadonlyArray<unknown>) =>
+const write = (made: Made, session: string, entries: ReadonlyArray<unknown>) =>
   made.script("pico/transcript/write", { session, entries } as never);
 
 export const layoutTalk = (

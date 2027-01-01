@@ -1,8 +1,5 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { BuiltApp } from "../test/electron.ts";
-import { EndedCommands } from "../test/jobs.ts";
 import {
   fieldValue,
   moveToNewSpace,
@@ -12,7 +9,7 @@ import {
   settled,
   statusOf,
 } from "../test/layout-window.ts";
-import { FirstParty, holding, replyTo } from "../test/pico.ts";
+import { holding, replyTo } from "../test/pico.ts";
 import { pictures } from "../test/files-ui-pictures.ts";
 import { boxOf } from "../test/palette-home.ts";
 import { typeInBox } from "../test/history-home.ts";
@@ -34,18 +31,10 @@ import {
   userRow,
 } from "../test/rewind-home.ts";
 
-layer(
-  Layer.mergeAll(
-    BuiltApp.layer,
-    FirstParty.layer,
-    EndedCommands,
-    RewindHarbor.layer.pipe(Layer.provide(FirstParty.layer)),
-  ),
-  {
-    excludeTestServices: true,
-    timeout: "8 minutes",
-  },
-)("editing an earlier message in the desktop window", (it) => {
+layer(RewindHarbor.layer, {
+  excludeTestServices: true,
+  timeout: "8 minutes",
+})("editing an earlier message in the desktop window", (it) => {
   it.effect(
     "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once",
     () =>

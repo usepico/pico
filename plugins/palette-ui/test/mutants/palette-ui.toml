@@ -686,3 +686,10 @@ find = '''  chosen: next.chosen,
   hover: next.hover,'''
 replace = '''  chosen: next.chosen,'''
 catcher = { test = 'plugins/palette-ui/src/answers-again.test.ts', title = "keeps the selection when an answer slides another row under a resting pointer" }
+
+[[mutant]]
+id = "palette-ui: an option of the list has no test id"
+file = 'plugins/palette-ui/src/ui/box.ts'
+find = '.attr("data-testid", "palette-ui/option")'
+replace = '.attr("data-testid", "")'
+catcher = { test = 'plugins/ui/desktop/src/palette-ui.large.test.ts', harness = 'vitest-large', title = "selects a row after one pointer event onto it, and Enter opens that row" }

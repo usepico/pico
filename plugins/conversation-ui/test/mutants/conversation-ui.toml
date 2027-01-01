@@ -3623,3 +3623,10 @@ find = '''              .attr("data-focus-handover", "")
 '''
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/archived-notice.test.ts', title = "unarchives with pico/loop/archive when Unarchive is pressed, sends nothing, and declares the button as a handover of the focus" }
+
+[[mutant]]
+id = "conversation-ui: the bubble of a user's message has no test id"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = '.attr("data-testid", "conversation-ui/user-bubble")'
+replace = '.attr("data-testid", "")'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the canvas, a Panel, the user's message and the session tree" }

@@ -2226,7 +2226,7 @@ id = "phone existing: a connection is waited for only a while"
 file = 'plugins/ui/mobile/src/page/service/existing.ts'
 find = 'onNone: () => Effect.never,'
 replace = 'onNone: () => Effect.succeed(true),'
-catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "waits for the connection however long it takes, and then answers" }
+catcher = { test = 'plugins/ui/mobile/src/page/service/existing.test.ts', title = "does not answer when the connections end without one" }
 
 [[mutant]]
 id = "phone open sessions: a session that is there is left"

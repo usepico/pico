@@ -265,9 +265,10 @@ export const show = (
   world: Disk,
   others: ReadonlyArray<UiPlugin.Defined> = [],
   copies: Layer.Layer<Copies> = memoryCopies(world.kept),
+  opener: OpenFile | null = null,
 ) =>
   Effect.gen(function* () {
-    const { context, opened } = yield* windowOf(world, others, copies);
+    const { context, opened } = yield* windowOf(world, others, copies, opener);
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));

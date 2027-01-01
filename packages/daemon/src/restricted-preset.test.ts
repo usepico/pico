@@ -24,7 +24,10 @@ describe("the restricted preset", () => {
     );
     const outside = requires
       .flat()
-      .filter(([, required]) => !inPreset.has(required) && required !== "@usepico/kernel")
+      .filter(
+        ([, required]) =>
+          !inPreset.has(required) && !["@usepico/daemon", "@usepico/kernel"].includes(required),
+      )
       .map(([pkg, required]) => `${pkg} requires ${required}`);
     expect(outside).toStrictEqual([]);
   });

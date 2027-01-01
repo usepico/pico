@@ -295,11 +295,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "shows the full time inside a 460 px window without a horizontal scrollbar",
+    "shows the full time inside a 360 px window without a horizontal scrollbar",
     () =>
       Effect.gen(function* () {
         const { window, conversation } = yield* opened();
-        yield* resize(window, 460, 700);
+        yield* resize(window, 360, 700);
         const first = footerUnder(conversation, drawn.first);
         const overflow = () =>
           promise(() =>
@@ -333,11 +333,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps the full time inside a 460 px footer that holds an alert, without covering the alert",
+    "keeps the full time inside a 360 px window whose footer holds an alert, without covering the alert",
     () =>
       Effect.gen(function* () {
         const { window, conversation } = yield* opened();
-        yield* resize(window, 460, 700);
+        yield* resize(window, 360, 700);
         const first = footerUnder(conversation, drawn.first);
         yield* promise(() =>
           window.page.evaluate(() => {

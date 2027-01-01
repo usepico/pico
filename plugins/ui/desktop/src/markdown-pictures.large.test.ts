@@ -165,7 +165,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const before = yield* urlCounts(window);
 
         yield* startSampling(window, "guide.md");
-        // macOS sometimes reports no event at all for a write, even to a watcher of the test's own, and the
+        // macOS sometimes reports no event at all for a write (issue #719), even to a watcher of the test's own, and the
         // file then waits for the next write. So the file is written again, with other bytes, until a picture follows.
         let followed = false;
         for (let attempt = 0; attempt < 5 && !followed; attempt++) {
@@ -180,7 +180,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("2 seconds");
         const frames = yield* stopSampling(window);
         const dockFrames = frames.map((frame) => frame.pictures.find(({ alt }) => alt === "Dock"));
-        expect(dockFrames.some((each) => each === undefined || !each.drawn)).toBe(false);
+        expect(
+          dockFrames.flatMap((each, at) =>
+            each === undefined || !each.drawn
+              ? [`${at}/${dockFrames.length} ${JSON.stringify(frames[at]?.pictures.slice(0, 2))}`]
+              : [],
+          ),
+          "replacement frames without the Dock picture",
+        ).toStrictEqual([]);
         expect(new Set(frames.map(({ scrollTop }) => scrollTop)).size).toBe(1);
 
         const afterReplace = yield* urlCounts(window);
@@ -207,8 +214,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("1 second");
         const edited = yield* stopSampling(window);
         expect(
-          edited.some((frame) => frame.pictures.some(({ alt, drawn }) => alt === "Dock" && !drawn)),
-        ).toBe(false);
+          edited.filter((frame) =>
+            frame.pictures.some(({ alt, drawn }) => alt === "Dock" && !drawn),
+          ).length,
+          "edit frames with an undrawn Dock picture",
+        ).toBe(0);
         expect((yield* urlCounts(window)).created).toBe(afterReplace.created);
 
         yield* closeTab(window, body);

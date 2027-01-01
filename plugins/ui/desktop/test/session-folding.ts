@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { errors } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "./electron.ts";
@@ -87,12 +88,16 @@ export const drawn = (window: Window) =>
   );
 export const drawnCount = (window: Window, count: number) =>
   settled(drawn(window), (ids) => ids.length === count, "30 seconds");
+// Only an element that never shows answers with the fallback. Two matches are a strict mode violation, which
+// fails the test where a fallback would pass a check such as `mark !== "running"`.
+const whenMissing =
+  <A>(fallback: A) =>
+  (error: unknown) =>
+    error instanceof errors.TimeoutError ? fallback : Promise.reject(error);
+
 export const moreOf = (window: Window) =>
   promise(() =>
-    treeOf(window)
-      .locator("[data-more]")
-      .textContent({ timeout: 1000 })
-      .catch(() => null),
+    treeOf(window).locator("[data-more]").textContent({ timeout: 1000 }).catch(whenMissing(null)),
   );
 export const heading = (window: Window, title = "harbor") =>
   foldsIn(treeOf(window)).filter({ hasText: title });
@@ -108,7 +113,7 @@ export const markOf = (window: Window, session: string) =>
   promise(() =>
     openerOf(window.page.locator('nav[aria-label="Sessions"]'), session)
       .getAttribute("data-mark", { timeout: 1000 })
-      .catch(() => "absent"),
+      .catch(whenMissing("absent")),
   );
 
 // Records the rows drawn, and the row under the pointer, at each change of the list.

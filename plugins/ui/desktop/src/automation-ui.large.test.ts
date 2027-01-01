@@ -28,11 +28,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => list.getByRole("button", { name: "check" }).click());
         yield* settled(panels(window), (shown) => shown.length === 1);
 
-        yield* promise(() => page.getByTestId("automation-ui/open-form").click());
-        const start = page.getByTestId("automation-ui/start");
+        yield* promise(() =>
+          page
+            .getByTestId("automation-ui/open-form")
+            .and(page.getByRole("button", { name: "Start", exact: true }))
+            .click(),
+        );
+        const start = page
+          .getByTestId("automation-ui/start")
+          .and(page.getByRole("button", { name: "Start", exact: true }));
         yield* promise(() => start.click());
         yield* settled(
-          promise(() => page.getByText("Please fill out this field.").count()),
+          promise(() =>
+            page.getByText("Please fill out this field.").filter({ visible: true }).count(),
+          ),
           (count) => count === 2,
         );
         yield* promise(() => page.getByLabel("repo", { exact: true }).fill("acme/shop"));

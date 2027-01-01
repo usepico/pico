@@ -207,6 +207,11 @@ describe("the session tree with pages", () => {
         );
         yield* settled(() => pagesIn(element).length === 2);
         expect(pagesIn(element)).toStrictEqual(["History", "Notes"]);
+        expect(
+          [...element.querySelectorAll('[data-testid="workspaces-ui/page-entry"]')].map(
+            (entry) => entry.textContent,
+          ),
+        ).toStrictEqual(["History", "Notes"]);
         const nav = element.querySelector("nav");
         expect(nav?.lastElementChild?.tagName).toBe("UL");
         expect(iconsIn(element)).toStrictEqual(["#pico-icon-clock", "#pico-icon-x"]);

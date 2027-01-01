@@ -189,7 +189,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             each.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height)),
           );
         expect(new Set(yield* heights(openersIn(tree)))).toStrictEqual(new Set([44]));
-        expect(new Set(yield* heights(tree.getByRole("heading")))).toStrictEqual(new Set([44]));
+        expect(
+          new Set(yield* heights(tree.getByRole("heading", { includeHidden: true }))),
+        ).toStrictEqual(new Set([44]));
         const bar = yield* promise(() =>
           tree.locator("header").evaluate((header) => {
             const box = header.getBoundingClientRect();

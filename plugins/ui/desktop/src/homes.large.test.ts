@@ -12,7 +12,7 @@ const offered = (window: Window) =>
   Effect.gen(function* () {
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-    const items = window.page.getByRole("menuitem");
+    const items = window.page.getByRole("menuitem").filter({ visible: true });
     yield* settled(
       promise(() => items.count()),
       (count) => count > 0,

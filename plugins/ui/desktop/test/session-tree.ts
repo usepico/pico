@@ -24,7 +24,7 @@ export const foldsIn = (tree: Locator) => tree.getByTestId(foldTestId);
 // Waits until the tree draws a group, whatever it is called.
 export const groupDrawn = (window: Window, within: Duration.Input = "30 seconds") =>
   settled(
-    promise(() => foldsIn(treeOf(window)).count()),
+    promise(() => foldsIn(treeOf(window)).filter({ visible: true }).count()),
     (count) => count > 0,
     within,
   );

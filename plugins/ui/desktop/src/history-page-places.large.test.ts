@@ -74,7 +74,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const a = ids.get(8) ?? "";
         const b = ids.get(9) ?? "";
         yield* promise(() =>
-          historyOf(window).getByRole("button", { name: "Long thread A" }).click(),
+          historyOf(window)
+            .getByTestId("history-ui/open")
+            .filter({ hasText: "Long thread A" })
+            .click(),
         );
         yield* promise(() => page.locator(`section[aria-label="Session ${a}"]`).waitFor());
         yield* settled(
@@ -93,7 +96,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "30 seconds",
         );
         yield* promise(() =>
-          historyOf(window).getByRole("button", { name: "Long thread B" }).click(),
+          historyOf(window)
+            .getByTestId("history-ui/open")
+            .filter({ hasText: "Long thread B" })
+            .click(),
         );
         yield* promise(() => page.locator(`section[aria-label="Session ${b}"]`).waitFor());
         const found = yield* settled(
@@ -179,7 +185,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         yield* promise(() =>
           historyOf(window)
-            .getByRole("button", { name: "Review the cache change Archived" })
+            .getByTestId("history-ui/open")
+            .and(
+              historyOf(window).getByRole("button", { name: "Review the cache change Archived" }),
+            )
             .click(),
         );
         yield* promise(() => notice.waitFor());
@@ -196,7 +205,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(
           promise(() =>
             historyOf(window)
-              .getByRole("button", { name: "Review the cache change", exact: true })
+              .getByTestId("history-ui/open")
+              .and(
+                historyOf(window).getByRole("button", {
+                  name: "Review the cache change",
+                  exact: true,
+                }),
+              )
               .count(),
           ),
           (count) => count === 1,

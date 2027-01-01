@@ -151,7 +151,7 @@ const recordMarks = (window: Window) =>
           const row = target as Element;
           log.push({
             at: performance.now(),
-            session: row.parentElement?.getAttribute("title")?.split("\n").at(-1) ?? "",
+            session: row.getAttribute("data-session") ?? "",
             mark: row.getAttribute("data-mark"),
           });
         }

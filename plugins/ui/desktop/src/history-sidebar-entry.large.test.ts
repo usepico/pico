@@ -163,17 +163,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         const entry = entryOf(window);
         yield* promise(() => entry.waitFor());
+        const pageEntries = treeOf(window).getByTestId("workspaces-ui/page-entry");
+        expect(yield* promise(() => pageEntries.count())).toBeGreaterThan(0);
         yield* restartWith('[plugins."@usepico/history-ui"]\nenabled = false\n');
         yield* settled(
           promise(() => treeOf(window).getByRole("button", { name: "History" }).count()),
           (count) => count === 0,
           "30 seconds",
         );
-        expect(
-          yield* promise(() =>
-            treeOf(window).locator("nav > ul, ul:has(> li > button:not([data-session]))").count(),
-          ),
-        ).toBe(0);
+        expect(yield* promise(() => pageEntries.count())).toBe(0);
         yield* restartWith("");
         yield* settled(
           promise(() => entry.count()),
@@ -260,11 +258,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         yield* pickSidebar(window, "Sessions");
         const entries = () =>
-          promise(() =>
-            treeOf(window)
-              .locator("nav > ul > li > button, ul > li > button:not([data-session])")
-              .allInnerTexts(),
-          );
+          promise(() => treeOf(window).getByTestId("workspaces-ui/page-entry").allInnerTexts());
         yield* settled(entries(), (names) => names.length === 2, "30 seconds");
         const names = yield* entries();
         expect(names).toStrictEqual(["me/notes/panel", "History"]);

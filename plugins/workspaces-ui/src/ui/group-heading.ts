@@ -37,20 +37,26 @@ export const heading = (
       .children(
         id === needsYouGroup && h.span.class(styles.asks).attr("aria-hidden", "true").children("?"),
         id === pinnedGroup && icon(h, "pico-workspaces-ui-pin", styles.pinned),
-        h.span.class(styles.headingName).children(title),
+        h.span
+          .class(styles.headingName)
+          .attr("data-testid", "workspaces-ui/group-name")
+          .children(title),
         icon(h, "chevron-down", styles.chevron),
         collapsed &&
-          h.span.class(styles.counts).children(
-            ...markCounts(sessions).map(({ mark, count }) =>
-              h.span.class(styles.count).children(
-                h.span
-                  .class(styles.countShape)
-                  .attr("aria-hidden", "true")
-                  .children(shapeOf(h, mark), count > 1 && String(count)),
-                h.span.class(styles.visuallyHidden).children(` ${count} ${markWords[mark]}`),
+          h.span
+            .class(styles.counts)
+            .attr("data-testid", "workspaces-ui/group-counts")
+            .children(
+              ...markCounts(sessions).map(({ mark, count }) =>
+                h.span.class(styles.count).children(
+                  h.span
+                    .class(styles.countShape)
+                    .attr("aria-hidden", "true")
+                    .children(shapeOf(h, mark), count > 1 && String(count)),
+                  h.span.class(styles.visuallyHidden).children(` ${count} ${markWords[mark]}`),
+                ),
               ),
             ),
-          ),
         totalled(grouping, id, collapsed, markCounts(sessions).length > 0) &&
           h.span
             .class(styles.total)

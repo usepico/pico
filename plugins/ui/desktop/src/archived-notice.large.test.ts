@@ -250,10 +250,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           window.page.evaluate(() => {
             const held = globalThis as unknown as { counts: Array<[number, number]> };
             held.counts = [];
-            const sessions = () =>
-              [...document.querySelectorAll("[role=listbox] > *")]
-                .filter((each) => each.firstElementChild?.textContent === "Sessions")
-                .flatMap((each) => [...each.querySelectorAll("[role=option]")]);
+            const sessions = () => [
+              ...document.querySelectorAll(
+                '[role=listbox] [role=group][aria-label="Sessions"] [role=option]',
+              ),
+            ];
             new MutationObserver(() => {
               const rows = sessions();
               const archived = rows.filter((row) => row.textContent?.includes("· Archived"));

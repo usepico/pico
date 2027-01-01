@@ -55,6 +55,7 @@ export const pageButtons = (h: Html.H<typeof TreeMessage.Type>, listed: Readonly
             opener(h, ({ where }) => TreeMessage.ClickedPage({ feature, props, where }))
               .class(styles.page)
               .attr("title", title)
+              .attr("data-testid", "workspaces-ui/page-entry")
               .children(icon(h, name, styles.icon), h.span.class(styles.name).children(title)),
           ),
       ),

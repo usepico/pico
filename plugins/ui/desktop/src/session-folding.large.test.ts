@@ -211,7 +211,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 document.querySelector('nav[aria-label="Sessions"] section')?.parentElement ??
                 document.body;
               const pill = document.querySelector("button[data-pill]");
-              const rows = [...document.querySelectorAll('nav[aria-label="Sessions"] li')];
+              const rows = [
+                ...document.querySelectorAll(
+                  'nav[aria-label="Sessions"] [data-testid="workspaces-ui/session-row"]',
+                ),
+              ];
               const last = rows.at(-1)?.getBoundingClientRect();
               const box = pill?.getBoundingClientRect();
               return {
@@ -510,9 +514,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                 (tree as HTMLElement).style.width = `${width}px`;
                 const list = tree.querySelector("section")?.parentElement;
                 const button = tree.querySelector(`[data-testid="${fold}"]`);
-                const counts = button?.lastElementChild?.getBoundingClientRect();
+                const counts = button
+                  ?.querySelector('[data-testid="workspaces-ui/group-counts"]')
+                  ?.getBoundingClientRect();
                 const box = list?.getBoundingClientRect();
-                const name = button?.querySelector("span")?.getBoundingClientRect();
+                const name = button
+                  ?.querySelector('[data-testid="workspaces-ui/group-name"]')
+                  ?.getBoundingClientRect();
                 return {
                   sideways: (list?.scrollWidth ?? 0) > (list?.clientWidth ?? 0),
                   countsInside:

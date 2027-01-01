@@ -8,8 +8,7 @@ import { promise, settled, statusOf } from "../test/layout-window.ts";
 import { failing, FirstParty } from "../test/pico.ts";
 import { drawn, idle, idOf, markOf, openWindow, start } from "../test/session-folding.ts";
 import { noticeOf, pointerAway, treeOf } from "../test/session-menus.ts";
-import { rowOf } from "../test/session-pins.ts";
-import { choose, pickFromMenu, pinnedRows, sessionsPinned } from "../test/session-pins.ts";
+import { choose, pickFromMenu, pinnedRows, rowOf, sessionsPinned } from "../test/session-pins.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,

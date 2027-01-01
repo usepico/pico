@@ -10,7 +10,9 @@ A row that neither runs nor asks has an Archive button at the end while it is ho
 
 Archive, from the button or the menu, shows "Archived" with an Undo.
 
-A draft's menu has only Open to the side.
+A running session asks you to confirm before it is archived. The Archive and Unpin buttons show only with a pointer that can hover.
+
+A draft's menu has only Open to the side. In "Group by workspace" a workspace's heading has a menu too.
 
 A draft shows its Draft or Sending label and a button to discard it, unless it is being sent.
 

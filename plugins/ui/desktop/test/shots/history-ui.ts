@@ -37,7 +37,7 @@ export const historyUi: PluginShots = {
           .or(page.getByPlaceholder("Search titles and messages"))
           .fill("webhook");
       },
-      wait: 'body:has-text("Document the webhook events"):has-text("Sign the webhook payload"):has-text("Archived"):has-text("retries three times"):has-text("docs"):has-text("billing"):has-text("3h")',
+      wait: 'body:has-text("Document the webhook events"):has([data-archived]:has-text("Sign the webhook payload"):has-text("Archived")):has-text("retries three times"):has-text("docs"):has-text("billing"):has-text("3h")',
       withoutScrollbars: true,
       shoot: ["body"],
     },

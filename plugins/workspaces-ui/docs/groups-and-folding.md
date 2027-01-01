@@ -2,12 +2,12 @@
 
 ## The two groupings
 
-"Group by workspace" is the default. Its groups, each only while it holds a session:
+"Group by workspace" is the default. Its groups:
 
-- Pinned, above the rest, when a session is pinned.
-- No workspace: sessions and drafts that opened in none.
-- One group for each open workspace.
-- Archived or missing workspace: drafts whose workspace is archived or gone.
+- Pinned, above the rest, only while a session is pinned.
+- No workspace: sessions and drafts that opened in none, only while there are some.
+- One group for each open workspace, also when it has no session. It then shows "No sessions".
+- Archived or missing workspace: drafts whose workspace is archived or gone, only while there are some.
 
 "Needs you first" has these groups, each only while it holds a session:
 
@@ -27,7 +27,9 @@ In Pinned and in every group of "Needs you first", a row ends with its workspace
 
 Each group also draws every session with a mark, every draft and the session shown in the Panel in use, so it may draw more. A new session with no text, image or message yet is not in the list. The rest is behind "Show N more".
 
-A click on a heading collapses its group. A collapsed heading shows how many of its sessions have each mark.
+A click on a heading collapses its group. Enter and Space on a heading do the same. This device keeps which groups are collapsed. A collapsed heading shows how many of its sessions have each mark.
+
+A heading also shows how many sessions its group holds. In "Needs you first" the groups Needs you, Recent and Pinned do. By workspace only Pinned does, and only while it is collapsed with no mark to show.
 
 ## The Needs you pill
 

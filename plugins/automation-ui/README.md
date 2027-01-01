@@ -11,7 +11,7 @@ Shows the automations pico has and the executions that are running, live, in the
 - An execution goes by its label, else by its start time, else by its automation.
 - The Start form has a field for each payload property (a value the execution starts with) that is a string, number, integer, boolean or enum, and a JSON field otherwise.
 - The form sends nothing while a required field is empty or a number or JSON value is malformed. `pico/automation` decides the rest, and its answer shows at the field, or on the form.
-- `Mod+N` (Ctrl, or ⌘ on a Mac) starts the automation of the first automation or execution page open in this Space, with an empty payload, or opens its page when it refuses.
+- `Mod+N` (Ctrl, or ⌘ on a Mac), in the Automations sidebar, starts the automation of the first automation or execution page open in this Space, with an empty payload, or opens its page when it refuses.
 - The search box has an Automations group that opens an automation's page. Typing `@` in the message field lists automations to mention, and a click on a mention opens the page.
 
 ## Watch out

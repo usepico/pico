@@ -17,6 +17,6 @@ The picture is from Linux. A Mac writes `Ctrl+W` as `âŒ˜W` and `Ctrl+Tab` as `âŒ
 
 ## Watch out
 
-- A key that two bindings share on any system, in the same sidebar or in every sidebar, is refused: the second binding is skipped with a warning, and the rest of its plugin works.
+- A key that two bindings share on any system, in one sidebar or in every sidebar, is refused: the changes of the plugin that adds the second one are skipped with a warning, and the rest of it works.
 - With `keys-ui` off the window has no shortcuts and no keyboard button. The phone app has no top bar, so it has none either.
 - To add a shortcut, or to show a command's key in your own UI, read [Shortcuts in your plugin](docs/shortcuts-in-your-plugin.md).

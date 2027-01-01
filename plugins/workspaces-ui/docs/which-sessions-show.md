@@ -9,7 +9,7 @@
 
 ## Times
 
-- The list orders and labels sessions by the `lastMessage` of `pico/loop/states`, and a session without one by its creation time.
+- Outside Pinned, which keeps the order of the pins, the list orders and labels sessions by the `lastMessage` of `pico/loop/states`, and a session without one by its creation time.
 - A message is an input the user sent, or the end of a run that is Done, WaitingForUser or Failed. A notice, a stop, or opening a session does not move the time.
 - The label is the floor of the age: now under a minute, then minutes, hours, days, and weeks from 7 days.
 - The window keeps the times and the marks, so they are there while pico is away.

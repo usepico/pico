@@ -9,7 +9,7 @@ Shows a Markdown file as formatted text when you open it, with its source one cl
 - It applies to text files whose name ends in `.md` or `.markdown`, in any case.
 - The switcher above the file offers this preview and the plain text view of [`files-ui`](../files-ui/README.md). The preview comes first.
 - A relative link in the file opens from the file's own folder.
-- A picture of a local file shows in place and follows the file on disk. One that cannot be drawn shows its alt text with the reason. Web pictures show as links with their alt text, or their address when they have none. Raw HTML shows as text.
+- A picture of a local file shows in place and follows the file on disk. If it cannot be drawn, its alt text shows with the reason. Web pictures show as links, and raw HTML as text.
 - The preview is read only.
 
 ## Watch out

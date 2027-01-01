@@ -74,7 +74,7 @@ const factsOf = (path: string, text: string, facts: Facts) => {
   });
   const aliases = aliasesOf(ast.program);
   traverseFast(ast.program, (node) => {
-    if (node.type === "Identifier" && nameOf(node, aliases) === "SessionId") facts.sessionId = true;
+    if (node.type === "Identifier" && node.name === "SessionId") facts.sessionId = true;
     if (
       facts.storage === undefined &&
       (isMember(node, "Sqlite", "open", aliases) || isMember(node, "Paths", "data", aliases))

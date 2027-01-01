@@ -133,3 +133,17 @@ file = 'scripts/check-session-data.ts'
 find = 'propertyOf(node) === "deleted" &&'
 replace = '(aliases.get(propertyOf(node) ?? "") ?? propertyOf(node)) === "deleted" &&'
 catcher = { test = 'scripts/check-session-data.test.ts', title = 'resolves import aliases only for objects, never for property names' }
+
+[[mutant]]
+id = 'session data: SessionId is resolved through the import aliases'
+file = 'scripts/check-session-data.ts'
+find = 'node.type === "Identifier" && node.name === "SessionId"'
+replace = 'node.type === "Identifier" && nameOf(node, aliases) === "SessionId"'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'reads storage through every spelling of Paths.data and Sqlite.open' }
+
+[[mutant]]
+id = 'session data: a registered handler does not satisfy the rule'
+file = 'scripts/check-session-data.ts'
+find = 'facts.handler = true;'
+replace = 'facts.handler = false;'
+catcher = { test = 'scripts/check-session-data.test.ts', title = 'passes the same plugin once any of its files registers a handler' }

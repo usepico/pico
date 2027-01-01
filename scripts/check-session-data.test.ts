@@ -91,6 +91,10 @@ const storageSpellings: Array<[string, string]> = [
   ["brackets on Paths", `${sessionIdImport}Paths["data"];\n`],
   ["brackets on Sqlite", `${sessionIdImport}Sqlite["open"](file);\n`],
   [
+    "a namespace import of Transcript and an alias of another SessionId",
+    `import type * as Transcript from "t";\nimport type { ChatSessionId as SessionId } from "c";\nPaths.data;\nconst id: Transcript.SessionId = x;\n`,
+  ],
+  [
     "an aliased SessionId",
     `import type { SessionId as Id } from "t";\nPaths.data;\nconst id: Id = x;\n`,
   ],

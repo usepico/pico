@@ -1867,14 +1867,14 @@ id = 'loop: a reply is written without the embeds its handlers add'
 file = 'plugins/loop/src/run/run.ts'
 find = '...(embeds.length === 0 ? {} : { embeds }),'
 replace = ''
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them" }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the text it returns, and the next request carries the text and neither the embeds nor a sign of them" }
 
 [[mutant]]
 id = 'loop: the reply hook gets no cwd'
 file = 'plugins/loop/src/run/run.ts'
 find = '{ session, cwd, content: reply.content, embeds: [] }'
 replace = '{ session, cwd: "", content: reply.content, embeds: [] }'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them" }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the text it returns, and the next request carries the text and neither the embeds nor a sign of them" }
 
 [[mutant]]
 id = 'loop: a reply without embeds stores an empty list'
@@ -2689,7 +2689,7 @@ id = "loop: a reply's embed holds no data"
 file = 'plugins/loop/src/entry.ts'
 find = '  data: Schema.Json,'
 replace = '  data: Schema.Null,'
-catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them" }
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the text it returns, and the next request carries the text and neither the embeds nor a sign of them" }
 
 [[mutant]]
 id = 'loop: states counts a notice as a message'
@@ -2964,3 +2964,52 @@ replace = '''
 
 '''
 catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = "sends a notice with text after its first line as its sender and first line only, with its images, and every other input whole" }
+
+[[mutant]]
+id = "loop: the reply hook's text change is not stored"
+file = 'plugins/loop/src/run/run.ts'
+find = 'keptContent(reply.content, answered.content)'
+replace = 'keptContent(reply.content, reply.content)'
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "gets the changed text stored, shown to a client that follows the session, and sent in the next request" }
+
+[[mutant]]
+id = "loop: a changed text part keeps the model's text"
+file = 'plugins/loop/src/run/reply-text.ts'
+find = '{ ...part, text: changed.text }'
+replace = 'part'
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "gets the changed text stored, shown to a client that follows the session, and sent in the next request" }
+
+[[mutant]]
+id = 'loop: an answer with another number of parts is not noticed'
+file = 'plugins/loop/src/run/reply-text.ts'
+find = 'answered.length !== modelled.length'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "keeps the model's own content, logs one warning without the reply's words, keeps the embeds and goes on when the answer also changes what is not text: its length, a call's input, a call dropped or added, thinking, the order, or a text part made blank" }
+
+[[mutant]]
+id = 'loop: a changed call or thinking part is not noticed'
+file = 'plugins/loop/src/run/reply-text.ts'
+find = 'JSON.stringify(changed) !== JSON.stringify(part)'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "keeps the model's own content, logs one warning without the reply's words, keeps the embeds and goes on when the answer also changes what is not text: its length, a call's input, a call dropped or added, thinking, the order, or a text part made blank" }
+
+[[mutant]]
+id = 'loop: a text part made blank is accepted'
+file = 'plugins/loop/src/run/reply-text.ts'
+find = 'changed.text.trim() === ""'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "keeps the model's own content, logs one warning without the reply's words, keeps the embeds and goes on when the answer also changes what is not text: its length, a call's input, a call dropped or added, thinking, the order, or a text part made blank" }
+
+[[mutant]]
+id = 'loop: a reply that differs in more than text still gets its text changes'
+file = 'plugins/loop/src/run/reply-text.ts'
+find = 'return differences.length === 0 ? { content, differences } : { content: modelled, differences };'
+replace = 'return { content, differences };'
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "keeps the model's own content, logs one warning without the reply's words, keeps the embeds and goes on when the answer also changes what is not text: its length, a call's input, a call dropped or added, thinking, the order, or a text part made blank" }
+
+[[mutant]]
+id = 'loop: a reply that differs in more than text logs no warning'
+file = 'plugins/loop/src/run/run.ts'
+find = 'if (differences.length > 0)'
+replace = 'if (false)'
+catcher = { test = 'plugins/loop/src/run/reply-text.test.ts', title = "keeps the model's own content, logs one warning without the reply's words, keeps the embeds and goes on when the answer also changes what is not text: its length, a call's input, a call dropped or added, thinking, the order, or a text part made blank" }

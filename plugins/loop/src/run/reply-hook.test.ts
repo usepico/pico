@@ -43,6 +43,7 @@ const embedAt = (path: string, hash = "a"): ReplyEmbed => ({
 });
 const shot = embedAt("/tmp/shot.png");
 const shotText = "Here: ![shot](/tmp/shot.png) done";
+const editedText = "See: ![shot](/tmp/shot.png) done";
 
 const content = (said: string): Reply["content"] => [
   { type: "text", text: said },
@@ -92,7 +93,7 @@ const heldReply = (
 
 describe("the reply hook", () => {
   it.effect(
-    "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the content as the model wrote it, and the next request carries neither the embeds nor a sign of them",
+    "gets the reply's session, cwd and content with no embeds before the reply is written; the model-result keeps the embeds the last handler returns and the text it returns, and the next request carries the text and neither the embeds nor a sign of them",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -110,7 +111,7 @@ describe("the reply hook", () => {
             more: onReply((value) =>
               Effect.sync(() => {
                 values.push(value);
-                return { ...value, content: [], embeds: [shot] };
+                return { ...value, content: [{ type: "text", text: editedText }], embeds: [shot] };
               }),
             ),
           },
@@ -118,11 +119,11 @@ describe("the reply hook", () => {
         const said = [{ type: "text", text: shotText }] as const;
         expect(values).toStrictEqual([{ session: S1, cwd: "/tmp/w", content: said, embeds: [] }]);
         expect(resultsIn(seen.entries)).toStrictEqual([
-          { ...text(shotText), seen: seen.entries[2]?.seq, startedAt: 0, embeds: [shot] },
+          { ...text(editedText), seen: seen.entries[2]?.seq, startedAt: 0, embeds: [shot] },
         ]);
         expect(seen.next.input.messages).toStrictEqual([
           user("打印机打印不了"),
-          assistant(said),
+          assistant([{ type: "text", text: editedText }]),
           user("谢谢"),
         ]);
       }).pipe(Effect.scoped),

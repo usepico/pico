@@ -28,6 +28,7 @@ export { OpenFile } from "./system/open-file.ts";
 export { type FrameCommand, FrameReport, frameFile } from "./frame/frame.ts";
 export { FirstOpen } from "./presets/first-open.ts";
 export { Arrivals, arrivingAttribute } from "./tabs/arrivals.ts";
+export { TabPlace } from "./tabs/place.ts";
 export { WatchShown } from "./tabs/shown.ts";
 export { Layout, Where } from "./tabs/layout.ts";
 export { NewTab, type NewTabRequest, NewTabRequests } from "./tabs/new-tab.ts";

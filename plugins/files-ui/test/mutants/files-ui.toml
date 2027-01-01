@@ -1579,11 +1579,11 @@ catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the s
 id = 'files-ui: a picture inside a link is a link too'
 file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = '''inLink
-            ? label
-            : OpenLink('''
+        ? label
+        : OpenLink('''
 replace = '''false
-            ? label
-            : OpenLink('''
+        ? label
+        : OpenLink('''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "shows the alt text as a link to the file's page, and as plain text inside a link" }
 
 [[mutant]]
@@ -1708,16 +1708,9 @@ catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a pict
 [[mutant]]
 id = 'files-ui: no Feature draws a picture'
 file = 'plugins/files-ui/src/ui.ts'
-find = 'FilePicture.toLayer(InlinePicture),'
+find = 'FilePicture.toLayer(InlinePicture).pipe(Layer.provide(pictureQueries)),'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reserves the box of the size the file says at once, reads nothing while it is far from view, and draws the file with the alt text once it is near" }
-
-[[mutant]]
-id = 'files-ui: a picture the page scrolls past is read'
-file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = '} else yield* Effect.sleep(wait);'
-replace = '} else yield* Effect.void;'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reads nothing of a picture that is near for less than 200 ms, as when the page scrolls past it" }
 
 [[mutant]]
 id = 'files-ui: an SVG with a width and no height is as high as a browser defaults to'
@@ -1789,13 +1782,6 @@ file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = 'Effect.suspend(() => (adopted ? Effect.void : Scope.close(scope, Exit.void))),'
 replace = 'Effect.void,'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "revokes the URL of a picture whose check a newer version interrupts" }
-
-[[mutant]]
-id = 'files-ui: the object URLs of a picture are not revoked when its entry ends'
-file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = 'return Scope.close(leaving.scope, Exit.void);'
-replace = 'return Effect.void;'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "gives the bytes up and revokes their URL when the picture is far again, keeping its box" }
 
 [[mutant]]
 id = 'files-ui: a picture draws an object URL that is revoked'
@@ -2038,13 +2024,6 @@ replace = '''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture again when a read that failed is followed by the same bytes" }
 
 [[mutant]]
-id = 'files-ui: a picture the next stream finds already drawn is read again'
-file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = 'held?.version === file.version ? Stream.empty : Stream.fromEffect(read(file))'
-replace = 'Stream.fromEffect(read(file))'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "hands a picture to the view that replaces one that is gone, and revokes it when none comes" }
-
-[[mutant]]
 id = 'files-ui: an svg inside a comment is taken for the root'
 file = 'plugins/files-ui/src/picture.ts'
 find = '''
@@ -2084,13 +2063,6 @@ replace = '`${mebibytes(file.size)}, more than ${mebibytes(readLimit)}`'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "says why a picture is not drawn, after its alt text, and keeps drawing the others" }
 
 [[mutant]]
-id = 'files-ui: a picture is not handed to the next stream of its path when its stream ends'
-file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
-find = 'parked.set(path, leaving);'
-replace = 'parked.delete(path);'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "hands a picture to the view that replaces one that is gone, and revokes it when none comes" }
-
-[[mutant]]
 id = 'files-ui: a picture whose view is re-keyed is not drawn until its own query reads'
 file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = 'model.near !== false ? drawnFor(path) : undefined'
@@ -2098,7 +2070,7 @@ replace = 'model.near !== false ? undefined : undefined'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the picture on screen in every frame after an edit gives it another key, and ends as a box when the view is far" }
 
 [[mutant]]
-id = 'files-ui: a far picture is drawn from the one parked for its path'
+id = 'files-ui: a far picture is drawn from the live one of its path'
 file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = 'model.near !== false ? drawnFor(path)'
 replace = 'true ? drawnFor(path)'
@@ -2124,3 +2096,31 @@ file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
 find = 'model.shown && model.near === true ? { path: props.path } : undefined'
 replace = 'model.near === true ? { path: props.path } : undefined'
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "stops following the file while its tab is hidden, and follows it when shown" }
+
+[[mutant]]
+id = 'files-ui: a picture the page scrolls past is read'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = '''debounce: "200 millis",
+      args: ({ props, model }) =>
+        model.shown && model.near === true'''
+replace = '''args: ({ props, model }) =>
+        model.shown && model.near === true'''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "reads nothing of a picture that is near for less than 200 ms, as when the page scrolls past it" }
+
+[[mutant]]
+id = 'files-ui: the bytes of a picture are dropped with the view that asked for them'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = '''  success: Drawn,
+  error: Schema.String,
+  idleTimeToLive: carried,'''
+replace = '''  success: Drawn,
+  error: Schema.String,
+  idleTimeToLive: "0 millis",'''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "hands a picture to the view that replaces one that is gone, and revokes it when none comes" }
+
+[[mutant]]
+id = 'files-ui: the query of a picture is built for each view'
+file = 'plugins/files-ui/src/ui.ts'
+find = '''.pipe(Layer.provide(pictureQueries))'''
+replace = ''''''
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "hands a picture to the view that replaces one that is gone, and revokes it when none comes" }

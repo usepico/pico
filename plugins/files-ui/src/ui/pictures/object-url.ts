@@ -73,31 +73,21 @@ const drawable = async (blob: Blob, url: string) => {
   }
 };
 
-const live = new Set<string>();
+// The pictures drawn now, by object URL, until the URL is revoked. A query hands a view its last value after the
+// stream that made the URL has ended, so a view draws a URL only while it is here. A view that an edit of its
+// document gives another key starts without the answer of its query, and draws the newest one of its path.
+const drawn = new Map<string, { readonly path: string; readonly dimensions?: Dimensions }>();
 
-// Whether the URL was made here and is not revoked yet. A query hands a view its last value after the stream that
-// made the URL has ended, so a view draws a URL only while this holds.
-export const isLive = (url: string) => live.has(url);
+export const isLive = (url: string) => drawn.has(url);
 
-const onScreen = new Map<
-  string,
-  { readonly url: string; readonly maker: typeof URL; readonly dimensions?: Dimensions }
->();
-
-// The newest picture drawn for a path whose URL is not revoked. A view that an edit of its document gives
-// another key starts without the answer of its query, and draws this until the query answers. A URL is valid
-// only for the URL class that made it.
 export const drawnFor = (path: string) => {
-  const found = onScreen.get(path);
-  return found?.maker === globalThis.URL ? found : undefined;
+  let found: { readonly url: string; readonly dimensions?: Dimensions } | undefined;
+  for (const [url, entry] of drawn) if (entry.path === path) found = { url, ...entry };
+  return found;
 };
 
 export const keepDrawn = (path: string, url: string, dimensions: Dimensions | undefined) => {
-  onScreen.set(path, {
-    url,
-    maker: globalThis.URL,
-    ...(dimensions === undefined ? {} : { dimensions }),
-  });
+  drawn.set(url, { path, ...(dimensions === undefined ? {} : { dimensions }) });
 };
 
 // An object URL for the bytes of a picture, revoked when the scope ends, and whether the browser can draw all of it.
@@ -106,15 +96,10 @@ export const objectUrl = (path: string, data: Uint8Array) =>
     const type = pictureType(data) ?? (isSvgName(path) ? svgType : "");
     const blob = new Blob([new Uint8Array(data)], { type });
     const url = yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        const made = URL.createObjectURL(blob);
-        live.add(made);
-        return made;
-      }),
+      Effect.sync(() => URL.createObjectURL(blob)),
       (made) =>
         Effect.sync(() => {
-          live.delete(made);
-          for (const [path, entry] of onScreen) if (entry.url === made) onScreen.delete(path);
+          drawn.delete(made);
           URL.revokeObjectURL(made);
         }),
     );

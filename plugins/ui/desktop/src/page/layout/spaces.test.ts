@@ -73,6 +73,29 @@ const unreadables = [
 ];
 
 describe("the window's layout", () => {
+  it.effect("marks the strip of Spaces, a sidebar and each tab with test ids", () =>
+    Effect.gen(function* () {
+      const { container, requests } = yield* show;
+      yield* settled(() => !toggleIn(container).hidden);
+      toggleIn(container).click();
+      pick(container, hello);
+      yield* settled(() => sidebarIn(container)?.[1] === "Hello anonymous");
+      yield* Queue.offer(requests, {
+        feature: "acme/todo/list",
+        props: {},
+        where: "tab",
+        caller: null,
+      });
+      yield* settled(() => shownIn(container).panels[0]?.length === 1);
+      const count = (selector: string) => container.querySelectorAll(selector).length;
+      expect([
+        count('[data-testid="ui-desktop/space-strip"]'),
+        count('[data-testid="ui-desktop/sidebar"]'),
+        count('[aria-label="acme/todo/list"] [data-testid="ui-desktop/tab"]'),
+      ]).toStrictEqual([1, 1, 1]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect(
     "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again",
     () =>

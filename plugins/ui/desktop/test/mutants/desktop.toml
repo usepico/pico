@@ -3471,3 +3471,24 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = '''display: none !important; transition: none !important; }'''
 replace = '''display: none !important; }'''
 catcher = { test = 'plugins/ui/desktop/src/space-places.large.test.ts', harness = 'vitest-large', title = 'shows nothing of its tabs, takes no click or Tab for them and leaves them out of the accessibility tree, whatever they set' }
+
+[[mutant]]
+id = 'desktop layout: the strip of Spaces has no test id'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'chips.dataset["testid"] = "ui-desktop/space-strip";'
+replace = 'chips.dataset["testid"] = "";'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "marks the strip of Spaces, a sidebar and each tab with test ids" }
+
+[[mutant]]
+id = 'desktop layout: the sidebar has no test id'
+file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
+find = 'sidebar.dataset["testid"] = "ui-desktop/sidebar";'
+replace = 'sidebar.dataset["testid"] = "";'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "marks the strip of Spaces, a sidebar and each tab with test ids" }
+
+[[mutant]]
+id = 'desktop layout: a tab has no test id'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'shown.element.dataset["testid"] = "ui-desktop/tab";'
+replace = 'shown.element.dataset["testid"] = "";'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "marks the strip of Spaces, a sidebar and each tab with test ids" }

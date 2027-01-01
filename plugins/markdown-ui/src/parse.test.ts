@@ -154,7 +154,7 @@ describe("parse", () => {
     });
     expect(
       parse(
-        "![a](img/a.png) ![b](/abs/b.png) ![c](~/c.png) ![d](https://x.test/d.png) ![e](data:image/png;base64,AA) ![f](//x.test/f.png) ![g](named.png)",
+        "![a](img/a.png) ![b](/abs/b.png) ![c](~/c.png) ![d](https://x.test/d.png) ![e](data:image/png;base64,AA) ![f](//x.test/f.png) ![g](named.png) ![h](#top) ![i]()",
         [at("named.png", "named")],
         { type: frame, base: "/w/docs" },
       ),
@@ -174,6 +174,10 @@ describe("parse", () => {
         link("//x.test/f.png", "f"),
         text(" "),
         { kind: "embed", href: "named.png", alt: "g", type: frame, data: "named" },
+        text(" "),
+        link("#top", "h"),
+        text(" "),
+        link("", "i"),
       ),
     ]);
     expect(parse("![a](a.png)", [], { type: frame, base: null })).toStrictEqual([

@@ -104,6 +104,8 @@ export const InlinePicture = Html.component({
               },
         )
         .attr("aria-busy", url === undefined ? "true" : "false")
+        .attr("role", url === undefined && alt !== "" ? "img" : undefined)
+        .attr("aria-label", url === undefined && alt !== "" ? alt : undefined)
         .children(url !== undefined && h.img.class(styles.image).attr("alt", alt).attr("src", url));
 
     const picture = () => {

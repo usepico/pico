@@ -5,48 +5,17 @@ import * as TestClock from "effect/testing/TestClock";
 import type { Element } from "happy-dom";
 import { readLimit } from "@usepico/files-ui/api";
 import { browser, pdf, pngOf, viewport } from "../test/pictures.ts";
-import { disk, diskOver, quiet, settled, showPictures } from "../test/page.ts";
-
-const png = pngOf(40, 20);
-const other = pngOf(10, 30);
-const cutPng = Uint8Array.from([...png.slice(0, -1), 0xff]);
-
-const picture = (
-  path: string,
-  size: number,
-  version = `${size}`,
-  dimensions: { readonly width: number; readonly height: number } | undefined = {
-    width: 40,
-    height: 20,
-  },
-  content: "text" | "image" | "binary" = "image",
-) => ({
-  _tag: "Found" as const,
-  file: {
-    kind: "file" as const,
-    path,
-    size,
-    mtime: 1,
-    version,
-    content,
-    ...(dimensions === undefined ? {} : { dimensions }),
-  },
-});
-
-const frames = (element: Element) => [
-  ...element.querySelectorAll('[data-testid="files-ui/picture"]'),
-];
-const imgs = (element: Element) => [...element.querySelectorAll("img")];
-const dock = "/w/img/dock.png";
-
-const withDock = Effect.gen(function* () {
-  const screen = yield* viewport;
-  const { live, revoked } = yield* browser;
-  const world = yield* disk;
-  yield* world.file(dock, png);
-  yield* world.state(dock, picture(dock, png.length, "v1"));
-  return { screen, live, revoked, world };
-});
+import { diskOver, quiet, settled, showPictures } from "../test/page.ts";
+import {
+  cutPng,
+  dock,
+  frames,
+  imgs,
+  other,
+  png,
+  picture,
+  withDock,
+} from "../test/picture-world.ts";
 
 describe("a picture in a text", () => {
   it.effect(
@@ -344,26 +313,6 @@ describe("a picture in a text", () => {
       }),
   );
 
-  it.effect("keeps the picture a cut file shows 3 seconds, as the file view does", () =>
-    Effect.gen(function* () {
-      const { screen, world } = yield* withDock;
-      const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
-      yield* settled(() => frames(element).length === 1);
-      screen.near(frames(element)[0] as Element, true);
-      yield* settled(() => imgs(element).length === 1);
-      const before = imgs(element)[0]?.getAttribute("src");
-      yield* world.file(dock, cutPng);
-      yield* world.state(dock, picture(dock, cutPng.length, "v2"));
-      yield* TestClock.adjust("2 seconds");
-      yield* quiet;
-      expect(imgs(element)[0]?.getAttribute("src")).toBe(before);
-      yield* world.file(dock, other);
-      yield* world.state(dock, picture(dock, other.length, "v3"));
-      yield* settled(() => imgs(element)[0]?.getAttribute("src") !== before);
-      expect(element.textContent).not.toContain("contains errors");
-    }),
-  );
-
   it.effect(
     "draws a picture at the size of its bytes, whichever version the description is of",
     () =>
@@ -459,26 +408,24 @@ describe("a picture in a text", () => {
       }),
   );
 
-  it.effect("draws a picture again when a read that failed is followed by the same bytes", () =>
-    Effect.gen(function* () {
-      const { screen, world } = yield* withDock;
-      const { element } = yield* showPictures([{ path: dock, alt: "Dock" }], world);
-      yield* settled(() => frames(element).length === 1);
-      screen.near(frames(element)[0] as Element, true);
-      yield* settled(() => imgs(element).length === 1);
-      world.hold(true);
-      yield* world.state(dock, picture(dock, png.length, "v2"));
-      yield* settled(() => world.held.length === 1);
-      yield* (world.held[0] as (typeof world.held)[number]).answer({
-        _tag: "Failed",
-        message: "permission denied",
-      } as never);
-      yield* settled(() => element.textContent?.includes("permission denied") === true);
-      world.hold(false);
-      yield* world.state(dock, picture(dock, png.length, "v3"));
-      yield* settled(() => imgs(element).length === 1);
-      expect(element.textContent).not.toContain("permission denied");
-    }),
+  it.effect(
+    "names the box of a picture that waits or is far by its alt text, and an empty alt gives no name",
+    () =>
+      Effect.gen(function* () {
+        const { world } = yield* withDock;
+        const { element } = yield* showPictures(
+          [
+            { path: dock, alt: "Dock" },
+            { path: dock, alt: "" },
+          ],
+          world,
+        );
+        yield* settled(() => frames(element).length === 2);
+        yield* settled(() => element.querySelectorAll('[aria-busy="true"]').length === 2);
+        const boxes = [...element.querySelectorAll('[aria-busy="true"]')];
+        expect(boxes.map((box) => box.getAttribute("role"))).toStrictEqual(["img", null]);
+        expect(boxes.map((box) => box.getAttribute("aria-label"))).toStrictEqual(["Dock", null]);
+      }),
   );
 
   it.effect(

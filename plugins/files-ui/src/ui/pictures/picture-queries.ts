@@ -90,6 +90,9 @@ const pixelsOf = (
             if (!whole && held !== undefined) yield* Effect.sleep(patience);
             if (!whole) {
               emit({ _tag: "Broken", path });
+              const old = held;
+              held = undefined;
+              if (old !== undefined) yield* Scope.close(old, Exit.void);
               return;
             }
             keepDrawn(path, url, size);
@@ -152,6 +155,42 @@ const pixelsOf = (
     }),
   );
 
+// A file that was a picture and is now a file that is none, such as a PNG a program has opened for writing and
+// not written yet, keeps its picture on screen for this long before it is reported as no picture.
+const holdingPicture = (
+  states: Stream.Stream<
+    { readonly path: string; readonly state: typeof Pictured.success.Type.state },
+    string
+  >,
+) =>
+  Stream.unwrap(
+    Effect.sync(() => {
+      let was = false;
+      return states.pipe(
+        Stream.switchMap((item) => {
+          const { state } = item;
+          if (state._tag !== "Found" || state.file.kind !== "file") {
+            was = false;
+            return Stream.succeed(item);
+          }
+          if (isPicture(state.file)) {
+            was = true;
+            return Stream.succeed(item);
+          }
+          if (!was) return Stream.succeed(item);
+          return Stream.fromEffect(
+            Effect.sleep(patience).pipe(
+              Effect.map(() => {
+                was = false;
+                return item;
+              }),
+            ),
+          );
+        }),
+      );
+    }),
+  );
+
 export const pictureQueries = Layer.mergeAll(
   Pictured.toLayer(
     Effect.gen(function* () {
@@ -160,6 +199,7 @@ export const pictureQueries = Layer.mergeAll(
       return ({ path }) =>
         describing(daemon, copies, path, (state) => Stream.succeed(state)).pipe(
           Stream.map((state) => ({ path, state })),
+          holdingPicture,
         );
     }),
   ),

@@ -295,6 +295,9 @@ it.live(
             "t.svg",
             svg('width="120" height="40"', `<!-- <svg width="9" height="9">${"x".repeat(9000)}-->`),
           ],
+          ["u.svg", svg('aria-label="a > b" width="120" height="40"')],
+          ["v.svg", svg("width='1e400' height=\"20\"")],
+          ["w.svg", svg('aria-label="x width=\'5\' y" width="120" height="40"')],
           ["j.txt", svg('width="120" height="40"')],
         ]),
       ).toStrictEqual({
@@ -317,6 +320,9 @@ it.live(
         "r.svg": { width: 120, height: 40 },
         "s.svg": { width: 120, height: 40 },
         "t.svg": { width: 120, height: 40 },
+        "u.svg": { width: 120, height: 40 },
+        "v.svg": null,
+        "w.svg": { width: 120, height: 40 },
         "j.txt": null,
       });
     }),

@@ -328,6 +328,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             created: (yield* urlCounts(window)).created - before.created,
           };
         }
+        // A program that writes a picture in two goes leaves a file that is no picture for a moment. The picture
+        // stays on screen for the 3 s a cut one does.
+        const emptied = yield* urlCounts(window);
+        yield* startSampling(window, "guide.md");
+        const bytes = yield* drawn(plain(100, 50), "png");
+        yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, bytes.subarray(0, 4)));
+        yield* Effect.sleep("500 millis");
+        yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, bytes));
+        let rewritten = false;
+        for (let attempt = 0; attempt < 5 && !rewritten; attempt++) {
+          for (let wait = 0; wait < 24 && !rewritten; wait++) {
+            yield* Effect.sleep("250 millis");
+            rewritten = (yield* urlCounts(window)).created > emptied.created;
+          }
+          if (!rewritten)
+            yield* Effect.promise(() => writeFile(`${data}/docs/img/dock.png`, bytes));
+        }
+        expect(rewritten).toBe(true);
+        yield* Effect.sleep("1 second");
+        const writtenFrames = yield* stopSampling(window);
+        const emptyLog = writtenFrames.filter(
+          (frame) => frame.pictures.find(({ alt }) => alt === "Dock")?.drawn !== true,
+        ).length;
+        yield* Effect.log(`EMPTIED ${emptyLog} frames without the Dock picture`);
+        expect(emptyLog, "frames without the Dock picture while its file is written").toBe(0);
         yield* Effect.log(
           `REKEY ${Object.entries(report)
             .map(

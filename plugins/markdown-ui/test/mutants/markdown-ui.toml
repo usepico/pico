@@ -617,8 +617,8 @@ catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an im
 [[mutant]]
 id = 'markdown-ui: a host after // is a local destination'
 file = 'plugins/markdown-ui/src/web.ts'
-find = '&& !target.startsWith("//")'
-replace = ''
+find = '!target.startsWith("//")'
+replace = 'true'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
 
 [[mutant]]
@@ -670,3 +670,17 @@ file = 'plugins/markdown-ui/src/ui/markdown.ts'
 find = '.attr("data-testid", "markdown-ui/markdown")'
 replace = '.attr("data-testid", "")'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too" }
+
+[[mutant]]
+id = 'markdown-ui: an empty destination is a local destination'
+file = 'plugins/markdown-ui/src/web.ts'
+find = 'target !== "" &&'
+replace = 'true &&'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }
+
+[[mutant]]
+id = 'markdown-ui: a fragment is a local destination'
+file = 'plugins/markdown-ui/src/web.ts'
+find = '!target.startsWith("#") &&'
+replace = 'true &&'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "gives an image with a local destination and no embed of its own the local embed type with its destination and the base, and leaves a web address, another scheme and a host after // as links" }

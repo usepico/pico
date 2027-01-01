@@ -82,8 +82,14 @@ const lengthOf = (value: string | undefined) => {
   return found === null || scale === undefined ? undefined : Number(found[1]) * scale;
 };
 
-const attributeOf = (tag: string, name: string) =>
-  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "u").exec(tag)?.slice(1).find(Boolean);
+const attributesOf = (tag: string) => {
+  const found = new Map<string, string>();
+  for (const [, name, double, single] of tag.matchAll(
+    /([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu,
+  ))
+    if (name !== undefined && !found.has(name)) found.set(name, double ?? single ?? "");
+  return found;
+};
 
 const ratioOf = (viewBox: string | undefined) => {
   const [, , width, height] = (viewBox ?? "")
@@ -104,11 +110,14 @@ const defaultHeight = 150;
 const svgDimensions = (head: Uint8Array): Dimensions | undefined => {
   const text = new TextDecoder().decode(head).replace(/<!--[\s\S]*?-->/gu, "");
   const open = text.indexOf("<!--");
-  const tag = /<svg(\s[^>]*)?>/u.exec(open < 0 ? text : text.slice(0, open))?.[0];
+  const tag = /<svg(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?>/u.exec(
+    open < 0 ? text : text.slice(0, open),
+  )?.[0];
   if (tag === undefined) return undefined;
-  const width = lengthOf(attributeOf(tag, "width"));
-  const height = lengthOf(attributeOf(tag, "height"));
-  const ratio = ratioOf(attributeOf(tag, "viewBox"));
+  const attributes = attributesOf(tag);
+  const width = lengthOf(attributes.get("width"));
+  const height = lengthOf(attributes.get("height"));
+  const ratio = ratioOf(attributes.get("viewBox"));
   const found =
     width !== undefined && height !== undefined
       ? { width, height }
@@ -121,7 +130,12 @@ const svgDimensions = (head: Uint8Array): Dimensions | undefined => {
             : ratio >= defaultWidth / defaultHeight
               ? { width: defaultWidth, height: defaultWidth / ratio }
               : { width: defaultHeight * ratio, height: defaultHeight };
-  return found.width > 0 && found.height > 0 ? found : undefined;
+  return Number.isFinite(found.width) &&
+    Number.isFinite(found.height) &&
+    found.width > 0 &&
+    found.height > 0
+    ? found
+    : undefined;
 };
 
 const rasterDimensions = async (head: Uint8Array): Promise<Dimensions | undefined> => {

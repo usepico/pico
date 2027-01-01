@@ -1689,7 +1689,7 @@ id = 'files-ui: a cut picture is shown as broken at once'
 file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
 find = 'const patience = "3 seconds";'
 replace = 'const patience = "0 seconds";'
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "keeps the picture a cut file shows 3 seconds, as the file view does" }
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "keeps the picture a cut file shows 3 seconds, as the file view does" }
 
 [[mutant]]
 id = 'files-ui: the object URL of a replaced picture is revoked at once'
@@ -1765,8 +1765,8 @@ catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the s
 [[mutant]]
 id = 'files-ui: an SVG that is empty has a size'
 file = 'plugins/files-ui/src/picture.ts'
-find = 'return found.width > 0 && found.height > 0 ? found : undefined;'
-replace = 'return found;'
+find = 'found.width > 0 &&'
+replace = 'true &&'
 catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
 
 [[mutant]]
@@ -2021,7 +2021,7 @@ find = '''
         screen = item._tag === "Drawn" ? item.hash : null;'''
 replace = '''
         screen = item._tag === "Drawn" ? item.hash : item._tag === "Failed" ? screen : null;'''
-catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "draws a picture again when a read that failed is followed by the same bytes" }
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "draws a picture again when a read that failed is followed by the same bytes" }
 
 [[mutant]]
 id = 'files-ui: a damaged copy kept on this device is reported as broken and waited out before the answer of pico'
@@ -2133,3 +2133,59 @@ file = 'plugins/files-ui/src/ui.ts'
 find = '''.pipe(Layer.provide(pictureQueries))'''
 replace = ''''''
 catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "hands a picture to the view that replaces one that is gone, and revokes it when none comes" }
+
+[[mutant]]
+id = 'files-ui: an SVG size that is not finite is a size'
+file = 'plugins/files-ui/src/picture.ts'
+find = 'Number.isFinite(found.width) &&'
+replace = 'true &&'
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: a quoted value with a > ends the SVG root tag'
+file = 'plugins/files-ui/src/picture.ts'
+find = '''(?:[^>"']|"[^"]*"|'[^']*')*'''
+replace = '''[^>]*'''
+catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "gives the size of an SVG as Chromium lays it out, and none when its root is empty or sized by the font" }
+
+[[mutant]]
+id = 'files-ui: a picture that was one is reported as no picture at once'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'if (!was) return Stream.succeed(item);'
+replace = 'return Stream.succeed(item);'
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "keeps the picture on screen for 3 seconds while its file is empty, and says it is no picture after that" }
+
+[[mutant]]
+id = 'files-ui: a picture is not remembered as one'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'was = true;'
+replace = 'was = false;'
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "keeps the picture on screen for 3 seconds while its file is empty, and says it is no picture after that" }
+
+[[mutant]]
+id = 'files-ui: a broken version leaves the picture it replaced'
+file = 'plugins/files-ui/src/ui/pictures/picture-queries.ts'
+find = 'if (old !== undefined) yield* Scope.close(old, Exit.void);'
+replace = ''
+catcher = { test = 'plugins/files-ui/src/picture-files.test.ts', title = "revokes the picture a cut version replaced once the file is reported as broken" }
+
+[[mutant]]
+id = 'files-ui: a box that waits has no role'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = '.attr("role", url === undefined && alt !== "" ? "img" : undefined)'
+replace = '.attr("role", undefined)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "names the box of a picture that waits or is far by its alt text, and an empty alt gives no name" }
+
+[[mutant]]
+id = 'files-ui: a box that waits has no label'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = '.attr("aria-label", url === undefined && alt !== "" ? alt : undefined)'
+replace = '.attr("aria-label", undefined)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "names the box of a picture that waits or is far by its alt text, and an empty alt gives no name" }
+
+[[mutant]]
+id = 'files-ui: a box with an empty alt is an image'
+file = 'plugins/files-ui/src/ui/pictures/inline-picture.ts'
+find = '.attr("role", url === undefined && alt !== "" ? "img" : undefined)'
+replace = '.attr("role", url === undefined ? "img" : undefined)'
+catcher = { test = 'plugins/files-ui/src/picture.test.ts', title = "names the box of a picture that waits or is far by its alt text, and an empty alt gives no name" }

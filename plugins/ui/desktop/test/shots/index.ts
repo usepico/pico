@@ -19,6 +19,7 @@ import { messageRailUi } from "./message-rail-ui.ts";
 import { modelsUi } from "./models-ui.ts";
 import { paletteUi } from "./palette-ui.ts";
 import { relayUi } from "./relay-ui.ts";
+import { rewindUi } from "./rewind-ui.ts";
 import { settingsUi } from "./settings-ui.ts";
 import { themeUi } from "./theme-ui.ts";
 import { treeUi } from "./tree-ui.ts";
@@ -49,6 +50,7 @@ export const known: ReadonlyArray<PluginShots> = [
   modelsUi,
   paletteUi,
   relayUi,
+  rewindUi,
   settingsUi,
   themeUi,
   treeUi,

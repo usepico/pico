@@ -1,0 +1,30 @@
+{
+  "name": "@usepico/rewind-ui",
+  "private": true,
+  "description": "Edits an earlier message of yours and sends it again, so the conversation goes on from there.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./testing": "./src/testing/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/conversation-ui": "workspace:*",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/rewind": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/images": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

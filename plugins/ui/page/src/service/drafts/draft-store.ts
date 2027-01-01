@@ -19,11 +19,12 @@ import {
   type Drafts,
   headOf,
   isBlank,
+  isEmpty,
   isSending,
   type Move,
 } from "@usepico/ui/client";
 import { Leaving } from "../leaving.ts";
-import { deviceDrafts, type Held, isEmpty } from "./device-drafts.ts";
+import { deviceDrafts, type Held } from "./device-drafts.ts";
 import { makeMove } from "./draft-move.ts";
 import { bytesOf, emptyOf, found, imagesOf, type Unread } from "./left-behind.ts";
 

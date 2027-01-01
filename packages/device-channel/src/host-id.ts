@@ -7,5 +7,7 @@ export const HostId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).p
 );
 export type HostId = typeof HostId.Type;
 
+// The Noise handshake binds the id: connect fails at the handshake when the client's host key is
+// not the daemon's.
 export const hostIdOf = (publicKey: Uint8Array): HostId =>
   HostId.make(bytesToHex(sha256(publicKey)));

@@ -74,7 +74,7 @@ describe("pico/conversation-ui's init handler", () => {
       entry(7, 9100, "run-end", { _tag: "Done" }),
     ]);
     expect(rows).toStrictEqual([
-      row("2", "pico/conversation-ui/user", [2], { text: "fix the bug" }),
+      row("2", "pico/conversation-ui/user", [2], { text: "fix the bug", at: 2000 }),
       row("4:0", "pico/conversation-ui/steps", [4, 5], {
         items: [
           row("4:0", "pico/conversation-ui/thinking", [4], { text: "look first" }),
@@ -102,7 +102,7 @@ describe("pico/conversation-ui's init handler", () => {
       entry(5, 3500, "completion", { purpose: "guard", model, usage }),
     ]);
     expect(rows).toStrictEqual([
-      row("1", "pico/conversation-ui/user", [1], { text: "go" }),
+      row("1", "pico/conversation-ui/user", [1], { text: "go", at: 1000 }),
       row("2:0", "pico/conversation-ui/steps", [2, 4], {
         items: [
           row("2:0", "pico/conversation-ui/tool-call", [2, 4], {
@@ -130,7 +130,7 @@ describe("pico/conversation-ui's init handler", () => {
       reply(4, 4000, [{ type: "text", text: "Done" }]),
     ];
     const steps = (thinking: Schema.Json, bash: Schema.Json, read: Schema.Json) => [
-      row("1", "pico/conversation-ui/user", [1], { text: "go" }),
+      row("1", "pico/conversation-ui/user", [1], { text: "go", at: 1000 }),
       row("2:0", "pico/conversation-ui/steps", [2, 3], {
         items: [
           row("2:0", "pico/conversation-ui/thinking", [2], thinking),
@@ -330,15 +330,15 @@ describe("pico/conversation-ui's init handler", () => {
           2,
           0,
           "input",
-          { from: "acme/github-watch", text, notice: true },
+          { from: "acme/github-watch", text, notice: true, start: 1 },
           "01KDVDNAZ9GMVY4WD7SY5WW002",
         ),
         input(3, 0, "bye"),
       ]),
     ).toStrictEqual([
-      row("1", "pico/conversation-ui/user", [1], { text: "hi" }),
-      row("2", "pico/conversation-ui/notice", [2], { from: "acme/github-watch", text }),
-      row("3", "pico/conversation-ui/user", [3], { text: "bye" }),
+      row("1", "pico/conversation-ui/user", [1], { text: "hi", at: 0 }),
+      row("2", "pico/conversation-ui/notice", [2], { from: "acme/github-watch", text, start: 1 }),
+      row("3", "pico/conversation-ui/user", [3], { text: "bye", at: 0 }),
     ]);
   });
 
@@ -420,10 +420,10 @@ describe("pico/conversation-ui's init handler", () => {
       input(5, 5000, "after"),
     ]);
     expect(rows).toStrictEqual([
-      row("2", "pico/conversation-ui/user", [2], { text: "before" }),
+      row("2", "pico/conversation-ui/user", [2], { text: "before", at: 2000 }),
       row("3", "pico/conversation-ui/model-switch", [3], { model: sol }),
       row("4", "pico/conversation-ui/model-switch", [4], { model: high }),
-      row("5", "pico/conversation-ui/user", [5], { text: "after" }),
+      row("5", "pico/conversation-ui/user", [5], { text: "after", at: 5000 }),
     ]);
   });
 
@@ -571,7 +571,7 @@ describe("a row no plugin draws", () => {
 describe("the rows hook's check", () => {
   const check = Rows.check;
   if (check === undefined) throw new Error("the rows hook has no check");
-  const mine = row("1", "pico/conversation-ui/user", [1], { text: "hi" });
+  const mine = row("1", "pico/conversation-ui/user", [1], { text: "hi", at: 0 });
   const ran = (output: ReadonlyArray<Row>) =>
     check({ plugin: "acme/notes-ui", input: [mine], output });
 
@@ -583,9 +583,9 @@ describe("the rows hook's check", () => {
   });
 
   it("names a row a handler adds of another plugin's type, also one that reuses a kept row's key", () => {
-    expect(ran([mine, row("2", "pico/conversation-ui/user", [2], { text: "fake" })])).toBe(
-      "added a row of type pico/conversation-ui/user, which is outside acme/notes-ui/",
-    );
+    expect(
+      ran([mine, row("2", "pico/conversation-ui/user", [2], { text: "fake", at: 2000 })]),
+    ).toBe("added a row of type pico/conversation-ui/user, which is outside acme/notes-ui/");
     expect(ran([row("1", "acme/notes-ui-x/notes", [1], [])])).toBe(
       "added a row of type acme/notes-ui-x/notes, which is outside acme/notes-ui/",
     );

@@ -63,6 +63,9 @@ const nameOf = (lang: string) => {
 
 export const isHighlighted = (lang: string) => nameOf(lang) !== undefined;
 
+// Gives the runs of highlight a slice of the text at a time, so that a view can give the main
+// thread back between slices. A line longer than longestLine stays plain. The runs cover the text
+// up to covered; call dispose when the view goes away.
 export const slices = (lang: string, text: string, longestLine?: number): Slices | undefined => {
   const name = nameOf(lang);
   if (name === undefined) return undefined;
@@ -123,6 +126,8 @@ export const slices = (lang: string, text: string, longestLine?: number): Slices
   };
 };
 
+// The runs joined give back the text, byte for byte, so that a view may draw them in place of the
+// text. A language the library does not know, and ansi, give no runs: show the text as it is.
 export const highlight = (lang: string, text: string): ReadonlyArray<Run> | undefined => {
   const source = slices(lang, text);
   return source?.step(Number.POSITIVE_INFINITY);

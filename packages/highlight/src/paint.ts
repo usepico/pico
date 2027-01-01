@@ -125,8 +125,13 @@ const enqueue = (job: Job) => {
 // Colors the pieces of text that the units hold, a unit at a time, while it is near the view of its
 // scroller. The first pass of a frame tokenizes only what the units near the view lack, for at most
 // 100 ms. Past that the frame is drawn plain and the next tick colors it. A source no unit near the
-// view needed is never opened; one that was runs on to its end, so a jump far down finds it colored.
-// Returns the function that stops the work and leaves the page as it is.
+// view needed is never opened; one that was runs on to its end, so a jump far down finds it
+// colored. Returns the function that stops the work and leaves the page as it is. Every unit that
+// is not near the view goes back to plain text, so a page with a million characters holds spans
+// only near the view; a unit is colored only once the text before it is tokenized. A selection and
+// the text stay as they are. Use it for text that may run to thousands of lines, such as a file or
+// a patch: a short code block, such as a fence in a reply, is cheaper to draw with a span for each
+// run of highlight.
 export const paint = (
   container: HTMLElement,
   lang: string,

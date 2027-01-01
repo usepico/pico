@@ -1,5 +1,31 @@
 # @usepico/launcher
 
-Builds two Rust binaries: `usepico` hands each command to the home's installed release, and `pico-launcher` keeps the home's daemon running and tries a staged version before it becomes current.
+Keeps pico running on a home, the folder with pico's data (`~/.pico-next` by default): it starts the daemon, restarts it after a crash or a restart request, and tries a new version first. It builds two programs, `pico-launcher` and `usepico`.
 
-Owns: the `pico-launcher` command line and the exit codes in `src/exit.rs`; in the home, `versions/<version>/`, a release that `scripts/release.ts` writes and that a stage moves in whole, the transpile cache `cache/transpiled/` of the Bun that runs it, `state/launch.json` with the current, previous, staged and running versions, `state/launcher.json` with the launcher's process and its daemon's, the locks `state/launcher.lock`, `state/launch.json.lock` and `state/stage.lock`, and `state/launch.log`, where a spawn of `daemon --restricted` after a daemon's exit 79 carries `restricted=true`.
+`usepico start` starts a `pico-launcher` for the home. `status` before and after it, with `…` for what differs on every run:
+
+```sh
+pico-launcher status --home "$home"
+usepico --home "$home" start
+pico-launcher status --home "$home"
+```
+
+```
+{"current":"…","previous":null,"staged":null,"running":null,"launcher":null,"exited":null}
+starting pico for …
+waiting for the daemon to be ready
+pico is running: launcher pid …, daemon pid …, version …
+{"current":"…","previous":null,"staged":null,"running":"…","launcher":{"daemon":{"pid":…,"ready":true},"pid":…,"stopping":false},"exited":null}
+```
+
+## How it behaves
+
+- `usepico` hands each command to the release the home runs, or else its current one, from `versions/`. [runtime](../runtime/README.md) is that release's command line.
+- When the daemon ends, its exit code decides whether it starts again at once, after a wait or not at all. `src/exit.rs` lists the codes.
+- A `daemon --restricted`, started after a refused start (79), shows as `restricted=true` in its line of `state/launch.log`.
+- A staged version runs on trial. It becomes current after it has run 60 seconds from being ready. After 3 attempts that did not, it is dropped: it is no longer staged, and the current version runs.
+- `src/home.rs` names the files of `state/`: the versions, the launcher's process, and the locks.
+
+## Watch out
+
+- A release is put into `versions/<version>/` whole, by `pico-launcher stage`. Do not copy one in by hand.

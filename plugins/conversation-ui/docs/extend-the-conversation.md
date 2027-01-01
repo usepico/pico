@@ -28,7 +28,7 @@ The `RowView` of `tool-call` draws these views. A plugin that replaces it render
 
 ## Footer items and side strips
 
-A UI plugin that adds an item to the footer adds one of its own type to the `footer` hook and provides `FooterView` of that type. Any plugin can also drop, move or restyle the items there, the copy and time items included. The footer is not part of the assistant `RowView`, so a plugin that replaces that view keeps it.
+A UI plugin that adds an item to the footer, or under each message of the user with `under: "message"`, adds one of its own type to the `footer` hook and provides `FooterView` of that type. Any plugin can also drop, move or restyle the items there, the copy and time items included. The footer is not part of the assistant `RowView`, so a plugin that replaces that view keeps it.
 
 A strip beside the text, such as a column of marks, is an item of the `sides` hook with a `SideView(type)` of its own. `at` changes with scrolling, so a view keeps what it draws from `rows` alone apart from what it does at each `at`.
 

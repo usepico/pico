@@ -46,6 +46,15 @@ export const Row = Schema.Struct({
 });
 export type Row = typeof Row.Type;
 
+// The data of a seed row: the entry it stands for, less its seq, which the row's seqs hold, and its
+// session.
+export const SeedData = Schema.Struct({
+  kind: Schema.String,
+  key: Schema.NullOr(Schema.String),
+  at: Schema.Finite,
+  data: Schema.Json,
+});
+
 const outsideOwnTypes = ({
   plugin,
   input,
@@ -67,7 +76,7 @@ const outsideOwnTypes = ({
 
 export const Rows = UiHook.define({
   description:
-    "The rows a conversation shows, oldest first. The value starts as one row of type pico/conversation-ui/entry for each transcript entry of the session, keyed by its seq, with the entry's kind, key, at and data as its data; pico/conversation-ui's own init handler turns inputs, model results, tool results and switches of the model into its user, notice, assistant, steps, model-switch and run-end rows. A notice row has the sending plugin's name as from and either the text, or, while the outline has left the text after the first line out, only firstLine. The data of model results, tool results and notices starts as pico/conversation-ui/outline sends it, so inside a steps row a thinking row has no text, a tool-call row no input, and its result only failed. Once the user opens that steps row, or a notice row that has firstLine, the hook runs again with its entries as pico/conversation-ui/details answers them: those fields are there, also when they are empty, and the notice row has its text. A handler may keep, change or drop any row, and adds rows only of types under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui; a handler that adds a row of another plugin's type, throws or returns rows the schema rejects is skipped. Each row shows by the RowView of its type, or as one line of text when no plugin provides one. After the hook has run, each assistant row gets a base in its data, the session's working directory, which is what Markdown reads the relative paths of a reply from; the hook does not see it, and a RowView that shows an assistant row with Markdown passes the data on to get it. There is no base until pico lists the session.",
+    "The rows a conversation shows, oldest first. The value starts as one row of type pico/conversation-ui/entry for each transcript entry of the session, keyed by its seq, with the entry's kind, key, at and data as its data; pico/conversation-ui's own init handler turns inputs, model results, tool results and switches of the model into its user, notice, assistant, steps, model-switch and run-end rows. A user row has text, images when the message has some, and at, when the message was stored in milliseconds since the epoch. A notice row has the sending plugin's name as from, either the text or, while the outline has left the text after the first line out, only firstLine, and start, the seq of the session's newest entry when the notice's work began, when the notice carries one. The data of model results, tool results and notices starts as pico/conversation-ui/outline sends it, so inside a steps row a thinking row has no text, a tool-call row no input, and its result only failed. Once the user opens that steps row, or a notice row that has firstLine, the hook runs again with its entries as pico/conversation-ui/details answers them: those fields are there, also when they are empty, and the notice row has its text. A handler may keep, change or drop any row, and adds rows only of types under its own plugin name, such as acme/notes-ui/notes for acme/notes-ui; a handler that adds a row of another plugin's type, throws or returns rows the schema rejects is skipped. Each row shows by the RowView of its type, or as one line of text when no plugin provides one. After the hook has run, each assistant row gets a base in its data, the session's working directory, which is what Markdown reads the relative paths of a reply from; the hook does not see it, and a RowView that shows an assistant row with Markdown passes the data on to get it. There is no base until pico lists the session.",
   value: Schema.Array(Row),
   onFailure: "skip",
   check: outsideOwnTypes,
@@ -104,7 +113,12 @@ export const rowAttributes = ({ type, seqs }: Row) => ({
 });
 
 export class RowList extends Feature.Service<RowList>()("pico/conversation-ui/row-list", {
-  props: Schema.Struct({ session: SessionId, rows: Schema.Array(Row) }),
+  props: Schema.Struct({
+    session: SessionId,
+    rows: Schema.Array(Row),
+    // A row whose first seq is at or after it shows dimmed.
+    dimFrom: Schema.optionalKey(Seq),
+  }),
 }) {}
 
 export class RowFooter extends Feature.Service<RowFooter>()("pico/conversation-ui/row-footer", {

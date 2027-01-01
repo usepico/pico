@@ -52,6 +52,8 @@ const tokensOf = (text: string): ReadonlyArray<Token> => {
   return tokens;
 };
 
+// Index a text only as this splits it, in an FTS5 table with the default tokenizer; text indexed
+// any other way matches CJK and marks differently.
 export const indexedText = (text: string) =>
   tokensOf(text)
     .map((token) => token.text)
@@ -92,6 +94,7 @@ export const termsOf = (query: string): ReadonlyArray<Term> =>
 
 const quoted = (term: Term) => `"${term.words.join(" ")}"${term.prefix ? "*" : ""}`;
 
+// Match an indexed text only with the query this builds.
 export const matchQuery = (terms: ReadonlyArray<Term>) => terms.map(quoted).join(" AND ");
 
 export type Span = readonly [start: number, end: number];

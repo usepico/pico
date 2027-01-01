@@ -1233,7 +1233,7 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 [[mutant]]
 id = 'page drafts: an image without bytes comes back after a restart'
 file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
-find = 'images.filter(({ id }) => stored.includes(id))'
+find = 'images.filter(({ id, sent }) => sent !== undefined || stored.includes(id))'
 replace = 'images'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }
 
@@ -1703,9 +1703,10 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "
 
 [[mutant]]
 id = "page drafts: a draft with only a start is not kept"
-file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
-find = 'start === null && text === ""'
-replace = 'text === ""'
+file = 'plugins/ui/src/drafts.ts'
+find = '''  start === null &&
+  text === "" &&'''
+replace = '  text === "" &&'
 catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
 
 [[mutant]]
@@ -3287,3 +3288,26 @@ file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = 'const askedAtOnce = 64;'
 replace = 'const askedAtOnce = 1;'
 catcher = { test = 'plugins/ui/page/src/service/entries/many.large.test.ts', harness = 'vitest-large', title = 'tells an open tab within two seconds when 300 deleted sessions are each answered after 100 ms' }
+
+[[mutant]]
+id = 'page drafts: an image the session holds is lost with the window'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
+find = '({ id, sent }) => sent !== undefined || stored.includes(id)'
+replace = '({ id }) => stored.includes(id)'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts', title = "are what the next window finds after the window closed" }
+
+[[mutant]]
+id = 'page drafts: the bytes of an image the field held before an edit are removed'
+file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
+find = '''    UNION ALL
+    SELECT value ->> 'id' FROM json_each(new.draft, '$.edit.before.images')
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts', title = "are what the next window finds after the window closed" }
+
+[[mutant]]
+id = 'page drafts: an image the field held before an edit is not named by its draft'
+file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
+find = '...(edit?.before.images ?? []),'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts', title = "are what the next window finds after the window closed" }

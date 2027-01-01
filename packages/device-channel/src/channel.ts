@@ -77,6 +77,8 @@ export interface Connected {
   readonly reply: Admission;
 }
 
+// Keep the key pair on the daemon. A client needs only the host's public key, and connect fails at
+// the handshake when the host holds another key.
 export const connect = ({
   url,
   hostKey,
@@ -116,6 +118,12 @@ export interface Accepted {
   readonly reject: (reason: RejectReason) => Effect.Effect<void, Socket.SocketError>;
 }
 
+// accept proves nothing about the client: anyone with the public key gets that far. Check auth,
+// then call admit or reject. Register your own close for a websocket you create, in the same step
+// that creates it: accept closes it with 1000 only once it has started reading, and closing twice
+// is harmless. It waits for the websocket to open for at most 10 seconds, inside the 15 second
+// handshake deadline. Hand over an already open websocket on a new fiber, in the turn that saw it
+// open, so that the client's first frame is not read elsewhere or lost.
 export const accept = ({
   websocket,
   keyPair,

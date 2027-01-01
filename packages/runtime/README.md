@@ -1,15 +1,38 @@
 # @usepico/runtime
 
-Runs the daemon, starts, stops and reports on a home's pico, and builds a release from a checkout, stages it and restarts the home's pico, all from the source in the release it is part of.
+The `usepico` command. It starts, stops and updates pico for a home, pairs a phone, and checks the plugins you wrote. A home is the folder with pico's data: `--home <dir>`, else `PICO_HOME`, else `~/.pico-next`.
 
-Owns: the command line behind `usepico`, including `pair`, `plugins check` and `plugins install` and `daemon --restricted`, which only pico-launcher passes, and `release.json`, which holds a release's version, and `logs/launcher.log` in the home, the output of the launcher and the daemon.
+`…` marks what differs on every run:
 
-Rules for other plugins:
+```sh
+usepico --home "$home" start
+usepico --home "$home" status
+usepico --home "$home" stop
+```
 
-- `usepico pair` calls `pico/devices/offer` of the pico that runs for the home, so it replaces the link before it, and prints a QR code, the link, the host's name and when the link expires, then exits 0 without waiting for a phone. It prints nothing and exits 3 when no pico runs, and 1 when pico cannot be reached or offer fails. The code is drawn in black and white 256-colour escapes even when stdout is no terminal.
-- `usepico pair --relay <address>` first turns on pico/relay, saves the address as pico/relay/url and then does what `usepico pair` does, so a home needs no app to be reachable. It decides a bad address (exit 64) before it asks pico anything. It restarts pico, without asking, only when pico/relay was not running yet, and says so on stderr; every progress line of that restart goes to stderr, so stdout holds only what `usepico pair` prints. When it saves an address that differs from the one saved before, it says on stderr that phones paired through the old one have to pair again. It exits 1 with the reason of the action that refused, such as pico/daemon/switch on an `enabled` it cannot change, or pico/settings/save. A rerun after a crash at any step finishes the work.
-- `usepico plugins check` runs the start's package.json check, type check and page build on the user's plugins, and exits 1 with the start's own lines for each plugin that fails one. It runs no plugin, so it cannot see an error thrown while a plugin loads, or code that ends the daemon.
-- `usepico plugins install` runs the release's Bun in each folder of `user/plugins/` whose `package.json` lists a package, `pico.toml` aside, with Bun's output on the terminal and Bun's cache in `cache/bun-install/` unless `BUN_INSTALL_CACHE_DIR` is set. A start and a check never use the network; an install does. Bun runs the install scripts of the packages on its built-in trusted list, such as esbuild, and blocks those of others with "Blocked N postinstalls". To allow one, list the package in `trustedDependencies` in the plugin's `package.json`, which replaces Bun's built-in list for that folder, and run install again.
-- A signal ends either command with exit 130, not 0.
-- `usepico restart` hands its stop and start to a helper in its own process group. Once the restart has begun to stop pico, a signal to the caller (Ctrl-C, a closed terminal, the end of a repl cell's process group) does not end it and pico comes back; before that, pico keeps running as it was. `usepico update` gets this too.
-- `usepico restart` and `usepico update` read `user/pico.toml` first, with the plugins of every release the launcher may start: the home's current version and a staged one, or for `usepico update` the current version and the new one. When a start would fail on it, they exit 78 with the file and the problem, before they stop pico or stage a version, and pico keeps running. `usepico update` checks only while pico runs.
+```
+starting pico for …
+waiting for the daemon to be ready
+pico is running: launcher pid …, daemon pid …, version …
+pico is running for …
+launcher: pid …
+daemon: pid …, ready
+running: …
+current: …
+staged: none
+stopping pico for …
+pico stopped
+```
+
+## How it behaves
+
+- `usepico update --checkout <dir>` builds a release from a checkout, stages it, and restarts pico if it runs.
+- `usepico pair` prints a QR code and a link that pair a phone. `--relay <address>` first turns on pico's relay plugin with that address. It starts no relay of its own.
+- `usepico plugins check` type-checks and builds your plugins as a start would, without running them. `plugins install` installs the npm packages they list.
+- The commands, their exit codes and their limits are in [commands](docs/commands.md).
+- `release.json` in a release holds its version. `logs/launcher.log` in the home holds the output of the launcher and the daemon, and is not the launcher's `state/launch.log`.
+
+## Watch out
+
+- `usepico daemon --restricted` is for `pico-launcher` alone. It starts no user plugin.
+- A restart that has begun to stop pico goes on when its caller is interrupted.

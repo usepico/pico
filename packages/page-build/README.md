@@ -1,13 +1,34 @@
 # @usepico/page-build
 
-Builds the page pico's windows and the phone app run, pico's front end and the page half of every plugin in one bundle for each shell with one effect, and keeps it in the home.
+Builds the page that pico's desktop windows and the phone app run: pico's front end and the page half of every plugin, the part of a plugin that runs in those windows.
 
-Owns: the term page half, the front end a plugin's `./ui` export names; `page/<id>/` in the home, with `page.json`, which lists its files by shell (`desktop` and `phone`), path, sha256 and size, and a directory for each shell that holds all that shell's `index.html` loads; `page/current.json`, the page and the plugins of the last start that became ready; the id of a page; what a shell's `src/shell.ts` exports; and the CSS a page half may have.
+A user plugin whose page half imports `node:fs` builds no page of its own. The build names it and goes on without it:
 
-Rules for other packages:
+```ts
+// <plugin folder>/index.ts, the page half of @me/clock
+import { readFileSync } from "node:fs";
+export default readFileSync("/etc/hosts");
+```
 
-- Only the holder of the home's `daemon.lock` builds or opens a page. A page never changes once it has its id: another start makes another one, and the page before stays for the windows that still have it.
-- The id names what the page is made of: pico's version, the plugins in it, the file each `./ui` names, every file of the user's in it, `node_modules` included, and what each import leads to. An edit of a file no page half imports leaves it. A page during whose build one of its files was written has an id of its own, so the next start builds another.
-- A user's plugin that cannot be in the page of either shell is left out of both and named with the reason. When the build dies or takes more than 10 seconds, the page is built without the user's plugins. Only pico's own part can fail a start.
-- A page half runs in a browser: an import of a module built into Node, also through a package, or of a URL keeps the plugin out of the page. So does a call of a Bun macro. It may import CSS Modules, whose classes are scoped to the plugin, and no plain CSS.
-- In a page `__dirname`, `import.meta.path` and their like are `"/"`, and `process.env.NODE_ENV` is `"production"`.
+```ts
+Effect.gen(function* () {
+  const plugins = [{ package: "@me/clock", from: "user", dir, ui: `${dir}/index.ts` }];
+  const built = yield* buildPage({ home, release, version: "demo", plugins });
+  console.log(JSON.stringify(built));
+});
+```
+
+```
+{"id":"…","failed":[{"package":"@me/clock","reason":"index.ts:2: imports node:fs, which is built into Node; a browser has no such module"}]}
+```
+
+## How it behaves
+
+- [Pages](docs/pages.md) says what is in a page, what its id names, and when a build falls back to pico's own part.
+- [Page halves](docs/page-halves.md) says what a page half may import.
+- The page is kept in pico's home, the folder with its data (`~/.pico-next` by default).
+- A page never changes once it has its id, and one build serves the desktop windows and the phone app.
+
+## Watch out
+
+- A user's page half that cannot be built is left out, and its plugin is off. The rest of the page still builds. If pico's own part fails, or the page folder cannot be written, the start fails.

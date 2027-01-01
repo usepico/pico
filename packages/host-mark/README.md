@@ -1,11 +1,33 @@
 # @usepico/host-mark
 
-Draws a host's icon, 16 dots in a colour, from its HostId.
+Draws a host's icon, 16 dots in one colour, from the host's id. The same id gives the same icon on every device.
 
-Owns: the icon of a host, `markView` for views made with `effect/ui` and `markElement` for plain DOM. The shape and colour rule lives here only: the first 4 bytes of the HostId choose one of the 6090 connected shapes, and the 5th byte chooses one of 12 hues.
+A host's icon as `markElement` draws it, with a `happy-dom` window standing in for a page's `document`. A large dot is a dot that is on:
 
-Rules for other plugins:
+```ts
+const { document } = new Window();
+const hostId = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
+const mark = markElement(document, hostId, "16px");
+const dots = [...mark.querySelectorAll("circle")].map((dot) =>
+  dot.getAttribute("r") === "1.72" ? "●" : "·",
+);
+for (let row = 0; row < 4; row++) console.log(dots.slice(row * 4, row * 4 + 4).join(" "));
+```
 
-- Draw a host's icon with this package everywhere, so the same HostId shows the same picture in every place and on every device.
-- To change how the icon looks, replace `markView` and `markElement` here. Callers pass an id and a size and know nothing of dots.
-- Importing the package costs nothing. The table of shapes is built when the first icon is drawn.
+```
+● ● ● ●
+· · ● ·
+● ● ● ●
+● ● · ·
+```
+
+## How it behaves
+
+- The first 4 bytes of the id choose one of 6090 shapes: 7 to 11 dots that join up and touch all four edges. The 5th byte chooses one of 12 hues.
+- `markView` draws the icon in a view made with `effect/ui`, and `markElement` in plain DOM. Both take an id and a size.
+- The icon shows in the host bar of [ui-mobile](../../plugins/ui/mobile/README.md).
+
+## Watch out
+
+- Draw a host's icon only with this package, so that the same id shows the same picture everywhere.
+- To change how the icon looks, change `markView` and `markElement` here. Callers know nothing of dots.

@@ -27,3 +27,24 @@ file = 'plugins/guide/skills/write-plugin/SKILL.md'
 find = 'head -n 3 <home>/versions/<version>/plugins/*/README.md'
 replace = 'head -n 3 ../../../*/README.md'
 catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "is listed in a default home's model request and not with pico/guide off; its commands run, and its two example plugins pass the check, start, answer a tool call and bring their skill" }
+
+[[mutant]]
+id = 'guide: write-plugin sends the model to a hook stages page a release does not have'
+file = 'plugins/guide/skills/write-plugin/SKILL.md'
+find = 'packages/kernel-api/docs/hook-stages.md'
+replace = 'packages/kernel-api/docs/stages.md'
+catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "names only files of pico that the release has, by paths from its own folder" }
+
+[[mutant]]
+id = 'guide: write-plugin sends the model to a page of the enabled key that a release does not have'
+file = 'plugins/guide/skills/write-plugin/SKILL.md'
+find = 'packages/host/docs/pico-toml.md'
+replace = 'packages/host/docs/toml.md'
+catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "names only files of pico that the release has, by paths from its own folder" }
+
+[[mutant]]
+id = 'guide: write-plugin sends the model to the old README for the rules of names and the start check'
+file = 'plugins/guide/skills/write-plugin/SKILL.md'
+find = 'packages/host/docs/user-plugins.md'
+replace = 'packages/host/README.md'
+catcher = { test = 'packages/runtime/src/guide.large.test.ts', harness = 'vitest-large', title = "names only files of pico that the release has, by paths from its own folder" }

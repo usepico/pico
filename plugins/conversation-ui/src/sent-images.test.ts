@@ -85,7 +85,7 @@ it("gives the user's row the references of the images, and no images when none w
   const data = (entries: Parameters<typeof seedRows>[0]) =>
     foldRows(seedRows(entries)).map((row) => [row.type, row.data]);
   expect(data([sent("look", [imageOf("a")])])).toStrictEqual([
-    [rowTypes.user, { text: "look", images: [imageOf("a")] }],
+    [rowTypes.user, { text: "look", images: [imageOf("a")], at: 0 }],
   ]);
   const plain = entry(
     s1,
@@ -93,5 +93,5 @@ it("gives the user's row the references of the images, and no images when none w
     { from: "pico/server", text: "hi" },
     "01KDVDNAZ9GMVY4WD7SY5WV002",
   );
-  expect(data([plain])).toStrictEqual([[rowTypes.user, { text: "hi" }]]);
+  expect(data([plain])).toStrictEqual([[rowTypes.user, { text: "hi", at: 0 }]]);
 });

@@ -1,12 +1,27 @@
 # @usepico/daemon
 
-Runs pico on one home from the release it is in: holds the home's lock, starts the plugins through `@usepico/host`, and exits with a code `pico-launcher` acts on.
+Runs pico for one home, the folder with pico's data (`~/.pico-next` by default). It starts the plugins, keeps running until it is stopped or told to restart, and is what `pico-launcher` keeps alive.
 
-Owns: the `pico/daemon` plugin, with the page of the phone shell that the phone app fetches file by file, the line `pico-daemon ready` it prints once the plugins have started, and `state/daemon.lock` and `state/start-refused.json` in the home, and exit code 79.
+It prints a row for each plugin, with its package, its name, and on or off with the reason, then says it is ready. `…` marks the rows cut here:
 
-Rules for other plugins:
+```sh
+usepico --home "$home" daemon
+```
 
-- The daemon exits 79 when a `pico/kernel/start-check` handler left a problem, and writes the problems to `state/start-refused.json`, with mode 0600, replaced by rename or else overwritten in place. `daemon --restricted` reads that file for the reason its user plugins are off, and starts no user plugin.
-- `pico/daemon/plugins` and `page/current.json` describe the start and never change while pico runs. What `pico/daemon/switch` writes to `user/pico.toml` shows only in `pico/daemon/switches` until the next start.
-- `pico/daemon/restart` reads `user/pico.toml` as a start of this release would, and answers `Refused` with the file and the problem, ending nothing, when the start would fail on it. It does not check a version staged while pico runs: a start of that version that exits 78 backs off and rolls back.
-- The daemon exits 79 when the host refuses a start because `@usepico/profiles` is on and does not start itself; a restricted start refuses it again, and the launcher then quits with 79.
+```
+@usepico/aside              pico/aside              on
+…
+pico-daemon ready
+```
+
+## How it behaves
+
+- A second daemon on a home whose `state/daemon.lock` is held exits 75.
+- `pico-daemon ready` tells `pico-launcher` the start worked. The launcher stops a daemon that has not printed it after 90 seconds.
+- When a `pico/kernel/start-check` handler leaves a problem, the daemon writes it to `state/start-refused.json` and exits 79. Unless a version is staged or on trial, the launcher then starts `usepico daemon --restricted`, which starts no user plugin and tells why.
+- The same exit 79 comes when `@usepico/profiles` is on and fails to start, as [pico.toml](../host/docs/pico-toml.md) says. A restricted start refused again ends the launcher with 79.
+- The `pico/daemon` plugin restarts pico, turns plugins on and off in `pico.toml`, and serves the phone app its page file by file. `src/api.ts` describes each action.
+
+## Watch out
+
+- A plugin turned on or off with `pico/daemon/switch` changes only at the next start.

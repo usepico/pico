@@ -337,13 +337,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* runsEnded(script, s1, 1);
         const before = yield* rowsShown(window, s1);
 
-        yield* written(script, s1, "rewind", { input: 3 });
+        yield* written(script, s1, "bookmark", { input: 3 });
         yield* written(script, s1, "acme-note", { text: "a" });
         yield* written(script, s1, "acme-note", { text: "b" });
         yield* shownWithin(window, s1, "2 notes: a, b", 5_000);
         expect(yield* rowsShown(window, s1)).toStrictEqual([
           ...before,
-          { type: entryRow, text: 'rewind: {"input":3}' },
+          { type: entryRow, text: 'bookmark: {"input":3}' },
           { type: "acme/notes-ui/notes", text: "2 notes: a, b" },
         ]);
         const text = (yield* rowsShown(window, s1)).map((row) => row.text).join("\n");
@@ -377,7 +377,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownWithin(window, s1, 'acme-note: {"text":"b"}', 10_000);
         expect(yield* rowsShown(window, s1)).toStrictEqual([
           ...before,
-          { type: entryRow, text: 'rewind: {"input":3}' },
+          { type: entryRow, text: 'bookmark: {"input":3}' },
           { type: entryRow, text: 'acme-note: {"text":"a"}' },
           { type: entryRow, text: 'acme-note: {"text":"b"}' },
         ]);

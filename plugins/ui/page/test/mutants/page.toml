@@ -3630,6 +3630,13 @@ catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "starts 
 [[mutant]]
 id = "page relay: text counts for nothing"
 file = 'plugins/ui/page/src/service/relay.ts'
-find = 'typeof frame === "string" ? frame.length : frame.byteLength'
+find = 'typeof frame === "string" ? utf8.encode(frame).byteLength : frame.byteLength'
 replace = 'typeof frame === "string" ? 0 : frame.byteLength'
 catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "ends the connection with a read error at the first byte over the budget" }
+
+[[mutant]]
+id = "page relay: text counts by characters"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = 'typeof frame === "string" ? utf8.encode(frame).byteLength : frame.byteLength'
+replace = 'typeof frame === "string" ? frame.length : frame.byteLength'
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "counts a text frame by its bytes, not its characters" }

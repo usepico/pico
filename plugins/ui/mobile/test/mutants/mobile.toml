@@ -2349,10 +2349,10 @@ replace = 'view.current'
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows where they were when the shown host changes under the finger" }
 
 [[mutant]]
-id = "phone bar motion: a glide cancels every animation of the icon"
+id = "phone bar motion: a glide that is moved again is left running"
 file = 'plugins/ui/mobile/src/app/view/bar-motion.ts'
 find = 'glides.get(icon)?.cancel();'
-replace = 'for (const running of icon.getAnimations()) running.cancel();'
+replace = ''
 catcher = { test = 'plugins/ui/mobile/src/app/view/bar-motion.test.ts', title = "cancels the glide it started and nothing else of an icon that moves again" }
 
 [[mutant]]
@@ -2417,3 +2417,10 @@ file = 'plugins/ui/mobile/src/app/view/bar.ts'
 find = '.children(badgeText(count)),'
 replace = '.children(String(count)),'
 catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "writes 99+ above 99, and carries the sum of the hosts behind +N" }
+
+[[mutant]]
+id = "phone sheet: a second finger takes a new snapshot of the rows"
+file = 'plugins/ui/mobile/src/app/view/bar.ts'
+find = '$.model.held ??'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps the rows of the first finger when a second one lands while it is still down" }

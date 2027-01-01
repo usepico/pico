@@ -237,6 +237,23 @@ describe("what the bar says of the other hosts", () => {
   );
 
   it.effect(
+    "keeps the rows of the first finger when a second one lands while it is still down",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* heldScene();
+        const rows = Locator.className("pico-sheet-lists");
+        scene
+          .fire(rows, "pointerdown")
+          .loaded("counts", moved())
+          .fire(rows, "pointerdown")
+          .expect(button("Delete the branch?. lab, waiting 9 min"))
+          .toBeAbsent()
+          .expect(button("Run the migration?. lab, waiting 3 min"))
+          .toExist();
+      }),
+  );
+
+  it.effect(
     "keeps the rows where they were when a host is unpaired or renamed under the finger",
     () =>
       Effect.gen(function* () {

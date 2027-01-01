@@ -216,9 +216,10 @@ export const BarPage = Html.component({
       const hosts = Option.getOrUndefined(AsyncResult.value($.queries.hosts));
       return $.evolve({
         held:
-          counts === null || hosts?._tag !== "Ready"
+          $.model.held ??
+          (counts === null || hosts?._tag !== "Ready"
             ? null
-            : { counts, hosts: hosts.hosts, current: hosts.current },
+            : { counts, hosts: hosts.hosts, current: hosts.current }),
         touch: $.model.touch + 1,
       });
     },

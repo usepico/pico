@@ -33,7 +33,7 @@ The app's own page keeps one connection for each paired host while the app is in
 - The sheet lists the waiting sessions of the other hosts under "Needs you", the oldest first. While a finger is on the rows they stand still, and they move when its own release comes, or when the sheet opens or closes.
 - A tap on a badge, or on a "Needs you" row, opens that session on its host. A tap on a host row only switches to it.
 - A host's page hears one number, `othersNeedYou`, in its `host` event. [What a page can do](what-a-page-can-do.md) has the rest.
-- A try that the host has not answered within 15 seconds ends, and a host that sends more than 2 MB within 10 seconds loses its connection. Both are tried again by the backoff. A host that lacks the stream or refuses it stays Connected with no count; any other failure of the stream is a lost connection.
+- A try that the host has not answered within 15 seconds ends, and a host that sends more than 2 MB in a window of 10 seconds loses its connection (windows are fixed, so up to twice that can pass around the edge of two). Both are tried again by the backoff. A host that lacks the stream or refuses it stays Connected with no count; any other failure of the stream is a lost connection.
 - Every text a host sends is cut and drawn as text: at most 200 characters for a question and 100 waiting sessions for a host.
 
 ## Switch host with a swipe

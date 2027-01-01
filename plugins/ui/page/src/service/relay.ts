@@ -58,8 +58,10 @@ export interface Budget {
   readonly within: Duration.Duration;
 }
 
-// The socket, read until more came than the budget allows within one window. The window starts at the first read after the
-// last one ended, so that a host cannot flood the page with frames it has to parse.
+const utf8 = new TextEncoder();
+
+// The socket, read until more bytes came than the budget allows within one window. Windows are fixed: one starts at the first
+// read after the last one ended, so up to twice the budget can pass around the edge of two.
 export const budgeted = (socket: Socket.Socket, { bytes, within }: Budget): Socket.Socket =>
   Socket.make({
     writer: socket.writer,
@@ -75,7 +77,7 @@ export const budgeted = (socket: Socket.Socket, { bytes, within }: Budget): Sock
               taken = 0;
             }
             for (const frame of chunk)
-              taken += typeof frame === "string" ? frame.length : frame.byteLength;
+              taken += typeof frame === "string" ? utf8.encode(frame).byteLength : frame.byteLength;
             return taken <= bytes
               ? Effect.succeed(chunk)
               : Effect.fail(

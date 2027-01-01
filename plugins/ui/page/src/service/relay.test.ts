@@ -239,6 +239,14 @@ describe("the budget of a connection", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("counts a text frame by its bytes, not its characters", () =>
+    Effect.gen(function* () {
+      const socket = budgeted(sending("é".repeat(30), "é".repeat(21)), limit);
+      const failure = yield* Effect.flip(reads(socket, 2));
+      expect(failure.reason._tag).toBe("SocketReadError");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("ends the connection with a read error at the first byte over the budget", () =>
     Effect.gen(function* () {
       const socket = budgeted(sending(new Uint8Array(60), "x".repeat(41)), limit);

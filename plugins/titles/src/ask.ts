@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { CompletionApi } from "@usepico/completion/api";
@@ -49,7 +50,6 @@ const hiddenIn = (session: SessionId) =>
       if (entries.length < pageSize) {
         const ranges = rangesOf(rewinds);
         return {
-          rewind: newest?.seq ?? 0,
           hidden: (seq: Seq) => hiddenFrom(ranges, seq) !== undefined,
         };
       }
@@ -161,65 +161,89 @@ const message = (cause: Cause.Cause<unknown>) => {
 
 interface Request {
   readonly first: Seq;
-  // The seq of the newest rewind the attempt saw; 0 when none.
-  readonly rewind: number;
+  readonly reply: Seq | undefined;
   readonly fiber: Fiber.Fiber<unknown, unknown>;
 }
 
-const attempt = (requests: Map<SessionId, Request>, session: SessionId) =>
+const ask = (
+  session: SessionId,
+  input: typeof Input.Type,
+  first: Seq,
+  reply: { readonly seq: Seq; readonly text: string },
+) =>
   Effect.gen(function* () {
-    const { hidden, rewind } = yield* hiddenIn(session);
-    const first = yield* firstInput(session, hidden);
-    if (first === undefined) return;
+    const model = yield* modelOf(session);
+    if (model === undefined) return;
+    const answer = yield* Actions.call(CompletionApi.actions.run, {
+      session,
+      purpose: "title",
+      model,
+      system: [system],
+      messages: [
+        {
+          role: "user",
+          parts: [
+            {
+              type: "text",
+              text: requestText(
+                { text: input.text, images: input.images?.length ?? 0 },
+                reply.text,
+              ),
+            },
+          ],
+        },
+      ],
+    });
+    if (answer._tag === "NoSession") return;
+    if (answer._tag === "Error")
+      return yield* Effect.logWarning(
+        `pico/titles could not title session ${session}: ${answer.error.message}`,
+      );
+    const title = titleFrom(textOf(answer.content));
+    if (title === null)
+      return yield* Effect.logWarning(
+        `pico/titles could not title session ${session}: the model wrote no title`,
+      );
+    yield* store(session, first, reply.seq, title);
+  });
+
+// Decides under `deciding`, so it reads the transcript after every decision before it. The request
+// itself runs outside the lock, and the fiber it holds never takes the lock again.
+const attempt = (
+  deciding: Semaphore.Semaphore,
+  requests: Map<SessionId, Request>,
+  session: SessionId,
+) =>
+  Effect.gen(function* () {
     const self = yield* Effect.fiber;
-    const old = requests.get(session);
-    if (old !== undefined && (old.first === first.seq || old.rewind > rewind)) return;
-    requests.set(session, { first: first.seq, rewind, fiber: self });
-    yield* Effect.gen(function* () {
-      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
-      if (first.input?.from !== ServerApi.name) return;
-      const {
-        entries: [stored],
-      } = yield* read({ session, where: kinds(titleKind), limit: 1 });
-      if (stored !== undefined) return;
-      const exchange = yield* exchangeOf(session);
-      const reply = exchange?.reply;
-      if (exchange?.first.seq !== first.seq || reply === undefined) return;
-      const input = first.input;
-      const model = yield* modelOf(session);
-      if (model === undefined) return;
-      const answer = yield* Actions.call(CompletionApi.actions.run, {
-        session,
-        purpose: "title",
-        model,
-        system: [system],
-        messages: [
-          {
-            role: "user",
-            parts: [
-              {
-                type: "text",
-                text: requestText(
-                  { text: input.text, images: input.images?.length ?? 0 },
-                  reply.text,
-                ),
-              },
-            ],
-          },
-        ],
-      });
-      if (answer._tag === "NoSession") return;
-      if (answer._tag === "Error")
-        return yield* Effect.logWarning(
-          `pico/titles could not title session ${session}: ${answer.error.message}`,
-        );
-      const title = titleFrom(textOf(answer.content));
-      if (title === null)
-        return yield* Effect.logWarning(
-          `pico/titles could not title session ${session}: the model wrote no title`,
-        );
-      yield* store(session, first.seq, reply.seq, title);
-    }).pipe(
+    const request = yield* deciding.withPermits(1)(
+      Effect.gen(function* () {
+        const exchange = yield* exchangeOf(session);
+        const old = requests.get(session);
+        if (
+          old !== undefined &&
+          old.first === exchange?.first.seq &&
+          old.reply === exchange.reply?.seq
+        )
+          return undefined;
+        if (old !== undefined) {
+          yield* Fiber.interrupt(old.fiber);
+          requests.delete(session);
+        }
+        if (exchange === undefined || exchange.first.input?.from !== ServerApi.name)
+          return undefined;
+        const { reply, first } = exchange;
+        if (reply === undefined) return undefined;
+        const {
+          entries: [stored],
+        } = yield* read({ session, where: kinds(titleKind), limit: 1 });
+        if (stored !== undefined) return undefined;
+        requests.set(session, { first: first.seq, reply: reply.seq, fiber: self });
+        return { input: first.input, first: first.seq, reply };
+      }),
+    );
+    if (request === undefined) return;
+    yield* ask(session, request.input, request.first, request.reply).pipe(
       Effect.ensuring(
         Effect.sync(() => {
           if (requests.get(session)?.fiber === self) requests.delete(session);
@@ -236,11 +260,14 @@ const attempt = (requests: Map<SessionId, Request>, session: SessionId) =>
 
 export const titling = (scope: Scope.Scope) => {
   const requests = new Map<SessionId, Request>();
+  const deciding = Semaphore.makeUnsafe(1);
   const round = Effect.gen(function* () {
     const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
     yield* tail.pipe(
       Stream.filter(isDone),
-      Stream.runForEach(({ session }) => Effect.forkIn(attempt(requests, session), scope)),
+      Stream.runForEach(({ session }) =>
+        Effect.forkIn(attempt(deciding, requests, session), scope),
+      ),
     );
   }).pipe(Effect.scoped);
   const asking = round.pipe(

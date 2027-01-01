@@ -138,7 +138,14 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'leave their first 
 [[mutant]]
 id = 'titles: a second run that ends while the request is open asks again'
 file = 'plugins/titles/src/ask.ts'
-find = 'if (old !== undefined && (old.first === first.seq || old.rewind > rewind)) return;'
+find = '''
+        if (
+          old !== undefined &&
+          old.first === exchange?.first.seq &&
+          old.reply === exchange.reply?.seq
+        )
+          return undefined;
+'''
 replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a session a client started, with its first input and the last text of the run that ended, and stores the answer as the title that every list shows' }
 
@@ -152,7 +159,7 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'keeps the first li
 [[mutant]]
 id = 'titles: a session with a title asks again'
 file = 'plugins/titles/src/ask.ts'
-find = 'if (stored !== undefined) return;'
+find = 'if (stored !== undefined) return undefined;'
 replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks once for a session a client started, with its first input and the last text of the run that ended, and stores the answer as the title that every list shows' }
 
@@ -247,8 +254,8 @@ catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'follows it again a
 [[mutant]]
 id = 'titles: one request holds up the asking for every session'
 file = 'plugins/titles/src/ask.ts'
-find = 'Effect.forkIn(attempt(requests, session), scope)'
-replace = 'attempt(requests, session)'
+find = 'Effect.forkIn(attempt(deciding, requests, session), scope)'
+replace = 'attempt(deciding, requests, session)'
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'asks for one session while the request of another is still open' }
 
 [[mutant]]
@@ -394,7 +401,7 @@ catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stores nothin
 [[mutant]]
 id = 'titles: a new first input leaves the old request on'
 file = 'plugins/titles/src/ask.ts'
-find = 'if (old !== undefined) yield* Fiber.interrupt(old.fiber);'
+find = 'yield* Fiber.interrupt(old.fiber);'
 replace = ''
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'stops the request of a first input a rewind hid when another run ends, so a session has one request' }
 
@@ -434,35 +441,6 @@ replace = 'if (!rest.includes(open) && !rest.includes(close)) return rest;'
 catcher = { test = 'plugins/titles/src/prompt.test.ts', title = 'leaves what is inside the line alone' }
 
 [[mutant]]
-id = 'titles: a stored title is read before the request is claimed'
-file = 'plugins/titles/src/ask.ts'
-find = '''
-    const old = requests.get(session);
-    if (old !== undefined && (old.first === first.seq || old.rewind > rewind)) return;
-    requests.set(session, { first: first.seq, rewind, fiber: self });
-    yield* Effect.gen(function* () {
-      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
-      if (first.input?.from !== ServerApi.name) return;
-      const {
-        entries: [stored],
-      } = yield* read({ session, where: kinds(titleKind), limit: 1 });
-      if (stored !== undefined) return;
-'''
-replace = '''
-    if (first.input?.from !== ServerApi.name) return;
-    const {
-      entries: [stored],
-    } = yield* read({ session, where: kinds(titleKind), limit: 1 });
-    if (stored !== undefined) return;
-    const old = requests.get(session);
-    if (old !== undefined && (old.first === first.seq || old.rewind > rewind)) return;
-    requests.set(session, { first: first.seq, rewind, fiber: self });
-    yield* Effect.gen(function* () {
-      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
-'''
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "reads the stored title only once it holds the session's request" }
-
-[[mutant]]
 id = 'titles: quotes come off after the Markdown only'
 file = 'plugins/titles/src/prompt.ts'
 find = '''
@@ -499,33 +477,6 @@ replace = ''
 catcher = { test = 'plugins/titles/src/ask.test.ts', title = 'a session deleted meanwhile ends the try without an entry or a log line' }
 
 [[mutant]]
-id = 'titles: a try that read an older first input stops the request of a newer one'
-file = 'plugins/titles/src/ask.ts'
-find = 'if (old !== undefined && (old.first === first.seq || old.rewind > rewind)) return;'
-replace = 'if (old?.first === first.seq) return;'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'does not let a try that read the old first input stop the request of the newer one' }
-
-[[mutant]]
-id = 'titles: a request for a first input older than the open one never replaces it'
-file = 'plugins/titles/src/ask.ts'
-find = 'if (old !== undefined && (old.first === first.seq || old.rewind > rewind)) return;'
-replace = 'if (old !== undefined && old.first >= first.seq) return;'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = 'replaces the request of an edited first input with the one of the first input that the conversation went back to' }
-
-[[mutant]]
-id = 'titles: a plugin first input leaves the request of the old one open'
-file = 'plugins/titles/src/ask.ts'
-find = '''
-      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
-      if (first.input?.from !== ServerApi.name) return;
-'''
-replace = '''
-      if (first.input?.from !== ServerApi.name) return;
-      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
-'''
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "stops the request of a rewound first input when a plugin's input comes first" }
-
-[[mutant]]
 id = 'titles: a title is written whatever came in since the read'
 file = 'plugins/titles/src/ask.ts'
 find = '''
@@ -545,13 +496,6 @@ file = 'plugins/titles/src/index.ts'
 find = 'Effect.as(stop(deleted.session), deleted)'
 replace = 'Effect.succeed(deleted)'
 catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "stops the request when the session is deleted, without waiting for the model, and stores nothing" }
-
-[[mutant]]
-id = "titles: a try that read the old first input pairs it with the reply of the new one"
-file = 'plugins/titles/src/ask.ts'
-find = 'if (exchange?.first.seq !== first.seq || reply === undefined) return;'
-replace = 'if (reply === undefined) return;'
-catcher = { test = 'plugins/titles/src/exchange.test.ts', title = "does not pair the old first input with the new reply when a try that read it resumes after a rewind, a new input and its reply, whose own request brought no title" }
 
 [[mutant]]
 id = 'titles: a model that pico/models does not know is saved'
@@ -1162,8 +1106,15 @@ replace = 'text[at] === "\\" ? at + 2 : at + 1'
 catcher = { test = 'plugins/titles/src/title.test.ts', title = 'reads Markdown as it is shown' }
 
 [[mutant]]
-id = 'titles: a try that saw fewer rewinds stops the request of one that saw more'
+id = 'titles: a request for the first input is left open when a run of another reply ended'
 file = 'plugins/titles/src/ask.ts'
-find = 'old.first === first.seq || old.rewind > rewind'
-replace = 'old.first === first.seq || old.rewind < rewind'
-catcher = { test = 'plugins/titles/src/requests.test.ts', title = 'keeps the request of the try that saw the newer rewind when a try that read the old first input resumes with the same newest entry' }
+find = 'old.reply === exchange.reply?.seq'
+replace = 'true'
+catcher = { test = 'plugins/titles/src/races.test.ts', title = 'stores one title when the reply the open request titles came from a run that an edit took back, answered oldest first' }
+
+[[mutant]]
+id = 'titles: two tries of one session decide at the same time'
+file = 'plugins/titles/src/ask.ts'
+find = 'deciding.withPermits(1)('
+replace = '(<A>(decision: A) => decision)('
+catcher = { test = 'plugins/titles/src/races.test.ts', title = 'stores the title of the first message that is on the conversation' }

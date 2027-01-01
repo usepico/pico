@@ -33,8 +33,8 @@ console.log(homeKeys(launch));
 ## Watch out
 
 - A prefix must stay with its pico, and no other prefix may start with it: [What a shell provides](docs/what-a-shell-provides.md).
-- A shell publishes its tabs to `shownTabs`. `pico/workspaces-ui` discards a blank draft that none of them shows, except one made in this window whose tab was never shown.
+- A shell publishes its tabs to `shownTabs`. Without them `pico/workspaces-ui` may discard a blank draft whose tab is open.
 - A shell that can wait before it closes waits for `DraftStore.written`.
-- Use one page per origin, the address the page loads from. Only one page can have the device database open.
+- Use one page per origin, the scheme, host and port the page loads from. Only one page can have the device database open.
 - Relay credentials stay out of the device database: [Connect through a relay](docs/relay.md).
 - Where the data comes from and what deletes it: [What the device keeps](docs/what-the-device-keeps.md).

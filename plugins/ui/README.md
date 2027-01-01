@@ -1,6 +1,6 @@
 # @usepico/ui
 
-Lets a plugin add screens to pico's window, on the desktop and on the phone. A `./ui` file beside the plugin's daemon code (pico's background process) holds them, and the window shows each, a Feature, as a tab.
+Lets a plugin add screens to pico's window, on the desktop and on the phone. The plugin brings a `./ui` file, and the window shows each screen in it as a tab.
 
 This `src/ui.ts` adds a tab named Hello:
 
@@ -33,9 +33,9 @@ export default UiPlugin.define(UiPlugin.api("acme/hello-ui", { features: [Hello]
 
 ## How it behaves
 
-- The `./ui` file is the plugin's page half, the code that runs in the window. The daemon keeps no UI data.
+- The `./ui` file is the plugin's page half, the code that runs in the window. The daemon half runs in pico's background process and keeps no UI data.
 - A Feature is one screen or a part of one. `tabs` puts it in the + menu, and `UiPlugin.title` names its tab.
-- A plugin can replace another plugin's Feature, or change a hook, a value that every plugin's handlers pass along, such as the theme or the icons.
+- A plugin can replace another plugin's Feature. It can also change values that the window hands to every plugin, called hooks, such as the theme's colors or the icons.
 - On the phone each tab is a page pushed on a stack.
 
 Topics: [write a page](docs/write-a-page.md), [open tabs](docs/open-tabs.md), [read sessions](docs/read-sessions.md), [replace a Feature](docs/replace-a-feature.md), [drafts](docs/drafts.md), [commands and openers](docs/commands-and-openers.md), [links](docs/links.md), [colors, icons and CSS](docs/colors-icons-css.md), [tabs and layouts](docs/tabs-and-layouts.md), [live hooks](docs/live-hooks.md), [window services](docs/window-services.md), [frames](docs/frames.md).

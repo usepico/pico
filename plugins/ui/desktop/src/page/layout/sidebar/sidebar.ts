@@ -91,6 +91,7 @@ export const sidebarContent = ({
 }): IContentRenderer => {
   const sidebar = element("section", "pico-sidebar");
   sidebar.setAttribute("aria-label", "Sidebar");
+  sidebar.dataset["testid"] = "ui-desktop/sidebar";
   const head = element("div", "pico-sidebar-head");
   const label = element("span", "");
   let hasMenu = false;

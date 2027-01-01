@@ -22,7 +22,7 @@ UiPlugin.define(api, {
 | none                                    | the owner's, or the `fallback` of `Feature.render` when the owner is not loaded                                                         |
 | several                                 | the owner's, and the + menu names the plugins to turn off in `pico.toml`. When the owner is not loaded, no plugin provides the Feature. |
 
-The + menu also says which replacement it uses, and why it left one out. A plugin that puts its own Feature in `replaces`, or a name outside its own in `features`, has that Feature left out, not the plugin, with a note in the menu.
+The + menu also says which replacement it uses, and why it left one out. A plugin that puts its own Feature in `replaces`, or a name outside its own in `features`, has that entry left out, with a note in the menu. The rest of the plugin stays.
 
 ## Show the owner's Feature inside yours
 

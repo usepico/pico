@@ -19,6 +19,6 @@ The menu is Electron's default, with the close item on `CmdOrCtrl+Shift+W` and n
 
 The window reads only which modifiers are held, for the switcher of recent tabs. The open list also takes Escape.
 
-- It lists every tab of every Space, with its Space name.
-- Its list shows after 120 ms of holding Control, Alt or Command following a recent-tab command, never takes the focus, and ends without a switch when the window loses focus.
+- It lists every tab of every Space, with its Space name, and opens only when there is another tab to go to.
+- Its list shows 120 ms after a recent-tab command while Control, Alt or Command is still held, never takes the focus, and ends without a switch when the window loses focus.
 - The order of recently used tabs lives in memory. A restart seeds it from the layout: the shown tab of each Panel, those of the current Space first, then the other tabs in Panel order.

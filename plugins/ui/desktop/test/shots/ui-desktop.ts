@@ -72,15 +72,29 @@ export const uiDesktop: PluginShots = {
             .locator(`[title$="${session}"] > button`);
         await row(left).click();
         await row(right).click({ modifiers: ["ControlOrMeta"] });
+        // The dock draws a tab's content in an overlay outside its Panel, so a Panel is found by its tab's title.
+        const panelWith = (title: string) =>
+          page
+            .locator(".dv-groupview")
+            .filter({ has: page.getByTestId("ui-desktop/tab").filter({ hasText: title }) });
+        await panelWith("Round the invoice tax").evaluate((el) =>
+          el.setAttribute("data-shot", "left"),
+        );
+        await panelWith("Retry the webhook").evaluate((el) =>
+          el.setAttribute("data-shot", "right"),
+        );
       },
       wait: `section[aria-label="Session ${right}"]`,
       shoot: ["body"],
       margin: 0,
       marks: [
-        { on: ".pico-space-chips", label: "1" },
-        { on: ".pico-sidebar-name", label: "2" },
-        { on: ".dv-view:last-child > .dv-groupview:not(.dv-edge-group)", label: "3" },
-        { on: ".dv-groupview:not(.dv-edge-group) .dv-tab", label: "4" },
+        { on: '[data-testid="ui-desktop/space-strip"]', label: "1" },
+        { on: '[data-testid="ui-desktop/sidebar"]', label: "2" },
+        { on: '[data-shot="left"]', label: "3" },
+        {
+          on: `[data-shot="right"] [data-testid="ui-desktop/tab"]`,
+          label: "4",
+        },
       ],
     },
   ],

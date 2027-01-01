@@ -2,7 +2,7 @@
 
 The iPhone app for pico. It keeps a list of your computers, called hosts, pairs with each through a relay (a server between phone and computer), and shows the page each pico built for the phone.
 
-<img src="docs/page.png" width="390" alt="A conversation page at a phone's size: the host's icon beside its name under the title, a question, a tool row and a reply">
+<img src="docs/page.png" width="390" alt="A conversation page at a phone's size: the host's icon beside its name under the title, a question, a working line, "Worked for 1s", and a reply">
 
 The picture is the page at a phone's size, without the iOS status bar. Its font is that of the machine that took it, and the time under the reply is left out.
 
@@ -10,10 +10,10 @@ The picture is the page at a phone's size, without the iOS status bar. Its font 
 
 ## How it behaves
 
-- A tab opens as a page on top of a stack. Back returns. The session list is always at the bottom.
-- A bar of hosts sits at the bottom of each host's root page. Tap it for the sheet that lists the hosts, or swipe along it to switch host.
-- Removing a host leaves 6 seconds for Undo, for the last removal only. It does not unpair the phone on the host.
-- Each host keeps the page it shows and the one before it. A new page that does not say it started within 10 seconds, with its host in front, is refused, and the page before it comes back.
+- A tab opens as a page on top of a stack. The session list is always at the bottom.
+- The bar of hosts sits at the bottom of each host's root page. Tap the current host or the +N button for the sheet of hosts. Tap another host's icon, or swipe along the bar, to switch.
+- Removing a host leaves 6 seconds for Undo, for the last removal only.
+- A new page has 10 seconds, while its host is in front, to say that it started. Otherwise the app goes back to the page before it, or to its own loading page when there is none.
 
 [Pages and updates](docs/pages-and-updates.md), [the bar and the sheet](docs/the-bar.md) and [run it](docs/run-it.md) have the rest.
 

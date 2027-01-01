@@ -22,7 +22,7 @@ Effect.gen(function* () {
 A message the user sent is in `messages` until pico has it.
 
 - A message that leaves its draft while it is `Sending` is one pico has. Its text or images go on naming the session until pico does.
-- A message that leaves for another reason is `Failed` first. `pico/composer-ui` leaves it so for one second, and `Drafts` gives a reader only the newest drafts, so a reader that is slower than that may miss it. `Interrupted` is what `Sending` becomes once the window that sent it is gone: pico may or may not have recorded it.
+- A message that leaves for another reason may be `Failed` first, but a reader cannot rely on seeing it: `Drafts` gives a reader only the newest drafts, and an `Interrupted` message can be discarded without becoming `Failed`. `Interrupted` is what `Sending` becomes once the window that sent it is gone: pico may or may not have recorded it.
 
 ## When a draft goes
 
@@ -31,7 +31,7 @@ A message the user sent is in `messages` until pico has it.
 
 ## List drafts
 
-`Drafts.all` lists each draft that holds something or has a start, a blank draft with a start included. The session list of `pico/workspaces-ui` draws a row only for a draft that has a start and is not blank.
+`Drafts.all` lists each draft that holds something or has a start, a blank draft with a start included. The session list of `pico/workspaces-ui` draws a row only for a draft that has a start and is not blank. The row stays, marked as sending, until pico lists the session.
 
 A `Query` built over `Drafts` must leave `persist` off. Otherwise its answer, which holds the text, stays on the device after its draft is gone.
 

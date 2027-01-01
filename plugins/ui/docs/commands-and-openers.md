@@ -40,10 +40,20 @@ A component that answers the + of a Panel and Mod+T names its id in the `NewTab`
 ```ts
 NewTab.on("extend", () => "pico/palette-ui/box"); // in hooks
 
-Effect.gen(function* () {
-  const requests = yield* NewTabRequests; // in the component
-  return requests("pico/palette-ui/box"); // Stream<{ panel, tabs }>
-});
+// in the component: requests arrive only while this subscription runs
+subscriptions: () => [
+  Subscription.make(
+    "new-tab",
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const requests = yield* NewTabRequests;
+        return requests("pico/palette-ui/box").pipe(
+          Stream.map(({ panel }) => Message.Asked({ panel })), // the request has panel and tabs
+        );
+      }),
+    ),
+  ),
+],
 ```
 
 - Each request carries the `PanelId` of the Panel that asked, and the tabs of that Panel, the active one first.

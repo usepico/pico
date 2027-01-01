@@ -1,6 +1,6 @@
 # What a shell provides
 
-A shell is the part of an app that lays out tabs and says where pico is. `FrontEnd` takes five things from it.
+A shell is the part of an app that lays out tabs and says where pico is. `FrontEnd` takes five things from it. This excerpt of [the desktop window's call](../../desktop/src/page/service/front-end.ts) shows them:
 
 ```ts
 Page.FrontEnd({

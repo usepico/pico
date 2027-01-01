@@ -122,6 +122,7 @@ export const showStrip = (
   more.setAttribute("aria-haspopup", "menu");
   more.addEventListener("click", () => actions.more(more));
   const chips = element("div", "pico-space-chips");
+  chips.dataset["testid"] = "ui-desktop/space-strip";
   chips.addEventListener(
     "wheel",
     (event) => {

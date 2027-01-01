@@ -6,11 +6,11 @@ The app holds no page. The main process serves the one that `page/current.json` 
 
 - At each connection the window asks `pico/daemon/plugins`, before it runs a plugin. When pico has another page, the window writes its drafts and its layout and opens that page in its own place.
 - Without pico, the window runs the plugins that `page/current.json` says were on.
-- The window finds pico/server through the `server.json` of its home, which the main process serves to it. What it stores for each home goes under that home's keys in the device database.
+- The window finds pico/server through the `server.json` of its home, which the main process serves by a route of the app's scheme. What it stores for each home goes under that home's keys in the device database.
 
 ## What a page may ask of the main process
 
-- Everything other than the page's files goes through `src/main/preload.ts`, which no frame in the page gets.
+- Except the page's files and the routes of the app's scheme, such as `server.json` and `current.json`, everything goes through `src/main/preload.ts`, which no frame in the page gets.
 - A request to open a file is judged by the main process. It opens the real path of a regular file in the system's default app, and shows a file the system could run, judged by its mode, name or first bytes, in its folder instead.
 - A route of the app's scheme answers every frame, and cannot tell which one asked.
 - The window never leaves its page or opens a window of its own. A frame of the page asks the main process for nothing: any frame but the page itself is answered no to a permission, and the app's scheme is not CORS enabled, so a frame cannot read `server.json` or any other file the main process serves.

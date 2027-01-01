@@ -27,7 +27,7 @@ const ask = Ask.toLayer(
 
 `Entries` reads a session's entries as this device holds them. It also answers while pico is stopped, and it shares one subscription among all readers of a session.
 
-- `of(session)` is a stream of every entry the device holds, and fails with `Deleted` once the session is deleted, or with `Failed` when the subscription to pico fails and the device holds nothing. While pico is offline and the device holds nothing, it waits.
+- `of(session)` is a stream of every entry the device holds, and fails with `Deleted` once the session is deleted, or with `Failed` when the subscription to pico fails and the device has no saved copy of the session. While pico is offline and the device has no saved copy, it waits.
 - `latest(session, kind)` is the newest entry of that kind, and null while the device holds none. When the session is deleted it gives null and ends.
 - `load(session, seqs)` fetches content that the entries leave out. A model result and a tool result come without the content `pico/conversation-ui/outline` leaves out, until something fetches it with `load`. It reports `Loading`, `Offline` (it goes on once pico is back) or `Failed`.
 - While the session's draft has a start, or is discarded, every reader waits, and gets the session once pico has it. [Drafts](drafts.md) explains the start.

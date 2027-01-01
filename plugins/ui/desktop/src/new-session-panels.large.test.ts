@@ -205,6 +205,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* press(window, "Enter");
         yield* settled(focusedName(window), (name) => name === "Message");
         yield* promise(() => page.keyboard.type("hello"));
+        // The chip appears once the model has loaded, and 60 Tabs in a shown window pass before that.
+        yield* promise(() => page.locator("button", { hasText: /^Select model$/u }).waitFor());
         yield* tabTo(window, /^Select model$/u);
         yield* press(window, "Enter");
         yield* promise(() => page.getByRole("option").first().waitFor());
@@ -225,6 +227,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* settled(focusedName(window), (name) => name === "Undo");
         const gone = page.locator('section[aria-label="New session"]');
         yield* promise(() => gone.getByText("This draft was discarded.").waitFor());
+        yield* settled(rowsOf(window), ([, site]) => site?.length === 1);
         expect(yield* rowsOf(window)).toStrictEqual([["demo"], ["site"]]);
         yield* press(window, "Enter");
         yield* settled(focusedName(window), (name) => name === "hello Draft");

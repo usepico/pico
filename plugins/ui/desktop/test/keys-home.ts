@@ -100,8 +100,14 @@ export const keysButton = ({ page }: Window) =>
 
 // Launches the window and waits for the keyboard button: the shortcuts listen from the moment the bar is
 // mounted, and a key pressed before is left to the page.
-export const launchWithKeys = (home: string, userData: string) =>
-  Effect.tap(launch(home, userData), (window) => promise(() => keysButton(window).waitFor()));
+export const launchWithKeys = (
+  home: string,
+  userData: string,
+  options: { readonly hidden?: boolean } = {},
+) =>
+  Effect.tap(launch(home, userData, options), (window) =>
+    promise(() => keysButton(window).waitFor()),
+  );
 
 // The groups of the list, each as its heading and its rows.
 export const groupsIn = (window: Window) =>

@@ -3485,3 +3485,31 @@ file = 'plugins/ui/desktop/src/page/layout/sidebar/sidebar.ts'
 find = 'sidebar.dataset["testid"] = "ui-desktop/sidebar";'
 replace = 'sidebar.dataset["testid"] = "";'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "marks the strip of Spaces and a sidebar with test ids" }
+
+[[mutant]]
+id = 'desktop test: a window that openApp opens on Linux stays hidden'
+file = 'plugins/ui/desktop/test/electron-main.ts'
+find = 'window.once("ready-to-show", () => window.showInactive());'
+replace = 'window.once("ready-to-show", () => {});'
+catcher = { test = 'plugins/ui/desktop/src/window-shown.large.test.ts', harness = 'vitest-large', title = 'is shown without focus on Linux and hidden elsewhere, also a window opened later' }
+
+[[mutant]]
+id = 'desktop test: a window that openApp opens on Linux takes the focus'
+file = 'plugins/ui/desktop/test/electron-main.ts'
+find = 'window.once("ready-to-show", () => window.showInactive());'
+replace = 'window.once("ready-to-show", () => window.show());'
+catcher = { test = 'plugins/ui/desktop/src/window-shown.large.test.ts', harness = 'vitest-large', title = 'is shown without focus on Linux and hidden elsewhere, also a window opened later' }
+
+[[mutant]]
+id = 'desktop test: a window that openApp opens on Linux gets the mouse events of the display pointer'
+file = 'plugins/ui/desktop/test/electron-main.ts'
+find = 'window.setIgnoreMouseEvents(true);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/window-shown.large.test.ts', harness = 'vitest-large', title = 'gets no mouse event from a pointer that rests on the display when another window opens over it' }
+
+[[mutant]]
+id = 'desktop test: the hidden option of openApp does not keep the windows hidden'
+file = 'plugins/ui/desktop/test/electron.ts'
+find = '...(hidden ? { PICO_TEST_HIDDEN: "1" } : {}), '
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/window-shown.large.test.ts', harness = 'vitest-large', title = 'stays hidden once ready to show when it is opened with the hidden option' }

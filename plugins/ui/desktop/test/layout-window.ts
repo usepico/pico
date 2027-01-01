@@ -22,12 +22,13 @@ import {
 
 export { chosen, openFromMenu, openFromTree, panel, panels, promise, sessionRow, settled, tabIn };
 
-export const launch = (home: string, userData: string) =>
+export const launch = (home: string, userData: string, { hidden = false } = {}) =>
   Effect.gen(function* () {
     return yield* openApp(yield* BuiltApp, {
       userData,
       args: ["--home", home],
       env: envWith(yield* tempDir),
+      hidden,
     });
   });
 

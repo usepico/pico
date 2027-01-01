@@ -56,6 +56,13 @@ app.on("browser-window-created", () => {
   )
     harness.unguardedWindows += 1;
 });
+// A hidden window paints one frame a second under Xvfb, so each click waits seconds for a stable box.
+if (process.platform === "linux" && process.env["PICO_TEST_HIDDEN"] === undefined)
+  app.on("browser-window-created", (_event, window) => {
+    // Xvfb's resting pointer is inside every shown window and sends it mouse events of its own.
+    window.setIgnoreMouseEvents(true);
+    window.once("ready-to-show", () => window.showInactive());
+  });
 if (process.env["PICO_TEST_FRAMES"] !== undefined) {
   void app.whenReady().then(() =>
     session.defaultSession.registerPreloadScript({
@@ -102,11 +109,7 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
       }
       void sample();
     };
-    // A hidden window paints no more frames under Xvfb once the first is ready, so there it is shown then.
-    window.once("ready-to-show", () => {
-      if (process.platform === "linux") window.showInactive();
-      void sample();
-    });
+    window.once("ready-to-show", () => void sample());
   });
 }
 shell.openExternal = record;

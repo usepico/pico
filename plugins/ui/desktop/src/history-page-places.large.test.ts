@@ -187,6 +187,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Archived. Sending a message unarchives it.",
         );
         expect(yield* archiveOf(script, review)).toStrictEqual({ archived: true, runs: 0 });
+        yield* settled(tabTitles(window), (titles) => titles.includes("Review the cache change"));
         expect(yield* tabTitles(window)).toStrictEqual(["History", "Review the cache change"]);
 
         yield* promise(() => notice.getByRole("button", { name: "Unarchive" }).click());

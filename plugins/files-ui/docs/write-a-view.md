@@ -30,6 +30,12 @@ The page hands a view a new `file` whenever the file changes. A view that keys i
 - Keep the bytes on screen while the next version loads, and never show another path's.
 - When you make an object URL from them, revoke it when the bytes change and when the tab closes.
 
+## Keep the reader's place
+
+The element around a `FileViewer.text` view scrolls, and the tab keeps how far its reader scrolled it for each view and file. A view writes no code for it.
+
+A view that scrolls inside itself, as a frame does, reads `top`, the pixels its reader left it at, and starts there. Each time its reader scrolls, it dispatches a bubbling `pico-scrolled` event on one of its elements, with the new top as `detail`. It sends none for a scroll the reader did not make, such as its own restore.
+
 ## Subscriptions
 
 A view that holds a subscription of its own stops it while its tab is hidden, as `FileViewer.directory` does.

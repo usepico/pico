@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import { restrictedPreset } from "@usepico/daemon/restricted-preset";
 import { authFile, called, fakeAnthropic, said, serve } from "@usepico/pi-providers/testing";
 import { seedSettings } from "@usepico/settings/testing";
 import { built, homeWith, launchLog, withoutPids } from "../test/lifecycle-process.ts";
@@ -54,7 +55,8 @@ describe("a restricted start", () => {
         expect(started.stdout).not.toContain("disabled in pico.toml");
         expect(yield* restrictedSpawns(home)).toHaveLength(1);
         const restricted = yield* statuses(home);
-        expect(restricted.get("@usepico/ui")).toEqual({ _tag: "On" });
+        for (const pkg of ["@usepico/daemon", ...restrictedPreset])
+          expect([pkg, restricted.get(pkg)]).toEqual([pkg, { _tag: "On" }]);
         expect(restricted.get("@usepico/automation")).toMatchObject({
           _tag: "Off",
           problem: true,

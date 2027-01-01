@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restrictedPreset } from "./restricted-preset.ts";
+import { restrictedPreset } from "@usepico/daemon/restricted-preset";
 
 const plugins = `${import.meta.dirname}/../../../plugins`;
 

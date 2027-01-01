@@ -48,7 +48,8 @@ const spaceOneShown = Effect.gen(function* () {
 
 const showSpaceTwo = (page: Page) =>
   Effect.gen(function* () {
-    yield* promise(() => spaceTitle(page, 2).click());
+    // A modal open in the shown Space blocks pointer clicks, so the title is clicked in the page.
+    yield* promise(() => spaceTitle(page, 2).evaluate((title) => title.click()));
     yield* Effect.sleep("500 millis");
   });
 

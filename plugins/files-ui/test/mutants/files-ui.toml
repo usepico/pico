@@ -2259,7 +2259,7 @@ id = 'files-ui place: a clamp by short content is kept'
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'if (wanted !== null && top < wanted && top >= reach() - 1) return;'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "shows the end of a file that got shorter while the app was closed, keeps the place for when it grows, and shows the same line when lines were added below" }
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not take the end of content that got shorter for the place of its reader" }
 
 [[mutant]]
 id = 'files-ui place: an element put back is not restored'
@@ -2347,4 +2347,4 @@ id = "files-ui place: a shift of 1 px after the place was restored is the reader
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'if (rest !== null && Math.abs(top - rest) <= 1) return;'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "returns to the place after the file was shorter during a start that did not scroll it" }
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "keeps the place that the reader scrolled to, and not the 1 px by which the browser shows a restored place" }

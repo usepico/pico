@@ -29,6 +29,7 @@ import {
   type DaemonFailed,
   Layout,
   OpenFile,
+  TabPlace,
   UiPlugin,
 } from "@usepico/ui/client";
 import {
@@ -232,6 +233,7 @@ const windowOf = (
   copies: Layer.Layer<Copies> = memoryCopies(world.kept),
   opener: OpenFile | null = null,
   arrivals: Stream.Stream<unknown> = Stream.never,
+  place: typeof TabPlace.Service | null = null,
 ) =>
   Effect.gen(function* () {
     const all = [filesUi, ...others];
@@ -257,6 +259,7 @@ const windowOf = (
       Layout.toLayer((open) => Effect.sync(() => void opened.push(open))),
       Layer.succeed(OpenFile, opener),
       Layer.succeed(Arrivals, arrivals),
+      ...(place === null ? [] : [Layer.succeed(TabPlace, place)]),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>
       Layer.build(plugin.features.pipe(Layer.provide(services))),
@@ -277,9 +280,10 @@ export const show = (
   copies: Layer.Layer<Copies> = memoryCopies(world.kept),
   opener: OpenFile | null = null,
   arrivals: Stream.Stream<unknown> = Stream.never,
+  place: typeof TabPlace.Service | null = null,
 ) =>
   Effect.gen(function* () {
-    const { context, opened } = yield* windowOf(world, others, copies, opener, arrivals);
+    const { context, opened } = yield* windowOf(world, others, copies, opener, arrivals, place);
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));

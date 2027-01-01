@@ -420,13 +420,6 @@ replace = '.map((node) => [node, false])'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
-id = "html-ui: a click that a page stops with stopImmediatePropagation is not posted"
-file = 'plugins/ui/src/frame/frame.html'
-find = 'queueMicrotask(announce);'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
-
-[[mutant]]
 id = "html-ui: a click that a handler of the link makes again is taken for the captured one"
 file = 'plugins/ui/src/frame/frame.html'
 find = 'if (each !== event) return;'

@@ -372,6 +372,8 @@ export const linksPage = (
 <a id="stopChangeMod" href="https://example.com/old-stop-mod" onclick="event.stopPropagation(); this.href = 'https://example.com/new-stop-mod'">stopChangeMod</a>
 <a id="immediate" href="https://example.com/immediate" onclick="event.stopImmediatePropagation()">immediate</a>
 <a id="immediateCancel" href="https://example.com/immediate-cancel" onclick="event.stopImmediatePropagation(); event.preventDefault()">immediateCancel</a>
+<a id="microCancel" href="https://example.com/micro-cancel">microCancel</a><script>microCancel.addEventListener("click", (event) => { event.stopImmediatePropagation(); queueMicrotask(() => event.preventDefault()); });</script>
+<a id="stopMicroCancel" href="https://example.com/stop-micro-cancel">stopMicroCancel</a><script>stopMicroCancel.addEventListener("click", (event) => { event.stopPropagation(); queueMicrotask(() => event.preventDefault()); });</script>
 <a id="stopCancel" href="https://example.com/stop-cancel" onclick="event.stopPropagation()">stopCancel</a><script>stopCancel.addEventListener("click", (event) => event.preventDefault());</script>
 <button id="nested">nested</button>
 <a id="nestedCancel" href="https://example.com/nested-cancel" onclick="nested.click(); event.preventDefault()">nestedCancel</a>

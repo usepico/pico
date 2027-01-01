@@ -98,8 +98,8 @@
           let cancel = () => {};
           if (event.ctrlKey || event.metaKey || event.shiftKey) {
             // The browser clears this frame's activation when it starts the default action of such a click, right
-            // after the dispatch. The open is posted from a listener that runs after all the page's, and is
-            // registered one step of the dispatch at a time, so that it is after what the page adds on the way.
+            // after the dispatch. The open is posted from a listener that runs after the page's, registered one
+            // step of the dispatch at a time. A page that adds listeners one step ahead on purpose still gets past it.
             const steps = [
               ...[...path].reverse().map((node) => [node, true]),
               ...path.map((node) => [node, false]),
@@ -117,12 +117,6 @@
             };
             cancel = () => steps[at][0].removeEventListener("click", late, steps[at][1]);
             follow();
-            // Listeners after stopImmediatePropagation do not run, and a microtask runs before the default action.
-            const stop = event.stopImmediatePropagation;
-            event.stopImmediatePropagation = () => {
-              stop.call(event);
-              queueMicrotask(announce);
-            };
           }
           setTimeout(() => {
             cancel();

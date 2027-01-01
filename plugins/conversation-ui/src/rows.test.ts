@@ -321,7 +321,7 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
-  it("gives an input with a notice a notice row with the sending plugin and the text, as sent, between the rows around it and without the id or the time", () => {
+  it("gives an input with a notice a notice row with the sending plugin, the text as sent and the start of its work, between the rows around it and without the id or the time", () => {
     const text = '\n"bun test" failed (acme/worker, job J)\n* 1 <b>\n\n  indented\n';
     expect(
       folded([
@@ -330,14 +330,14 @@ describe("pico/conversation-ui's init handler", () => {
           2,
           0,
           "input",
-          { from: "acme/github-watch", text, notice: true },
+          { from: "acme/github-watch", text, notice: true, start: 1 },
           "01KDVDNAZ9GMVY4WD7SY5WW002",
         ),
         input(3, 0, "bye"),
       ]),
     ).toStrictEqual([
       row("1", "pico/conversation-ui/user", [1], { text: "hi", at: 0 }),
-      row("2", "pico/conversation-ui/notice", [2], { from: "acme/github-watch", text }),
+      row("2", "pico/conversation-ui/notice", [2], { from: "acme/github-watch", text, start: 1 }),
       row("3", "pico/conversation-ui/user", [3], { text: "bye", at: 0 }),
     ]);
   });

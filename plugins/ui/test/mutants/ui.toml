@@ -742,3 +742,57 @@ file = 'plugins/ui/src/drafts.ts'
 find = 'Schema.Union([WorkspaceId, Schema.Literal(noWorkspace)])'
 replace = 'Schema.Union([WorkspaceId, Schema.Literal("nonexistent")])'
 catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = 'keeps a choice of no workspace apart from none chosen yet and from a workspace, in the next window' }
+
+[[mutant]]
+id = 'ui drafts: editing the message already in edit starts over'
+file = 'plugins/ui/src/drafts.ts'
+find = 'draft.edit?.input === input'
+replace = 'false'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the first thing the field held when another message is edited, and changes nothing for the same one" }
+
+[[mutant]]
+id = 'ui drafts: editing another message forgets what the field held'
+file = 'plugins/ui/src/drafts.ts'
+find = 'before: draft.edit?.before ?? { text: draft.text, images: draft.images }'
+replace = 'before: { text: draft.text, images: draft.images }'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the first thing the field held when another message is edited, and changes nothing for the same one" }
+
+[[mutant]]
+id = 'ui drafts: the edit starts without keeping the field'
+file = 'plugins/ui/src/drafts.ts'
+find = 'edit: { input, before:'
+replace = 'edit: { input, before: { text: "", images: [] }, _was:'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "puts the message in the field and keeps what the field held" }
+
+[[mutant]]
+id = 'ui drafts: cancelling without an edit changes the draft'
+file = 'plugins/ui/src/drafts.ts'
+find = 'if (draft.edit === undefined) return draft;'
+replace = 'if (false) return draft;'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "puts back what the field held when the edit is cancelled, and changes nothing without an edit" }
+
+[[mutant]]
+id = 'ui drafts: cancelling keeps the images of the edit'
+file = 'plugins/ui/src/drafts.ts'
+find = 'return { ...rest, text: edit.before.text, images: edit.before.images };'
+replace = 'return { ...rest, text: edit.before.text, images: rest.images };'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "puts back what the field held when the edit is cancelled, and changes nothing without an edit" }
+
+[[mutant]]
+id = 'ui drafts: a draft with an edit is blank'
+file = 'plugins/ui/src/drafts.ts'
+find = '''images.length === 0 && messages.length === 0 && edit === undefined;
+
+export interface'''
+replace = '''images.length === 0 && messages.length === 0;
+
+export interface'''
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "is not empty or blank while it holds an edit, whatever the field says" }
+
+[[mutant]]
+id = 'ui drafts: a draft with an edit is empty'
+file = 'plugins/ui/src/drafts.ts'
+find = '''  messages.length === 0 &&
+  edit === undefined;'''
+replace = '  messages.length === 0;'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "is not empty or blank while it holds an edit, whatever the field says" }

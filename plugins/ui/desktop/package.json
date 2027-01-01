@@ -48,7 +48,6 @@
     "@usepico/mentions": "workspace:*",
     "@usepico/message-rail-ui": "workspace:*",
     "@usepico/pi-providers": "workspace:*",
-    "@usepico/rewind-ui": "workspace:*",
     "@usepico/settings": "workspace:*",
     "@usepico/theme-ui": "workspace:*",
     "@usepico/usage-ui": "workspace:*",

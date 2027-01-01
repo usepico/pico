@@ -65,4 +65,9 @@ describe("the rows a rewind leaves out", () => {
     const bare: Row = { key: "x", type: rowTypes.steps as Row["type"], seqs: [], data: null };
     expect(hideRewound([user(2), bare, rewound(4, 2)])).toStrictEqual([bare]);
   });
+
+  it("keeps a notice written after the rewind whose work started inside the taken-back part", () => {
+    const rows = hideRewound([user(2), user(5), rewound(9, 5), notice(10, 6), notice(11, 2)]);
+    expect(keys(rows)).toStrictEqual(["user 2", "notice 10", "notice 11"]);
+  });
 });

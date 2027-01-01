@@ -6,6 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
+import { endingCommands } from "./jobs.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
 export const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -22,6 +23,7 @@ export const startRewindHome = (extraToml = "") =>
   Effect.gen(function* () {
     const home = yield* picoHomeWith(extraToml);
     yield* startDaemon(home);
+    yield* endingCommands(home);
     const script = yield* scriptOn(home.home);
     const project = `${home.dir}/harbor`;
     yield* makeDirectory(project);

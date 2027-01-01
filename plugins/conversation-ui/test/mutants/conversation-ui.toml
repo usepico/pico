@@ -3524,3 +3524,66 @@ file = 'plugins/conversation-ui/src/ui/footer/time.ts'
 find = '"data-full": full,'
 replace = '"data-full": "",'
 catcher = { test = 'plugins/conversation-ui/src/footer.test.ts', title = "writes the time in the user's zone, with the full date and time in its label and data-full, and no tab stop of its own" }
+
+[[mutant]]
+id = 'conversation-ui: the items of the replies show under a message'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = '(item) => item.under === under'
+replace = '() => true'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "shows the items that say under message under each message of the user, with its seq, time and text, and under no notice or reply" }
+
+[[mutant]]
+id = 'conversation-ui: a message without an item keeps an empty footer'
+file = 'plugins/conversation-ui/src/ui/footer/footer.ts'
+find = 'if (under === "message" && items.length === 0 && !pending) return h.span;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "takes no room under a message when no plugin has an item for it" }
+
+[[mutant]]
+id = 'conversation-ui: the edited message is not dimmed'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = '...(draft.edit === undefined ? [] : [draft.edit.input]),'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: a message on its way does not keep the rows dimmed'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'state._tag === "Sending" && replaces !== undefined'
+replace = 'false && replaces !== undefined'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed while the message that takes them back is being sent, and dims nothing for one that failed" }
+
+[[mutant]]
+id = 'conversation-ui: a failed message keeps the rows dimmed'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'state._tag === "Sending" && replaces !== undefined'
+replace = 'replaces !== undefined'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed while the message that takes them back is being sent, and dims nothing for one that failed" }
+
+[[mutant]]
+id = 'conversation-ui: the rows are dimmed from the newest taken back message'
+file = 'plugins/conversation-ui/src/ui/rows/dimmed.ts'
+find = 'Math.min(...seqs)'
+replace = 'Math.max(...seqs)'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "keeps the rows dimmed while the message that takes them back is being sent, and dims nothing for one that failed" }
+
+[[mutant]]
+id = 'conversation-ui: the row at the edited seq is not dimmed'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = 'first >= dimFrom'
+replace = 'first > dimFrom'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: the conversation dims nothing'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'AsyncResult.getOrElse(h.queries.dimmed, () => null) ?? undefined'
+replace = 'undefined'
+catcher = { test = 'plugins/conversation-ui/src/footer-message.test.ts', title = "dims the edited message and every row after it, and dims nothing again once the edit is over" }
+
+[[mutant]]
+id = 'conversation-ui: a notice row leaves out the start of its work'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'Struct.pick(entry.data, ["from", "text", "start"])'
+replace = 'Struct.pick(entry.data, ["from", "text"])'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an input with a notice a notice row with the sending plugin, the text as sent and the start of its work, between the rows around it and without the id or the time" }

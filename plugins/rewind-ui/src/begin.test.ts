@@ -67,6 +67,30 @@ describe("beginning an edit from the entries the window holds", () => {
   );
 });
 
+describe("beginning an edit of something that is no message of the user", () => {
+  it.effect("changes nothing for a notice or a seq that holds no input", () =>
+    Effect.gen(function* () {
+      const drafts = yield* Drafts;
+      const begin = yield* beginEdit;
+      yield* begin(s1, Seq.make(6));
+      yield* begin(s1, Seq.make(3));
+      yield* begin(s1, Seq.make(99));
+      expect((yield* drafts.of(s1)).edit).toBeUndefined();
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          memoryDrafts(),
+          Layer.succeed(Entries, {
+            of: () => Stream.make(held),
+            latest: () => Stream.die("no latest"),
+            load: () => Stream.die("no load"),
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
 describe("the newest message of the user", () => {
   it("is the last input that is no notice, and none when every message was taken back", () => {
     expect(newestMessage(held)?.seq).toBe(5);

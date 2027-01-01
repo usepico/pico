@@ -158,9 +158,9 @@ catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'refuses a text
 [[mutant]]
 id = 'mermaid: the prefix of a fence in a list item is not written'
 file = 'plugins/mermaid/src/splice.ts'
-find = ': `${prefix}${line}`}'
-replace = ': line}'
-catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a fence in a list item is read by markdown-ui as the same blocks around the fence' }
+find = 'prefix.trimEnd() : prefix + line,'
+replace = 'prefix.trimEnd() : line,'
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list item own line with "\n", when two lines added after the first, keeps every byte outside the changed lines and reads back as the new text' }
 
 [[mutant]]
 id = 'mermaid: the line ending of the text is not kept'
@@ -217,3 +217,52 @@ file = 'plugins/mermaid/src/settings.ts'
 find = 'key: "pico/mermaid/model",'
 replace = 'key: "pico/mermaid/diagram-model",'
 catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = "names the model the repair request asks, and none asks the session's own" }
+
+[[mutant]]
+id = 'mermaid: a line the answer keeps loses its trailing spaces'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''return { content: raw?.content ?? "", end: raw?.end ?? "" };'''
+replace = '''return { content: (raw?.content ?? "").trimEnd(), end: raw?.end ?? "" };'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in no container with "\n", when one line changed, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: a changed line loses the lead of its source line'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''indentOf(old) === indentOf(line) &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list with tabs with "\n", when one line changed, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: source lines are matched by their ends'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''bare(line.content) === bare(text[at] ?? "")'''
+replace = '''line.content.endsWith(text[at] ?? "")'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list with tabs with "\n", when one line changed, keeps every byte outside the changed lines and reads back as the new text' }
+
+[[mutant]]
+id = 'mermaid: the warning holds the provider message'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''the model answered ${error._tag}'''
+replace = '''the model answered ${error.message} ${error._tag}'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'stores the reply as written, with one warning, when the provider answers an error' }
+
+[[mutant]]
+id = 'mermaid: a blank last line of the answer is dropped'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''Option.getOrUndefined(codeOf(code.data))?.text;'''
+replace = '''Option.getOrUndefined(codeOf(code.data))?.text.replace(/\n+$/u, "");'''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a fence whose last line is blank, which the answer keeps is read by markdown-ui as the same blocks around the fence' }
+
+[[mutant]]
+id = 'mermaid: a reply with no lowercase mermaid is skipped'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''!/mermaid/iu.test(content.text)'''
+replace = '''!/mermaid/u.test(content.text)'''
+catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'with a ~~~MERMAID fence in a reply that has no lowercase mermaid is read by markdown-ui as the same blocks around the fence' }
+
+[[mutant]]
+id = 'mermaid: the second request holds another error'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''askAgain(text, remaining?.message ?? "")'''
+replace = '''askAgain(text, "")'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'asks again with the first answer and its error when it still does not draw, and stores the second answer after 2 calls' }

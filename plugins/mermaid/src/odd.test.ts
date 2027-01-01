@@ -87,6 +87,43 @@ const cases: ReadonlyArray<{
     stored: `Flow:\n\n\`\`\`mermaid\nflowchart TD\n  A["send \`\`\` retry"] --> B\n\`\`\`\n\nDone.`,
     fences: ['flowchart TD\n  A["send ``` retry"] --> B'],
   },
+  {
+    name: "a fence in a list item whose lines are indented with tabs",
+    said: "before\n\n- ```mermaid\n\tflowchart TD\n\t\tA[send (retry)] --> B[Done]\n\t```\n\nafter",
+    answer: 'Fixed:\n\n```mermaid\n  flowchart TD\n      A["send (retry)"] --> B[Done]\n```',
+    stored:
+      'before\n\n- ```mermaid\n\tflowchart TD\n\t\tA["send (retry)"] --> B[Done]\n\t```\n\nafter',
+    fences: ['  flowchart TD\n      A["send (retry)"] --> B[Done]'],
+  },
+  {
+    name: "a fence in a blockquote whose line starts with a tab",
+    said: "before\n\n> ```mermaid\n> flowchart TD\n> \tA[send (retry)] --> B[Done]\n> ```\n\nafter",
+    answer: answered('  A["send (retry)"] --> B[Done]'),
+    stored:
+      'before\n\n> ```mermaid\n> flowchart TD\n> \tA["send (retry)"] --> B[Done]\n> ```\n\nafter',
+    fences: ['flowchart TD\n  A["send (retry)"] --> B[Done]'],
+  },
+  {
+    name: "a fence indented two spaces whose lines are indented one and four",
+    said: "  ```mermaid\n flowchart TD\n    A[send (retry)] --> B\n  ```",
+    answer: answered('  A["send (retry)"] --> B'),
+    stored: '  ```mermaid\n flowchart TD\n    A["send (retry)"] --> B\n  ```',
+    fences: ['flowchart TD\n  A["send (retry)"] --> B'],
+  },
+  {
+    name: "a ~~~MERMAID fence in a reply that has no lowercase mermaid",
+    said: `Flow:\n\n~~~MERMAID\nflowchart TD\n${bad}\n~~~`,
+    answer: answered(good),
+    stored: `Flow:\n\n~~~MERMAID\nflowchart TD\n${good}\n~~~`,
+    fences: [`flowchart TD\n${good}`],
+  },
+  {
+    name: "a fence whose last line is blank, which the answer keeps",
+    said: `\`\`\`mermaid\nflowchart TD\n${bad}\n\n\`\`\``,
+    answer: `\`\`\`mermaid\nflowchart TD\n${good}\n\n\`\`\``,
+    stored: `\`\`\`mermaid\nflowchart TD\n${good}\n\n\`\`\``,
+    fences: [`flowchart TD\n${good}\n`],
+  },
 ];
 
 describe("a reply with an odd fence", () => {

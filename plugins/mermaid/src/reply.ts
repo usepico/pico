@@ -1,11 +1,14 @@
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { CompletionApi } from "@usepico/completion/api";
-import { Actions } from "@usepico/kernel-api";
+import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { diagramFences } from "@usepico/mermaid-ui/api";
-import { type Message, type ModelRef, textOf } from "@usepico/models/api";
+import { type Message, type ModelError, type ModelRef, textOf } from "@usepico/models/api";
+import { BlockData, blockTypes } from "@usepico/markdown-ui/api";
 import { Setting } from "@usepico/settings/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { blocksOf } from "./blocks.ts";
@@ -41,12 +44,24 @@ const modelOf = (session: SessionId) =>
     return "model" in own ? own.model : undefined;
   });
 
+const codeOf = Schema.decodeUnknownOption(BlockData.code);
+
 const firstFence = (said: string) =>
   Effect.map(blocksOf(said), (blocks) => {
-    const code = blocks.find((block) => block.type === "pico/markdown-ui/code");
-    const text = (code?.data as { readonly text?: string } | undefined)?.text;
-    return text?.replace(/\n+$/u, "");
+    const code = blocks.find((block) => block.type === blockTypes.code);
+    return code === undefined ? undefined : Option.getOrUndefined(codeOf(code.data))?.text;
   });
+
+// What a warning may say of a failure: its tag, never its message, which can quote the diagram.
+const modelFailure = (error: ModelError) =>
+  `the model answered ${error._tag}${"status" in error && error.status !== undefined ? ` with status ${error.status}` : ""}`;
+
+const causeKind = (cause: Cause.Cause<unknown>) => {
+  const error = Cause.squash(cause);
+  if (error instanceof ActionFailed) return `${error._tag} ${error.reason._tag}`;
+  if (typeof error === "object" && error !== null && "_tag" in error) return String(error._tag);
+  return "a defect";
+};
 
 const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
   Effect.gen(function* () {
@@ -64,7 +79,7 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
       if (answer._tag === "NoSession")
         return { _tag: "GaveUp", reason: "the session is gone" } as const;
       if (answer._tag === "Error")
-        return { _tag: "GaveUp", reason: `the model failed: ${answer.error.message}` } as const;
+        return { _tag: "GaveUp", reason: modelFailure(answer.error) } as const;
       const said = textOf(answer.content);
       const text = yield* firstFence(said);
       const remaining = text === undefined ? undefined : yield* notDrawn(text);
@@ -85,7 +100,7 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
       (cause) =>
         Effect.succeed<Outcome>({
           _tag: "GaveUp",
-          reason: `the repair failed: ${Cause.pretty(cause)}`,
+          reason: `the repair failed with ${causeKind(cause)}`,
         }),
     ),
   );
@@ -97,7 +112,7 @@ const failingFences = (reply: Reply) =>
   Effect.gen(function* () {
     const failing: Array<Failing> = [];
     for (const [part, content] of reply.content.entries()) {
-      if (content.type !== "text") continue;
+      if (content.type !== "text" || !/mermaid/iu.test(content.text)) continue;
       for (const [index, text] of diagramFences(yield* blocksOf(content.text)).entries()) {
         const failed = yield* notDrawn(text);
         if (failed !== undefined) failing.push({ part, index, text, ...failed });
@@ -123,44 +138,46 @@ const applied = (reply: Reply, fixed: ReadonlyMap<Failing, string>) =>
     return { ...reply, content };
   });
 
-// Fixes each diagram of a root session's reply that pele cannot draw, all at once within the budget; a
-// diagram that is not fixed in time keeps its text.
+// Fixes each diagram of a root session's reply that pele cannot draw, all at once, within a budget that
+// starts with the handler; a diagram that is not fixed in time keeps its text.
 export const repairReply = (reply: Reply) =>
   Effect.gen(function* () {
-    const failing = yield* failingFences(reply);
-    if (failing.length === 0) return reply;
+    let failing: ReadonlyArray<Failing> = [];
     const fixed = new Map<Failing, string>();
     const settled = new Set<Failing>();
     const work = Effect.gen(function* () {
-      if (!(yield* isRoot(reply.session))) return;
-      const model = yield* modelOf(reply.session);
-      yield* Effect.forEach(
-        failing,
-        (each) =>
-          Effect.gen(function* () {
-            const outcome: Outcome =
-              model === undefined
-                ? { _tag: "GaveUp", reason: "the session has no model" }
-                : yield* fix(reply.session, model, each);
-            settled.add(each);
-            if (outcome._tag === "Fixed") fixed.set(each, outcome.text);
-            else yield* keptAsWritten(each, outcome.reason);
-          }),
-        { concurrency: "unbounded", discard: true },
+      failing = yield* failingFences(reply);
+      if (failing.length === 0) return;
+      yield* Effect.gen(function* () {
+        if (!(yield* isRoot(reply.session))) return;
+        const model = yield* modelOf(reply.session);
+        yield* Effect.forEach(
+          failing,
+          (each) =>
+            Effect.gen(function* () {
+              const outcome: Outcome =
+                model === undefined
+                  ? { _tag: "GaveUp", reason: "the session has no model" }
+                  : yield* fix(reply.session, model, each);
+              settled.add(each);
+              if (outcome._tag === "Fixed") fixed.set(each, outcome.text);
+              else yield* keptAsWritten(each, outcome.reason);
+            }),
+          { concurrency: "unbounded", discard: true },
+        );
+      }).pipe(
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.forEach(
+              failing.filter((each) => !settled.has(each)),
+              (each) => keptAsWritten(each, `the repair failed with ${causeKind(cause)}`),
+              { discard: true },
+            ),
+        ),
       );
     });
-    const done = yield* work.pipe(
-      Effect.catchCauseIf(
-        (cause) => !Cause.hasInterruptsOnly(cause),
-        (cause) =>
-          Effect.forEach(
-            failing.filter((each) => !settled.has(each)),
-            (each) => keptAsWritten(each, `the repair could not start: ${Cause.pretty(cause)}`),
-            { discard: true },
-          ),
-      ),
-      Effect.timeoutOption(repairBudget),
-    );
+    const done = yield* work.pipe(Effect.timeoutOption(repairBudget));
     if (done._tag === "None")
       for (const each of failing)
         if (!settled.has(each))

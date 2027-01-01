@@ -64,27 +64,27 @@ const rules = [
   {
     snippet: "A->>B: merge #35;12",
     good: "sequenceDiagram\n  A->>B: merge #35;12 and #59; more",
-    bad: "sequenceDiagram\n  A->>B: one; more\n  garbage here",
+    bad: "sequenceDiagram\n  A->>B: merge #35;12 and ; more",
   },
   {
     snippet: 'state "Waiting for user" as waiting_for_user',
-    good: 'stateDiagram-v2\n  state "Waiting for user" as waiting_for_user\n  [*] --> waiting_for_user\n  waiting_for_user --> Running: user answers',
-    bad: "stateDiagram-v2\n  [*] --> Waiting-for-user",
+    good: 'stateDiagram-v2\n  state "Waiting for user" as waiting_for_user\n  [*] --> waiting_for_user\n  waiting_for_user --> Running: user answers\n  Running --> waiting_for_user',
+    bad: 'stateDiagram-v2\n  state "Waiting for user" as waiting_for_user\n  [*] --> waiting_for_user\n  waiting_for_user --> Running: user answers\n  Running --> waiting-for-user',
   },
   {
-    snippet: "merge",
-    good: "gitGraph\n  commit\n  branch feature\n  commit\n  checkout main\n  merge feature",
-    bad: "gitGraph\n  commit\n  merge feature",
+    snippet: 'commit id: "fix" tag: "v1"',
+    good: 'gitGraph\n  commit id: "fix" tag: "v1"',
+    bad: "gitGraph\n  commit id: fix tag: v1",
   },
   {
     snippet: "2027-01-20",
     good: "gantt\n  dateFormat YYYY-MM-DD\n  section A\n  Task :a1, 2027-01-20, 5d",
-    bad: "gantt\n  dateFormat YYYY-MM-DD\n  section A\n  Task :a1, 2027-13-45, 5d",
+    bad: "gantt\n  dateFormat YYYY-MM-DD\n  section A\n  Task :a1, 20/01/2027, 5d",
   },
   {
     snippet: 'curve a["Team A"]{4, 3, 5}',
     good: 'radar-beta\n  axis x["S"], y["C"], z["R"]\n  curve a["Team A"]{4, 3, 5}',
-    bad: 'radar-beta\n  axis x["S"], y["C"], z["R"]\n  curve a["Team A"]{4, 3, high}',
+    bad: 'radar-beta\n  axis x["S"], y["C"], z["R"]\n  curve a["Team A"] 4, 3, 5',
   },
   {
     snippet: '"core": 30',

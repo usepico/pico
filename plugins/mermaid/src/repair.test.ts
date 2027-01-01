@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { render } from "pele";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { warningsInto } from "@usepico/kernel/testing";
@@ -31,6 +32,18 @@ const fixed = fence("flowchart TD", '  A["send (retry)"] --> B[Done]');
 const original = `Flow:\n\n${broken}\n\nDone.`;
 const repaired = `Flow:\n\n${fixed}\n\nDone.`;
 const stillBroken = fence("flowchart TD", "  A[send (retry)] --> B[Done]");
+
+const brokenText = "flowchart TD\n  A[send (retry)] --> B[Done]";
+const wrongText = "flowchart TD\n  A[send (retry)] --> B[Done";
+
+const errorOf = (diagram: string) => {
+  try {
+    render(diagram, { links: false, images: false });
+    return "";
+  } catch (error) {
+    return error instanceof Error ? error.message : "";
+  }
+};
 
 const slow = fence("sequenceDiagram", "  A->>B: hi", "  garbage here");
 
@@ -189,8 +202,11 @@ describe("a root session's reply", () => {
           seen.first.input.messages[0],
           assistant(`Try:\n\n${wrong}`),
         ]);
-        expect(asked({ input: { messages: [seen.second.input.messages[2]] } })).toContain(
-          "Parse error",
+        expect(errorOf(wrongText)).not.toBe(errorOf(brokenText));
+        expect(seen.second.input.messages[2]).toStrictEqual(
+          user(
+            `That still fails to draw.\n\n${fence(...wrongText.split("\n"))}\n\nRenderer error:\n${errorOf(wrongText)}\n\nAnswer with the whole fixed diagram in one \`\`\`mermaid fence.`,
+          ),
         );
         expect(storedReplies(seen.entries)).toStrictEqual([repaired]);
         expect(completionsIn(seen.entries)).toHaveLength(2);
@@ -212,6 +228,7 @@ describe("a root session's reply", () => {
           3,
         );
         expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain("flowchart");
         expect(warnings[0]).not.toMatch(/retry|Done/u);
       }).pipe(Effect.scoped),
   );
@@ -274,7 +291,7 @@ describe("a repair that does not finish", () => {
         const rejected: ReplyOutput = {
           _tag: "Error",
           model: fable,
-          error: { _tag: "Rejected", message: "invalid api key" },
+          error: { _tag: "Rejected", message: `rejected: ${broken}`, status: 401 },
         };
         const entries = yield* asMermaid(
           models,
@@ -288,7 +305,9 @@ describe("a repair that does not finish", () => {
         expect(storedReplies(entries)).toStrictEqual([original]);
         expect(models.seen).toHaveLength(2);
         expect(warnings).toHaveLength(1);
-        expect(warnings[0]).toContain("invalid api key");
+        expect(warnings[0]).toContain("Rejected");
+        expect(warnings[0]).toContain("401");
+        expect(warnings[0]).not.toMatch(/retry|Done|rejected/u);
       }).pipe(Effect.scoped),
   );
 

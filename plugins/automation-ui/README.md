@@ -7,7 +7,7 @@ Shows the automations pico has and the executions that are running, live, in the
 ## How it behaves
 
 - The Automations sidebar lists automations by plugin. A row shows the automation's running executions, when it is due next, and a hint of its last failure.
-- An automation's page shows its description, its schedule with a switch, and its past executions. An execution's page shows its steps and log, and a Stop button that asks you to press twice.
+- An automation's page shows its description, its schedule with a switch, and its executions. An execution's page shows its steps and log, and a Stop button that asks you to press twice.
 - An execution is named by its label. Without one it is named by its start time, or by its automation when the time is unknown.
 - The Start form has a field for each payload property (a value the execution starts with) that is a string, number, integer, boolean or enum, and a JSON field otherwise.
 - The form sends nothing while a required field is empty or a number is malformed. `pico/automation` decides the rest, and its answer shows at the field.

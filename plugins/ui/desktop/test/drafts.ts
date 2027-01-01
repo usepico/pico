@@ -71,7 +71,7 @@ export const conversation = ({ page }: Window, session: string) => {
   return {
     section,
     field: section.getByRole("textbox", { name: "Message" }),
-    images: section.getByTestId("composer-ui/attached-image"),
+    images: section.getByLabel("Attached images").getByTestId("composer-ui/attached-image"),
     unsent: section.getByLabel("Unsent message"),
   };
 };
@@ -90,14 +90,15 @@ export const close = (window: Window, session: string) =>
 
 export const attach = (window: Window, name: string, png: Uint8Array) =>
   promise(async () => {
-    const images = window.page.getByTestId("composer-ui/attached-image");
+    const images = window.page
+      .getByLabel("Attached images")
+      .getByTestId("composer-ui/attached-image")
+      .filter({ visible: true });
     const before = await images.count();
     await window.page
       .getByLabel("Attach images", { exact: true })
       .setInputFiles({ name, mimeType: "image/png", buffer: Buffer.from(png) });
-    await expect
-      .poll(() => images.filter({ visible: true }).count(), { timeout: 30_000 })
-      .toBe(before + 1);
+    await expect.poll(() => images.count(), { timeout: 30_000 }).toBe(before + 1);
   });
 
 type Page = typeof globalThis & { readonly hooks: Hooks };

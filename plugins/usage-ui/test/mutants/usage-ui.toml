@@ -408,8 +408,8 @@ replace = '''return `${Math.round(count)}`;'''
 catcher = { test = 'plugins/usage-ui/src/words.test.ts', title = "writes token counts short, with one decimal below 10k and whole thousands up to 999k" }
 
 [[mutant]]
-id = 'usage-ui: the model line of the panel names the id of the model'
+id = 'usage-ui: the model line of the panel leaves out the effort'
 file = 'plugins/usage-ui/src/ui/usage-item.ts'
 find = '''.children(modelLabel(name, model.effort))'''
-replace = '''.children(modelLabel(model.model, model.effort))'''
-catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "reads nothing while closed, and reads the numbers when the button is pressed" }
+replace = '''.children(modelLabel(name, undefined))'''
+catcher = { test = 'plugins/usage-ui/src/panel.test.ts', title = "names the model of the reply and its effort above the numbers" }

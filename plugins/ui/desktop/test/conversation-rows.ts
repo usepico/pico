@@ -14,3 +14,7 @@ export const rowsOfType = (scope: Page | Locator, type: string) =>
 // The row that holds the entry at this seq.
 export const rowWithSeq = (scope: Page | Locator, seq: number) =>
   rowsIn(scope).and(pageOf(scope).locator(`[data-seqs~="${seq}"]`));
+
+// The two batches of work of the session in `s1EntriesShown`, found by the seq of a tool result each holds.
+export const firstBatch = (scope: Page | Locator) => rowWithSeq(scope, 5);
+export const secondBatch = (scope: Page | Locator) => rowWithSeq(scope, 15);

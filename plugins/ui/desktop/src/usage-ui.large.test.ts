@@ -162,6 +162,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           footerOf("Old text"),
         ] as const;
         expect(yield* promise(() => footers.locator('button[aria-label="Usage"]').count())).toBe(2);
+        expect(yield* promise(() => first.count())).toBe(1);
         expect(yield* promise(() => usage(first).count())).toBe(0);
         yield* promise(() => rowOf("First text").hover());
         yield* Effect.sleep("600 millis");

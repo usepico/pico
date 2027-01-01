@@ -200,7 +200,7 @@ const layoutOf = (page: Page) =>
 const longModelName = (page: Page) =>
   promise(() =>
     page.evaluate(() => {
-      const label = document.querySelector("button[aria-label^='Model:'] span");
+      const label = document.querySelector('[data-testid="models-ui/chip-name"]');
       if (label?.firstChild)
         label.firstChild.textContent = "A very long model name that cannot fit in a row";
     }),
@@ -520,11 +520,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             (globalThis as unknown as { __frames: Array<string> }).__frames = frames;
             const sample = () => {
               const row = document.querySelector('[data-testid="composer-ui/row"]');
-              const first = row?.querySelector("button, label");
-              if (first) {
-                const signature = first.tagName === "LABEL" ? "pico" : "example";
-                if (frames.at(-1) !== signature) frames.push(signature);
-              }
+              // The first of pico's own Attach label and the example plugin's own element says whose row this frame draws.
+              const first = row?.querySelector("label, [data-row-ui]");
+              const signature =
+                first === null || first === undefined
+                  ? undefined
+                  : first.matches("label")
+                    ? "pico"
+                    : "example";
+              if (signature !== undefined && frames.at(-1) !== signature) frames.push(signature);
               requestAnimationFrame(sample);
             };
             requestAnimationFrame(sample);

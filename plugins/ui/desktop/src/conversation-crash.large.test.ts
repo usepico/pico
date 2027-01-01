@@ -18,7 +18,7 @@ import {
   statusOf,
   textsInRows,
 } from "../test/layout-window.ts";
-import { rowsIn, rowWithSeq } from "../test/conversation-rows.ts";
+import { rowsIn, secondBatch } from "../test/conversation-rows.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const enabled = (name: string) => `[plugins."${name}"]\nenabled = true\n`;
@@ -308,7 +308,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => lists.count())).toBe(1);
 
         yield* promise(() =>
-          rowWithSeq(conversation, 15)
+          secondBatch(conversation)
             .getByRole("button", { name: /^Worked for/u })
             .click(),
         );
@@ -332,7 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(yield* promise(() => conversation.getByText(/^harbor notice /u).count())).toBe(2);
         yield* promise(() =>
-          rowWithSeq(conversation, 15)
+          secondBatch(conversation)
             .getByRole("button", { name: /^Worked for/u })
             .click(),
         );

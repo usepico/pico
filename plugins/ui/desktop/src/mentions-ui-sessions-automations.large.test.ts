@@ -134,7 +134,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toBe(`${markers.join(" ")} go +0`);
         const chips = section.getByLabel("User").locator("[data-mention]");
         yield* settled(
-          promise(() => chips.count()),
+          promise(() => chips.filter({ visible: true }).count()),
           (count) => count === 3,
         );
         expect(yield* textsInRows(chips)).toStrictEqual([

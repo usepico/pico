@@ -11,7 +11,7 @@ import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { spaceTitled } from "../test/space-title.ts";
-import { rowsIn, rowsOfType, rowWithSeq } from "../test/conversation-rows.ts";
+import { firstBatch, rowsIn, rowsOfType, secondBatch } from "../test/conversation-rows.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import {
   layoutOf,
@@ -177,7 +177,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => sessionRow(first, s1).click());
         const one = conversationOf(first, s1);
         yield* shownInRows(one, "done two");
-        const opened = rowWithSeq(one, 5);
+        const opened = firstBatch(one);
         yield* click(opened, /^Worked for/u);
         yield* click(opened, "bash");
         yield* shows(opened, "OUT-5");
@@ -201,7 +201,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* shownInRows(again, "done one");
           yield* shownInRows(again, "done two");
           yield* modelShows(again, "Model: claude-opus-5-5");
-          const [full, slim] = [rowWithSeq(again, 5), rowWithSeq(again, 15)];
+          const [full, slim] = [firstBatch(again), secondBatch(again)];
           yield* click(full, /^Worked for/u);
           yield* click(full, "bash");
           yield* shows(full, "OUT-5");
@@ -242,7 +242,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* click(batchesOf(two), "read");
         const waiting = two.getByText("Image available when connected to pico");
         yield* promise(() =>
-          expect.poll(() => waiting.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(3),
+          expect
+            .poll(() => waiting.filter({ visible: true }).count(), { timeout: 30_000 })
+            .toBeGreaterThanOrEqual(3),
         );
 
         const outlines = yield* outlinesOf(last);
@@ -261,7 +263,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => spaceTitled(last.page, "Space 2").click());
         yield* modelShows(again, "Model: claude-sonnet-5");
         yield* shownInRows(again, "new one");
-        yield* shows(rowWithSeq(again, 15), "OUT-15");
+        yield* shows(secondBatch(again), "OUT-15");
         const { entries } = (yield* back("pico/transcript/read", {
           session: s1,
           limit: 1000,

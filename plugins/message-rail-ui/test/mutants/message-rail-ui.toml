@@ -270,7 +270,7 @@ replace = '.attr("data-testid", "")'
 catcher = { test = 'plugins/message-rail-ui/src/rail.test.ts', title = "has a tick and a numbered list row for each user message, in order, named by its number and text, with the first row's text the oldest message's" }
 
 [[mutant]]
-id = 'message-rail-ui: a row of the list is not marked as a row'
+id = 'message-rail-ui: the current message is not centered when the list opens'
 file = 'plugins/message-rail-ui/src/ui/rail.ts'
 find = '''.attr("data-row", "")'''
 replace = ''''''

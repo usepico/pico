@@ -282,10 +282,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         yield* startDaemon(home);
         const window = yield* launch(home.home, yield* tempDir);
         const field = window.page.locator(".pico-empty-title");
-        yield* promise(() => window.page.locator(".pico-empty[data-pending]").waitFor());
+        yield* promise(() =>
+          window.page
+            .getByTestId("ui-desktop/empty-panel")
+            .and(window.page.locator("[data-pending]"))
+            .waitFor(),
+        );
         yield* promise(() => field.focus());
         yield* promise(() => window.page.keyboard.type("Plans"));
-        yield* promise(() => window.page.locator(".pico-empty:not([data-pending])").waitFor());
+        yield* promise(() =>
+          window.page
+            .getByTestId("ui-desktop/empty-panel")
+            .and(window.page.locator(":not([data-pending])"))
+            .waitFor(),
+        );
         yield* Effect.sleep("7 seconds");
         expect(yield* promise(() => field.inputValue())).toContain("Plans");
         expect(

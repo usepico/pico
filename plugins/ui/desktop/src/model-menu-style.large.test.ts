@@ -93,7 +93,19 @@ const stylesOf = (page: Page) =>
 const openMenu = (page: Page, trigger: ReturnType<Page["locator"]>) =>
   Effect.gen(function* () {
     yield* promise(() => trigger.click());
-    yield* promise(() => page.getByRole("dialog").getByRole("option").first().waitFor());
+    yield* promise(() =>
+      expect
+        .poll(
+          () =>
+            page
+              .getByRole("dialog")
+              .getByTestId("models-ui/option")
+              .filter({ visible: true })
+              .count(),
+          { timeout: 30_000 },
+        )
+        .toBeGreaterThan(0),
+    );
     yield* promise(() => page.keyboard.type("opus"));
     yield* Effect.sleep("400 millis");
   });
@@ -166,8 +178,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openFromMenu(settingsWindow, 0, "Settings");
         const chip = chatWindow.page.getByRole("button", { name: /^Model: / });
         const field = settingsWindow.page
-          .locator('[data-field="pico/titles/model"] button[aria-haspopup="dialog"]')
-          .first();
+          .locator('[data-field="pico/titles/model"]')
+          .getByTestId("models-ui/chip");
         yield* promise(() => chip.waitFor());
         yield* promise(() => field.waitFor());
         const gapBelowHint = (locator: ReturnType<Page["locator"]>) =>

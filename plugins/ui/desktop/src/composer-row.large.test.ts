@@ -6,14 +6,9 @@ import { vi } from "vitest";
 import { drawn, quarters } from "@usepico/images/testing";
 import { BuiltApp, type Window } from "../test/electron.ts";
 import { enabled, opened, pause, s1, s2, s3, sendName, typeMessage } from "../test/composer-row.ts";
-import {
-  pickSidebar,
-  promise,
-  sessionRow,
-  settled,
-  sidebar,
-  sidebarToggle,
-} from "../test/layout-window.ts";
+import { pickSidebar, promise, settled, sidebar, sidebarToggle } from "../test/layout-window.ts";
+import { treeOf } from "../test/session-menus.ts";
+import { openerOf } from "../test/session-tree.ts";
 import { FirstParty, filling, holding, type scriptOn } from "../test/pico.ts";
 
 vi.setConfig({ testTimeout: 300_000 });
@@ -132,8 +127,8 @@ const stopsFromFallback = (
     yield* promise(() =>
       page
         .locator('[aria-label="Conversation"]')
-        .getByText("after")
-        .last()
+        .getByTestId("conversation-ui/row")
+        .getByText("after", { exact: true })
         .waitFor({ timeout: 10_000 }),
     );
   });
@@ -174,8 +169,8 @@ const narrow = (window: Window, width: number) =>
 const layoutOf = (page: Page) =>
   promise(() =>
     page.evaluate(() => {
-      const form = document.querySelector("form");
-      const row = form?.lastElementChild;
+      const form = document.querySelector('[data-testid="composer-ui/form"]');
+      const row = form?.querySelector('[data-testid="composer-ui/row"]');
       if (!form || !row) throw new Error("no row");
       const formBox = form.getBoundingClientRect();
       const leaves = [...row.querySelectorAll("button, label, [data-trap], [data-row-ui]")]
@@ -298,7 +293,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             yield* promise(() => page.keyboard.press("ArrowRight"));
             yield* promise(() => page.keyboard.press("ArrowLeft"));
             yield* promise(() => page.keyboard.press("Enter"));
-          } else yield* act(page.getByRole("option").first(), "", "Enter");
+          } else
+            yield* act(
+              page.getByTestId("models-ui/option").filter({ hasText: "Claude Opus 5.5" }),
+              "",
+              "Enter",
+            );
           yield* promise(() =>
             page.getByRole("button", { name: /^Model: Claude Opus 5\.5/u }).waitFor(),
           );
@@ -520,7 +520,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             const frames: Array<string> = [];
             (globalThis as unknown as { __frames: Array<string> }).__frames = frames;
             const sample = () => {
-              const row = document.querySelector("form")?.lastElementChild;
+              const row = document.querySelector('[data-testid="composer-ui/row"]');
               const first = row?.querySelector("button, label");
               if (first) {
                 const signature = first.tagName === "LABEL" ? "pico" : "example";
@@ -534,7 +534,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pause(page, 500);
         yield* pickSidebar(window, "Sessions");
         for (const session of [s2, s3, s1, s2, s3, s1]) {
-          yield* promise(() => sessionRow(window, session).first().click());
+          yield* promise(() => openerOf(treeOf(window), session).click());
           yield* promise(() => page.getByRole("textbox", { name: "Message" }).waitFor());
           yield* pause(page, 400);
         }

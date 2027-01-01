@@ -8,7 +8,7 @@ import { vi } from "vitest";
 import { BuiltApp, type Window } from "../test/electron.ts";
 import { keysButton, mod, press } from "../test/keys-home.ts";
 import { panels, promise, resizedTo, settled } from "../test/layout-window.ts";
-import { long, look, messages, open, panelOf, railHome } from "../test/message-rail.ts";
+import { long, look, messages, open, panelOf, railHome, said } from "../test/message-rail.ts";
 import {
   anchor,
   anchorTop,
@@ -161,7 +161,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             );
           }),
         );
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(look(page), (now) => now.current === 1);
         yield* settled(view(page), shown);
         yield* promise(() => button(page).click());
@@ -180,7 +180,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         ).toBe("a draft about the tide");
 
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);
         yield* promise(() => button(page).focus());
         yield* press(window, "Enter");
@@ -189,7 +189,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(keyed.onField).toBe(true);
         expect(keyed.activeVisible).toBe(true);
 
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);
         const onButton = yield* promise(async () => {
           const box = await button(page).boundingBox();
@@ -226,7 +226,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(Math.abs(stayed.scrollTop - held)).toBeLessThan(2);
 
         yield* promise(() => button(page).click());
-        yield* jumpTick(page, 5);
+        yield* jumpTick(page, said(5));
         const current = yield* settled(look(page), (now) => now.current === 5);
         yield* Effect.sleep("1500 millis");
         const jumped = yield* look(page);
@@ -235,7 +235,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(Math.abs((jumped.offsets[4] ?? Number.NaN) - 8)).toBeLessThanOrEqual(1);
         expect(current.scrollTop).toBeLessThan(0);
 
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);
         yield* promise(() => field.click());
         yield* promise(() => page.keyboard.type("sent while it glides"));
@@ -259,7 +259,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* open(window, long);
         yield* resizedTo(window, 1400, 900);
         yield* settled(look(page), (now) => now.ticks === 35, "60 seconds");
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);
 
         let written = 0;
@@ -299,7 +299,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(written).toBeGreaterThan(3);
         expect((yield* view(page)).scrollTop).toBe(0);
 
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);
         const growing = yield* promise(() =>
           page.evaluate(
@@ -325,7 +325,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(growing).toBe(0);
 
         yield* promise(() => page.emulateMedia({ reducedMotion: "reduce" }));
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), shown);
         const landed = yield* promise(() =>
           page.evaluate(() => {
@@ -363,7 +363,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const second = (yield* view(page)).scrollTop;
         expect(second).toBeLessThan(first - 90);
 
-        yield* jumpTick(page, 1);
+        yield* jumpTick(page, said(1));
         yield* settled(view(page), (now) => now.scrollTop < -2000 && shown(now));
         yield* Effect.sleep("500 millis");
         const jumped = yield* view(page);
@@ -488,7 +488,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(under?.covered).toBe(true);
         yield* press(window, "Escape");
 
-        yield* promise(() => page.getByRole("button", { name: "New session" }).first().click());
+        yield* promise(() => page.getByTestId("workspaces-ui/new-session").click());
         yield* settled(
           promise(() => page.locator('section[data-page="new"]').count()),
           (n) => n === 1,

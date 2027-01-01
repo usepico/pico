@@ -180,7 +180,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.firstOpenHooked), {
         const home = yield* awayHome();
         const userData = yield* tempDir;
         const away = yield* launch(home.home, userData);
-        const blank = away.page.locator(".pico-empty").first();
+        const blank = away.page.getByTestId("ui-desktop/empty-panel");
         yield* promise(() => blank.waitFor({ state: "attached" }));
         // The blank page waits a second before it shows, as the connection line does, so a start that is
         // about to have its chat does not flash it.

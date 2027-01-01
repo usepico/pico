@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
+import { rowsIn, rowsOfType } from "../test/conversation-rows.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import {
   fieldValue,
@@ -85,10 +86,11 @@ const treeShown = ({ page }: Window) =>
   promise(() =>
     page
       .locator('nav[aria-label="Sessions"]')
-      .evaluate((nav) =>
-        [...nav.querySelectorAll(":scope > div > section")].map((group) => [
-          group.querySelector("h2")?.textContent ?? "",
-          ...[...group.querySelectorAll(":scope > ul > li > div[title]")].map(
+      .getByTestId("workspaces-ui/group")
+      .evaluateAll((groups) =>
+        groups.map((group) => [
+          group.querySelector('[data-testid="workspaces-ui/group-name"]')?.textContent ?? "",
+          ...[...group.querySelectorAll('[data-testid="workspaces-ui/session-row"]')].map(
             (row) => row.getAttribute("title")?.split("\n").at(-1) ?? "",
           ),
         ]),
@@ -98,8 +100,7 @@ const treeShown = ({ page }: Window) =>
 const conversationOf = ({ page }: Window, session: string) =>
   page.locator(`section[aria-label="Session ${session}"]`);
 
-const rowsOf = (window: Window, session: string) =>
-  conversationOf(window, session).locator('[aria-label="Conversation"] > div > ol > li');
+const rowsOf = (window: Window, session: string) => rowsIn(conversationOf(window, session));
 
 // Each row of the session's conversation as its type and its text.
 // The rows, once each reply has its text, which its row shows a moment after it is there.
@@ -112,7 +113,7 @@ const rowsShown = (window: Window, session: string) =>
           const skipped = row.style.contentVisibility;
           row.style.contentVisibility = "visible";
           const text = [...row.children]
-            .filter((part) => !part.hasAttribute("data-footer"))
+            .filter((part) => !/-footer$/u.test(part.getAttribute("data-testid") ?? ""))
             .map((part) => (part as HTMLElement).innerText)
             .join(" ")
             .replaceAll(/\s+/gu, " ")
@@ -129,7 +130,7 @@ const clickSession = (window: Window, session: string) =>
   promise(() => sessionRow(window, session).click());
 
 const shownWithin = (window: Window, session: string, text: string, timeout: number) =>
-  promise(() => rowsOf(window, session).filter({ hasText: text }).first().waitFor({ timeout }));
+  promise(() => rowsOf(window, session).filter({ hasText: text }).waitFor({ timeout }));
 
 // Every message the window's console gets from now on.
 const consoleOf = ({ page }: Window) =>
@@ -289,7 +290,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send(script, s1, "tool: echo folded");
         yield* shownWithin(window, s1, toolDone, 10_000);
         yield* runsEnded(script, s1, 2);
-        const fold = rowsOf(window, s1).nth(3);
+        const fold = rowsOfType(conversationOf(window, s1), steps);
         yield* promise(() => fold.getByText(/^Worked for \d+s$/u).waitFor());
         const rows = yield* rowsShown(window, s1);
         expect(rows.slice(2).map(({ type }) => type)).toStrictEqual([user, steps, assistant]);
@@ -451,7 +452,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* send(script, s1, "tool: echo folded");
         yield* shownWithin(window, s1, toolDone, 10_000);
         yield* runsEnded(script, s1, 3);
-        const fold = rowsOf(window, s1).nth(5);
+        const fold = rowsOfType(conversationOf(window, s1), steps);
         yield* promise(() => fold.getByText(/^Worked for \d+s$/u).waitFor());
         expect(yield* rowsShown(window, s1)).toStrictEqual([
           { type: user, text: "first" },

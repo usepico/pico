@@ -48,6 +48,7 @@ export const makeEmptyPanels = (host: EmptyPanelHost) => {
   };
   const watermark = (spaceOf: () => Space | undefined): IWatermarkRenderer => {
     const root = element("div", "pico-empty");
+    root.dataset["testid"] = "ui-desktop/empty-panel";
     let group = noGroup;
     let inPanel = true;
     let key = "";

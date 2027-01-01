@@ -56,6 +56,7 @@ const titleButton = (
 ) => {
   const title = element("button", "pico-space-title", space.title);
   title.dataset["key"] = `title ${space.id}`;
+  title.dataset["testid"] = "ui-desktop/space-title";
   title.setAttribute("aria-pressed", String(pressed));
   title.addEventListener("click", () => actions.switchTo(space.id));
   title.addEventListener("dblclick", () => actions.rename(space.id));

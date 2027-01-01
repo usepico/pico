@@ -103,7 +103,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const field = page.getByRole("textbox", { name: "Message" });
         yield* promise(() => field.click());
         yield* promise(() => page.keyboard.type("hello @write"));
-        yield* promise(() => page.getByRole("option").first().waitFor({ timeout: 30_000 }));
+        yield* promise(() =>
+          page
+            .getByTestId("composer-ui/option")
+            .filter({ hasText: "write-notes" })
+            .waitFor({ timeout: 30_000 }),
+        );
         yield* promise(() => page.keyboard.press("Enter"));
         const buffer = Buffer.from(yield* drawn(quarters(40, 40)));
         yield* promise(() =>
@@ -113,8 +118,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             .locator("input[type=file]")
             .setInputFiles({ name: "one.png", mimeType: "image/png", buffer }),
         );
-        const images = page.getByLabel("Attached images").locator("img");
-        yield* promise(() => images.first().waitFor());
+        yield* promise(() => page.getByTestId("composer-ui/attached-image").waitFor());
         const draft = () =>
           promise(() =>
             page.evaluate(() => ({

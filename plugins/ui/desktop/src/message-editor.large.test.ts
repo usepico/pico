@@ -367,10 +367,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* value("")).toBe("");
 
         yield* clipboard({ file: true });
-        yield* promise(() => conversation(window, a).images.first().waitFor());
+        yield* settled(
+          promise(() => conversation(window, a).images.count()),
+          (count) => count === 1,
+        );
         expect(yield* value("")).toBe("");
         yield* clipboard({ file: true, plain: "a caption" });
-        yield* promise(() => conversation(window, a).images.nth(1).waitFor());
+        yield* settled(
+          promise(() => conversation(window, a).images.count()),
+          (count) => count === 2,
+        );
         expect(yield* value("a caption")).toBe("a caption");
 
         yield* clear();

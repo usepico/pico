@@ -67,6 +67,7 @@ export const rowGroups = <M>(
   const item = (listed: RowItem) => {
     const wrapper = h.div
       .key(listed.type)
+      .attr("data-testid", "composer-ui/item")
       .class(listed.type === itemTypes.model ? `${styles.item} ${styles.model}` : styles.item);
     return listed.type === itemTypes.send
       ? wrapper.attr(sendStateAttribute, button).onMount(Guard()).children(view(listed))

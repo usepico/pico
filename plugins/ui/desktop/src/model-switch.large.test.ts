@@ -26,7 +26,7 @@ const launch = (home: string, userData: string) =>
     });
   });
 
-const rowsOf = ({ page }: Window) => page.locator('[aria-label="Conversation"] > div > ol > li');
+const rowsOf = ({ page }: Window) => page.getByTestId("conversation-ui/row");
 
 const rowTexts = (window: Window) =>
   promise(() =>
@@ -36,7 +36,7 @@ const rowTexts = (window: Window) =>
         const skipped = row.style.contentVisibility;
         row.style.contentVisibility = "visible";
         const text = [...row.children]
-          .filter((part) => !part.hasAttribute("data-footer"))
+          .filter((part) => !/-footer$/u.test(part.getAttribute("data-testid") ?? ""))
           .map((part) => (part as HTMLElement).innerText)
           .join(" ")
           .replaceAll(/\s+/gu, " ")
@@ -48,7 +48,7 @@ const rowTexts = (window: Window) =>
   );
 
 const shown = (window: Window, text: string) =>
-  promise(() => rowsOf(window).filter({ hasText: text }).first().waitFor({ timeout: 10_000 }));
+  promise(() => rowsOf(window).filter({ hasText: text }).waitFor({ timeout: 10_000 }));
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,

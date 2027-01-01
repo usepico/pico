@@ -18,6 +18,7 @@ import {
   statusOf,
   textsInRows,
 } from "../test/layout-window.ts";
+import { rowsIn, rowWithSeq } from "../test/conversation-rows.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const enabled = (name: string) => `[plugins."${name}"]\nenabled = true\n`;
@@ -60,7 +61,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* openSession;
         const conversations = window.page.locator('[aria-label="Conversation"]');
-        const rows = conversations.first().locator(":scope > div > ol > li");
+        const rows = rowsIn(conversations);
         const send = (id: string, text: string) =>
           Effect.andThen(
             script("pico/loop/send", { session, id: `01KDVDNAZ9GMVY4WD7SY5WZ${id}`, text }),
@@ -78,14 +79,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* send("003", "and here");
 
-        const shown = (nth: number) =>
+        const shown = () =>
           promise(() =>
-            conversations
-              .nth(nth)
-              .locator(":scope > div > ol > li")
-              .evaluateAll((all) =>
-                all.map((row) => [...row.querySelectorAll("p")].map((each) => each.textContent)),
-              ),
+            rowsIn(conversations.filter({ visible: true })).evaluateAll((all) =>
+              all.map((row) => [...row.querySelectorAll("p")].map((each) => each.textContent)),
+            ),
           );
         const drawn = [
           ["**hi** there"],
@@ -97,7 +95,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ["and here"],
           ["Reply to: and here"],
         ];
-        expect(yield* shown(0)).toStrictEqual(drawn);
+        expect(yield* shown()).toStrictEqual(drawn);
 
         // The second tab has the rows when it mounts. In the first they came later.
         yield* moveToNewSpace(window, 0, "Sessions");
@@ -106,8 +104,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() => conversations.count()),
           (count) => count === 2,
         );
-        yield* settled(shown(1), (all) => all.length > 0);
-        expect(yield* shown(1)).toStrictEqual(drawn);
+        yield* settled(shown(), (all) => all.length > 0);
+        expect(yield* shown()).toStrictEqual(drawn);
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -147,8 +145,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             promise(() => sessionRow(window, session).click()),
             window.page.locator(`section[aria-label="Session ${session}"]`),
           );
-        const rowsOf = (shown: Locator) =>
-          textsInRows(shown.locator('[aria-label="Conversation"] > div > ol > li p'));
+        const rowsOf = (shown: Locator) => textsInRows(rowsIn(shown).locator("p"));
         const status = statusOf(window);
 
         const shown = yield* opened(first);
@@ -225,7 +222,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* promise(() => toggle.waitFor({ timeout: 60_000 }));
         expect(yield* promise(() => row.textContent())).not.toContain("exit code 1");
-        const firstLine = toggle.locator("span").first();
+        const firstLine = toggle.getByTestId("conversation-ui/notice-first-line");
         const style = (property: "whiteSpace" | "textOverflow") =>
           promise(() => firstLine.evaluate((each, name) => getComputedStyle(each)[name], property));
         expect(yield* style("whiteSpace")).toBe("nowrap");
@@ -311,9 +308,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => lists.count())).toBe(1);
 
         yield* promise(() =>
-          conversation
-            .locator('li[data-type="pico/conversation-ui/steps"]')
-            .first()
+          rowWithSeq(conversation, 5)
             .getByRole("button", { name: /^Worked for/u })
             .click(),
         );
@@ -337,9 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(yield* promise(() => conversation.getByText(/^harbor notice /u).count())).toBe(2);
         yield* promise(() =>
-          conversation
-            .locator('li[data-type="pico/conversation-ui/steps"]')
-            .first()
+          rowWithSeq(conversation, 5)
             .getByRole("button", { name: /^Worked for/u })
             .click(),
         );

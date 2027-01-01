@@ -10,6 +10,7 @@ import { s1, s1EntriesShown } from "@usepico/conversation-ui/testing";
 import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
+import { rowsIn, rowsOfType, rowWithSeq } from "../test/conversation-rows.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import {
   layoutOf,
@@ -33,6 +34,7 @@ import {
 } from "../test/pico.ts";
 
 const s2 = "01KDVDNA006WS0A7AS7VS1T4T2";
+const steps = "pico/conversation-ui/steps";
 const fable = { provider: "anthropic", model: "claude-fable-5" };
 
 interface Entry {
@@ -44,13 +46,20 @@ const conversationOf = ({ page }: Window, session: string) =>
   page.locator(`section[aria-label="Session ${session}"]`);
 
 const shows = (where: Locator, text: string) =>
-  promise(() => where.getByText(text).first().waitFor({ timeout: 15_000 }));
+  promise(() => rowsIn(where).getByText(text).waitFor({ timeout: 15_000 }));
 
-const click = (where: Locator, name: string | RegExp, nth = 0) =>
-  promise(() => where.getByRole("button", { name }).nth(nth).click());
+const click = (where: Locator, name: string | RegExp) =>
+  promise(() => where.getByRole("button", { name }).click());
 
-const batchesOf = (conversation: Locator) =>
-  conversation.locator('li[data-type="pico/conversation-ui/steps"]');
+const batchesOf = (conversation: Locator) => rowsOfType(conversation, steps);
+
+// How many of the pictures the page draws are shown, waiting until there are at least n.
+const picturesShown = (pictures: Locator, n: number, timeout = 30_000) =>
+  promise(() =>
+    expect
+      .poll(() => pictures.filter({ visible: true }).count(), { timeout })
+      .toBeGreaterThanOrEqual(n),
+  );
 
 // The outlines the window asks for from now on, and the entries of a session that cross.
 const outlinesOf = ({ page }: Window) =>
@@ -154,15 +163,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const pictures = (window: Window) => conversationOf(window, s2).locator("img");
         yield* click(batchesOf(conversationOf(first, s2)), /^Worked for/u);
         yield* click(conversationOf(first, s2), "read");
-        yield* promise(() => pictures(first).nth(2).waitFor());
+        yield* picturesShown(pictures(first), 3);
         // A click in the tree of this Space would put s1 in the place of s2.
         yield* moveToNewSpace(first, 0, "Sessions");
         yield* promise(() => sessionRow(first, s1).click());
         const one = conversationOf(first, s1);
         yield* shows(one, "done two");
-        yield* click(batchesOf(one).nth(0), /^Worked for/u);
-        yield* click(batchesOf(one).nth(0), "bash");
-        yield* shows(batchesOf(one).nth(0), "OUT-5");
+        const opened = rowWithSeq(one, 5);
+        yield* click(opened, /^Worked for/u);
+        yield* click(opened, "bash");
+        yield* shows(opened, "OUT-5");
         yield* shows(one, "Model: claude-fable-5");
         yield* switchTo("claude-opus-5-5");
         yield* shows(one, "Model: claude-opus-5-5");
@@ -183,7 +193,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* shows(again, "done one");
           yield* shows(again, "done two");
           yield* shows(again, "Model: claude-opus-5-5");
-          const [full, slim] = [batchesOf(again).nth(0), batchesOf(again).nth(1)];
+          const [full, slim] = [rowWithSeq(again, 5), rowWithSeq(again, 15)];
           yield* click(full, /^Worked for/u);
           yield* click(full, "bash");
           yield* shows(full, "OUT-5");
@@ -223,7 +233,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* click(batchesOf(two), /^Worked for/u);
         yield* click(two, "read");
         const waiting = two.getByText("Image available when connected to pico");
-        yield* promise(() => waiting.nth(2).waitFor());
+        yield* promise(() =>
+          expect.poll(() => waiting.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(3),
+        );
 
         const outlines = yield* outlinesOf(last);
         yield* startDaemon(next);
@@ -236,12 +248,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: s1,
           model: { provider: "anthropic", model: "claude-sonnet-5" },
         });
-        yield* promise(() => pictures(last).nth(2).waitFor({ timeout: 15_000 }));
+        yield* picturesShown(pictures(last), 3, 15_000);
         expect(yield* promise(() => waiting.count())).toBe(0);
         yield* click(last.page.locator(".pico-spaces"), "Space 2");
         yield* shows(again, "Model: claude-sonnet-5");
         yield* shows(again, "new one");
-        yield* shows(batchesOf(again).nth(1), "OUT-15");
+        yield* shows(rowWithSeq(again, 15), "OUT-15");
         const { entries } = (yield* back("pico/transcript/read", {
           session: s1,
           limit: 1000,

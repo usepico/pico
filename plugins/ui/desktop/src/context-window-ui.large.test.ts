@@ -55,13 +55,13 @@ const named = ({ page }: Window, name: string) =>
 
 const colorOf = (button: Locator) => button.evaluate((each) => getComputedStyle(each).color);
 
-const rowOf = ({ page }: Window) => page.locator("form > div").last();
+const rowOf = ({ page }: Window) => page.getByTestId("composer-ui/row");
 
 // The left edge of each of the row's visible items, in order, and the row's own width.
 const rowItems = (window: Window) =>
   promise(() =>
     rowOf(window).evaluate((row) => {
-      const leaves = [...row.querySelectorAll(":scope > div > div > *")];
+      const leaves = [...row.querySelectorAll('[data-testid="composer-ui/item"]')];
       return {
         edges: leaves.flatMap((child) => {
           const box = child.getBoundingClientRect();
@@ -368,8 +368,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           promise(() =>
             page.evaluate(
               () =>
-                [...document.querySelectorAll("form")]
-                  .at(-1)
+                document
+                  .querySelector('[data-testid="composer-ui/form"]')
                   ?.closest(".pico-tab")
                   ?.getBoundingClientRect().width ?? 0,
             ),
@@ -380,7 +380,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panelWidth(), (width) => Math.round(width) === 320);
         yield* promise(() =>
           rowOf(window).evaluate((row) => {
-            const label = row.querySelector("button[aria-label^='Model:'] span");
+            const label = row.querySelector(
+              '[data-testid="models-ui/chip"] [data-testid="models-ui/chip-name"]',
+            );
             if (label?.firstChild)
               label.firstChild.textContent =
                 "Claude Opus with a model name much longer than any picker label in the catalog";
@@ -388,7 +390,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         const fits = yield* promise(() =>
           page.evaluate(() => {
-            const row = [...document.querySelectorAll("form > div")].at(-1);
+            const row = document.querySelector('[data-testid="composer-ui/row"]');
             const button = document.querySelector(
               "form button[type=submit], form button[data-stop]",
             );
@@ -405,7 +407,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
                   .querySelector("form button[aria-label^='Context']")
                   ?.getBoundingClientRect().right ?? 0),
               longName:
-                (document.querySelector("button[aria-label^='Model:'] span")?.textContent ?? "")
+                (document.querySelector('[data-testid="models-ui/chip-name"]')?.textContent ?? "")
                   .length > 60,
             };
           }),

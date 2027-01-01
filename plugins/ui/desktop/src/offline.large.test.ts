@@ -53,6 +53,10 @@ const click = (where: Locator, name: string | RegExp) =>
 
 const batchesOf = (conversation: Locator) => rowsOfType(conversation, steps);
 
+// The line of acme/model-ui, which sits outside the rows.
+const modelShows = (where: Locator, text: string) =>
+  promise(() => where.getByText(text).waitFor({ timeout: 15_000 }));
+
 // How many of the pictures the page draws are shown, waiting until there are at least n.
 const picturesShown = (pictures: Locator, n: number, timeout = 30_000) =>
   promise(() =>
@@ -173,9 +177,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* click(opened, /^Worked for/u);
         yield* click(opened, "bash");
         yield* shows(opened, "OUT-5");
-        yield* shows(one, "Model: claude-fable-5");
+        yield* modelShows(one, "Model: claude-fable-5");
         yield* switchTo("claude-opus-5-5");
-        yield* shows(one, "Model: claude-opus-5-5");
+        yield* modelShows(one, "Model: claude-opus-5-5");
         // The window saves the session list one second after it came.
         yield* Effect.sleep("1500 millis");
         yield* quit(first);
@@ -192,7 +196,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ).toContain("fix login *");
           yield* shows(again, "done one");
           yield* shows(again, "done two");
-          yield* shows(again, "Model: claude-opus-5-5");
+          yield* modelShows(again, "Model: claude-opus-5-5");
           const [full, slim] = [rowWithSeq(again, 5), rowWithSeq(again, 15)];
           yield* click(full, /^Worked for/u);
           yield* click(full, "bash");
@@ -251,7 +255,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* picturesShown(pictures(last), 3, 15_000);
         expect(yield* promise(() => waiting.count())).toBe(0);
         yield* click(last.page.locator(".pico-spaces"), "Space 2");
-        yield* shows(again, "Model: claude-sonnet-5");
+        yield* modelShows(again, "Model: claude-sonnet-5");
         yield* shows(again, "new one");
         yield* shows(rowWithSeq(again, 15), "OUT-15");
         const { entries } = (yield* back("pico/transcript/read", {

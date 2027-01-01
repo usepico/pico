@@ -308,7 +308,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.getByText("Open to the side").click());
         const beside = panelWith(window, said(4));
         const right = yield* boxOf(beside.locator(".dv-content-container"));
-        yield* drag(window, beside.getByRole("tab"), {
+        yield* drag(window, beside.getByRole("tab", { name: said(4), exact: true }), {
           x: right.x + right.width - 20,
           y: right.y + right.height / 2,
         });

@@ -7,7 +7,6 @@ import { drawn, quarters } from "@usepico/images/testing";
 import { BuiltApp, type Window } from "../test/electron.ts";
 import { enabled, opened, pause, s1, s2, s3, sendName, typeMessage } from "../test/composer-row.ts";
 import { pickSidebar, promise, settled, sidebar, sidebarToggle } from "../test/layout-window.ts";
-import { treeOf } from "../test/session-menus.ts";
 import { openerOf } from "../test/session-tree.ts";
 import { FirstParty, filling, holding, type scriptOn } from "../test/pico.ts";
 
@@ -534,7 +533,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pause(page, 500);
         yield* pickSidebar(window, "Sessions");
         for (const session of [s2, s3, s1, s2, s3, s1]) {
-          yield* promise(() => openerOf(treeOf(window), session).filter({ visible: true }).click());
+          yield* promise(() => openerOf(sidebar(window), session).click());
           yield* promise(() => page.getByRole("textbox", { name: "Message" }).waitFor());
           yield* pause(page, 400);
         }

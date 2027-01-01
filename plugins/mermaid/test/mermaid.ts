@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { completion } from "@usepico/completion";
 import { jobs } from "@usepico/jobs";
 import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
-import { Actions, Plugin } from "@usepico/kernel-api";
+import { Actions, type Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { MermaidUiApi } from "@usepico/mermaid-ui/api";
@@ -43,6 +43,7 @@ export interface Options {
   readonly without?: ReadonlyArray<"completion" | "settings">;
   readonly model?: ModelRef;
   readonly dir?: string;
+  readonly more?: () => Effect.Effect<void, never, Hooks>;
 }
 
 // Runs script on a kernel with pico/mermaid and the plugins it uses, and pico/sessions unless options
@@ -69,7 +70,10 @@ export const asMermaid = <A>(models: Models, script: Script<A>, options: Options
       ["mermaid-ui", standIn],
       ["mermaid", mermaid],
     ];
-    return yield* withKernel(plugins, script, { dir });
+    return yield* withKernel(plugins, script, {
+      dir,
+      ...(options.more === undefined ? {} : { handlers: options.more() }),
+    });
   });
 
 export const start = (said = "draw it") =>

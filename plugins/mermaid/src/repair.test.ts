@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { warningsInto } from "@usepico/kernel/testing";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { parse } from "@usepico/markdown-ui/parse";
 import { diagramFences, mapDiagramFences } from "@usepico/mermaid-ui/api";
@@ -74,6 +74,7 @@ describe("a root session's reply", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
+        const extended: Array<ReadonlyArray<string>> = [];
         const seen = yield* asMermaid(
           models,
           Effect.gen(function* () {
@@ -85,7 +86,20 @@ describe("a root session's reply", () => {
             yield* Actions.call(send, { session: R1, id: I2, text: "thanks" });
             return { entries, request, next: yield* nextRequest(models) };
           }),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.reply,
+                (value) =>
+                  Effect.sync(() => {
+                    extended.push(value.content.flatMap((part) => (part.type === "text" ? [part.text] : [])));
+                    return value;
+                  }),
+                { stage: "extend" },
+              ),
+          },
         );
+        expect(extended).toStrictEqual([[repaired]]);
         expect(storedReplies(seen.entries)).toStrictEqual([repaired]);
         expect(completionsIn(seen.entries)).toMatchObject([{ purpose: "diagram", model: fable }]);
         expect(asked(seen.request)).toContain("A[send (retry)] --> B[Done]");

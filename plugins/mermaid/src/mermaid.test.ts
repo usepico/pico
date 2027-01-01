@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { render } from "pele";
+import { completion } from "@usepico/completion";
 import { jobs } from "@usepico/jobs";
 import { tempDir, withKernel } from "@usepico/kernel/testing";
 import { ActionFailed, Actions, Plugin } from "@usepico/kernel-api";
@@ -9,6 +10,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { MermaidUiApi } from "@usepico/mermaid-ui/api";
 import { scriptedModels } from "@usepico/models/testing";
 import { sessions } from "@usepico/sessions";
+import { settingsMount } from "@usepico/settings/testing";
 import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
@@ -42,8 +44,10 @@ const rendered = (sessionsPlugin: typeof sessions | undefined) =>
     const models = yield* scriptedModels;
     return yield* withKernel(
       [
+        settingsMount,
         ["transcript", transcript],
         ["models", models.definition],
+        ["completion", completion],
         ["loop", loop],
         ["tools", tools],
         ["jobs", jobs],

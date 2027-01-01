@@ -1947,3 +1947,10 @@ file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'const moved = shown.earlier.includes(session);'
 replace = 'const moved = false;'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }
+
+[[mutant]]
+id = "composer field: the field is not told which ids its draft had before"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'earlier: draft.earlier ?? [],'
+replace = 'earlier: [],'
+catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }

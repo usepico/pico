@@ -119,15 +119,16 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
       Effect.gen(function* () {
         const answered = yield* Hooks.run(
           LoopApi.hooks.reply,
-          { session, cwd, content: reply.content, embeds: [] },
+          { session, cwd, content: structuredClone(reply.content), embeds: [] },
           { plugins },
         );
         const { embeds } = answered;
-        const { content, differences } = keptContent(reply.content, answered.content);
-        if (differences.length > 0)
+        const kept = keptContent(reply.content, answered.content);
+        if (typeof kept === "string")
           yield* Effect.logWarning(
-            `the reply hook changed more than the text of a text part, so the reply stays as the model wrote it: ${differences.join("; ")}`,
+            `the reply hook changed more than the text of a text part, so the reply stays as the model wrote it: ${kept}`,
           );
+        const content = typeof kept === "string" ? reply.content : kept;
         yield* write(() => [
           newEntry.modelResult({
             ...reply,

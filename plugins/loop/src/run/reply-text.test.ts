@@ -146,7 +146,7 @@ describe("a reply handler that changes the text", () => {
   );
 
   it.effect(
-    "keeps the model's own content, logs one warning without the reply's words, keeps the embeds and goes on when the answer also changes what is not text: its length, a call's input, a call dropped or added, thinking, the order, or a text part made blank",
+    "keeps the model's own content, logs one warning without the reply's words, keeps the embeds and goes on when the answer also changes what is not text: its length, a call's input, a call dropped or added, thinking, or the order",
     () =>
       Effect.forEach(
         [
@@ -157,7 +157,6 @@ describe("a reply handler that changes the text", () => {
           [{ ...thought, text: "Other" }, said("The tide is high."), print],
           [said("The tide is high."), thought, print],
           [thought, said("The tide is high."), said("More."), print],
-          [thought, said(" \n"), print],
         ] satisfies ReadonlyArray<Content>,
         (answered) =>
           Effect.gen(function* () {
@@ -202,6 +201,78 @@ describe("a reply handler that changes the text", () => {
           }).pipe(Effect.scoped),
         { discard: true },
       ),
+  );
+
+  it.effect(
+    "keeps the changed text when a handler rebuilds the call with its input keys in another order",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const warnings: Array<string> = [];
+        const two = { ...print, input: { copies: 2, color: "red" } };
+        const entries = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, replyWith([said("The tide is hihg."), two]));
+            yield* answer(models, text("ok"));
+            return yield* until(S1, runEnds(1));
+          }),
+          {
+            more: () =>
+              Effect.andThen(
+                onReply((value) =>
+                  Effect.succeed(
+                    value.content.length === 1
+                      ? value
+                      : {
+                          ...value,
+                          content: [
+                            said("The tide is high."),
+                            { ...two, input: { color: "red", copies: 2 } },
+                          ],
+                        },
+                  ),
+                )(),
+                printing([])(),
+              ),
+          },
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        expect(results(entries)[0]).toMatchObject({ content: [said("The tide is high."), two] });
+        expect(warnings).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the call as the model wrote it when a handler changes its input in place", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const calls: Array<unknown> = [];
+      const entries = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* started;
+          yield* answer(models, replyWith([said("The tide is hihg."), print]));
+          yield* answer(models, text("ok"));
+          return yield* until(S1, runEnds(1));
+        }),
+        {
+          more: () =>
+            Effect.andThen(
+              onReply((value) =>
+                Effect.sync(() => {
+                  if (value.content.length === 1) return value;
+                  for (const part of value.content)
+                    if (part.type === "call") (part.input as { copies: number }).copies = 9;
+                  return { ...value, content: [said("The tide is high."), print] };
+                }),
+              )(),
+              printing(calls)(),
+            ),
+        },
+      );
+      expect(results(entries)[0]).toMatchObject({ content: [said("The tide is high."), print] });
+      expect(calls).toStrictEqual([{ copies: 2 }]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

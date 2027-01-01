@@ -24,6 +24,11 @@ A message the user sent is in `messages` until pico has it.
 - A message that leaves its draft while it is `Sending` is one pico has. Its text or images go on naming the session until pico does.
 - A message that leaves for another reason may be `Failed` first, but a reader cannot rely on seeing it: `Drafts` gives a reader only the newest drafts, and an `Interrupted` message can be discarded without becoming `Failed`. `Interrupted` is what `Sending` becomes once the window that sent it is gone: pico may or may not have recorded it.
 
+## Edit an earlier message
+
+- A draft's `edit` holds the earlier message in the field and what the field held before it. A message sent from the edit has `replaces`.
+- A `DraftImage` with `sent` is an image the session already has. The device keeps no bytes for it.
+
 ## When a draft goes
 
 - A draft without a start goes once a change empties it, or pico says its session is gone.

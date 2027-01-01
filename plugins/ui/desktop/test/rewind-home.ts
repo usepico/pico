@@ -157,9 +157,19 @@ export const lastRequest = (requests: ReadonlyArray<{ readonly body?: unknown }>
 };
 
 // A tap of a finger at the middle of the element: a touch start and end through the browser's input, not a click.
+// It waits until the element is what a finger at its middle would hit, since the layout keeps moving for a
+// while after a resize and its box can lie outside the window until then.
 export const tap = ({ page }: Window, element: Locator) =>
   promise(async () => {
-    const box = await element.boundingBox();
+    let box = await element.boundingBox();
+    const hit = (at: { x: number; y: number }) =>
+      element.evaluate((e, { x, y }) => e.contains(document.elementFromPoint(x, y)), at);
+    for (let reads = 0; reads < 100; reads++) {
+      if (box !== null && (await hit({ x: box.x + box.width / 2, y: box.y + box.height / 2 })))
+        break;
+      await Bun.sleep(100);
+      box = await element.boundingBox();
+    }
     if (box === null) throw new Error("nothing to tap");
     const session = await page.context().newCDPSession(page);
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

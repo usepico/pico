@@ -10,6 +10,7 @@ import {
   resize,
   sessionRow,
   settled,
+  statusOf,
 } from "../test/layout-window.ts";
 import { FirstParty, holding, replyTo } from "../test/pico.ts";
 import { pictures } from "../test/files-ui-pictures.ts";
@@ -481,17 +482,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer, EndedCommands), {
         yield* promise(() => unsent.waitFor({ timeout: 60_000 }));
         yield* promise(() => Bun.write(`${home.dir}/release`, ""));
         yield* startAgain;
-        yield* settled(
-          promise(() => unsent.getByRole("button", { name: "Retry" }).count()),
-          (count) => count === 1,
-          "60 seconds",
-        );
-        const retry = unsent.getByRole("button", { name: "Retry" });
-        for (let attempt = 0; attempt < 20; attempt++) {
-          if ((yield* promise(() => retry.count())) === 0) break;
-          yield* promise(() => retry.click());
-          yield* Effect.sleep("3 seconds");
-        }
+        yield* settled(statusOf(window), (status) => status === "Connected", "60 seconds");
+        yield* promise(() => unsent.getByRole("button", { name: "Retry" }).click());
         yield* settled(
           shownRows(conversation),
           (rows) => rows.at(-1) === `assistant: ${replyTo("B2")}`,

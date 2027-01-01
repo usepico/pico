@@ -3568,3 +3568,17 @@ file = 'plugins/ui/page/src/service/drafts/draft-move.ts'
 find = 'before.discarded || before.draft.session !== from'
 replace = 'before.draft.session !== from'
 catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "is not moved once it was discarded" }
+
+[[mutant]]
+id = 'page drafts: forgetting the session a draft left drops the draft'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'const gone = sessions.filter((session) => held.get(idOf(session))?.draft.session === session);'
+replace = 'const gone = sessions;'
+catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 'forgetting the session a draft moved away from keeps the draft, sent=false' }
+
+[[mutant]]
+id = 'page drafts: forgetting the session a draft is at keeps it'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'const gone = sessions.filter((session) => held.get(idOf(session))?.draft.session === session);'
+replace = 'const gone: typeof sessions = [];'
+catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 'forgetting the session a draft is at removes it, here and on the device' }

@@ -329,14 +329,11 @@ catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "reaches the mod
 [[mutant]]
 id = 'rewind: the taken-back line comes after the notice text'
 file = 'plugins/rewind/src/index.ts'
-find = '''
-                withLines(entry, [
-                  ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),
-                  ...(visibility === "start-taken-back" ? [startTakenBack] : []),'''
-replace = '''
-                withLines(entry, [
-                  ...(visibility === "start-taken-back" ? [startTakenBack] : []),
-                  ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),'''
+find = '''      withLines(entry, [
+        ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),
+        ...(visibility === "start-taken-back" ? [startTakenBack] : []),'''
+replace = '''      withLines(entry, [
+        ...(visibility === "start-taken-back" ? [startTakenBack] : []),'''
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "puts the files line before a job report that is the first input after a return, ahead of the line about the report's start" }
 
 [[mutant]]
@@ -370,3 +367,24 @@ file = 'plugins/rewind/src/index.ts'
 find = 'const open = mark?.kind === "run-start";'
 replace = 'const open = (yield* read({ session, where: kinds(["run-start", "run-end"]), order: "desc", limit: 1 })).entries[0]?.kind === "run-start";'
 catcher = { test = 'plugins/rewind/src/rewind.test.ts', title = "answers Duplicate, not Busy, when a call with the same id writes its rewind and opens a run for its message between its read of the rewinds and its next read" }
+
+[[mutant]]
+id = 'rewind: the tree has no entry before a message'
+file = 'plugins/rewind/src/versions.ts'
+find = 'if (previous !== undefined) befores.set(entry.seq, previous.seq);'
+replace = ''
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "names the place of a message, the entry before it, and the message the conversation ends at" }
+
+[[mutant]]
+id = 'rewind: after a rewind the conversation has no last message'
+file = 'plugins/rewind/src/versions.ts'
+find = 'tip = tipAfter(entry.data.after);'
+replace = 'tip = null;'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "names the place of a message, the entry before it, and the message the conversation ends at" }
+
+[[mutant]]
+id = 'rewind: a line holds the rewind entries'
+file = 'plugins/rewind/src/versions.ts'
+find = '(entry) => entry.kind !== markerKind && visibilityOf(ranges, entry) !== "hidden",'
+replace = '(entry) => visibilityOf(ranges, entry) !== "hidden",'
+catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "holds what the model reads now, and the line that ends at a place, without rewind entries" }

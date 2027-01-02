@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
     "Arrivals",
     "Copies",
@@ -23,6 +23,7 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon,
     "FrameReport",
     "Icons",
     "Layout",
+    "Lines",
     "Links",
     "NewTab",
     "NewTabRequests",
@@ -34,21 +35,31 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon,
     "Theme",
     "UiHook",
     "UiPlugin",
+    "View",
     "WatchShown",
     "Where",
     "arrivingAttribute",
     "atHead",
-    "cancelEdit",
+    "changeEdit",
+    "closeEdit",
     "draftTitle",
+    "editAt",
     "frameFile",
     "headOf",
     "icon",
+    "imagesOfDraft",
     "isBlank",
     "isEmpty",
     "isMod",
     "isSending",
+    "lineAtom",
     "noWorkspace",
-    "startEdit",
+    "openEdit",
+    "pagerOf",
+    "readingLines",
+    "shownLines",
+    "steady",
+    "tailSeq",
   ]);
   expect(Client.Arrivals.key).toBe("pico/ui/Arrivals");
   expect(Client.Copies.key).toBe("pico/ui/Copies");

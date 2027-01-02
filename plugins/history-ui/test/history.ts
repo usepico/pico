@@ -14,7 +14,7 @@ import { PaletteSource } from "@usepico/palette-ui/api";
 import historyUi from "@usepico/history-ui/ui";
 import { messagesType } from "@usepico/history-ui/api";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 
 export const session = (n: number) => `01KDVDNA006WS0A7AS7VS1T4T${n}`;
 
@@ -98,7 +98,7 @@ export const picoDouble = Effect.gen(function* () {
         memoryTabs(Stream.never),
         noEntries,
         memoryCopies(),
-      ),
+      ).pipe(withLines),
     ),
   );
   const context = yield* Layer.build(layer);

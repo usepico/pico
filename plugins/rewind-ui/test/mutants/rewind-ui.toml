@@ -34,144 +34,39 @@ replace = 'if (answer._tag !== "Busy") return { _tag: "TakenBack" } as const;'
 catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAPlace for a seq past the session's end and the middle of a reply, and NoSession for an unknown session, writing nothing" }
 
 [[mutant]]
-id = 'rewind-ui: the rewind entry shows in the conversation'
-file = 'plugins/rewind-ui/src/ui/rows.ts'
-find = 'if (seedOf(row)?.kind === markerKind) return false;'
-replace = 'if (seedOf(row)?.kind === "none") return false;'
-catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "shows every row when no rewind entry is there, and no rewind entry itself once one is" }
-
-[[mutant]]
-id = 'rewind-ui: a notice that pico/rewind keeps is dropped'
-file = 'plugins/rewind-ui/src/ui/rows.ts'
-find = 'visibilityOf(ranges, entry) !== "hidden"'
-replace = 'visibilityOf(ranges, entry) === "shown"'
-catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "keeps a notice written after the rewind whose work started inside the taken-back part" }
-
-[[mutant]]
-id = 'rewind-ui: a notice is judged by its own seq alone'
-file = 'plugins/rewind-ui/src/ui/rows.ts'
-find = 'row.type === rowTypes.notice ? decodeStarted(row.data) : Option.none()'
-replace = 'Option.none()'
-catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "keeps a notice whose work started before the rewound message, and drops one that started inside it or has no start" }
-
-[[mutant]]
-id = 'rewind-ui: a row with no seq is dropped'
-file = 'plugins/rewind-ui/src/ui/rows.ts'
-find = 'return entry === undefined || visibilityOf(ranges, entry) !== "hidden";'
-replace = 'return entry !== undefined && visibilityOf(ranges, entry) !== "hidden";'
-catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "leaves a row with no seq where it is" }
-
-[[mutant]]
-id = 'rewind-ui: a rewound row stays'
-file = 'plugins/rewind-ui/src/ui/rows.ts'
-find = 'visibilityOf(ranges, entry) !== "hidden"'
-replace = 'true'
-catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "drops the rewound message and every row after it up to the rewind entry, and keeps the rows after it" }
-
-[[mutant]]
-id = 'rewind-ui: a notice can be edited'
-file = 'plugins/rewind-ui/src/ui/begin.ts'
-find = '({ notice }) => notice !== true'
-replace = '() => true'
-catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "changes nothing for a notice or a seq that holds no input" }
-
-[[mutant]]
 id = 'rewind-ui: the images of the message are left out of the edit'
 file = 'plugins/rewind-ui/src/ui/begin.ts'
 find = 'const { text, images = [] } = message.value;'
 replace = 'const { text, images = [] } = { text: message.value.text };'
-catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "puts the text with its mentions and the images in the draft, each image by the reference the session holds, and keeps the field" }
+catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "puts the text with its mentions and the images in an edit at the message's place, each image by the reference the session holds, and keeps the field" }
 
 [[mutant]]
 id = 'rewind-ui: two images of a message share an id'
 file = 'plugins/rewind-ui/src/ui/begin.ts'
 find = 'id: DraftImageId.make(`sent-${input}-${at}`),'
 replace = 'id: DraftImageId.make(`sent-${input}`),'
-catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "puts the text with its mentions and the images in the draft, each image by the reference the session holds, and keeps the field" }
+catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "puts the text with its mentions and the images in an edit at the message's place, each image by the reference the session holds, and keeps the field" }
 
 [[mutant]]
 id = 'rewind-ui: the last message can be one that was taken back'
 file = 'plugins/rewind-ui/src/ui/command.ts'
-find = 'Option.isSome(messageOf(entry)) && hiddenFrom(ranges, entry.seq) === undefined'
-replace = 'Option.isSome(messageOf(entry))'
+find = 'entry.seq === tip && '
+replace = ''
 catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "is the last input that is no notice, and none when every message was taken back" }
-
-[[mutant]]
-id = 'rewind-ui: the last message can be a notice'
-file = 'plugins/rewind-ui/src/ui/command.ts'
-find = 'Option.isSome(messageOf(entry)) && hiddenFrom(ranges, entry.seq) === undefined'
-replace = 'hiddenFrom(ranges, entry.seq) === undefined'
-catcher = { test = 'plugins/rewind-ui/src/begin.test.ts', title = "is the last input that is no notice, and none when every message was taken back" }
-
-[[mutant]]
-id = 'rewind-ui: a job that began at the message is left out of the bar'
-file = 'plugins/rewind-ui/src/ui/editing.ts'
-find = 'start >= input'
-replace = 'start > input'
-catcher = { test = 'plugins/rewind-ui/src/editing.test.ts', title = "are the running ones that began at or after the message, and no one that began before it or ended" }
-
-[[mutant]]
-id = 'rewind-ui: a job that ended is named in the bar'
-file = 'plugins/rewind-ui/src/ui/editing.ts'
-find = 'state === "running" && start'
-replace = 'start'
-catcher = { test = 'plugins/rewind-ui/src/editing.test.ts', title = "are the running ones that began at or after the message, and no one that began before it or ended" }
-
-[[mutant]]
-id = 'rewind-ui: Stop does not cancel the job'
-file = 'plugins/rewind-ui/src/ui/editing.ts'
-find = 'daemon.call(JobsApi.actions.cancel, { session, job })'
-replace = 'Effect.succeed({} as never)'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "names the jobs started in the edited message's run with a Stop that cancels only that job, and leaves those started earlier out of the bar and their report in the conversation" }
-
-[[mutant]]
-id = 'rewind-ui: Cancel keeps the edit'
-file = 'plugins/rewind-ui/src/ui/editing.ts'
-find = 'Effect.asVoid(drafts.update(session, cancelEdit))'
-replace = 'Effect.asVoid(drafts.update(session, (draft) => draft))'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once" }
-
-[[mutant]]
-id = 'rewind-ui: the bar leaves out what stays as it is'
-file = 'plugins/rewind-ui/src/ui/editing.ts'
-find = 'h.p.children("Files changed since then stay as they are.")'
-replace = 'h.p.children("")'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once" }
-
-[[mutant]]
-id = 'rewind-ui: Edit leaves the focus where it was'
-file = 'plugins/rewind-ui/src/ui/edit.ts'
-find = '$.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),'
-replace = '$.model,'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once" }
-
-[[mutant]]
-id = 'rewind-ui: the rewound rows stay in the conversation'
-file = 'plugins/rewind-ui/src/ui.ts'
-find = 'ConversationUi.hooks.rows.on("filter", hideRewound),'
-replace = 'ConversationUi.hooks.rows.on("filter", (rows) => rows),'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once" }
 
 [[mutant]]
 id = 'rewind-ui: no command edits the last message'
 file = 'plugins/rewind-ui/src/ui.ts'
 find = 'commands: [editLast],'
 replace = 'commands: [],'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message; the editing state survives a reload" }
-
-[[mutant]]
-id = 'rewind-ui: the bar is not listed in the composer'
-file = 'plugins/rewind-ui/src/ui.ts'
-find = '{ type: ActionName.make(editingType) },'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once" }
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-drafts.large.test.ts', harness = 'vitest-large', title = "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message (Edit last message)" }
 
 [[mutant]]
 id = 'rewind-ui: Edit shows under no message'
 file = 'plugins/rewind-ui/src/ui.ts'
 find = '{ type: ActionName.make(editType), under: "message" },'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "puts a message in the field on Edit and dims it and what follows with nothing written, gives back the field on Cancel, and on Send writes the rewind and the new message once" }
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "edits B in place, turns between versions without writing, sends the edit, and goes on from version 1 from the bottom field (acceptance 1 to 4)" }
 
 [[mutant]]
 id = 'rewind-ui: a take-back of a session that does not exist is answered TakenBack'
@@ -179,27 +74,6 @@ file = 'plugins/rewind-ui/src/api.ts'
 find = 'Schema.Union([TakenBack, NotAPlace, NoSession])'
 replace = 'Schema.Union([TakenBack, NotAPlace])'
 catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = "answers NotAPlace for a seq past the session's end and the middle of a reply, and NoSession for an unknown session, writing nothing" }
-
-[[mutant]]
-id = 'rewind-ui: a tool result that came after the rewound message stays in its steps row'
-file = 'plugins/rewind-ui/src/ui/rows.ts'
-find = 'data: { ...item.data, result: null }'
-replace = 'data: item.data'
-catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "keeps a call whose result came after the message, without the result and its seq" }
-
-[[mutant]]
-id = 'rewind-ui: a step that began after the rewound message stays in its steps row'
-file = 'plugins/rewind-ui/src/ui/rows.ts'
-find = 'if (first === undefined || isHiddenSeq(ranges, first)) return [];'
-replace = 'if (first === undefined) return [];'
-catcher = { test = 'plugins/rewind-ui/src/rows.test.ts', title = "drops a step that began after the message and keeps one whose result came before it" }
-
-[[mutant]]
-id = 'rewind-ui: the command leaves the focus in the field the user typed in'
-file = 'plugins/rewind-ui/src/ui/command.ts'
-find = 'return { ...tab, where: "tab", focus: true };'
-replace = 'return { ...tab, where: "tab" };'
-catcher = { test = 'plugins/ui/desktop/src/rewind-ui.large.test.ts', harness = 'vitest-large', title = "edits the newest message of the user from Mod+K, skipping a notice, and fails with one line in a session with no message; the editing state survives a reload" }
 
 [[mutant]]
 id = 'rewind-ui: a repeated take-back ends the run of the message sent after the first'
@@ -213,3 +87,38 @@ replace = '''
               }
 '''
 catcher = { test = 'plugins/rewind-ui/src/take-back.test.ts', title = 'a retry after the send, with the new run still open, interrupts nothing' }
+
+[[mutant]]
+id = 'rewind-ui: the arrow toward an unsent edit is named by another word'
+file = 'plugins/rewind-ui/src/ui/pager.ts'
+find = 'unsent: "not sent"'
+replace = 'unsent: "unsent"'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "names the pager's arrows and announces the version, marks the arrow toward an unsent edit, and says where a send from the bottom goes on" }
+
+[[mutant]]
+id = 'rewind-ui: an arrow carries no mark'
+file = 'plugins/rewind-ui/src/ui/pager.ts'
+find = 'mark !== undefined && h.i.class(styles.mark).attr("data-mark", mark),'
+replace = 'false,'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "names the pager's arrows and announces the version, marks the arrow toward an unsent edit, and says where a send from the bottom goes on" }
+
+[[mutant]]
+id = 'rewind-ui: Edit does not turn the window to the edit'
+file = 'plugins/rewind-ui/src/ui/begin.ts'
+find = 'yield* lines.turn(session, View.Edit({ from: input }));'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "turns B to an edit with its own text, 2/2 at once, without the messages after it, and writes nothing" }
+
+[[mutant]]
+id = 'rewind-ui: Edit is not the heir of the focus'
+file = 'plugins/rewind-ui/src/ui/edit.ts'
+find = '"data-heir": `edit:${h.props.seq}`,'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "gives the focus to Edit of the message when its edit is discarded" }
+
+[[mutant]]
+id = 'rewind-ui: Edit shows under a message whose place has a version on its way'
+file = 'plugins/rewind-ui/src/ui/edit.ts'
+find = 'h.reads.sending'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "shows no Edit under a message whose place has a version on its way" }

@@ -354,6 +354,16 @@
     width: 28px;
     height: 28px;
   }
+
+  /* Pulled inside the thumbnail's corner: 6 px more each way make 40 px, and the window's edge must not cut it. */
+  .remove {
+    top: -4px;
+    right: 6px;
+  }
+
+  .remove::after {
+    inset: -6px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -362,5 +372,314 @@
   .send,
   .secondary {
     transition: none;
+  }
+}
+
+.contents {
+  display: contents;
+}
+
+.contents[hidden] {
+  display: none;
+}
+
+/* The slot in the user row: its content is as wide as it needs, up to the width of a bubble, and ends at the
+   right edge like the bubble it stands for. */
+.slot {
+  --bubble: color-mix(in oklab, var(--primary) 11%, var(--background));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  width: 100%;
+  container-type: inline-size;
+}
+
+.slot *,
+.slot *::before,
+.slot *::after {
+  box-sizing: border-box;
+}
+
+.slotForm {
+  width: fit-content;
+  max-width: calc(78% + 30px);
+  border-radius: 18px;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--primary) 50%, var(--background));
+  transition: box-shadow 0.16s;
+}
+
+/* The bubble goes from filled to outlined when the edit opens. */
+@keyframes unfill {
+  from {
+    background: var(--bubble);
+    box-shadow: inset 0 0 0 1.5px var(--bubble);
+  }
+}
+
+.slotForm {
+  animation: unfill 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.slotForm:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+
+.slot[data-drag-over] .slotForm {
+  background: var(--accent);
+}
+
+.slotField {
+  display: block;
+  padding: 9px 15px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15.5px;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.slotField p {
+  margin: 0;
+}
+
+.slotForm .images {
+  padding: 9px 9px 0;
+}
+
+.slotRefusals {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.slotRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 100%;
+  gap: 2px;
+  margin-top: 2px;
+  margin-inline-end: -7px;
+}
+
+.slotActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.quiet,
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.quiet {
+  padding: 0 11px;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted-foreground);
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+
+.quiet:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.pill {
+  gap: 5px;
+  padding: 0 13px 0 10px;
+  margin: 0 8px 0 4px;
+  border-radius: 14px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  transition: transform 0.16s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.pill .icon {
+  width: 14px;
+  height: 14px;
+  --icon-stroke-scale: 1.4;
+}
+
+.pill:active:enabled {
+  transform: scale(0.96);
+}
+
+.pill:disabled {
+  background: var(--hover);
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}
+
+.quiet:focus-visible,
+.pill:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .quiet,
+  .pill {
+    height: 40px;
+  }
+
+  .quiet {
+    min-width: 40px;
+  }
+
+  .pill {
+    padding: 0 16px 0 13px;
+    border-radius: 20px;
+  }
+
+  .slotField {
+    font-size: 16px;
+  }
+}
+
+.discardIcon {
+  display: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* A narrow panel keeps Discard, Send and the pager in one line: Discard shrinks to its icon. */
+@container (max-width: 260px) {
+  .discardText {
+    display: none;
+  }
+
+  .discardIcon {
+    display: block;
+  }
+
+  .quiet {
+    justify-content: center;
+    padding: 0 6px;
+  }
+
+  .pill {
+    margin: 0 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slotForm,
+  .quiet,
+  .pill {
+    transition: none;
+    animation: none;
+  }
+}
+
+.sentBubble {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(85%, 560px);
+  padding: 9px 15px;
+  border-radius: 18px;
+  background: var(--bubble);
+  color: var(--foreground);
+  font-size: 15.5px;
+  line-height: 1.62;
+}
+
+.sentImages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sentText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kept {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 230px;
+  height: 28px;
+  margin-inline-start: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kept:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.kept:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Beside the send button: the version that a send from the bottom field goes on from. */
+.from {
+  margin-inline-start: auto;
+  margin-inline-end: 6px;
+  color: var(--foreground);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.from + .right {
+  margin-inline-start: 0;
+}
+
+.short {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .long {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .kept {
+    max-width: 112px;
+  }
+}
+
+@media (pointer: coarse) {
+  .kept {
+    height: 40px;
   }
 }

@@ -12,7 +12,7 @@ import composerUi from "@usepico/composer-ui/ui";
 import conversationUi from "@usepico/conversation-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
 import { Daemon, Drafts, type Entries, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, noEntries, withLines } from "@usepico/ui/testing";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
   LayoutLive,
@@ -111,7 +111,7 @@ export const phoneWith = (open: ReadonlyArray<Workspace>, options: PhoneOptions 
         ),
         openers: Stream.never,
       }),
-    );
+    ).pipe(withLines);
     const plugins = yield* Effect.forEach(uis, (ui) =>
       Effect.map(Layer.build(ui.features.pipe(Layer.provide(services))), (context): Plugin => ({
         _tag: "Loaded",

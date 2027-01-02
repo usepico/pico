@@ -168,6 +168,7 @@ describe("a message whose sending failed", () => {
         const { daemon, element, send } = yield* composer;
         yield* send("sent");
         yield* idle;
+        yield* settled(() => daemon.reads.open === 1);
         expect(daemon.reads).toStrictEqual({ opened: 1, open: 1 });
         yield* daemon.answerNext(offline);
         const id = yield* send("unsent");

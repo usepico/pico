@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ImageRef } from "@usepico/images/api";
@@ -35,8 +36,14 @@ export const DraftMessage = Schema.Struct({
   id: InputId,
   text: Schema.String,
   images: Schema.Array(DraftImage),
-  // The seq of the input this message takes the place of, which the send takes back first.
-  replaces: Schema.optionalKey(Seq),
+  // The entry the send goes on after, fixed when the message was made: the send takes the conversation
+  // back to it first. With at, the message is an unsent version of the message at from, in its place.
+  continues: Schema.optionalKey(
+    Schema.Struct({
+      after: Seq,
+      at: Schema.optionalKey(Schema.Struct({ place: Schema.NullOr(Seq), from: Seq })),
+    }),
+  ),
   state: DraftMessageState,
 });
 export type DraftMessage = typeof DraftMessage.Type;
@@ -55,10 +62,13 @@ export const DraftStart = Schema.Struct({
 });
 export type DraftStart = typeof DraftStart.Type;
 
-// The earlier message the field holds for editing, and what the field held before that.
+// An edit of the message at from, apart from the field at the bottom. place is the previous message of
+// the user on its line, null for the first, and names the edit: one edit to a place.
 export const DraftEdit = Schema.Struct({
-  input: Seq,
-  before: Schema.Struct({ text: Schema.String, images: Schema.Array(DraftImage) }),
+  place: Schema.NullOr(Seq),
+  from: Seq,
+  text: Schema.String,
+  images: Schema.Array(DraftImage),
 });
 export type DraftEdit = typeof DraftEdit.Type;
 
@@ -70,7 +80,7 @@ export const Draft = Schema.Struct({
   images: Schema.Array(DraftImage),
   // Sent from the field, in the order of sending, and not known to be in the session.
   messages: Schema.Array(DraftMessage),
-  edit: Schema.optionalKey(DraftEdit),
+  edits: Schema.optionalKey(Schema.Array(DraftEdit)),
   // Every id the draft had before Drafts.move gave it this one, the oldest first.
   earlier: Schema.optionalKey(Schema.Array(SessionId)),
 });
@@ -86,41 +96,54 @@ export interface Move {
 }
 
 // Whether the draft holds nothing at all, which a device does not store.
-export const isEmpty = ({ start, text, images, messages, edit }: Draft) =>
+export const isEmpty = ({ start, text, images, messages, edits = [] }: Draft) =>
   start === null &&
   text === "" &&
   images.length === 0 &&
   messages.length === 0 &&
-  edit === undefined;
+  edits.length === 0;
 
 // Whether the user has put nothing in it yet; spaces alone are nothing.
-export const isBlank = ({ text, images, messages, edit }: Draft) =>
-  text.trim() === "" && images.length === 0 && messages.length === 0 && edit === undefined;
+export const isBlank = ({ text, images, messages, edits = [] }: Draft) =>
+  text.trim() === "" && images.length === 0 && messages.length === 0 && edits.length === 0;
 
-export interface EditedMessage {
-  readonly input: Seq;
-  readonly text: string;
-  readonly images: ReadonlyArray<DraftImage>;
-}
+export const editAt = ({ edits = [] }: Pick<Draft, "edits">, place: Seq | null) =>
+  edits.find((edit) => edit.place === place);
 
-// Puts an earlier message in the field and keeps what the field held until the edit ends. Editing the
-// message already in edit changes nothing, and another message replaces the field without touching what
-// was kept.
-export const startEdit = (draft: Draft, { input, text, images }: EditedMessage): Draft =>
-  draft.edit?.input === input
+// Every image a draft names, wherever it sits.
+export const imagesOfDraft = ({ images, messages, edits = [] }: Draft) => [
+  ...images,
+  ...messages.flatMap((message) => message.images),
+  ...edits.flatMap((edit) => edit.images),
+];
+
+// Opens an edit of the message at from. The edit already at its place stays as it is, and the edits at
+// other places stay too.
+// A place holds an edit or an unsent message, never both: a place with an unsent message takes no edit.
+export const openEdit = (draft: Draft, edit: DraftEdit): Draft =>
+  editAt(draft, edit.place) === undefined &&
+  !draft.messages.some(({ continues }) => continues?.at?.place === edit.place)
+    ? { ...draft, edits: [...(draft.edits ?? []), edit] }
+    : draft;
+
+// Changes the edit at a place, none when there is no edit there.
+export const changeEdit = (
+  draft: Draft,
+  place: Seq | null,
+  change: (edit: DraftEdit) => DraftEdit,
+): Draft =>
+  editAt(draft, place) === undefined
     ? draft
     : {
         ...draft,
-        text,
-        images,
-        edit: { input, before: draft.edit?.before ?? { text: draft.text, images: draft.images } },
+        edits: (draft.edits ?? []).map((edit) => (edit.place === place ? change(edit) : edit)),
       };
 
-// Puts back what the field held before the edit.
-export const cancelEdit = (draft: Draft): Draft => {
-  if (draft.edit === undefined) return draft;
-  const { edit, ...rest } = draft;
-  return { ...rest, text: edit.before.text, images: edit.before.images };
+// Drops the edit at a place. The draft has no edits key once the last one goes.
+export const closeEdit = (draft: Draft, place: Seq | null): Draft => {
+  const { edits, ...rest } = draft;
+  const left = (edits ?? []).filter((edit) => edit.place !== place);
+  return left.length === 0 ? rest : { ...rest, edits: left };
 };
 
 export const isSending = ({ messages }: Pick<Draft, "messages">) =>
@@ -154,14 +177,21 @@ export class Drafts extends Context.Service<
   {
     // The drafts that hold something or have a start, now and after each change.
     readonly all: Stream.Stream<ReadonlyArray<Draft>>;
+    // Runs the listener with the drafts all gives, at once and then inside the call that changes them, so
+    // that what shows a draft is set in the task that changed it. The listener must not wait.
+    readonly listen: (
+      listener: (drafts: ReadonlyArray<Draft>) => void,
+    ) => Effect.Effect<void, never, Scope.Scope>;
     // of and update answer from memory, at once; a session without a draft has an empty one.
     readonly of: (session: SessionId) => Effect.Effect<Draft>;
     readonly update: (session: SessionId, change: (draft: Draft) => Draft) => Effect.Effect<Draft>;
     // Adds the files to the draft's images, none once it was discarded. An image leaves the device once
     // update drops it from the draft and its messages.
+    // to names the edit, by its place, that takes the images; without it they go to the bottom field.
     readonly attach: (
       session: SessionId,
       files: ReadonlyArray<File>,
+      to?: { readonly place: Seq | null },
     ) => Effect.Effect<ReadonlyArray<DraftImage>>;
     // null when the draft does not hold the image or its bytes cannot be read.
     readonly image: (session: SessionId, id: DraftImageId) => Effect.Effect<Blob | null>;
@@ -203,7 +233,7 @@ export const atHead = (
   ...drafts,
   of: (session) => Effect.suspend(() => drafts.of(resolve(session))),
   update: (session, change) => Effect.suspend(() => drafts.update(resolve(session), change)),
-  attach: (session, files) => Effect.suspend(() => drafts.attach(resolve(session), files)),
+  attach: (session, files, to) => Effect.suspend(() => drafts.attach(resolve(session), files, to)),
   image: (session, image) => Effect.suspend(() => drafts.image(resolve(session), image)),
   begin: (session, workspace) => Effect.suspend(() => drafts.begin(resolve(session), workspace)),
   discard: (session) => Effect.suspend(() => drafts.discard(resolve(session))),

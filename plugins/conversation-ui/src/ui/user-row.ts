@@ -2,9 +2,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import { ImageRef } from "@usepico/images/api";
-import { MessageText } from "@usepico/composer-ui/api";
+import { Composer, MessageText } from "@usepico/composer-ui/api";
 import { Image } from "@usepico/images-ui/api";
 import { RowView, rowTypes } from "../api.ts";
+import { SessionSlot } from "./rows/slot.ts";
 import { textLine } from "./row-list.ts";
 import styles from "./user-row.module.css";
 
@@ -24,6 +25,9 @@ export const User = Html.component({
   props: RowView(rowTypes.user).props,
   model: Schema.Struct({}),
   message: Schema.Never,
+  reads: {
+    slot: { provider: SessionSlot, select: (_model, { session }) => session },
+  },
 }).make({
   init: () => ({}),
   update: ($) => $.model,
@@ -31,6 +35,19 @@ export const User = Html.component({
     const said = Option.getOrUndefined(decodeSaid(h.props.row.data));
     if (said === undefined) return textLine(h, h.props.row);
     const { text, images = [] } = said;
+    const held = h.reads.slot;
+    if (held !== null && held.from === h.props.row.seqs[0])
+      return h.div
+        .class(styles.user)
+        .attrs({ "aria-label": "User", "data-slot": "" })
+        .children(
+          h.strong.class(styles.hidden).children("User"),
+          Composer.render(h, {
+            key: "slot",
+            props: { session: h.props.session, edit: { place: held.place } },
+            fallback: () => h.p.children(text),
+          }),
+        );
     return h.div
       .class(styles.user)
       .attr("aria-label", "User")

@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-import { PanelView } from "@usepico/composer-ui/api";
 import { FooterView } from "@usepico/conversation-ui/api";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { InputId } from "@usepico/loop/api";
@@ -31,9 +30,9 @@ export const RewindUiApi = Plugin.api("pico/rewind-ui", {
 });
 
 export const editType = "pico/rewind-ui/edit";
-export const editingType = "pico/rewind-ui/editing";
+export const pagerType = "pico/rewind-ui/pager";
 
 export const EditItem = FooterView(editType);
-export const EditingPanel = PanelView(editingType);
+export const PagerItem = FooterView(pagerType);
 
-export const RewindUi = UiPlugin.api("pico/rewind-ui", { features: [EditItem, EditingPanel] });
+export const RewindUi = UiPlugin.api("pico/rewind-ui", { features: [EditItem, PagerItem] });

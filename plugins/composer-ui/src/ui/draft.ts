@@ -1,10 +1,14 @@
 import type { InputId } from "@usepico/loop/api";
+import type { Seq } from "@usepico/transcript/api";
 import {
+  closeEdit,
   type DaemonFailed,
   type Draft,
+  type DraftEdit,
   type DraftImageId,
   type DraftMessage,
   DraftMessageState,
+  editAt,
 } from "@usepico/ui/client";
 
 export interface FailedSend {
@@ -37,6 +41,15 @@ export const withoutImage = (draft: Draft, id: DraftImageId): Draft => ({
   images: draft.images.filter((image) => image.id !== id),
 });
 
+export const withoutEditImage = (draft: Draft, place: Seq | null, id: DraftImageId): Draft => ({
+  ...draft,
+  edits: (draft.edits ?? []).map((edit) =>
+    edit.place === place
+      ? { ...edit, images: edit.images.filter((image) => image.id !== id) }
+      : edit,
+  ),
+});
+
 export const withoutMessage = (draft: Draft, id: InputId): Draft => ({
   ...draft,
   messages: draft.messages.filter((message) => message.id !== id),
@@ -47,25 +60,63 @@ const sending = (draft: Draft, held: Omit<DraftMessage, "state">) => {
   return [message, { ...draft, messages: [...draft.messages, message] }] as const;
 };
 
-// Each answers the message to send now, if there is one, beside the draft that holds it. A message sent
-// from an edit takes the place of the input being edited, and the field gets back what it held before.
-export const submit = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
+// Each answers the message to send now, if there is one, beside the draft that holds it. continues is
+// where the send goes on, fixed by the caller from the line on screen.
+export const submit = (
+  draft: Draft,
+  id: InputId,
+  continues?: DraftMessage["continues"],
+): readonly [DraftMessage | undefined, Draft] => {
   const text = draft.text.trim() === "" ? "" : draft.text;
   if (needsModel(draft) || needsWorkspace(draft) || (text === "" && draft.images.length === 0))
     return [undefined, draft];
-  const { edit, ...rest } = draft;
-  const held = { ...rest, ...(edit?.before ?? { text: "", images: [] }) };
-  return sending(held, {
+  return sending(
+    { ...draft, text: "", images: [] },
+    {
+      id,
+      text,
+      images: draft.images,
+      ...(continues !== undefined && { continues }),
+    },
+  );
+};
+
+// The message of the edit at a place, which leaves the draft as an unsent version in its place. The field
+// at the bottom is not touched.
+export const submitEdit = (
+  draft: Draft,
+  id: InputId,
+  place: Seq | null,
+  after: Seq,
+): readonly [DraftMessage | undefined, Draft] => {
+  const edit: DraftEdit | undefined = editAt(draft, place);
+  if (edit === undefined) return [undefined, draft];
+  const text = edit.text.trim() === "" ? "" : edit.text;
+  if (text === "" && edit.images.length === 0) return [undefined, draft];
+  return sending(closeEdit(draft, place), {
     id,
     text,
-    images: draft.images,
-    ...(edit !== undefined && { replaces: edit.input }),
+    images: edit.images,
+    continues: { after, at: { place, from: edit.from } },
   });
 };
 
+// Whether a message that takes the conversation back is on its way.
+export const isTurning = ({ messages }: Pick<Draft, "messages">) =>
+  messages.some(({ continues, state }) => continues !== undefined && state._tag === "Sending");
+
+// Whether another message that takes the conversation back is on its way: this one's take-back would
+// take that message's new version back.
+export const turnsElsewhere = ({ messages }: Pick<Draft, "messages">, message: DraftMessage) =>
+  message.continues !== undefined &&
+  messages.some(
+    ({ id, continues, state }) =>
+      id !== message.id && continues !== undefined && state._tag === "Sending",
+  );
+
 export const retry = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
   const message = draft.messages.find((each) => each.id === id);
-  return message === undefined || message.state._tag === "Sending"
+  return message === undefined || message.state._tag === "Sending" || turnsElsewhere(draft, message)
     ? [undefined, draft]
     : sending(withoutMessage(draft, id), message);
 };

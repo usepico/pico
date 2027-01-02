@@ -14,7 +14,7 @@ import { composerUi, fieldText, sendDouble, typeInto } from "@usepico/composer-u
 import { warningsInto } from "@usepico/kernel/testing";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import askUi from "@usepico/ask/ui";
 import type { Element as DomElement, HTMLInputElement, Window } from "happy-dom";
 
@@ -147,7 +147,7 @@ export const open = (
         changes: SubscriptionRef.changes(loaded),
         openers: Stream.never,
       }),
-    );
+    ).pipe(withLines);
     const context = yield* Layer.build(
       Layer.merge(
         composerUi.features.pipe(Layer.provide(services)),

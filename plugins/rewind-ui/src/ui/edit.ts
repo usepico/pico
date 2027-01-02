@@ -1,40 +1,56 @@
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Command from "effect/ui/Command";
+import * as Atom from "effect/reactivity/Atom";
+import * as UiAtom from "effect/ui/UiAtom";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Conversation } from "@usepico/conversation-ui/api";
-import { icon, Layout } from "@usepico/ui/client";
+import { Seq, SessionId } from "@usepico/transcript/api";
+import { icon, lineAtom, pagerOf } from "@usepico/ui/client";
 import { EditItem } from "../api.ts";
 import { begin, BeginEdit } from "./begin.ts";
 import styles from "./edit.module.css";
 
-const Message = UiSchema.TaggedEnum({ Pressed: {}, Begun: {} });
+const Message = UiSchema.TaggedEnum({ Pressed: {} });
+
+// Whether a message sent from the place of the message is on its way: the place takes no edit until it arrives.
+const Sending = UiAtom.family(
+  Atom.family((key: string) =>
+    Atom.make((get) => {
+      const [session, seq] = key.split("|");
+      const line = get(lineAtom(SessionId.make(session ?? "")));
+      return line === undefined ? false : pagerOf(line, Seq.make(Number(seq)))?.sending === true;
+    }),
+  ),
+  { name: "Sending" },
+);
 
 const View = Html.component({
   name: "RewindEdit",
   props: EditItem.props,
   model: Schema.Struct({}),
   message: Message,
+  reads: {
+    sending: { provider: Sending, select: (_model, { session, seq }) => `${session}|${seq}` },
+  },
 }).make({
   init: () => ({}),
   update: {
-    Pressed: ($) =>
-      $.run(
-        BeginEdit.make({ session: $.props.session, input: $.props.seq }).pipe(
-          Command.map(() => Message.Begun()),
-        ),
-      ),
-    // The tab is there, so this only gives the focus to its message field.
-    Begun: ($) =>
-      $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
+    Pressed: ($) => $.run(BeginEdit.make({ session: $.props.session, input: $.props.seq })),
   },
   view: (h) =>
-    h.button
-      .class(styles.button)
-      .attrs({ type: "button", "data-testid": "rewind-ui/edit" })
-      .on("click", Message.Pressed())
-      .children(icon(h, "pencil", styles.icon), "Edit"),
+    h.reads.sending
+      ? h.span
+      : h.button
+          .class(styles.button)
+          .attrs({
+            type: "button",
+            "data-testid": "rewind-ui/edit",
+            "data-turns": "1",
+            "data-keeps-place": "row",
+            "data-heir": `edit:${h.props.seq}`,
+          })
+          .on("click", Message.Pressed())
+          .children(icon(h, "pencil", styles.icon), "Edit"),
 });
 
 export const editItem = EditItem.toLayer(View).pipe(Layer.provide(begin));

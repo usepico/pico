@@ -32,6 +32,7 @@ import {
   memoryCopiesOver,
   memoryDrafts,
   memoryTabs,
+  LinesLive,
   noEntries,
 } from "@usepico/ui/testing";
 import { retryNow, serverFileIn } from "./source.ts";
@@ -182,7 +183,11 @@ export const pluginsWith = (
       Plugins.layer(`${serverDir}/`).pipe(
         Layer.provide(source),
         Layer.provide(DaemonLive),
-        Layer.provide([noEntries, memoryDrafts(), memoryTabs(), copies]),
+        Layer.provide([
+          Layer.provideMerge(LinesLive, Layer.merge(noEntries, memoryDrafts())),
+          memoryTabs(),
+          copies,
+        ]),
         Layer.provide(Layer.merge(LayoutLive(requests), OpenRequestsLive(requests))),
         Layer.provideMerge(ShellCommandsLive),
         Layer.provideMerge(ShellOpenersLive),

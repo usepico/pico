@@ -11,7 +11,7 @@ import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import * as Query from "effect/ui/Query";
 import { Daemon, Layout, UiHook, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import { KeyHint, KeysBar, KeysNotice } from "./api.ts";
 import keysUi from "./ui.ts";
@@ -101,7 +101,7 @@ const show = (
       memoryDrafts(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(Daemon, {} as never),
-    );
+    ).pipe(withLines);
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));

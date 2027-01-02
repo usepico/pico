@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
-import type { Seq, SessionId } from "@usepico/transcript/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { type Row, RowFooter, RowList, rowAttributes, RowView } from "../api.ts";
 import { textOf } from "../rows.ts";
 import { NearRows } from "./scroll/near-rows.ts";
@@ -25,15 +25,12 @@ export const RowListView = Html.component({
       .children(
         h.props.rows.map((row) => {
           const key = `${row.type} ${row.key}`;
-          const { session, dimFrom } = h.props;
-          const first = row.seqs[0];
+          const { session } = h.props;
           return h.li
             .key(key)
             .attrs({
               class: styles.row,
               ...rowAttributes(row),
-              "data-dimmed":
-                dimFrom !== undefined && first !== undefined && first >= dimFrom ? "" : undefined,
             })
             .children(
               RowView(row.type).render(h, {
@@ -56,9 +53,8 @@ export const rowsOf = <M>(
   key: string,
   session: SessionId,
   rows: ReadonlyArray<Row>,
-  dimFrom?: Seq,
 ) => {
-  const props = { session, rows, ...(dimFrom === undefined ? {} : { dimFrom }) };
+  const props = { session, rows };
   return RowList.render(h, {
     key,
     props,

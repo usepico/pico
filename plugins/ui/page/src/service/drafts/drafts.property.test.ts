@@ -7,11 +7,12 @@ import { SessionId } from "@usepico/transcript/api";
 import { ImageHash } from "@usepico/images/api";
 import { Seq } from "@usepico/transcript/api";
 import {
-  cancelEdit,
+  closeEdit,
   type Draft,
   DraftImageId,
   DraftMessageState,
-  startEdit,
+  imagesOfDraft,
+  openEdit,
 } from "@usepico/ui/client";
 import { property, withRerunHint } from "@usepico/kernel/testing";
 import { allOf, deviceFile, openDrafts, png, reload, textOf } from "../../../test/drafts.ts";
@@ -26,8 +27,9 @@ const Command = Schema.Union([
   Schema.TaggedStruct("Submit", { at }),
   Schema.TaggedStruct("Fail", { at }),
   Schema.TaggedStruct("Drop", { at }),
-  Schema.TaggedStruct("Edit", { at }),
-  Schema.TaggedStruct("CancelEdit", { at }),
+  Schema.TaggedStruct("Edit", { at, place: Schema.NullOr(Schema.Literals([2, 6])) }),
+  Schema.TaggedStruct("AttachEdit", { at, place: Schema.NullOr(Schema.Literals([2, 6])) }),
+  Schema.TaggedStruct("CancelEdit", { at, place: Schema.NullOr(Schema.Literals([2, 6])) }),
   Schema.TaggedStruct("Begin", { at }),
   Schema.TaggedStruct("Discard", { at }),
   Schema.TaggedStruct("Restore", { at }),
@@ -46,12 +48,7 @@ const sent = {
   height: 3,
 } as const;
 // The images whose bytes the device keeps: an image the session already holds has none.
-const imagesOf = (draft: Draft) =>
-  [
-    ...draft.images,
-    ...draft.messages.flatMap((m) => m.images),
-    ...(draft.edit?.before.images ?? []),
-  ].filter((image) => image.sent === undefined);
+const imagesOf = (draft: Draft) => imagesOfDraft(draft).filter((image) => image.sent === undefined);
 const byWhere = (all: ReadonlyArray<Draft> | undefined) =>
   (all ?? []).toSorted((a, b) => (a.session < b.session ? -1 : 1));
 const sendingInterrupted = (draft: Draft): Draft => ({
@@ -69,7 +66,7 @@ const sameUnlessMoved = (moved: ReadonlySet<SessionId>) => (all: ReadonlyArray<D
         draft.start,
         draft.text,
         draft.images.map((i) => i.id),
-        draft.edit,
+        (draft.edits ?? []).map((e) => [e.place, e.from, e.text, e.images.map((i) => i.id)]),
         draft.messages.map((m) => [
           m.id,
           m.text,
@@ -134,15 +131,28 @@ const play = (all: ReadonlyArray<typeof Command.Type>, ending: "close" | "reload
           break;
         case "Edit":
           yield* drafts.update(session, (d) =>
-            startEdit(d, {
-              input: Seq.make(5),
+            openEdit(d, {
+              place: command.place === null ? null : Seq.make(command.place),
+              from: Seq.make(5),
               text: "edited",
               images: [{ id: DraftImageId.make("sent-5-0"), name: "Image 1", sent }],
             }),
           );
           break;
+        case "AttachEdit": {
+          const place = command.place === null ? null : Seq.make(command.place);
+          yield* drafts.update(session, (d) =>
+            openEdit(d, { place, from: Seq.make(5), text: "", images: [] }),
+          );
+          count += 1;
+          yield* drafts.attach(session, [png(`${count}.png`, `bytes ${count}`)], { place });
+          yield* window.stored;
+          break;
+        }
         case "CancelEdit":
-          yield* drafts.update(session, cancelEdit);
+          yield* drafts.update(session, (d) =>
+            closeEdit(d, command.place === null ? null : Seq.make(command.place)),
+          );
           break;
         case "Begin":
           yield* drafts.begin(session, null);

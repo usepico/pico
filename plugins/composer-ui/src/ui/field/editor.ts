@@ -34,6 +34,7 @@ export const MessageField = Html.customElement({
   events: {
     typed: Schema.Struct({ session: SessionId, text: Schema.String, n: Schema.Finite }),
     entered: Schema.Struct({ held: Schema.Boolean }),
+    escaped: Schema.Struct({}),
   },
 });
 
@@ -105,6 +106,8 @@ export const MessageEditor = Mount.make(
       earlier: Schema.Array(SessionId),
       text: Schema.String,
       seen: Schema.Finite,
+      // Whether the field takes the focus as it is drawn, as the edit of a message does when a press opens it.
+      focus: Schema.Boolean,
     },
   },
   (node: typeof EditorView.prototype.dom, args, changes) =>
@@ -151,6 +154,7 @@ export const MessageEditor = Mount.make(
                     const typing = editor.composing || event.isComposing || event.keyCode === 229;
                     if (event.key === "Escape" && !typing && popup?.key(event) === true)
                       return true;
+                    if (event.key === "Escape" && !typing) emit("escaped", {});
                     if (event.key === "Escape" || leftToPage(event)) return true;
                     if (typing) return false;
                     keyIsNotAReset(editor);
@@ -181,7 +185,10 @@ export const MessageEditor = Mount.make(
                     return true;
                   },
                   drop: () => true,
-                  focus: () => {
+                  // A field that was hidden and gets the focus from the page as a plain element has the browser's caret,
+                  // at the start of the text. ProseMirror puts its own selection into the document again.
+                  focus: (editor) => {
+                    editor.focus();
                     popup?.refresh();
                     return false;
                   },
@@ -243,6 +250,7 @@ export const MessageEditor = Mount.make(
         enter: () => emit("entered", { held: false }),
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => popup?.destroy()));
+      if (args.focus) view.focus();
       yield* Stream.runForEach(host.list, (list) =>
         Effect.sync(() => {
           handlers = list.flatMap(({ type }) =>

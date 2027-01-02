@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { s1, s1Stored } from "@usepico/conversation-ui/testing";
-import { Drafts, Entries, UiPlugin } from "@usepico/ui/client";
+import { Drafts, Entries, Lines, UiPlugin } from "@usepico/ui/client";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
 import {
   type ConnectionSource,
@@ -72,6 +72,26 @@ const seeing = () => {
   return { seen, module };
 };
 
+// A plugin whose features read the window's Lines, as the conversation and the composer do.
+const readsLines = {
+  default: UiPlugin.define(UiPlugin.api("acme/lines", {}), {
+    features: Layer.effectDiscard(Lines.use(() => Effect.void)),
+    tabs: [],
+  }),
+};
+
+const listsLines = Layer.succeed(PluginSource, {
+  now: Effect.succeed([
+    {
+      _tag: "Code" as const,
+      plugin: "acme/lines",
+      id: notesSha256,
+      load: Effect.mapError(Effect.succeed(readsLines), notLoaded("acme/lines")),
+    },
+  ]),
+  last: Effect.succeed([]),
+});
+
 const deviceStore = Layer.build(deviceDbAt());
 
 const frontEnd = (
@@ -79,13 +99,14 @@ const frontEnd = (
   keyPrefix: string,
   store: Effect.Success<typeof deviceStore>,
   module: typeof notes = notes,
+  listed: Layer.Layer<PluginSource> = listsNotes(module),
 ) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(
       FrontEnd({
         source,
         keyPrefix,
-        plugins: listsNotes(module),
+        plugins: listed,
         requests: yield* Queue.unbounded<OpenRequest>(),
         tabs: yield* shownTabs,
       }).pipe(Layer.provide(Layer.succeedContext(store))),
@@ -146,6 +167,23 @@ describe("the front end a shell gives a source of connections", () => {
         expect(yield* next).toStrictEqual({ _tag: "Connecting" });
         expect(yield* next).toStrictEqual({ _tag: "Connected", port });
         expect(yield* plugins).toStrictEqual(["acme/notes Loaded"]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "gives the plugins it loads the lines of the window",
+    () =>
+      Effect.gen(function* () {
+        const { port, token } = yield* servingNotes;
+        const { plugins } = yield* frontEnd(
+          Effect.succeed(loopback({ port, token })),
+          "lines/",
+          yield* deviceStore,
+          notes,
+          listsLines,
+        );
+        expect(yield* plugins).toStrictEqual(["acme/lines Loaded"]);
       }).pipe(Effect.scoped),
     30_000,
   );

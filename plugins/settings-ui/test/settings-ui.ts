@@ -17,7 +17,7 @@ import * as Html from "effect/ui/html/Html";
 import { Plugins, Settings } from "@usepico/settings-ui/api";
 import settingsUi from "@usepico/settings-ui/ui";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 
 const offline: DaemonFailed = { _tag: "Offline", reason: "pico/server is not running" };
@@ -353,7 +353,7 @@ export const picoDouble = (
           memoryCopies(),
           memoryTabs(),
           Layer.succeed(UiPlugin.LoadFailures, SubscriptionRef.changes(failures)),
-        ),
+        ).pipe(withLines),
       ),
     ),
   };

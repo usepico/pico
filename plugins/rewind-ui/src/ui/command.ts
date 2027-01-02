@@ -4,20 +4,18 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import { Conversation } from "@usepico/conversation-ui/api";
-import { hiddenFrom, rangesOf } from "@usepico/rewind/api";
+import { treeOf } from "@usepico/rewind/api";
 import type { Entry } from "@usepico/transcript/api";
-import { Entries, Tabs, UiPlugin } from "@usepico/ui/client";
+import { Lines, Tabs, UiPlugin } from "@usepico/ui/client";
 import { beginEdit, messageOf } from "./begin.ts";
 
 const conversation = Conversation[Feature.TypeId].name;
 const decodeProps = Schema.decodeUnknownOption(Conversation.props);
 
-// The newest message of the user that no rewind took back.
+// The last message of the conversation the model reads.
 export const newestMessage = (entries: ReadonlyArray<Entry>) => {
-  const ranges = rangesOf(entries);
-  return entries.findLast(
-    (entry) => Option.isSome(messageOf(entry)) && hiddenFrom(ranges, entry.seq) === undefined,
-  );
+  const { tip } = treeOf(entries);
+  return entries.find((entry) => entry.seq === tip && Option.isSome(messageOf(entry)));
 };
 
 export const editLast: UiPlugin.Command<"pico/rewind-ui/edit-last"> = {
@@ -31,14 +29,10 @@ export const editLast: UiPlugin.Command<"pico/rewind-ui/edit-last"> = {
     if (tab === undefined || Option.isNone(props))
       return yield* new UiPlugin.CommandFailed({ message: "Open a session to edit its messages." });
     const { session } = props.value;
-    const held = yield* (yield* Entries).of(session).pipe(
-      Stream.runHead,
-      Effect.orElseSucceed(() => Option.none<ReadonlyArray<Entry>>()),
-    );
-    const message = Option.flatMap(held, (entries) => Option.fromNullishOr(newestMessage(entries)));
+    const message = Option.fromNullishOr(newestMessage(yield* (yield* Lines).entries(session)));
     if (Option.isNone(message))
       return yield* new UiPlugin.CommandFailed({ message: "There is no message to edit." });
     yield* (yield* beginEdit)(session, message.value.seq);
-    return { ...tab, where: "tab", focus: true };
+    return { ...tab, where: "tab" };
   }),
 };

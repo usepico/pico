@@ -192,6 +192,21 @@ describe("a conversation that is given a place", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("gives up at once a place whose seq no row lists, as a rewind entry has none", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const one = said("one");
+      const back = entry(s1, "rewind", { after: one.seq });
+      yield* daemon.commit([one, back, said("two")]);
+      const { element, arrive } = yield* show(daemon, s1);
+      yield* settled(() => rowOf(element, one.seq) !== null);
+      yield* arrive({ seq: back.seq });
+      // Five simulated seconds, well inside the 10 s limit, so only giving up can have ended the wait.
+      yield* settled(() => false);
+      expect(element.querySelector("[data-arriving]")).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("ignores a place that holds no seq", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;

@@ -1,0 +1,91 @@
+.pager {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+
+.position {
+  min-width: 25px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.arrow {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+
+.arrow:hover:not([aria-disabled="true"]) {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  color: var(--foreground);
+}
+
+.arrow:focus-visible {
+  outline: 2px solid var(--primary);
+}
+
+.arrow[aria-disabled="true"] {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+/* At the corner of the arrow that leads to it: a ring for a version that is not sent, a filled dot that beats
+   for one whose run is open. */
+.mark {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+
+.mark[data-mark="running"] {
+  background: var(--primary);
+  animation: beat 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes beat {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (pointer: coarse) {
+  .arrow {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow {
+    transition: none;
+  }
+
+  .mark[data-mark="running"] {
+    animation: none;
+  }
+}

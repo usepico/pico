@@ -112,7 +112,7 @@ describe("the conversation", () => {
           ),
           reply(9_000, [{ type: "text", text: "Fixed." }]),
           entry(s1, "run-end", { _tag: "Done" }, null, 9_100),
-          entry(s1, "rewind", { input: 2 }, null, 9_200),
+          entry(s1, "acme/note", { input: 2 }, null, 9_200),
         ]);
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length === 4);
@@ -120,7 +120,7 @@ describe("the conversation", () => {
           "pico/conversation-ui/user: User fix it",
           "pico/conversation-ui/steps: Worked for 6s",
           "pico/conversation-ui/assistant: Agent Fixed.",
-          'pico/conversation-ui/entry: rewind: {"input":2}',
+          'pico/conversation-ui/entry: acme/note: {"input":2}',
         ]);
 
         clickText(element, "Worked for 6s");
@@ -383,12 +383,12 @@ describe("the conversation", () => {
           ],
         });
         const daemon = yield* daemonDouble;
-        yield* daemon.commit([said("hi"), entry(s1, "rewind", { input: 1 })]);
+        yield* daemon.commit([said("hi"), entry(s1, "acme/note", { input: 1 })]);
         const { element } = yield* show(daemon, s1, [garblerUi]);
         yield* settled(() => rowsOf(element)[0]?.endsWith('{"words":1}') === true);
         expect(rowsOf(element)).toStrictEqual([
           'pico/conversation-ui/user: pico/conversation-ui/user: {"words":1}',
-          'pico/conversation-ui/entry: rewind: {"input":1}',
+          'pico/conversation-ui/entry: acme/note: {"input":1}',
         ]);
         const [garbled, unknown] = [
           ...element.querySelectorAll('[aria-label="Conversation"] > div > ol > li > p'),
@@ -519,7 +519,7 @@ describe("the conversation", () => {
         expect(
           [
             ...element.querySelectorAll(
-              "section > :not([aria-label='Conversation']):not([data-sides]):not(:has(> [data-latest]))",
+              "section > :not([aria-label='Conversation']):not([data-sides]):not([aria-live]):not(:has(> [data-latest]))",
             ),
           ].map((each) => each.textContent),
         ).toStrictEqual(["The message field is not available"]);

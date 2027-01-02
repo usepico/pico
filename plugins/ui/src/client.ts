@@ -2,26 +2,41 @@ export { Copies } from "./copies.ts";
 export { Daemon, type DaemonFailed } from "./daemon.ts";
 export {
   atHead,
-  cancelEdit,
+  changeEdit,
+  closeEdit,
   Draft,
   type DraftEdit,
   type DraftImage,
   DraftImageId,
   type DraftMessage,
   DraftMessageState,
+  editAt,
   Drafts,
   type DraftStart,
   DraftWorkspace,
   type DraftTitle,
   draftTitle,
   headOf,
+  imagesOfDraft,
   isBlank,
   isEmpty,
   isSending,
   type Move,
   noWorkspace,
-  startEdit,
+  openEdit,
 } from "./drafts.ts";
+export {
+  type Line,
+  type Heir,
+  Lines,
+  type Mark,
+  type Pager,
+  pagerOf,
+  type Slot,
+  tailSeq,
+  View,
+} from "./lines.ts";
+export { lineAtom, readingLines, shownLines, steady } from "./live/shown.ts";
 export { Entries, EntriesFailed, EntriesLoading } from "./entries.ts";
 export { FolderDialog } from "./system/folder-dialog.ts";
 export { OpenFile } from "./system/open-file.ts";

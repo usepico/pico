@@ -385,7 +385,7 @@ catcher = { test = 'plugins/ui/page/src/service/live-hooks.test.ts', title = "wh
 
 [[mutant]]
 id = "page plugins: a plugin's query answers are not kept on the device"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/queries.ts'
 find = '''
       QueryPersistence.layerKvs({
         prefix: plugin,
@@ -433,15 +433,39 @@ codes.filter(
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each module once per window: across three reconnects it imports again neither a module whose import failed" }
 
 [[mutant]]
-id = "page plugins: every load of a plugin shares one query cache"
-file = 'plugins/ui/page/src/service/plugins.ts'
-find = """const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
-  Query.layer().pipe("""
-replace = """const shared = Effect.runSync(
+id = 'page plugins: every load of a plugin shares one query cache'
+file = 'plugins/ui/page/src/service/contributions/queries.ts'
+find = '''import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
+import * as Query from "effect/ui/Query";
+import type { PluginCode } from "../plugin-source.ts";
+
+// Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
+// query name, so changed code in a shared one would get the old code's answers and schemas.
+// Its persisted answers stay on the device without a limit, so a window that starts while pico/server
+// is down shows what it showed last. The cache runs each query with the context it is built in, so
+// only the persistence gets the store.
+export const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
+  Query.layer().pipe('''
+replace = '''import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
+import * as Query from "effect/ui/Query";
+import type { PluginCode } from "../plugin-source.ts";
+
+// Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
+// query name, so changed code in a shared one would get the old code's answers and schemas.
+// Its persisted answers stay on the device without a limit, so a window that starts while pico/server
+// is down shows what it showed last. The cache runs each query with the context it is built in, so
+// only the persistence gets the store.
+const shared = Effect.runSync(
   Effect.flatMap(Scope.make(), (scope) => Layer.buildWithScope(Query.layer(), scope)),
 );
-const queriesOf = (_: PluginCode, store: KeyValueStore.KeyValueStore) =>
-  Layer.succeedContext(shared).pipe("""
+export const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
+  Layer.succeedContext(shared).pipe('''
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed module a query cache of its own, so its queries answer with its definitions rather than the old module's" }
 
 [[mutant]]
@@ -933,7 +957,7 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "gives a compone
 
 [[mutant]]
 id = """page plugins: a plugin's query answers leave the device after 7 days"""
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/queries.ts'
 find = 'maxAge: Duration.infinity,'
 replace = 'maxAge: "7 days",'
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "opened 30 days later while pico/server is down, still has a plugin's persisted query answers, and none of another home's" }
@@ -947,7 +971,7 @@ catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title =
 
 [[mutant]]
 id = """page plugins: a bundle's queries run with the device store"""
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/contributions/queries.ts'
 find = '''
       }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),
     ),
@@ -1321,10 +1345,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 
 [[mutant]]
 id = "page drafts: a slow reader misses the newest state of the drafts"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
-find = '''
-PubSub.publish(shown, draftsThat(false))'''
-replace = '''
-Effect.sync(() => PubSub.publishUnsafe(shown, draftsThat(false)))'''
+find = 'return PubSub.publish(shown, drafts);'
+replace = 'return Effect.sync(() => PubSub.publishUnsafe(shown, drafts));'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "are given as they are now to a reader that was slow, not each as they were" }
 
 [[mutant]]
@@ -1554,16 +1576,16 @@ catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = 'say
 id = 'page bundles: a bundle gets no Drafts'
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = '''
-            Drafts,
+Drafts,
             Entries,
             Layout,
-            Tabs,
-          )('''
+            Lines,
+            Tabs,'''
 replace = '''
-            Entries,
+Entries,
             Layout,
-            Tabs,
-          )('''
+            Lines,
+            Tabs,'''
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
@@ -2207,8 +2229,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "k
 [[mutant]]
 id = "page drafts: an image attached with the old id of a moved draft is stored under it"
 file = 'plugins/ui/src/drafts.ts'
-find = 'attach: (session, files) => Effect.suspend(() => drafts.attach(resolve(session), files)),'
-replace = 'attach: (session, files) => Effect.suspend(() => drafts.attach(session, files)),'
+find = 'attach: (session, files, to) => Effect.suspend(() => drafts.attach(resolve(session), files, to)),'
+replace = 'attach: (session, files, to) => Effect.suspend(() => drafts.attach(session, files, to)),'
 catcher = { test = 'plugins/ui/src/testing/drafts.test.ts', title = "attach and discard by the id the draft left reach the draft" }
 
 [[mutant]]
@@ -3220,16 +3242,19 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts',
 [[mutant]]
 id = 'page drafts: the bytes of an image the field held before an edit are removed'
 file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
-find = '''    UNION ALL
-    SELECT value ->> 'id' FROM json_each(new.draft, '$.edit.before.images')
+find = '''
+UNION ALL
+    SELECT image.value ->> 'id'
+    FROM json_each(new.draft, '$.edits') AS edit,
+      json_each(edit.value, '$.images') AS image
 '''
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts', title = "are what the next window finds after the window closed" }
 
 [[mutant]]
 id = 'page drafts: an image the field held before an edit is not named by its draft'
-file = 'plugins/ui/page/src/service/drafts/left-behind.ts'
-find = '...(edit?.before.images ?? []),'
+file = 'plugins/ui/src/drafts.ts'
+find = '...edits.flatMap((edit) => edit.images),'
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.property.test.ts', title = "are what the next window finds after the window closed" }
 
@@ -3787,6 +3812,20 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'places.of(id, content.current).keep(kept)'
 replace = 'places.of(id, identityOf(entry.tab ?? { feature: "", props: {} })).keep(kept)'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }
+
+[[mutant]]
+id = 'page drafts: the images attached to an edit go to the field'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'to === undefined'
+replace = 'true'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "take the images attached to an edit into that edit and leave the field's own" }
+
+[[mutant]]
+id = 'page front end: the plugins get no lines'
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'LinesLive.pipe(Layer.provide(held)),'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "gives the plugins it loads the lines of the window" }
 
 [[mutant]]
 id = """page front end: every pico's sessions are kept as one's"""

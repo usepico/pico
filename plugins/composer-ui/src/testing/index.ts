@@ -1,19 +1,17 @@
 // Drives pico/composer-ui's message field in a happy-dom element, over a double of pico/loop/send
 // and pico/images/add that records each call and gives the answers a test queues.
-import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as TestClock from "effect/testing/TestClock";
 import { ImageHash } from "@usepico/images/api";
 import { SessionId } from "@usepico/transcript/api";
 import type { DaemonFailed } from "@usepico/ui/client";
 import type { Element as DomElement, Window } from "happy-dom";
 
-import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
+export { composerDrafts } from "./drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
+export { retry } from "../ui/draft.ts";
 export { buttonOf, openRun } from "../ui/run.ts";
 export { isPlainClick } from "../ui/field/pointing.ts";
 export {
@@ -28,26 +26,6 @@ export {
   textOf,
   textOfSlice,
 } from "../ui/field/text.ts";
-
-// What the composers of a window change and show its drafts through. type and submit are the bodies of
-// the Commands that a key in the field and Enter run.
-export const composerDrafts = Effect.map(Layer.build(drafts), (context) => ({
-  type: (session: SessionId, text: string) =>
-    Context.get(
-      context,
-      ChangeDraft,
-    )({
-      session,
-      change: Change.Typed({ text }),
-    }) as Effect.Effect<unknown>,
-  submit: (session: SessionId) =>
-    Context.get(
-      context,
-      ChangeDraft,
-    )({ session, change: Change.Submitted() }) as Effect.Effect<unknown>,
-  shown: (session: SessionId) =>
-    Context.get(context, AtomRegistry.AtomRegistry).get(SessionDraft.family(session)),
-}));
 
 export type SendInput = {
   readonly session: string;
@@ -240,6 +218,14 @@ const dom = globalThis as unknown as Window;
 export const settled = (check: () => boolean) =>
   Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
     Effect.repeat({ until: check, times: 1_000 }),
+  );
+
+// Fails when the check is still false after settled gives up, which settled alone does not.
+export const reached = (check: () => boolean) =>
+  settled(check).pipe(
+    Effect.andThen(() =>
+      check() ? Effect.void : Effect.die(`never became true: ${check.toString()}`),
+    ),
   );
 
 export const click = (element: DomElement, selector: string) => {

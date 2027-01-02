@@ -7,6 +7,7 @@ import {
   type DraftImage,
   type DraftImageId,
   DraftMessageState,
+  imagesOfDraft,
 } from "@usepico/ui/client";
 
 export const emptyOf = (session: SessionId): Draft => ({
@@ -17,11 +18,7 @@ export const emptyOf = (session: SessionId): Draft => ({
   messages: [],
 });
 
-export const imagesOf = ({ images, messages, edit }: Draft) => [
-  ...images,
-  ...messages.flatMap((message) => message.images),
-  ...(edit?.before.images ?? []),
-];
+export const imagesOf = imagesOfDraft;
 
 interface Stored {
   readonly id: DraftId;
@@ -37,11 +34,8 @@ const leftBehind = ({ id: row, draft, stored }: Stored) => {
   const left: Draft = {
     ...draft,
     images: here(draft.images),
-    ...(draft.edit !== undefined && {
-      edit: {
-        ...draft.edit,
-        before: { ...draft.edit.before, images: here(draft.edit.before.images) },
-      },
+    ...(draft.edits !== undefined && {
+      edits: draft.edits.map((edit) => ({ ...edit, images: here(edit.images) })),
     }),
     messages: draft.messages
       .map((message) => ({

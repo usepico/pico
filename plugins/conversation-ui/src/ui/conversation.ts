@@ -10,8 +10,7 @@ import { Seq, SessionId } from "@usepico/transcript/api";
 import { Mark } from "@usepico/unread/api";
 import { icon, Layout } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
-import { Conversation, NewWorkspace } from "../api.ts";
-import { DimmedFrom, dimmedOf } from "./rows/dimmed.ts";
+import { Conversation, NewWorkspace, TailFooter } from "../api.ts";
 import { Restore } from "./new-page/restore.ts";
 import { type Look, lookedAt } from "../seen/look.ts";
 import styles from "./conversation.module.css";
@@ -63,13 +62,14 @@ const lookOf = ({
 }: {
   readonly model: Omit<Look, "column">;
   readonly queries: {
-    readonly rows: AsyncResult.AsyncResult<unknown, unknown>;
+    readonly rows: AsyncResult.AsyncResult<{ readonly live: boolean }, unknown>;
     readonly page: AsyncResult.AsyncResult<Page, unknown>;
   };
 }): Look => ({
   ...model,
   column:
     AsyncResult.isSuccess(queries.rows) &&
+    queries.rows.value.live &&
     AsyncResult.getOrElse(queries.page, () => Page.Session())._tag === "Session",
 });
 
@@ -119,7 +119,6 @@ export const ConversationView = Html.component({
       onChange: () => ConversationMessage.WorkspacesChanged(),
     },
     rows: { query: Rows, args: ($) => ({ session: $.props.session }) },
-    dimmed: { query: DimmedFrom, args: ($) => ({ session: $.props.session }) },
     page: { query: PageOf, args: ($) => ({ session: $.props.session }) },
   },
 }).make({
@@ -237,7 +236,15 @@ export const ConversationView = Html.component({
               .class(styles.column)
               .attr(throughAttribute, value.through === null ? "" : String(value.through))
               .onMount(WatchSight().pipe(Mount.map((seen) => ConversationMessage.Saw({ seen }))))
-              .children(rowsOf(h, "rows", session, value.rows, dimmedOf(h.queries.dimmed))),
+              .children(
+                rowsOf(h, "rows", session, value.rows),
+                value.tail &&
+                  TailFooter.render(h, {
+                    key: "tail",
+                    props: { session },
+                    fallback: () => h.span,
+                  }),
+              ),
         }),
     });
     return h.section

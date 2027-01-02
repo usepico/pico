@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Command from "effect/ui/Command";
@@ -16,11 +16,26 @@ import {
   DraftImageId,
   type DraftMessage,
   Drafts,
+  changeEdit,
+  closeEdit,
+  editAt,
   isEmpty,
+  Lines,
+  View,
 } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import { isImage, notAnImage, notAttached } from "./attaching.ts";
-import { fail, retry, submit, withoutImage, withoutMessage } from "./draft.ts";
+import { type Field, fieldOf, noRefusals, refusals } from "./refusals.ts";
+import {
+  fail,
+  retry,
+  isTurning,
+  submit,
+  submitEdit,
+  withoutEditImage,
+  withoutImage,
+  withoutMessage,
+} from "./draft.ts";
 import { makeSend } from "./sending.ts";
 import { makeStart, startListed } from "./starting.ts";
 import { makeUpload } from "./uploads.ts";
@@ -32,8 +47,15 @@ const changes = {
   Attached: { files: Files },
   Removed: { id: DraftImageId },
   Submitted: {},
+  // The edit is closed, or left as the user wrote it.
+  Dropped: {},
+  Left: {},
+  // The kept draft in the folded bar is pressed: back to the bottom field, which takes the focus.
+  Resumed: {},
   Retried: { id: InputId },
   Cleared: { id: InputId },
+  // The user discards an unsent message.
+  Dismissed: { id: InputId },
 };
 
 export const Change = UiSchema.TaggedEnum(changes);
@@ -56,11 +78,20 @@ export const ComposerMessage = UiSchema.TaggedEnum({
     run: Schema.NullOr(Schema.Struct({ session: SessionId, run: Seq })),
   },
   LinkChanged: { away: Schema.Boolean },
+  Escaped: {},
   Pressed: {},
 });
 
+const heirOf = (seq: Seq | undefined) =>
+  seq === undefined ? undefined : ({ _tag: "Edit", seq } as const);
+
 export class ChangeDraft extends Command.Service<ChangeDraft>()("pico/composer-ui/ChangeDraft", {
-  args: { session: SessionId, change: Change },
+  // edit names the place of the edit the change is for, and none means the field at the bottom.
+  args: {
+    session: SessionId,
+    change: Change,
+    edit: Schema.optionalKey(Schema.Struct({ place: Schema.NullOr(Seq) })),
+  },
 }) {}
 
 const shown = Atom.make<ReadonlyMap<SessionId, Draft>>(new Map()).pipe(Atom.keepAlive);
@@ -73,23 +104,13 @@ const emptyDraft = (session: SessionId): Draft => ({
   messages: [],
 });
 
-// Reads Drafts for an id `shown` has no entry for: a draft moved to a new id is asked for by its tab
-// before Drafts.all tells of the move.
-const lookup = Atom.make({ of: emptyDraft }).pipe(Atom.keepAlive);
-
-const refusals = Atom.make<ReadonlyMap<SessionId, ReadonlyArray<string>>>(new Map()).pipe(
-  Atom.keepAlive,
-);
-
-const noRefusals: ReadonlyArray<string> = [];
-
 // The stop the user asked for in each run, which every composer showing the run reads: null while
 // pico/loop/interrupt has not failed, and the reason it did once it has. A run has no record until stopped.
 export const stops = Atom.make<ReadonlyMap<Seq, string | null>>(new Map()).pipe(Atom.keepAlive);
 
 export const SessionDraft = UiAtom.family(
   Atom.family((session: SessionId) =>
-    Atom.make((get) => get(shown).get(session) ?? get(lookup).of(session)),
+    Atom.make((get) => get(shown).get(session) ?? emptyDraft(session)),
   ),
   { name: "SessionDraft" },
 );
@@ -120,8 +141,8 @@ export const drafts = ChangeDraft.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const held = yield* Drafts;
+    const lines = yield* Lines;
     const run = Effect.runSyncWith(yield* Effect.context<never>());
-    registry.set(lookup, { of: (session) => run(held.of(session)) });
     const upload = yield* makeUpload;
     const start = yield* makeStart;
     const send = yield* makeSend(upload, start);
@@ -143,16 +164,12 @@ export const drafts = ChangeDraft.toLayer(
         new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
         (key) => Effect.map(held.of(key), (draft) => [key, draft] as const),
       ).pipe(Effect.map(show), inOneTask);
-    yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);
+    yield* held.listen((all) => run(follow(all)));
 
     const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>
       Effect.gen(function* () {
         const [taken, next] = f(yield* held.of(session));
-        const draft = yield* held.update(session, () => next);
-        show([
-          [session, draft],
-          [draft.session, draft],
-        ]);
+        yield* held.update(session, () => next);
         return taken;
       }).pipe(inOneTask);
     const update = (session: SessionId, f: (draft: Draft) => Draft) =>
@@ -160,27 +177,38 @@ export const drafts = ChangeDraft.toLayer(
 
     const refuse = (
       given: SessionId,
+      field: Field,
       f: (before: ReadonlyArray<string>) => ReadonlyArray<string>,
     ) =>
       Effect.flatMap(held.of(given), ({ session }) =>
         Effect.sync(() =>
-          registry.update(refusals, (all) => new Map(all).set(session, f(all.get(session) ?? []))),
+          registry.update(refusals, (all) => {
+            const mine = all.get(session) ?? noRefusals;
+            return new Map(all).set(session, new Map(mine).set(field, f(mine.get(field) ?? [])));
+          }),
         ),
       );
 
-    const add = (session: SessionId, image: DraftImage) =>
+    const add = (session: SessionId, image: DraftImage, edit?: { readonly place: Seq | null }) =>
       upload(session, image).pipe(
         Effect.asVoid,
         Effect.catchTags({
           Offline: () => Effect.void,
           Failed: ({ message }) =>
             Effect.gen(function* () {
-              const attached = yield* take(session, (draft) => [
-                draft.images.some(({ id }) => id === image.id),
-                withoutImage(draft, image.id),
-              ]);
+              const attached = yield* take(session, (draft) =>
+                edit === undefined
+                  ? [draft.images.some(({ id }) => id === image.id), withoutImage(draft, image.id)]
+                  : [
+                      editAt(draft, edit.place)?.images.some(({ id }) => id === image.id) === true,
+                      withoutEditImage(draft, edit.place, image.id),
+                    ],
+              );
               if (attached)
-                yield* refuse(session, (before) => [...before, notAttached(image.name, message)]);
+                yield* refuse(session, fieldOf(edit), (before) => [
+                  ...before,
+                  notAttached(image.name, message),
+                ]);
             }),
         }),
       );
@@ -190,12 +218,17 @@ export const drafts = ChangeDraft.toLayer(
     const deliver = (session: SessionId, message: DraftMessage) =>
       send(session, message).pipe(
         Effect.matchEffect({
-          onSuccess: () => update(session, (draft) => withoutMessage(draft, message.id)),
+          // A message that continues a version stays until the window holds its input, which the field
+          // of the session watches for: the line it belongs to shows it until then.
+          onSuccess: () =>
+            message.continues === undefined
+              ? update(session, (draft) => withoutMessage(draft, message.id))
+              : Effect.void,
           onFailure: (failed) =>
             Effect.gen(function* () {
               const kept = yield* take(session, (draft) => fail(draft, message.id, failed));
               if (kept) return;
-              yield* refuse(session, (before) => [...before, failed.reason]);
+              yield* refuse(session, "bottom", (before) => [...before, failed.reason]);
               // A message that leaves while it is Sending is one pico has, and Drafts gives a reader only
               // the newest drafts, so each gets the time to see it Failed first.
               yield* Effect.sleep("1 second");
@@ -205,35 +238,105 @@ export const drafts = ChangeDraft.toLayer(
         Effect.forkDetach({ startImmediately: true }),
       );
 
-    return ({ session, change }) =>
+    return ({ session, change, edit }) =>
       Change.match(change, {
-        Typed: ({ text }) => update(session, (draft) => ({ ...draft, text })),
+        Typed: ({ text }) =>
+          update(session, (draft) =>
+            edit === undefined
+              ? { ...draft, text }
+              : changeEdit(draft, edit.place, (held) => ({ ...held, text })),
+          ),
         Attached: ({ files }) =>
           Effect.gen(function* () {
-            yield* refuse(session, () => files.filter((file) => !isImage(file)).map(notAnImage));
-            const images = yield* held.attach(session, files.filter(isImage)).pipe(
+            yield* refuse(session, fieldOf(edit), () =>
+              files.filter((file) => !isImage(file)).map(notAnImage),
+            );
+            const images = yield* held.attach(session, files.filter(isImage), edit).pipe(
               Effect.tap(() => Effect.map(held.of(session), (draft) => show([[session, draft]]))),
               inOneTask,
             );
             // pico keeps the images of an id that never becomes a session for ever.
             const { start } = yield* held.of(session);
             for (const image of start === null ? images : [])
-              yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });
+              yield* Effect.forkIn(add(session, image, edit), scope, {
+                startImmediately: true,
+              });
           }),
-        Removed: ({ id }) => update(session, (draft) => withoutImage(draft, id)),
+        Removed: ({ id }) =>
+          update(session, (draft) =>
+            edit === undefined ? withoutImage(draft, id) : withoutEditImage(draft, edit.place, id),
+          ),
         Submitted: () =>
           Effect.gen(function* () {
-            yield* refuse(session, () => []);
+            yield* refuse(session, fieldOf(edit), () => []);
             const id = InputId.make(yield* newUlid);
-            const message = yield* take(session, (draft) => submit(draft, id));
-            if (message !== undefined) yield* deliver(session, message);
+            if (isTurning(yield* held.of(session))) return;
+            const from =
+              edit === undefined ? undefined : editAt(yield* held.of(session), edit.place)?.from;
+            const after = from === undefined ? undefined : yield* lines.before(session, from);
+            if (edit !== undefined && from === undefined) return;
+            if (from !== undefined && after === undefined) {
+              yield* refuse(session, fieldOf(edit), () => [
+                "the message to edit has no entry before it in this session",
+              ]);
+              return;
+            }
+            const line = Option.getOrUndefined(yield* lines.now(session).pipe(Effect.option));
+            if (edit === undefined && line?.slot?.holds._tag === "Unsent") return;
+            const message = yield* take(session, (draft) =>
+              edit !== undefined && after !== undefined
+                ? submitEdit(draft, id, edit.place, after)
+                : submit(draft, id, line?.after == null ? undefined : { after: line.after }),
+            );
+            if (message === undefined) return;
+            if (message.continues?.at !== undefined)
+              yield* lines.turn(session, View.Edit({ from: message.continues.at.from }));
+            if (message.continues !== undefined) yield* lines.sent(session, id);
+            yield* deliver(session, message);
+          }),
+        // The composer of the edit unmounts once the draft no longer holds it, which would end this task before
+        // the window turned, so the turn is not interruptible.
+        Dropped: () =>
+          Effect.gen(function* () {
+            if (edit === undefined) return;
+            const line = Option.getOrUndefined(yield* lines.now(session).pipe(Effect.option));
+            yield* update(session, (draft) => closeEdit(draft, edit.place));
+            if (line !== undefined) yield* lines.turn(session, line.back, heirOf(line.slot?.from));
+          }).pipe(Effect.uninterruptible),
+        Left: () =>
+          Effect.gen(function* () {
+            if (edit === undefined) return;
+            const line = Option.getOrUndefined(yield* lines.now(session).pipe(Effect.option));
+            if (line !== undefined) yield* lines.turn(session, line.back, heirOf(line.slot?.from));
+          }),
+        Resumed: () =>
+          Effect.gen(function* () {
+            const line = Option.getOrUndefined(yield* lines.now(session).pipe(Effect.option));
+            if (line !== undefined) yield* lines.turn(session, line.back);
           }),
         Retried: ({ id }) =>
           Effect.gen(function* () {
             const message = yield* take(session, (draft) => retry(draft, id));
-            if (message !== undefined) yield* deliver(session, message);
+            if (message === undefined) return;
+            // The window may have turned since the send: the conversation shows once the input is held.
+            if (message.continues !== undefined) yield* lines.sent(session, id);
+            yield* deliver(session, message);
           }),
         Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),
+        Dismissed: ({ id }) =>
+          Effect.gen(function* () {
+            const draft = yield* held.of(session);
+            const gone = draft.messages.find((message) => message.id === id);
+            yield* update(session, (now) => withoutMessage(now, id));
+            // Discarding an unsent version leaves the version it started from on screen. Its composer
+            // unmounts with the message, so the turn is not interruptible.
+            if (gone?.continues?.at !== undefined)
+              yield* lines.turn(
+                session,
+                View.Version({ input: gone.continues.at.from }),
+                heirOf(gone.continues.at.from),
+              );
+          }).pipe(Effect.uninterruptible),
       });
   }),
 ).pipe(Layer.provideMerge(AtomRegistry.layer));

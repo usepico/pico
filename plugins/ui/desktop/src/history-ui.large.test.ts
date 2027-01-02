@@ -501,7 +501,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layerWith(historyPlugins)), {
   );
 
   it.effect(
-    "settles on a session deleted after the search, and on a message a rewind hid, with no page left loading",
+    "settles on a session deleted after the search, and on a message a rewind took back, which it shows in its version, with no page left loading",
     () =>
       Effect.gen(function* () {
         const made = yield* Harbor.home;
@@ -556,19 +556,13 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layerWith(historyPlugins)), {
           ],
         } as never);
         yield* messagesFor(window, "outdated", 1);
-        yield* watchArriving(window, layoutId, after);
+        yield* watchArriving(window, layoutId, "outdated");
         yield* press(window, "Enter");
         const section = page.locator(`section[aria-label="Session ${layoutId}"]`);
         yield* promise(() => section.waitFor());
-        // The message sent after the rewind shows only once the page has its entries and has hidden the
-        // taken-back ones, so a check made before that cannot pass.
-        yield* settled(
-          standing(window, layoutId, after),
-          (now) => now?.visible === true,
-          "30 seconds",
-        );
-        // The conversation waits for the place of the taken-back message and must give that up by itself,
-        // not at its 10 s limit: the wait ended no later than 2 s after the new message showed.
+        // The message a rewind took back lies in an older version, which the window turns to once the page
+        // has its entries. The wait for its place ends by itself, not at its 10 s limit: no later than 2 s
+        // after the row showed.
         const log = yield* settled(
           arrivingLog(window),
           ({ removed, shown }) => removed.length > 0 && shown !== null,
@@ -578,7 +572,8 @@ layer(Layer.mergeAll(BuiltApp.layer, Harbor.layerWith(historyPlugins)), {
         expect((log.removed[0] ?? Infinity) - (log.shown ?? 0)).toBeLessThan(2_000);
         yield* Effect.sleep("2 seconds");
         expect(yield* promise(() => section.innerText())).not.toContain("Loading");
-        expect(yield* standing(window, layoutId, "outdated")).toBeNull();
+        expect((yield* standing(window, layoutId, "outdated"))?.visible).toBe(true);
+        expect(yield* standing(window, layoutId, after)).toBeNull();
         expect(
           yield* promise(() => section.getByRole("textbox", { name: "Message" }).count()),
         ).toBe(1);

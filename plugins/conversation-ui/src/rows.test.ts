@@ -35,6 +35,18 @@ const row = (key: string, type: string, seqs: ReadonlyArray<number>, data: Schem
 
 const folded = (entries: ReadonlyArray<Entry>) => foldRows(seedRows(entries));
 
+describe("the row of a message of the user", () => {
+  it("is keyed by the message before it on the line, so the row stays while the window turns to another version of the message", () => {
+    const keyOf = (entries: ReadonlyArray<Entry>, seq: number) =>
+      folded(entries).find((each) => each.seqs[0] === seq)?.key;
+    const first = [input(1, 1000, "A"), input(2, 2000, "B")];
+    const second = [input(1, 1000, "A"), input(5, 5000, "B2")];
+    expect(keyOf(first, 2)).toBe("after 1");
+    expect(keyOf(second, 5)).toBe("after 1");
+    expect(keyOf(first, 1)).toBe("after first");
+  });
+});
+
 describe("the seed rows", () => {
   it("are one row of pico/conversation-ui/entry for each entry, keyed by its seq, with its kind, key, at and data", () => {
     expect(seedRows([entry(4, 1000, "rewind", { after: 1 }), input(5, 2000, "hi")])).toStrictEqual([
@@ -74,7 +86,7 @@ describe("pico/conversation-ui's init handler", () => {
       entry(7, 9100, "run-end", { _tag: "Done" }),
     ]);
     expect(rows).toStrictEqual([
-      row("2", "pico/conversation-ui/user", [2], { text: "fix the bug", at: 2000 }),
+      row("after first", "pico/conversation-ui/user", [2], { text: "fix the bug", at: 2000 }),
       row("4:0", "pico/conversation-ui/steps", [4, 5], {
         items: [
           row("4:0", "pico/conversation-ui/thinking", [4], { text: "look first" }),
@@ -102,7 +114,7 @@ describe("pico/conversation-ui's init handler", () => {
       entry(5, 3500, "completion", { purpose: "guard", model, usage }),
     ]);
     expect(rows).toStrictEqual([
-      row("1", "pico/conversation-ui/user", [1], { text: "go", at: 1000 }),
+      row("after first", "pico/conversation-ui/user", [1], { text: "go", at: 1000 }),
       row("2:0", "pico/conversation-ui/steps", [2, 4], {
         items: [
           row("2:0", "pico/conversation-ui/tool-call", [2, 4], {
@@ -130,7 +142,7 @@ describe("pico/conversation-ui's init handler", () => {
       reply(4, 4000, [{ type: "text", text: "Done" }]),
     ];
     const steps = (thinking: Schema.Json, bash: Schema.Json, read: Schema.Json) => [
-      row("1", "pico/conversation-ui/user", [1], { text: "go", at: 1000 }),
+      row("after first", "pico/conversation-ui/user", [1], { text: "go", at: 1000 }),
       row("2:0", "pico/conversation-ui/steps", [2, 3], {
         items: [
           row("2:0", "pico/conversation-ui/thinking", [2], thinking),
@@ -174,7 +186,7 @@ describe("pico/conversation-ui's init handler", () => {
       ]),
     ]);
     expect(rows.map(({ key, type }) => `${key} ${type}`)).toStrictEqual([
-      "1 pico/conversation-ui/user",
+      "after first pico/conversation-ui/user",
       "2:0 pico/conversation-ui/assistant",
       "2:1 pico/conversation-ui/steps",
       "2:2 pico/conversation-ui/assistant",
@@ -336,9 +348,9 @@ describe("pico/conversation-ui's init handler", () => {
         input(3, 0, "bye"),
       ]),
     ).toStrictEqual([
-      row("1", "pico/conversation-ui/user", [1], { text: "hi", at: 0 }),
+      row("after first", "pico/conversation-ui/user", [1], { text: "hi", at: 0 }),
       row("2", "pico/conversation-ui/notice", [2], { from: "acme/github-watch", text, start: 1 }),
-      row("3", "pico/conversation-ui/user", [3], { text: "bye", at: 0 }),
+      row("after 1", "pico/conversation-ui/user", [3], { text: "bye", at: 0 }),
     ]);
   });
 
@@ -420,10 +432,10 @@ describe("pico/conversation-ui's init handler", () => {
       input(5, 5000, "after"),
     ]);
     expect(rows).toStrictEqual([
-      row("2", "pico/conversation-ui/user", [2], { text: "before", at: 2000 }),
+      row("after first", "pico/conversation-ui/user", [2], { text: "before", at: 2000 }),
       row("3", "pico/conversation-ui/model-switch", [3], { model: sol }),
       row("4", "pico/conversation-ui/model-switch", [4], { model: high }),
-      row("5", "pico/conversation-ui/user", [5], { text: "after", at: 5000 }),
+      row("after 2", "pico/conversation-ui/user", [5], { text: "after", at: 5000 }),
     ]);
   });
 
@@ -445,7 +457,7 @@ describe("pico/conversation-ui's init handler", () => {
       data: { id, result: { failed: false, text: `result of ${id}` } },
     });
     expect(rows.map(({ key, type, seqs }) => `${key} ${type} ${seqs.join(",")}`)).toStrictEqual([
-      "1 pico/conversation-ui/user 1",
+      "after first pico/conversation-ui/user 1",
       "2:0 pico/conversation-ui/steps 2,3,5",
       "4 pico/conversation-ui/model-switch 4",
       "6:0 pico/conversation-ui/steps 6,7",
@@ -478,7 +490,7 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
     const rows = foldRows([...seeds, theirs, ...seedRows([reply(10, 9000, [call("d")])])]);
     expect(rows.map(({ key, type, seqs }) => `${key} ${type} ${seqs.join(",")}`)).toStrictEqual([
-      "1 pico/conversation-ui/user 1",
+      "after first pico/conversation-ui/user 1",
       "2:0 pico/conversation-ui/steps 2,4",
       "5 pico/conversation-ui/entry 5",
       "6:0 pico/conversation-ui/steps 6,7,8",

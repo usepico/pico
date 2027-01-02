@@ -1,5 +1,6 @@
 import * as Layer from "effect/Layer";
-import { UiPlugin } from "@usepico/ui/client";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { readingLines, UiPlugin } from "@usepico/ui/client";
 import { AttachButton, Composer, ComposerUi, MessageText, SendButton } from "./api.ts";
 import { ComposerView } from "./ui/composer.ts";
 import { drafts } from "./ui/drafts.ts";
@@ -14,7 +15,16 @@ export default UiPlugin.define(ComposerUi, {
   features: Layer.merge(
     Layer.merge(SendButton.toLayer(SendButtonView), AttachButton.toLayer(AttachButtonView)),
     Layer.mergeAll(
-      Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels, row, popups, stopping])),
+      Composer.toLayer(ComposerView).pipe(
+        Layer.provide([
+          drafts,
+          readingLines.pipe(Layer.provide(AtomRegistry.layer)),
+          panels,
+          row,
+          popups,
+          stopping,
+        ]),
+      ),
       MessageText.toLayer(MessageTextView),
     ),
   ),

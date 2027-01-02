@@ -39,6 +39,7 @@ import {
   memoryDrafts,
   memoryTabs,
   noEntries,
+  withLines,
 } from "@usepico/ui/testing";
 import type { Element as DomElementType, HTMLElement as HTMLElementType, Window } from "happy-dom";
 
@@ -280,7 +281,7 @@ const windowOf = (
       Layer.succeed(OpenFile, opener),
       Layer.succeed(Arrivals, arrivals),
       ...(place === null ? [] : [Layer.succeed(TabPlace, place)]),
-    );
+    ).pipe(withLines);
     const contexts = yield* Effect.forEach(all, (plugin) =>
       Layer.build(plugin.features.pipe(Layer.provide(services))),
     );

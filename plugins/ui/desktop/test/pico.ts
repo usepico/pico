@@ -165,6 +165,45 @@ const holdPrefix = "hold: ";
 // The message the fake never answers, so that the run stays open.
 export const holding = (text: string) => `${holdPrefix}${text}`;
 
+const gatePrefix = "gate: ";
+
+const opened = new Set<string>();
+const waiting = new Map<string, Array<() => void>>();
+
+// The message the fake answers with replyTo(message) only once releaseGate names it, so that the run stays
+// open for as long as the test needs and then ends by itself.
+export const gating = (text: string) => `${gatePrefix}${text}`;
+
+// Lets the fake answer the gated message, also one that has not arrived yet.
+export const releaseGate = (text: string) => {
+  opened.add(text);
+  for (const resolve of waiting.get(text) ?? []) resolve();
+  waiting.delete(text);
+};
+
+const gated =
+  (fake: ReturnType<typeof fakeAnthropic>) =>
+  async (given: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const input = given instanceof Request ? given : new Request(given.toString(), init);
+    const body: unknown = await input
+      .clone()
+      .arrayBuffer()
+      .then((raw) => {
+        const bytes =
+          input.headers.get("content-encoding") === "gzip"
+            ? Bun.gunzipSync(new Uint8Array(raw))
+            : new Uint8Array(raw);
+        return JSON.parse(new TextDecoder().decode(bytes));
+      });
+    const text = textOf(body);
+    if (text.startsWith(gatePrefix) && !opened.has(text))
+      await new Promise<void>((resolve) => {
+        waiting.set(text, [...(waiting.get(text) ?? []), resolve]);
+        input.signal.addEventListener("abort", () => resolve());
+      });
+    return fake.fetch(input);
+  };
+
 const usagePrefix = "usage: ";
 
 // The message the fake answers with usage as the provider reports it, in tokens, and then "ok".
@@ -277,7 +316,7 @@ export const picoHomeWith = (extraToml = "", only?: PluginList) =>
     const dir = yield* tempDir;
     const home = `${dir}/home`;
     const fake = fakeAnthropic(scripted, { usage: usageOf });
-    const base = yield* serve(fake);
+    const base = yield* serve({ ...fake, fetch: gated(fake) });
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(`${home}/user/plugins`, { recursive: true });

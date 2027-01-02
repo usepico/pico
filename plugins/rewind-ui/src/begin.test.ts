@@ -5,8 +5,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ImageHash } from "@usepico/images/api";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
-import { Drafts, Entries } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
+import { Drafts, Entries, Lines } from "@usepico/ui/client";
+import { memoryDrafts, withLines } from "@usepico/ui/testing";
 import { beginEdit, newestMessage } from "@usepico/rewind-ui/testing";
 
 const s1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1");
@@ -32,12 +32,13 @@ const held = [
 
 describe("beginning an edit from the entries the window holds", () => {
   it.effect(
-    "puts the text with its mentions and the images in the draft, each image by the reference the session holds, and keeps the field",
+    "puts the text with its mentions and the images in an edit at the message's place, each image by the reference the session holds, and keeps the field",
     () =>
       Effect.gen(function* () {
         const draft = yield* Effect.gen(function* () {
           const drafts = yield* Drafts;
           const begin = yield* beginEdit;
+          yield* Stream.runHead((yield* Lines).of(s1));
           yield* drafts.update(s1, (d) => ({ ...d, text: "half a thought" }));
           yield* begin(s1, Seq.make(5));
           return yield* drafts.of(s1);
@@ -50,18 +51,21 @@ describe("beginning an edit from the entries the window holds", () => {
                 latest: () => Stream.die("no latest"),
                 load: () => Stream.die("no load"),
               }),
-            ),
+            ).pipe(withLines),
           ),
         );
-        expect(draft.text).toBe("see [@skill](mention:pico/skills/skill?id=x)");
-        expect(draft.images).toStrictEqual([
-          { id: "sent-5-0", name: "Image 1", sent: picture },
-          { id: "sent-5-1", name: "Image 2", sent: picture },
+        expect(draft.text).toBe("half a thought");
+        expect(draft.edits).toStrictEqual([
+          {
+            place: 2,
+            from: 5,
+            text: "see [@skill](mention:pico/skills/skill?id=x)",
+            images: [
+              { id: "sent-5-0", name: "Image 1", sent: picture },
+              { id: "sent-5-1", name: "Image 2", sent: picture },
+            ],
+          },
         ]);
-        expect(draft.edit).toStrictEqual({
-          input: 5,
-          before: { text: "half a thought", images: [] },
-        });
       }),
   );
 });
@@ -71,10 +75,11 @@ describe("beginning an edit of something that is no message of the user", () => 
     Effect.gen(function* () {
       const drafts = yield* Drafts;
       const begin = yield* beginEdit;
+      yield* Stream.runHead((yield* Lines).of(s1));
       yield* begin(s1, Seq.make(6));
       yield* begin(s1, Seq.make(3));
       yield* begin(s1, Seq.make(99));
-      expect((yield* drafts.of(s1)).edit).toBeUndefined();
+      expect((yield* drafts.of(s1)).edits).toBeUndefined();
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -84,7 +89,7 @@ describe("beginning an edit of something that is no message of the user", () => 
             latest: () => Stream.die("no latest"),
             load: () => Stream.die("no load"),
           }),
-        ),
+        ).pipe(withLines),
       ),
     ),
   );

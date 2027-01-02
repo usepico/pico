@@ -22,8 +22,8 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends th
 [[mutant]]
 id = 'composer-ui: the field keeps a sent message'
 file = 'plugins/composer-ui/src/ui/draft.ts'
-find = '...(edit?.before ?? { text: "", images: [] })'
-replace = '...(edit?.before ?? { images: [] })'
+find = '{ ...draft, text: "", images: [] },'
+replace = '{ ...draft, images: [] },'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
@@ -47,8 +47,8 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps ea
 [[mutant]]
 id = 'composer-ui: Discard keeps the unsent message'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),'
-replace = 'Cleared: ({ id }) => update(session, (draft) => (id === "" ? withoutMessage(draft, id) : draft)),'
+find = 'yield* update(session, (now) => withoutMessage(now, id));'
+replace = 'yield* update(session, (now) => (id === "" ? withoutMessage(now, id) : now));'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
@@ -79,7 +79,16 @@ find = '''
   features: Layer.merge(
     Layer.merge(SendButton.toLayer(SendButtonView), AttachButton.toLayer(AttachButtonView)),
     Layer.mergeAll(
-      Composer.toLayer(ComposerView).pipe(Layer.provide([drafts, panels, row, popups, stopping])),
+      Composer.toLayer(ComposerView).pipe(
+        Layer.provide([
+          drafts,
+          readingLines.pipe(Layer.provide(AtomRegistry.layer)),
+          panels,
+          row,
+          popups,
+          stopping,
+        ]),
+      ),
       MessageText.toLayer(MessageTextView),
     ),
   ),
@@ -90,7 +99,10 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends th
 [[mutant]]
 id = 'composer-ui: an image is added to pico/images only when the message is sent'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });'
+find = '''
+yield* Effect.forkIn(add(session, image, edit), scope, {
+                startImmediately: true,
+              });'''
 replace = 'void image;'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
 
@@ -111,15 +123,15 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by th
 [[mutant]]
 id = 'composer-ui: the composer keeps the images it sent'
 file = 'plugins/composer-ui/src/ui/draft.ts'
-find = '...(edit?.before ?? { text: "", images: [] })'
-replace = '...(edit?.before ?? { text: "" })'
+find = '{ ...draft, text: "", images: [] },'
+replace = '{ ...draft, text: "" },'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
 
 [[mutant]]
 id = 'composer-ui: a removed image is sent'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'Removed: ({ id }) => update(session, (draft) => withoutImage(draft, id)),'
-replace = 'Removed: () => update(session, (draft) => draft),'
+find = 'edit === undefined ? withoutImage(draft, id) : withoutEditImage(draft, edit.place, id),'
+replace = 'draft,'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'are each removed by a button named for the file, which moves the focus to the message field; a removed image is not sent and its file is given up' }
 
 [[mutant]]
@@ -146,30 +158,24 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are r
 [[mutant]]
 id = 'composer-ui: an image pico refused stays attached'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'withoutImage(draft, image.id),'
-replace = 'draft,'
+find = ', withoutImage(draft, image.id)]'
+replace = ', draft]'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
 
 [[mutant]]
 id = 'composer-ui: a refusal takes the place of the one before'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'yield* refuse(session, (before) => [...before, notAttached(image.name, message)]);'
-replace = 'yield* refuse(session, () => [notAttached(image.name, message)]);'
+find = '''                  ...before,
+'''
+replace = ''
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
 
 [[mutant]]
 id = 'composer-ui: the next send keeps the refusals'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = '''
-yield* refuse(session, () => []);
-            const id = InputId.make(yield* newUlid);
-            const message = yield* take(session, (draft) => submit(draft, id));
-'''
-replace = '''
-const id = InputId.make(yield* newUlid);
-            const message = yield* take(session, (draft) => submit(draft, id));
-            if (message === undefined) yield* refuse(session, () => []);
-'''
+find = '''yield* refuse(session, fieldOf(edit), () => []);
+            const id = InputId.make(yield* newUlid);'''
+replace = 'const id = InputId.make(yield* newUlid);'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
 
 [[mutant]]
@@ -189,15 +195,15 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'attached w
 
 [[mutant]]
 id = 'composer-ui: an unsent message does not show its images'
-file = 'plugins/composer-ui/src/ui/unsent.ts'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
 find = '''
-        images.length > 0 &&
+images.length > 0 &&
           h.div
-'''
+            .class(styles.images)'''
 replace = '''
-        false &&
+false &&
           h.div
-'''
+            .class(styles.images)'''
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'attached while pico is offline stay, show with the message that could not be sent, and are added and sent once by Retry with the same id; Discard gives the files up' }
 
 [[mutant]]
@@ -209,7 +215,7 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico 
 
 [[mutant]]
 id = 'composer-ui: a message with nothing left shows as unsent until it leaves the draft'
-file = 'plugins/composer-ui/src/ui/unsent.ts'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
 find = 'state._tag === "Sending" || !hasContent(message)'
 replace = 'state._tag === "Sending"'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico refuses only when the message is sent leave it unsent with the rest, which Retry sends; when nothing is left of the message, only the reason stays' }
@@ -269,14 +275,8 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'are refuse
 [[mutant]]
 id = 'composer-ui: a message on its way waits in the command of its composer'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = '''
-            if (message !== undefined) yield* deliver(session, message);
-          }),
-        Retried'''
-replace = '''
-            if (message !== undefined) yield* Effect.flatMap(deliver(session, message), Fiber.join);
-          }),
-        Retried'''
+find = 'Effect.forkDetach({ startImmediately: true }),'
+replace = 'Effect.forkChild({ startImmediately: true }),'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'still go with their messages in order when pico/composer-ui leaves the window while pico adds them, and their files are given up' }
 
 [[mutant]]
@@ -292,21 +292,6 @@ file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'Effect.forkDetach({ startImmediately: true }),'
 replace = 'Effect.forkIn(scope, { startImmediately: true }),'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'still go with their messages in order when pico/composer-ui leaves the window while pico adds them, and their files are given up' }
-
-[[mutant]]
-id = 'composer-ui: Enter with nothing to send keeps the refusals'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = '''
-yield* refuse(session, () => []);
-            const id = InputId.make(yield* newUlid);
-            const message = yield* take(session, (draft) => submit(draft, id));
-'''
-replace = '''
-const id = InputId.make(yield* newUlid);
-            const message = yield* take(session, (draft) => submit(draft, id));
-            if (message !== undefined) yield* refuse(session, () => []);
-'''
-catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
 
 [[mutant]]
 id = 'composer-ui: a dropped image is not attached'
@@ -440,92 +425,9 @@ catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is l
 [[mutant]]
 id = 'composer-ui: every session shows the same draft'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'get(shown).get(session) ?? get(lookup).of(session)'
-replace = '[...get(shown).values()][0] ?? get(lookup).of(session)'
+find = 'get(shown).get(session) ?? emptyDraft(session)'
+replace = '[...get(shown).values()][0] ?? emptyDraft(session)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still there when its session shows again, and another session shown meanwhile has its own' }
-
-[[mutant]]
-id = 'composer-ui: a composer given another session goes on showing the draft of the first'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '''
-  // taking: the types of the panels that took the message field's place. asking: the asks this composer made
-  // of the page for a workspace, and the one it waits for an answer to.
-  model: Schema.Struct({
-    asking: Asking,
-    modelProblem: Schema.NullOr(Schema.String),
-    taking: Schema.Array(Schema.String),
-    // The open run as the session's entries last said, and whether pico is away while the button is not Send.
-    open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
-    away: Schema.Boolean,
-    // The number of the last change of the message field whose text the draft holds.
-    seen: Schema.Finite,
-  }),
-  queries: {
-    panels: { query: PanelList, args: () => ({}) },
-    row: { query: RowList, args: () => ({}) },
-  },
-  message: ComposerMessage,
-  events: ComposerEvent,
-  reads: {
-    draft: { provider: SessionDraft, select: (_model, { session }) => session },
-    refusals: { provider: SessionRefusals, select: (_model, { session }) => session },
-    lastRow: { provider: LastRow },
-    stop: {
-      provider: RunStop,
-      select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
-    },
-  },
-}).make({
-  init: () => ({
-    asking: notAsking,
-    modelProblem: null,
-    taking: [],
-    open: null,
-    away: false,
-    seen: 0,
-  }),
-'''
-replace = '''
-  // taking: the types of the panels that took the message field's place. asking: the asks this composer made
-  // of the page for a workspace, and the one it waits for an answer to.
-  model: Schema.Struct({
-    asking: Asking,
-    modelProblem: Schema.NullOr(Schema.String),
-    taking: Schema.Array(Schema.String),
-    // The open run as the session's entries last said, and whether pico is away while the button is not Send.
-    open: Schema.NullOr(Schema.Struct({ watched: SessionId, session: SessionId, run: Seq })),
-    away: Schema.Boolean,
-    // The number of the last change of the message field whose text the draft holds.
-    seen: Schema.Finite,
-    first: SessionId,
-  }),
-  queries: {
-    panels: { query: PanelList, args: () => ({}) },
-    row: { query: RowList, args: () => ({}) },
-  },
-  message: ComposerMessage,
-  events: ComposerEvent,
-  reads: {
-    draft: { provider: SessionDraft, select: ({ first }) => first },
-    refusals: { provider: SessionRefusals, select: (_model, { session }) => session },
-    lastRow: { provider: LastRow },
-    stop: {
-      provider: RunStop,
-      select: ({ open }, { session }) => (open?.watched === session ? open.run : null),
-    },
-  },
-}).make({
-  init: ($) =>
-    $.set({
-      modelProblem: null,
-      taking: [],
-      open: null,
-      away: false,
-      seen: 0,
-      first: $.props.session,
-    }),
-'''
-catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is the one a mounted composer shows once it is given the session, with a message whose sending failed meanwhile' }
 
 [[mutant]]
 id = 'composer-ui: Retry leaves the message for another composer to send again'
@@ -537,8 +439,11 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is one for
 [[mutant]]
 id = 'composer-ui: an image is no longer added once its composer is gone'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });'
-replace = 'yield* Effect.forkChild(add(session, image), { startImmediately: true });'
+find = '''
+yield* Effect.forkIn(add(session, image, edit), scope, {
+                startImmediately: true,
+              });'''
+replace = 'yield* Effect.forkChild(add(session, image, edit), { startImmediately: true });'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'says why pico refused an image while another session showed, without the image, and keeps the others' }
 
 [[mutant]]
@@ -556,21 +461,9 @@ replace = 'draft.images.includes(image)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = "says why pico refused an image whose draft another plugin wrote anew meanwhile" }
 
 [[mutant]]
-id = 'composer-ui: a key is shown only once the window told of the change'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = '''
-        show([
-          [session, draft],
-          [draft.session, draft],
-        ]);
-'''
-replace = ''
-catcher = { test = 'plugins/ui/page/src/service/drafts/composer.test.ts', title = 'a key in the composer is in its draft and in what the composer shows in the same task, also while the device database is busy and the window has not told of the change' }
-
-[[mutant]]
 id = 'composer-ui: what another plugin changes in a draft does not show'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);'
+find = 'yield* held.listen((all) => run(follow(all)));'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows what another plugin changes in it, and goes once that plugin empties it' }
 
@@ -583,14 +476,14 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows what
 
 [[mutant]]
 id = 'composer-ui: a message whose window closed on its way is not shown'
-file = 'plugins/composer-ui/src/ui/unsent.ts'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
 find = 'state._tag === "Sending" || !hasContent(message)'
 replace = 'state._tag !== "Failed" || !hasContent(message)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows a message whose window closed before pico answered as unsent, sends it again only on Retry, with its id and image, and drops it on Discard' }
 
 [[mutant]]
 id = 'composer-ui: a message on its way shows as unsent'
-file = 'plugins/composer-ui/src/ui/unsent.ts'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
 find = 'state._tag === "Sending" || !hasContent(message)'
 replace = '!hasContent(message)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'wait for one that pico/composer-ui sent before the window loaded it again, which shows as unsent there only once it failed' }
@@ -660,14 +553,9 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits fo
 
 [[mutant]]
 id = "composer-ui: the message field does not say why nothing is sent without a model"
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '''
-                    "aria-placeholder": "Message pico",
-                    "aria-describedby": noModel,
-'''
-replace = '''
-                    "aria-placeholder": "Message pico",
-'''
+file = 'plugins/composer-ui/src/ui/bottom.ts'
+find = '"aria-describedby": noModel,'
+replace = ''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
 
 [[mutant]]
@@ -711,8 +599,8 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes to 
 
 [[mutant]]
 id = "composer-ui: the message field asks for no focus"
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '"data-autofocus": "",'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
+find = '"data-autofocus": folded ? undefined : "",'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "a message field asks for the focus, for a session pico does not have yet and for one it has" }
 
@@ -753,8 +641,8 @@ catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "keeps the 
 
 [[mutant]]
 id = 'composer-ui: the message field cannot be found by a panel'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '"data-message-field": "",'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
+find = '"data-message-field": folded ? undefined : "",'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/ask.large.test.ts', harness = 'vitest-large', title = "puts the focus in the message field, with the draft kept, when the last answer is sent" }
 
@@ -986,27 +874,29 @@ catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'shows Stoppi
 [[mutant]]
 id = "composer-ui: Stop stays pressable while pico is away"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'disabled: unavailable || (button === "Send" && noModel !== undefined),'
-replace = 'disabled: button === "Send" && noModel !== undefined,'
+find = '''
+unavailable ||
+        (button === "Send" && (noModel !== undefined || turning || line.slot?.holds === "Unsent")),'''
+replace = '(button === "Send" && (noModel !== undefined || turning || line.slot?.holds === "Unsent")),'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "is disabled while pico is away and ignores a click then, and works again once it is back" }
 
 [[mutant]]
 id = "composer-ui: a press while pico is away is sent"
 file = 'plugins/composer-ui/src/ui/row/press.ts'
-find = 'return away ? null : "Stop";'
+find = 'return $.model.away ? null : "Stop";'
 replace = 'return "Stop";'
 catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "does nothing on Stopping, and nothing on Stop while pico is away" }
 
 [[mutant]]
 id = 'composer-ui: pico is not asked whether it is away'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
 find = 'button !== "Send" &&'
 replace = 'false &&'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'is disabled while pico is away and ignores a click then, and works again once it is back' }
 
 [[mutant]]
 id = 'composer-ui: pico is asked while no Stop button is shown'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
 find = 'button !== "Send" &&'
 replace = 'true &&'
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'asks pico about nothing while no Stop button is shown' }
@@ -1087,13 +977,6 @@ file = 'plugins/composer-ui/src/ui/stopping.ts'
 find = 'Entries.useSync((entries) => entries.of(session))).pipe('
 replace = 'Entries.useSync((entries) => entries.of("01KDVDNA006WS0A7AS7VS1T42" as never))).pipe('
 catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = 'follows the session it is given: Send for one without a run, Stop for the one with' }
-
-[[mutant]]
-id = 'composer-ui: a draft moved to a new id shows empty until Drafts.all tells of the move'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'get(shown).get(session) ?? get(lookup).of(session)'
-replace = 'get(shown).get(session) ?? emptyDraft(session)'
-catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows the text of a draft that moved to a new id from the first render of that id, before Drafts.all tells of the move, and a key typed then adds to it' }
 
 [[mutant]]
 id = "composer-ui: a draft without a workspace sends without one"
@@ -1188,9 +1071,9 @@ catcher = { test = 'plugins/composer-ui/src/workspace.test.ts', title = "leaves 
 
 [[mutant]]
 id = 'composer-ui: the message field of a session pico has asks for no focus'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '"data-autofocus": "",'
-replace = '"data-autofocus": draft.start === null ? undefined : "",'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
+find = '"data-autofocus": folded ? undefined : "",'
+replace = '"data-autofocus": folded || draft.start === null ? undefined : "",'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'asks for the focus in the message field of a session that already exists' }
 
 [[mutant]]
@@ -1396,8 +1279,8 @@ catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "writes the
 [[mutant]]
 id = 'composer-ui: a typed text is not written to the draft'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'Typed: ({ text }) => update(session, (draft) => ({ ...draft, text })),'
-replace = 'Typed: () => update(session, (draft) => draft),'
+find = '? { ...draft, text }'
+replace = '? draft'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "writes the draft in the task of the key, with nothing awaited between" }
 
 [[mutant]]
@@ -1611,13 +1494,13 @@ catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "still sends o
 [[mutant]]
 id = "composer-ui: a press of Send sends nothing"
 file = 'plugins/composer-ui/src/ui/row/press.ts'
-find = 'if (button === "Send") return "Send";'
-replace = 'if (button === "Send") return null;'
+find = 'if (buttonFor($) === "Send") return "Send";'
+replace = 'if (buttonFor($) === "Send") return null;'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends the message to its session with a ULID when the user clicks Send, and clears the field" }
 
 [[mutant]]
 id = "composer-ui: a form submit sends"
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
 find = '.on("submit", ComposerMessage.Ignored(), { preventDefault: true })'
 replace = '.on("submit", ComposerMessage.Submitted(), { preventDefault: true })'
 catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "sends nothing for a form submit that no press made" }
@@ -1681,15 +1564,17 @@ catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "tells the v
 [[mutant]]
 id = "composer-ui: the send view is not told why it is disabled"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '...(noModel === undefined ? {} : { describedBy: noModel }),'
+find = '...(describedBy === undefined ? {} : { describedBy }),'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "tells the view whether the draft is empty and whether Send can be pressed, and names the note that says why not" }
 
 [[mutant]]
 id = "composer-ui: the send view is not told it is disabled"
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'disabled: unavailable || (button === "Send" && noModel !== undefined),'
-replace = 'disabled: unavailable,'
+find = '''
+unavailable ||
+        (button === "Send" && (noModel !== undefined || turning || line.slot?.holds === "Unsent")),'''
+replace = 'unavailable,'
 catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "tells the view whether the draft is empty and whether Send can be pressed, and names the note that says why not" }
 
 [[mutant]]
@@ -1838,7 +1723,7 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "moves th
 
 [[mutant]]
 id = 'composer-ui: a message the session holds moves the focus when it clears itself'
-file = 'plugins/composer-ui/src/ui/unsent.ts'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
 find = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => cleared(id))))'
 replace = '.onMount(Recorded({ session, id }).pipe(Mount.map(() => discarded(id))))'
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "leaves the focus where the user has it when the session holds the message" }
@@ -1859,7 +1744,7 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = 'goes to 
 
 [[mutant]]
 id = 'composer-ui: the bottom row has no test id'
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
 find = '.attr("data-testid", "composer-ui/row")'
 replace = '.attr("data-testid", "")'
 catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "gives an item the session of its composer" }
@@ -1867,72 +1752,51 @@ catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "gives an item
 [[mutant]]
 id = 'composer-ui: an edited message is sent without taking the edited one back'
 file = 'plugins/composer-ui/src/ui/draft.ts'
-find = '...(edit !== undefined && { replaces: edit.input }),'
+find = 'continues: { after, at: { place, from: edit.from } },'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "takes the edited input back and then sends the new message, and the field gets back what it held before the edit" }
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "takes the entry before the edited message back and then sends the new message" }
 
 [[mutant]]
 id = 'composer-ui: a retry forgets the input to take back'
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = 'const message = { ...held, state: DraftMessageState.Sending() };'
 replace = 'const message = { id: held.id, text: held.text, images: held.images, state: DraftMessageState.Sending() };'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "sends no message while the take-back fails, shows it as unsent, and Retry takes back and sends once with the same id" }
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "sends no message while the take-back fails, shows the edit as unsent in its place, and Retry takes back and sends once with the same id" }
 
 [[mutant]]
-id = 'composer-ui: an edited message is sent before its take-back'
+id = 'composer-ui: an edited message is sent without its take-back'
 file = 'plugins/composer-ui/src/ui/sending.ts'
-find = 'if (replaces !== undefined) {'
+find = 'if (continues !== undefined) {'
 replace = 'if (false) {'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "takes the edited input back and then sends the new message, and the field gets back what it held before the edit" }
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "takes the entry before the edited message back and then sends the new message" }
 
 [[mutant]]
 id = 'composer-ui: a message that is no longer in the session looks sent'
 file = 'plugins/composer-ui/src/ui/sending.ts'
 find = 'if (taken._tag === "NotAPlace")'
 replace = 'if (taken._tag === "none")'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows a message that is no longer in the session as unsent, and sends nothing" }
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "shows an edit whose place is no longer in the session as unsent, and sends nothing" }
 
 [[mutant]]
 id = 'composer-ui: an image the session holds is uploaded again'
 file = 'plugins/composer-ui/src/ui/uploads.ts'
 find = 'if (image.sent !== undefined) return Effect.succeed(image.sent);'
 replace = ''
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "sends the image the session already holds by its reference, with no upload, and shows it in the field" }
-
-[[mutant]]
-id = 'composer-ui: a panel takes the field while an edit is open'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'draft.edit === undefined &&'
-replace = 'true &&'
-catcher = { test = 'plugins/composer-ui/src/panels.test.ts', title = "keeps the message field while an edit is open, whatever panel takes its place, and lets the panel take it once the edit is over" }
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "sends the image the session already holds by its reference with no upload, and draws it from what pico/images/read answers" }
 
 [[mutant]]
 id = 'composer-ui: the thumbnail of an image the session holds is left empty'
 file = 'plugins/composer-ui/src/ui/device.ts'
 find = 'if (sent === null) return;'
 replace = 'return;'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "draws the image the session already holds from what pico/images/read answers, and keeps asking each second while pico is away" }
-
-[[mutant]]
-id = 'composer-ui: the thumbnail of a held image gives up while pico is away'
-file = 'plugins/composer-ui/src/ui/device.ts'
-find = 'while: ({ _tag }) => _tag === "Offline",'
-replace = 'while: () => false,'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "draws the image the session already holds from what pico/images/read answers, and keeps asking each second while pico is away" }
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "sends the image the session already holds by its reference with no upload, and draws it from what pico/images/read answers" }
 
 [[mutant]]
 id = "composer-ui: a file pasted into the form is not attached"
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))),'
-replace = 'PastedFiles().pipe(Mount.map(() => ComposerMessage.Attached({ files: [] }))),'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
+find = '.onMount(PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))))'
+replace = '.onMount(PastedFiles().pipe(Mount.map(() => ComposerMessage.Attached({ files: [] }))))'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up" }
-
-[[mutant]]
-id = 'composer-ui: an edit goes on after the edited message instead of the entry before it'
-file = 'plugins/composer-ui/src/ui/sending.ts'
-find = 'after: before.seq,'
-replace = 'after: replaces,'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = 'takes the edited input back and then sends the new message, and the field gets back what it held before the edit' }
 
 [[mutant]]
 id = 'composer-ui: a thumbnail does not say the name of its file'
@@ -1957,17 +1821,10 @@ catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its 
 
 [[mutant]]
 id = "composer field: the field is not told which ids its draft had before"
-file = 'plugins/composer-ui/src/ui/composer.ts'
+file = 'plugins/composer-ui/src/ui/bottom.ts'
 find = 'earlier: draft.earlier ?? [],'
 replace = 'earlier: [],'
 catcher = { test = 'plugins/composer-ui/src/editor.test.ts', title = "keeps its text and undo when its draft moves to another id" }
-
-[[mutant]]
-id = 'composer-ui: an edit of a seq that is no entry of the session is sent after the newest entry'
-file = 'plugins/composer-ui/src/ui/sending.ts'
-find = 'edited?.seq !== replaces || before === undefined'
-replace = 'before === undefined'
-catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows an edit of a seq past the session's end as unsent, takes nothing back and sends nothing" }
 
 [[mutant]]
 id = "composer field: an open popup keeps asking for the session its draft moved from"
@@ -1980,3 +1837,163 @@ replace = '''
         }
         if (!takesDraft'''
 catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks for the rows of the session its draft moved to, with the same text and the popup open" }
+[[mutant]]
+id = 'composer-ui: a message the session holds stays among the unsent'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),'
+replace = 'Cleared: ({ id }) => update(session, (draft) => (id === "" ? withoutMessage(draft, id) : draft)),'
+catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'drops such a message once the session holds it' }
+
+[[mutant]]
+id = 'composer-ui: an edit goes on after no entry'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'const after = from === undefined ? undefined : yield* lines.before(session, from);'
+replace = 'const after = from === undefined ? undefined : Seq.make(0);'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "sends the edit after the entry directly before its message, and the bottom Send is off while an edit that failed is unsent" }
+
+[[mutant]]
+id = 'composer-ui: an edit with no entry before its message is sent as a new message'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'if (from !== undefined && after === undefined) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "keeps the edit of the first message and says why, as no entry comes before it to go on from" }
+
+[[mutant]]
+id = 'composer-ui: Enter at the bottom sends while an unsent version is in its place'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'if (edit === undefined && line?.slot?.holds._tag === "Unsent") return;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "sends the edit after the entry directly before its message, and the bottom Send is off while an edit that failed is unsent" }
+
+[[mutant]]
+id = 'composer-ui: the bottom Send is on while an unsent version is in its place'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'turning || line.slot?.holds === "Unsent"'
+replace = 'turning'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "sends the edit after the entry directly before its message, and the bottom Send is off while an edit that failed is unsent" }
+
+[[mutant]]
+id = 'composer-ui: a refused image of an edit is looked for at the bottom'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'withoutEditImage(draft, edit.place, image.id),'
+replace = 'withoutImage(draft, image.id),'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "takes a refused image off the edit it was attached to, and says why in the edit's composer and not at the bottom" }
+
+[[mutant]]
+id = 'composer-ui: the send button takes no version to go on from'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'noModel ?? (edit === undefined && line.version !== null ? continuesId(session) : undefined);'
+replace = 'noModel;'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "says Continues version 1 beside Send, describes the button by it, and shows a pager at the end of a conversation whose last message was taken back" }
+
+[[mutant]]
+id = 'composer-ui: the field says nothing on Escape'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (event.key === "Escape" && !typing) emit("escaped", {});'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "drops an edit that Escape leaves unchanged and keeps one that it leaves changed" }
+
+[[mutant]]
+id = 'composer-ui: an edit with a removed image keeps it'
+file = 'plugins/composer-ui/src/ui/slot/images.ts'
+find = '.on("click", ComposerMessage.Removed({ id: image.id }))'
+replace = '.on("click", ComposerMessage.Ignored())'
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "takes the image off an edit with its remove button, and sends the edit without it" }
+
+[[mutant]]
+id = 'composer-ui: an edit that Escape leaves as the message said is kept'
+file = 'plugins/composer-ui/src/ui/slot/line.ts'
+find = 'return { text: data?.text ?? "", images: data?.images?.length ?? 0 };'
+replace = 'return { text: "", images: 0 };'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "drops an edit that Escape leaves unchanged and keeps one that it leaves changed" }
+
+[[mutant]]
+id = 'composer-ui: Discard keeps the edit'
+file = 'plugins/composer-ui/src/ui/slot/slot.ts'
+find = '.on("click", ComposerMessage.Dropped())'
+replace = '.on("click", ComposerMessage.Ignored())'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "gives the focus to Edit of the message when its edit is discarded" }
+
+[[mutant]]
+id = 'composer-ui: the bottom button stops the run of another version'
+file = 'plugins/composer-ui/src/ui/row/press.ts'
+find = 'open?.watched === session && line.live ? open.run : null'
+replace = 'open?.watched === session ? open.run : null'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "does not stop the run of version 2 from the bottom button while version 1 shows" }
+
+[[mutant]]
+id = 'composer-ui: Retry does not tell the window the message was sent'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = "// The window may have turned since the send: the conversation shows once the input is held.\n            if (message.continues !== undefined) yield* lines.sent(session, id);"
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "shows the conversation when B2 arrives after Retry of a failed B2 that the window turned away from and back to" }
+
+[[mutant]]
+id = 'composer-ui: Retry takes back while another message takes back'
+file = 'plugins/composer-ui/src/ui/draft.ts'
+find = '|| turnsElsewhere(draft, message)'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/retry.test.ts', title = "sends a failed message again, and leaves it alone while another message that takes the conversation back is on its way" }
+
+[[mutant]]
+id = 'composer-ui: Retry above the field is on while another message takes back'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
+find = '.attrs({ type: "button", disabled: waiting ? "" : undefined })'
+replace = '.attrs({ type: "button" })'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "keeps Retry of a failed message off while another one that takes the conversation back is on its way" }
+
+[[mutant]]
+id = 'composer-ui: the edit of a message does not take the focus as it is drawn'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = 'if (args.focus) view.focus();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "has the edit focused with the caret after its text once the microtasks of the click on Edit have run" }
+
+[[mutant]]
+id = 'composer-ui field: a field that gets the focus from the page keeps the selection of the browser'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '''                    editor.focus();
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "puts the caret of the draft at the bottom back at its end in the task of the press on the kept draft" }
+
+[[mutant]]
+id = 'composer-ui refusals: a refusal of an edit shows under every field of the session'
+file = 'plugins/composer-ui/src/ui/refusals.ts'
+find = '''edit === undefined ? "bottom" : `edit ${edit.place ?? "first"}`'''
+replace = '''"bottom"'''
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "shows what an edit refused under that edit only, and not under the field at the bottom" }
+
+[[mutant]]
+id = 'composer-ui uploads: an upload that pico stopped before it answered drops the image'
+file = 'plugins/composer-ui/src/ui/uploads.ts'
+find = '''failed._tag === "Failed" && failed.mayHaveRun === true'''
+replace = '''false'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "that pico stopped before it answered stay attached with no line, as pico may have kept them, and go on being sent" }
+
+[[mutant]]
+id = 'composer-ui css: the row of an edit sits off the pager of the message'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''  margin-top: 2px;
+  margin-inline-end: -7px;'''
+replace = '''  margin-top: 5px;
+  margin-inline-end: -4px;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'composer-ui css: an edit is 30 px narrower than a bubble of the same text'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''max-width: calc(78% + 30px);'''
+replace = '''max-width: 78%;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a message of 1,000 letters" }
+
+[[mutant]]
+id = 'composer-ui css: the field of an edit scrolls inside itself'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''.slotField {
+  display: block;'''
+replace = '''.slotField {
+  max-height: 260px;
+  overflow-y: auto;
+  display: block;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a message of 1,000 letters" }

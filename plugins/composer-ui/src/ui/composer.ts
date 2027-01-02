@@ -8,13 +8,13 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Composer, ComposerEvent, PanelView } from "../api.ts";
-import { PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
 import { Asking, AnswerShown, answered, nextAsk, notAsking, waitingIn } from "./asking.ts";
-import { asksForWorkspace, needsModel } from "./draft.ts";
-import { MessageEditor, MessageField } from "./field/editor.ts";
-import { icon } from "@usepico/ui/client";
-import { thumbnail } from "./device.ts";
+import { asksForWorkspace, needsModel, isTurning } from "./draft.ts";
+import { editAt } from "@usepico/ui/client";
+import { SessionShown } from "./slot/line.ts";
+import { Recorded } from "./device.ts";
+import { fieldOf } from "./refusals.ts";
 import {
   Change,
   ChangeDraft,
@@ -23,15 +23,13 @@ import {
   SessionDraft,
   SessionRefusals,
 } from "./drafts.ts";
-import { unsentMessages } from "./unsent.ts";
+import { Field, bottomForm, continuesId } from "./bottom.ts";
+import { slotView } from "./slot/slot.ts";
+import { unsentMessages } from "./slot/unsent.ts";
 import { Absent, PanelList } from "./panels.ts";
 import { LastRow, RowList } from "./row/list.ts";
-import { rowGroups } from "./row/groups.ts";
-import { pressOf } from "./row/press.ts";
-import { buttonOf } from "./run.ts";
-import { StopRun, WatchLink, WatchRun } from "./stopping.ts";
-
-const Field = Html.ref("Field", "div");
+import { buttonFor, pressOf } from "./row/press.ts";
+import { StopRun, WatchRun } from "./stopping.ts";
 
 export const ComposerView = Html.component({
   name: "Composer",
@@ -56,7 +54,11 @@ export const ComposerView = Html.component({
   events: ComposerEvent,
   reads: {
     draft: { provider: SessionDraft, select: (_model, { session }) => session },
-    refusals: { provider: SessionRefusals, select: (_model, { session }) => session },
+    refusals: {
+      provider: SessionRefusals,
+      select: (_model, { session }) => session,
+    },
+    line: { provider: SessionShown, select: (_model, { session }) => session },
     lastRow: { provider: LastRow },
     stop: {
       provider: RunStop,
@@ -92,21 +94,53 @@ export const ComposerView = Html.component({
         taking: [...$.model.taking.filter((type) => type !== message.type), message.type],
       });
     if (message._tag === "PanelFailed" || message._tag === "PanelGave") {
-      return $.evolve({ taking: $.model.taking.filter((type) => type !== message.type) });
+      return $.evolve({
+        taking: $.model.taking.filter((type) => type !== message.type),
+      });
     }
     if (message._tag === "Ignored") return $.model;
+    // The bottom field folds while an edit is open, and attach and paste then go to the edit.
+    const folded = $.props.edit === undefined && $.reads.line.slot?.holds === "Editing";
+    const edit =
+      $.props.edit ??
+      (folded && $.reads.line.slot !== null ? { place: $.reads.line.slot.place } : undefined);
+    const about = edit === undefined ? {} : { edit };
+    if (message._tag === "Escaped") {
+      const held =
+        $.props.edit === undefined ? undefined : editAt($.reads.draft, $.props.edit.place);
+      const { slot } = $.reads.line;
+      if (held === undefined || slot === null) return $.model;
+      const unchanged =
+        held.text === slot.text &&
+        held.images.length === slot.images &&
+        held.images.every((image) => image.sent !== undefined);
+      return $.run(
+        ChangeDraft.make({
+          session: $.props.session,
+          change: unchanged ? Change.Dropped() : Change.Left(),
+          ...about,
+        }),
+      );
+    }
     if (message._tag === "Written") return $.evolve({ seen: Math.max($.model.seen, message.n) });
     if (message._tag === "Typed")
       return $.run(
         ChangeDraft.make({
           session: message.session,
           change: Change.Typed({ text: message.text }),
+          ...about,
         }).pipe(Command.map(() => ComposerMessage.Written({ n: message.n }))),
       );
     if (message._tag === "Answered") {
       const ended = $.evolve({ asking: answered($.model.asking) });
       return message.outcome === "chosen"
-        ? ended.run(ChangeDraft.make({ session: $.props.session, change: Change.Submitted() }))
+        ? ended.run(
+            ChangeDraft.make({
+              session: $.props.session,
+              change: Change.Submitted(),
+              ...about,
+            }),
+          )
         : ended;
     }
     if (message._tag === "Submitted" && asksForWorkspace($.reads.draft)) {
@@ -122,7 +156,8 @@ export const ComposerView = Html.component({
     const changed = $.run(
       ChangeDraft.make({
         session: $.props.session,
-        change: message._tag === "Discarded" ? Change.Cleared({ id: message.id }) : message,
+        change: message._tag === "Discarded" ? Change.Dismissed({ id: message.id }) : message,
+        ...about,
       }),
     );
     return message._tag === "Removed" || message._tag === "Retried" || message._tag === "Discarded"
@@ -130,15 +165,22 @@ export const ComposerView = Html.component({
       : changed;
   },
   view: (h, { asking, modelProblem, taking, open, away, seen }) => {
-    const { draft, refusals, stop } = h.reads;
+    const { draft, stop, line } = h.reads;
     const listed = AsyncResult.getOrElse(h.queries.panels, () => []);
     const items = AsyncResult.getOrElse(h.queries.row, () => h.reads.lastRow);
-    const takenOver = draft.edit === undefined && listed.some(({ type }) => taking.includes(type));
-    const { session, answer } = h.props;
+    const { session, answer, edit } = h.props;
+    const refusals = h.reads.refusals.get(fieldOf(edit)) ?? [];
+    const folded = edit === undefined && line.slot?.holds === "Editing";
+    // The panels draw for the bottom composer alone, and none takes the field's place while an older
+    // version or an edit shows.
+    const takenOver =
+      edit === undefined && line.live && listed.some(({ type }) => taking.includes(type));
     const started = draft.start !== null ? "" : undefined;
-    const run = open?.watched === session ? open.run : null;
-    const stopped = stop === null ? run : null;
-    const button = buttonOf(draft, run, stopped);
+    const button = buttonFor({
+      props: h.props,
+      model: { open, away },
+      reads: { draft, stop, line },
+    });
     const unavailable = button === "Stopping" || (button === "Stop" && away);
     const root = h.div
       .class(styles.root)
@@ -146,24 +188,58 @@ export const ComposerView = Html.component({
       .onMount(
         WatchRun({ session }).pipe(
           Mount.map((watched) =>
-            ComposerMessage.RunChanged({ watched: watched.session, run: watched.run }),
+            ComposerMessage.RunChanged({
+              watched: watched.session,
+              run: watched.run,
+            }),
           ),
         ),
       );
     const noModel = needsModel(draft) ? h.id("no-model") : undefined;
+    // A message that turns the conversation is on its way, or the slot on screen holds one that is not
+    // in the session: the next send would take the wrong line back.
+    const turning = isTurning(draft);
+    const describedBy =
+      noModel ?? (edit === undefined && line.version !== null ? continuesId(session) : undefined);
     const sendProps = {
       session,
       state: button,
       empty: draft.text.trim() === "" && draft.images.length === 0,
-      disabled: unavailable || (button === "Send" && noModel !== undefined),
-      ...(noModel === undefined ? {} : { describedBy: noModel }),
+      disabled:
+        unavailable ||
+        (button === "Send" && (noModel !== undefined || turning || line.slot?.holds === "Unsent")),
+      ...(describedBy === undefined ? {} : { describedBy }),
     };
+    if (edit !== undefined)
+      return slotView(h, {
+        session,
+        edit,
+        draft,
+        refusals,
+        turning,
+        seen,
+        announced: line.announced,
+      });
     return FileDrop.FileDrop(h, {
       key: "drop",
       props: { multiple: true },
       onEmit: ({ files }) => ComposerMessage.Attached({ files }),
       view: (drop) =>
         drop.root(root).children(
+          ...draft.messages.flatMap(({ id, continues }) =>
+            continues === undefined
+              ? []
+              : [
+                  h.span
+                    .key(`recorded ${id}`)
+                    .class(styles.hidden)
+                    .onMount(
+                      Recorded({ session, id }).pipe(
+                        Mount.map(() => ComposerMessage.Cleared({ id })),
+                      ),
+                    ),
+                ],
+          ),
           ...unsentMessages(h, {
             session,
             draft,
@@ -172,6 +248,7 @@ export const ComposerView = Html.component({
             discarded: (id) => ComposerMessage.Discarded({ id }),
           }),
           refusals.length > 0 &&
+            !folded &&
             h.div
               .class(styles.refusals)
               .attr("role", "alert")
@@ -204,91 +281,17 @@ export const ComposerView = Html.component({
                 ),
               ),
           !takenOver &&
-            h.form
-              .class(styles.composer)
-              .attr("data-testid", "composer-ui/form")
-              .on("submit", ComposerMessage.Ignored(), { preventDefault: true })
-              .onMount(
-                PastedFiles().pipe(Mount.map((files) => ComposerMessage.Attached({ files }))),
-              )
-              .children(
-                draft.images.length > 0 &&
-                  h.ul
-                    .class(styles.images)
-                    .attr("aria-label", "Attached images")
-                    .children(
-                      ...draft.images.map((image) =>
-                        h.li
-                          .key(image.id)
-                          .class(styles.attached)
-                          .children(
-                            thumbnail(h, session, image),
-                            h.button
-                              .class(styles.remove)
-                              .attr("type", "button")
-                              .attr("aria-label", `Remove ${image.name}`)
-                              .on("click", ComposerMessage.Removed({ id: image.id }))
-                              .children(icon(h, "x", styles.icon)),
-                          ),
-                      ),
-                    ),
-                MessageField(h)
-                  // Html.ref names only the tags of HTMLElementTagNameMap, and a custom element's node is an HTMLElement.
-                  .ref(Field as never)
-                  .class(styles.field)
-                  .attrs({
-                    role: "textbox",
-                    "aria-multiline": "true",
-                    "aria-label": "Message",
-                    "aria-placeholder": "Message pico",
-                    "aria-describedby": noModel,
-                    "data-message-field": "",
-                    "data-testid": "composer-ui/field",
-                    "data-autofocus": "",
-                  })
-                  .on("typed", ({ session, text, n }) =>
-                    ComposerMessage.Typed({ session, text, n }),
-                  )
-                  .on("entered", ({ held }) =>
-                    held ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
-                  )
-                  .onMount(
-                    MessageEditor({
-                      session,
-                      earlier: draft.earlier ?? [],
-                      text: draft.text,
-                      seen,
-                    }),
-                  ),
-                h.div
-                  .class(styles.row)
-                  .attr("data-testid", "composer-ui/row")
-                  .children(
-                    ...rowGroups(h, {
-                      items,
-                      session,
-                      button,
-                      sendProps,
-                      pressed: ComposerMessage.Pressed(),
-                      attached: (files) => ComposerMessage.Attached({ files }),
-                      reported: (problem) => ComposerMessage.ModelReported({ problem }),
-                    }),
-                    button !== "Send" &&
-                      h.span
-                        .key(session)
-                        .class(styles.hidden)
-                        .onMount(
-                          WatchLink({ session }).pipe(
-                            Mount.map((gone) => ComposerMessage.LinkChanged({ away: gone })),
-                          ),
-                        ),
-                  ),
-                noModel !== undefined &&
-                  h.p
-                    .class(styles.note)
-                    .attr("id", noModel)
-                    .children("Select a model to send the first message."),
-              ),
+            bottomForm(h, {
+              session,
+              draft,
+              line,
+              folded,
+              items,
+              button,
+              sendProps,
+              noModel,
+              seen,
+            }),
         ),
     });
   },

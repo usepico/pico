@@ -5,7 +5,7 @@ id = 'ui client: Daemon has another service key than the window provides'
 file = 'plugins/ui/src/daemon.ts'
 find = '>()("pico/ui/Daemon") {}'
 replace = '>()("pico/ui/Client") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: the client entry exports a second value'
@@ -13,14 +13,14 @@ file = 'plugins/ui/src/client.ts'
 find = 'export * as UiPlugin from "./ui-plugin.ts";'
 replace = '''export * as UiPlugin from "./ui-plugin.ts";
 export const version = 1;'''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout has another service key than the window provides'
 file = 'plugins/ui/src/tabs/layout.ts'
 find = '>()("pico/ui/Layout", {'
 replace = '>()("pico/ui/Opener", {'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout.open sends props as their type, not encoded'
@@ -98,7 +98,7 @@ id = 'ui client: Loaded has another service key than the window provides'
 file = 'plugins/ui/src/loaded.ts'
 find = '>()("pico/ui/Loaded") {}'
 replace = '>()("pico/ui/Plugins") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops a plugin's replaces"
@@ -161,7 +161,7 @@ id = 'ui client: Entries has another service key than the window provides'
 file = 'plugins/ui/src/entries.ts'
 find = '>()("pico/ui/Entries") {}'
 replace = '>()("pico/ui/Sessions") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops the sidebars"
@@ -175,7 +175,7 @@ id = 'ui client: Drafts has another service key than the window provides'
 file = 'plugins/ui/src/drafts.ts'
 find = '>()("pico/ui/Drafts") {}'
 replace = '>()("pico/ui/Unsent") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: Command+Control is Mod on a Mac"
@@ -210,7 +210,7 @@ id = "ui client: Tabs has another key than the window provides it under"
 file = 'plugins/ui/src/tabs/tabs.ts'
 find = '"pico/ui/Tabs"'
 replace = '"pico/ui/Tab"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui plugin: the openers a plugin defines are dropped"
@@ -233,14 +233,14 @@ find = '''
 export { FolderDialog } from "./system/folder-dialog.ts";
 '''
 replace = ''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: FolderDialog has another key than the window provides it under'
 file = 'plugins/ui/src/system/folder-dialog.ts'
 find = '"pico/ui/FolderDialog"'
 replace = '"pico/ui/Folder"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: a plugin cannot open a file in the system'
@@ -249,14 +249,14 @@ find = '''
 export { OpenFile } from "./system/open-file.ts";
 '''
 replace = ''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: OpenFile has another key than the window provides it under'
 file = 'plugins/ui/src/system/open-file.ts'
 find = '"pico/ui/OpenFile"'
 replace = '"pico/ui/Open"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: a shell that says nothing about opening files can open them'
@@ -501,7 +501,7 @@ id = 'ui client: Arrivals has another service key than the window provides'
 file = 'plugins/ui/src/tabs/arrivals.ts'
 find = '"pico/ui/Arrivals"'
 replace = '"pico/ui/Places"'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: a tab is given a place where the window gives none'
@@ -550,7 +550,7 @@ id = 'ui new-tab: the requests are read under another key'
 file = 'plugins/ui/src/tabs/new-tab.ts'
 find = '"pico/ui/NewTabRequests",'
 replace = '"pico/ui/NewTabRequest",'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui theme: the shadow of a floating layer is white in dark'
@@ -727,7 +727,7 @@ id = 'ui client: Copies has another service key than the window provides'
 file = 'plugins/ui/src/copies.ts'
 find = '>()("pico/ui/Copies") {}'
 replace = '>()("pico/ui/Kept") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui icons: the arrow-down icon points up'
@@ -746,54 +746,56 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = '
 [[mutant]]
 id = 'ui drafts: editing the message already in edit starts over'
 file = 'plugins/ui/src/drafts.ts'
-find = 'draft.edit?.input === input'
-replace = 'false'
-catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the first thing the field held when another message is edited, and changes nothing for the same one" }
+find = '''
+editAt(draft, edit.place) === undefined &&
+  !draft.messages.some(({ continues }) => continues?.at?.place === edit.place)
+    ? { ...draft, edits:'''
+replace = '''
+true
+    ? { ...draft, edits:'''
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the edit already at a place, also when another version of the message is edited" }
 
 [[mutant]]
-id = 'ui drafts: editing another message forgets what the field held'
+id = 'ui drafts: editing another message forgets the edits already held'
 file = 'plugins/ui/src/drafts.ts'
-find = 'before: draft.edit?.before ?? { text: draft.text, images: draft.images }'
-replace = 'before: { text: draft.text, images: draft.images }'
-catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the first thing the field held when another message is edited, and changes nothing for the same one" }
+find = '? { ...draft, edits: [...(draft.edits ?? []), edit] }'
+replace = '? { ...draft, edits: [edit] }'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the field as it is and holds each edit apart" }
 
 [[mutant]]
 id = 'ui drafts: the edit starts without keeping the field'
 file = 'plugins/ui/src/drafts.ts'
-find = 'edit: { input, before:'
-replace = 'edit: { input, before: { text: "", images: [] }, _was:'
-catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "puts the message in the field and keeps what the field held" }
+find = '? { ...draft, edits: [...(draft.edits ?? []), edit] }'
+replace = '? { ...draft, text: edit.text, edits: [...(draft.edits ?? []), edit] }'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the field as it is and holds each edit apart" }
 
 [[mutant]]
-id = 'ui drafts: cancelling without an edit changes the draft'
+id = 'ui drafts: cancelling an edit drops the oldest edit, whatever its place'
 file = 'plugins/ui/src/drafts.ts'
-find = 'if (draft.edit === undefined) return draft;'
-replace = 'if (false) return draft;'
-catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "puts back what the field held when the edit is cancelled, and changes nothing without an edit" }
+find = 'const left = (edits ?? []).filter((edit) => edit.place !== place);'
+replace = 'const left = (edits ?? []).slice(1);'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "drops one edit and the edits key with the last, and changes nothing for a place without one" }
 
 [[mutant]]
 id = 'ui drafts: cancelling keeps the images of the edit'
 file = 'plugins/ui/src/drafts.ts'
-find = 'return { ...rest, text: edit.before.text, images: edit.before.images };'
-replace = 'return { ...rest, text: edit.before.text, images: rest.images };'
-catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "puts back what the field held when the edit is cancelled, and changes nothing without an edit" }
+find = 'return left.length === 0 ? rest : { ...rest, edits: left };'
+replace = 'return { ...rest, edits: left };'
+catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "drops one edit and the edits key with the last, and changes nothing for a place without one" }
 
 [[mutant]]
 id = 'ui drafts: a draft with an edit is blank'
 file = 'plugins/ui/src/drafts.ts'
-find = '''images.length === 0 && messages.length === 0 && edit === undefined;
-
-export interface'''
-replace = '''images.length === 0 && messages.length === 0;
-
-export interface'''
+find = 'text.trim() === "" && images.length === 0 && messages.length === 0 && edits.length === 0;'
+replace = 'text.trim() === "" && images.length === 0 && messages.length === 0;'
 catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "is not empty or blank while it holds an edit, whatever the field says" }
 
 [[mutant]]
 id = 'ui drafts: a draft with an edit is empty'
 file = 'plugins/ui/src/drafts.ts'
-find = '''  messages.length === 0 &&
-  edit === undefined;'''
+find = '''
+  messages.length === 0 &&
+  edits.length === 0;'''
 replace = '  messages.length === 0;'
 catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "is not empty or blank while it holds an edit, whatever the field says" }
 
@@ -829,7 +831,7 @@ find = '''
 export { TabPlace } from "./tabs/place.ts";
 '''
 replace = ''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, openEdit, closeEdit, changeEdit, editAt, imagesOfDraft, Lines, View, pagerOf, tailSeq, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui frame: a scroll report has no reader flag'
@@ -898,6 +900,104 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "puts a page back at its place when it grows after it has loaded, until its reader scrolls it elsewhere" }
 
 [[mutant]]
+id = 'ui lines: a conversation ending at a place whose versions are off the line shows the slot only of an unsent message'
+file = 'plugins/ui/src/lines.ts'
+find = 'const slot = tail.length === 0 ? null : slotOf(tree.tip);'
+replace = 'const slot = tail.length === 0 || unsentAt(tree.tip) === undefined ? null : slotOf(tree.tip);'
+catcher = { test = 'plugins/ui/src/lines.test.ts', title = "shows the slot of an edit at the end of a conversation whose message was taken back, so the pager counts only slots on screen" }
+
+[[mutant]]
+id = 'ui lines: a seq the conversation holds turns the window to a version'
+file = 'plugins/ui/src/lines.ts'
+find = 'if (lineOf(entries).some((entry) => entry.seq === seq)) return View.Conversation();'
+replace = ''
+catcher = { test = 'plugins/ui/src/lines.test.ts', title = "finds the view that holds an entry: a version for one the conversation left out, the conversation for one it holds" }
+
+[[mutant]]
+id = 'ui lines: the pager of an edit does not say it is not sent'
+file = 'plugins/ui/src/lines.ts'
+find = 'draft: slots[at]?.input === "draft",'
+replace = 'draft: false,'
+catcher = { test = 'plugins/ui/src/lines.test.ts', title = "shows the slot of an edit at the end of a conversation whose message was taken back, so the pager counts only slots on screen" }
+
+[[mutant]]
+id = 'ui lines: each reader computes the line of a session itself'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'Stream.share('
+replace = 'Effect.succeed('
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "are computed once for a session, however many readers it has, and all of them get the line the window turns to" }
+
+[[mutant]]
+id = 'ui lines: the entry before a message is the seq before it'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'treeOf(held.get(session) ?? []).before(from)'
+replace = '(from - 1) as Seq'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "answers the entry before a message from the entries it holds, and none for a seq that is no message" }
+
+[[mutant]]
+id = 'ui lines: an entry of an older version does not turn the window to it'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'if (view === null) return false;'
+replace = 'return false;'
+catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "turns to the version that holds the seq it is asked to show, when the conversation left it out" }
+
+[[mutant]]
+id = 'ui: an edit opens at a place that holds an unsent message'
+file = 'plugins/ui/src/drafts.ts'
+find = '!draft.messages.some(({ continues }) => continues?.at?.place === edit.place)'
+replace = 'true'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "turns to the unsent message, and opens no edit, when Edit is pressed at its place" }
+
+[[mutant]]
+id = 'ui: a place with a message on its way counts as free'
+file = 'plugins/ui/src/lines.ts'
+find = 'sending: unsentAt(place)?.state._tag === "Sending",'
+replace = 'sending: false,'
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "shows no Edit under a message whose place has a version on its way" }
+
+[[mutant]]
+id = 'ui lines: a reader that comes late starts from the conversation'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'window: yield* SubscriptionRef.get(window),'
+replace = 'window: conversationWindow,'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "shows a reader that comes after the last one left the version the window was turned to, as its first line" }
+
+[[mutant]]
+id = 'ui lines: a closed session keeps its line'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'latest.delete(session);'
+replace = 'void session;'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "forgets the line and the entries of a session once no reader holds its line" }
+
+[[mutant]]
+id = 'ui lines: a turn to a version of the conversation is stored as that version'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'lineOf(held.get(session) ?? []).some((entry) => entry.seq === view.input)'
+replace = 'false'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "stores the conversation when the window turns to a version that the conversation holds" }
+
+[[mutant]]
+id = 'ui lines: a link to an older version asks once before the entries are there'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'Stream.filter(() => held.get(session)?.some((e) => e.seq === seq) === true),'
+replace = 'Stream.filter(() => true),'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "turns to a version once the entries that hold the seq arrive" }
+
+[[mutant]]
+id = 'ui lines: a turn leaves the line of the attached registries to the line stream'
+file = 'plugins/ui/src/live/lines.ts'
+find = 'return Effect.andThen(SubscriptionRef.set(window, now), refresh(session));'
+replace = 'return SubscriptionRef.set(window, now);'
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "sets the line of an attached registry in the task of a turn, and not only once the line stream has caught up" }
+
+[[mutant]]
+id = 'ui shown lines: a reader of a part of the line draws again for the same data'
+file = 'plugins/ui/src/live/shown.ts'
+find = 'JSON.stringify(before) === JSON.stringify(next)'
+replace = 'false'
+catcher = { test = 'plugins/ui/src/live/shown.test.ts', title = "gives back the value it gave for a key when the new one is the same data, and the new one otherwise" }
+
+[[mutant]]
 id = "ui frame: a finger on a page that is too short for its place does not end the restoring"
 file = 'plugins/ui/src/frame/frame.html'
 find = '"touchstart",'
@@ -910,3 +1010,17 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'if (!touched && scrollY === placed && wanted > 0) place();'
 replace = 'if (scrollY === placed && wanted > 0) place();'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "leave a new version where it is when a finger touches it while it is too short for the place of its reader, and its image then makes it tall enough" }
+
+[[mutant]]
+id = 'ui lines: a seq that the conversation holds is not found for a window on a version'
+file = 'plugins/ui/src/lines.ts'
+find = '''if (lineOf(entries).some((entry) => entry.seq === seq)) return View.Conversation();'''
+replace = '''if (lineOf(entries).some((entry) => entry.seq === seq)) return null;'''
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "turns back to the conversation for a seq that the version on screen leaves out and the conversation holds, and for an entry that no view shows, a rewind entry" }
+
+[[mutant]]
+id = 'ui lines: the message a window sent goes on announcing its turn'
+file = 'plugins/ui/src/live/lines.ts'
+find = '''calm({ ...now, sent: id })'''
+replace = '''({ ...now, sent: id })'''
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "ends the announcement of a turn when the window sends a message" }

@@ -3,14 +3,14 @@ import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Seq } from "@usepico/transcript/api";
 import {
-  cancelEdit,
+  closeEdit,
   type Draft,
   DraftImageId,
   DraftMessageState,
   draftTitle,
   isBlank,
   isEmpty,
-  startEdit,
+  openEdit,
 } from "@usepico/ui/client";
 
 const message = (
@@ -44,7 +44,10 @@ describe("the title of a draft", () => {
     expect(draftTitle({ ...field, text: "", images: [image, image] }).title).toBe("2 images");
 
     const [first, second] = [message(1, "Add a dark mode"), message(2, "and a toggle")];
-    const sending = draftTitle({ ...field, messages: [message(3, " ", failed), first, second] });
+    const sending = draftTitle({
+      ...field,
+      messages: [message(3, " ", failed), first, second],
+    });
     expect(sending.title).toBe("Add a dark mode");
     const left = draftTitle({ ...field, messages: [second] }, sending);
     expect(left.title).toBe("Add a dark mode");
@@ -56,7 +59,7 @@ describe("the title of a draft", () => {
   });
 });
 
-describe("editing an earlier message in the field", () => {
+describe("the edits of a draft", () => {
   const draft: Draft = {
     session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4T1"),
     start: null,
@@ -64,41 +67,36 @@ describe("editing an earlier message in the field", () => {
     images: [image],
     messages: [],
   };
-  const b = { input: Seq.make(7), text: "B", images: [] };
+  const b = { place: Seq.make(2), from: Seq.make(7), text: "B", images: [] };
+  const a = { place: null, from: Seq.make(2), text: "A", images: [] };
 
-  it("puts the message in the field and keeps what the field held", () => {
-    expect(startEdit(draft, b)).toStrictEqual({
+  it("keeps the field as it is and holds each edit apart", () => {
+    const both = openEdit(openEdit(draft, b), a);
+    expect(both).toStrictEqual({ ...draft, edits: [b, a] });
+  });
+
+  it("keeps the edit already at a place, also when another version of the message is edited", () => {
+    const typed = openEdit(draft, { ...b, text: "B typed over" });
+    expect(openEdit(typed, { ...b, from: Seq.make(9), text: "B9" })).toBe(typed);
+  });
+
+  it("drops one edit and the edits key with the last, and changes nothing for a place without one", () => {
+    const both = openEdit(openEdit(draft, b), a);
+    expect(closeEdit(both, Seq.make(2))).toStrictEqual({
       ...draft,
-      text: "B",
-      images: [],
-      edit: { input: 7, before: { text: "half a thought", images: [image] } },
+      edits: [a],
     });
-  });
-
-  it("keeps the first thing the field held when another message is edited, and changes nothing for the same one", () => {
-    const editing = startEdit(draft, b);
-    const typed = { ...editing, text: "B typed over" };
-    expect(startEdit(typed, b)).toBe(typed);
-    const c = startEdit(typed, { input: Seq.make(9), text: "C", images: [] });
-    expect(c.edit).toStrictEqual({
-      input: 9,
-      before: { text: "half a thought", images: [image] },
-    });
-    expect(c.text).toBe("C");
-  });
-
-  it("puts back what the field held when the edit is cancelled, and changes nothing without an edit", () => {
-    expect(cancelEdit(startEdit(draft, b))).toStrictEqual(draft);
-    expect(cancelEdit(draft)).toBe(draft);
+    expect(closeEdit(both, null)).toStrictEqual({ ...draft, edits: [b] });
+    expect(closeEdit(closeEdit(both, Seq.make(2)), null)).toStrictEqual(draft);
+    expect(closeEdit(draft, Seq.make(2))).toStrictEqual(draft);
   });
 
   it("is not empty or blank while it holds an edit, whatever the field says", () => {
     const empty = { ...draft, text: "", images: [] };
     expect(isEmpty(empty)).toBe(true);
     expect(isBlank(empty)).toBe(true);
-    const editing = startEdit(empty, b);
-    const cleared = { ...editing, text: "" };
-    expect(isEmpty(cleared)).toBe(false);
-    expect(isBlank(cleared)).toBe(false);
+    const editing = openEdit(empty, b);
+    expect(isEmpty(editing)).toBe(false);
+    expect(isBlank(editing)).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import diffUi from "@usepico/diff-ui/ui";
 import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 import { DiffView } from "./api.ts";
 
@@ -42,7 +42,7 @@ const show = (props: Props) =>
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
-    );
+    ).pipe(withLines);
     const context = yield* Layer.build(diffUi.features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");
     dom.document.body.append(element);

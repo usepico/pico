@@ -14,6 +14,12 @@
   }
 }
 
+/* The rows after the row of a slot are what the edit leaves out: they stay in the list for the moment the
+   rows take to be made again after a press, and must not show. */
+.row:has([data-slot]) ~ .row {
+  display: none;
+}
+
 .row[data-near],
 .row[data-open] {
   content-visibility: visible;
@@ -44,29 +50,29 @@
    footer. An assistant row, which had 31 px, gets 1 px. A steps row had 17 px: with a hovering pointer the hidden
    footer lies over the empty right end of its "Worked for" line, where no toggle reaches; where there is no hover
    the footer is always shown and keeps a line of its own. */
-.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"]) + .row {
+.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"], > [data-footer="owner"])
+  + .row {
   margin-top: 4px;
 }
 
-.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"])
+.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"], > [data-footer="owner"])
   + .row[data-type="pico/conversation-ui/assistant"] {
   margin-top: 1px;
 }
 
-.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"])
+.row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"], > [data-footer="owner"])
   + .row[data-type="pico/conversation-ui/steps"] {
   margin-top: -13px;
 }
 
 @media (hover: none) {
-  .row[data-type="pico/conversation-ui/user"]:has(> [data-footer="message"])
+  .row[data-type="pico/conversation-ui/user"]:has(
+      > [data-footer="message"],
+      > [data-footer="owner"]
+    )
     + .row[data-type="pico/conversation-ui/steps"] {
     margin-top: 4px;
   }
-}
-
-.row[data-dimmed] {
-  opacity: 0.4;
 }
 
 .row[data-type="pico/conversation-ui/thinking"],

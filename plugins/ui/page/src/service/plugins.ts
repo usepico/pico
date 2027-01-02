@@ -14,9 +14,17 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as Query from "effect/ui/Query";
-import * as QueryPersistence from "effect/ui/QueryPersistence";
-import { Daemon, Drafts, Entries, FolderDialog, Layout, Tabs, UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  Drafts,
+  Entries,
+  FolderDialog,
+  Layout,
+  Lines,
+  Tabs,
+  UiPlugin,
+} from "@usepico/ui/client";
+import { queriesOf } from "./contributions/queries.ts";
 import { Copies } from "@usepico/ui/client";
 import { OpenFile } from "@usepico/ui/client";
 import type { OwnMark, OwnTitle } from "../titles.ts";
@@ -41,22 +49,6 @@ import {
 } from "./plugin-source.ts";
 
 export type { OfferedFeature, Plugin } from "./contributions/plugin.ts";
-
-// Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
-// query name, so changed code in a shared one would get the old code's answers and schemas.
-// Its persisted answers stay on the device without a limit, so a window that starts while pico/server
-// is down shows what it showed last. The cache runs each query with the context it is built in, so
-// only the persistence gets the store.
-const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
-  Query.layer().pipe(
-    Layer.provide(
-      QueryPersistence.layerKvs({
-        prefix: plugin,
-        maxAge: Duration.infinity,
-        version: id,
-      }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),
-    ),
-  );
 
 type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
 
@@ -98,8 +90,9 @@ export class Plugins extends Context.Service<
             Drafts,
             Entries,
             Layout,
+            Lines,
             Tabs,
-          )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
+          )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Lines | Tabs>()),
           yield* loadedFromShell(published),
         ).pipe(
           Context.add(FolderDialog, yield* FolderDialog),

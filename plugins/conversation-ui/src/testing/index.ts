@@ -82,3 +82,13 @@ export const s1Stored: ReadonlyArray<Entry> = s1Entries.map(({ kind, key, data }
 );
 
 export { holding } from "../ui/scroll/hold.ts";
+export { keepInPlace } from "../ui/motion.ts";
+export { announcing } from "../ui/scroll/announcing.ts";
+export { turning } from "../ui/scroll/turning.ts";
+
+// s1Stored with the rewind swapped for another plugin's entry, for a test that wants every row shown.
+export const s1StoredShown: ReadonlyArray<Entry> = s1Stored.map((entry) =>
+  entry.kind === "rewind"
+    ? Schema.decodeSync(Entry)({ ...entry, kind: "acme/todo", data: { items: ["b"] } })
+    : entry,
+);

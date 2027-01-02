@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { type InputId, LoopApi } from "@usepico/loop/api";
 import { RewindUiApi } from "@usepico/rewind-ui/api";
-import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import type { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
   type Draft,
@@ -66,7 +66,7 @@ export const makeSend = (
       });
     return (
       session: SessionId,
-      { id, text, images, replaces }: DraftMessage,
+      { id, text, images, continues }: DraftMessage,
     ): Effect.Effect<void, FailedSend> =>
       Effect.gen(function* () {
         const adding = yield* drafts.all.pipe(
@@ -83,30 +83,17 @@ export const makeSend = (
         yield* drafts.all.pipe(Stream.filter(isNext(session, id)), Stream.runHead);
         const started = yield* start(session, true);
         const references = yield* Fiber.join(adding);
-        if (replaces !== undefined) {
-          const {
-            entries: [edited, before],
-          } = yield* daemon
-            .call(TranscriptApi.actions.read, {
+        if (continues !== undefined) {
+          const taken = yield* daemon
+            .call(RewindUiApi.actions["take-back"], {
               session: started,
-              before: Seq.make(replaces + 1),
-              order: "desc",
-              limit: 2,
+              id,
+              after: continues.after,
             })
             .pipe(Effect.mapError(failedSend));
-          const taken =
-            edited?.seq !== replaces || before === undefined
-              ? ({ _tag: "NotAPlace" } as const)
-              : yield* daemon
-                  .call(RewindUiApi.actions["take-back"], {
-                    session: started,
-                    id,
-                    after: before.seq,
-                  })
-                  .pipe(Effect.mapError(failedSend));
           if (taken._tag === "NotAPlace")
             return yield* Effect.fail({
-              reason: "the message to edit is no longer in the session",
+              reason: "the message to continue from is no longer in the session",
               refused: [],
             });
           if (taken._tag === "NoSession")

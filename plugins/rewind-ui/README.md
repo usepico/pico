@@ -1,24 +1,22 @@
 # @usepico/rewind-ui
 
-Lets you edit an earlier message of yours and send it again, so the conversation goes on from there.
+Lets you edit an earlier message of yours where it stands, and turn between its versions with `‹ 1/2 ›`.
 
-![The bar above the message field while the second message is edited, with it and what follows dimmed](docs/editing.png)
+Press Edit under "Add a nightly backup": the bubble becomes a field with its text, what follows goes away, and the pager shows `‹ 2/2 ›`. Send writes the rewind and sends. `‹` brings version 1 back, in this window only.
 
-1. The bar above the message field says you are editing. The message and everything after it stay in view, dimmed.
-2. The field holds the message's text, mentions and images.
-
-Press Send, and the session is taken back to before that message and your new text goes in its place. Cancel writes nothing and brings back what the field held before.
+![A message in edit, with Discard, Send and the pager under it](docs/editing.png)
 
 ## How it behaves
 
-- Edit shows under each of your messages on hover or keyboard focus, and always on a touch screen. "Edit last message" in Mod+K edits the newest one.
-- Pressing Edit writes nothing to the session. Send stops a run that is still open, calls `pico/rewind/to`, then sends the new message.
-- The taken-back messages and the rewind entry leave the conversation, and stay in the session as another version. A job report that `pico/rewind` keeps stays.
-- A job that started in the part being taken back is named in the bar with a Stop. Jobs never stop by themselves.
-- Closing the window while you edit keeps the edit. Retry after a failed send takes the message back only once.
-- [`pico/rewind-ui/take-back`](src/api.ts) ends an open run only when the place is right and no rewind with its id exists, so a repeated call never ends the run of the new message.
+- Edit shows under each of your messages on hover or keyboard focus, and always on a touch screen. "Edit last message" in Mod+K edits the newest one. Edit and the arrows write nothing.
+- Send in the edit stops a run that is still open, calls [`pico/rewind-ui/take-back`](src/api.ts), then sends the new message. A failed send stays under its message with Retry and Discard.
+- Each edit has its own draft. The field at the bottom is not touched and folds to a bar while an edit is open.
+- The arrows change only what this window shows. A run goes on in the version that is the conversation, and the arrow toward it carries a running mark.
+- Send from the bottom field while an older version shows goes on from that version, and the field says "Continues version 1" first.
+- The version you turned to is not stored: a reopened window shows the conversation, with a mark on the arrow toward an unsent edit.
 
 ## Watch out
 
 - Files the model changed after that message stay changed.
+- The first entry of a session cannot be edited: nothing comes before it to go on from.
 - rewind-ui is off while [`pico/rewind`](../rewind/README.md), [`composer-ui`](../composer-ui/README.md) or [`conversation-ui`](../conversation-ui/README.md) is off. Without it the message field never sends an edit.

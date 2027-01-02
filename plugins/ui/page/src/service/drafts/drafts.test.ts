@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import { InputId } from "@usepico/loop/api";
-import { type Draft, DraftMessageState } from "@usepico/ui/client";
+import { Seq } from "@usepico/transcript/api";
+import { type Draft, DraftMessageState, openEdit } from "@usepico/ui/client";
 import {
   allOf,
   deviceFile,
@@ -143,6 +144,21 @@ describe("the drafts of a window", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("take the images attached to an edit into that edit and leave the field's own", () =>
+    Effect.gen(function* () {
+      const { drafts } = yield* openDrafts(yield* deviceFile);
+      const place = Seq.make(2);
+      yield* drafts.update(s1, (draft) =>
+        openEdit(draft, { place, from: Seq.make(7), text: "B", images: [] }),
+      );
+      yield* drafts.attach(s1, [png("e.png", "bytes")], { place });
+      yield* drafts.attach(s1, [png("f.png", "bytes")]);
+      const draft = yield* drafts.of(s1);
+      expect(draft.images.map((image) => image.name)).toStrictEqual(["f.png"]);
+      expect(draft.edits?.[0]?.images.map((image) => image.name)).toStrictEqual(["e.png"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("are given as they are now to a reader that was slow, not each as they were", () =>
     Effect.gen(function* () {
       const { drafts, stored } = yield* openDrafts(yield* deviceFile);
@@ -196,6 +212,7 @@ describe("a change of a draft", () => {
         "discard",
         "discarded",
         "image",
+        "listen",
         "move",
         "moves",
         "of",

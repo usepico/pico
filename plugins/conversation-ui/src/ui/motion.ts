@@ -55,21 +55,48 @@ export const SlideOnSend = Mount.make(
 // move, or for one second. It arms on the press, as the click comes after the render.
 export const keepInPlace = (scroller: HTMLElement, hold: Hold) =>
   Effect.gen(function* () {
+    // The element to hold for a press: a step button, the row of the edit that is open, or what data-keeps-place
+    // on the pressed control names: the control itself, its row, or the row that holds the open edit.
+    const heldFor = (target: Element) => {
+      const marked = target.closest<HTMLElement>("[data-keeps-place]");
+      // Anything done in the edit, Discard, Send and Escape included, leaves the row where it stands.
+      if (marked === null)
+        return (
+          target.closest("[data-slot]")?.closest("li") ?? target.closest("button[aria-expanded]")
+        );
+      switch (marked.dataset["keepsPlace"]) {
+        case "row":
+          return marked.closest("li");
+        case "slot":
+          return scroller.querySelector("[data-slot]")?.closest("li") ?? null;
+        default:
+          return marked;
+      }
+    };
     const press = (event: Event) => {
       const button =
         event.target instanceof Element &&
-        (!(event instanceof KeyboardEvent) || event.key === "Enter" || event.key === " ")
-          ? event.target.closest("button[aria-expanded]")
+        (!(event instanceof KeyboardEvent) ||
+          event.key === "Enter" ||
+          event.key === " " ||
+          event.key === "Escape")
+          ? heldFor(event.target)
           : null;
       hold.step(button !== null && scroller.contains(button) ? button : null);
     };
     const release = () => hold.step(null);
+    // The edit takes the focus as it is drawn; its caret is in view once the browser has put the selection there.
+    const focused = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("[data-slot]") !== null)
+        queueMicrotask(hold.caret);
+    };
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         document.addEventListener("pointerdown", press, { capture: true });
         document.addEventListener("keydown", press, { capture: true });
         scroller.addEventListener("wheel", release, { passive: true });
         scroller.addEventListener("touchmove", release, { passive: true });
+        scroller.addEventListener("focusin", focused);
       }),
       () =>
         Effect.sync(() => {
@@ -77,6 +104,7 @@ export const keepInPlace = (scroller: HTMLElement, hold: Hold) =>
           document.removeEventListener("keydown", press, { capture: true });
           scroller.removeEventListener("wheel", release);
           scroller.removeEventListener("touchmove", release);
+          scroller.removeEventListener("focusin", focused);
         }),
     );
     return yield* Effect.never;

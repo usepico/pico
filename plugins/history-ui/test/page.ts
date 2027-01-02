@@ -14,7 +14,7 @@ import * as EffectSchema from "effect/Schema";
 import { HistoryPage } from "@usepico/history-ui/api";
 import historyUi from "@usepico/history-ui/ui";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 
 const offline: DaemonFailed = { _tag: "Offline", reason: "pico/server is not running" };
@@ -186,7 +186,7 @@ export const picoDouble = () => {
     memoryCopies(),
     memoryDrafts(),
     memoryTabs(Stream.never),
-  );
+  ).pipe(withLines);
   const states = (list: ReadonlyArray<State>) => push("pico/loop/states", {}, list);
   return {
     state,

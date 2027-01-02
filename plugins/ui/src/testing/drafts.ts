@@ -8,8 +8,10 @@ import type { SessionId } from "@usepico/transcript/api";
 import {
   atHead,
   type Draft,
+  changeEdit,
   DraftImageId,
   Drafts,
+  imagesOfDraft,
   headOf,
   isBlank,
   isSending,
@@ -33,13 +35,14 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
           PubSub.publishUnsafe(moves, { from, to: draft.session });
       const draftOf = (session: SessionId): Draft =>
         drafts.get(session) ?? { session, start: null, text: "", images: [], messages: [] };
-      const show = () => {
-        PubSub.publishUnsafe(
-          shown,
-          [...drafts.values()].filter(
-            (draft) => draft.start !== null || draft.text !== "" || !isBlank(draft),
-          ),
+      const listeners = new Set<(all: ReadonlyArray<Draft>) => void>();
+      const present = () =>
+        [...drafts.values()].filter(
+          (draft) => draft.start !== null || draft.text !== "" || !isBlank(draft),
         );
+      const show = () => {
+        for (const listener of listeners) listener(present());
+        PubSub.publishUnsafe(shown, present());
         PubSub.publishUnsafe(taken, [...discarded.values()]);
       };
       show();
@@ -53,9 +56,17 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
       return Drafts.of(
         atHead((session) => headOf([...drafts.values()], session), {
           all: Stream.fromPubSub(shown),
+          listen: (listener) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                listeners.add(listener);
+                listener(present());
+              }),
+              () => Effect.sync(() => void listeners.delete(listener)),
+            ),
           of: (session) => Effect.sync(() => draftOf(session)),
           update: (session, change) => Effect.sync(() => update(session, change)),
-          attach: (session, attached) =>
+          attach: (session, attached, to) =>
             Effect.sync(() => {
               if (discarded.has(session)) return [];
               const images = attached.map((file) => {
@@ -63,22 +74,27 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
                 files.set(id, file);
                 return { id, name: file.name };
               });
-              update(session, (draft) => ({ ...draft, images: [...draft.images, ...images] }));
+              update(session, (draft) =>
+                to === undefined
+                  ? { ...draft, images: [...draft.images, ...images] }
+                  : changeEdit(draft, to.place, (edit) => ({
+                      ...edit,
+                      images: [...edit.images, ...images],
+                    })),
+              );
               return images;
             }),
           image: (session, id) =>
             Effect.sync(() => {
-              const { images, messages, edit } = draftOf(session);
-              const held = [
-                images,
-                ...messages.map((message) => message.images),
-                edit?.before.images ?? [],
-              ].flat();
+              const held = imagesOfDraft(draftOf(session));
               return held.some((image) => image.id === id) ? (files.get(id) ?? null) : null;
             }),
           begin: (session, workspace) =>
             Effect.sync(() =>
-              update(session, (draft) => ({ ...draft, start: { workspace, model: last } })),
+              update(session, (draft) => ({
+                ...draft,
+                start: { workspace, model: last },
+              })),
             ),
           move: (from, to) =>
             Effect.sync(() => {
@@ -86,7 +102,11 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
               const draft = drafts.get(head);
               if (head !== from || draft === undefined) return head;
               drafts.delete(from);
-              drafts.set(to, { ...draft, session: to, earlier: [...(draft.earlier ?? []), from] });
+              drafts.set(to, {
+                ...draft,
+                session: to,
+                earlier: [...(draft.earlier ?? []), from],
+              });
               PubSub.publishUnsafe(moves, { from, to });
               show();
               return to;

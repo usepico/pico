@@ -197,7 +197,12 @@ export const initialBase = (counted: number): Base => {
     plugins: PluginsState.Loading(),
     find: "",
     outcome: { _tag: "None" },
-    restart: restart === "none" || restart === "failed" ? "none" : "restarting",
+    restart:
+      restart === "failed"
+        ? "none"
+        : restart === "back" || restart === "none"
+          ? restart
+          : "restarting",
     sawDown: restart === "gone",
     waited: 0,
     review: false,

@@ -124,6 +124,8 @@ export const picoDouble = (
 ) => {
   const state = {
     connected: true,
+    // What the polls fail with while pico is connected but cannot answer them, as while it shuts down.
+    failing: null as DaemonFailed | null,
     settings: [...settings],
     plugins: [...plugins],
     statuses: new Map<string, { _tag: "Off"; reason: string; problem: boolean }>(),
@@ -188,6 +190,11 @@ export const picoDouble = (
         Effect.suspend((): Effect.Effect<unknown, DaemonFailed> => {
           state.calls.set(action.name, (state.calls.get(action.name) ?? 0) + 1);
           if (!state.connected) return Effect.fail(offline);
+          if (
+            state.failing !== null &&
+            (action.name === "pico/daemon/plugins" || action.name === "pico/daemon/switches")
+          )
+            return Effect.fail(state.failing);
           switch (action.name) {
             case "pico/daemon/plugins":
               return Effect.succeed({
@@ -470,7 +477,7 @@ export const leaveUnsaved = ({
 }: {
   readonly drafts?: object;
   readonly chosen?: Record<string, boolean>;
-  readonly restart?: "none" | "asked" | "gone" | "failed";
+  readonly restart?: "none" | "asked" | "gone" | "back" | "failed";
 }) => {
   const keep = (key: string, value: object) =>
     globalThis.sessionStorage.setItem(`pico/settings-ui/${key}`, JSON.stringify(value));

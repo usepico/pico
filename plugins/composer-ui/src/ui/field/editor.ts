@@ -185,7 +185,10 @@ export const MessageEditor = Mount.make(
                     return true;
                   },
                   drop: () => true,
-                  focus: () => {
+                  // A field that was hidden and gets the focus from the page as a plain element has the browser's caret,
+                  // at the start of the text. ProseMirror puts its own selection into the document again.
+                  focus: (editor) => {
+                    editor.focus();
                     popup?.refresh();
                     return false;
                   },

@@ -2,7 +2,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { BuiltApp } from "../test/electron.ts";
+import { BuiltApp, type Window } from "../test/electron.ts";
 import { promise, settled } from "../test/layout-window.ts";
 import { boxOf } from "../test/palette-home.ts";
 import { typeInBox } from "../test/history-home.ts";
@@ -84,6 +84,97 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
         }).pipe(Effect.scoped),
       300_000,
     );
+
+  const leaves = {
+    Send: (window: Window) =>
+      promise(() => window.page.getByTestId("composer-ui/edit-send").click()),
+    "Enter in the edit": (window: Window) => promise(() => window.page.keyboard.press("Enter")),
+    "the kept draft": (window: Window) =>
+      promise(() => window.page.getByTestId("composer-ui/kept-draft").click()),
+  } as const;
+
+  for (const [name, load] of Object.entries(loads))
+    for (const [leave, act] of Object.entries(leaves))
+      it.effect(
+        `puts ten letters typed with no delay after ${leave} at the end of the draft at the bottom, and nowhere else (${name} renderer)`,
+        () =>
+          Effect.gen(function* () {
+            const { window, turn, session } = yield* RewindHarbor.start();
+            const { page } = window;
+            yield* turn("A");
+            yield* turn("B");
+            yield* openSession(window, session);
+            const conversation = conversationOf(window);
+            yield* untilShape(conversation, [user("A"), reply("A"), user("B"), reply("B")]);
+            const bottom = bottomFieldOf(window);
+            yield* promise(() => bottom.click());
+            yield* promise(() => page.keyboard.type("kept"));
+            yield* promise(() => userRow(conversation, "B").hover());
+            yield* promise(() => userRow(conversation, "B").getByTestId("rewind-ui/edit").click());
+            yield* settled(
+              promise(() => editFieldOf(window).evaluate((e) => e === document.activeElement)),
+              (focused) => focused,
+            );
+            if (leave === "Send" || leave === "Enter in the edit")
+              yield* promise(() => page.keyboard.type("x"));
+            const cdp = yield* promise(() => page.context().newCDPSession(page));
+            yield* promise(() => cdp.send("Emulation.setCPUThrottlingRate", { rate: load.rate }));
+            if (load.loop)
+              yield* promise(() =>
+                page.evaluate(() => {
+                  const busy = () => {
+                    const end = performance.now() + 20;
+                    while (performance.now() < end);
+                    setTimeout(busy, 5);
+                  };
+                  busy();
+                }),
+              );
+            yield* act(window);
+            yield* promise(() => page.keyboard.type(letters, { delay: 0 }));
+            yield* settled(
+              promise(() => bottom.innerText()),
+              (text) => text === `kept${letters}`,
+            );
+            expect(yield* promise(() => bottom.innerText())).toBe(`kept${letters}`);
+          }).pipe(Effect.scoped),
+        300_000,
+      );
+
+  it.effect(
+    "puts the caret of the draft at the bottom back at its end in the task of the press on the kept draft",
+    () =>
+      Effect.gen(function* () {
+        const { window, turn, session } = yield* RewindHarbor.start();
+        const { page } = window;
+        yield* turn("A");
+        yield* turn("B");
+        yield* openSession(window, session);
+        const conversation = conversationOf(window);
+        yield* untilShape(conversation, [user("A"), reply("A"), user("B"), reply("B")]);
+        yield* promise(() => bottomFieldOf(window).click());
+        yield* promise(() => page.keyboard.type("kept"));
+        yield* promise(() => userRow(conversation, "B").hover());
+        yield* promise(() => userRow(conversation, "B").getByTestId("rewind-ui/edit").click());
+        yield* settled(
+          promise(() => editFieldOf(window).evaluate((e) => e === document.activeElement)),
+          (focused) => focused,
+        );
+        const state = yield* promise(() =>
+          page.evaluate(async () => {
+            document.querySelector<HTMLElement>('[data-testid="composer-ui/kept-draft"]')?.click();
+            for (let n = 0; n < 100; n++) await Promise.resolve();
+            const selection = getSelection();
+            return {
+              active: document.activeElement?.getAttribute("data-testid") ?? null,
+              offset: selection?.isCollapsed === true ? selection.anchorOffset : -1,
+            };
+          }),
+        );
+        expect(state).toStrictEqual({ active: "composer-ui/field", offset: 4 });
+      }).pipe(Effect.scoped),
+    300_000,
+  );
 
   it.effect(
     "puts ten letters typed with no delay once the edit of Edit last message of Mod+K is drawn into the edit, after its text",

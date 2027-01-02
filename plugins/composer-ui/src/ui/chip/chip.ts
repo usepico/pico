@@ -127,16 +127,7 @@ export const CopiedChips = Mount.make("pico/composer-ui/CopiedChips", {}, (node:
         if (range.comparePoint(whole.endContainer as never, whole.endOffset) <= 0)
           inside.setEnd(whole.endContainer as never, whole.endOffset);
         if (range.toString().trim() !== inside.toString().trim()) return;
-        const outside = [
-          [range.startContainer, range.startOffset, inside.startContainer, inside.startOffset],
-          [inside.endContainer, inside.endOffset, range.endContainer, range.endOffset],
-        ].map(([from, fromAt, to, toAt]) => {
-          const part = doc.createRange();
-          part.setStart(from as never, fromAt as number);
-          part.setEnd(to as never, toAt as number);
-          return part.cloneContents();
-        });
-        if (outside.some((part) => part.querySelector("img") !== null)) return;
+        if (range.cloneContents().querySelector("img") !== null) return;
         const copy = inside.cloneContents();
         const chips = [...copy.querySelectorAll("[data-marker]")];
         if (chips.length === 0) return;

@@ -331,7 +331,7 @@ catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "leaves 
 [[mutant]]
 id = 'composer-ui: a copy that holds an image beside the message is taken over'
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
-find = 'if (outside.some((part) => part.querySelector("img") !== null)) return;'
+find = 'if (range.cloneContents().querySelector("img") !== null) return;'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "copies a selection that holds an image beside the message as the browser does" }
 

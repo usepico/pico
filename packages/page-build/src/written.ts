@@ -59,8 +59,8 @@ export const written = (request: Request, built: Built) =>
             })),
           }),
         );
-        const read = (from: Readonly<Record<string, string | Uint8Array>>) =>
-          Effect.forEach(Object.entries(from), ([file, source]) =>
+        const read = (entries: ReadonlyArray<readonly [string, string | Uint8Array]>) =>
+          Effect.forEach(entries, ([file, source]) =>
             Effect.map(
               typeof source === "string" ? fs.readFile(source) : Effect.succeed(source),
               (bytes) => ({ path: file, bytes }),
@@ -69,9 +69,9 @@ export const written = (request: Request, built: Built) =>
         const own = [
           { path: "index.html", bytes: new TextEncoder().encode(html) },
           ...(built.bundle.shells[name] ?? []),
-          ...(yield* read(shell.files)),
+          ...(yield* read(Object.entries(shell.files))),
         ];
-        const code = yield* read(shell.code ?? {});
+        const code = yield* read(Object.entries(shell.code ?? {}));
         const files = [...own, ...code];
         const dir = path.join(request.out, "page", name);
         yield* fs.makeDirectory(dir, { recursive: true });

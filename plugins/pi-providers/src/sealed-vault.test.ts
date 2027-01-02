@@ -42,7 +42,11 @@ describe("a login omp sealed with the key in the system keychain", () => {
           },
         });
         const [out, err, code] = yield* Effect.promise(() =>
-          Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]),
+          Promise.all([
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+            child.exited,
+          ]),
         );
         expect({ code, err }).toEqual({ code: 0, err: "" });
         const printed = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(
@@ -58,7 +62,10 @@ describe("a login omp sealed with the key in the system keychain", () => {
           },
           calls: [],
         });
-        expect(printed).toHaveProperty("readyProviders", expect.not.arrayContaining(["github-copilot"]));
+        expect(printed).toHaveProperty(
+          "readyProviders",
+          expect.not.arrayContaining(["github-copilot"]),
+        );
       }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
     60_000,
   );

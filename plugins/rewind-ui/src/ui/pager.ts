@@ -21,6 +21,7 @@ class PagerOf extends Query.StreamService<PagerOf>()("pico/rewind-ui/PagerOf", {
       at: Schema.Int,
       of: Schema.Int,
       draft: Schema.Boolean,
+      sending: Schema.Boolean,
       previous: Schema.NullOr(View),
       next: Schema.NullOr(View),
       marks: Schema.Struct({
@@ -112,6 +113,7 @@ const Pager_ = Html.component({
           "aria-disabled": view === null ? "true" : undefined,
           "data-mark": mark,
           "data-turns": side === "previous" ? "-1" : "1",
+          "data-opens-editor": view?._tag === "Edit" ? "" : undefined,
           "data-heir": `arrow:${pager.place ?? "first"}:${side}`,
           "data-turns-text": "",
           "data-keeps-place": "",
@@ -139,10 +141,6 @@ const Pager_ = Html.component({
           .class(styles.position)
           .attrs({ "aria-hidden": "true", "data-testid": "rewind-ui/position" })
           .children(`${pager.at}/${pager.of}`),
-        h.span
-          .class(styles.hidden)
-          .attrs({ role: "status", "data-testid": "rewind-ui/announcement" })
-          .children(`Version ${pager.at} of ${pager.of}${pager.draft ? ", not sent" : ""}`),
         arrow("next"),
       );
   },

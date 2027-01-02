@@ -90,6 +90,28 @@ export const honouringHeir = (scroller: HTMLElement, session: SessionId) =>
     );
   });
 
+// iOS opens the keyboard only for a focus() inside the tap's own handler, and the editor an Edit button or an
+// arrow opens is drawn after it. So the tap gives the focus to the field that is there, the one at the bottom,
+// and the window's own rule moves it to the editor once it is drawn: iOS keeps the keyboard for a move
+// between fields.
+export const focusingForEdit = (scroller: HTMLElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const watched = scroller.parentElement ?? scroller;
+      const pressed = (event: Event) => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target.closest("[data-opens-editor]") === null) return;
+        const fields = watched.querySelectorAll<HTMLElement>("[data-message-field]");
+        const bottom = [...fields].find((field) => field.closest("[data-slot]") === null);
+        bottom?.focus({ preventScroll: true });
+      };
+      watched.addEventListener("click", pressed, { capture: true });
+      return { watched, pressed };
+    }),
+    ({ watched, pressed }) =>
+      Effect.sync(() => watched.removeEventListener("click", pressed, { capture: true })),
+  );
+
 // The page turns, and the pager stays: when a control that says data-turns (1 for forward, -1 for back) is
 // pressed, the old bubble, when data-turns-text says so, and the rows after its row are copied. Once the rows
 // change, the copies slide out of the way, as the new ones slide in. Only rows in view move. With reduced

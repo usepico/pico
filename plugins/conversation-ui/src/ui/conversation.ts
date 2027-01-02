@@ -21,6 +21,7 @@ import { Page, PageOf } from "./page.ts";
 import { Workspaces } from "./workspaces.ts";
 import { SlideOnSend } from "./motion.ts";
 import { throughAttribute } from "../places.ts";
+import { Announcement } from "./rows/slot.ts";
 import { Scroller } from "./scroll/scroller.ts";
 import { Listed, Newest, Read, WatchSight } from "../seen/ui.ts";
 import { rowsOf } from "./row-list.ts";
@@ -120,6 +121,7 @@ export const ConversationView = Html.component({
     },
     rows: { query: Rows, args: ($) => ({ session: $.props.session }) },
     page: { query: PageOf, args: ($) => ({ session: $.props.session }) },
+    announcement: { query: Announcement, args: ($) => ({ session: $.props.session }) },
   },
 }).make({
   init: () => ({
@@ -281,6 +283,11 @@ export const ConversationView = Html.component({
             onEmit: { NeedsWorkspace: ({ ask }) => ConversationMessage.NeedsWorkspace({ ask }) },
             fallback: () => status("The message field is not available"),
           }),
+        // A live region that stays while rows and pagers are drawn again, so that a turn is read out.
+        h.span
+          .class(styles.announcement)
+          .attrs({ "aria-live": "polite", "data-testid": "conversation-ui/announcement" })
+          .children(AsyncResult.getOrElse(h.queries.announcement, () => "")),
         page._tag === "New" &&
           noList !== null &&
           h.p

@@ -299,7 +299,9 @@ describe("editing a message where it stands", () => {
         );
         // One pager while the edit is open, in the row of the edit, and the folded bar keeps the draft.
         expect(element.querySelectorAll('[data-testid="rewind-ui/pager"]')).toHaveLength(1);
-        expect(text('[data-testid="rewind-ui/announcement"]')).toBe("Version 2 of 2, not sent");
+        expect(text('[data-testid="conversation-ui/announcement"]')).toBe(
+          "Version 2 of 2, not sent",
+        );
         expect(text('[data-testid="composer-ui/kept-draft"]')).toContain("Draft");
         expect(text('[data-testid="composer-ui/kept-draft"]')).toContain("Then open a PR");
         click('[data-testid="rewind-ui/previous"]');
@@ -307,7 +309,7 @@ describe("editing a message where it stands", () => {
         const next = element.querySelector('[data-testid="rewind-ui/next"]');
         expect(next?.getAttribute("aria-label")).toBe("Next version, not sent");
         expect(next?.querySelector("i")?.getAttribute("data-mark")).toBe("unsent");
-        expect(text('[data-testid="rewind-ui/announcement"]')).toBe("Version 1 of 2");
+        expect(text('[data-testid="conversation-ui/announcement"]')).toBe("Version 1 of 2");
         expect(element.querySelector('[data-testid="composer-ui/kept-draft"]')).toBeNull();
         // B is on the conversation, so nothing continues from another version.
         expect(element.querySelector('[data-testid="composer-ui/continues"]')).toBeNull();

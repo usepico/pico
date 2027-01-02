@@ -42,3 +42,22 @@ export const slot = SlotOf.toLayer(
         ),
   ),
 );
+
+// What a screen reader is told of the turn that just happened. The conversation keeps one node for it, as the
+// pager that was pressed may be drawn again with the rows.
+export class Announcement extends Query.StreamService<Announcement>()(
+  "pico/conversation-ui/Announcement",
+  { args: { session: SessionId }, success: Schema.String, error: Schema.Never },
+) {}
+
+export const announcement = Announcement.toLayer(
+  Lines.useSync(
+    (lines) =>
+      ({ session }) =>
+        lines.of(session).pipe(
+          Stream.map((line) => line.announcement ?? ""),
+          Stream.changes,
+          Stream.catch(() => Stream.make("")),
+        ),
+  ),
+);

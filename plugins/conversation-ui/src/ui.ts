@@ -15,7 +15,7 @@ import {
 import { foldRows } from "./rows.ts";
 import { archivedNotice } from "./ui/archived/notice.ts";
 import { ConversationView } from "./ui/conversation.ts";
-import { slot } from "./ui/rows/slot.ts";
+import { announcement, slot } from "./ui/rows/slot.ts";
 import { restore } from "./ui/new-page/restore.ts";
 import { rows } from "./ui/rows/rows-query.ts";
 import { focusMessage } from "./ui/focus-message.ts";
@@ -54,6 +54,7 @@ export default UiPlugin.define(ConversationUi, {
     Layer.provideMerge(TailFooter.toLayer(TailFooterView).pipe(Layer.provide(footerList))),
     Layer.provideMerge(toolViewList),
     Layer.provideMerge(slot),
+    Layer.provideMerge(announcement),
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
   ),

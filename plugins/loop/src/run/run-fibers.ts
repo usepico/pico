@@ -19,9 +19,13 @@ interface Driving {
 
 type Offer = (run: Run) => Effect.Effect<void>;
 
-type Wake =
+type Wake<F> =
   | { readonly _tag: "Run"; readonly run: Run }
-  | { readonly _tag: "Find"; readonly session: SessionId };
+  | {
+      readonly _tag: "Find";
+      readonly session: SessionId;
+      readonly resume: Effect.Effect<boolean, never, F>;
+    };
 
 export const runFibers = <R, F>(
   drive: (run: Run, offer: Offer, held: HeldReplies) => Effect.Effect<void, never, R>,
@@ -30,14 +34,16 @@ export const runFibers = <R, F>(
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
-    const queue = yield* Queue.unbounded<Wake>();
+    const queue = yield* Queue.unbounded<Wake<F>>();
     const driving = new Map<SessionId, ReadonlyArray<Driving>>();
     const held = heldReplies();
 
     const offer: Offer = (run) => Effect.asVoid(Queue.offer(queue, { _tag: "Run", run }));
 
-    const find = (session: SessionId) =>
-      Effect.asVoid(Queue.offer(queue, { _tag: "Find", session }));
+    const find = (
+      session: SessionId,
+      resume: Effect.Effect<boolean, never, F> = Effect.succeed(false),
+    ) => Effect.asVoid(Queue.offer(queue, { _tag: "Find", session, resume }));
 
     const forget = (run: Run) =>
       Effect.sync(() => {
@@ -71,13 +77,15 @@ export const runFibers = <R, F>(
         ),
       );
 
-    const wake = (woken: Wake) =>
+    const wake = (woken: Wake<F>) =>
       woken._tag === "Run"
         ? start(woken.run)
-        : Effect.flatMap(openRunOf(woken.session), (open) =>
-            open === undefined
-              ? Effect.void
-              : start({ session: woken.session, start: open, resume: false }),
+        : Effect.flatMap(woken.resume, (resume) =>
+            Effect.flatMap(openRunOf(woken.session), (open) =>
+              open === undefined
+                ? Effect.void
+                : start({ session: woken.session, start: open, resume }),
+            ),
           );
 
     return {

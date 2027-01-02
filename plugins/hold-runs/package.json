@@ -1,7 +1,7 @@
 {
   "name": "@usepico/hold-runs",
   "private": true,
-  "description": "After pico starts, work that was unfinished waits for your message instead of going on by itself. Pico turns this on by itself when it runs restricted.",
+  "description": "After pico starts, unfinished work waits for your message before it goes on. Pico turns this on by itself when it runs restricted.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

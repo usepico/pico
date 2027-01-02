@@ -1,6 +1,6 @@
 # @usepico/hold-runs
 
-After pico starts, work that was unfinished waits for your message instead of going on by itself. Pico turns this on by itself when it runs restricted, and it is off otherwise.
+After pico starts, unfinished work waits for your message before it goes on. Pico turns this on by itself when it runs restricted, and it is off otherwise.
 
 A run was waiting for the model when pico stopped, and a restricted start follows. Its session's entries stay as they were until you write to it:
 

@@ -90,16 +90,26 @@ export const loop = Plugin.define(LoopApi, {
               ),
               scope,
             );
-            const { resume } = yield* Hooks.run(
-              LoopApi.hooks["resume-runs"],
-              { resume: true },
-              { plugins: "all" },
-            );
-            gate.decide(resume);
-            yield* Effect.forkIn(recover, scope);
             const shared = yield* Scope.provide(sharedStates, scope);
             yield* Deferred.succeed(states, shared);
             yield* Effect.forkIn(Stream.runDrain(shared), scope);
+            yield* Effect.forkIn(
+              Effect.flatMap(
+                Hooks.run(LoopApi.hooks["resume-runs"], { resume: true }, { plugins: "all" }).pipe(
+                  Effect.catchCause((cause) =>
+                    Effect.as(Effect.logError("the loop could not ask whether runs go on", cause), {
+                      resume: true,
+                    }),
+                  ),
+                ),
+                ({ resume }) =>
+                  Effect.andThen(
+                    Effect.sync(() => gate.decide(resume)),
+                    recover,
+                  ),
+              ),
+              scope,
+            );
           }),
         { stage: "init" },
       );

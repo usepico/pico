@@ -22,6 +22,7 @@ import { pluginsOn } from "./plugins-on.ts";
 import { recovery } from "./run/recover.ts";
 import { renderSession } from "./request/render.ts";
 import { driveRun } from "./run/run.ts";
+import { resumeGate } from "./run/resume-gate.ts";
 import { runFibers } from "./run/run-fibers.ts";
 import { endOpenRun, newestArchiveSeq, openRunOf, sessionModel, stateOf } from "./run/run-marks.ts";
 import { sentInput } from "./sent-input.ts";
@@ -36,17 +37,24 @@ export const loop = Plugin.define(LoopApi, {
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      const fibers = yield* runFibers(driveRun, (session) =>
-        openRunOf(session).pipe(
-          Effect.map(({ start }) => start),
-          Effect.catchCause((cause) =>
-            Effect.as(
-              Effect.logError("the loop could not read whether the session has an open run", cause),
-              undefined,
+      const gate = resumeGate();
+      const fibers = yield* runFibers(
+        driveRun,
+        (session) =>
+          openRunOf(session).pipe(
+            Effect.map(({ start }) => start),
+            Effect.catchCause((cause) =>
+              Effect.as(
+                Effect.logError(
+                  "the loop could not read whether the session has an open run",
+                  cause,
+                ),
+                undefined,
+              ),
             ),
+            Effect.annotateLogs({ session }),
           ),
-          Effect.annotateLogs({ session }),
-        ),
+        gate,
       );
       const states = yield* Deferred.make<Effect.Success<typeof sharedStates>>();
       const changed = yield* PubSub.unbounded<SessionId>();
@@ -82,6 +90,12 @@ export const loop = Plugin.define(LoopApi, {
               ),
               scope,
             );
+            const { resume } = yield* Hooks.run(
+              LoopApi.hooks["resume-runs"],
+              { resume: true },
+              { plugins: "all" },
+            );
+            gate.decide(resume);
             yield* Effect.forkIn(recover, scope);
             const shared = yield* Scope.provide(sharedStates, scope);
             yield* Deferred.succeed(states, shared);
@@ -111,6 +125,8 @@ export const loop = Plugin.define(LoopApi, {
             if (seq === undefined) return yield* Effect.die("the transcript wrote no input");
             switch (delivery._tag) {
               case "Join":
+                if (sender === "send" && gate.wake(session))
+                  yield* fibers.offer({ session, start: delivery.start, resume: true });
                 return { _tag: "Sent", seq } as const;
               case "Hold":
                 return { _tag: "Held", seq } as const;
@@ -119,6 +135,7 @@ export const loop = Plugin.define(LoopApi, {
                 const start = answer.seqs.at(-1);
                 if (start === undefined)
                   return yield* Effect.die("the transcript wrote no run-start");
+                if (sender === "send") gate.wake(session);
                 yield* fibers.offer({ session, start, resume: false });
                 if (delivery._tag === "Unarchive") yield* archivedHook(session, false);
                 return { _tag: "Sent", seq } as const;

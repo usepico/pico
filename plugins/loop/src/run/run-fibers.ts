@@ -4,6 +4,7 @@ import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import type { Seq, SessionId } from "@usepico/transcript/api";
 import { type HeldReplies, heldReplies } from "./held-replies.ts";
+import type { ResumeGate } from "./resume-gate.ts";
 
 export interface Run {
   readonly session: SessionId;
@@ -25,6 +26,7 @@ type Wake =
 export const runFibers = <R, F>(
   drive: (run: Run, offer: Offer, held: HeldReplies) => Effect.Effect<void, never, R>,
   openRunOf: (session: SessionId) => Effect.Effect<Seq | undefined, never, F>,
+  gate: ResumeGate,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
@@ -47,6 +49,7 @@ export const runFibers = <R, F>(
     const start = (run: Run) =>
       Effect.uninterruptible(
         Effect.gen(function* () {
+          if (!gate.allows(run.session)) return;
           const live = driving.get(run.session) ?? [];
           const newest = live.at(-1);
           if (newest !== undefined && newest.start >= run.start) return;

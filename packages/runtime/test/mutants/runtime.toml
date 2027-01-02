@@ -1030,3 +1030,10 @@ file = 'packages/runtime/src/update/update.ts'
 find = 'each start and its problems are in'
 replace = 'see'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
+
+[[mutant]]
+id = 'runtime: the rollback record is read from another file'
+file = 'packages/runtime/src/lifecycle/rollback.ts'
+find = 'const rollbackFileName = "state/rolled-back.json";'
+replace = 'const rollbackFileName = "state/rolled-back.txt";'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }

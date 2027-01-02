@@ -136,6 +136,7 @@ describe("the places of the phone's pages", () => {
         yield* first.open(item("b"));
         expect(idsOf(first)).toStrictEqual(["home", "page-1", "page-2"]);
         expect(found(first)).toStrictEqual([null]);
+        yield* stored((json) => json.includes('"b"'));
         yield* first.close;
 
         const second = yield* showOver(device);

@@ -28,12 +28,15 @@ export type Open = (
 
 // A document of some bytes, and what is known of it.
 interface Opened {
+  readonly data: Uint8Array;
   readonly opening: Opening;
   readonly pages: Pages;
   readonly cut: boolean;
   readonly lacks: Map<Lack["what"], boolean>;
   outdated: boolean;
-  // The page that a link goes to once it is laid out.
+  // A data file that it lacks has come.
+  supplied: boolean;
+  // Where a link goes once the pages down to there are laid out.
   goal: Place | null;
 }
 
@@ -126,15 +129,16 @@ export class Viewer {
     this.#draw(data, { again: false });
   }
 
-  // again says that the document on screen is of the same bytes.
+  // again says that the document on screen is of the same bytes, and stays as outdated as it is.
   #draw(data: Uint8Array, { again }: { readonly again: boolean }) {
     const turn = ++this.#turn;
-    clearTimeout(this.#waiting);
+    if (!again) clearTimeout(this.#waiting);
     this.#drop();
     const whole = isWhole(data);
     const refuse = (why: Refusal) => {
       if (turn !== this.#turn) return;
       this.#drop();
+      if (again) return;
       if (this.#shown === null || why !== "broken") {
         this.#end();
         return this.#tell({ kind: "refused", why });
@@ -145,6 +149,7 @@ export class Viewer {
         this.#shown.outdated = true;
         this.#stands(this.#shown);
       }, patience);
+      this.#supply();
     };
     if (this.#shown === null) this.#tell({ kind: "opening" });
     else if (!again && !whole) return refuse("broken");
@@ -162,7 +167,10 @@ export class Viewer {
         if (comes)
           this.#files.arrives(name).then(
             () => {
-              if (turn === this.#turn) this.#draw(data, { again: true });
+              if (this.#shown?.lacks === lacks) {
+                this.#shown.supplied = true;
+                this.#supply();
+              } else if (turn === this.#turn) this.#draw(data, { again: false });
             },
             () => undefined,
           );
@@ -173,10 +181,17 @@ export class Viewer {
     this.#next = { opening, pages: null };
     opening.pdf.then(
       (pdf) => {
-        if (turn === this.#turn) this.#prepare(pdf, { opening, cut: !whole, lacks });
+        if (turn === this.#turn)
+          this.#prepare(pdf, { data, opening, cut: !whole, lacks }, { again });
       },
       (error: unknown) => refuse(error instanceof Refused ? error.why : "broken"),
     );
+  }
+
+  // Draws the document on screen again with what it lacked, unless another one is about to take its place.
+  #supply() {
+    if (this.#shown?.supplied === true && this.#next === null)
+      this.#draw(this.#shown.data, { again: true });
   }
 
   #stands({ outdated, cut, lacks }: Opened) {
@@ -186,7 +201,11 @@ export class Viewer {
 
   // Lays out the new document and has it draw what the reader will see. It takes the place of the one on screen once
   // that is drawn. The first document of a viewer has no one to wait for.
-  #prepare(pdf: Pdf, known: Pick<Opened, "opening" | "cut" | "lacks">) {
+  #prepare(
+    pdf: Pdf,
+    known: Pick<Opened, "data" | "opening" | "cut" | "lacks">,
+    { again }: { readonly again: boolean },
+  ) {
     const pages: Pages = new Pages(pdf, {
       go: (goal) => this.#go(goal),
       changed: () => {
@@ -201,19 +220,28 @@ export class Viewer {
         this.#see(pages, top);
         if (before !== null && !pages.drawn) return;
         this.#next = null;
-        this.#shown = { ...known, pages, outdated: false, goal: null };
+        const outdated = again && before?.outdated === true;
+        this.#shown = { ...known, pages, outdated, supplied: false, goal: null };
         this.#scroller.replaceChildren(pages.node);
         this.#put(top);
         ends(before);
+        this.#see(pages, top);
         this.#stands(this.#shown);
       },
     });
     this.#next = { opening: known.opening, pages };
     pages.fit(this.#scroller.clientWidth, devicePixelRatio);
+    this.#seeShown();
   }
 
+  // Two documents at a time have canvases for what the reader sees only.
   #see(pages: Pages, top: number) {
-    pages.look(top, this.#scroller.clientHeight);
+    const around = this.#shown === null || !this.#next?.pages;
+    pages.look(top, this.#scroller.clientHeight, { around });
+  }
+
+  #seeShown() {
+    if (this.#shown !== null) this.#see(this.#shown.pages, this.#scroller.scrollTop);
   }
 
   #put(top: number) {
@@ -227,11 +255,16 @@ export class Viewer {
     const { scrollTop } = this.#scroller;
     if (Math.abs(scrollTop - this.#rest) > 1) {
       this.#rest = scrollTop;
-      this.#place = pages.rows.placeAt(scrollTop);
-      this.#keep(this.#place);
+      this.#shown.goal = null;
+      this.#moves(pages.rows.placeAt(scrollTop));
     }
     cancelAnimationFrame(this.#frame);
     this.#frame = requestAnimationFrame(() => this.#see(pages, this.#scroller.scrollTop));
+  }
+
+  #moves(place: Place) {
+    this.#place = place;
+    this.#keep(place);
   }
 
   // The reader stays at the same part of the same page when the space for the pages changes.
@@ -251,17 +284,23 @@ export class Viewer {
     this.#see(pages, this.#scroller.scrollTop);
   }
 
-  // A page that is not laid out yet is gone to once it is.
+  // The goal waits until the view can stand there, which takes the pages below it too.
   #go(goal: Place) {
     if (this.#shown === null) return;
     const { pages } = this.#shown;
-    this.#shown.goal = pages.has(goal.page) ? null : goal;
-    if (this.#shown.goal === null) this.#scroller.scrollTop = pages.rows.topOfDrawn(goal);
+    const place = pages.rows.placeOfDrawn(goal);
+    const waits = pages.topAt(place, this.#scroller.clientHeight) === null;
+    this.#shown.goal = waits ? goal : null;
+    if (waits) return;
+    this.#moves(place);
+    this.#return();
   }
 
   #drop() {
+    const pages = this.#next?.pages;
     ends(this.#next);
     this.#next = null;
+    if (pages) this.#seeShown();
   }
 
   #end() {
@@ -276,7 +315,7 @@ export class Viewer {
     cancelAnimationFrame(this.#frame);
     this.#ends.abort();
     this.#sizes.disconnect();
-    this.#drop();
     this.#end();
+    this.#drop();
   }
 }

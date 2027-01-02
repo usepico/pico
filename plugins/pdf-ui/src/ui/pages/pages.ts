@@ -27,7 +27,8 @@ interface Work {
 const asked = 40;
 
 // The canvases a document has at a time beside the one that is being drawn, unless more pages are in view. A page is at
-// least 96 pixels high, so the height of the window bounds them.
+// least 96 pixels high, so the height of the window bounds them. While a changed file is prepared, it and the document
+// on screen have one for each page in view and no other.
 const most = 12;
 
 // The pixels that the pages around the view may take.
@@ -53,7 +54,7 @@ export class Pages {
   readonly #pdf: Pdf;
   readonly #go: (goal: Place) => void;
   readonly #changed: () => void;
-  #view = { top: 0, height: 0 };
+  #view = { top: 0, height: 0, around: false };
   #drawing: Work | null = null;
   #layering: Work | null = null;
   #ratio = 1;
@@ -142,9 +143,10 @@ export class Pages {
     this.node.style.height = `${this.rows.height}px`;
   }
 
-  // The reader now sees this part of the pages. Pages far from it let their canvases go.
-  look(top: number, height: number) {
-    this.#view = { top, height };
+  // The reader now sees this part of the pages. Pages far from it let their canvases go, and so do those around it
+  // when around is false.
+  look(top: number, height: number, { around }: { readonly around: boolean }) {
+    this.#view = { top, height, around };
     const wanted = new Set(this.#wanted());
     for (const page of this.#pages) if (!wanted.has(page)) this.#release(page);
     if (this.#drawing !== null && !wanted.has(this.#drawing.page)) this.#drawing.ends.abort();
@@ -162,8 +164,9 @@ export class Pages {
   // The pages in view, and then those around it, nearest first.
   #wanted() {
     const inView = this.#inView();
+    const { top, height, around: more } = this.#view;
+    if (!more) return inView;
     const wanted = [...inView];
-    const { top, height } = this.#view;
     const middle = top + height / 2;
     let left = ahead;
     const around = this.#between(top - height, top + 2 * height)

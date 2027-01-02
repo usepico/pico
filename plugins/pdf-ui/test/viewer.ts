@@ -140,6 +140,11 @@ export const viewerOn = (
       }),
     );
     const canvases = () => [...scroller.querySelectorAll("canvas")];
+    const pages = () => [...scroller.querySelectorAll<HTMLElement>('[data-testid="pdf-ui/page"]')];
+    const isSeen = (page: HTMLElement) => {
+      const top = Number.parseFloat(page.style.top) - scroller.scrollTop;
+      return top + Number.parseFloat(page.style.height) > 0 && top < size.height;
+    };
     return {
       viewer,
       scroller,
@@ -148,19 +153,23 @@ export const viewerOn = (
       files,
       answers,
       canvases,
+      seenCanvases: () =>
+        pages()
+          .filter(isSeen)
+          .flatMap((page) => [...page.querySelectorAll("canvas")]),
       closed,
       ask: async (name: string) => called?.dataFile(name),
       leaveOut: () => called?.leftOut(),
       // What a reader sees: each page in the view by its name, with the top it has there and whether it is drawn.
       seen: () =>
-        [...scroller.querySelectorAll<HTMLElement>('[data-testid="pdf-ui/page"]')]
+        pages()
+          .filter(isSeen)
           .map((page) => ({
             name: page.ariaLabel,
             top: Number.parseFloat(page.style.top) - scroller.scrollTop,
             height: Number.parseFloat(page.style.height),
             drawn: page.querySelector("canvas") !== null,
-          }))
-          .filter(({ top, height: tall }) => top + tall > 0 && top < size.height),
+          })),
       scroll: (top: number) =>
         Effect.gen(function* () {
           scroller.scrollTop = top;

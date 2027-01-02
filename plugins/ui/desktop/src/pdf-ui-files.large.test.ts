@@ -199,6 +199,35 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "says in the place of the pages that they cannot be shown when the worker breaks before it gave their size",
+    () =>
+      Effect.gen(function* () {
+        const { page, open, sheet } = yield* pdfWindow({ "log.pdf": numbered(3) });
+        // The worker never hears that a page is asked for, and breaks then.
+        yield* promise(() =>
+          page.evaluate(() => {
+            window.Worker = class extends Worker {
+              override postMessage(...sent: ReadonlyArray<unknown>) {
+                const { action } = sent[0] as { readonly action?: string };
+                if (action !== "GetPage")
+                  super.postMessage(...(sent as [unknown, Array<Transferable>]));
+                else queueMicrotask(() => this.dispatchEvent(new ErrorEvent("error")));
+              }
+            };
+          }),
+        );
+        yield* open("log.pdf");
+        for (const at of [1, 2, 3])
+          yield* promise(() =>
+            sheet("log.pdf", at)
+              .getByText("This page cannot be shown because it contains errors.")
+              .waitFor({ timeout: 30_000 }),
+          );
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
     "says in one line why a PDF cannot be shown, and opens files made to hurt it without a request, a script or a window that stops",
     () =>
       Effect.gen(function* () {

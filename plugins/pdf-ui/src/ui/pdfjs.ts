@@ -117,7 +117,7 @@ const pdfOf = (opened: PDFDocumentProxy, broke: Promise<never>): Pdf => {
 
   return {
     pages: opened.numPages,
-    size: async (page) => sizeOf(await opened.getPage(page + 1)),
+    size: async (page) => sizeOf(await Promise.race([opened.getPage(page + 1), broke])),
     draw: async (index, canvas, signal) => {
       const page = await Promise.race([opened.getPage(index + 1), broke]);
       signal.throwIfAborted();

@@ -112,8 +112,9 @@ export class Rows {
     return box === undefined ? this.height : Math.max(0, box.top + part * box.height);
   }
 
-  // The part is one of the drawing here, and not of the page's box.
-  topOfDrawn({ page, part }: Place): number {
-    return (this.#boxes[page]?.top ?? 0) + part * this.drawn(page).height;
+  // The part that is given is one of the drawing, and not of the page's box.
+  placeOfDrawn({ page, part }: Place): Place {
+    const box = this.#boxes[page];
+    return { page, part: box === undefined ? 0 : (part * this.drawn(page).height) / box.height };
   }
 }

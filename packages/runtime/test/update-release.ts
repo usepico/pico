@@ -35,12 +35,20 @@ interface Served {
   readonly url: string;
   readonly requests: Array<{ readonly path: string; readonly range: string | null }>;
   // How to answer a path other than the file: "404", "ignore-range" (200 with a body of at least 32 MB, counted as it is sent), "garbage" (200 with a page that is not the file), "stall" (headers and one byte, then
-  // nothing), "cut" (half of the body, then the connection closes), "flip" (one changed byte), "wrong-range".
+  // nothing), "cut" (half of the body, then the connection closes), "flip" (one changed byte), "wrong-range", "long" (206 for the range asked, with its content-range, and a body that goes on to 8 MB, counted as it is sent).
   // It applies from request number `skip` + 1 on that path, and `once` ends it after that request.
   readonly faults: Map<
     string,
     {
-      readonly kind: "404" | "ignore-range" | "stall" | "cut" | "flip" | "wrong-range" | "garbage";
+      readonly kind:
+        | "404"
+        | "ignore-range"
+        | "stall"
+        | "cut"
+        | "flip"
+        | "wrong-range"
+        | "garbage"
+        | "long";
       readonly skip?: number;
       readonly once?: true;
     }
@@ -150,6 +158,30 @@ export const serving = (dir: string) =>
                   "content-range": `bytes ${wanted.start}-${wanted.end}/${all.length}`,
                   "content-length": String(body.length),
                 },
+              },
+            );
+          }
+          if (fault === "long") {
+            const chunk = new Uint8Array(64 * 1024);
+            let left = Math.max(body.length, 8 * 1024 * 1024);
+            let first = true;
+            return new Response(
+              new ReadableStream(
+                {
+                  pull(controller) {
+                    const next = first ? body : chunk.subarray(0, Math.min(chunk.length, left));
+                    left -= next.length;
+                    first = false;
+                    sent += next.length;
+                    controller.enqueue(next.slice());
+                    if (left <= 0) controller.close();
+                  },
+                },
+                { highWaterMark: 0 },
+              ),
+              {
+                status: 206,
+                headers: { "content-range": `bytes ${wanted.start}-${wanted.end}/${all.length}` },
               },
             );
           }

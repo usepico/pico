@@ -281,6 +281,65 @@ describe("usepico update, the swap", () => {
   );
 
   it.live(
+    "a new launcher whose status this version cannot read is refused before anything changes, and a stopped pico is not said to keep running",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* world(newFiles(oldFiles));
+        const run = yield* installedLauncher(w);
+        republished(w, newFiles({ "bin/pico-launcher": "#!/bin/sh\necho nothing\n" }));
+
+        const stopped = yield* run(["update"]);
+        expect(stopped.code).toBe(1);
+        expect(stopped.stderr).toContain(`the pico-launcher of ${version} does not work`);
+        expect(stopped.stderr).not.toContain("keeps running");
+        expect(yield* fileText(`${w.home}/bin/usepico`)).toBe("old usepico\n");
+
+        expect((yield* run(["start"])).code).toBe(0);
+        const running = yield* run(["update"]);
+        expect(running.code).toBe(1);
+        expect(running.stderr).toContain("pico was not updated and keeps running");
+        expect(yield* fileText(`${w.home}/bin/usepico`)).toBe("old usepico\n");
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+
+  // A new launcher that breaks the way back too: bin/usepico becomes a folder with a file in it, which the old program
+  // cannot be renamed onto.
+  const breaksWayBack = (w: World, on: "stage" | "start") =>
+    `#!/bin/sh\ncase "$1" in status${on === "start" ? "|stage" : ""}) exec "${w.binaries.launcher}" "$@";; esac\nrm -rf "${w.home}/bin/usepico"; mkdir "${w.home}/bin/usepico"; touch "${w.home}/bin/usepico/x"; exit 1\n`;
+
+  const wayBackFails = (title: string, script: (w: World) => string, running: boolean) =>
+    it.live(
+      title,
+      () =>
+        Effect.gen(function* () {
+          const w = yield* world(newFiles(oldFiles));
+          const run = yield* installedLauncher(w);
+          if (running) expect((yield* run(["start"])).code).toBe(0);
+          republished(w, newFiles({ "bin/pico-launcher": script(w) }));
+
+          const failed = yield* run(["update"]);
+          expect(failed.code).toBe(1);
+          expect(failed.stderr).toContain("could not put back the old files of pico");
+          expect(failed.stderr).toContain(`the old files are in ${w.cached}/old`);
+          expect(failed.stderr).toContain("the next `usepico update` puts them back");
+          expect(yield* exists(`${w.cached}/old/bin/usepico`)).toBe(true);
+        }).pipe(Effect.scoped),
+      240_000,
+    );
+
+  wayBackFails(
+    "an update that fails and cannot put the old files back says what is left and where, and keeps them",
+    (w) => breaksWayBack(w, "stage"),
+    false,
+  );
+  wayBackFails(
+    "a restart that fails and whose way back fails says what is left and where, and keeps the old files",
+    (w) => breaksWayBack(w, "start"),
+    true,
+  );
+
+  it.live(
     "bin/ and app/ are the new version's when pico-launcher is told to stage",
     () =>
       Effect.gen(function* () {

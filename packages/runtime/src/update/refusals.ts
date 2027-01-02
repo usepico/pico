@@ -3,7 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { decodeIndex, differences } from "@usepico/release-blob";
-import { ran } from "../lifecycle/launcher.ts";
+import { decodeStatus, ran } from "../lifecycle/launcher.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import { indexFile, installedDir, type Part } from "./download.ts";
 import { onlyWindowCode, windowOpen } from "./window.ts";
@@ -38,26 +38,37 @@ export const appRule = (home: string, download: Download) =>
     );
   });
 
-// A launcher that cannot even report a status would leave nobody a way to start or update pico, so the download's own
-// launcher is asked before anything in the home changes. `status` only reads.
-export const launcherWorks = (target: Target, version: string, download: Download) =>
+// A launcher that cannot report a status this version reads would leave nobody a way to start or update pico, so the
+// download's own launcher is asked before anything in the home changes. `status` only reads.
+export const launcherWorks = (
+  target: Target,
+  version: string,
+  download: Download,
+  running: boolean,
+) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const name = (yield* entries(`${download.folder}/bin`)).find(
       (file) => path.parse(file).name === "pico-launcher",
     );
     if (name === undefined) return;
+    const launcher = `${download.folder}/bin/${name}`;
+    const refuse = (why: string) =>
+      failWith(
+        ExitCode.failure,
+        `the pico-launcher of ${version} does not work: ${why}`,
+        `pico was not updated${running ? " and keeps running" : ""}; the published release may be damaged`,
+      );
     const run = yield* ran(
-      ChildProcess.make(`${download.folder}/bin/${name}`, ["status", "--home", target.home], {
-        stdin: "ignore",
-      }),
+      ChildProcess.make(launcher, ["status", "--home", target.home], { stdin: "ignore" }),
     );
     if (run.code !== 0)
-      return yield* failWith(
-        ExitCode.failure,
-        `the pico-launcher of ${version} does not work: \`status\` exited with code ${run.code}${
-          run.stderr === "" ? "" : `: ${run.stderr.trim()}`
-        }`,
-        "pico was not updated and keeps running; the published release may be damaged",
+      return yield* refuse(
+        `\`status\` exited with code ${run.code}${run.stderr === "" ? "" : `: ${run.stderr.trim()}`}`,
       );
+    yield* decodeStatus(run.stdout.trim()).pipe(
+      Effect.catchTag("SchemaError", () =>
+        refuse("`status` printed what this version of pico does not read"),
+      ),
+    );
   });

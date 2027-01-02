@@ -96,7 +96,7 @@ describe("usepico update", () => {
   );
 
   it.live(
-    "refuses a changed byte, a server that ignores ranges, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone",
+    "refuses a changed byte, a server that ignores ranges, a reply longer than the range, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone",
     () =>
       Effect.gen(function* () {
         const w = yield* world();
@@ -122,6 +122,11 @@ describe("usepico update", () => {
         const sentBefore = w.served.bodyBytes();
         yield* fails("not 206, so the server does not serve ranges");
         expect(w.served.bodyBytes() - sentBefore).toBeLessThan(4 * 1024 * 1024);
+        w.served.faults.set(blob, { kind: "long" });
+        const longBefore = w.served.bodyBytes();
+        yield* fails("sent more than the");
+        expect(w.served.bodyBytes() - longBefore).toBeLessThan(4 * 1024 * 1024);
+        yield* removed(`${w.cached}/${version}.partial`, true);
         w.served.faults.set(blob, { kind: "wrong-range" });
         yield* fails("answered with bytes");
         yield* removed(`${w.cached}/${version}.partial`, true);

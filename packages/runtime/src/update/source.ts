@@ -74,12 +74,13 @@ const fetchBytes = (options: {
   readonly range?: { readonly offset: number; readonly length: number };
   readonly idle?: Duration.Input;
   readonly onBytes?: (count: number) => void;
+  readonly limit?: number;
   readonly refuse?: (reply: {
     readonly status: number;
     readonly contentRange: string | undefined;
   }) => FetchFailed | undefined;
 }) => {
-  const { url, range, onBytes, refuse } = options;
+  const { url, range, onBytes, refuse, limit } = options;
   const idle = options.idle ?? idleTimeout;
   const idled = () =>
     failedFetch(
@@ -107,14 +108,17 @@ const fetchBytes = (options: {
     const refused = refuse?.({ status: response.status, contentRange });
     if (refused !== undefined) return yield* refused;
     const chunks: Uint8Array[] = [];
+    let total = 0;
     yield* response.stream.pipe(
       Stream.timeoutOrElse({ duration: idle, orElse: () => Stream.fail(idled()) }),
-      Stream.runForEach((chunk) =>
-        Effect.sync(() => {
-          chunks.push(chunk);
-          onBytes?.(chunk.length);
-        }),
-      ),
+      Stream.runForEach((chunk) => {
+        chunks.push(chunk);
+        total += chunk.length;
+        onBytes?.(chunk.length);
+        return limit !== undefined && total > limit
+          ? failedFetch("network", `${url} sent more than the ${limit} bytes asked for`)
+          : Effect.void;
+      }),
       Effect.mapError(asFetchFailed(url)),
     );
     return {
@@ -140,6 +144,7 @@ export const readRange = (url: string, onBytes: (count: number) => void, idle?: 
           url,
           range: { offset, length },
           onBytes,
+          limit: length,
           refuse: ({ status, contentRange }) =>
             status !== 206
               ? failedFetch(

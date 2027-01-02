@@ -143,6 +143,23 @@ export const settle = (target: Target) =>
     ),
   );
 
+// Runs a step that puts the old files back. When it fails, the person reads what could not be put back and where the old
+// files are, and the result is false so that the caller keeps them.
+const putBack = <A, E, R>(home: string, step: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const old = yield* oldDir(home);
+    return yield* step.pipe(
+      Effect.as(true),
+      Effect.tapError((error) =>
+        Console.error(
+          `usepico: could not put back the old files of pico: ${error instanceof Error ? error.message : String(error)}\n` +
+            `usepico: the old files are in ${old}; the next \`usepico update\` puts them back`,
+        ),
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+  });
+
 const isPart = (name: string): name is Part =>
   name === "bin" || name === "release" || name === "app";
 
@@ -162,12 +179,12 @@ const previous = (target: Target) =>
 // Takes the finished download into the home and stages it: the new programs come before the stage, so a home whose
 // current or staged version is the new one already has its bin/ and app/. Any failure before the stage puts the programs
 // back and the download whole again, and pico has not been touched.
-const installed = (target: Target, version: string, download: Download) =>
+const installed = (target: Target, version: string, download: Download, running: boolean) =>
   Effect.gen(function* () {
     const { home } = target;
     const fs = yield* FileSystem.FileSystem;
     const rule = yield* appRule(home, download);
-    yield* launcherWorks(target, version, download);
+    yield* launcherWorks(target, version, download, running);
     const partial = yield* folderOf(home, version, true);
     const old = yield* oldDir(home);
     const bin = yield* installedDir(home, "bin");
@@ -183,10 +200,16 @@ const installed = (target: Target, version: string, download: Download) =>
       Effect.gen(function* () {
         const status = yield* launcherStatus(yield* previous(target)).pipe(Effect.option);
         if (Option.isSome(status) && startable(status.value, version)) return;
-        yield* restored(home, partial);
-        const whole = yield* Effect.forEach(wanted, exists);
-        if (whole.every(Boolean)) yield* renamed(partial, download.folder);
-        else yield* removed(partial);
+        const done = yield* putBack(
+          home,
+          Effect.gen(function* () {
+            yield* restored(home, partial);
+            const whole = yield* Effect.forEach(wanted, exists);
+            if (whole.every(Boolean)) yield* renamed(partial, download.folder);
+            else yield* removed(partial);
+          }),
+        );
+        if (!done) return;
         yield* removed(old);
         yield* tidied(home);
       }).pipe(Effect.ignore),
@@ -260,7 +283,7 @@ export const apply = (target: Target, version: string) =>
           : yield* versionDir(home, version),
       });
     const launcherReplaced = downloaded
-      ? yield* installed(target, version, { folder, parts })
+      ? yield* installed(target, version, { folder, parts }, before.launcher !== null)
       : false;
     const partial = yield* folderOf(home, version, true);
     const old = yield* oldDir(home);
@@ -283,9 +306,11 @@ export const apply = (target: Target, version: string) =>
             launcherReplaced &&
             (after.launcher === null ||
               Option.isNone(yield* Effect.option(launcherStatus(target))));
-          if (!startable(after, version) || launcherFails)
-            yield* wayBack(target, aside, launcherReplaced);
-          yield* finish;
+          const backed =
+            startable(after, version) && !launcherFails
+              ? true
+              : yield* wayBack(target, aside, launcherReplaced);
+          if (backed) yield* finish;
           return yield* failure;
         }),
       ),
@@ -306,9 +331,11 @@ export const apply = (target: Target, version: string) =>
 
 // The new version does not run: the old programs go back, and pico starts again with the old launcher when the
 // launcher was replaced. The old launcher stops what the new one started, since the new one may be what is broken.
+// False when the old programs could not be put back, and then they stay in old/.
 const wayBack = (target: Target, old: Target, launcherReplaced: boolean) =>
   Effect.gen(function* () {
     if (launcherReplaced) yield* Effect.ignore(stop(old));
-    yield* restored(target.home);
-    if (launcherReplaced) yield* Effect.ignore(start(target));
+    const done = yield* putBack(target.home, restored(target.home));
+    if (done && launcherReplaced) yield* Effect.ignore(start(target));
+    return done;
   });

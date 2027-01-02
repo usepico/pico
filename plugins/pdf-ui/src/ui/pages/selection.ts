@@ -141,6 +141,10 @@ export const dragsOverText = (node: HTMLElement, signal: AbortSignal) => {
   signal.addEventListener("abort", release);
 };
 
+// The parts of a page whose words Safari is helped to find. With the help it takes as long as without it for 20 parts,
+// and 6 seconds in place of 0.7 for 158.
+const mostSearched = 20;
+
 // A finger that drags a handle of the selection sends no events. So the space around the spans is an element that
 // stands beside the span the selection has come to, as in the viewer of pdf.js, and the selection takes that span to
 // its end when the finger goes on past it.
@@ -185,7 +189,10 @@ export const handlesOverText = (node: HTMLElement, signal: AbortSignal) => {
     "pointerdown",
     ({ target }) => {
       gap.remove();
-      if (target instanceof Node) textOf(target)?.before(edge);
+      const text = target instanceof Node ? textOf(target) : null;
+      const page = text?.parentElement?.parentElement;
+      if (page && page.getElementsByClassName(styles.text ?? "").length <= mostSearched)
+        text.before(edge);
     },
     { signal },
   );

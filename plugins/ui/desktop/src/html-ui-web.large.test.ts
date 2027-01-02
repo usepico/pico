@@ -9,7 +9,15 @@ import { promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { httpsServer } from "../test/https-server.ts";
 import { probePage } from "../test/probe-page.ts";
-import { clickReceived, recording, setup, Results, strays } from "../test/html-ui-window.ts";
+import {
+  clickReceived,
+  linksPage,
+  pressWithModifier,
+  recording,
+  setup,
+  Results,
+  strays,
+} from "../test/html-ui-window.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -391,36 +399,8 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
     () =>
       Effect.gen(function* () {
         const source = "https://example.com/a?b=1#c";
-        const links = `<button id="count" onclick="total.textContent = String(Number(total.textContent) + 1)">Count</button><output id="total">0</output>
-<style>#part:target{color:rgb(255,0,0)}</style><a id="source" href="${source}">source</a>
-<a id="blank" href="https://example.com/blank" target="_blank">blank</a>
-<a id="http" href="http://example.com/plain">http</a>
-<a id="mail" href="mailto:harbor@example.com">mail</a>
-<a id="image" href="https://example.com/image"><img alt="pic" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
-<a id="bold" href="https://example.com/bold"><b>bold</b></a>
-<a id="enter" href="https://example.com/enter">enter</a>
-<a id="mod" href="https://example.com/mod">mod</a>
-<a id="spaced" href="   https://example.com/spaced">spaced</a>
-<map name="m"><area id="area" shape="rect" coords="0,0,60,20" href="https://example.com/area" alt="area"></map><img usemap="#m" width="60" height="20" alt="map" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
-<svg width="120" height="30"><a id="svg" href="https://example.com/svg"><text y="20">svg</text></a></svg>
-<div id="host"></div><script>host.attachShadow({ mode: "open" }).innerHTML = '<a id="shadow" href="https://example.com/shadow">shadow</a>';</script>
-<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="30"><a id="xlink" xlink:href="https://example.com/xlink"><text y="20">xlink</text></a></svg>
-<div onclick="total.title = 'card'"><a id="stop" href="https://example.com/stop" onclick="event.stopPropagation()">stop</a></div>
-<a id="change" href="https://example.com/old" onclick="this.href = 'https://example.com/new'">change</a>
-<a id="gone" href="https://example.com/gone" onclick="this.remove()">gone</a>
-<a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
-<a id="hash" href="#part">hash</a>
-<a id="file" href="file:///etc/hosts">file</a>
-<a id="js" href="javascript:total.textContent = 'ran'">js</a>
-<a id="acme" href="acme:x">acme</a>
-<a id="rel" href="./other.html">rel</a>
-<a id="own" href="https://example.com/own" onclick="event.preventDefault()">own</a>
-<div style="height:2000px"></div><p id="part">part</p>`;
-        // #730: a Ctrl click sometimes opens nothing, in CI only in a shown window; remove the
-        // option with the fix.
-        const { window, open, frame } = yield* setup("", { "links.html": links }, {}, [], {
-          hidden: true,
-        });
+        const links = linksPage(source);
+        const { window, open, frame } = yield* setup("", { "links.html": links });
         yield* open("links-html", "links.html");
         const page = frame("links.html");
         yield* promise(() => page.locator("#count").waitFor({ timeout: 20_000 }));
@@ -459,12 +439,37 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
           ["#shadow", "https://example.com/shadow"],
           ["#xlink", "https://example.com/xlink"],
           ["#stop", "https://example.com/stop"],
+          ["#wrapped", "https://example.com/wrapped"],
+          ["#captured", "https://example.com/captured"],
+          ["#stopChange", "https://example.com/new-stop"],
+          ["#immediate", "https://example.com/immediate"],
+          ["#nestedChange", "https://example.com/new-nested"],
           ["#change", "https://example.com/new"],
           ["#gone", "https://example.com/gone"],
         ] as const;
+        yield* promise(() =>
+          window.page.evaluate(() => {
+            const posts: Array<string> = [];
+            Object.assign(globalThis, { posts });
+            addEventListener("message", (event) => {
+              if (event.data?.kind === "open") posts.push(event.data.url);
+            });
+          }),
+        );
+        const posted = Effect.gen(function* () {
+          yield* Effect.sleep("150 millis");
+          return yield* promise(() =>
+            window.page.evaluate(() =>
+              Object.assign(globalThis)
+                .posts.splice(0)
+                .map((url: string) => url.trim()),
+            ),
+          );
+        });
         for (const [id, address] of opens) {
           yield* afterGap;
           expect(yield* taken(click(id), "first")).toStrictEqual([address]);
+          expect(yield* posted).toStrictEqual([address]);
         }
         yield* afterGap;
         expect(
@@ -476,10 +481,48 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
             "first",
           ),
         ).toStrictEqual(["https://example.com/enter"]);
+        expect(yield* posted).toStrictEqual(["https://example.com/enter"]);
+        const press = (id: string, modifiers?: number) =>
+          promise(() => pressWithModifier(window, page.locator(id), modifiers));
+        const modified = [
+          ["#mod", "https://example.com/mod"],
+          ["#mod", "https://example.com/mod"],
+          ["#mod", "https://example.com/mod"],
+          ["#image img", "https://example.com/image"],
+          ["#shadow", "https://example.com/shadow"],
+          ["#stop", "https://example.com/stop"],
+          ["#wrapped", "https://example.com/wrapped"],
+          ["#captured", "https://example.com/captured"],
+          ["#changeMod", "https://example.com/new-mod"],
+          ["#stopChangeMod", "https://example.com/new-stop-mod"],
+          ["#nestedChangeMod", "https://example.com/new-nested-mod"],
+        ] as const;
+        for (const [id, address] of modified) {
+          yield* afterGap;
+          expect(yield* taken(press(id), "first")).toStrictEqual([address]);
+          expect(yield* posted).toStrictEqual([address]);
+        }
         yield* afterGap;
-        expect(
-          yield* taken(click("#mod", { modifiers: ["ControlOrMeta"] }), "first"),
-        ).toStrictEqual(["https://example.com/mod"]);
+        const shift = 8;
+        expect(yield* taken(press("#mod", shift), "first")).toStrictEqual([
+          "https://example.com/mod",
+        ]);
+        expect(yield* posted).toStrictEqual(["https://example.com/mod"]);
+        for (const id of [
+          "#own",
+          "#windowCancel",
+          "#stopCancel",
+          "#immediateCancel",
+          "#microCancel",
+          "#stopMicroCancel",
+          "#nestedCancel",
+          "#nestedWindowCancel",
+          "#lateCancel",
+        ]) {
+          yield* afterGap;
+          expect(yield* taken(press(id), "1500 millis")).toStrictEqual([]);
+          expect(yield* posted).toStrictEqual([]);
+        }
         yield* afterGap;
         expect(
           yield* taken(
@@ -487,7 +530,21 @@ setTimeout(() => { location.href = "${evil.http}/nav/left"; }, 1000);
             "1500 millis",
           ),
         ).toStrictEqual(["https://example.com/a?b=1#c"]);
-        for (const id of ["#file", "#js", "#acme", "#rel", "#own", "#windowCancel"]) {
+        for (const id of [
+          "#file",
+          "#js",
+          "#acme",
+          "#rel",
+          "#own",
+          "#windowCancel",
+          "#stopCancel",
+          "#immediateCancel",
+          "#microCancel",
+          "#stopMicroCancel",
+          "#nestedCancel",
+          "#nestedWindowCancel",
+          "#lateCancel",
+        ]) {
           yield* afterGap;
           expect(yield* taken(click(id), "1500 millis")).toStrictEqual([]);
           expect(yield* promise(() => page.locator("#total").innerText())).toBe("1");
@@ -522,7 +579,11 @@ const spam = () => {
   for (const options of ["*", { targetOrigin: "*", includeUserActivation: true }])
     parent.postMessage({ kind: "open", url: "https://spam.example/" }, options);
 };
-document.getElementById("real").click();
+const real = document.getElementById("real");
+real.click();
+for (const bubbles of [true, false])
+  for (const key of ["ctrlKey", "metaKey"])
+    real.dispatchEvent(new MouseEvent("click", { bubbles, cancelable: true, [key]: true }));
 spam();
 setInterval(spam, 50);
 </script>`;

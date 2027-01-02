@@ -255,8 +255,8 @@ catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness =
 [[mutant]]
 id = "html-ui: a link whose page handler cancels the click is still opened"
 file = 'plugins/ui/src/frame/frame.html'
-find = 'if (url !== null && !event.defaultPrevented) post({ kind: "open", url });'
-replace = 'if (url !== null) post({ kind: "open", url });'
+find = 'if (posted || url === null || event.defaultPrevented) return;'
+replace = 'if (posted || url === null) return;'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
@@ -293,17 +293,6 @@ file = 'plugins/html-ui/src/ui/frame.ts'
 find = 'if (slot === shown) openOutside(event, report.url);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/html-ui.large.test.ts', harness = 'vitest-large', title = "draw HtmlView for another plugin in a paragraph: as tall as the paragraph of a short page, at most 2000 px and scrolling inside for a tall one, settled at 640 px for a page of vh units also while the window's width changes, still growing with a page that grows, and back after its tab moves to another Panel, with the Panel's sash still dragged across it" }
-
-[[mutant]]
-id = "html-ui: a click is decided before the page has handled it"
-file = 'plugins/ui/src/frame/frame.html'
-find = '''
-          setTimeout(() => {
-            if (target === null)'''
-replace = '''
-          queueMicrotask(() => {
-            if (target === null)'''
-catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
 
 [[mutant]]
 id = "html-ui: the address of a link is read before the page has handled the click"
@@ -394,3 +383,59 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'scrollTo({ top: wanted, behavior: "instant" });'
 replace = 'scrollTo(0, wanted);'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "show a new version of a page at the place its reader had scrolled to, at once also when its frame has no size when it takes over, on a page that scrolls smoothly" }
+
+[[mutant]]
+id = "html-ui: a click is posted twice"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (posted || url === null || event.defaultPrevented) return;'
+replace = 'if (url === null || event.defaultPrevented) return;'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click with Ctrl or Command is posted after the browser has cleared the activation of the frame"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'steps[at][0].addEventListener("click", late, steps[at][1]);'
+replace = ';'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click with Ctrl or Command is decided before the page has handled it"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'steps[at][0].addEventListener("click", late, steps[at][1]);'
+replace = 'announce();'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click that a page stops on the link or a node around it is not posted"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'event.cancelBubble || at === steps.length - 1'
+replace = 'at === steps.length - 1'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click that a page stops in the capture phase on a node around the link is not posted"
+file = 'plugins/ui/src/frame/frame.html'
+find = '.map((node) => [node, true])'
+replace = '.map((node) => [node, false])'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click that a handler of the link makes again is taken for the captured one"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (each !== event) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click with Ctrl is not taken for one that opens a tab"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (event.ctrlKey || event.metaKey || event.shiftKey) {'
+replace = 'if (event.metaKey || event.shiftKey) {'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }
+
+[[mutant]]
+id = "html-ui: a click with Shift is not taken for one that opens a window"
+file = 'plugins/ui/src/frame/frame.html'
+find = 'if (event.ctrlKey || event.metaKey || event.shiftKey) {'
+replace = 'if (event.ctrlKey || event.metaKey) {'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-web.large.test.ts', harness = 'vitest-large', title = "hand a link the user clicks in a page to the system once, with the address as written, for a click on a picture in it, Enter, Mod and a link of any kind, and open nothing for another scheme, a relative address, a link the page handles or cancels on its window or an anchor, and open one address for a double click, with the page keeping its state" }

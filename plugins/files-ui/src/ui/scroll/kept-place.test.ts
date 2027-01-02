@@ -172,4 +172,62 @@ describe("Holding", () => {
       expect(layout.top()).toBe(0);
     }).pipe(Effect.scoped),
   );
+  it.effect.each([
+    { anchors: true, top: 0 },
+    { anchors: false, top: 899 },
+  ])(
+    "puts the place back after content above it changed, in a browser without scroll anchoring ($anchors)",
+    ({ anchors, top }) =>
+      Effect.gen(function* () {
+        const resized: Array<() => void> = [];
+        const real = globalThis.ResizeObserver;
+        const css = Object.getOwnPropertyDescriptor(globalThis, "CSS");
+        globalThis.ResizeObserver = class extends real {
+          constructor(callback: ResizeObserverCallback) {
+            super(callback);
+            resized.push(() => callback([], this));
+          }
+        };
+        Object.defineProperty(globalThis, "CSS", {
+          value: { ...CSS, supports: () => anchors },
+          configurable: true,
+        });
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            globalThis.ResizeObserver = real;
+            if (css !== undefined) Object.defineProperty(globalThis, "CSS", css);
+          }),
+        );
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        let kept: Schema.Json | null = null;
+        const { element } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.scrollTo(900);
+        layout.detached();
+        body.dispatchEvent(new dom.Event("animationstart", { bubbles: true }) as never);
+        expect(layout.top()).toBe(899);
+        // A picture above the place loads, and the page moves the content down without a scroll event.
+        layout.detached();
+        for (const resize of resized) resize();
+        expect(layout.top()).toBe(top);
+      }).pipe(Effect.scoped),
+  );
 });

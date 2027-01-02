@@ -98,6 +98,10 @@ export const Holding = Mount.make(
       };
       aiming(first.aimed);
 
+      // Where the browser keeps what the reader sees in place while content above it changes height, the place
+      // stays reached once it is. Where it does not, as in iOS, a picture that loads above the place moves it, so
+      // the place is put back until the reader scrolls or touches the page.
+      const anchoring = CSS.supports("overflow-anchor", "auto");
       let armed = true;
       let rest: number | null = null;
       const keep = (top: number, at: Block | null = null) => {
@@ -135,7 +139,7 @@ export const Holding = Mount.make(
           node.scrollTop = goal;
         }
         rest = node.scrollTop;
-        if (goal <= reach()) armed = false;
+        if (goal <= reach() && anchoring) armed = false;
       };
       // iOS ends a momentum scroll in steps of 1 px, which the guard in onScroll takes for snapping, so the
       // place of the reader's last pixels is read once the scroll has stopped.

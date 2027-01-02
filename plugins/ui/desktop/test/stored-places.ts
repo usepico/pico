@@ -38,3 +38,46 @@ export const storedRows = (userData: string) =>
     }
     return [];
   });
+
+// Replaces every stored place with one that no reader decodes, in the database files a quit app left. The
+// file keeps its size, so the bytes go back where they were.
+export const damageStoredPlaces = (userData: string) =>
+  Effect.promise(async () => {
+    let damaged = 0;
+    const walk = async (dir: string): Promise<void> => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const path = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          await walk(path);
+          continue;
+        }
+        const bytes = Buffer.from(await readFile(path));
+        if (bytes.subarray(4096, 4111).toString() !== "SQLite format 3") continue;
+        const database = Database.deserialize(bytes.subarray(4096));
+        try {
+          const rows = database.query("SELECT tab, places FROM device_tab_places").all() as Array<{
+            tab: string;
+            places: string;
+          }>;
+          for (const row of rows) {
+            const places = (JSON.parse(row.places) as Array<[string, unknown]>).map(
+              ([content]) => [content, { atEnd: false, message: "x" }] as const,
+            );
+            database
+              .query("UPDATE device_tab_places SET places = ? WHERE tab = ?")
+              .run(JSON.stringify(places), row.tab);
+          }
+          const out = database.serialize();
+          if (out.length !== bytes.length - 4096) throw new Error("the database changed its size");
+          await writeFile(path, Buffer.concat([bytes.subarray(0, 4096), out]));
+          damaged += rows.length;
+        } catch {
+          continue;
+        } finally {
+          database.close();
+        }
+      }
+    };
+    await walk(userData);
+    return damaged;
+  });

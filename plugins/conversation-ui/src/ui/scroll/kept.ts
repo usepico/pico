@@ -5,11 +5,17 @@ import { Seq } from "@usepico/transcript/api";
 import { TabPlace } from "@usepico/ui/client";
 import { rowsOf, seqOf } from "./reading.ts";
 
-// What the conversation keeps for its tab: the row that holds seq `message` stood `offset` px above the top
-// of the view, or the view followed the end of the conversation.
+// What the conversation keeps for its tab: the row with this key, which holds seq `message`, stood `offset` px
+// above the top of the view, or the view followed the end of the conversation. Several rows can list one
+// seq, such as the texts around a tool call of one reply, so the key tells which one.
 const Kept = Schema.Union([
   Schema.Struct({ atEnd: Schema.Literal(true) }),
-  Schema.Struct({ atEnd: Schema.Literal(false), message: Seq, offset: Schema.Finite }),
+  Schema.Struct({
+    atEnd: Schema.Literal(false),
+    message: Seq,
+    row: Schema.String,
+    offset: Schema.Finite,
+  }),
 ]);
 export type Kept = typeof Kept.Type;
 const decodeKept = Schema.decodeUnknownOption(Kept);
@@ -34,7 +40,12 @@ const placeOf = (scroller: HTMLElement): Kept | null => {
     const row = rows[at] as HTMLElement;
     const message = seqOf(row);
     if (message !== null)
-      return { atEnd: false, message, offset: viewTop - row.getBoundingClientRect().top };
+      return {
+        atEnd: false,
+        message,
+        row: row.dataset["key"] ?? "",
+        offset: viewTop - row.getBoundingClientRect().top,
+      };
   }
   return null;
 };
@@ -43,14 +54,19 @@ const placeOf = (scroller: HTMLElement): Kept | null => {
 export const earlierRow = (scroller: HTMLElement, seq: number): HTMLElement | null =>
   rowsOf(scroller).findLast((row) => (seqOf(row) ?? Infinity) < seq) ?? null;
 
-// The top-level row that lists the seq.
-export const listingRow = (scroller: HTMLElement, seq: number): HTMLElement | null =>
-  rowsOf(scroller).find((row) => row.dataset["seqs"]?.split(" ").includes(String(seq))) ?? null;
+// The top-level row with the key that lists the seq, else the first top-level row that lists it, as a run
+// that goes on folds its rows into a steps row whose key is another.
+export const listingRow = (scroller: HTMLElement, seq: number, key: string): HTMLElement | null => {
+  const listing = rowsOf(scroller).filter((row) =>
+    row.dataset["seqs"]?.split(" ").includes(String(seq)),
+  );
+  return listing.find((row) => row.dataset["key"] === key) ?? listing[0] ?? null;
+};
 
-// Keeps the place of the view in the tab's TabPlace, once per frame after the view scrolls or its boxes
-// change size, but not while `frozen`, not without size, not detached, and not before a row can be named.
-// A page that unloads keeps the place at once, before the store writes what it holds as the page goes.
-// While the view glides to the latest, its place is the end. `last` is what was kept or read.
+// Keeps the place of the view in the tab's TabPlace, at once when the view scrolls and once per frame after
+// its boxes change size, but not while `frozen`, not without size, not detached, and not before a row can
+// be named. A page that unloads keeps the place at once too: a wheel just before it may still have a scroll
+// on its way. While the view glides to the latest, its place is the end. `last` is what was kept or read.
 export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: () => boolean) =>
   Effect.gen(function* () {
     const place = yield* TabPlace;
@@ -58,7 +74,6 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
     let last: Kept = Option.getOrElse(decodeKept(yield* place.last), () => ({ atEnd: true }));
     let frame = 0;
     const look = () => {
-      frame = 0;
       if (frozen() || !scroller.isConnected || scroller.getBoundingClientRect().height === 0)
         return;
       const now = gliding() ? ({ atEnd: true } as const) : placeOf(scroller);
@@ -67,7 +82,10 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
       run(place.keep(now));
     };
     const soon = () => {
-      frame ||= requestAnimationFrame(look);
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        look();
+      });
     };
     const sizes = new ResizeObserver(soon);
     const watch = () => {
@@ -80,7 +98,7 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
       Effect.sync(() => {
         watch();
         children.observe(scroller, { childList: true });
-        scroller.addEventListener("scroll", soon, { passive: true });
+        scroller.addEventListener("scroll", look, { passive: true });
         addEventListener("beforeunload", look);
       }),
       () =>
@@ -88,7 +106,7 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
           cancelAnimationFrame(frame);
           sizes.disconnect();
           children.disconnect();
-          scroller.removeEventListener("scroll", soon);
+          scroller.removeEventListener("scroll", look);
           removeEventListener("beforeunload", look);
         }),
     );

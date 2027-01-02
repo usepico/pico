@@ -9,7 +9,8 @@ import type { TranscriptApi } from "@usepico/transcript/api";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "./electron.ts";
 import { openFromTree, panels, promise, settled } from "./layout-window.ts";
-import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
+import { picoHomeWith, saying, scriptOn, startDaemon } from "./pico.ts";
+import { readFile, writeFile } from "node:fs/promises";
 
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
 
@@ -35,7 +36,8 @@ const reply = (text: string, extra: ReadonlyArray<Schema.Json> = []): NewEntry =
 });
 
 // Turn n is a question and an answer with a paragraph and a code block; every eighth has a step between
-// them, and turn 5 has a picture that loads late.
+// them, every eighth from 6 has a reply of a text, a tool call and a text, and turn 5 links a picture that loads
+// late.
 const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => [
   {
     kind: "input",
@@ -56,6 +58,18 @@ const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => 
         {
           kind: "tool-result",
           data: { call: `c${n}`, failed: false, text: `dock-${n}` },
+        } as NewEntry,
+      ]
+    : []),
+  ...(n % 8 === 6
+    ? [
+        reply(`Split ${n} begins.`, [
+          { type: "call", id: `s${n}`, name: "bash", input: { command: `ls quay-${n}` } },
+          { type: "text", text: `Split ${n} ends with the tide tables.` },
+        ]),
+        {
+          kind: "tool-result",
+          data: { call: `s${n}`, failed: false, text: `quay-${n}` },
         } as NewEntry,
       ]
     : []),
@@ -101,48 +115,112 @@ export const scrollerOf = ({ page }: Window) =>
 
 const lastRow = `Answer ${turns - 1}`;
 
-// A window on a home with the conversation, and a way to open the app again on the same data.
-export const setup = Effect.gen(function* () {
-  const home = yield* picoHomeWith();
-  const daemon = yield* startDaemon(home);
-  const { web } = yield* pictures;
-  const script = yield* scriptOn(home.home);
-  const project = `${home.dir}/demo`;
-  yield* makeDirectory(project);
-  const { id: workspace } = (yield* script("pico/workspaces/create", {
-    name: "demo",
-    projects: [project],
-  })) as { readonly id: string };
-  yield* script("pico/transcript/create", { id: s1, cwd: project });
-  yield* script("pico/transcript/write", {
-    session: s1,
-    entries: entriesOf(web),
-  });
-  yield* script("pico/workspaces/open", { workspace, session: s1 });
-  const userData = yield* tempDir;
-  const release = yield* BuiltApp;
-  const launch = () =>
-    openApp(release, {
+interface Filling {
+  readonly script: Effect.Success<ReturnType<typeof scriptOn>>;
+  readonly project: string;
+  readonly web: string;
+}
+
+const started = (fill: (filling: Filling) => Effect.Effect<void, unknown, never>, ready: string) =>
+  Effect.gen(function* () {
+    const home = yield* picoHomeWith();
+    const daemon = yield* startDaemon(home);
+    const { web } = yield* pictures;
+    const script = yield* scriptOn(home.home);
+    const project = `${home.dir}/demo`;
+    yield* makeDirectory(project);
+    const { id: workspace } = (yield* script("pico/workspaces/create", {
+      name: "demo",
+      projects: [project],
+    })) as { readonly id: string };
+    yield* fill({ script, project, web });
+    yield* script("pico/workspaces/open", { workspace, session: s1 });
+    const userData = yield* tempDir;
+    const release = yield* BuiltApp;
+    const launch = () =>
+      openApp(release, {
+        userData,
+        args: ["--home", home.home],
+        env: envWith(home.dir),
+      });
+    const window = yield* launch();
+    yield* settled(panels(window), (shown) => shown.length === 1, "20 seconds");
+    yield* openFromTree(window, s1);
+    yield* promise(() =>
+      scrollerOf(window).getByText(ready, { exact: true }).waitFor({ timeout: 30_000 }),
+    );
+    return {
+      home,
+      daemon,
+      script,
+      window,
+      launch,
       userData,
-      args: ["--home", home.home],
-      env: envWith(home.dir),
-    });
-  const window = yield* launch();
-  yield* settled(panels(window), (shown) => shown.length === 1, "20 seconds");
-  yield* openFromTree(window, s1);
-  yield* promise(() => scrollerOf(window).getByText(lastRow).waitFor({ timeout: 20_000 }));
-  return {
-    home,
-    daemon,
-    script,
-    window,
-    launch,
-    userData,
-    web,
-    project,
-    workspace,
-  };
+      web,
+      project,
+      workspace,
+    };
+  });
+
+// A window on a home with the conversation, and a way to open the app again on the same data.
+export const setup = started(
+  ({ script, project, web }) =>
+    Effect.gen(function* () {
+      yield* script("pico/transcript/create", { id: s1, cwd: project });
+      yield* script("pico/transcript/write", { session: s1, entries: entriesOf(web) });
+    }),
+  lastRow,
+);
+
+const pagesTurns = 30;
+
+// Pages that a reply embeds. The picture of one comes from the slow server with no size given, one grows
+// 900 ms after it loads, and one is taller than the frame and does not scroll.
+const pagesOf = (web: string): Readonly<Record<string, string>> => ({
+  "late-image.html": `<body style="margin:0"><p>Tide picture</p><img src="${web}/late.png"></body>`,
+  "grows.html": `<body style="margin:0"><div id="d" style="height:40px;background:#cde">Grows</div><script>setTimeout(() => { d.style.height = "500px"; }, 900)</script></body>`,
+  "tall.html": `<body style="margin:0;overflow:hidden"><div style="height:3000px;background:linear-gradient(#abc,#def)">Tall page</div></body>`,
 });
+
+const fillerOf = (n: number) =>
+  `Filler ${n}\n\nThe harbor master logged ship ${n} at the north pier, and the tide tables say it leaves at dusk.\n\n\`\`\`ts\nconst ship${n} = { pier: "north", load: ${n} };\n\`\`\``;
+
+// A conversation made by the loop whose replies embed pages: turn 5 has a picture page, and turn 12 has
+// pages one above the other, with a line of text the reader stands at after each.
+export const setupPages = started(
+  ({ script, project, web }) =>
+    Effect.gen(function* () {
+      yield* promise(async () => {
+        for (const [name, text] of Object.entries(pagesOf(web)))
+          await writeFile(`${project}/${name}`, text);
+      });
+      const page = (name: string) => `![${name}](${project}/${name}.html)`;
+      yield* script("pico/loop/create", {
+        id: s1,
+        cwd: project,
+        model: { provider: "anthropic", model: "claude-fable-5" },
+      });
+      for (let n = 0; n < pagesTurns; n++) {
+        const text =
+          n === 5
+            ? `Pier 5\n\n${page("late-image")}\n\nAfter the picture 5`
+            : n === 12
+              ? `Pier 12\n\n${page("late-image")}\n\nReader same-row picture\n\n${page("grows")}\n\nReader grown page\n\n${page("tall")}\n\nReader below tall\n\n${fillerOf(12)}`
+              : fillerOf(n);
+        yield* script("pico/loop/send", { session: s1, id: inputId(n), text: saying(text) });
+        yield* settled(
+          script("pico/transcript/read", { session: s1, limit: 2000 }),
+          (read) =>
+            (read as { readonly entries: ReadonlyArray<{ readonly kind: string }> }).entries.filter(
+              ({ kind }) => kind === "run-end",
+            ).length ===
+            n + 1,
+          "30 seconds",
+        );
+      }
+    }),
+  `Filler ${pagesTurns - 1}`,
+);
 
 export interface Stand {
   // The seq of the first row that reaches below the top of the view, and how far its top is from that top.
@@ -244,14 +322,31 @@ export const append = (ctx: Effect.Success<typeof setup>, from: number, count: n
     entries: Array.from({ length: count }, (_, at) => turn(from + at, ctx.web, "Later")).flat(),
   });
 
-// Quits the app and opens it again on the same data, and waits for the conversation to draw rows.
-export const restart = (ctx: Effect.Success<typeof setup>, window: Window) =>
+// Quits the app and opens it again on the same data, and waits for the conversation to draw rows. `between`
+// runs while the app is closed.
+export const restart = (
+  ctx: Effect.Success<typeof setup>,
+  window: Window,
+  between: Effect.Effect<void, unknown, never> = Effect.void,
+) =>
   Effect.gen(function* () {
     yield* quit(window);
+    yield* between;
     const again = yield* ctx.launch();
     yield* settled(panels(again), (shown) => shown.length === 2, "20 seconds");
     yield* rowsDrawn(again);
     return again;
+  });
+
+// Makes the window that the app opens next narrower, by changing the bounds it saved when it quit.
+export const narrowerNextTime = (userData: string, by: number) =>
+  promise(async () => {
+    const file = `${userData}/Local State`;
+    const state = JSON.parse(await readFile(file, "utf8")) as {
+      windowStates: { main: { right: number } };
+    };
+    state.windowStates.main.right -= by;
+    await writeFile(file, JSON.stringify(state));
   });
 
 // How far the end of the last row is below the bottom of the view; 0 when the end is shown.
@@ -353,3 +448,162 @@ export const framesOf = ({ page }: Window) =>
 
 export const spaceTitle = ({ page }: Window, n: number) =>
   page.locator(".pico-space-title", { hasText: new RegExp(`^Space ${n}$`, "u") });
+
+export interface KeyedStand {
+  // The key of the first top-level row that reaches below the top of the view, and how far its top is from it.
+  readonly key: string;
+  readonly top: number;
+  readonly scrollTop: number;
+}
+
+const keyedStanding = (window: Window) =>
+  promise(() =>
+    scrollerOf(window).evaluate((scroller): KeyedStand | null => {
+      const view = scroller.getBoundingClientRect().top;
+      const rows = [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")].filter(
+        (row) => row.parentElement?.closest("[data-seqs]") == null,
+      );
+      const row = rows.find((each) => each.getBoundingClientRect().bottom > view + 1);
+      return row === undefined
+        ? null
+        : {
+            key: row.dataset["key"] ?? "",
+            top: row.getBoundingClientRect().top - view,
+            scrollTop: scroller.scrollTop,
+          };
+    }),
+  );
+
+const stillKeyed = (window: Window) =>
+  Effect.gen(function* () {
+    let last = "";
+    let same = 0;
+    for (let tries = 0; tries < 200 && same < 5; tries++) {
+      yield* Effect.sleep("100 millis");
+      const now = JSON.stringify(yield* keyedStanding(window));
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+    return (yield* keyedStanding(window)) as KeyedStand;
+  });
+
+// The type and key of each top-level row that lists the seq, in order.
+export const rowsListing = (window: Window, seq: number) =>
+  promise(() =>
+    scrollerOf(window).evaluate((scroller, wanted) => {
+      return [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")]
+        .filter(
+          (row) =>
+            row.parentElement?.closest("[data-seqs]") == null &&
+            row.dataset["seqs"]?.split(" ").includes(String(wanted)),
+        )
+        .map((row) => ({ type: row.dataset["type"] ?? "", key: row.dataset["key"] ?? "" }));
+    }, seq),
+  );
+
+// The seq of the reply entry of a turn with a split reply, by its opening words.
+export const replySeq = (ctx: Effect.Success<typeof setup>, opening: string) =>
+  Effect.gen(function* () {
+    const { entries } = (yield* ctx.script("pico/transcript/read", {
+      session: s1,
+      limit: 2000,
+    })) as {
+      readonly entries: ReadonlyArray<{ readonly seq: number; readonly data: Schema.Json }>;
+    };
+    const found = entries.find(({ data }) => JSON.stringify(data).includes(opening));
+    return found?.seq ?? (yield* Effect.die(`no entry says ${opening}`));
+  });
+
+// Scrolls the view, with the scroller's own scrollBy as a drag of the scrollbar would, until the row with
+// the key stands `above` px above the top of the view.
+export const putKeyedRowAt = (window: Window, key: string, above: number) =>
+  Effect.gen(function* () {
+    for (let tries = 0; tries < 20; tries++) {
+      const gap = yield* promise(() =>
+        scrollerOf(window).evaluate(
+          (scroller, args) => {
+            const row = [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")].find(
+              (each) =>
+                each.dataset["key"] === args.key &&
+                each.parentElement?.closest("[data-seqs]") == null,
+            );
+            if (row === undefined) return Number.NaN;
+            const gap =
+              row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + args.above;
+            if (Math.abs(gap) > 1) scroller.scrollBy({ top: gap, behavior: "instant" });
+            return gap;
+          },
+          { key, above },
+        ),
+      );
+      if (Number.isNaN(gap)) return yield* Effect.die(`no row has the key ${key}`);
+      yield* Effect.sleep("300 millis");
+      if (Math.abs(gap) <= 1) return yield* stillKeyed(window);
+    }
+    return yield* stillKeyed(window);
+  });
+
+// Waits until the row with the key stands where it stood, within 2 px, and the view has stopped moving.
+export const keyedShownAt = (window: Window, wanted: KeyedStand) =>
+  Effect.gen(function* () {
+    const topOf = promise(() =>
+      scrollerOf(window).evaluate((scroller, key) => {
+        const row = [...scroller.querySelectorAll<HTMLElement>("[data-seqs]")].find(
+          (each) =>
+            each.dataset["key"] === key && each.parentElement?.closest("[data-seqs]") == null,
+        );
+        return row === undefined
+          ? Number.NaN
+          : row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      }, wanted.key),
+    );
+    yield* settled(topOf, (top) => Math.abs(top - wanted.top) <= 2, "20 seconds");
+    const quiet = yield* stillKeyed(window);
+    expect(quiet.key).toBe(wanted.key);
+    expect(Math.abs(quiet.top - wanted.top)).toBeLessThanOrEqual(2);
+    return quiet;
+  });
+
+// The top of the text in the conversation, from the top of the view; NaN while it is not drawn. A text that
+// is the line of a paragraph the reader stands at.
+export const topOfText = (window: Window, text: string) =>
+  promise(() =>
+    scrollerOf(window).evaluate((scroller, wanted) => {
+      const line = [
+        ...scroller.querySelectorAll<HTMLElement>('[data-type="pico/conversation-ui/assistant"] p'),
+      ].find((each) => each.textContent === wanted);
+      return line === undefined
+        ? Number.NaN
+        : line.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    }, text),
+  );
+
+// Scrolls until the paragraph with this text stands `below` px below the top of the view, and waits until the
+// view is still.
+export const putTextAt = (window: Window, text: string, below: number) =>
+  Effect.gen(function* () {
+    for (let tries = 0; tries < 36; tries++) {
+      const top = yield* topOfText(window, text);
+      const gap = top - below;
+      if (!Number.isNaN(top) && Math.abs(gap) <= 1) break;
+      yield* promise(() =>
+        scrollerOf(window).evaluate(
+          (scroller, by) => scroller.scrollBy({ top: by, behavior: "instant" }),
+          Number.isNaN(top) ? (tries % 12 < 6 ? -1500 : 1500) : gap,
+        ),
+      );
+      yield* Effect.sleep("300 millis");
+    }
+    yield* still(window);
+    return yield* topOfText(window, text);
+  });
+
+// Waits until the paragraph stands where it stood, within 2 px, and then 2.5 s more, so that what loads
+// late has loaded, and it stands there still.
+export const textShownAt = (window: Window, text: string, at: number) =>
+  Effect.gen(function* () {
+    yield* settled(topOfText(window, text), (top) => Math.abs(top - at) <= 2, "20 seconds");
+    yield* Effect.sleep("2500 millis");
+    yield* still(window);
+    expect(Math.abs((yield* topOfText(window, text)) - at)).toBeLessThanOrEqual(2);
+  });

@@ -2,17 +2,19 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { BuiltApp } from "../test/electron.ts";
-import { promise, resizedTo, settled } from "../test/layout-window.ts";
+import { BuiltApp, quit } from "../test/electron.ts";
+import { promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import {
   belowView,
+  narrowerNextTime,
   restart,
   rowsDrawn,
   scrollUp,
   setup,
   shownAt,
   still,
+  wheelBy,
 } from "../test/conversation-places-window.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -50,11 +52,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.reload());
         yield* rowsDrawn(window);
         yield* Effect.sleep("3 seconds");
-        expect(
-          yield* promise(() =>
-            window.page.evaluate(() => sessionStorage.getItem("wheels-before-rows")),
-          ),
-        ).not.toBe("0");
+        const wheels = yield* promise(() =>
+          window.page.evaluate(() => sessionStorage.getItem("wheels-before-rows")),
+        );
+        expect(Number(wheels)).toBeGreaterThan(0);
         expect((yield* still(window)).scrollTop).toBe(0);
         yield* settled(belowView(window), (below) => below <= 1);
       }).pipe(Effect.scoped),
@@ -62,17 +63,37 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "puts the same message at the top of the view when the window is 200 px narrower at the start",
+    "puts the same message at the top of the view when the window is 200 px narrower at the start than it was at the close",
     () =>
       Effect.gen(function* () {
         const ctx = yield* setup;
         const left = yield* scrollUp(ctx.window, 900);
         yield* Effect.sleep("600 millis");
         const width = yield* promise(() => ctx.window.page.evaluate(() => innerWidth));
-        const height = yield* promise(() => ctx.window.page.evaluate(() => innerHeight));
-        const window = yield* restart(ctx, ctx.window);
-        yield* resizedTo(window, width - 200, height);
+        const window = yield* restart(ctx, ctx.window, narrowerNextTime(ctx.userData, 200));
+        const now = yield* promise(() => window.page.evaluate(() => innerWidth));
+        expect(width - now).toBeGreaterThanOrEqual(150);
         yield* shownAt(window, left);
+      }).pipe(Effect.scoped),
+    400_000,
+  );
+
+  it.effect(
+    "lets a wheel that comes as soon as the rows are drawn win over the restore",
+    () =>
+      Effect.gen(function* () {
+        const ctx = yield* setup;
+        yield* scrollUp(ctx.window, 900);
+        yield* Effect.sleep("600 millis");
+        yield* quit(ctx.window);
+        const window = yield* ctx.launch();
+        yield* rowsDrawn(window);
+        yield* wheelBy(window, 600);
+        const after = yield* still(window);
+        yield* Effect.sleep("2 seconds");
+        const later = yield* still(window);
+        expect(after.scrollTop).toBeGreaterThan(-500);
+        expect(Math.abs(later.scrollTop - after.scrollTop)).toBeLessThanOrEqual(2);
       }).pipe(Effect.scoped),
     400_000,
   );

@@ -3671,11 +3671,53 @@ replace = 'Math.abs(scroller.scrollTop) <= -1'
 catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there" }
 
 [[mutant]]
+id = 'conversation-ui: the place is kept a frame after the scroll'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = 'scroller.addEventListener("scroll", look, { passive: true });'
+replace = 'scroller.addEventListener("scroll", soon, { passive: true });'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "keeps the place in the scroll event itself, before the next frame" }
+
+[[mutant]]
 id = 'conversation-ui: the place is not kept when the page unloads'
 file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
 find = '        addEventListener("beforeunload", look);'
 replace = '        void look;'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "keeps the place at once when the page unloads" }
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "keeps the place at once when the page unloads with a scroll on its way" }
+
+[[mutant]]
+id = 'conversation-ui: the kept key does not pick the row'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = 'return listing.find((row) => row.dataset["key"] === key) ?? listing[0] ?? null;'
+replace = 'return listing[0] ?? null;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts back the row with the kept key when several rows list the seq, and the first of them when that key is gone" }
+
+[[mutant]]
+id = 'conversation-ui: a kept place stores no row key'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = 'row: row.dataset["key"] ?? "",'
+replace = 'row: "",'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there" }
+
+[[mutant]]
+id = 'conversation-ui: a place that waits for rows gives up while there are none'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (scroller.querySelector("[data-seqs]") === null) stopWaiting = waitOut();'
+replace = 'if (false) stopWaiting = waitOut();'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "keeps waiting while there are no rows at all, and gives up ten seconds after they come" }
+
+[[mutant]]
+id = 'conversation-ui: a scroll that nothing announced does not end the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (held !== null && hold.away()) scrolledByPerson();'
+replace = 'void 0;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "ends the hold at a scroll that moved the view off the place, and keeps it at one that left the row on its aim" }
+
+[[mutant]]
+id = 'conversation-ui: a scroll that the browser anchored ends the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'return Math.abs(scrolled) > 1 && Math.abs(moved + scrolled) <= 1;'
+replace = 'return Math.abs(scrolled) > 1;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "ends the hold at a scroll that moved the view off the place, and keeps it at one that left the row on its aim" }
 
 [[mutant]]
 id = 'conversation-ui: a kept row that was replaced is not looked for again'
@@ -3687,8 +3729,8 @@ catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "lo
 [[mutant]]
 id = 'conversation-ui: a kept row that is gone leaves the view at the end'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'const nearest = gone && kept ? earlierRow(scroller, seq) : null;'
-replace = 'const nearest = gone && kept ? earlierRow(scroller, seq - 1_000_000) : null;'
+find = 'const nearest = gone && kept !== null ? earlierRow(scroller, seq) : null;'
+replace = 'const nearest = gone && kept !== null ? earlierRow(scroller, seq - 1_000_000) : null;'
 catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "stands at the nearest earlier row when the kept row is gone, and at the end when none is earlier, without waiting" }
 
 [[mutant]]

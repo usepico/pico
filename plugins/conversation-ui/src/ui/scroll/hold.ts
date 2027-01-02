@@ -19,6 +19,9 @@ export interface Hold {
   readonly step: (button: Element | null) => void;
   readonly place: (row: HTMLElement | null, aim?: Aim) => void;
   readonly correct: () => void;
+  // Whether the view moved since the hold last corrected it, and the held row moved with it, as the content
+  // does under a scroll by the person. A layout change that the browser anchors moves the view and not the row.
+  readonly away: () => boolean;
 }
 
 // The first of the boxes, stacked top to bottom, that ends below the line.
@@ -47,6 +50,8 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   let column: HTMLElement | null = null;
   let columnHeight = 0;
   let lastTop = scroller.scrollTop;
+  let put = lastTop;
+  let rowTop = Number.NaN;
   let shifted = 0;
   let stopIdle: (() => void) | null = null;
   let frame = 0;
@@ -106,6 +111,15 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     if (far && stopIdle !== null) shiftTo(shifted - now.off);
     else if (far) write(now.off);
     if (now?.reading !== true || far) capture();
+    put = scroller.scrollTop;
+    rowTop = row?.getBoundingClientRect().top ?? Number.NaN;
+  };
+
+  const away = () => {
+    if (row === null || !row.isConnected || step !== null) return false;
+    const scrolled = scroller.scrollTop - put;
+    const moved = row.getBoundingClientRect().top - rowTop;
+    return Math.abs(scrolled) > 1 && Math.abs(moved + scrolled) <= 1;
   };
 
   const arm = () => {
@@ -167,6 +181,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
       correct();
     },
     correct,
+    away,
     stop: () => {
       sizes.disconnect();
       children.disconnect();

@@ -151,6 +151,8 @@ export const fakeElectron = (
   // What a page does when it is asked to close: be gone, or cancel the close from a beforeunload handler.
   const page = {
     answer: "destroyed" as "destroyed" | "will-prevent-unload",
+    // A page that never answers the call that writes what it keeps.
+    hangWrites: false,
     get destroyed() {
       return pages[0]?.destroyed ?? false;
     },
@@ -260,7 +262,10 @@ export const fakeElectron = (
           isDestroyed: () => own.destroyed,
           once: (event, listener) => void own.listeners.push([event, listener]),
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
-          executeJavaScript: () => Promise.resolve(void events.push("write page")),
+          executeJavaScript: () =>
+            page.hangWrites
+              ? new Promise(() => void events.push("write page"))
+              : Promise.resolve(void events.push("write page")),
           mainFrame,
           session: {
             setPermissionRequestHandler: (handler) => void permissionHandlers.push(handler),

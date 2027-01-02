@@ -158,4 +158,21 @@ describe("the hosts the window keeps", () => {
     ).toHaveLength(2);
     expect(electron.closes).toStrictEqual(["close"]);
   });
+
+  it("waits once, and not once for each page, when pages never answer the write at a close", async () => {
+    const electron = await startedOn("darwin", ...homes.slice(0, 2));
+    electron.key(0, control(1));
+    electron.ready();
+    electron.page.hangWrites = true;
+    const began = Date.now();
+    expect(electron.emit("close")).toBe(true);
+    await vi.waitFor(() => expect(electron.closes).toStrictEqual(["close"]), {
+      timeout: 5_000,
+      interval: 50,
+    });
+    expect(Date.now() - began).toBeLessThan(4_500);
+    expect(
+      electron.events.filter((event) => event === "close view after beforeunload"),
+    ).toHaveLength(2);
+  });
 });

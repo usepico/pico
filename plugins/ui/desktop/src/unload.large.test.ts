@@ -8,7 +8,7 @@ import { picoHome, startServer } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, startUnattached } from "../test/electron.ts";
 import { BarePage, daemonOf, putPage } from "../test/page.ts";
 
-type Mode = "close" | "quit" | "cancel" | "hang" | "hang without handlers";
+type Mode = "close" | "quit" | "cancel" | "hang" | "hang without handlers" | "self close";
 
 // Starts the built app with a page that handles leaving, as the test harness sets up for the mode, and reads what
 // the page and its sandboxed frame sent as they went and how long the app took to end after the last ask.
@@ -40,6 +40,7 @@ const run = (mode: Mode) =>
     return {
       leaves: lines.filter((line) => line.startsWith("/leave/")).sort(),
       alive: lines.filter((line) => line.startsWith("/alive ")),
+      warnings: lines.filter((line) => line.startsWith("/warning ")),
       asks: asked.length,
       took: exited - (asked.at(-1) ?? 0),
     };
@@ -76,8 +77,12 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
     () =>
       Effect.gen(function* () {
         const result = yield* run("cancel");
-        expect(result.alive).toStrictEqual(["/alive true", "/alive true"]);
-        expect(result.leaves.filter((line) => line === "/leave/page/beforeunload")).toHaveLength(3);
+        // Twelve closes are cancelled, one more than the ten listeners of an event that Node warns about.
+        expect(result.alive).toStrictEqual(Array.from({ length: 12 }, () => "/alive true"));
+        expect(result.warnings).toStrictEqual([]);
+        expect(result.leaves.filter((line) => line === "/leave/page/beforeunload")).toHaveLength(
+          13,
+        );
         expect(result.leaves.filter((line) => line.endsWith("/unload"))).toStrictEqual([
           "/leave/frame/unload",
           "/leave/page/unload",
@@ -86,6 +91,18 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
     120_000,
   );
 
+  it.effect(
+    "closes the window when the page closes itself",
+    () =>
+      Effect.gen(function* () {
+        const { took } = yield* run("self close");
+        expect(took).toBeLessThan(10_000);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  // Chromium's own wait for a page that never answers its beforeunload is about a second, on top of the 3 s
+  // the window waits for the page to write. The base's BrowserWindow takes as long.
   it.effect(
     "is gone within 10 seconds of a close when the page's script never ends, with and without handlers",
     () =>

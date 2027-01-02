@@ -123,7 +123,8 @@ if (leaves !== undefined)
 // beforeunload, pagehide and unload, in itself and in an iframe it adds, that each send a request to
 // app://pico/leave/<who>/<event>. Then, as the mode says, the window is asked to close ("close"), the app to quit
 // ("quit"), the window to close three times while the page cancels the first two ("cancel"), or the window to close
-// after the page's script stopped ending ("hang", and "hang without handlers" with no handlers). Each ask writes
+// after the page's script stopped ending ("hang", and "hang without handlers" with no handlers), or the page to close
+// itself ("self close"). Node's warnings are written as "/warning <name>". Each ask writes
 // "/asked <ms>", and a cancel writes "/alive <whether the page is still there>" after each ask. A page under
 // Playwright's connection is never given up on, so this runs in the app on its own.
 const leaving = process.env["PICO_TEST_LEAVING"];
@@ -153,6 +154,7 @@ const addFrame = `(() => {
   document.body.append(frame);
 })()`;
 if (leaving !== undefined && leaves !== undefined) {
+  process.on("warning", ({ name }) => appendFileSync(leaves, `/warning ${name}\n`));
   // The requests of the last frames to go are still on their way when the last window is gone.
   app.on("will-quit", (event) => {
     event.preventDefault();
@@ -166,6 +168,11 @@ if (leaving !== undefined && leaves !== undefined) {
         if (leaving === "quit") app.quit();
         else windowOf(contents)?.close();
       };
+      if (leaving === "self close") {
+        appendFileSync(leaves, `/asked ${Date.now()}\n`);
+        void contents.executeJavaScript("window.close()");
+        return;
+      }
       if (leaving !== "hang without handlers") {
         await contents.executeJavaScript(call("page"));
         await contents.executeJavaScript(addFrame);
@@ -183,10 +190,11 @@ if (leaving !== undefined && leaves !== undefined) {
       await wait(1000);
       ask();
       if (leaving !== "cancel") return;
-      for (const round of [1, 2]) {
-        await wait(1500);
+      // More cancelled closes than the ten listeners of one event that Node warns about.
+      for (const round of Array.from({ length: 12 }, (_, index) => index + 1)) {
+        await wait(400);
         appendFileSync(leaves, `/alive ${!contents.isDestroyed()}\n`);
-        if (round === 2) await contents.executeJavaScript("globalThis.cancelLeaving = false");
+        if (round === 12) await contents.executeJavaScript("globalThis.cancelLeaving = false");
         ask();
       }
     }),

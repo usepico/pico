@@ -34,14 +34,15 @@ export interface ViewSession {
 }
 
 export interface ViewContents {
-  readonly on: (
-    event: "will-navigate",
-    listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
-  ) => void;
-  readonly once: (
-    event: "ready-to-show" | "destroyed" | "will-prevent-unload",
-    listener: () => void,
-  ) => void;
+  readonly on: {
+    (
+      event: "will-navigate",
+      listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
+    ): void;
+    (event: "will-prevent-unload", listener: () => void): void;
+  };
+  readonly once: (event: "ready-to-show" | "destroyed", listener: () => void) => void;
+  readonly isDestroyed: () => boolean;
   readonly setWindowOpenHandler: (
     handler: (details: { readonly url: string }) => { readonly action: "deny" },
   ) => void;

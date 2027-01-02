@@ -77,11 +77,21 @@ export const fakeElectron = (
   const dialogs: Array<{ window: unknown; options: Electron.OpenDialogOptions }> = [];
   const made: Array<unknown> = [];
   const dialogsLeft: Array<Promise<{ canceled: boolean; filePaths: Array<string> }>> = [];
-  const navigations: Array<Parameters<ReturnType<Parts["openView"]>["webContents"]["on"]>[1]> = [];
+  const navigations: Array<
+    (event: { readonly url: string; readonly preventDefault: () => void }) => void
+  > = [];
   const loaded: Array<string> = [];
   const viewListeners: Array<[string, () => void]> = [];
   // What a page does when it is asked to close: be gone, or cancel the close from a beforeunload handler.
-  const page = { answer: "destroyed" as "destroyed" | "will-prevent-unload" };
+  const page = {
+    answer: "destroyed" as "destroyed" | "will-prevent-unload",
+    destroyed: false,
+    // The page closes itself, as window.close() in it does.
+    destroy: () => {
+      page.destroyed = true;
+      viewListeners.forEach(([event, listener]) => event === "destroyed" && listener());
+    },
+  };
   const permissionHandlers: Array<
     Parameters<
       ReturnType<Parts["openView"]>["webContents"]["session"]["setPermissionRequestHandler"]
@@ -146,7 +156,13 @@ export const fakeElectron = (
       const view = {
         setBounds: (bounds) => void bounds_.push(bounds),
         webContents: {
-          on: (_, listener) => void navigations.push(listener),
+          on: ((event: string, listener: () => void) =>
+            event === "will-prevent-unload"
+              ? void viewListeners.push([event, listener])
+              : void navigations.push(listener as never)) as ReturnType<
+            Parts["openView"]
+          >["webContents"]["on"],
+          isDestroyed: () => page.destroyed,
           once: (event, listener) => void viewListeners.push([event, listener]),
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
           executeJavaScript: () => Promise.resolve(void events.push("write page")),
@@ -173,7 +189,8 @@ export const fakeElectron = (
           isDevToolsFocused: () => false,
           close: ({ waitForBeforeUnload }) => {
             events.push(waitForBeforeUnload ? "close view after beforeunload" : "close view");
-            viewListeners.forEach(([event, listener]) => event === page.answer && listener());
+            if (page.answer === "destroyed") page.destroy();
+            else viewListeners.forEach(([event, listener]) => event === page.answer && listener());
           },
         },
       } satisfies ReturnType<Parts["openView"]>;

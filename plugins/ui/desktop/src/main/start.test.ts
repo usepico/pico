@@ -308,6 +308,19 @@ describe("the desktop app's main process", () => {
     expect(electron.closes).toStrictEqual(["close"]);
   });
 
+  it("closes its window when its page closes itself, and whatever else closed the page", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: appDir,
+      platform: "darwin",
+    });
+    expect(electron.closes).toStrictEqual([]);
+    electron.page.destroy();
+    expect(electron.closes).toStrictEqual(["close"]);
+  });
+
   it("opens a file in the system's default app when the page asks, and for no other frame", async () => {
     const dir = mkdtempSync(join(realpathSync(tmpdir()), "start-open-"));
     try {

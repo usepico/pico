@@ -3609,20 +3609,36 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes 
 [[mutant]]
 id = 'desktop main: the window closes without closing its page first'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''Effect.andThen(Effect.forEach(views, closePage, { concurrency: "unbounded" })),'''
-replace = '''Effect.andThen(Effect.succeed([true])),'''
+find = '''            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });'''
+replace = '''            view.isDestroyed();'''
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "runs the beforeunload, pagehide and unload handlers of the page and the frame when the window closes" }
 
 [[mutant]]
-id = 'desktop main: a page that cancels its close is closed anyway'
+id = 'desktop main: the window stays when its page closes itself'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''if (gone.every(Boolean)) {'''
-replace = '''if (true) {'''
-catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes the window once its page has written and been closed with its unload handlers, and keeps it open when a handler cancels, writing and asking again at the next close" }
+find = '''      if (pages > 0) return;'''
+replace = '''      return;'''
+catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "closes the window when the page closes itself" }
 
 [[mutant]]
-id = 'desktop main: a window whose page cancelled its close cannot be closed again'
+id = 'desktop main: the window stays when its page is destroyed by anything else'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''} else closing = "no";'''
-replace = '''} else closing = "waiting";'''
+find = '''      if (pages > 0) return;'''
+replace = '''      if (pages >= 0) return;'''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes its window when its page closes itself, and whatever else closed the page" }
+
+[[mutant]]
+id = 'desktop main: a close whose unload was cancelled waits for good'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''    view.on("will-prevent-unload", () => {
+      closing = "no";
+    });'''
+replace = '''    view.on("will-prevent-unload", () => {});'''
+catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open while a beforeunload handler cancels, asks again at each close, and closes once the handler lets go" }
+
+[[mutant]]
+id = 'desktop main: each close asks the page to destroy itself anew with a listener'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });'''
+replace = '''            view.once("destroyed", () => {}), view.close({ waitForBeforeUnload: true });'''
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open while a beforeunload handler cancels, asks again at each close, and closes once the handler lets go" }

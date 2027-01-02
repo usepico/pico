@@ -888,7 +888,7 @@ catcher = { test = 'plugins/composer-ui/src/stop.test.ts', title = "is disabled 
 [[mutant]]
 id = "composer-ui: a press while pico is away is sent"
 file = 'plugins/composer-ui/src/ui/row/press.ts'
-find = 'return away ? null : "Stop";'
+find = 'return $.model.away ? null : "Stop";'
 replace = 'return "Stop";'
 catcher = { test = 'plugins/composer-ui/src/press.test.ts', title = "does nothing on Stopping, and nothing on Stop while pico is away" }
 
@@ -1506,8 +1506,8 @@ catcher = { test = 'plugins/composer-ui/src/row.test.ts', title = "still sends o
 [[mutant]]
 id = "composer-ui: a press of Send sends nothing"
 file = 'plugins/composer-ui/src/ui/row/press.ts'
-find = 'if (button === "Send") return "Send";'
-replace = 'if (button === "Send") return null;'
+find = 'if (buttonFor($) === "Send") return "Send";'
+replace = 'if (buttonFor($) === "Send") return null;'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = "sends the message to its session with a ULID when the user clicks Send, and clears the field" }
 
 [[mutant]]

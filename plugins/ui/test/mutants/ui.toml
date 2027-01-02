@@ -747,7 +747,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = '
 id = 'ui drafts: editing the message already in edit starts over'
 file = 'plugins/ui/src/drafts.ts'
 find = '''
-editAt(draft, edit.place) === undefined
+editAt(draft, edit.place) === undefined &&
+  !draft.messages.some(({ continues }) => continues?.at?.place === edit.place)
     ? { ...draft, edits:'''
 replace = '''
 true

@@ -103,13 +103,6 @@ replace = 'unsent: "unsent"'
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "names the pager's arrows and announces the version, marks the arrow toward an unsent edit, and says where a send from the bottom goes on" }
 
 [[mutant]]
-id = 'rewind-ui: the pager does not announce an unsent version'
-file = 'plugins/rewind-ui/src/ui/pager.ts'
-find = '${pager.draft ? ", not sent" : ""}'
-replace = ''
-catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "names the pager's arrows and announces the version, marks the arrow toward an unsent edit, and says where a send from the bottom goes on" }
-
-[[mutant]]
 id = 'rewind-ui: an arrow carries no mark'
 file = 'plugins/rewind-ui/src/ui/pager.ts'
 find = 'mark !== undefined && h.i.class(styles.mark).attr("data-mark", mark),'

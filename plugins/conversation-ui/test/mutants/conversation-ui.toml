@@ -1807,11 +1807,13 @@ id = 'conversation-ui: a place seen twice does not scroll again'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = '''
 release();
-        // A seq the window's line leaves out lies in an older version, which the window turns to.'''
+        // A seq the window's line leaves out lies in an older version, which the window turns to once the
+        // entries hold it, for as long as the place waits.'''
 replace = '''
 if (held !== null) return;
         release();
-        // A seq the window's line leaves out lies in an older version, which the window turns to.'''
+        // A seq the window's line leaves out lies in an older version, which the window turns to once the
+        // entries hold it, for as long as the place waits.'''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
@@ -3619,8 +3621,8 @@ catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "draw
 [[mutant]]
 id = 'conversation-ui: a place in an older version finds no row'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'yield* lines.reveal(session, Seq.make(place.value.seq));'
-replace = ''
+find = 'lines.reveal(session, Seq.make(place.value.seq)).pipe(Effect.timeoutOption(waitsFor)),'
+replace = 'Effect.void,'
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "turns to the version that holds the seq it is asked to show, when the conversation left it out" }
 
 [[mutant]]
@@ -3689,7 +3691,7 @@ catcher = { test = 'plugins/conversation-ui/src/row.test.ts', title = "has a typ
 [[mutant]]
 id = 'conversation-ui: the tap on Edit gives the field at the bottom no focus'
 file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
-find = 'bottom?.focus({ preventScroll: true });'
+find = 'bottom.focus({ preventScroll: true });'
 replace = 'void bottom;'
 catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "gives the focus to the field that is there in the tap on Edit, and moves it to the edit field in the change that draws it" }
 

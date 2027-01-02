@@ -3,8 +3,8 @@ import * as Effect from "effect/Effect";
 import { render } from "pele";
 import { completion } from "@usepico/completion";
 import { jobs } from "@usepico/jobs";
-import { tempDir, withKernel } from "@usepico/kernel/testing";
-import { ActionFailed, Actions, Plugin } from "@usepico/kernel-api";
+import { type KernelOptions, tempDir, withKernel } from "@usepico/kernel/testing";
+import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { MermaidUiApi } from "@usepico/mermaid-ui/api";
@@ -39,7 +39,10 @@ const diagramsIn = (parts: ReadonlyArray<string>) =>
   parts.filter((part) => part.startsWith("# Diagrams"));
 
 // Starts R1, its child and the child's child, and renders each, with the given pico/sessions plugin or none.
-const rendered = (sessionsPlugin: typeof sessions | undefined) =>
+const rendered = (
+  sessionsPlugin: typeof sessions | undefined,
+  handlers?: KernelOptions["handlers"],
+) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
     const models = yield* scriptedModels;
@@ -77,7 +80,7 @@ const rendered = (sessionsPlugin: typeof sessions | undefined) =>
         const grandchild = yield* spawn(child);
         return { root, child: yield* systemOf(child), grandchild: yield* systemOf(grandchild) };
       }),
-      { dir },
+      { dir, ...(handlers === undefined ? {} : { handlers }) },
     );
   }).pipe(Effect.scoped);
 
@@ -90,6 +93,36 @@ describe("pico/mermaid", () => {
         expect(root.map(diagramsIn)).toStrictEqual([[expected], [expected]]);
         expect(diagramsIn(child ?? [])).toStrictEqual([]);
         expect(diagramsIn(grandchild ?? [])).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "puts the text after the deferred tools and before the user's instructions, which sit at priorities 300 and 400",
+    () =>
+      Effect.gen(function* () {
+        const { root } = yield* rendered(
+          undefined,
+          Hooks.on(
+            LoopApi.hooks.request,
+            (request) =>
+              Effect.succeed({
+                ...request,
+                system: [
+                  ...request.system,
+                  { priority: 300, text: "deferred tools" },
+                  { priority: 350, text: "tie" },
+                  { priority: 400, text: "instructions" },
+                ],
+              }),
+            { stage: "init" },
+          ),
+        );
+        expect(root[0].map((part) => part.slice(0, 10))).toStrictEqual([
+          "deferred t",
+          "tie",
+          "# Diagrams",
+          "instructio",
+        ]);
       }),
   );
 

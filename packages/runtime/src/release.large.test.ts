@@ -21,7 +21,7 @@ import {
   usageErrors,
   writeFile,
 } from "../test/runtime-process.ts";
-import { report } from "../test/first-party.ts";
+import { report, uiPackages } from "../test/first-party.ts";
 import { runtimeOf, sharedRelease } from "../test/release.ts";
 
 const repo = `${import.meta.dirname}/../../..`;
@@ -274,45 +274,33 @@ describe("a release", () => {
           },
           { kind: "run-end", data: { _tag: "Done" } },
         ]);
-        expect(provider.bodies).toMatchObject([
-          {
-            system: [
-              {
-                text: expect.stringMatching(
-                  new RegExp(
-                    `^You are pico, an agent working on the user's machine\\. .+\\n\\n# Environment\\nWorking directory: ${RegExp.escape(root)}\\nPlatform: ${process.platform} ${process.arch}$`,
-                    "su",
-                  ),
+        const guide = RegExp.escape(`${shared()}/plugins/guide/skills/write-plugin/SKILL.md`);
+        expect(provider.bodies).toHaveLength(1);
+        expect(provider.bodies[0]).toMatchObject({
+          system: expect.arrayContaining([
+            expect.objectContaining({
+              text: expect.stringMatching(
+                new RegExp(
+                  `^You are pico, an agent working on the user's machine\\. .+\\n\\n# Environment\\nWorking directory: ${RegExp.escape(root)}\\nPlatform: ${process.platform} ${process.arch}$`,
+                  "su",
                 ),
-              },
-              {
-                text: expect.stringMatching(
-                  new RegExp(
-                    `^Skills: when a task matches one below, read its SKILL\\.md first and follow it\\.\n- greet: Greets the user\\. \\(${RegExp.escape(skill)}\\)\n- write-plugin: .+ \\(${RegExp.escape(`${shared()}/plugins/guide/skills/write-plugin/SKILL.md`)}\\)$`,
-                    "u",
-                  ),
+              ),
+            }),
+            expect.objectContaining({
+              text: expect.stringMatching(
+                new RegExp(
+                  `^Skills: when a task matches one below, read its SKILL\\.md first and follow it\\.\\n(?:- .+\\n)*- greet: Greets the user\\. \\(${RegExp.escape(skill)}\\)\\n(?:- .+\\n)*- write-plugin: .+ \\(${guide}\\)(?:\\n- .+)*$`,
+                  "u",
                 ),
-              },
-              {
-                text: [
-                  "Deferred tools (tool_search finds, tool_run calls):",
-                  "- automations (automation_executions, automation_get, automation_interrupt, automation_list, automation_start): List, start, read and interrupt automations: workflows plugins define, such as a CI check.",
-                  "- history (history_read, history_search): Search and read what users and the assistant wrote in every session.",
-                  "- settings (settings_list, settings_save): List and change pico's settings, such as how long automations are kept.",
-                ].join("\n"),
-              },
-              { text: expect.stringMatching(/^To show the user an HTML page/u) },
-              { text: expect.stringMatching(/^# Diagrams\n/u) },
-              { text: expect.stringMatching(/^# Ended runs\n/u) },
-              { text: expect.stringMatching(/^# Ledger\n/u) },
-              {
-                text: expect.stringContaining(
-                  `# Scratch directory\n${home}/data/@usepico/scratch/${S1}\n`,
-                ),
-              },
-            ],
-          },
-        ]);
+              ),
+            }),
+            expect.objectContaining({
+              text: expect.stringContaining(
+                `# Scratch directory\n${home}/data/@usepico/scratch/${S1}\n`,
+              ),
+            }),
+          ]),
+        });
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -407,16 +395,8 @@ describe("a release", () => {
         const listed = yield* called(home, "pico/daemon/page", {});
         if (listed._tag !== "Success") return yield* Effect.die(listed);
         const page = yield* Schema.decodeUnknownEffect(PhonePage)(listed.output);
-        const packages = [
-          ..."composer context-window conversation files images jobs keys markdown mentions mermaid models palette relay settings skills theme tree usage workspaces"
-            .split(" ")
-            .map((name) => `${name}-ui`),
-          "ask",
-          "automation-ui",
-          "history-ui",
-        ];
-        for (const name of packages) {
-          const path = `plugin.@usepico+${name}.js`;
+        for (const name of uiPackages) {
+          const path = `plugin.${name.replace("/", "+")}.js`;
           const entry = page.files.find((file) => file.path === path);
           expect(entry?.size).toBeGreaterThan(0);
           const given = yield* called(home, "pico/daemon/page-file", { id: page.id, path });

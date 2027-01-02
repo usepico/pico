@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { built, ownsHome, pico, withoutPids } from "../test/lifecycle-process.ts";
+import { built, launchLog, ownsHome, pico, withoutPids } from "../test/lifecycle-process.ts";
 import { runtimeOf, sharedRelease } from "../test/release.ts";
 import { exists, removed, spawned, tempDir } from "../test/runtime-process.ts";
 import { bare, type Folder } from "../test/user-plugins.ts";
@@ -65,6 +65,7 @@ describe("a user plugin that ends the daemon", () => {
           ),
           "",
         ]);
+        expect((yield* launchLog(dir)).filter((line) => line.includes("restricted"))).toEqual([]);
         expect(offList((yield* run("restart")).stdout)).toEqual(offList(started.stdout));
         yield* removed(`${dir}/user/plugins/exits`, true);
         yield* folder("exits", bare("exits"));

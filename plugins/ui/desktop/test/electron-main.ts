@@ -294,6 +294,7 @@ if (process.env["PICO_TEST_NO_HOST_IDS"] !== undefined)
 if (launchLog !== undefined)
   app.on("web-contents-created", (_event, contents) =>
     contents.on("did-finish-load", async () => {
+      if (!contents.getURL().startsWith("app://pico/")) return;
       const text: unknown = await contents
         .executeJavaScript("document.body.innerText")
         .catch(() => "");

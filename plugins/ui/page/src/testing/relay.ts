@@ -50,7 +50,7 @@ export const localRelay = Effect.gen(function* () {
   return { url, dialed, stop: Scope.close(scope, Exit.void) };
 });
 
-export const picoBehind = (url: string) =>
+export const picoBehind = (url: string, beside: ReadonlyArray<Beside> = []) =>
   Effect.gen(function* () {
     const { home, serverDir } = yield* picoHome;
     yield* makeDirectory(`${home}/data/@usepico/relay`);
@@ -60,6 +60,7 @@ export const picoBehind = (url: string) =>
       { name: "@usepico/settings", definition: (yield* settingsPlugin).default },
       { name: "@usepico/devices", definition: (yield* devicesPlugin).default },
       { name: "@usepico/relay", definition: (yield* relayPlugin).default },
+      ...beside,
     ]);
     let server = yield* start;
     const call = (action: string, input: Schema.Json) =>

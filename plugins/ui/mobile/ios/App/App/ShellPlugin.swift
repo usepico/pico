@@ -22,7 +22,8 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(#selector(pageStarted)),
         CAPPluginMethod(#selector(pageFailed)),
         CAPPluginMethod(#selector(atRoot)),
-        CAPPluginMethod(#selector(showInstalledPage))
+        CAPPluginMethod(#selector(showInstalledPage)),
+        CAPPluginMethod(#selector(takeSession))
     ]
 
     private static let external: Set = ["http", "https", "mailto"]
@@ -99,6 +100,7 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         switch call.getString("eventName") {
         case "leaving": DispatchQueue.main.async { [weak host] in host?.listens() }
         case "host": DispatchQueue.main.async { [weak host] in host?.tellName(force: true) }
+        case "openSession": DispatchQueue.main.async { [weak host] in host?.listensForOpen() }
         default: break
         }
     }
@@ -111,6 +113,15 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self else { return call.reject("the app is closing") }
             host?.said(root: root)
             call.resolve(["bar": !isHome])
+        }
+    }
+
+    // The page takes the session that the app was asked to open on it. It answers a session once, and nothing when the request
+    // is moot.
+    @objc func takeSession(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return call.resolve() }
+            if let session = host?.takeSession() { call.resolve(["session": session]) } else { call.resolve() }
         }
     }
 

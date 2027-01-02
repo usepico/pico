@@ -51,6 +51,8 @@ export const state = {
   reducedMotion: false,
   todoHeld: Effect.succeed(true) as Effect.Effect<boolean, never, Scope.Scope>,
   todoMarks: [] as Extract<Plugin, { readonly _tag: "Loaded" }>["marks"],
+  // What pico answers when asked whether it has a session: by default it cannot be asked.
+  hasSession: (_session: string): Effect.Effect<boolean> => Effect.never,
 };
 
 // happy-dom lays nothing out, draws no animation and has no popover.
@@ -59,6 +61,7 @@ export const registerStackHooks = () => {
     slides.splice(0);
     state.reducedMotion = false;
     state.todoHeld = Effect.succeed(true);
+    state.hasSession = () => Effect.never;
     state.todoMarks = [];
     Element.prototype.animate = function (this: Element, frames) {
       const [from, to] = (frames as Array<{ readonly transform: string }>).map((f) => f.transform);
@@ -99,6 +102,7 @@ export const item = (id: string) => ({ feature: "acme/todo/item", props: { id } 
 export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scope.Scope>) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<OpenRequest>();
+    const sessions = yield* Queue.unbounded<string>();
     const todo = {
       ...(yield* todoOver(requests)),
       commands: [],
@@ -124,8 +128,20 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       Effect.sync(() => told.push(each)),
     ).pipe(Effect.forkScoped);
     const drafts = yield* built;
+    // What the page told the app and asked of it, in order.
+    const said: Array<string> = [];
     yield* showStack(
-      { bar, pages, hosts: () => {}, atRoot: () => Effect.succeed(false), host: Stream.empty },
+      {
+        bar,
+        pages,
+        hosts: () => {},
+        atRoot: () => Effect.sync(() => (said.push("atRoot"), false)),
+        host: Stream.empty,
+        openSession: Stream.unwrap(
+          Effect.sync(() => (said.push("listens"), Stream.fromQueue(sessions))),
+        ),
+        hasSession: (session) => state.hasSession(session),
+      },
       requests,
       tabs,
     ).pipe(
@@ -157,6 +173,9 @@ export const showWith = <R>(built: Effect.Effect<Context.Context<R>, never, Scop
       for (const slide of slides.splice(0)) slide.end();
     };
     return {
+      said,
+      // The app's bar asks for this session.
+      openSession: (session: string) => Queue.offer(sessions, session),
       context: drafts,
       drafts: Context.get(drafts as Context.Context<Drafts>, Drafts),
       pages,

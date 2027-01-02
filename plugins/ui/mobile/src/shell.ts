@@ -26,6 +26,9 @@ export const styles = `
   .pico-bar-button { width: 44px; height: 44px; padding: 10px; border: 0; background: none; color: var(--primary); }
   .pico-bar-button[hidden] { display: none; }
   .pico-bar-button:active { opacity: 0.4; }
+  .pico-bar-button[aria-label^="Back"] { position: relative; }
+  .pico-back-count { position: absolute; top: 3px; right: -2px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 650; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .pico-back-count[hidden] { display: none; }
   .pico-bar-button svg { display: block; width: 24px; height: 24px; }${iconStyles}
   .pico-bar-text { width: auto; min-width: 44px; padding: 0 10px; }
   .pico-bar-title:has(+ [hidden]) { margin-right: 44px; }

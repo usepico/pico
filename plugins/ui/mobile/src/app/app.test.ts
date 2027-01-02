@@ -75,7 +75,7 @@ it.effect(
       launchApp(nativeApp);
       yield* settled(() => document.querySelector("#switcher .pico-hbar") !== null);
       expect(document.querySelector("#switcher .pico-hcurrent")?.getAttribute("aria-label")).toBe(
-        "Host: Harbor",
+        "Host: Harbor. Connecting…",
       );
       expect(document.querySelector("#hosts")?.textContent).toBe("");
       yield* settled(() => native.calls.some(({ method }) => method === "marks"));

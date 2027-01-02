@@ -517,7 +517,7 @@ describe("a provider call", () => {
 const withComments =
   (answer: Answer): Answer =>
   async (request) => {
-    const events = (await answer(request).text()).split("\n\n").filter((event) => event !== "");
+    const events = (await (await answer(request)).text()).split("\n\n").filter((event) => event !== "");
     return stream(
       `: ping\n\n${events.map((event) => `${event}\n\n: OPENROUTER PROCESSING\n\n`).join("")}: ping\n\n`,
     );

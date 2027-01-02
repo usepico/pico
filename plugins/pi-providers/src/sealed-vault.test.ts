@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { authFile, copilotKey } from "../test/models.ts";
 
@@ -43,8 +44,21 @@ describe("a login omp sealed with the key in the system keychain", () => {
         const [out, err, code] = yield* Effect.promise(() =>
           Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]),
         );
-        expect({ code, err }).toMatchObject({ code: 0 });
-        expect(JSON.parse(out)).toEqual({ ready: [], outcome: "none", refusal: "Sealed", calls: [] });
+        expect({ code, err }).toEqual({ code: 0, err: "" });
+        const printed = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(
+          out.trim().split("\n").at(-1) ?? "",
+        );
+        expect(printed).toMatchObject({
+          reply: {
+            _tag: "Error",
+            error: {
+              _tag: "Rejected",
+              message: `the github-copilot login in ${file} is sealed with omp's key in the system keychain, which pico does not read; pico cannot use a sealed omp login until it has a login of its own`,
+            },
+          },
+          calls: [],
+        });
+        expect(printed).toHaveProperty("readyProviders", expect.not.arrayContaining(["github-copilot"]));
       }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
     60_000,
   );

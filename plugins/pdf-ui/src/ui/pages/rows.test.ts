@@ -111,8 +111,8 @@ describe("the place of a reader", () => {
     property({ runs: 100, dailyRuns: 2_000, size: 30 }),
   );
 
-  it("is the last page when the document has become shorter", () => {
+  it("is below the last page when the document has become shorter", () => {
     const rows = rowsOf([{ width: 100, height: 100 }], 124, 1);
-    expect(rows.topOf({ page: 7, part: 0.5 })).toBe(gap + 50);
+    expect(rows.topOf({ page: 7, part: 0.5 })).toBe(gap + 100 + gap);
   });
 });

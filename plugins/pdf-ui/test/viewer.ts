@@ -5,6 +5,7 @@ import {
   type DataFiles,
   type Open,
   type Pdf,
+  type Place,
   type Size,
   type Standing,
   Viewer,
@@ -68,7 +69,13 @@ export const square = (pages: number): ReadonlyArray<Size> =>
 const setRatio = (ratio: number) =>
   Object.defineProperty(globalThis, "devicePixelRatio", { configurable: true, value: ratio });
 
-export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
+export const viewerOn = (
+  { width, height }: Size,
+  {
+    webkit = false,
+    start = null,
+  }: { readonly webkit?: boolean; readonly start?: Place | null } = {},
+) =>
   Effect.gen(function* () {
     Object.defineProperty(globalThis, "CSS", {
       configurable: true,
@@ -105,6 +112,7 @@ export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
       read: () => Promise.reject(new Error("no file")),
       arrives: () => new Promise(() => undefined),
     };
+    const kept: Array<Place> = [];
     // What the last opening can call.
     let called: Parameters<Open>[1] | undefined;
     const viewer = new Viewer(scroller, {
@@ -119,6 +127,8 @@ export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
         };
       },
       tell: (standing) => void told.push(standing),
+      start,
+      keep: (place) => void kept.push(place),
     });
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -134,6 +144,7 @@ export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
       viewer,
       scroller,
       told,
+      kept,
       files,
       answers,
       canvases,
@@ -157,6 +168,11 @@ export const viewerOn = ({ width, height }: Size, { webkit = false } = {}) =>
           yield* Effect.promise(() => new Promise(requestAnimationFrame));
           yield* turns;
         }),
+      // The scroller is taken out of the window and put back.
+      putBack: () => {
+        scroller.scrollTop = 0;
+        scroller.dispatchEvent(new Event("animationstart"));
+      },
       // The window moves to a screen with this many device pixels in a CSS pixel.
       toScreen: (ratio: number) =>
         Effect.gen(function* () {

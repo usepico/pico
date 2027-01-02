@@ -106,9 +106,10 @@ export class Rows {
     return { width: size.width * scale, height: size.height * scale, scale };
   }
 
+  // A page past the last one is below it.
   topOf({ page, part }: Place): number {
-    const box = this.#boxes[Math.min(page, this.count - 1)];
-    return box === undefined ? 0 : Math.max(0, box.top + part * box.height);
+    const box = this.#boxes[page];
+    return box === undefined ? this.height : Math.max(0, box.top + part * box.height);
   }
 
   // The part is one of the drawing here, and not of the page's box.

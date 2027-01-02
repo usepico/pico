@@ -15,6 +15,15 @@
   scrollbar-color: var(--border) transparent;
   /* As it is while a mouse selects, so that the window does not style every span again when that begins. */
   user-select: none;
+  animation: attached 1ms;
+}
+
+/* The animation starts again each time the element is attached, which nothing else tells Viewer. */
+@keyframes attached {
+  from,
+  to {
+    opacity: 1;
+  }
 }
 
 .scroller:not(:empty) {

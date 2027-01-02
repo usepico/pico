@@ -3,7 +3,6 @@ import { writeFile } from "node:fs/promises";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { Locator } from "playwright";
 import { BuiltApp } from "../test/electron.ts";
 import {
   dense,
@@ -25,20 +24,6 @@ const s1 = "01KDVDNA006WS0A7AS7VS1T5P1";
 
 const changedLine =
   "This PDF changed and the new version cannot be shown because it contains errors. This is the last version that could be shown.";
-
-// macOS sometimes reports no event for a write (issue #719), and the file then waits for the next one, so the file is
-// written until the window follows.
-const writeUntil = (path: string, bytes: Uint8Array | string, followed: Locator) =>
-  promise(async () => {
-    for (let attempt = 1; ; attempt++) {
-      await writeFile(path, bytes);
-      try {
-        return await followed.waitFor({ timeout: 15_000 });
-      } catch (error) {
-        if (attempt === 5) throw error;
-      }
-    }
-  });
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -78,15 +63,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         const path = `${data}/log.pdf`;
-        yield* writeUntil(path, numbered(30, "New"), sheet("log.pdf", 12).getByText("New 12"));
+        yield* promise(() => writeFile(path, numbered(30, "New")));
+        yield* promise(() => sheet("log.pdf", 12).getByText("New 12").waitFor());
         expect(yield* top).toBe(before);
 
         const note = page.getByText(changedLine);
         // A writer that empties the file first leaves no byte of a PDF for a while.
-        yield* writeUntil(path, "", note);
+        yield* promise(() => writeFile(path, ""));
+        yield* promise(() => note.waitFor());
         expect(yield* promise(() => sheet("log.pdf", 12).getByText("New 12").count())).toBe(1);
         expect(yield* top).toBe(before);
-        yield* writeUntil(path, numbered(30, "Newer"), sheet("log.pdf", 12).getByText("Newer 12"));
+        yield* promise(() => writeFile(path, numbered(30, "Newer")));
+        yield* promise(() => sheet("log.pdf", 12).getByText("Newer 12").waitFor());
         expect(yield* promise(() => note.count())).toBe(0);
         const seen = yield* promise(() =>
           page.evaluate(

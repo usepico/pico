@@ -12,10 +12,10 @@ const isPdf = (path: string) => /\.pdf$/iu.test(path);
 export default UiPlugin.define(PdfUi, {
   features: FileView(viewType).toLayer(
     FileViewer.bytes(
-      (h, { file, data, hash }) =>
+      (h, { file, data, hash, viewer }) =>
         PdfPages(h, {
           key: file.path,
-          props: { name: file.path.slice(file.path.lastIndexOf("/") + 1), data, hash },
+          props: { path: file.path, data, hash, ...(viewer === undefined ? {} : { viewer }) },
         }),
       { noun: "PDF" },
     ).pipe(Component.provide(Workers.layer, { local: true })),

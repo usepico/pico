@@ -33,7 +33,6 @@ interface Opened {
   readonly cut: boolean;
   readonly lacks: Map<Lack["what"], boolean>;
   outdated: boolean;
-  place: Place;
   // The page that a link goes to once it is laid out.
   goal: Place | null;
 }
@@ -52,6 +51,11 @@ export class Viewer {
   readonly #tell: (standing: Standing) => void;
   readonly #ends = new AbortController();
   readonly #sizes = new ResizeObserver(() => this.#fit());
+  readonly #keep: (place: Place) => void;
+  // Where the reader went last. The view stands elsewhere while the document has no such place.
+  #place: Place;
+  // Where the scroller was put last, or where the reader left it. The browser may show it up to a pixel away.
+  #rest = 0;
   #shown: Opened | null = null;
   #next: { readonly opening: Opening; readonly pages: Pages | null } | null = null;
   #turn = 0;
@@ -66,14 +70,27 @@ export class Viewer {
       // The text of a selection as the clipboard gets it.
       readonly plain: (text: string) => string;
       readonly tell: (standing: Standing) => void;
+      // Where the reader left this file, and where the reader goes now.
+      readonly start: Place | null;
+      readonly keep: (place: Place) => void;
     },
   ) {
     this.#scroller = scroller;
     this.#files = options.files;
     this.#open = options.open;
     this.#tell = options.tell;
+    this.#keep = options.keep;
+    this.#place = options.start ?? { page: 0, part: -1 };
     const { signal } = this.#ends;
     scroller.addEventListener("scroll", () => this.#scrolled(), { passive: true, signal });
+    // An element that is taken out of the window and put back is at its top, and says nothing of it.
+    scroller.addEventListener(
+      "animationstart",
+      ({ target }) => {
+        if (target === scroller) this.#return();
+      },
+      { signal },
+    );
     scroller.addEventListener(
       "copy",
       (event) => {
@@ -179,18 +196,14 @@ export class Viewer {
         }
         if (pages !== this.#next?.pages) return;
         const before = this.#shown;
-        const top = pages.topAt(
-          before?.place ?? { page: 0, part: -1 },
-          this.#scroller.clientHeight,
-        );
+        const top = pages.topAt(this.#place, this.#scroller.clientHeight);
         if (top === null) return;
         this.#see(pages, top);
         if (before !== null && !pages.drawn) return;
         this.#next = null;
-        const place = pages.rows.placeAt(top);
-        this.#shown = { ...known, pages, place, outdated: false, goal: null };
+        this.#shown = { ...known, pages, outdated: false, goal: null };
         this.#scroller.replaceChildren(pages.node);
-        this.#scroller.scrollTop = top;
+        this.#put(top);
         ends(before);
         this.#stands(this.#shown);
       },
@@ -203,10 +216,20 @@ export class Viewer {
     pages.look(top, this.#scroller.clientHeight);
   }
 
+  #put(top: number) {
+    this.#scroller.scrollTop = top;
+    this.#rest = this.#scroller.scrollTop;
+  }
+
   #scrolled() {
-    if (this.#shown === null) return;
+    if (this.#shown === null || this.#scroller.clientHeight === 0) return;
     const { pages } = this.#shown;
-    this.#shown.place = pages.rows.placeAt(this.#scroller.scrollTop);
+    const { scrollTop } = this.#scroller;
+    if (Math.abs(scrollTop - this.#rest) > 1) {
+      this.#rest = scrollTop;
+      this.#place = pages.rows.placeAt(scrollTop);
+      this.#keep(this.#place);
+    }
     cancelAnimationFrame(this.#frame);
     this.#frame = requestAnimationFrame(() => this.#see(pages, this.#scroller.scrollTop));
   }
@@ -217,9 +240,14 @@ export class Viewer {
     if (clientWidth === 0) return;
     this.#next?.pages?.fit(clientWidth, devicePixelRatio);
     if (this.#shown === null) return;
-    const { pages, place } = this.#shown;
-    pages.fit(clientWidth, devicePixelRatio);
-    this.#scroller.scrollTop = pages.rows.topOf(place);
+    this.#shown.pages.fit(clientWidth, devicePixelRatio);
+    this.#return();
+  }
+
+  #return() {
+    if (this.#shown === null || this.#scroller.clientHeight === 0) return;
+    const { pages } = this.#shown;
+    this.#put(pages.topAt(this.#place, this.#scroller.clientHeight) ?? this.#scroller.scrollTop);
     this.#see(pages, this.#scroller.scrollTop);
   }
 

@@ -12,6 +12,7 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface Snapshot {
   readonly by: number;
+  readonly withText: boolean;
   readonly row: HTMLElement;
   readonly ghosts: ReadonlyArray<{ readonly copy: HTMLElement; readonly box: DOMRect }>;
   readonly at: number;
@@ -90,51 +91,6 @@ export const honouringHeir = (scroller: HTMLElement, session: SessionId) =>
     );
   });
 
-// iOS opens the keyboard only for a focus() inside the tap's own handler, and the editor an Edit button or an
-// arrow opens is drawn after it. So the tap gives the focus to the field that is there, the one at the bottom,
-// and moves it to the editor in the change that draws it: iOS keeps the keyboard for a move between fields. The listener is on the window, in the capture phase, because the turn of an arrow is
-// drawn by the time a listener lower in the page runs, and the arrow that was pressed is gone by then.
-export const focusingForEdit = (scroller: HTMLElement) =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const watched = scroller.parentElement ?? scroller;
-      let stop: (() => void) | null = null;
-      const pressed = (event: Event) => {
-        if (!(event.target instanceof Node) || !watched.contains(event.target)) return;
-        if (!(event.target instanceof Element)) return;
-        if (event.target.closest("[data-opens-editor]") === null) return;
-        const fields = watched.querySelectorAll<HTMLElement>("[data-message-field]");
-        const bottom = [...fields].find((field) => field.closest("[data-slot]") === null);
-        if (bottom === undefined) return;
-        bottom.focus({ preventScroll: true });
-        stop?.();
-        // The editor is drawn after the tap. The bottom field folds with it, and the move is made in the
-        // microtask of the change, before the browser takes the focus off a hidden field.
-        const look = new MutationObserver(() => {
-          const editor = watched.querySelector<HTMLElement>("[data-slot] [data-message-field]");
-          if (editor === null) return;
-          editor.focus({ preventScroll: true });
-          done();
-        });
-        const cancel = after(within, () => done());
-        const done = () => {
-          look.disconnect();
-          cancel();
-          stop = null;
-        };
-        look.observe(watched, { subtree: true, childList: true, attributes: true });
-        stop = done;
-      };
-      window.addEventListener("click", pressed, { capture: true });
-      return { pressed, stopped: () => stop?.() };
-    }),
-    ({ pressed, stopped }) =>
-      Effect.sync(() => {
-        window.removeEventListener("click", pressed, { capture: true });
-        stopped();
-      }),
-  );
-
 // The page turns, and the pager stays: when a control that says data-turns (1 for forward, -1 for back) is
 // pressed, the old bubble, when data-turns-text says so, and the rows after its row are copied. Once the rows
 // change, the copies slide out of the way, as the new ones slide in. Only rows in view move. With reduced
@@ -145,9 +101,10 @@ export const turning = (scroller: HTMLElement) =>
       let pending: Snapshot | null = null;
       const list = () => scroller.querySelector("ol");
 
+      const watched = scroller.parentElement ?? scroller;
       const take = (event: Event) => {
         pending = null;
-        if (calm() || !(event.target instanceof Element)) return;
+        if (calm() || !(event.target instanceof Element) || !watched.contains(event.target)) return;
         const control = event.target.closest<HTMLElement>("[data-turns]");
         const escaped =
           event instanceof KeyboardEvent &&
@@ -172,11 +129,13 @@ export const turning = (scroller: HTMLElement) =>
         if (column === undefined) return;
         const moved: Array<HTMLElement> = [];
         const text = row.querySelector<HTMLElement>('[aria-label="User"]');
-        if (text !== null && control?.dataset["turnsText"] !== undefined) moved.push(text);
+        const withText = text !== null && control?.dataset["turnsText"] !== undefined;
+        if (withText) moved.push(text);
         for (let next = row.nextElementSibling; next !== null; next = next.nextElementSibling)
           if (next instanceof HTMLElement && seen(next, view)) moved.push(next);
         pending = {
           by,
+          withText,
           row,
           at: performance.now(),
           ghosts: moved.map((each) => ({
@@ -205,12 +164,12 @@ export const turning = (scroller: HTMLElement) =>
         const row = taken.row.isConnected ? taken.row : null;
         const entering: Array<HTMLElement> = [];
         const text = row?.querySelector<HTMLElement>('[aria-label="User"]');
-        if (text != null && taken.ghosts.length > 0) entering.push(text);
+        if (text != null && taken.withText) entering.push(text);
         if (row !== null)
           for (let next = row.nextElementSibling; next !== null; next = next.nextElementSibling)
             if (next instanceof HTMLElement && seen(next, view)) entering.push(next);
         for (const { copy, box } of taken.ghosts) {
-          copy.style.cssText = `position:absolute;pointer-events:none;margin:0;max-width:none;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
+          copy.style.cssText = `display:block;list-style:none;position:absolute;pointer-events:none;margin:0;max-width:none;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
           column.append(copy);
           const done = () => copy.remove();
           copy
@@ -250,15 +209,16 @@ export const turning = (scroller: HTMLElement) =>
         attributes: true,
         attributeFilter: ["data-seqs"],
       });
-      const watched = scroller.parentElement ?? scroller;
-      watched.addEventListener("click", take, { capture: true });
-      watched.addEventListener("keydown", take, { capture: true });
-      return { changed, watched, take };
+      // On the window, in the capture phase: the press is drawn by the time a listener lower in the page runs, and the
+      // control that was pressed is gone by then.
+      window.addEventListener("click", take, { capture: true });
+      window.addEventListener("keydown", take, { capture: true });
+      return { changed, take };
     }),
-    ({ changed, watched, take }) =>
+    ({ changed, take }) =>
       Effect.sync(() => {
         changed.disconnect();
-        watched.removeEventListener("click", take, { capture: true });
-        watched.removeEventListener("keydown", take, { capture: true });
+        window.removeEventListener("click", take, { capture: true });
+        window.removeEventListener("keydown", take, { capture: true });
       }),
   );

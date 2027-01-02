@@ -6,7 +6,7 @@ import { announcing } from "./announcing.ts";
 import { arrive } from "./arrive.ts";
 import { holding } from "./hold.ts";
 import { keepInPlace } from "../motion.ts";
-import { focusingForEdit, honouringHeir, turning } from "./turning.ts";
+import { honouringHeir, turning } from "./turning.ts";
 
 // What the conversation does on its scroller: keeps a step button where it is when its detail opens, brings
 // a row into view when a place names it, and keeps the text being read where it is, all through one hold.
@@ -21,7 +21,6 @@ export const Scroller = Mount.make(
           keepInPlace(scroller, hold),
           arrive(scroller, session, hold),
           turning(scroller),
-          focusingForEdit(scroller),
           honouringHeir(scroller, session),
           announcing(scroller, session),
         ],

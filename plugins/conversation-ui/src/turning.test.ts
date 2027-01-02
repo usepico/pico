@@ -76,6 +76,29 @@ describe("the page that turns", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "leaves the text of the message where it is when the control does not turn the text, and draws the copies as blocks, not list items",
+    () =>
+      Effect.gen(function* () {
+        motion(false);
+        const started = animate();
+        const world = page();
+        delete world.next.dataset["turnsText"];
+        yield* turning(world.scroller);
+        world.next.dispatchEvent(new Event("click", { bubbles: true }));
+        world.reply.replaceWith(Object.assign(document.createElement("li"), { textContent: "2b" }));
+        yield* Effect.repeat(Effect.yieldNow, { times: 5 });
+        const bubble = world.first.querySelector('[aria-label="User"]');
+        expect(started.length).toBeGreaterThan(0);
+        expect(started.includes(bubble as Element)).toBe(false);
+        const ghosts = [...world.column.children].filter(
+          (each) => each.getAttribute("aria-hidden") === "true",
+        ) as Array<HTMLElement>;
+        expect(ghosts.length).toBeGreaterThan(0);
+        expect(ghosts.every((each) => each.style.display === "block")).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("copies and slides nothing with reduced motion", () =>
     Effect.gen(function* () {
       motion(true);

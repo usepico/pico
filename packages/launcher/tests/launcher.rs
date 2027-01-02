@@ -2018,7 +2018,10 @@ fn a_promoted_version_does_not_show_the_failed_starts_of_the_version_before_it()
     sandbox.wait_log("the promotion", |log| {
         trail(log).contains(&("v2", "promoted", None))
     });
-    let (after, _) = launcher_status(&sandbox);
+    let after = wait_for("the cleared failures", Duration::from_secs(10), || {
+        let (status, _) = launcher_status(&sandbox);
+        (status["failures"] == json!([])).then_some(status)
+    });
     assert_eq!(after["failures"], json!([]), "{after}");
     drop(launcher);
 }

@@ -166,6 +166,7 @@ const showPluginsOff = (home: string, daemon: number) =>
 export const start = (target: Target) =>
   Effect.scoped(
     Effect.gen(function* () {
+      const rolledBackBefore = yield* rollbackText(target.home);
       let before = yield* launcherStatus(target);
       if (before.launcher?.stopping === true) {
         yield* Console.log(`waiting for pico-launcher (pid ${before.launcher.pid}) to stop`);
@@ -173,7 +174,6 @@ export const start = (target: Target) =>
       }
       const file = yield* logOf(target.home);
       const offset = yield* sizeOf(file);
-      const rolledBackBefore = yield* rollbackText(target.home);
       let child: ChildProcessSpawner.ChildProcessHandle | undefined;
       if (before.launcher !== null) {
         yield* Console.log(

@@ -128,6 +128,15 @@ describe("a host's icon in each state", () => {
     }
   });
 
+  it("is sixteen small grey dots, none on, for a host whose id is not known yet", () => {
+    const svg = markElement(document, null, "16px");
+    expect(svg.attributes["style"]).toContain("var(--muted-foreground");
+    expect(svg.attributes["style"]).not.toContain("oklch");
+    expect(svg.children).toHaveLength(16);
+    for (const circle of svg.children)
+      expect(circle.attributes).toMatchObject({ r: "0.6", fill: "currentColor", opacity: "0.55" });
+  });
+
   it("marks the icon of a running host for the breathing of the whole icon, and draws no dot apart", () => {
     const { svg, dots } = drawn("running");
     expect(svg.attributes["data-state"]).toBe("running");

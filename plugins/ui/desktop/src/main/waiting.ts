@@ -3,10 +3,11 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import { Theme } from "@usepico/ui/client";
 import type { Home } from "@usepico/ui-page/home";
+import { roomMeta } from "../bridge.ts";
 import { currentRoute, type Waiting } from "../launch.ts";
 
 // A path as its user would type it.
-const typed = (path: string) => {
+export const typed = (path: string) => {
   const inside = relative(homedir(), path);
   return inside === "" || inside.startsWith("..") ? path : `~/${inside}`;
 };
@@ -75,6 +76,7 @@ export const waitingPage = `<!doctype html>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
     <title>pico</title>
+    <meta name="${roomMeta}" content="start end" />
     <style>
       :root { color-scheme: light dark; }
       html, body { height: 100%; margin: 0; }

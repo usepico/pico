@@ -56,7 +56,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
   },
   desktop: {
     dir: "plugins/ui/desktop",
-    imports: ["page", "plugin", "page-build", "daemon"],
+    imports: ["page", "plugin", "page-build", "daemon", "host-mark"],
     testImports: ["kernel"],
     pluginEntries: "exported",
   },

@@ -2151,7 +2151,7 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "keeps
 
 [[mutant]]
 id = 'page menu: the arrow keys do not move focus'
-file = 'plugins/ui/page/src/menu.ts'
+file = 'plugins/ui/page/src/menu-keys.ts'
 find = 'return items[(at + 1) % items.length];'
 replace = 'return items[at];'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 'moves focus in a menu with the arrow keys, wrapping, and to its first and last entry with Home and End' }

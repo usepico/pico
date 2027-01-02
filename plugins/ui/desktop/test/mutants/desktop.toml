@@ -49,22 +49,28 @@ catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows a
 [[mutant]]
 id = 'desktop main: --background still shows the window'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'if (!background) view.webContents.once("ready-to-show", () => window.show());'
+find = 'if (!background) window.show();'
 replace = 'window.show();'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
 
 [[mutant]]
 id = 'desktop main: the window shows before its page is ready to show'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'if (!background) view.webContents.once("ready-to-show", () => window.show());'
-replace = 'if (!background) window.show();'
+find = '    let shownOnce = false;'
+replace = '''    let shownOnce = false;
+    if (!background) window.show();'''
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "shows its window once the page is ready to show, and not before" }
 
 [[mutant]]
 id = 'desktop main: the view of a window that is never shown gets no frames'
 file = 'plugins/ui/desktop/src/main/main.ts'
-find = '            show: true,'
-replace = ''
+find = '''            show: true,
+          },
+        }),
+      showOpenDialog'''
+replace = '''          },
+        }),
+      showOpenDialog'''
 catcher = { test = 'plugins/ui/desktop/src/window-shown.large.test.ts', harness = 'vitest-large', title = "has a page that is ready to show, visible and painting frames while its window is never shown" }
 
 [[mutant]]
@@ -283,7 +289,7 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 
 [[mutant]]
 id = 'desktop main: the window closes before its layout is written'
-file = 'plugins/ui/desktop/src/main/start.ts'
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
 find = '''    event.preventDefault();
     if (closing === "waiting") return;'''
 replace = '''    if (closing === "waiting") return;'''
@@ -291,9 +297,8 @@ catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vite
 
 [[mutant]]
 id = 'desktop main: a close waits for the layout write with no bound'
-file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''      Effect.timeout(writeLimit),
-'''
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = 'Effect.timeout(writeLimit), '
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'closes on a quit, without waiting for good, when the last layout write never ends' }
 
@@ -775,8 +780,12 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 [[mutant]]
 id = 'desktop build: the preload script is a module, which a sandboxed page does not load'
 file = 'plugins/ui/desktop/scripts/window-code.ts'
-find = 'format: "cjs",'
-replace = 'format: "esm",'
+find = '''entrypoints: [join(here, "../src/main/preload.ts")],
+    target: "browser",
+    format: "cjs",'''
+replace = '''entrypoints: [join(here, "../src/main/preload.ts")],
+    target: "browser",
+    format: "esm",'''
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without a workspace from its first send to its first message, asks for the workspace then, keeps what was typed when the user gives up, and names the workspace after the folder of the system's dialog until the user names it" }
 
 [[mutant]]
@@ -796,9 +805,13 @@ catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness
 [[mutant]]
 id = 'desktop main: a frame in the page gets the bridge of the page'
 file = 'plugins/ui/desktop/src/main/main.ts'
-find = '            preload,'
-replace = '''            preload,
-            nodeIntegrationInSubFrames: true,'''
+find = '''            partition,
+            preload,
+'''
+replace = '''            partition,
+            preload,
+            nodeIntegrationInSubFrames: true,
+'''
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'gives its folder dialog to the page alone, not to a frame in it' }
 
 [[mutant]]
@@ -1687,8 +1700,8 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes 
 [[mutant]]
 id = '''desktop main: the application menu is Electron's default'''
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'if (base !== null) menu.install(templateOf(base, () => window.close(), parts.focusedContents));'
-replace = ''
+find = 'menu.install(templateOf(base, () => window.close(), parts.focusedContents, actOnShownPage));'
+replace = 'void templateOf;'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = '''replaces the application menu with Electron's default, its close item on Shift+Command+W and nothing on Command+W''' }
 
 [[mutant]]
@@ -1738,8 +1751,9 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "keeps w
 [[mutant]]
 id = 'desktop main: an item of the menu with no role loses its accelerator'
 file = 'plugins/ui/desktop/src/main/menu.ts'
-find = '  ...(item.accelerator == null ? {} : { accelerator: item.accelerator }),'
-replace = ''
+find = '''  ...(item.accelerator == null ? {} : { accelerator: item.accelerator }),
+  ...(item.enabled === false'''
+replace = '  ...(item.enabled === false'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "keeps what an item of the menu with no role does, and the options it sets" }
 
 [[mutant]]
@@ -3316,7 +3330,8 @@ catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', titl
 [[mutant]]
 id = 'desktop main: a page with the same window code starts the app again'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'code !== own && '
+find = '''        code !== own &&
+'''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "serves the page, and starts nothing again, when its window code is the code that runs" }
 
@@ -3383,7 +3398,7 @@ id = "desktop routes: the page's files are looked up in the phone's list"
 file = 'plugins/ui/desktop/src/main/routes.ts'
 find = 'Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path)'
 replace = 'Option.getOrUndefined(page)?.shells.phone.find((each) => each.path === path)'
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its three files hold" }
 
 [[mutant]]
 id = 'desktop loader: a failure after the call is not logged'
@@ -3437,9 +3452,9 @@ catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds t
 [[mutant]]
 id = 'desktop window code: the name of the code leaves out the preload script'
 file = 'plugins/ui/desktop/src/main/code.ts'
-find = '${sha256(readFileSync(join(dir, preloadFile)))}'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold" }
+find = '[mainFile, preloadFile, layerPreloadFile]'
+replace = '[mainFile, layerPreloadFile]'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its three files hold" }
 
 [[mutant]]
 id = 'desktop main: the window code ignores the page that failed'
@@ -3447,7 +3462,7 @@ file = 'plugins/ui/desktop/src/main/main.ts'
 find = 'export default ({ dir, failed }: WindowContext) =>'
 replace = 'export default ({ dir }: WindowContext) =>'
 catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
-  '    { argv: process.argv, env: process.env, dir, failed, platform: process.platform },',
+  '      failed,',
 ] }
 
 [[mutant]]
@@ -3462,8 +3477,8 @@ catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck',
 [[mutant]]
 id = 'desktop main: the first load that ends because the app starts again is a failure'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = '      if (!relaunching) throw error;'
-replace = '      throw error;'
+find = '    if (!relaunching) throw error;'
+replace = '    throw error;'
 catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "reports a first load that ends because the app starts again as no failure, and one that ends for any other reason as one" }
 
 [[mutant]]
@@ -3483,8 +3498,10 @@ catcher = { test = 'plugins/ui/desktop/src/main/loader.large.test.ts', harness =
 [[mutant]]
 id = 'desktop main: a page repaired under the id that failed is not tried'
 file = 'plugins/ui/desktop/src/main/start.ts'
-find = 'code !== own && code !== failedCode'
-replace = 'code !== own && failed === undefined'
+find = '''        code !== own &&
+        code !== failedCode'''
+replace = '''        code !== own &&
+        failed === undefined'''
 catcher = { test = 'plugins/ui/desktop/src/main/start-window-code.test.ts', title = "starts the app again for a page that got other code after its code did not load, under the same id or another" }
 
 [[mutant]]
@@ -3587,58 +3604,60 @@ catcher = { test = 'plugins/ui/desktop/src/socket-rule.large.test.ts', harness =
 
 [[mutant]]
 id = "desktop view: the page does not follow the window's content area"
-file = 'plugins/ui/desktop/src/main/home-view.ts'
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
 find = '''  window.contentView.on("bounds-changed", fit);'''
 replace = ''''''
 catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'fills the window with the page, as its content area changes' }
 
 [[mutant]]
 id = 'desktop view: the page gets no focus with its window'
-file = 'plugins/ui/desktop/src/main/home-view.ts'
-find = '''    if (!webContents.isDevToolsFocused()) webContents.focus();'''
-replace = '''    webContents.isDevToolsFocused();'''
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '  window.on("focus", focusShown);'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'gives the page the focus when the window gets it' }
 
 [[mutant]]
 id = 'desktop main: the page is closed without its beforeunload handlers'
-file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''view.close({ waitForBeforeUnload: true });'''
-replace = '''view.close({ waitForBeforeUnload: false });'''
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = 'view.webContents.close({ waitForBeforeUnload: true });'
+replace = 'view.webContents.close({ waitForBeforeUnload: false });'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes the window once its page has written and been closed with its unload handlers, and keeps it open when a handler cancels, writing and asking again at the next close" }
 
 [[mutant]]
 id = 'desktop main: the window closes without closing its page first'
-file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });'''
-replace = '''            view.isDestroyed();'''
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '''            if (!view.webContents.isDestroyed())
+              view.webContents.close({ waitForBeforeUnload: true });'''
+replace = '            view.webContents.isDestroyed();'
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "runs the beforeunload, pagehide and unload handlers of the page and the frame when the window closes" }
 
 [[mutant]]
 id = 'desktop main: the window stays when its page closes itself'
-file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''      if (pages > 0) return;'''
-replace = '''      return;'''
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '      if (live.size > 0) return;'
+replace = '      return;'
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "closes the window when the page closes itself" }
 
 [[mutant]]
 id = 'desktop main: the window stays when its page is destroyed by anything else'
-file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''      if (pages > 0) return;'''
-replace = '''      if (pages >= 0) return;'''
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '      if (live.size > 0) return;'
+replace = '      if (live.size >= 0) return;'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "closes its window when its page closes itself, and whatever else closed the page" }
 
 [[mutant]]
 id = 'desktop main: a close whose unload was cancelled waits for good'
-file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''    view.on("will-prevent-unload", () => {
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '''    webContents.on("will-prevent-unload", () => {
       closing = "no";
     });'''
-replace = '''    view.on("will-prevent-unload", () => {});'''
+replace = '    webContents.on("will-prevent-unload", () => {});'
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open while a beforeunload handler cancels, asks again at each close, and closes once the handler lets go" }
 
 [[mutant]]
 id = 'desktop main: each close asks the page to destroy itself anew with a listener'
-file = 'plugins/ui/desktop/src/main/start.ts'
-find = '''            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });'''
-replace = '''            view.once("destroyed", () => {}), view.close({ waitForBeforeUnload: true });'''
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '''            if (!view.webContents.isDestroyed())
+              view.webContents.close({ waitForBeforeUnload: true });'''
+replace = '            view.webContents.once("destroyed", () => {}), view.webContents.close({ waitForBeforeUnload: true });'
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open while a beforeunload handler cancels, asks again at each close, and closes once the handler lets go" }

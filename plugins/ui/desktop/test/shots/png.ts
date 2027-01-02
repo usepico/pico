@@ -1,4 +1,4 @@
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 
 export interface Picture {
   readonly width: number;
@@ -71,4 +71,63 @@ export const decode = (png: Uint8Array): Picture => {
     pixels[at * 4 + 3] = channels === 4 ? (rows[at * channels + 3] ?? 255) : 255;
   }
   return { width, height, pixels };
+};
+
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+const crc = (bytes: Uint8Array) => {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+
+const chunk = (type: string, data: Uint8Array) => {
+  const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0);
+  out.write(type, 4, "latin1");
+  out.set(data, 8);
+  out.writeUInt32BE(crc(out.subarray(4, 8 + data.length)), 8 + data.length);
+  return out;
+};
+
+// Writes 8 bit RGBA with no filter, which any reader takes.
+export const encode = ({ width, height, pixels }: Picture): Uint8Array => {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1)
+    rows.set(pixels.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from(signature),
+      chunk("IHDR", header),
+      chunk("IDAT", deflateSync(rows)),
+      chunk("IEND", new Uint8Array(0)),
+    ]),
+  );
+};
+
+// `top` laid over `base` with its corner at (x, y), each pixel blended by the alpha of `top`.
+export const over = (base: Picture, top: Picture, x: number, y: number): Picture => {
+  const pixels = new Uint8Array(base.pixels);
+  for (let row = 0; row < top.height; row += 1) {
+    for (let column = 0; column < top.width; column += 1) {
+      const at = (y + row) * base.width + (x + column);
+      if (x + column < 0 || x + column >= base.width || y + row < 0 || y + row >= base.height)
+        continue;
+      const from = (row * top.width + column) * 4;
+      const alpha = (top.pixels[from + 3] ?? 0) / 255;
+      for (let c = 0; c < 3; c += 1)
+        pixels[at * 4 + c] = Math.round(
+          (top.pixels[from + c] ?? 0) * alpha + (pixels[at * 4 + c] ?? 0) * (1 - alpha),
+        );
+    }
+  }
+  return { width: base.width, height: base.height, pixels };
 };

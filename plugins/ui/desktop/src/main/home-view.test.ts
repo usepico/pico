@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { start } from "@usepico/ui-desktop/main";
-import { appDir, fakeElectron } from "../../test/fake-electron.ts";
+import { appDir, fakeElectron, blankLayer } from "../../test/fake-electron.ts";
 import { openHomeView } from "@usepico/ui-desktop/home-view";
 
 const token = "a".repeat(43);
@@ -23,7 +23,13 @@ const homeOn = (port: number | null) => {
 
 const started = async (home: string) => {
   const electron = fakeElectron([]);
-  await start(electron.parts, { argv: ["--home", home], env: {}, dir: appDir, platform: "darwin" });
+  await start(electron.parts, {
+    argv: ["--home", home],
+    env: {},
+    dir: appDir,
+    layer: blankLayer,
+    platform: "darwin",
+  });
   return electron;
 };
 
@@ -123,12 +129,13 @@ describe("the view of a home", () => {
           platform: "darwin",
           startsAgain: () => false,
           relaunch: () => {},
+          reached: () => {},
+          reopened: false,
         });
       open(a.dir);
       open(b.dir);
       expect(electron.partitions.map(({ partition }) => partition)).toHaveLength(2);
       expect(new Set(electron.partitions.map(({ partition }) => partition)).size).toBe(2);
-      expect(electron.views).toHaveLength(2);
     } finally {
       a.done();
       b.done();
@@ -137,17 +144,15 @@ describe("the view of a home", () => {
 
   it("fills the window with the page, as its content area changes", async () => {
     const electron = await started("/homes/a");
-    expect(electron.bounds).toStrictEqual([{ x: 0, y: 0, width: 1024, height: 680 }]);
+    expect(electron.bounds.at(-1)).toStrictEqual({ x: 0, y: 0, width: 1024, height: 680 });
     electron.content.size = [1280, 720];
     electron.emit("bounds-changed");
-    expect(electron.bounds).toStrictEqual([
-      { x: 0, y: 0, width: 1024, height: 680 },
-      { x: 0, y: 0, width: 1280, height: 720 },
-    ]);
+    expect(electron.bounds.at(-1)).toStrictEqual({ x: 0, y: 0, width: 1280, height: 720 });
   });
 
   it("gives the page the focus when the window gets it", async () => {
     const electron = await started("/homes/a");
+    electron.ready();
     electron.emit("focus");
     expect(electron.events).toContain("focus view");
   });

@@ -2,6 +2,7 @@ import type { Shell } from "@usepico/page-build/shell";
 import { wasm, worker } from "@usepico/ui-page/device-db-files";
 import { iconStyles } from "@usepico/ui-page/icon-styles";
 import { frameFile } from "@usepico/ui/frame";
+import { roomMeta } from "./bridge.ts";
 import { scheme } from "./launch.ts";
 import { windowCode } from "../scripts/window-code.ts";
 
@@ -30,8 +31,8 @@ const styles = (id: string) => `
   .pico-failure { margin: 16px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--destructive); }
   .pico-bar-end { margin-right: -2px; }
   .pico-bar-end .pico-tab { padding: 0; }
-  .pico-bar { flex: none; height: var(--pico-strip); display: flex; gap: 4px; align-items: center; padding: 0 10px 0 16px; user-select: none; }
-  [data-title-bar="overlay"] .pico-bar { padding-left: max(16px, env(titlebar-area-x, 16px)); -webkit-app-region: drag; }
+  .pico-bar { flex: none; height: var(--pico-strip); display: flex; gap: 4px; align-items: center; padding: 0 calc(10px + var(--pico-room-end, 0px)) 0 calc(16px + var(--pico-room-start, 0px)); user-select: none; }
+  [data-title-bar="overlay"] .pico-bar { padding-left: calc(max(16px, env(titlebar-area-x, 16px)) + var(--pico-room-start, 0px)); -webkit-app-region: drag; }
   [data-title-bar="overlay"] :is(.pico-sidebar-toggle, .pico-space-chips, .pico-space-add, .pico-space-more, .pico-connection-line) { -webkit-app-region: no-drag; }
   .pico-spaces { min-width: 0; display: flex; gap: 2px; align-items: center; padding-right: 40px; }
   ${iconStyles}
@@ -247,6 +248,7 @@ export default {
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(content.id)}" />
+    <meta name="${roomMeta}" content="start end" />
     <title>pico</title>
     <style>${await Bun.file(dockviewCss).text()}</style>
     <style>${styles(content.id)}</style>

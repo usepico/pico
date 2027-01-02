@@ -1,0 +1,424 @@
+select = ['plugins/ui/desktop/**', '!plugins/ui/desktop/test/mutants/**']
+
+[[mutant]]
+id = 'desktop hosts: the later host of a name is not numbered'
+file = 'plugins/ui/desktop/src/main/hosts/host-list.ts'
+find = '''if (!taken.has(nameKey(wanted))) return wanted;'''
+replace = '''return wanted;'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-list.test.ts', title = '''numbers the later host of a name, as the phone does, whatever the case''' }
+
+[[mutant]]
+id = 'desktop hosts: a home that is in the list is added again'
+file = 'plugins/ui/desktop/src/main/hosts/host-list.ts'
+find = '''hostOfHome(list, home) !== undefined || list.hosts.some((host) => host.key === key)'''
+replace = '''false'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-list.test.ts', title = '''adds a home at the end, and keeps the name and place of one that is there''' }
+
+[[mutant]]
+id = 'desktop hosts: a list may name a key twice'
+file = 'plugins/ui/desktop/src/main/hosts/host-list.ts'
+find = '''new Set(hosts.map(({ key }) => key)).size === hosts.length &&'''
+replace = '''true &&'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-list.test.ts', title = '''refuses a list that names a key twice or has a current host that is not in it''' }
+
+[[mutant]]
+id = 'desktop hosts: the current host may be none of the list'
+file = 'plugins/ui/desktop/src/main/hosts/host-list.ts'
+find = '''(current === null || hosts.some(({ key }) => key === current))'''
+replace = '''true'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-list.test.ts', title = '''refuses a list that names a key twice or has a current host that is not in it''' }
+
+[[mutant]]
+id = 'desktop hosts: a host that is not in the list is shown'
+file = 'plugins/ui/desktop/src/main/hosts/host-list.ts'
+find = '''list.current === key || !list.hosts.some((host) => host.key === key)'''
+replace = '''list.current === key'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-list.test.ts', title = '''shows a host that is there, and leaves the list alone for one that is not''' }
+
+[[mutant]]
+id = 'desktop hosts: the id goes to every host'
+file = 'plugins/ui/desktop/src/main/hosts/host-list.ts'
+find = '''host.key === key ? { ...host, hostId } : host'''
+replace = '''{ ...host, hostId }'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-list.test.ts', title = '''saves the id of a host without moving it''' }
+
+[[mutant]]
+id = 'desktop hosts: a file is written where a symlink is, not where it points'
+file = 'plugins/ui/desktop/src/main/hosts/host-store.ts'
+find = '''const target = await written(path);'''
+replace = '''const target = path;'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-store.test.ts', title = '''is written through a symlink to its target, and the link stays''' }
+
+[[mutant]]
+id = 'desktop hosts: a read-only file is replaced'
+file = 'plugins/ui/desktop/src/main/hosts/host-store.ts'
+find = '''    await access(target, constants.W_OK).catch((error: unknown) => {
+      if (codeOf(error) !== "ENOENT") throw error;
+    });
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-store.test.ts', title = '''is not written when the file is read-only, and its bytes stay''' }
+
+[[mutant]]
+id = 'desktop hosts: the list is written in place, not beside and renamed'
+file = 'plugins/ui/desktop/src/main/hosts/host-store.ts'
+find = '''await rename(temporary, target);'''
+replace = '''await writeFile(target, await readFile(temporary));'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-store.test.ts', title = '''holds the list after each operation of any sequence, with no file left beside it''' }
+
+[[mutant]]
+id = 'desktop hosts: a file that cannot be read is no file'
+file = 'plugins/ui/desktop/src/main/hosts/host-store.ts'
+find = '''return codeOf(error) === "ENOENT"'''
+replace = '''return true'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-store.test.ts', title = '''is damaged, with the reason, when it cannot be read''' }
+
+[[mutant]]
+id = 'desktop hosts: the home of a relaunch is added again'
+file = 'plugins/ui/desktop/src/main/hosts/opening.ts'
+find = '''!relaunched && '''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/opening.test.ts', title = '''shows the host that was shown, and adds nothing, when the app started again for new window code''' }
+
+[[mutant]]
+id = '''desktop hosts: the app's home is added with no pico in it'''
+file = 'plugins/ui/desktop/src/main/hosts/opening.ts'
+find = '''(await input.picoInstalled(appHome.dir))'''
+replace = '''true'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/opening.test.ts', title = '''is the app's home with no file written when no pico is installed in it, so that one installed later is still added''' }
+
+[[mutant]]
+id = 'desktop keys: Control with another modifier switches on a Mac'
+file = 'plugins/ui/desktop/src/main/hosts/keys.ts'
+find = '''input.control && !input.alt && !input.shift && !input.meta'''
+replace = '''input.control'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''takes Control with Shift from the page: darwin''' }
+
+[[mutant]]
+id = 'desktop keys: Alt with Control switches elsewhere, which AltGr is'
+file = 'plugins/ui/desktop/src/main/hosts/keys.ts'
+find = '''input.alt && !input.control && !input.shift && !input.meta'''
+replace = '''input.alt'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''takes AltGr on Windows, reported as Control and Alt from the page: win32''' }
+
+[[mutant]]
+id = 'desktop keys: the digits of the keypad switch'
+file = 'plugins/ui/desktop/src/main/hosts/keys.ts'
+find = '''/^Digit([0-9])$/u'''
+replace = '''/^(?:Digit|Numpad)([0-9])$/u'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''takes the digit of the numeric keypad from the page: darwin''' }
+
+[[mutant]]
+id = 'desktop keys: the release of a key switches'
+file = 'plugins/ui/desktop/src/main/hosts/keys.ts'
+find = '''if (input.type !== "keyDown") return undefined;'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''takes the release of the key from the page: darwin''' }
+
+[[mutant]]
+id = 'desktop keys: a key held down switches again and again'
+file = 'plugins/ui/desktop/src/main/hosts/keys.ts'
+find = '''if (!input.isAutoRepeat) act(key);'''
+replace = '''act(key);'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''takes the digit from the page also when there is no such host, and acts for a key held down only once''' }
+
+[[mutant]]
+id = 'desktop hosts: the other views stay visible after a switch'
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '''if (other !== key) view.setVisible(false);'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''keeps a view for each host visited, and shows the one asked for with the others hidden''' }
+
+[[mutant]]
+id = 'desktop hosts: a page that wrote once waits for each host at a close'
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '''{ concurrency: "unbounded" }'''
+replace = '''{ concurrency: 1 }'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''waits once, and not once for each page, when pages never answer the write at a close''' }
+
+[[mutant]]
+id = 'desktop hosts: a page that is gone is not opened again'
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '''if (live.get(key) !== entry) return;
+      live.delete(key);'''
+replace = '''if (live.get(key) !== entry) return;'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''keeps the window and the other pages when a page closes itself, and opens it again when its host is chosen, also the one that was shown''' }
+
+[[mutant]]
+id = 'desktop second start: a start with --background comes to the front'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''if (quiet) return;'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/second-start.test.ts', title = '''stays where it is when the second start has --background, and still shows the home''' }
+
+[[mutant]]
+id = 'desktop second start: a second app runs beside the first'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''if (!app.requestSingleInstanceLock(secondStart)) {'''
+replace = '''if (false) {'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/second-start.test.ts', title = '''tells the running one the absolute home it resolved itself and whether it was given --background, then quits without opening a window''' }
+
+[[mutant]]
+id = 'desktop second start: a second start names the home of PICO_HOME'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''home: given._tag === "Home" ? given.dir : null,'''
+replace = '''home: home._tag === "Home" ? home.dir : null,'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/second-start.test.ts', title = '''names no home when it was given none, whatever PICO_HOME says''' }
+
+[[mutant]]
+id = 'desktop relaunch: the flag piles up at each start'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''args: [...argv.slice(1).filter((arg) => arg !== relaunchedFlag), relaunchedFlag],'''
+replace = '''args: [...argv.slice(1), relaunchedFlag],'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/second-start.test.ts', title = '''passes the arguments it got and the flag once, however many times it starts again''' }
+
+[[mutant]]
+id = 'desktop app layer: a size that is not numbers of pixels is taken'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
+find = '''if (size._tag === "None") throw new Error("the size is two numbers of pixels");'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''answers no room to a frame of the page that is not the page, and refuses the sizes that are not numbers of pixels''' }
+
+[[mutant]]
+id = '''desktop app layer: any frame may ask the app's own page's questions'''
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
+find = '''if (senderFrame !== webContents.mainFrame)
+        throw new Error("only the app's own page may ask this");'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''switches to the host chosen in its menu after the menu closed, and only when the page itself chooses''' }
+
+[[mutant]]
+id = 'desktop app layer: a page with no strip of its own sits at the top'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
+find = '''const needsStrip = (key: string | undefined) =>
+    key !== undefined && says.get(key)?.start === false;'''
+replace = '''const needsStrip = (key: string | undefined) => key === undefined;'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''gives a page that says it leaves no room a strip of its own and sits below it, and a page that says it does none''' }
+
+[[mutant]]
+id = 'desktop app layer: a page that needs a strip gets room for a name too'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
+find = '''start: needsStrip(shown) ? 0 : (measured?.room ?? 0),'''
+replace = '''start: measured?.room ?? 0,'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''gives a page that says it leaves no room a strip of its own and sits below it, and a page that says it does none''' }
+
+[[mutant]]
+id = 'desktop app layer: the colors of a page may hold more than the tokens'
+file = 'plugins/ui/desktop/src/main/layer/room.ts'
+find = '''if (Object.keys(value).length !== colorTokens.length) return undefined;'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''takes the colors of the page on screen as numbers, and nothing else''' }
+
+[[mutant]]
+id = 'desktop app layer: the closed view ignores the zoom'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
+find = '''Math.ceil(measured.right * zoom())'''
+replace = '''Math.ceil(measured.right)'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''takes the zoom of the page on screen, in its size and its room''' }
+
+[[mutant]]
+id = 'desktop app layer: the open menu does not take the keys'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
+find = '''if (open) webContents.focus();'''
+replace = '''if (open) menuOpen = true;'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''covers only the name while closed, and the whole window while its menu is open, and gives the keys back to the page when it closes''' }
+
+[[mutant]]
+id = 'desktop app layer: the room is not told again'
+file = 'plugins/ui/desktop/src/main/layer/layer.ts'
+find = '''    for (const host of livingHosts.values())
+      if (!host.isDestroyed()) host.send(roomChannels.roomChanged, room());'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''answers a page that asks for its room, when the name has been measured, and tells the pages the room again when it changes''' }
+
+[[mutant]]
+id = 'desktop hosts: a damaged file is written over'
+file = 'plugins/ui/desktop/src/main/hosts/hosts.ts'
+find = '''if (list === undefined) return shows({ key, home });'''
+replace = '''if (list === undefined) list = { current: null, hosts: [] };'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''says that the hosts could not be read, with the path and why, and leaves the file as it was''' }
+
+[[mutant]]
+id = 'desktop hosts: a failed save is not told'
+file = 'plugins/ui/desktop/src/main/hosts/hosts.ts'
+find = '''failure = result._tag === "Failed" ? result.reason : undefined;'''
+replace = '''failure = undefined;'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''says that the hosts could not be saved, with the path and why, and switches all the same''' }
+
+[[mutant]]
+id = 'desktop hosts: the id of a host is not saved'
+file = 'plugins/ui/desktop/src/main/hosts/hosts.ts'
+find = '''    list = withHostId(list, key, hostId);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''saves the id a host's pico gave, also a different one than was saved, and takes nothing else''' }
+
+[[mutant]]
+id = 'desktop hosts: a sandboxed frame reaches the pico of its host'
+file = 'plugins/ui/desktop/src/main/socket-rule.ts'
+find = '''frameOrigin !== opaqueOrigin && mayOpenSocket(url, frameOrigin, port)'''
+replace = '''mayOpenSocket(url, frameOrigin, port)'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''tells the page where the pico of a host listens once the host's page opened its WebSocket, and not for a sandboxed frame''' }
+
+[[mutant]]
+id = 'desktop menu: the zoom item acts on the page that has the focus'
+file = 'plugins/ui/desktop/src/main/menu.ts'
+find = '''click: () => page(item.role as PageRole),'''
+replace = '''role: item.role,'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''acts with the menu's zoom, reload and developer tools on the page on screen, and takes its zoom over''' }
+
+[[mutant]]
+id = '''desktop window code: the app's page preload is left out of its name'''
+file = 'plugins/ui/desktop/src/main/code.ts'
+find = '''[mainFile, preloadFile, layerPreloadFile]'''
+replace = '''[mainFile, preloadFile]'''
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = '''serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its three files hold''' }
+
+[[mutant]]
+id = '''desktop app layer: a press on the open menu's button opens it again'''
+file = 'plugins/ui/desktop/src/layer/page.ts'
+find = '''  if (pressedWhileOpen) {'''
+replace = '''  if (false) {'''
+catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
+
+[[mutant]]
+id = '''desktop app layer: the page's preload has no bridge'''
+file = 'plugins/ui/desktop/scripts/window-code.ts'
+find = '''entrypoints: [join(here, "../src/layer/preload.ts")],
+    target: "browser",
+    format: "cjs",'''
+replace = '''entrypoints: [join(here, "../src/layer/preload.ts")],
+    target: "browser",
+    format: "esm",'''
+catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
+
+[[mutant]]
+id = 'desktop page: the room is not set'
+file = 'plugins/ui/desktop/src/main/preload.ts'
+find = '''--pico-room-start: ${wholePixels(room.start)}px;'''
+replace = '''--pico-room-start: 0px;'''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = '''desktop page: its colors never reach the app's page'''
+file = 'plugins/ui/desktop/src/main/preload.ts'
+find = '''  ipcRenderer.send(roomChannels.colors, colors);'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = 'desktop app layer: a host is not asked who it is'
+file = 'plugins/ui/desktop/src/layer/page.ts'
+find = '''    void askHostId(endpoint).then'''
+replace = '''    void Promise.resolve(undefined).then'''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = 'desktop switch: a view is added above the page on screen'
+file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
+find = '''window.contentView.addChildView(view, 0);'''
+replace = '''window.contentView.addChildView(view);'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''keeps a view for each host visited, and shows the one asked for with the others hidden''' }
+
+[[mutant]]
+id = 'desktop main: the window of any platform has no title bar'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = '''platform === "darwin"'''
+replace = '''true'''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = '''hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux''' }
+
+[[mutant]]
+id = 'desktop app layer: a theme color is left out of the colors the page lends'
+file = 'plugins/ui/desktop/src/layer/bridge.ts'
+find = '''  "destructive",
+] as const;'''
+replace = '''] as const;'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''takes the colors of the page on screen as numbers, and nothing else''' }
+
+[[mutant]]
+id = 'desktop app layer: the id of a host is never read from its answer'
+file = 'plugins/ui/desktop/src/layer/host-id.ts'
+find = '''? output.hostId'''
+replace = '''? undefined'''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = 'desktop app layer: its page may not connect to a pico'
+file = 'plugins/ui/desktop/src/main/layer/html.ts'
+find = '''    "connect-src ws://127.0.0.1:*",
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = 'desktop app layer: the name is as wide as 240 pixels'
+file = 'plugins/ui/desktop/src/layer/name-width.ts'
+find = '''const widest = 230;'''
+replace = '''const widest = 240;'''
+catcher = { test = 'plugins/ui/desktop/src/layer/name-width.test.ts', title = '''is in a window 1400 px wide 230 px''' }
+
+[[mutant]]
+id = 'desktop app layer: a choice in the menu is sent as an id'
+file = 'plugins/ui/desktop/src/layer/preload.ts'
+find = '''choose: (key) => ipcRenderer.invoke(layerChannels.choose, key),'''
+replace = '''choose: (key) => ipcRenderer.invoke(layerChannels.hostId, key),'''
+catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
+
+[[mutant]]
+id = 'desktop hosts: any frame or port reaches the pico of a host'
+file = 'plugins/ui/desktop/src/main/home-view.ts'
+find = '''if (reachesPico(details.url, origin, port)) reached();'''
+replace = '''reached();'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''tells the page where the pico of a host listens once the host's page opened its WebSocket, and not for a sandboxed frame''' }
+
+[[mutant]]
+id = 'desktop hosts: a host that was open before gets its handlers again'
+file = 'plugins/ui/desktop/src/main/home-view.ts'
+find = '''  if (!reopened) {'''
+replace = '''  if (true) {'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''keeps the window and the other pages when a page closes itself, and opens it again when its host is chosen, also the one that was shown''' }
+
+[[mutant]]
+id = 'desktop second start: what a second start says is not checked'
+file = 'plugins/ui/desktop/src/main/hosts/second-start.ts'
+find = '''home: Schema.NullOr(Schema.String),'''
+replace = '''home: Schema.Unknown,'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/second-start.test.ts', title = '''ignores what is not a second start''' }
+
+[[mutant]]
+id = 'desktop waiting page: the page that waits leaves no room for the name'
+file = 'plugins/ui/desktop/src/main/waiting.ts'
+find = '''    <meta name="${roomMeta}" content="start end" />
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/view-fits.large.test.ts', harness = 'vitest-large', title = '''is as large as the window's content area at start, after a resize and in full screen and back''' }
+
+[[mutant]]
+id = 'desktop page: its strip leaves no room for the name'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''0 calc(10px + var(--pico-room-end, 0px)) 0 calc(16px + var(--pico-room-start, 0px))'''
+replace = '''0 10px 0 16px'''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = "desktop app layer: the preload script of its page has the name of the page's own"
+file = 'plugins/ui/desktop/src/window-files.ts'
+find = '''export const layerPreloadFile = "layer-preload.cjs";'''
+replace = '''export const layerPreloadFile = "preload.cjs";'''
+catcher = { test = 'plugins/ui/desktop/src/switch.large.test.ts', harness = 'vitest-large', title = '''shows a host's page nothing of the other hosts: not the list, a home, a port, a stored key or a connection to another pico''' }
+
+[[mutant]]
+id = "desktop pictures: the app's page covers the page whatever its alpha"
+file = 'plugins/ui/desktop/test/shots/png.ts'
+find = 'const alpha = (top.pixels[from + 3] ?? 0) / 255;'
+replace = 'const alpha = 1;'
+catcher = { test = 'plugins/ui/desktop/src/readme-shots.test.ts', title = "writes a picture that reads back the same, and lays the app's page over the page by its alpha" }
+
+[[mutant]]
+id = "desktop app layer: the font of its page is not text"
+file = 'plugins/ui/desktop/src/layer/built.d.ts'
+find = 'export const font: string;'
+replace = 'export const font: number;'
+catcher = { test = 'plugins/ui/desktop/src/main/main.ts', harness = 'typecheck', lines = [
+  '      layer: layerPage({ script, font }),',
+] }

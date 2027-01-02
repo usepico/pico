@@ -34,6 +34,8 @@
         "src/main/loader.ts",
         "src/main/main.ts",
         "src/main/preload.ts",
+        "src/layer/page.ts",
+        "src/layer/preload.ts",
         "src/page/page.ts",
         "test/blank-page.ts",
         "test/broken-copies-page.ts",

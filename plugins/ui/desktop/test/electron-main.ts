@@ -11,7 +11,7 @@ import {
   shell,
   WebContentsView,
 } from "electron";
-import { appendFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import * as Schema from "effect/Schema";
 import { watchOwner } from "./owner.ts";
 
@@ -96,6 +96,7 @@ if (shownReport !== undefined)
   app.on("web-contents-created", (_event, contents) => {
     const ready = new Promise<boolean>((done) => contents.once("ready-to-show", () => done(true)));
     contents.once("did-finish-load", async () => {
+      if (!contents.getURL().startsWith("app://pico/")) return;
       const readyToShow = await Promise.race([
         ready,
         new Promise<boolean>((done) => setTimeout(() => done(false), 10_000)),
@@ -162,6 +163,8 @@ if (leaving !== undefined && leaves !== undefined) {
   });
   app.on("web-contents-created", (_event, contents) =>
     contents.once("did-finish-load", async () => {
+      // The app's own page is not the page the modes are about.
+      if (!contents.getURL().startsWith("app://pico/")) return;
       const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
       const ask = () => {
         appendFileSync(leaves, `/asked ${Date.now()}\n`);
@@ -214,7 +217,9 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
   app.on("session-created", recordFrames);
   void app.whenReady().then(() => recordFrames(session.defaultSession));
   let count = 0;
-  ipcMain.on("pico-test-frame", (_event, frame: (typeof harness.pageFrames)[number]) => {
+  ipcMain.on("pico-test-frame", (event, frame: (typeof harness.pageFrames)[number]) => {
+    // The app's own page is not the page whose frames the tests read.
+    if (!event.sender.getURL().startsWith("app://pico/")) return;
     const last = harness.pageFrames.at(-1);
     if (
       last !== undefined &&
@@ -252,16 +257,74 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
       }
       void sample();
     };
-    contents.once("ready-to-show", () => void sample());
+    contents.once("ready-to-show", () => {
+      if (contents.getURL().startsWith("app://pico/")) void sample();
+    });
   });
 }
-app.relaunch = () => {
-  harness.relaunched += 1;
-  const quit = app.quit.bind(app);
-  app.quit = () => {
-    app.quit = quit;
+// With PICO_TEST_LAUNCH_LOG set, each start of the app appends "start <pid> <whether it got the lock of its user
+// data folder> <its arguments as JSON>" to that file. With PICO_TEST_RELAUNCH_GATE as well, the app really starts again
+// when it asks to, and the file says "relaunch <its arguments>". Each ask waits for the file "<gate>.<n>", n
+// counted from 1 over every app of the chain, so that a test changes what the next app finds first. Without them the
+// ask is recorded and the quit that follows is skipped once, so the window stays for the test to read.
+const launchLog = process.env["PICO_TEST_LAUNCH_LOG"];
+const relaunchGate = process.env["PICO_TEST_RELAUNCH_GATE"];
+if (launchLog !== undefined) {
+  const lockFor = app.requestSingleInstanceLock.bind(app);
+  app.requestSingleInstanceLock = (data) => {
+    const got = lockFor(data);
+    appendFileSync(
+      launchLog,
+      `start ${process.pid} ${got} ${JSON.stringify(process.argv.slice(1))}\n`,
+    );
+    return got;
   };
-};
+}
+// With PICO_TEST_NO_HOST_IDS set, the app's own page opens no WebSocket, so it never learns a host's id and the icon a
+// hosts.json written before the start gives stays.
+if (process.env["PICO_TEST_NO_HOST_IDS"] !== undefined)
+  app.on("web-contents-created", (_event, contents) => {
+    if (contents.session !== session.fromPartition("pico-app-layer")) return;
+    contents.session.webRequest.onBeforeRequest(
+      { urls: ["ws://*/*", "wss://*/*"] },
+      (_details, answer) => answer({ cancel: true }),
+    );
+  });
+// Each page of the app that finishes loading is written as "loaded <pid> <its URL without the query> <its text>".
+if (launchLog !== undefined)
+  app.on("web-contents-created", (_event, contents) =>
+    contents.on("did-finish-load", async () => {
+      if (!contents.getURL().startsWith("app://pico/")) return;
+      const text: unknown = await contents
+        .executeJavaScript("document.body.innerText")
+        .catch(() => "");
+      appendFileSync(
+        launchLog,
+        `loaded ${process.pid} ${contents.getURL().split("?")[0]} ${JSON.stringify(text)}\n`,
+      );
+    }),
+  );
+if (launchLog !== undefined && relaunchGate !== undefined) {
+  const relaunch = app.relaunch.bind(app);
+  app.relaunch = (options) => {
+    const asked =
+      readFileSync(launchLog, "utf8")
+        .split("\n")
+        .filter((line) => line.startsWith("relaunch ")).length + 1;
+    appendFileSync(launchLog, `relaunch ${JSON.stringify(options?.args ?? [])}\n`);
+    while (!existsSync(`${relaunchGate}.${asked}`))
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    relaunch(options);
+  };
+} else {
+  app.relaunch = () => {
+    harness.relaunched += 1;
+    const quit = app.quit.bind(app);
+    app.quit = () => {
+      app.quit = quit;
+    };
+  };
+}
 shell.openExternal = record;
 shell.openPath = openPath;
 shell.showItemInFolder = showItemInFolder;
@@ -298,7 +361,9 @@ BrowserWindow.getAllWindows = () => [
         configurable: true,
         get: () =>
           each.contentView.children.flatMap((child) =>
-            child instanceof WebContentsView ? [child.webContents] : [],
+            child instanceof WebContentsView && child.webContents.getURL().startsWith("app://pico/")
+              ? [child.webContents]
+              : [],
           )[0],
       }),
     ) as unknown as Array<BrowserWindow>),

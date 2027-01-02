@@ -2,7 +2,7 @@ import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { problemsIn, replacing, reportOf, verdictOf } from "../test/shots/compare.ts";
 import { known } from "../test/shots/index.ts";
-import { decode, type Picture } from "../test/shots/png.ts";
+import { decode, encode as encodePicture, over, type Picture } from "../test/shots/png.ts";
 
 const repo = `${import.meta.dirname}/../../../..`;
 const card = await Bun.file(`${repo}/plugins/ask/docs/card.png`).bytes();
@@ -297,4 +297,22 @@ it("says the job ended without a report when the pictures job left none", async 
   expect(create).toContain("--title README pictures check failed");
   expect(create).toContain("The job ended without a report.");
   expect(create).toContain("- [readme pictures](https://example.test/job/1): failure");
+});
+
+it("writes a picture that reads back the same, and lays the app's page over the page by its alpha", () => {
+  const base: Picture = { width: 3, height: 2, pixels: new Uint8Array(24).fill(200) };
+  expect(decode(encodePicture(base))).toStrictEqual(base);
+  const top: Picture = {
+    width: 2,
+    height: 1,
+    pixels: new Uint8Array([0, 0, 0, 255, 0, 0, 0, 0]),
+  };
+  const laid = over(base, top, 1, 1);
+  const at = (picture: Picture, x: number, y: number) =>
+    Array.from(picture.pixels.slice((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 4));
+  expect(at(laid, 1, 1)).toStrictEqual([0, 0, 0, 200]);
+  expect(at(laid, 2, 1)).toStrictEqual([200, 200, 200, 200]);
+  expect(at(laid, 0, 0)).toStrictEqual([200, 200, 200, 200]);
+  // A corner that lies outside the picture is cut.
+  expect(over(base, top, 2, 1).pixels).toHaveLength(24);
 });

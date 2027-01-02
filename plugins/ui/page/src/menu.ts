@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type { UiPlugin } from "@usepico/ui/client";
 import { element } from "./element.ts";
+import { moveByKeys } from "./menu-keys.ts";
 import { icon } from "./icons/icons.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { OfferedFeature, Plugin } from "./service/plugins.ts";
@@ -139,27 +140,7 @@ export const makeMenu = (parent: HTMLElement) => {
   menu.setAttribute("role", "menu");
   menu.popover = "auto";
   parent.append(menu);
-  menu.addEventListener("keydown", (event) => {
-    const items = [...menu.querySelectorAll("button")];
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const target = (() => {
-      switch (event.key) {
-        case "ArrowDown":
-          return items[(at + 1) % items.length];
-        case "ArrowUp":
-          return items[(at - 1 + items.length) % items.length];
-        case "Home":
-          return items[0];
-        case "End":
-          return items.at(-1);
-        default:
-          return undefined;
-      }
-    })();
-    if (target === undefined) return;
-    event.preventDefault();
-    target.focus();
-  });
+  moveByKeys(menu);
   let offer: Offer = { plugins: [], openers: [] };
   let rowsOf: (offer: Offer) => ReadonlyArray<Row> = () => [];
   let anchor: Anchor | undefined;

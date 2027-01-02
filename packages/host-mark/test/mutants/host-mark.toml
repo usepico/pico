@@ -59,8 +59,8 @@ catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is hollow gr
 [[mutant]]
 id = "host mark: an offline host keeps its colour"
 file = 'packages/host-mark/src/index.ts'
-find = '${offline ? "var(--muted-foreground, gray)" : colour(hue)}'
-replace = '${colour(hue)}'
+find = 'offline || hostId === null ? "var(--muted-foreground, gray)" : colour(hue)'
+replace = 'hostId === null ? "var(--muted-foreground, gray)" : colour(hue)'
 catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is hollow grey dots when the host is offline, and the small dots as they were" }
 
 [[mutant]]
@@ -83,3 +83,10 @@ file = 'packages/host-mark/src/index.ts'
 find = '.host-mark { animation: none !important; }'
 replace = '.host-mark { }'
 catcher = { test = 'packages/host-mark/src/index.test.ts', title = "does not breathe with Reduce Motion" }
+
+[[mutant]]
+id = "host mark: the blank icon lights a dot"
+file = 'packages/host-mark/src/index.ts'
+find = 'const blank: Pattern = { bits: 0, hue: 0 };'
+replace = 'const blank: Pattern = { bits: 1, hue: 0 };'
+catcher = { test = 'packages/host-mark/src/index.test.ts', title = "is sixteen small grey dots, none on, for a host whose id is not known yet" }

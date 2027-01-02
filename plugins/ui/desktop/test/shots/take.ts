@@ -7,7 +7,9 @@ import * as Effect from "effect/Effect";
 import type { Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory, writeFile } from "@usepico/ui-page/testing";
+import { decode, encode, over } from "./png.ts";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../electron.ts";
+import { writeHostsFile } from "../hosts.ts";
 import { phoneWindow } from "../phone-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "../pico.ts";
 import { written } from "../user-plugins.ts";
@@ -29,6 +31,8 @@ const model = { provider: "anthropic", model: "claude-fable-5" };
 const windowSize = { width: 1200, height: 800 };
 const deviceScale = 2;
 const margin = 12;
+
+const harborId = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
 const patience = 20_000;
 const settleFor = 250;
 
@@ -120,19 +124,50 @@ const withoutScrollbars = (page: Page) =>
 const withScrollbars = (page: Page) =>
   page.evaluate(() => document.getElementById("readme-shots-style")?.remove());
 
-const capture = async (page: Page, shot: Shot) => {
+// The app's own page, which holds the name of the host at the start of the strip, is a view above the page that a
+// screenshot of the page does not hold.
+const appPage = (window: Window) =>
+  window.app.evaluate(async ({ BaseWindow, WebContentsView }, scaleFactor) => {
+    for (const each of BaseWindow.getAllWindows())
+      for (const view of each.contentView.children)
+        if (
+          view instanceof WebContentsView &&
+          view.webContents.getURL().startsWith("data:text/html")
+        )
+          return (await view.webContents.capturePage(undefined, { stayHidden: true }))
+            .toPNG({ scaleFactor })
+            .toString("base64");
+    return "";
+  }, deviceScale);
+
+const capture = async (page: Page, shot: Shot, window?: Window) => {
   const clip = await regionOf(page, shot.shoot, shot.limit, shot.margin ?? margin);
-  return Buffer.from(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
+  const taken = Buffer.from(await page.screenshot({ clip, animations: "disabled", caret: "hide" }));
+  if (window === undefined) return taken;
+  const named = await appPage(window);
+  if (named === "") return taken;
+  const base = decode(taken);
+  const scale = base.width / clip.width;
+  return Buffer.from(
+    encode(
+      over(
+        base,
+        decode(Buffer.from(named, "base64")),
+        Math.round(-clip.x * scale),
+        Math.round(-clip.y * scale),
+      ),
+    ),
+  );
 };
 
 // The window paints a little after a step: the first capture of a page differed from the next ones, and a
 // notice went away a second later. The picture is the one that three captures in a row, a quarter of a second
 // apart, agree on.
-export const stillPicture = async (page: Page, shot: Shot) => {
-  let held = [await capture(page, shot)];
+export const stillPicture = async (page: Page, shot: Shot, window?: Window) => {
+  let held = [await capture(page, shot, window)];
   for (let tries = 0; tries < 40; tries += 1) {
     await page.waitForTimeout(settleFor);
-    const next = await capture(page, shot);
+    const next = await capture(page, shot, window);
     held = held.every((each) => each.equals(next)) ? [...held, next] : [next];
     if (held.length === 3) return new Uint8Array(next);
   }
@@ -174,7 +209,7 @@ const shoot = ({ page, window }: Target, plugin: string, shot: Shot) =>
       await page.mouse.move(0, 0);
       if (shot.withoutScrollbars === true) await withoutScrollbars(page);
       if (shot.marks !== undefined) await markOver(page, shot.marks);
-      return await stillPicture(page, shot);
+      return await stillPicture(page, shot, window);
     });
     return { path, png } satisfies Outcome;
   });
@@ -327,10 +362,18 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
             return { page };
           })
         : yield* Effect.gen(function* () {
+            // The window shows "Harbor" with a fixed icon whatever computer takes the picture: the list is written before
+            // the start, and the app's own page is not let ask the pico for its id.
+            const userData = yield* tempDir;
+            writeHostsFile(
+              userData,
+              [{ home: home.home, name: "Harbor", hostId: harborId }],
+              home.home,
+            );
             const window = yield* openApp(yield* BuiltApp, {
-              userData: yield* tempDir,
+              userData,
               args: ["--home", home.home, ...paint],
-              env: { ...envWith(yield* tempDir), ...zone },
+              env: { ...envWith(yield* tempDir), ...zone, PICO_TEST_NO_HOST_IDS: "1" },
             });
             yield* shownOnLinux(window);
             yield* settled(panels(window), (shown) => shown.length === 1, "30 seconds");

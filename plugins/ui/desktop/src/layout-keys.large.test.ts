@@ -222,8 +222,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         const ours = grey(flat(yield* promise(() => menuOf(window.app))));
         const theirs = grey(flat(yield* defaultMenu));
+        // The zoom, reload and developer tools items act on the page on screen, whichever page has the focus, so they
+        // have no role and the same label.
+        const acting = [
+          "zoomin",
+          "zoomout",
+          "resetzoom",
+          "reload",
+          "forcereload",
+          "toggledevtools",
+        ];
         const different = ours.filter(
-          (row, n) => JSON.stringify(row) !== JSON.stringify(theirs[n]),
+          (row, n) =>
+            JSON.stringify(row) !== JSON.stringify(theirs[n]) &&
+            !(
+              row.role === null &&
+              acting.includes(String(theirs[n]?.role)) &&
+              row.label === theirs[n]?.label
+            ),
         );
         expect(ours).toHaveLength(theirs.length);
         // The close item is in File on macOS and in Window elsewhere, and says Close there.

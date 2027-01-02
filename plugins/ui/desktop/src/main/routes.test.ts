@@ -123,12 +123,12 @@ describe("respond", () => {
     );
   });
 
-  it("serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold", async () => {
+  it("serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its three files hold", async () => {
     const dir = tempHome();
     const home = at(dir);
     const id = "0123456789ab";
     const own = ["index.html", "notes.txt"];
-    const code = ["main.js", "preload.cjs", "package.json"];
+    const code = ["main.js", "preload.cjs", "layer-preload.cjs", "package.json"];
     const desktop = join(dir, "page", id, "desktop");
     mkdirSync(desktop, { recursive: true });
     for (const name of [...own, ...code]) writeFileSync(join(desktop, name), name);
@@ -154,11 +154,14 @@ describe("respond", () => {
       return open._tag === "Page" ? open.code : undefined;
     };
     const named = await codeOf(home);
-    expect(named).toMatch(/^[0-9a-f]{64}:[0-9a-f]{64}$/u);
+    expect(named).toMatch(/^[0-9a-f]{64}:[0-9a-f]{64}:[0-9a-f]{64}$/u);
     writeFileSync(join(desktop, "main.js"), "other");
     expect(await codeOf(home)).not.toBe(named);
     writeFileSync(join(desktop, "main.js"), "main.js");
     expect(await codeOf(home)).toBe(named);
+    writeFileSync(join(desktop, "layer-preload.cjs"), "other");
+    expect(await codeOf(home)).not.toBe(named);
+    writeFileSync(join(desktop, "layer-preload.cjs"), "layer-preload.cjs");
     rmSync(join(desktop, "preload.cjs"));
     expect(await codeOf(home)).toBeUndefined();
   });
@@ -173,7 +176,7 @@ describe("respond", () => {
           const built = yield* builtPage({ hooked: false, plugins: {} });
           symlinkSync(built.dir, join(dir, "page", built.id));
           yield* Effect.promise(async () => {
-            for (const name of ["main.js", "preload.cjs", "package.json"]) {
+            for (const name of ["main.js", "preload.cjs", "layer-preload.cjs", "package.json"]) {
               expect(readFileSync(join(built.dir, "desktop", name)).length).toBeGreaterThan(0);
               expect(await answer(home, `/${built.id}/${name}`)).toStrictEqual(none);
             }

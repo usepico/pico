@@ -565,8 +565,8 @@ catcher = { test = 'plugins/devices/src/host-name.test.ts', title = "is the host
 [[mutant]]
 id = "devices: a name that scutil does not give is taken"
 file = 'plugins/devices/src/host-name.ts'
-find = 'if (exitCode !== 0 || name === "")'
-replace = 'if (false)'
+find = 'exitCode !== 0 || name === ""'
+replace = 'false'
 catcher = { test = 'plugins/devices/src/host-name.test.ts', title = "is the hostname on macOS when scutil fails" }
 
 [[mutant]]

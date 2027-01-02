@@ -15,6 +15,7 @@ import electronPath from "electron";
 import { _electron, type ElectronApplication, type Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { build } from "@usepico/ui-desktop/build";
+import { hostPageOf } from "@usepico/ui-desktop/host-page";
 import { ownedBy } from "./owner.ts";
 
 // Outside Electron, the electron package's main export is the path of its binary.
@@ -144,7 +145,7 @@ export const openApp = (
     const pageFrames = Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.pageFrames.slice()),
     );
-    const page = yield* Effect.promise(() => app.firstWindow());
+    const page = yield* Effect.promise(() => hostPageOf(app));
     const unguarded = yield* Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as Harness).harness.unguardedWindows),
     );

@@ -13,16 +13,18 @@ export const partitionOf = (launch: Launch) =>
 
 const decodeEndpoint = Schema.decodeUnknownOption(Schema.fromJsonString(Endpoint));
 
-// The port pico/server listens on now, read on each call since it can change when pico restarts.
-export const serverPort = async (launch: Launch) => {
+// Where pico/server listens now, read on each call since it can change when pico restarts.
+export const serverEndpoint = async (launch: Launch) => {
   if (launch._tag === "NoHome") return undefined;
   try {
     const endpoint = decodeEndpoint(await readFile(`${launch.serverDir}/server.json`, "utf8"));
-    return Option.isSome(endpoint) ? endpoint.value.port : undefined;
+    return Option.getOrUndefined(endpoint);
   } catch {
     return undefined;
   }
 };
+
+export const serverPort = async (launch: Launch) => (await serverEndpoint(launch))?.port;
 
 // The origin of a frame that the page sandboxed. Its frame.html is served without the page's CSP.
 const opaqueOrigin = "null";
@@ -46,3 +48,11 @@ export const mayOpenSocket = (
     (target.port === "" ? 80 : Number(target.port)) === port
   );
 };
+
+// Whether the page itself, and not a sandboxed frame of it, opens a WebSocket to its own pico/server: the page has
+// reached its pico.
+export const reachesPico = (
+  url: string,
+  frameOrigin: string | undefined,
+  port: number | undefined,
+) => frameOrigin !== opaqueOrigin && mayOpenSocket(url, frameOrigin, port);

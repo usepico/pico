@@ -1,4 +1,15 @@
-import { app, dialog, ipcMain, Menu, MenuItem, session, shell } from "electron";
+import {
+  app,
+  BaseWindow,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  MenuItem,
+  session,
+  shell,
+  WebContentsView,
+} from "electron";
 import * as Schema from "effect/Schema";
 import { watchOwner } from "./owner.ts";
 
@@ -49,7 +60,15 @@ const openPath = (path: string) => {
   return Promise.resolve(harness.openAnswers.shift() ?? "");
 };
 const showItemInFolder = (path: string) => void harness.shownPaths.push(path);
-app.on("browser-window-created", () => {
+// The window a web contents is in: a BrowserWindow's own, or the BaseWindow that holds it as a view.
+const windowOf = (contents: Electron.WebContents) =>
+  BrowserWindow.fromWebContents(contents) ??
+  BaseWindow.getAllWindows().find((each) =>
+    each.contentView.children.some(
+      (child) => child instanceof WebContentsView && child.webContents === contents,
+    ),
+  );
+app.on("web-contents-created", () => {
   if (
     shell.openExternal !== record ||
     shell.openPath !== openPath ||
@@ -60,10 +79,14 @@ app.on("browser-window-created", () => {
 });
 // A hidden window paints one frame a second under Xvfb, so each click waits seconds for a stable box.
 if (process.platform === "linux" && process.env["PICO_TEST_HIDDEN"] === undefined)
-  app.on("browser-window-created", (_event, window) => {
-    // Xvfb's resting pointer is inside every shown window and sends it mouse events of its own.
-    window.setIgnoreMouseEvents(true);
-    window.once("ready-to-show", () => window.showInactive());
+  app.on("web-contents-created", (_event, contents) => {
+    // A view has no ready-to-show, and its page paints only once its window is shown.
+    contents.once("did-finish-load", () => {
+      const window = windowOf(contents);
+      // Xvfb's resting pointer is inside every shown window and sends it mouse events of its own.
+      window?.setIgnoreMouseEvents(true);
+      window?.showInactive();
+    });
   });
 if (process.env["PICO_TEST_FRAMES"] !== undefined) {
   void app.whenReady().then(() =>
@@ -87,12 +110,12 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
     else harness.pageFrames.push({ ...frame, firstFrame: count, frames: 1 });
     count += 1;
   });
-  app.on("browser-window-created", (_event, window) => {
+  app.on("web-contents-created", (_event, contents) => {
     // A hidden window delivers no frame subscription, so the compositor's current frame is read again as soon as the last read ends, from when the window is ready to show.
     const sample = async () => {
-      if (window.isDestroyed()) return;
+      if (contents.isDestroyed()) return;
       try {
-        const image = await window.webContents.capturePage(undefined, { stayHidden: true });
+        const image = await contents.capturePage(undefined, { stayHidden: true });
         const { width, height } = image.getSize();
         if (width === 0 || height === 0) throw new Error("no frame yet");
         const bitmap = image.toBitmap();
@@ -111,7 +134,7 @@ if (process.env["PICO_TEST_FRAMES"] !== undefined) {
       }
       void sample();
     };
-    window.once("ready-to-show", () => void sample());
+    contents.once("did-finish-load", () => void sample());
   });
 }
 app.relaunch = () => {
@@ -145,6 +168,23 @@ if (process.env["PICO_TEST_PROBE_MENU"] !== undefined) {
     return menu;
   };
 }
+// The app's window is a BaseWindow that holds its page in a view, which BrowserWindow.getAllWindows does not list. Tests
+// that read the first window there get it, with the page's webContents as a BrowserWindow has it.
+const listWindows = BrowserWindow.getAllWindows.bind(BrowserWindow);
+BrowserWindow.getAllWindows = () => [
+  ...listWindows(),
+  ...(BaseWindow.getAllWindows()
+    .filter((each) => !(each instanceof BrowserWindow))
+    .map((each) =>
+      Object.defineProperty(each, "webContents", {
+        configurable: true,
+        get: () =>
+          each.contentView.children.flatMap((child) =>
+            child instanceof WebContentsView ? [child.webContents] : [],
+          )[0],
+      }),
+    ) as unknown as Array<BrowserWindow>),
+];
 Object.assign(globalThis, { harness });
 
 const root = new URL("../", import.meta.url);

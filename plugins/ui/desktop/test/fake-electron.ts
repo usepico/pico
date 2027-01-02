@@ -77,13 +77,12 @@ export const fakeElectron = (
   const dialogs: Array<{ window: unknown; options: Electron.OpenDialogOptions }> = [];
   const made: Array<unknown> = [];
   const dialogsLeft: Array<Promise<{ canceled: boolean; filePaths: Array<string> }>> = [];
-  const navigations: Array<Parameters<ReturnType<Parts["openWindow"]>["webContents"]["on"]>[1]> =
-    [];
+  const navigations: Array<Parameters<ReturnType<Parts["openView"]>["webContents"]["on"]>[1]> = [];
   const loaded: Array<string> = [];
   const readyListeners: Array<() => void> = [];
   const permissionHandlers: Array<
     Parameters<
-      ReturnType<Parts["openWindow"]>["webContents"]["session"]["setPermissionRequestHandler"]
+      ReturnType<Parts["openView"]>["webContents"]["session"]["setPermissionRequestHandler"]
     >[0]
   > = [];
   const mainFrame = {};
@@ -91,6 +90,17 @@ export const fakeElectron = (
   // What loading the window's page ends with.
   const load = { next: (): Promise<void> => Promise.resolve() };
   const handlers: Array<(request: Request) => Response | Promise<Response>> = [];
+  const views: Array<unknown> = [];
+  const windowListeners: Array<[string, (event: { readonly preventDefault: () => void }) => void]> =
+    [];
+  const partitions: Array<{ readonly partition: string; readonly preload: string }> = [];
+  const bounds_: Array<Electron.Rectangle> = [];
+  const socketListeners: Array<
+    (
+      details: { readonly url: string; readonly frame?: { readonly origin: string } | null },
+      callback: (response: { readonly cancel: boolean }) => void,
+    ) => void
+  > = [];
   const parts: Parts = {
     app: {
       commandLine: { hasSwitch: (name) => switches.includes(name) },
@@ -103,25 +113,44 @@ export const fakeElectron = (
     },
     protocol: {
       registerSchemesAsPrivileged: (schemes) => void registered.push(schemes),
-      handle: (_scheme, handler) => void handlers.push(handler),
     },
     menu: {
       current: () => menu,
       install: (template) => void installed.push(template),
     },
+    focusedContents: () => "contents" as unknown as Electron.WebContents,
     openExternal: (url) => Promise.resolve(void opened.push(url)),
     openPath: (path) => Promise.resolve(void openedPaths.push(path)).then(() => ""),
     showItemInFolder: (path) => void shownPaths.push(path),
     openWindow: (options) => {
       windows.push(options);
       const window = {
+        contentView: { addChildView: (view) => void views.push(view) },
+        getContentSize: () => [1024, 680],
+        on: (event: string, listener: (event: { readonly preventDefault: () => void }) => void) =>
+          void windowListeners.push([event, listener]),
+        show: () => void events.push("show"),
+        close: () => void closes.push("close"),
+      } satisfies ReturnType<Parts["openWindow"]>;
+      made.push(window);
+      return window;
+    },
+    openView: (options) => {
+      partitions.push(options);
+      const view = {
+        setBounds: (bounds) => void bounds_.push(bounds),
         webContents: {
           on: (_, listener) => void navigations.push(listener),
+          once: (_, listener) => void readyListeners.push(listener),
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
           executeJavaScript: () => Promise.resolve(),
           mainFrame,
           session: {
             setPermissionRequestHandler: (handler) => void permissionHandlers.push(handler),
+            protocol: { handle: (_scheme, handler) => void handlers.push(handler) },
+            webRequest: {
+              onBeforeRequest: (_filter, listener) => void socketListeners.push(listener),
+            },
           },
           ipc: {
             handle: (channel, ask) => {
@@ -130,18 +159,16 @@ export const fakeElectron = (
               if (channel === "pico:open-file") openAsks.push(ask);
             },
           },
+          loadURL: (url) => {
+            loaded.push(url);
+            return load.next();
+          },
+          focus: () => void events.push("focus view"),
+          isDevToolsFocused: () => false,
+          close: () => void events.push("close view"),
         },
-        on: () => {},
-        once: (_, listener) => void readyListeners.push(listener),
-        show: () => void events.push("show"),
-        close: () => void closes.push("close"),
-        loadURL: (url) => {
-          loaded.push(url);
-          return load.next();
-        },
-      } satisfies ReturnType<Parts["openWindow"]>;
-      made.push(window);
-      return window;
+      } satisfies ReturnType<Parts["openView"]>;
+      return view;
     },
     showOpenDialog: (window, options) => {
       dialogs.push({ window, options });
@@ -154,8 +181,25 @@ export const fakeElectron = (
     load,
     // Asks the app's scheme for a path, as the window does.
     fetch: (path: string) => handlers[0]?.(new Request(`app://pico${path}`)),
-    // Tells that the window's page is ready to show.
+    // Tells that the view's page has loaded.
     ready: () => readyListeners.forEach((listener) => listener()),
+    views,
+    partitions,
+    bounds: bounds_,
+    // Emits an event of the window, as Electron does.
+    emit: (event: string) =>
+      windowListeners.forEach(
+        ([name, listener]) => name === event && listener({ preventDefault: () => {} }),
+      ),
+    // Asks to open a WebSocket as a frame with the given origin (none for a request with no frame) and answers
+    // whether the app refused it.
+    socket: (url: string, origin?: string) =>
+      new Promise<boolean>((resolve) =>
+        socketListeners[0]?.(
+          { url, ...(origin === undefined ? {} : { frame: { origin } }) },
+          ({ cancel }) => resolve(cancel),
+        ),
+      ),
     events,
     windows,
     opened,

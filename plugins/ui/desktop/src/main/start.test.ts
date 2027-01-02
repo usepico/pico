@@ -236,9 +236,8 @@ describe("the desktop app's main process", () => {
     expect(old).toMatchObject({ enabled: false });
     expect(tips).toMatchObject({ type: "checkbox", checked: true });
     expect(separator).toStrictEqual({ type: "separator", label: "" });
-    const window = { webContents: "contents" } as unknown as Electron.BaseWindow;
-    learn?.click?.(item({}), window, "event" as unknown as Electron.KeyboardEvent);
-    expect(clicks).toStrictEqual(["event [object Object] contents"]);
+    learn?.click?.(item({}), undefined, "event" as unknown as Electron.KeyboardEvent);
+    expect(clicks).toStrictEqual(["event undefined contents"]);
   });
 
   it("closes its window from the moved close item", async () => {

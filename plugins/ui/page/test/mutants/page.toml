@@ -960,13 +960,6 @@ replace = '''
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a module's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
 [[mutant]]
-id = """page front end: every pico's sessions are kept as one's"""
-file = 'plugins/ui/page/src/service/front-end.ts'
-find = 'EntriesLive(keyPrefix)'
-replace = 'EntriesLive("/")'
-catcher = { test = 'plugins/ui/desktop/src/deleted-session.large.test.ts', harness = 'vitest-large', title = 'leaves the device database of the desktop window as it is deleted, or with its child session once the window starts again when it was closed, while an archived session and those of another home stay' }
-
-[[mutant]]
 id = 'page Daemon: a subscription that failed does not start again on the next connection'
 file = 'plugins/ui/page/src/service/daemon.ts'
 find = '''

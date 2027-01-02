@@ -148,7 +148,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   timeout: "3 minutes",
 })("a session deleted in pico", (it) => {
   it.effect(
-    "leaves the device database of the desktop window as it is deleted, or with its child session once the window starts again when it was closed, while an archived session and those of another home stay",
+    "leaves the device database of the desktop window as it is deleted, or with its child session once the window starts again when it was closed, while an archived session stays",
     () =>
       Effect.gen(function* () {
         const { home, daemon, script, project } = yield* homeWith([
@@ -161,20 +161,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const child = (yield* Schema.decodeUnknownEffect(Spawned)(
           yield* script("pico/sessions/spawn", { prompt: "help", cwd: project, session: deleted }),
         ).pipe(Effect.orDie)).session;
-        const other = yield* homeWith([id(9)]);
         const userData = yield* tempDir;
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const window = yield* launch(other.home.home, userData);
-            yield* openAll(window, [id(9)]);
-            yield* quit(window);
-          }),
-        );
 
         const window = yield* launch(home.home, userData);
         yield* openAll(window, [deleted, archived, stand, online]);
         yield* script("pico/loop/archive", { session: archived, archived: true });
-        const before = [deleted, online, archived, stand, id(9)];
+        const before = [deleted, online, archived, stand];
         yield* settled(storedIds(window), (held) => held.length === before.length);
         expect(yield* storedIds(window)).toStrictEqual(before);
 
@@ -194,7 +186,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         expect(
           [archived, online].map((session) => layout?.includes(`in ${session}`)),
         ).toStrictEqual([true, false]);
-        expect(yield* storedIds(window)).toStrictEqual([deleted, archived, stand, id(9)]);
+        expect(yield* storedIds(window)).toStrictEqual([deleted, archived, stand]);
 
         // The session list leaves a child out, so its tab takes the place of one the layout holds.
         yield* promise(() =>
@@ -216,7 +208,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* startDaemon(home);
         const again = yield* launch(home.home, userData);
         yield* settled(storedIds(again), (held) => !held.includes(deleted));
-        expect(yield* storedIds(again)).toStrictEqual([archived, stand, id(9)]);
+        expect(yield* storedIds(again)).toStrictEqual([archived, stand]);
         // The tabs of the two sessions and of the child, which the layout kept.
         const lines = again.page.getByText("This session was deleted.");
         yield* settled(

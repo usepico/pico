@@ -988,3 +988,10 @@ file = 'plugins/ui/src/live/lines.ts'
 find = 'return Effect.andThen(SubscriptionRef.set(window, now), refresh(session));'
 replace = 'return SubscriptionRef.set(window, now);'
 catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "sets the line of an attached registry in the task of a turn, and not only once the line stream has caught up" }
+
+[[mutant]]
+id = 'ui shown lines: a reader of a part of the line draws again for the same data'
+file = 'plugins/ui/src/shown.ts'
+find = 'JSON.stringify(before) === JSON.stringify(next)'
+replace = 'false'
+catcher = { test = 'plugins/ui/src/shown.test.ts', title = "gives back the value it gave for a key when the new one is the same data, and the new one otherwise" }

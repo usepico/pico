@@ -46,4 +46,4 @@ runs:
         echo "DISPLAY=:99" >> "$GITHUB_ENV"
     - if: inputs.webkit == 'true'
       shell: bash
-      run: bun run --cwd packages/relay-service playwright install --with-deps webkit
+      run: $GITHUB_ACTION_PATH/webkit-deps.sh 75 100

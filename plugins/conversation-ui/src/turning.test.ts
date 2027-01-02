@@ -127,6 +127,7 @@ describe("the element that a press holds in place", () => {
               step: (held) => void steps.push(held),
               place: () => {},
               correct: () => {},
+              caret: () => {},
             }),
           ),
         );

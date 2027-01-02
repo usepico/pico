@@ -37,7 +37,7 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           Effect.gen(function* () {
             for (; started < count; started++)
               yield* script("pico/shell/run", {
-                command: "sleep 120",
+                command: "sleep 900",
                 title: `Job ${started + 1}`,
                 cwd: project,
                 session,
@@ -60,15 +60,40 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
             ),
           ).toBe(0);
         });
-        for (const width of [1100, 390]) {
-          yield* resize(window, width, 800);
-          for (const count of [1, 3, 6]) {
-            yield* startJobs(count);
+        for (const count of [1, 3, 6]) {
+          yield* startJobs(count);
+          for (const width of [1100, 390]) {
+            yield* resize(window, width, 800);
             yield* atBottom;
             yield* shot(window, `12-tray-${width}-${count}`);
+            // At phone width the jobs fold into one line, which a tap opens.
+            const summary = tray.locator(":scope > button");
+            const folded = width === 390 && count > 1;
+            if (folded) {
+              yield* promise(() => summary.click());
+              yield* settled(
+                promise(() => summary.getAttribute("aria-expanded")),
+                (open) => open === "true",
+              );
+              yield* settled(
+                promise(() => tray.getByTestId("jobs-ui/job").count()),
+                (jobs) => jobs === count,
+              );
+              yield* atBottom;
+              yield* shot(window, `12-tray-${width}-${count}-open`);
+            }
             yield* pressEdit(window, conversation, "A");
             yield* atBottom;
-            yield* promise(() => page.keyboard.press("Escape"));
+            if (folded) {
+              expect(yield* promise(() => summary.getAttribute("aria-expanded"))).toBe("true");
+              yield* promise(() => summary.click());
+              yield* settled(
+                promise(() => summary.getAttribute("aria-expanded")),
+                (open) => open === "false",
+              );
+              yield* atBottom;
+            }
+            yield* promise(() => page.getByTestId("composer-ui/edit-discard").click());
             yield* settled(
               promise(() => editFieldOf(window).count()),
               (c) => c === 0,
@@ -153,19 +178,19 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           ),
           (height) => height <= 600,
         );
-        const form = page.getByTestId("composer-ui/form");
-        // Its foot is inside the window once the layout has followed the window's height.
-        yield* settled(
-          promise(async () => {
-            const box = await form.boundingBox();
+        // The edit is what is being written, so its field and its Send button are what must stay inside the window.
+        for (const id of ["composer-ui/edit-form", "composer-ui/edit-send"]) {
+          const inside = page.getByTestId(id);
+          const within = promise(async () => {
+            const box = await inside.boundingBox();
             const height = await page.evaluate(
               () => (globalThis as unknown as { innerHeight: number }).innerHeight,
             );
             return box !== null && box.y >= 0 && box.y + box.height <= height + 1;
-          }),
-          (inside) => inside,
-          "15 seconds",
-        );
+          });
+          yield* settled(within, (ok) => ok, "15 seconds");
+          expect(yield* within).toBe(true);
+        }
       }).pipe(Effect.scoped),
     300_000,
   );

@@ -26,6 +26,7 @@ const seen = (element: Element, view: DOMRect) => {
 // A copy that only draws: no ids, no test ids, out of the tab order and hidden from readers.
 const ghostOf = (element: HTMLElement) => {
   const copy = element.cloneNode(true) as HTMLElement;
+  copy.setAttribute("data-ghost", element.tagName === "LI" ? "row" : "text");
   for (const each of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) {
     each.removeAttribute("id");
     each.removeAttribute("data-testid");
@@ -37,6 +38,13 @@ const ghostOf = (element: HTMLElement) => {
   copy.setAttribute("aria-hidden", "true");
   return copy;
 };
+
+// What slides of a message: the bubble of an edit or of an unsent message, and else the whole of its text and
+// images. The row under the bubble, with Discard, Send and the pager, changes in place.
+const bubbleOf = (row: Element) =>
+  row.querySelector<HTMLElement>(
+    '[data-testid="composer-ui/edit-form"],[data-testid="composer-ui/unsent-bubble"]',
+  ) ?? row.querySelector<HTMLElement>('[aria-label="User"]');
 
 const heirKey = (heir: Heir) =>
   heir._tag === "Edit" ? `edit:${heir.seq}` : `arrow:${heir.place ?? "first"}:`;
@@ -92,13 +100,14 @@ export const honouringHeir = (scroller: HTMLElement, session: SessionId) =>
   });
 
 // The page turns, and the pager stays: when a control that says data-turns (1 for forward, -1 for back) is
-// pressed, the old bubble, when data-turns-text says so, and the rows after its row are copied. Once the rows
-// change, the copies slide out of the way, as the new ones slide in. Only rows in view move. With reduced
-// motion nothing is copied.
+// pressed, the old bubble, when data-turns-text says so, and the rows after its row are copied. As soon as the
+// row of the message or the rows change, in the change that draws them, the copies slide out of the way, as the
+// new ones slide in. Only rows in view move. With reduced motion nothing is copied.
 export const turning = (scroller: HTMLElement) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       let pending: Snapshot | null = null;
+      const slid = new WeakSet<HTMLElement>();
       const list = () => scroller.querySelector("ol");
 
       const watched = scroller.parentElement ?? scroller;
@@ -128,7 +137,7 @@ export const turning = (scroller: HTMLElement) =>
         const column = scroller.firstElementChild?.getBoundingClientRect();
         if (column === undefined) return;
         const moved: Array<HTMLElement> = [];
-        const text = row.querySelector<HTMLElement>('[aria-label="User"]');
+        const text = bubbleOf(row);
         const withText = text !== null && control?.dataset["turnsText"] !== undefined;
         if (withText) moved.push(text);
         for (let next = row.nextElementSibling; next !== null; next = next.nextElementSibling)
@@ -153,23 +162,30 @@ export const turning = (scroller: HTMLElement) =>
         };
       };
 
+      // The first change plays the copies and what is there to slide in; a later one, within a second and a half,
+      // slides in what the first did not find.
       const play = () => {
         const taken = pending;
-        pending = null;
         const column = scroller.firstElementChild;
         if (taken === null || !(column instanceof HTMLElement) || calm()) return;
-        if (performance.now() - taken.at > within) return;
+        if (performance.now() - taken.at > within) {
+          pending = null;
+          return;
+        }
+        pending = { ...taken, ghosts: [] };
         const view = scroller.getBoundingClientRect();
         const distance = taken.by * slide;
         const row = taken.row.isConnected ? taken.row : null;
         const entering: Array<HTMLElement> = [];
-        const text = row?.querySelector<HTMLElement>('[aria-label="User"]');
-        if (text != null && taken.withText) entering.push(text);
+        const text = row === null ? null : bubbleOf(row);
+        if (text !== null && taken.withText) entering.push(text);
         if (row !== null)
           for (let next = row.nextElementSibling; next !== null; next = next.nextElementSibling)
             if (next instanceof HTMLElement && seen(next, view)) entering.push(next);
         for (const { copy, box } of taken.ghosts) {
-          copy.style.cssText = `display:block;list-style:none;position:absolute;pointer-events:none;margin:0;max-width:none;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
+          // A copy of a row is a list item, and lists its box like a block. Any other copy keeps its own display.
+          const item = copy.tagName === "LI" ? "display:block;list-style:none;" : "";
+          copy.style.cssText = `${item}box-sizing:border-box;animation:none;position:absolute;pointer-events:none;margin:0;max-width:none;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
           column.append(copy);
           const done = () => copy.remove();
           copy
@@ -182,7 +198,9 @@ export const turning = (scroller: HTMLElement) =>
             )
             .finished.then(done, done);
         }
-        for (const each of entering)
+        for (const each of entering) {
+          if (slid.has(each)) continue;
+          slid.add(each);
           each.animate(
             [
               { transform: `translateX(${distance}px)`, opacity: 0 },
@@ -190,6 +208,7 @@ export const turning = (scroller: HTMLElement) =>
             ],
             { duration: 300, easing: ease, delay: 30, fill: "backwards" },
           );
+        }
       };
 
       const changed = new MutationObserver((records) => {
@@ -198,7 +217,7 @@ export const turning = (scroller: HTMLElement) =>
         const rows = list();
         const turned = records.some(
           ({ type, target, attributeName }) =>
-            (type === "childList" && target === rows) ||
+            (type === "childList" && (target === rows || taken.row.contains(target))) ||
             (type === "attributes" && attributeName === "data-seqs"),
         );
         if (turned) play();

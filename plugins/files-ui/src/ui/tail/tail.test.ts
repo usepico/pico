@@ -3,13 +3,22 @@ import * as Schema from "effect/Schema";
 import { property, withRerunHint } from "@usepico/kernel/testing";
 import { ContentHash, textLimit } from "../../schemas.ts";
 import { blockLines, blocksOf, extended, startIn, trimmed } from "./lines.ts";
-import { type Arrival, arrive, counted, firstNumber, type Part, partLimit, windowOf } from "./part.ts";
+import {
+  type Arrival,
+  arrive,
+  counted,
+  firstNumber,
+  type Part,
+  partLimit,
+  windowOf,
+} from "./part.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const hash = ContentHash.make("0".repeat(64));
 const join = (part: Part) => part.blocks.map((block) => block.text).join("");
-const breaksBefore = (file: Uint8Array, at: number) => file.slice(0, at).filter((b) => b === 10).length;
+const breaksBefore = (file: Uint8Array, at: number) =>
+  file.slice(0, at).filter((b) => b === 10).length;
 
 const fileOf = (lines: ReadonlyArray<string>) => encode(lines.map((line) => `${line}\n`).join(""));
 
@@ -58,7 +67,11 @@ const chunks = Schema.Array(text).check(Schema.isMaxLength(12));
 describe("a part of a file", () => {
   it.prop(
     "shows the file from its start with the numbers of the whole file, as it grows and is followed",
-    [Schema.Array(Schema.String.check(Schema.isMaxLength(60))).check(Schema.isMaxLength(900)), chunks, Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5000 }))],
+    [
+      Schema.Array(Schema.String.check(Schema.isMaxLength(60))).check(Schema.isMaxLength(900)),
+      chunks,
+      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5000 })),
+    ],
     withRerunHint(([lines, more, cutAt]) => {
       let file = fileOf(lines);
       const offset = Math.min(cutAt, file.length);
@@ -77,7 +90,9 @@ describe("a part of a file", () => {
           true,
         );
         const shown = file.subarray(part.start);
-        expect(decode(shown.subarray(0, (part.blocks.at(-1)?.end ?? 0) - part.start))).toBe(join(part));
+        expect(decode(shown.subarray(0, (part.blocks.at(-1)?.end ?? 0) - part.start))).toBe(
+          join(part),
+        );
         expect(firstNumber(part)).toBe(breaksBefore(file, part.start) + 1);
       }
       return true;
@@ -89,7 +104,11 @@ describe("a part of a file", () => {
     const line = `${"x".repeat(118)}\n`;
     const rows = Math.ceil((partLimit + 200_000) / line.length);
     const file = encode(line.repeat(rows));
-    let part = arrive(null, { path: "/a", offset: 0, data: file.subarray(0, textLimit), hash, joined: false }, true);
+    let part = arrive(
+      null,
+      { path: "/a", offset: 0, data: file.subarray(0, textLimit), hash, joined: false },
+      true,
+    );
     part = counted(part, { offset: 0, hash, from: 0, breaks: 0 });
     part = arrive(part, { path: "/a", offset: 0, data: file, hash, joined: true }, true);
     expect(part.start).toBeGreaterThan(0);
@@ -112,7 +131,13 @@ describe("a part of a file", () => {
     let part = arrive(null, { path: "/a", offset: 0, data: first, hash, joined: false }, true);
     part = counted(part, { offset: 0, hash, from: 0, breaks: 0 });
     const other = ContentHash.make("1".repeat(64));
-    const second: Arrival = { path: "/a", offset: 20, data: fileOf(["b", "c", "d"]), hash: other, joined: false };
+    const second: Arrival = {
+      path: "/a",
+      offset: 20,
+      data: fileOf(["b", "c", "d"]),
+      hash: other,
+      joined: false,
+    };
     const next = arrive(part, second, true);
     expect(next.anchor.breaks).toBeNull();
     expect(next.anchor.since).toStrictEqual({ offset: 0, hash, length: first.length, breaks: 0 });
@@ -129,20 +154,38 @@ describe("what to ask pico for", () => {
   const big = 1400 * 1024 * 1024;
   const part = arrive(
     null,
-    { path: "/a", offset: big - textLimit, data: fileOf(["x"]).subarray(0, 0), hash, joined: false },
+    {
+      path: "/a",
+      offset: big - textLimit,
+      data: fileOf(["x"]).subarray(0, 0),
+      hash,
+      joined: false,
+    },
     true,
   );
   const held: Part = { ...part, start: big - textLimit + 100, end: big - 100 };
 
   it("asks for the newest end when there is no part, and for the place a reader left when it is not followed", () => {
-    expect(windowOf(null, big, true, null)).toStrictEqual({ offset: big - textLimit, length: partLimit });
+    expect(windowOf(null, big, true, null)).toStrictEqual({
+      offset: big - textLimit,
+      length: partLimit,
+    });
     expect(windowOf(null, big, false, 5000)).toStrictEqual({ offset: 5000, length: partLimit });
-    expect(windowOf(null, big, true, 5000)).toStrictEqual({ offset: big - textLimit, length: partLimit });
+    expect(windowOf(null, big, true, 5000)).toStrictEqual({
+      offset: big - textLimit,
+      length: partLimit,
+    });
   });
 
   it("asks from the start of the part: 3 MiB when followed, 2 MiB when not, so a full part is answered as unchanged", () => {
-    expect(windowOf(held, big, true, null)).toStrictEqual({ offset: held.start, length: 3 * textLimit });
-    expect(windowOf(held, big, false, null)).toStrictEqual({ offset: held.start, length: partLimit });
+    expect(windowOf(held, big, true, null)).toStrictEqual({
+      offset: held.start,
+      length: 3 * textLimit,
+    });
+    expect(windowOf(held, big, false, null)).toStrictEqual({
+      offset: held.start,
+      length: partLimit,
+    });
   });
 
   it("asks for the newest end when the file is shorter than the part, or a reader at the end is over a part behind", () => {
@@ -157,6 +200,8 @@ describe("dropping blocks from the front", () => {
     const blocks = blocksOf(encode("x\n".repeat(blockLines * 10)), 0);
     const cut = trimmed(blocks, 2 * blockLines * 2 + 1);
     expect(cut.lines).toBe(blockLines * (10 - cut.blocks.length));
-    expect((cut.blocks.at(-1)?.end ?? 0) - (cut.blocks[0]?.offset ?? 0)).toBeGreaterThanOrEqual(2 * blockLines * 2);
+    expect((cut.blocks.at(-1)?.end ?? 0) - (cut.blocks[0]?.offset ?? 0)).toBeGreaterThanOrEqual(
+      2 * blockLines * 2,
+    );
   });
 });

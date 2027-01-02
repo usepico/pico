@@ -43,7 +43,10 @@ export const FilesUiApi = Plugin.api("pico/files-ui", {
         before: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
         part: HeldBytes,
         since: Schema.optionalKey(
-          Schema.Struct({ ...HeldBytes.fields, offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
+          Schema.Struct({
+            ...HeldBytes.fields,
+            offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+          }),
         ),
       }),
       output: CountAnswer,

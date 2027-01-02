@@ -100,7 +100,12 @@ export const arrive = (part: Part | null, got: Arrival, following: boolean): Par
 // What pico counted for the anchor: the line breaks before it, or before the offset the count went on from.
 export const counted = (
   part: Part,
-  answer: { readonly offset: number; readonly hash: string; readonly from: number; readonly breaks: number },
+  answer: {
+    readonly offset: number;
+    readonly hash: string;
+    readonly from: number;
+    readonly breaks: number;
+  },
 ): Part => {
   const { anchor } = part;
   if (anchor.offset !== answer.offset || anchor.hash !== answer.hash) return part;
@@ -130,7 +135,8 @@ export const windowOf = (
   from: number | null,
 ): Window => {
   const newest = { offset: Math.max(0, size - textLimit), length: partLimit };
-  if (part === null) return from === null || following ? newest : { offset: from, length: partLimit };
+  if (part === null)
+    return from === null || following ? newest : { offset: from, length: partLimit };
   if (size < part.end) return newest;
   if (following && size - part.end > textLimit) return newest;
   return { offset: part.start, length: following ? followLength : partLimit };

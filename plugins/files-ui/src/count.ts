@@ -26,7 +26,12 @@ const readAt = async (handle: FileHandle, at: number, length: number) => {
 
 // Counts in pieces, so that the daemon serves others between them, and stops at the first piece after the
 // signal aborted.
-export const breaksIn = async (handle: FileHandle, from: number, to: number, signal: AbortSignal) => {
+export const breaksIn = async (
+  handle: FileHandle,
+  from: number,
+  to: number,
+  signal: AbortSignal,
+) => {
   let breaks = 0;
   for (let at = from; at < to; at += piece) {
     signal.throwIfAborted();
@@ -38,8 +43,7 @@ export const breaksIn = async (handle: FileHandle, from: number, to: number, sig
   return breaks;
 };
 
-const hashHeld = (bytes: Uint8Array) =>
-  new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+const hashHeld = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
 const holds = async (handle: FileHandle, at: number, held: HeldBytes) => {
   const bytes = await readAt(handle, at, held.length);
@@ -62,7 +66,8 @@ export const countBreaks = async (
       if (stats.isDirectory()) throw new Error("it is a folder");
       if (!stats.isFile()) throw new Error("it is a pipe, a socket or a device");
       const start = since !== undefined && since.offset <= before ? since : undefined;
-      const from = start !== undefined && (await holds(handle, start.offset, start)) ? start.offset : 0;
+      const from =
+        start !== undefined && (await holds(handle, start.offset, start)) ? start.offset : 0;
       const breaks = await breaksIn(handle, from, before, signal);
       if (!(await holds(handle, before, part))) return { changed: true };
       if (from > 0 && start !== undefined && !(await holds(handle, start.offset, start)))

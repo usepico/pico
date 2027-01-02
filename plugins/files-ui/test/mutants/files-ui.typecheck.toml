@@ -8,8 +8,10 @@ select = [
 [[mutant]]
 id = 'files-ui types: FileViewer.text drops the Feature its view renders'
 file = 'plugins/files-ui/src/viewer.ts'
-find = 'const text = <R = never>(view: ViewOf<TextShown, R>, options?: { readonly foot?: boolean }) =>'
-replace = 'const text = (view: ViewOf<TextShown, never>, options?: { readonly foot?: boolean }) =>'
+find = '''const text = <R = never>(
+  view: ViewOf<TextShown, R>,'''
+replace = '''const text = (
+  view: ViewOf<TextShown, never>,'''
 catcher = { test = 'plugins/files-ui/test/types/viewer.type-test.ts', harness = 'typecheck', lines = [
   'export const textCarriesChart: Same<Needs<typeof drawnText>, Content | Chart> = true;',
 ] }

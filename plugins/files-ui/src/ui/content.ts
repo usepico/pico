@@ -98,7 +98,8 @@ export const ContentView = Html.component({
         }).emit(ContentEvent.Got({ file: $.props.file, data, hash, offset, joined, reading })),
       Counted: ($, counted) =>
         $.evolve({ confirmed: (confirmed) => confirmed }).emit(ContentEvent.Counted(counted)),
-      Pressed: ($, { id }) => $.evolve({ confirmed: (confirmed) => confirmed }).emit(ContentEvent.Pressed({ id })),
+      Pressed: ($, { id }) =>
+        $.evolve({ confirmed: (confirmed) => confirmed }).emit(ContentEvent.Pressed({ id })),
       Checked: ($) => $.evolve({ confirmed: () => true, problem: () => null }),
       Slow: ($) => $.evolve({ slow: () => true }),
       Offline: ($) =>
@@ -131,15 +132,12 @@ export const ContentView = Html.component({
         ],
         () => reading(props.file.path, props.reading, model.screen, props.window),
       ),
-      Subscription.make(
-        "count",
-        [props.file.path, JSON.stringify(props.count ?? null)],
-        () =>
-          props.count === undefined
-            ? Stream.empty
-            : Stream.map(counting(props.file.path, props.count), (counted) =>
-                Message.Counted(counted),
-              ),
+      Subscription.make("count", [props.file.path, JSON.stringify(props.count ?? null)], () =>
+        props.count === undefined
+          ? Stream.empty
+          : Stream.map(counting(props.file.path, props.count), (counted) =>
+              Message.Counted(counted),
+            ),
       ),
       Subscription.make(
         "slow",

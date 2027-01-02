@@ -41,7 +41,7 @@ export const countBreaks = (bytes: Uint8Array) => {
 // with a line break.
 export const blocksOf = (bytes: Uint8Array, offset: number, from = 0): ReadonlyArray<Block> => {
   const blocks: Array<Block> = [];
-  for (let at = from; at < bytes.length; ) {
+  for (let at = from; at < bytes.length;) {
     let stop = at;
     let lines = 0;
     while (stop < bytes.length && lines < blockLines && stop - at < blockBytes) {

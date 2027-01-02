@@ -286,7 +286,8 @@ export const Holding = Mount.makeStream(
                   armed = true;
                 }
                 restore();
-              } else if (next.tail !== previous.tail) write(Math.round(node.scrollTop), blockIn(node));
+              } else if (next.tail !== previous.tail)
+                write(Math.round(node.scrollTop), blockIn(node));
             }),
           ),
         );

@@ -31,7 +31,6 @@ import {
 import { endOf, Holding, topOf } from "./ui/scroll/kept-place.ts";
 import { basename } from "./ui/names.ts";
 import { Listed, Offline, queries } from "./ui/queries.ts";
-import { mebibytes } from "./ui/size.ts";
 import { noteOf, stopped, tools } from "./ui/tail/foot.ts";
 import { arrive, counted, firstNumber, Part, windowOf } from "./ui/tail/part.ts";
 import styles from "./ui/files.module.css";
@@ -188,245 +187,253 @@ const text = <R = never>(
       again: Schema.Int,
     }),
     message: Message,
-  })
-    .make({
-      init: () => ({
-        loaded: null,
-        problem: null,
-        aimed: "",
-        placed: null,
-        ready: false,
-        end: false,
-        following: false,
-        from: null,
-        part: null,
-        goto: { id: 0, to: "bottom" },
-        pending: null,
-        again: 0,
-      }),
-      onPropsChange: (props, previous) =>
-        tail &&
-        props.file.kind === "file" &&
-        previous.file.kind === "file" &&
-        props.file.path === previous.file.path &&
-        props.file.size === previous.file.size &&
-        props.file.version !== previous.file.version
-          ? Message.Recount()
-          : undefined,
-      update: {
-        Reading: ($) => $.evolve({ problem: () => null }),
-        Loaded: ($, { path, data, hash, offset, joined, reading }) => {
-          const size = $.props.file.kind === "file" ? $.props.file.size : 0;
-          const wants = tail && $.model.end && size > textLimit ? "tail" : "text";
-          if (reading !== wants) return $.model;
-          const pending = $.model.pending;
-          const sent = pending === null ? {} : { goto: { id: $.model.goto.id + 1, to: pending } };
-          if (reading === "tail") {
-            const held = livePart($.model.part, path, size);
-            const part = arrive(
-              held,
-              { path, offset, data, hash, joined: joined && held !== null },
-              $.model.following,
-            );
-            return $.evolve({
-              part: () => part,
-              loaded: () => null,
-              problem: () => null,
-              pending: () => null,
-              ...(pending === null ? {} : { goto: () => sent["goto"] as never }),
-            });
-          }
-          const full = data.length === textLimit;
-          const key = `${path}:${keyOf($.props.line)}:${$.props.arrivals ?? 0}`;
-          const next = $.evolve({
-            loaded: () => ({
-              path,
-              whole: decoded(data, false),
-              clipped: full ? decoded(data, true) : "",
-              full,
-            }),
-            part: () => null,
+  }).make({
+    init: () => ({
+      loaded: null,
+      problem: null,
+      aimed: "",
+      placed: null,
+      ready: false,
+      end: false,
+      following: false,
+      from: null,
+      part: null,
+      goto: { id: 0, to: "bottom" },
+      pending: null,
+      again: 0,
+    }),
+    onPropsChange: (props, previous) =>
+      tail &&
+      props.file.kind === "file" &&
+      previous.file.kind === "file" &&
+      props.file.path === previous.file.path &&
+      props.file.size === previous.file.size &&
+      props.file.version !== previous.file.version
+        ? Message.Recount()
+        : undefined,
+    update: {
+      Reading: ($) => $.evolve({ problem: () => null }),
+      Loaded: ($, { path, data, hash, offset, joined, reading }) => {
+        const size = $.props.file.kind === "file" ? $.props.file.size : 0;
+        const wants = tail && $.model.end && size > textLimit ? "tail" : "text";
+        if (reading !== wants) return $.model;
+        const pending = $.model.pending;
+        const sent = (goto: typeof $.model.goto) =>
+          pending === null ? goto : { id: goto.id + 1, to: pending };
+        if (reading === "tail") {
+          const held = livePart($.model.part, path, size);
+          const part = arrive(
+            held,
+            { path, offset, data, hash, joined: joined && held !== null },
+            $.model.following,
+          );
+          return $.evolve({
+            part: () => part,
+            loaded: () => null,
             problem: () => null,
             pending: () => null,
-            ...(pending === null ? {} : { goto: () => sent["goto"] as never }),
+            goto: sent,
           });
-          return $.props.line === undefined ||
-            $.model.aimed === key ||
-            !goes($.props.arrivals, $.model.placed)
-            ? next
-            : next
-                .evolve({ aimed: () => key })
-                .run(HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }));
-        },
-        Offline: ($) => $.evolve({ problem: () => ({ offline: true, message: "" }) }),
-        Failed: ($, { message }) => $.evolve({ problem: () => ({ offline: false, message }) }),
-        Placed: ($, { top, end, tail: kept }) =>
-          $.evolve({
-            placed: () => top,
-            ready: () => true,
-            end: () => tail && kept !== null,
-            following: () => tail && end,
-            from: () => (tail && !end ? kept : null),
+        }
+        const full = data.length === textLimit;
+        const key = `${path}:${keyOf($.props.line)}:${$.props.arrivals ?? 0}`;
+        const next = $.evolve({
+          loaded: () => ({
+            path,
+            whole: decoded(data, false),
+            clipped: full ? decoded(data, true) : "",
+            full,
           }),
-        Reached: ($, { at }) => $.evolve({ following: () => tail && at }),
-        Pressed: ($, { id }) => {
-          if (!tail) return $.model;
-          const to = id === "end" ? "bottom" : "top";
-          const size = $.props.file.kind === "file" ? $.props.file.size : 0;
-          const shown =
-            id === "end"
-              ? livePart($.model.part, $.props.file.kind === "file" ? $.props.file.path : "", size) !==
-                null
-              : $.model.loaded !== null && $.model.part === null;
-          return $.evolve({
-            end: () => id === "end",
-            following: () => id === "end",
-            from: () => null,
-            pending: () => (shown ? null : to),
-            goto: (goto) => (shown ? { id: goto.id + 1, to } : goto),
-          });
-        },
-        Counted: ($, answer) => {
-          const { part } = $.model;
-          return part === null ? $.model : $.evolve({ part: () => counted(part, answer) });
-        },
-        Recount: ($) => $.evolve({ again: (again) => again + 1 }),
-        Aimed: ($) =>
-          $.model.loaded === null && $.model.part === null
+          part: () => null,
+          problem: () => null,
+          pending: () => null,
+          goto: sent,
+        });
+        return $.props.line === undefined ||
+          $.model.aimed === key ||
+          !goes($.props.arrivals, $.model.placed)
+          ? next
+          : next
+              .evolve({ aimed: () => key })
+              .run(HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }));
+      },
+      Offline: ($) => $.evolve({ problem: () => ({ offline: true, message: "" }) }),
+      Failed: ($, { message }) => $.evolve({ problem: () => ({ offline: false, message }) }),
+      Placed: ($, { top, end, tail: kept }) =>
+        $.evolve({
+          placed: () => top,
+          ready: () => true,
+          end: () => tail && kept !== null,
+          following: () => tail && end,
+          from: () => (tail && !end ? kept : null),
+        }),
+      Reached: ($, { at }) => $.evolve({ following: () => tail && at }),
+      Pressed: ($, { id }) => {
+        if (!tail) return $.model;
+        const to = id === "end" ? "bottom" : "top";
+        const size = $.props.file.kind === "file" ? $.props.file.size : 0;
+        const shown =
+          id === "end"
+            ? livePart(
+                $.model.part,
+                $.props.file.kind === "file" ? $.props.file.path : "",
+                size,
+              ) !== null
+            : $.model.loaded !== null && $.model.part === null;
+        return $.evolve({
+          end: () => id === "end",
+          following: () => id === "end",
+          from: () => null,
+          pending: () => (shown ? null : to),
+          goto: (goto) => (shown ? { id: goto.id + 1, to } : goto),
+        });
+      },
+      Counted: ($, answer) => {
+        const { part } = $.model;
+        return part === null ? $.model : $.evolve({ part: () => counted(part, answer) });
+      },
+      Recount: ($) => $.evolve({ again: (again) => again + 1 }),
+      Aimed: ($) =>
+        $.model.loaded === null && $.model.part === null
+          ? $.model
+          : !goes($.props.arrivals, $.model.placed)
             ? $.model
-            : !goes($.props.arrivals, $.model.placed)
-              ? $.model
-              : $.model.end
-                ? $.evolve({ end: () => false, following: () => false, from: () => null })
-                : $.evolve({
-                    aimed: () =>
-                      `${$.props.file.path}:${keyOf($.props.line)}:${$.props.arrivals ?? 0}`,
-                  }).run(
-                    HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }),
-                  ),
-      },
-      subscriptions: ({ props: { line, arrivals, viewer, file } }) => [
-        Subscription.make("line", `${keyOf(line)}:${arrivals ?? 0}`, () =>
-          line === undefined ? Stream.empty : Stream.make(Message.Aimed()),
-        ),
-        Subscription.make("place", [viewer ?? "", file.path], () =>
-          Stream.unwrap(
-            Effect.gen(function* () {
-              const last = yield* (yield* TabPlace).last;
-              const kept = viewer === undefined ? null : endOf(last, viewer, file.path);
-              return Stream.make(
-                Message.Placed({
-                  top: viewer === undefined ? null : topOf(last, viewer, file.path),
-                  end: kept?.end ?? false,
-                  tail: kept?.tail ?? null,
-                }),
-              );
-            }),
-          ),
-        ),
-      ],
-      view: (h, model) => {
-        const { file, line } = h.props;
-        if (file.kind !== "file") return h.div;
-        const { problem } = model;
-        const loaded = model.loaded?.path === file.path ? model.loaded : null;
-        const part = livePart(model.part, file.path, file.size);
-        const truncated = loaded !== null && loaded.full && file.size > textLimit;
-        const wants = tail && model.end && file.size > textLimit ? "tail" : "text";
-        const big = tail && file.size > textLimit;
-        const shownTail =
-          part === null
-            ? undefined
-            : (() => {
-                const first = firstNumber(part);
-                let at = first;
-                return {
-                  blocks: part.blocks.map((block) => {
-                    const numbered = { ...block, first: at };
-                    if (at !== null) at += block.lines;
-                    return numbered;
-                  }),
-                  digits: digitsOf(part.end),
-                };
-              })();
-        const bytes = part === null ? 0 : part.end - part.start;
-        const words =
-          part !== null
-            ? noteOf(
-                {
-                  part: "end",
-                  bytes,
-                  stopped: stopped(model.following, bytes, part.end, file.size),
-                },
-                file.size,
-              )
-            : truncated && options?.foot !== false
-              ? noteOf({ part: "start" }, file.size)
-              : undefined;
-        const showing = part !== null || loaded !== null;
-        return h.div
-          .class(styles.viewer)
-          .attr("aria-busy", !showing && problem === null ? "true" : "false")
-          .children(
-            !showing &&
-              problem !== null &&
-              (problem.offline
-                ? note(h, "status", "Available when connected to pico")
-                : note(h, "alert", `The file could not be read: ${problem.message}`)),
-            showing &&
-              h.div
-                .class(styles.body)
-                .attrs({ tabindex: "0", role: "region", "aria-label": basename(file.path) })
-                .onMount(
-                  Holding({
-                    viewer: h.props.viewer ?? null,
-                    path: file.path,
-                    aimed: model.aimed,
-                    follow: tail,
-                    goto: model.goto,
-                    tail: part === null ? null : part.start,
-                  }).pipe(Mount.map((at) => Message.Reached({ at }))),
-                )
-                .children(
-                  view(h, {
-                    file,
-                    text: part !== null ? "" : truncated ? (loaded?.clipped ?? "") : (loaded?.whole ?? ""),
-                    truncated,
-                    line,
-                    top: model.placed ?? 0,
-                    anchor: Anchor,
-                    tail: shownTail,
-                  }),
+            : $.model.end
+              ? $.evolve({ end: () => false, following: () => false, from: () => null })
+              : $.evolve({
+                  aimed: () =>
+                    `${$.props.file.path}:${keyOf($.props.line)}:${$.props.arrivals ?? 0}`,
+                }).run(
+                  HtmlCommand.scrollIntoView(Anchor, () => Component.noop, { block: "center" }),
                 ),
-            model.ready &&
-              Content.render(h, {
-                key: file.path,
-                props: {
-                  file,
-                  reading: wants,
-                  ...(wants === "tail"
-                    ? { window: windowOf(part, file.size, model.following, model.from) }
-                    : {}),
-                  ...(words === undefined ? {} : { note: words }),
-                  ...(big && showing ? { tools } : {}),
-                  ...(part === null
-                    ? {}
-                    : {
-                        count: {
-                          offset: part.anchor.offset,
-                          hash: part.anchor.hash,
-                          length: part.anchor.length,
-                          since: part.anchor.since,
-                          again: model.again,
-                        },
-                      }),
-                },
-                onEmit: (event) => heard(event, file.path),
-                fallback: () => h.span,
+    },
+    subscriptions: ({ props: { line, arrivals, viewer, file } }) => [
+      Subscription.make("line", `${keyOf(line)}:${arrivals ?? 0}`, () =>
+        line === undefined ? Stream.empty : Stream.make(Message.Aimed()),
+      ),
+      Subscription.make("place", [viewer ?? "", file.path], () =>
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const last = yield* (yield* TabPlace).last;
+            const kept = viewer === undefined ? null : endOf(last, viewer, file.path);
+            return Stream.make(
+              Message.Placed({
+                top: viewer === undefined ? null : topOf(last, viewer, file.path),
+                end: kept?.end ?? false,
+                tail: kept?.tail ?? null,
               }),
-          );
-      },
-    })
+            );
+          }),
+        ),
+      ),
+    ],
+    view: (h, model) => {
+      const { file, line } = h.props;
+      if (file.kind !== "file") return h.div;
+      const { problem } = model;
+      const loaded = model.loaded?.path === file.path ? model.loaded : null;
+      const part = livePart(model.part, file.path, file.size);
+      const truncated = loaded !== null && loaded.full && file.size > textLimit;
+      const wants = tail && model.end && file.size > textLimit ? "tail" : "text";
+      const big = tail && file.size > textLimit;
+      const shownTail =
+        part === null
+          ? undefined
+          : (() => {
+              const first = firstNumber(part);
+              let at = first;
+              return {
+                blocks: part.blocks.map((block) => {
+                  const numbered = { ...block, first: at };
+                  if (at !== null) at += block.lines;
+                  return numbered;
+                }),
+                digits: digitsOf(part.end),
+              };
+            })();
+      const bytes = part === null ? 0 : part.end - part.start;
+      const words =
+        part !== null
+          ? noteOf(
+              {
+                part: "end",
+                bytes,
+                stopped: stopped(model.following, bytes, part.end, file.size),
+              },
+              file.size,
+            )
+          : truncated && options?.foot !== false
+            ? noteOf({ part: "start" }, file.size)
+            : undefined;
+      const showing = part !== null || loaded !== null;
+      return h.div
+        .class(styles.viewer)
+        .attr("aria-busy", !showing && problem === null ? "true" : "false")
+        .children(
+          !showing &&
+            problem !== null &&
+            (problem.offline
+              ? note(h, "status", "Available when connected to pico")
+              : note(h, "alert", `The file could not be read: ${problem.message}`)),
+          showing &&
+            h.div
+              .class(styles.body)
+              .attrs({ tabindex: "0", role: "region", "aria-label": basename(file.path) })
+              .onMount(
+                Holding({
+                  viewer: h.props.viewer ?? null,
+                  path: file.path,
+                  aimed: model.aimed,
+                  follow: tail,
+                  goto: model.goto,
+                  tail: part === null ? null : part.start,
+                }).pipe(Mount.map((at) => Message.Reached({ at }))),
+              )
+              .children(
+                view(h, {
+                  file,
+                  text:
+                    part !== null
+                      ? ""
+                      : truncated
+                        ? (loaded?.clipped ?? "")
+                        : (loaded?.whole ?? ""),
+                  truncated,
+                  line,
+                  top: model.placed ?? 0,
+                  anchor: Anchor,
+                  tail: shownTail,
+                }),
+              ),
+          model.ready &&
+            Content.render(h, {
+              key: file.path,
+              props: {
+                file,
+                reading: wants,
+                ...(wants === "tail"
+                  ? { window: windowOf(part, file.size, model.following, model.from) }
+                  : {}),
+                ...(words === undefined ? {} : { note: words }),
+                ...(big && showing ? { tools } : {}),
+                ...(part === null
+                  ? {}
+                  : {
+                      count: {
+                        offset: part.anchor.offset,
+                        hash: part.anchor.hash,
+                        length: part.anchor.length,
+                        since: part.anchor.since,
+                        again: model.again,
+                      },
+                    }),
+              },
+              onEmit: (event) => heard(event, file.path),
+              fallback: () => h.span,
+            }),
+        );
+    },
+  });
 };
 
 const DirectoryMessage = UiSchema.TaggedEnum({

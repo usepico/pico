@@ -17,7 +17,8 @@ const aborter = () => new AbortController();
 const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 const held = (bytes: Uint8Array) => ({ hash: sha256(bytes) as never, length: bytes.length });
 const encode = (text: string) => new TextEncoder().encode(text);
-const plain = (bytes: Uint8Array, before: number) => bytes.slice(0, before).filter((b) => b === 10).length;
+const plain = (bytes: Uint8Array, before: number) =>
+  bytes.slice(0, before).filter((b) => b === 10).length;
 
 describe("count", () => {
   it.live("counts the line breaks before a place, and says the bytes there are the ones held", () =>
@@ -30,9 +31,10 @@ describe("count", () => {
         expect(
           yield* Actions.call(count, { path, before, part: held(bytes.slice(before)) }),
         ).toStrictEqual({ from: 0, breaks: 2 });
-        expect(
-          yield* Actions.call(count, { path, before: 0, part: held(bytes) }),
-        ).toStrictEqual({ from: 0, breaks: 0 });
+        expect(yield* Actions.call(count, { path, before: 0, part: held(bytes) })).toStrictEqual({
+          from: 0,
+          breaks: 0,
+        });
       }),
     ),
   );

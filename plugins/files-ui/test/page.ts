@@ -193,7 +193,10 @@ export const diskOver = (kept: Map<string, Map<string, Kept>>) =>
         };
       });
     const daemon = Daemon.of({
-      call: ((action: { readonly name: string }, input: Held["input"] & { readonly known?: Known }) =>
+      call: ((
+        action: { readonly name: string },
+        input: Held["input"] & { readonly known?: Known },
+      ) =>
         Effect.gen(function* () {
           if (action.name.endsWith("/count")) return yield* counted(input as never);
           // The probe that tells whether pico is there: it fails at once, as a relative path does.

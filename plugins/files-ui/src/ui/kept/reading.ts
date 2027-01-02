@@ -122,12 +122,7 @@ const keepLater = (copies: object, key: string, write: Effect.Effect<void>): Eff
 // Pico's answer is the one that counts: a copy kept on this device is shown first, but only while nothing
 // of this reading is on screen, as what is on screen is what pico is asked about. Pico sends only what was added
 // to the bytes held, and a join that does not hash to pico's hash is discarded and read again in full.
-export const reading = (
-  path: string,
-  part: Reading,
-  screen: Screen | null,
-  window?: Window,
-) =>
+export const reading = (path: string, part: Reading, screen: Screen | null, window?: Window) =>
   Stream.callback<typeof ReadMessage.Type, never, Daemon | Copies>((queue) =>
     Effect.gen(function* () {
       const daemon = yield* Daemon;
@@ -241,7 +236,7 @@ export const counting = (path: string, { offset, hash, length, since }: Counting
         })
         .pipe(
           Effect.retry({
-            while: ({ _tag }) => _tag === "Offline",
+            while: (failed) => failed._tag === "Offline",
             schedule: Schedule.spaced("1 second"),
           }),
         );

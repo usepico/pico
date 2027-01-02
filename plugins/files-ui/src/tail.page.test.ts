@@ -49,57 +49,65 @@ const opened = (size: number) =>
   });
 
 describe("the end of a large text file", () => {
-  it.effect("opens at the start with two buttons, and shows the end with the numbers of the whole file", () =>
-    Effect.gen(function* () {
-      const { world, file, element } = yield* opened(3 * textLimit);
-      expect(foot(element)).toContain("Showing the first 1 MiB of");
-      expect(button(element, "Go to start")?.textContent).toBe("Start");
-      expect(button(element, "Go to end")?.textContent).toBe("End");
-      click(button(element, "Go to end") as never);
-      const end = endOf(file);
-      yield* settled(() => tailText(element) === end.text);
-      expect(gutters(element)).toBe(lastNumbers(end.text, end.firstNumber).split("\n").join("\n"));
-      expect(world.reads.map(({ offset }) => offset)).toContain(file.length - textLimit);
-      expect(foot(element)).toContain("Showing the last");
-      expect(world.counts.length).toBe(1);
-      expect(nth(world.counts, 0).before).toBe(file.length - textLimit);
-    }),
+  it.effect(
+    "opens at the start with two buttons, and shows the end with the numbers of the whole file",
+    () =>
+      Effect.gen(function* () {
+        const { world, file, element } = yield* opened(3 * textLimit);
+        expect(foot(element)).toContain("Showing the first 1 MiB of");
+        expect(button(element, "Go to start")?.textContent).toBe("Start");
+        expect(button(element, "Go to end")?.textContent).toBe("End");
+        click(button(element, "Go to end") as never);
+        const end = endOf(file);
+        yield* settled(() => tailText(element) === end.text);
+        expect(gutters(element)).toBe(
+          lastNumbers(end.text, end.firstNumber).split("\n").join("\n"),
+        );
+        expect(world.reads.map(({ offset }) => offset)).toContain(file.length - textLimit);
+        expect(foot(element)).toContain("Showing the last");
+        expect(world.counts.length).toBe(1);
+        expect(nth(world.counts, 0).before).toBe(file.length - textLimit);
+      }),
   );
 
-  it.effect("takes new lines into the last block by asking only for what follows, and does not count again", () =>
-    Effect.gen(function* () {
-      const { world, file, element } = yield* opened(3 * textLimit);
-      click(button(element, "Go to end") as never);
-      const first = endOf(file);
-      yield* settled(() => tailText(element) === first.text);
-      yield* settled(() => world.counts.length === 1);
-      const grown = concat(file, encode(logOf(900_000, 900_004)));
-      yield* world.file(path, grown);
-      yield* world.state(path, found(path, grown.length, 2, "v2"));
-      yield* settled(() => tailText(element).endsWith(line(900_004)));
-      const { start } = endOf(file);
-      expect(tailText(element)).toBe(new TextDecoder().decode(grown.slice(start)));
-      const last = nth(world.reads, world.reads.length - 1);
-      expect(last.offset).toBe(start);
-      expect(last.known?.length).toBe(file.length - start);
-      expect(world.counts.length).toBe(1);
-    }),
+  it.effect(
+    "takes new lines into the last block by asking only for what follows, and does not count again",
+    () =>
+      Effect.gen(function* () {
+        const { world, file, element } = yield* opened(3 * textLimit);
+        click(button(element, "Go to end") as never);
+        const first = endOf(file);
+        yield* settled(() => tailText(element) === first.text);
+        yield* settled(() => world.counts.length === 1);
+        const grown = concat(file, encode(logOf(900_000, 900_004)));
+        yield* world.file(path, grown);
+        yield* world.state(path, found(path, grown.length, 2, "v2"));
+        yield* settled(() => tailText(element).endsWith(line(900_004)));
+        const { start } = endOf(file);
+        expect(tailText(element)).toBe(new TextDecoder().decode(grown.slice(start)));
+        const last = nth(world.reads, world.reads.length - 1);
+        expect(last.offset).toBe(start);
+        expect(last.known?.length).toBe(file.length - start);
+        expect(world.counts.length).toBe(1);
+      }),
   );
 
-  it.effect("shows nothing of the old content once the file is replaced, and numbers it from its own start", () =>
-    Effect.gen(function* () {
-      const { world, file, element } = yield* opened(3 * textLimit);
-      click(button(element, "Go to end") as never);
-      yield* settled(() => tailText(element) === endOf(file).text);
-      const other = encode(logOf(500_000, 500_000 + Math.ceil((2 * textLimit) / 100)));
-      yield* world.file(path, other);
-      yield* world.state(path, found(path, other.length, 3, "v3"));
-      const end = endOf(other);
-      yield* settled(() => tailText(element) === end.text);
-      expect(tailText(element)).not.toContain("line 000001");
-      yield* settled(() => world.counts.length === 2);
-      expect(gutters(element).split("\n")[0]).toBe(String(end.firstNumber));
-    }),
+  it.effect(
+    "shows nothing of the old content once the file is replaced, and numbers it from its own start",
+    () =>
+      Effect.gen(function* () {
+        const { world, file, element } = yield* opened(3 * textLimit);
+        click(button(element, "Go to end") as never);
+        yield* settled(() => tailText(element) === endOf(file).text);
+        const other = encode(logOf(500_000, 500_000 + Math.ceil((2 * textLimit) / 100)));
+        yield* world.file(path, other);
+        yield* world.state(path, found(path, other.length, 3, "v3"));
+        const end = endOf(other);
+        yield* settled(() => tailText(element) === end.text);
+        expect(tailText(element)).not.toContain("line 000001");
+        yield* settled(() => world.counts.length === 2);
+        expect(gutters(element).split("\n")[0]).toBe(String(end.firstNumber));
+      }),
   );
 
   it.effect("shows a file that was cut under 1 MiB whole from line 1, with no end part", () =>
@@ -113,7 +121,9 @@ describe("the end of a large text file", () => {
       yield* settled(() => element.querySelector('[data-testid="files-ui/tail"]') === null);
       yield* settled(() => element.textContent?.includes(line(12).trim()) === true);
       expect(element.textContent).not.toContain("Go to end");
-      expect([...element.querySelectorAll("pre")].map((pre) => pre.textContent)[0]).toBe("1\n2\n3\n4\n5\n6");
+      expect([...element.querySelectorAll("pre")].map((pre) => pre.textContent)[0]).toBe(
+        "1\n2\n3\n4\n5\n6",
+      );
     }),
   );
 
@@ -137,13 +147,24 @@ describe("the end of a large text file", () => {
       const body = element.querySelector("[role=region]") as unknown as HTMLElement;
       body.dispatchEvent(new dom.WheelEvent("wheel", { deltaY: -120 }) as never);
       const { start } = endOf(file);
-      const grown = concat(file, encode(logOf(900_000, 900_000 + Math.ceil((3 * textLimit) / 100))));
+      const grown = concat(
+        file,
+        encode(logOf(900_000, 900_000 + Math.ceil((3 * textLimit) / 100))),
+      );
       yield* world.file(path, grown);
       yield* world.state(path, found(path, grown.length, 2, "v2"));
       yield* settled(() => foot(element).includes("Newer lines are not shown."));
       const shown = tailText(element);
-      expect(shown).toBe(new TextDecoder().decode(grown.slice(start, start + 2 * textLimit)).replace(/[^\n]*$/u, (tail) => tail));
-      expect(element.querySelector('[data-testid="files-ui/tail"] [data-testid="files-ui/gutter"]')?.textContent?.split("\n")[0]).toBe(String(endOf(file).firstNumber));
+      expect(shown).toBe(
+        new TextDecoder()
+          .decode(grown.slice(start, start + 2 * textLimit))
+          .replace(/[^\n]*$/u, (tail) => tail),
+      );
+      expect(
+        element
+          .querySelector('[data-testid="files-ui/tail"] [data-testid="files-ui/gutter"]')
+          ?.textContent?.split("\n")[0],
+      ).toBe(String(endOf(file).firstNumber));
     }),
   );
 });

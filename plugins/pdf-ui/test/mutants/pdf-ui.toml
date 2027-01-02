@@ -748,7 +748,7 @@ id = "pdf-ui: the size of a page is waited for when the worker broke"
 file = 'plugins/pdf-ui/src/ui/pdfjs.ts'
 find = 'await Promise.race([opened.getPage(page + 1), broke])'
 replace = 'await opened.getPage(page + 1)'
-catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "says in the place of the pages that they cannot be shown when the worker breaks before it gave their size" }
+catcher = { test = 'plugins/ui/desktop/src/pdf-ui-files.large.test.ts', harness = 'vitest-large', title = "says in the place of a page that it cannot be shown when the worker breaks before it gave the size of the page" }
 
 [[mutant]]
 id = "pdf-ui: a data file comes too late once a newer file was refused"

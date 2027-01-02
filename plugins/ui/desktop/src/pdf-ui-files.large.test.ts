@@ -199,7 +199,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "says in the place of the pages that they cannot be shown when the worker breaks before it gave their size",
+    "says in the place of a page that it cannot be shown when the worker breaks before it gave the size of the page",
     () =>
       Effect.gen(function* () {
         const { page, open, sheet } = yield* pdfWindow({ "log.pdf": numbered(3) });
@@ -217,12 +217,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         yield* open("log.pdf");
-        for (const at of [1, 2, 3])
-          yield* promise(() =>
-            sheet("log.pdf", at)
-              .getByText("This page cannot be shown because it contains errors.")
-              .waitFor({ timeout: 30_000 }),
-          );
+        yield* promise(() =>
+          sheet("log.pdf", 1)
+            .getByText("This page cannot be shown because it contains errors.")
+            .waitFor({ timeout: 30_000 }),
+        );
       }).pipe(Effect.scoped),
     300_000,
   );

@@ -147,7 +147,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     const off = base?.off ?? 0;
     const extra = toCaret(off);
     if (extra === 0) return base;
-    return { off: off + extra, slack: 0.5, reading: false };
+    return { off: off + extra, slack: 0.5, reading: false, room: base?.room === true };
   };
 
   // A press holds until the page has been quiet for a second, and five seconds at most: the draw that follows a
@@ -159,18 +159,33 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     const current = step;
     if (current !== null && holding(performance.now())) {
       if (current.button.isConnected)
-        return { off: offset(current.button) - current.stood, slack: 0.5, reading: false };
+        return {
+          off: offset(current.button) - current.stood,
+          slack: 0.5,
+          reading: false,
+          room: true,
+        };
       const inRow = current.row();
       if (inRow !== null)
-        return { off: offset(inRow) - current.rowStood, slack: 0.5, reading: false };
+        return {
+          off: offset(inRow) - current.rowStood,
+          slack: 0.5,
+          reading: false,
+          room: true,
+        };
     }
     if (row !== null && row.isConnected)
-      return { off: scrollToShow(boxOf(row), boxOf(scroller), rowAlign), slack: 1, reading: false };
+      return {
+        off: scrollToShow(boxOf(row), boxOf(scroller), rowAlign),
+        slack: 1,
+        reading: false,
+        room: false,
+      };
     if (!anchorless || atEnd()) return null;
     const mark = marks.findLast(({ element }) => element.isConnected);
     return mark === undefined
       ? null
-      : { off: fromBottom(mark.element) - mark.stood, slack: 0.5, reading: true };
+      : { off: fromBottom(mark.element) - mark.stood, slack: 0.5, reading: true, room: false };
   };
 
   // Moves the text up by `by`, or down when negative. The scroller is column-reverse: it cannot scroll below its
@@ -193,7 +208,8 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     const far = now !== null && Math.abs(now.off) >= now.slack;
     // iOS WebKit stops a scroll in progress when scrollTop is written, so shift the column until idle.
     if (far && stopIdle !== null) shiftTo(shifted - now.off);
-    else if (far) move(now.off);
+    else if (far && now.room) move(now.off);
+    else if (far) write(now.off);
     if (now?.reading !== true || far) capture();
   };
 

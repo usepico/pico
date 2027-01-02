@@ -3185,8 +3185,8 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps th
 [[mutant]]
 id = 'conversation-ui: the text being read is not held in a web view that does not anchor the scroll'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'else if (far) move(now.off);'
-replace = 'else if (false) move(now.off);'
+find = 'else if (far) write(now.off);'
+replace = 'else if (false) write(now.off);'
 catcher = { test = 'plugins/ui/desktop/src/reading-place.large.test.ts', harness = 'vitest-large', title = "stays where it stands when a row below it grows or shrinks or a row above it grows, as in a web view that does not anchor the scroll" }
 
 [[mutant]]
@@ -3807,3 +3807,10 @@ file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = '''if (rest >= 0.5) shiftTo(shifted - rest);'''
 replace = '''void rest;'''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps a pressed control where it stands with room under the column when what is below it goes, and gives the room back when the person scrolls away" }
+
+[[mutant]]
+id = 'conversation-ui hold: a row placed at the end of the conversation gets room under the column'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''else if (far && now.room) move(now.off);'''
+replace = '''else if (far) move(now.off);'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "leaves no room under the column for a row that is placed and cannot scroll into the middle, as it lies at the end" }

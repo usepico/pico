@@ -189,6 +189,19 @@ describe("a conversation at its end where the browser anchors the scroll", () =>
   );
 });
 
+describe("a row placed at the end of a conversation", () => {
+  it.effect(
+    "leaves no room under the column for a row that is placed and cannot scroll into the middle, as it lies at the end",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted([[300, 300], [300, 300], [50]], true);
+        w.hold.place(w.row(2).item);
+        expect(w.column.style.marginBottom).toBe("");
+        expect(w.scrollTopNow()).toBe(0);
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("a conversation scrolled up where the browser does not anchor the scroll", () => {
   it.effect(
     "keeps the text being read where it stands when content below it grows or shrinks",

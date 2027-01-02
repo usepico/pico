@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Decision, Hooks } from "@usepico/kernel-api";
+import { Actions, Decision } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {

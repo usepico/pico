@@ -354,13 +354,13 @@ replace = 'gates.alone(session, paid(session, effect));'
 catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = 'keeps a send waiting until the loop has looked at every session for a run to resume' }
 
 [[mutant.also]]
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = '''
-          yield* Deferred.await(recovered);
-          const input = newEntry.input(id, data);
+      yield* Deferred.await(recovered);
+      const input = newEntry.input(id, data);
 '''
 replace = '''
-          const input = newEntry.input(id, data);
+      const input = newEntry.input(id, data);
 '''
 
 [[mutant]]

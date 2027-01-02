@@ -25,6 +25,7 @@ export const slotView = (
     refusals,
     turning,
     seen,
+    announced,
   }: {
     readonly session: SessionId;
     readonly edit: { readonly place: Seq | null };
@@ -32,6 +33,8 @@ export const slotView = (
     readonly refusals: ReadonlyArray<string>;
     readonly turning: boolean;
     readonly seen: number;
+    // Whether a turn of the window just drew this slot.
+    readonly announced: boolean;
   },
 ) => {
   const held = editAt(draft, edit.place);
@@ -91,7 +94,15 @@ export const slotView = (
                       repeated || blocked ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
                     )
                     .on("escaped", () => ComposerMessage.Escaped())
-                    .onMount(MessageEditor({ session, earlier: [], text: held.text, seen })),
+                    .onMount(
+                      MessageEditor({
+                        session,
+                        earlier: [],
+                        text: held.text,
+                        seen,
+                        focus: announced,
+                      }),
+                    ),
                 ),
               refusals.length > 0 &&
                 h.div

@@ -14,6 +14,12 @@
   }
 }
 
+/* The rows after the row of a slot are what the edit leaves out: they stay in the list for the moment the
+   rows take to be made again after a press, and must not show. */
+.row:has([data-slot]) ~ .row {
+  display: none;
+}
+
 .row[data-near],
 .row[data-open] {
   content-visibility: visible;

@@ -91,7 +91,6 @@ const Pager_ = Html.component({
           "aria-disabled": view === null ? "true" : undefined,
           "data-mark": mark,
           "data-turns": side === "previous" ? "-1" : "1",
-          "data-opens-editor": view?._tag === "Edit" ? "" : undefined,
           "data-heir": `arrow:${pager.place ?? "first"}:${side}`,
           "data-turns-text": "",
           "data-keeps-place": "",

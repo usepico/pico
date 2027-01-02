@@ -106,6 +106,8 @@ export const MessageEditor = Mount.make(
       earlier: Schema.Array(SessionId),
       text: Schema.String,
       seen: Schema.Finite,
+      // Whether the field takes the focus as it is drawn, as the edit of a message does when a press opens it.
+      focus: Schema.Boolean,
     },
   },
   (node: typeof EditorView.prototype.dom, args, changes) =>
@@ -135,6 +137,8 @@ export const MessageEditor = Mount.make(
         });
       };
 
+      // Whether a press of the pointer is what focuses the field: the press puts the caret where it lands.
+      let pressed = false;
       let popup: ReturnType<typeof makePopup> | undefined;
       const view = yield* Effect.acquireRelease(
         Effect.sync(
@@ -164,8 +168,14 @@ export const MessageEditor = Mount.make(
                     else emit("entered", { held: event.repeat });
                     return true;
                   },
-                  touchstart: (_editor, event) => pointing.touchstart(event),
-                  mousedown: (editor, event) => pointing.mousedown(editor, event),
+                  touchstart: (_editor, event) => {
+                    pressed = true;
+                    return pointing.touchstart(event);
+                  },
+                  mousedown: (editor, event) => {
+                    pressed = true;
+                    return pointing.mousedown(editor, event);
+                  },
                   paste: (editor, event) => {
                     if (event.defaultPrevented) return true;
                     if (editor.composing) return false;
@@ -183,11 +193,16 @@ export const MessageEditor = Mount.make(
                     return true;
                   },
                   drop: () => true,
-                  focus: () => {
+                  // ProseMirror moves the browser's caret to its own selection 20 ms after a focus. A focus that
+                  // no press made is not left to that, or a key typed in those 20 ms lands in front of the text.
+                  focus: (editor) => {
+                    if (!pressed) editor.focus();
+                    pressed = false;
                     popup?.refresh();
                     return false;
                   },
                   blur: () => {
+                    pressed = false;
                     popup?.refresh();
                     return false;
                   },
@@ -245,6 +260,7 @@ export const MessageEditor = Mount.make(
         enter: () => emit("entered", { held: false }),
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => popup?.destroy()));
+      if (args.focus) view.focus();
       yield* Stream.runForEach(host.list, (list) =>
         Effect.sync(() => {
           handlers = list.flatMap(({ type }) =>

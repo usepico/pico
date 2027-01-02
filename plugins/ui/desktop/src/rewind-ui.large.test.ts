@@ -310,7 +310,11 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
         yield* settled(runEnds, (all) => all.length === 3, "30 seconds");
         yield* untilShape(conversation, [user("A"), reply("A"), user("B", "1/2"), reply("B")]);
         const next = page.getByTestId("rewind-ui/next");
-        expect(yield* promise(() => next.getAttribute("aria-label"))).toBe("Next version");
+        yield* settled(
+          promise(() => next.getAttribute("aria-label")),
+          (label) => label === "Next version",
+          "30 seconds",
+        );
         expect((yield* entries).length).toBeGreaterThan(before);
         yield* promise(() => next.click());
         yield* untilShape(

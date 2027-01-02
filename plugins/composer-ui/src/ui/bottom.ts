@@ -85,7 +85,13 @@ export const bottomForm = (
               held ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
             )
             .onMount(
-              MessageEditor({ session, earlier: draft.earlier ?? [], text: draft.text, seen }),
+              MessageEditor({
+                session,
+                earlier: draft.earlier ?? [],
+                text: draft.text,
+                seen,
+                focus: false,
+              }),
             ),
         ),
       h.div

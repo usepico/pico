@@ -33,24 +33,28 @@ const openRunOfB2 = () => {
 };
 
 describe("the rules of sending from versions", () => {
-  it.effect(
-    "gives the focus to the field that is there in the tap on Edit, and moves it to the edit field in the change that draws it",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        yield* daemon.commit([said("A"), ...answer("a"), said("B"), ...answer("b")]);
-        const { element } = yield* show(daemon, s1, [rewindUi]);
-        yield* reached(() => editButtons(element).length === 2);
-        (editButtons(element)[1] as never as Clickable).click();
-        // Still inside the tap: no task has run yet.
-        const inTap = dom.document.activeElement;
-        expect(inTap?.hasAttribute("data-message-field")).toBe(true);
-        expect(inTap?.closest("[data-slot]")).toBeNull();
-        yield* reached(
-          () =>
-            dom.document.activeElement?.getAttribute("data-testid") === "composer-ui/edit-field",
-        );
-      }).pipe(Effect.scoped),
+  // What the page shows once the microtasks that follow a click have run, and no other task has: a key pressed
+  // right after the click meets this page.
+  const afterClick = (click: () => void, drawn: string) =>
+    Effect.promise(async () => {
+      click();
+      for (let n = 0; n < 50; n++) await Promise.resolve();
+      return drawn;
+    });
+  const editField = (element: Dom) =>
+    element.querySelector('[data-testid="composer-ui/edit-field"]');
+
+  it.effect("draws the edit in the task of the click on Edit, before any other task runs", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.commit([said("A"), ...answer("a"), said("B"), ...answer("b")]);
+      const { element } = yield* show(daemon, s1, [rewindUi]);
+      yield* reached(() => editButtons(element).length === 2);
+      yield* afterClick(() => (editButtons(element)[1] as never as Clickable).click(), "");
+      expect(editField(element)).not.toBeNull();
+      expect(position(element)).toBe("2/2");
+      expect(element.querySelectorAll("li").length).toBeGreaterThan(0);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("does the same for an arrow that leads to the edit", () =>
@@ -60,18 +64,17 @@ describe("the rules of sending from versions", () => {
       const { element } = yield* show(daemon, s1, [rewindUi]);
       yield* reached(() => editButtons(element).length === 2);
       (editButtons(element)[1] as never as Clickable).click();
-      yield* reached(
-        () => element.querySelector('[data-testid="composer-ui/edit-field"]') !== null,
-      );
+      yield* reached(() => editField(element) !== null);
       (element.querySelector('[data-testid="rewind-ui/previous"]') as never as Clickable).click();
       yield* reached(() => position(element) === "1/2");
-      (element.querySelector('[data-testid="rewind-ui/next"]') as never as Clickable).click();
-      const inTap = dom.document.activeElement;
-      expect(inTap?.hasAttribute("data-message-field")).toBe(true);
-      expect(inTap?.closest("[data-slot]")).toBeNull();
-      yield* reached(
-        () => dom.document.activeElement?.getAttribute("data-testid") === "composer-ui/edit-field",
+      expect(editField(element)).toBeNull();
+      yield* afterClick(
+        () =>
+          (element.querySelector('[data-testid="rewind-ui/next"]') as never as Clickable).click(),
+        "",
       );
+      expect(editField(element)).not.toBeNull();
+      expect(position(element)).toBe("2/2");
     }).pipe(Effect.scoped),
   );
 

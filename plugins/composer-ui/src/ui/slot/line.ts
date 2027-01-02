@@ -8,6 +8,8 @@ import { type Line, lineAtom, steady } from "@usepico/ui/client";
 // holds, and the version a send from the bottom field would continue.
 export const ShownLine = Schema.Struct({
   live: Schema.Boolean,
+  // Whether the window was just turned, and the entries and the draft have not changed since.
+  announced: Schema.Boolean,
   version: Schema.NullOr(Schema.Int),
   slot: Schema.NullOr(
     Schema.Struct({
@@ -22,7 +24,7 @@ export const ShownLine = Schema.Struct({
 });
 export type ShownLine = typeof ShownLine.Type;
 
-export const noLine: ShownLine = { live: true, version: null, slot: null };
+export const noLine: ShownLine = { live: true, announced: false, version: null, slot: null };
 
 const said = (line: Line) => {
   const data = line.entries.find(({ seq }) => seq === line.slot?.from)?.data as
@@ -33,6 +35,7 @@ const said = (line: Line) => {
 
 const shownOf = (line: Line): ShownLine => ({
   live: line.live,
+  announced: line.announcement !== null,
   version: line.version,
   slot:
     line.slot === null

@@ -46,7 +46,6 @@ const View = Html.component({
             type: "button",
             "data-testid": "rewind-ui/edit",
             "data-turns": "1",
-            "data-opens-editor": "",
             "data-keeps-place": "row",
             "data-heir": `edit:${h.props.seq}`,
           })

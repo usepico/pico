@@ -208,7 +208,16 @@ export const ComposerView = Html.component({
         (button === "Send" && (noModel !== undefined || turning || line.slot?.holds === "Unsent")),
       ...(describedBy === undefined ? {} : { describedBy }),
     };
-    if (edit !== undefined) return slotView(h, { session, edit, draft, refusals, turning, seen });
+    if (edit !== undefined)
+      return slotView(h, {
+        session,
+        edit,
+        draft,
+        refusals,
+        turning,
+        seen,
+        announced: line.announced,
+      });
     return FileDrop.FileDrop(h, {
       key: "drop",
       props: { multiple: true },

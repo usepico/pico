@@ -109,6 +109,7 @@ describe("the app that runs when another is started", () => {
   it("ignores what is not a second start", async () => {
     const electron = await running(["--home", homes[0] ?? ""]);
     electron.secondStart({ home: 5 });
+    electron.secondStart({ home: ["/homes/c"], background: true });
     electron.secondStart("--home /x");
     electron.secondStart(undefined);
     await new Promise((done) => setTimeout(done, 20));

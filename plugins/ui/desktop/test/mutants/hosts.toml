@@ -220,7 +220,7 @@ catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = ''
 id = 'desktop app layer: the open menu does not take the keys'
 file = 'plugins/ui/desktop/src/main/layer/layer.ts'
 find = '''if (open) webContents.focus();'''
-replace = ''
+replace = '''if (open) menuOpen = true;'''
 catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''covers only the name while closed, and the whole window while its menu is open, and gives the keys back to the page when it closes''' }
 
 [[mutant]]
@@ -396,15 +396,15 @@ catcher = { test = 'plugins/ui/desktop/src/view-fits.large.test.ts', harness = '
 [[mutant]]
 id = 'desktop page: its strip leaves no room for the name'
 file = 'plugins/ui/desktop/src/shell.ts'
-find = '''padding-left: calc(max(16px, env(titlebar-area-x, 16px)) + var(--pico-room-start, 0px));'''
-replace = '''padding-left: max(16px, env(titlebar-area-x, 16px));'''
+find = '''0 calc(10px + var(--pico-room-end, 0px)) 0 calc(16px + var(--pico-room-start, 0px))'''
+replace = '''0 10px 0 16px'''
 catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
 
 [[mutant]]
-id = 'desktop app layer: the preload script of its page is a module'
+id = "desktop app layer: the preload script of its page has the name of the page's own"
 file = 'plugins/ui/desktop/src/window-files.ts'
 find = '''export const layerPreloadFile = "layer-preload.cjs";'''
-replace = '''export const layerPreloadFile = "layer-preload.js";'''
+replace = '''export const layerPreloadFile = "preload.cjs";'''
 catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
 
 [[mutant]]

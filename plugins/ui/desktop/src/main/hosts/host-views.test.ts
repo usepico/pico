@@ -71,6 +71,8 @@ describe("the hosts the window keeps", () => {
     const shownBefore = electron.visibility.length;
     expect(electron.key(0, control(1))).toBe(true);
     expect(electron.partitions).toHaveLength(2);
+    // It is added below the page on screen, which covers it until it has painted.
+    expect(electron.additions.filter((place) => place !== undefined)).toStrictEqual([0, 0]);
     // The new page paints first, so the page on screen stays until then.
     expect(electron.visibility.length).toBe(shownBefore);
     electron.ready();

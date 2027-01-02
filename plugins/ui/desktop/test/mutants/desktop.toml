@@ -3398,7 +3398,7 @@ id = "desktop routes: the page's files are looked up in the phone's list"
 file = 'plugins/ui/desktop/src/main/routes.ts'
 find = 'Option.getOrUndefined(page)?.shells.desktop.find((each) => each.path === path)'
 replace = 'Option.getOrUndefined(page)?.shells.phone.find((each) => each.path === path)'
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its three files hold" }
 
 [[mutant]]
 id = 'desktop loader: a failure after the call is not logged'
@@ -3454,7 +3454,7 @@ id = 'desktop window code: the name of the code leaves out the preload script'
 file = 'plugins/ui/desktop/src/main/code.ts'
 find = '[mainFile, preloadFile, layerPreloadFile]'
 replace = '[mainFile, layerPreloadFile]'
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its two files hold" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves a file only when its page.json lists it as the page's own, and never the window code it lists apart, which names the code that runs by what its three files hold" }
 
 [[mutant]]
 id = 'desktop main: the window code ignores the page that failed'

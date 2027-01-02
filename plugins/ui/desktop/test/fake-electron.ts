@@ -110,6 +110,8 @@ export const fakeElectron = (
     readonly args: ReadonlyArray<unknown>;
   }> = [];
   const zoom = { level: 0, factor: 1 };
+  // The place each view was added at: none for one added on top.
+  const additions: Array<number | undefined> = [];
   const handledPartitions = new Set<string>();
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
@@ -213,6 +215,7 @@ export const fakeElectron = (
       const window = {
         contentView: {
           addChildView: (view, index) => {
+            additions.push(index);
             if (index === undefined) views.push(view);
             else views.splice(index, 0, view);
           },
@@ -381,6 +384,7 @@ export const fakeElectron = (
     parts,
     userData,
     layers,
+    additions,
     layerPreloads,
     hostSent,
     zoom,

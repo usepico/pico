@@ -160,7 +160,10 @@ export const openLayer = <W extends HostWindow<V>, V extends HomeView>(
   webContents.session.setPermissionRequestHandler((_contents, _permission, answer) =>
     answer(false),
   );
-  window.contentView.on("bounds-changed", layout);
+  window.contentView.on("bounds-changed", () => {
+    fit();
+    push();
+  });
   const load = webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page.html)}`);
   window.contentView.addChildView(view);
   fit();

@@ -350,3 +350,10 @@ file = 'plugins/mermaid/src/reply.ts'
 find = '''text.trim() === "" ? undefined : yield* notDrawn(text)'''
 replace = '''yield* notDrawn(text)'''
 catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored as written with no request and no warning when it is empty' }
+
+[[mutant]]
+id = 'mermaid: the diagrams text comes after the user instructions'
+file = 'plugins/mermaid/src/text.ts'
+find = 'export const diagramsPromptPriority = 350;'
+replace = 'export const diagramsPromptPriority = 450;'
+catcher = { test = 'plugins/mermaid/src/mermaid.test.ts', title = "puts the text after the deferred tools and before the user's instructions, which sit at priorities 300 and 400" }

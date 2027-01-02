@@ -319,3 +319,90 @@ file = 'plugins/ui/desktop/src/main/hosts/host-views.ts'
 find = '''window.contentView.addChildView(view, 0);'''
 replace = '''window.contentView.addChildView(view);'''
 catcher = { test = 'plugins/ui/desktop/src/switch.large.test.ts', harness = 'vitest-large', title = '''keeps the page, the draft and the focus of a host through a switch to another and back, without loading it again''' }
+
+[[mutant]]
+id = 'desktop main: the window of any platform has no title bar'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = '''platform === "darwin"'''
+replace = '''true'''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = '''hides the title bar of its window on macOS, with the system's buttons over the page, and keeps the system's title bar on Windows and Linux''' }
+
+[[mutant]]
+id = 'desktop app layer: a theme color is left out of the colors the page lends'
+file = 'plugins/ui/desktop/src/layer/bridge.ts'
+find = '''  "destructive",
+] as const;'''
+replace = '''] as const;'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''takes the colors of the page on screen as numbers, and nothing else''' }
+
+[[mutant]]
+id = 'desktop app layer: the id of a host is never read from its answer'
+file = 'plugins/ui/desktop/src/layer/host-id.ts'
+find = '''? output.hostId'''
+replace = '''? undefined'''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = 'desktop app layer: its page may not connect to a pico'
+file = 'plugins/ui/desktop/src/layer/html.ts'
+find = '''    "connect-src ws://127.0.0.1:*",
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = 'desktop app layer: the name is as wide as 240 pixels'
+file = 'plugins/ui/desktop/src/layer/name-width.ts'
+find = '''const widest = 230;'''
+replace = '''const widest = 240;'''
+catcher = { test = 'plugins/ui/desktop/src/layer/name-width.test.ts', title = '''is in a window 1400 px wide 230 px''' }
+
+[[mutant]]
+id = 'desktop app layer: a choice in the menu is sent as an id'
+file = 'plugins/ui/desktop/src/layer/preload.ts'
+find = '''choose: (key) => ipcRenderer.invoke(layerChannels.choose, key),'''
+replace = '''choose: (key) => ipcRenderer.invoke(layerChannels.hostId, key),'''
+catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
+
+[[mutant]]
+id = 'desktop hosts: any frame or port reaches the pico of a host'
+file = 'plugins/ui/desktop/src/main/home-view.ts'
+find = '''if (reachesPico(details.url, origin, port)) reached();'''
+replace = '''reached();'''
+catcher = { test = 'plugins/ui/desktop/src/main/layer/layer.test.ts', title = '''tells the page where the pico of a host listens once the host's page opened its WebSocket, and not for a sandboxed frame''' }
+
+[[mutant]]
+id = 'desktop hosts: a host that was open before gets its handlers again'
+file = 'plugins/ui/desktop/src/main/home-view.ts'
+find = '''  if (!reopened) {'''
+replace = '''  if (true) {'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/host-views.test.ts', title = '''keeps the window and the other pages when a page closes itself, and opens it again when its host is chosen, also the one that was shown''' }
+
+[[mutant]]
+id = 'desktop second start: what a second start says is not checked'
+file = 'plugins/ui/desktop/src/main/hosts/second-start.ts'
+find = '''home: Schema.NullOr(Schema.String),'''
+replace = '''home: Schema.Unknown,'''
+catcher = { test = 'plugins/ui/desktop/src/main/hosts/second-start.test.ts', title = '''ignores what is not a second start''' }
+
+[[mutant]]
+id = 'desktop waiting page: the page that waits leaves no room for the name'
+file = 'plugins/ui/desktop/src/main/waiting.ts'
+find = '''    <meta name="${roomMeta}" content="start end" />
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/view-fits.large.test.ts', harness = 'vitest-large', title = '''is as large as the window's content area at start, after a resize and in full screen and back''' }
+
+[[mutant]]
+id = 'desktop page: its strip leaves no room for the name'
+file = 'plugins/ui/desktop/src/shell.ts'
+find = '''padding-left: calc(max(16px, env(titlebar-area-x, 16px)) + var(--pico-room-start, 0px));'''
+replace = '''padding-left: max(16px, env(titlebar-area-x, 16px));'''
+catcher = { test = 'plugins/ui/desktop/src/layer-room.large.test.ts', harness = 'vitest-large', title = '''gets the room for the name before its first frame, leaves the strip to itself, and lends its colors as numbers that follow the theme''' }
+
+[[mutant]]
+id = 'desktop app layer: the preload script of its page is a module'
+file = 'plugins/ui/desktop/src/window-files.ts'
+find = '''export const layerPreloadFile = "layer-preload.cjs";'''
+replace = '''export const layerPreloadFile = "layer-preload.js";'''
+catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }

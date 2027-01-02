@@ -64,7 +64,7 @@ layer(FirstParty.firstOpen, { excludeTestServices: true, timeout: "3 minutes" })
       "fails at start naming the plugin when the extra pico.toml sets one that the list sets too",
       () =>
         Effect.gen(function* () {
-          const home = yield* picoHomeWith(paletteOff, ["server", "settings", "palette-ui"]);
+          const home = yield* picoHomeWith(paletteOff, ["server", "settings", "ui", "palette-ui"]);
           const message = yield* failure(startDaemon(home));
           expect(message).toContain("@usepico/palette-ui");
         }).pipe(Effect.scoped),

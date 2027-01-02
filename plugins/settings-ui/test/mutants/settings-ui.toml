@@ -1235,3 +1235,10 @@ file = 'plugins/settings-ui/src/ui/settings-page.ts'
 find = 'model.restart === "back" && Subscription.make("back-notice", "back", () => backNotice),'
 replace = 'false,'
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is said by the page that loads right after pico is back, with the change still unsaved, and the notice ends by itself" }
+
+[[mutant]]
+id = "settings-ui: the notice that pico is back never ends"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '  Effect.sleep(noticeFor).pipe(Effect.as(SharedMessage.NoticeEnded({ what: "back" }))),'
+replace = '  Effect.never,'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is said by the page that loads right after pico is back, with the change still unsaved, and the notice ends by itself" }

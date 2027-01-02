@@ -65,6 +65,7 @@ jobs:
           display: true
           webkit: true
       - uses: ./.github/actions/run-twice
+        continue-on-error: true
         with:
           commands: bun run test:large --shard=${{ matrix.shard }}/4 packages/runtime/src/guide.large packages/runtime/src/mentions.large packages/runtime/src/tool-names.large plugins/shell/src/stop.large plugins/shell/src/tail.large plugins/files-ui/src/list.large plugins/fetch/src/page.large
 

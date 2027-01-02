@@ -415,7 +415,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => conversation(window, b).field.fill(""));
         yield* settled(listed, (lines) => lines.length === 1);
         yield* showsPanels(window, [["Sessions", "No draft *"], ["New session *"]]);
-        yield* click(tabIn(window, 0, "No draft"), "Close No draft");
+        yield* click(tabIn(window, "No draft"), "Close No draft");
         yield* open(window, a);
 
         yield* daemon.stop;

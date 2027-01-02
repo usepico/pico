@@ -82,8 +82,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const press = (name: string) =>
           promise(() => page.getByRole("button", { name, exact: true }).click());
 
@@ -142,7 +142,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* promise(() => switcher.getByRole("radio", { checked: true }).innerText()),
         ).toBe("me/files-demo");
 
-        yield* promise(() => tabIn(window, 0, "sub").click());
+        yield* promise(() => tabIn(window, "sub").click());
         yield* Effect.promise(() => appendFile(`${data}/x.csv`, "5,6\n"));
         yield* Effect.sleep("2 seconds");
         expect(
@@ -150,7 +150,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             page.locator("table[aria-label=columns]").evaluate((each) => each.textContent),
           ),
         ).toBe("ab1234");
-        yield* promise(() => tabIn(window, 0, "x.csv").click());
+        yield* promise(() => tabIn(window, "x.csv").click());
         yield* promise(() => table.getByRole("cell", { name: "6" }).waitFor({ timeout: 5_000 }));
         expect(yield* promise(() => panelWith(window, "x.csv").count())).toBe(1);
         expect(yield* panels(window)).toHaveLength(1);
@@ -256,8 +256,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = (label: string) =>
           Effect.andThen(
             promise(() => demo.click()),

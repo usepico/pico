@@ -124,13 +124,13 @@ export const demoWindow = (home: { readonly home: string }) =>
   Effect.gen(function* () {
     const window = yield* launch(home.home, yield* tempDir);
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, "me/files-demo/demo");
+    yield* openFromMenu(window, "me/files-demo/demo");
     return window;
   });
 
 export const opener = (window: Window, label: string) =>
   Effect.andThen(
-    promise(() => tabIn(window, 0, "me/files-demo/demo").click()),
+    promise(() => tabIn(window, "me/files-demo/demo").click()),
     promise(() => window.page.getByRole("button", { name: label, exact: true }).click()),
   );
 

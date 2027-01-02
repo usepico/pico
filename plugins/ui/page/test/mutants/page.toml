@@ -3591,3 +3591,11 @@ file = 'plugins/ui/page/src/focus.ts'
 find = 'use(pressed ?? (document.activeElement as HTMLElement | null));'
 replace = 'use(document.activeElement as HTMLElement | null);'
 catcher = { test = 'plugins/ui/page/src/focus.test.ts', title = "notices a control pressed without taking the focus, as on the phone" }
+
+[[mutant]]
+id = "page menu: a chosen entry leaves the menu open"
+file = 'plugins/ui/page/src/menu.ts'
+find = '''          row.press?.();
+          menu.hidePopover();'''
+replace = '''          row.press?.();'''
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }

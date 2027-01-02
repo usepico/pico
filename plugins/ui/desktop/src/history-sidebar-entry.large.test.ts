@@ -19,6 +19,7 @@ import {
   spaces,
   tabIn,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { FirstParty } from "../test/pico.ts";
 import { treeOf } from "../test/session-menus.ts";
 import { openerOf, openersIn, rowOf } from "../test/session-tree.ts";
@@ -88,7 +89,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(tabsAfter).toHaveLength(tabsBefore.length + 1);
         for (const title of tabsBefore) expect(tabsAfter).toContain(title);
 
-        yield* promise(() => tabIn(window, 0, "Session 40").click());
+        yield* promise(() => tabIn(window, "Session 40").click());
         yield* promise(() => entry.click());
         yield* settled(
           promise(() => historyOf(window).isVisible()),
@@ -323,7 +324,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 2);
         expect((yield* panels(window))[1]).toStrictEqual(["History *"]);
 
-        yield* openFromMenu(window, 1, "Sessions");
+        yield* openFromMenu(window, "Sessions", undefined, panelWith(window, "History"));
         yield* settled(panels(window), (shown) => shown[1]?.length === 2);
         expect(yield* panels(window)).toStrictEqual([["Session 03 *"], ["History", "Sessions *"]]);
         yield* promise(() => entry.click());
@@ -331,7 +332,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => historyOf(window).waitFor());
         expect(yield* panels(window)).toStrictEqual([["Session 03 *"], ["History *", "Sessions"]]);
 
-        yield* promise(() => tabIn(window, 1, "Sessions").click());
+        yield* promise(() => tabIn(window, "Sessions").click());
         yield* settled(panels(window), (shown) => shown[1]?.[1] === "Sessions *");
         yield* newSpace(window);
         yield* settled(spaces(window), (titles) => titles[1] === "Space 2 *");

@@ -6,7 +6,7 @@ import { BuiltApp, envWith, openApp, pixelOf, shownOnLinux } from "../test/elect
 import {
   chosen,
   openFromMenu,
-  panel,
+  onlyPanel,
   panels,
   promise,
   resize,
@@ -32,8 +32,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Settings");
-        yield* openFromMenu(window, 0, "Plugins");
+        yield* openFromMenu(window, "Settings");
+        yield* openFromMenu(window, "Plugins");
         const settings = page.locator(".dv-tab").filter({ hasText: "Settings" });
         const plugins = page.locator(".dv-tab").filter({ hasText: "Plugins" });
         const geometry = () =>
@@ -73,11 +73,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const field = page.locator('[data-field="pico/retention/executionsDays"]');
         yield* settled(
-          promise(() => tabIn(window, 0, "Settings").click()),
+          promise(() => tabIn(window, "Settings").click()),
           () => true,
         );
         yield* promise(() => field.fill("45"));
-        const marked = tabIn(window, 0, "Settings, unsaved changes");
+        const marked = tabIn(window, "Settings, unsaved changes");
         yield* promise(() => marked.waitFor());
         yield* promise(() => page.mouse.move(600, 500));
         const after = yield* promise(geometry);
@@ -114,7 +114,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* settled(promise(dotOf(plugins)), (shown) => shown?.cross === 0);
         yield* promise(() => settings.click());
-        yield* promise(() => panel(window, 0).getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() => onlyPanel(window).getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => chosen(window, "Plugins").waitFor());
         const entries = yield* promise(() =>
           page.getByRole("option").or(page.getByRole("menuitem")).allInnerTexts(),
@@ -122,7 +122,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(entries).toEqual(expect.arrayContaining(["Settings", "Plugins"]));
         yield* promise(() => page.keyboard.press("Escape"));
         yield* promise(() => page.reload());
-        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
+        yield* promise(() => tabIn(window, "Settings, unsaved changes").waitFor());
         expect(
           yield* promise(() => page.locator('[role="tab"][aria-label="Plugins"]').count()),
         ).toBe(1);
@@ -156,7 +156,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           page
             .locator("[data-settings-ui]")
-            .first()
+            .filter({ has: page.locator('[data-field="pico/retention/executionsDays"]') })
             .click({ position: { x: 4, y: 200 } }),
         );
         yield* promise(() =>
@@ -183,7 +183,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         yield* promise(() => page.keyboard.press("Meta+S"));
-        yield* promise(() => tabIn(window, 0, "Settings").waitFor());
+        yield* promise(() => tabIn(window, "Settings").waitFor());
         const painted = yield* promise(() =>
           page.evaluate(() => (window as unknown as { painted: number[] }).painted),
         );
@@ -202,8 +202,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (n) => n === 0,
         );
 
-        yield* openFromMenu(window, 0, "Phones");
-        const phones = tabIn(window, 0, "Phones");
+        yield* openFromMenu(window, "Phones");
+        const phones = tabIn(window, "Phones");
         yield* promise(() => phones.hover());
         yield* settled(
           promise(() =>
@@ -233,13 +233,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         for (const name of ["Plugins", "Phones", "Automations", "Sessions", "Settings"])
-          yield* openFromMenu(window, 0, name);
-        yield* promise(() => tabIn(window, 0, "Settings").click());
+          yield* openFromMenu(window, name);
+        yield* promise(() => tabIn(window, "Settings").click());
         yield* promise(() =>
           page.locator('[data-field="pico/retention/executionsDays"]').fill("45"),
         );
-        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
-        yield* promise(() => tabIn(window, 0, "Plugins").click());
+        yield* promise(() => tabIn(window, "Settings, unsaved changes").waitFor());
+        yield* promise(() => tabIn(window, "Plugins").click());
         yield* resize(window, 200, 800);
         yield* promise(() => page.locator(".dv-tabs-overflow-dropdown-default").click());
         const rows = page.locator(".dv-tabs-overflow-container .dv-tab");
@@ -281,11 +281,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         yield* promise(() =>
           page.locator('[data-field="pico/retention/executionsDays"]').fill("45"),
         );
-        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").waitFor());
+        yield* promise(() => tabIn(window, "Settings, unsaved changes").waitFor());
         yield* promise(() => page.emulateMedia({ forcedColors: "active", colorScheme: "dark" }));
         yield* promise(() => page.mouse.move(600, 500));
         const tab = page.locator(".dv-tab").filter({ hasText: "Settings" });

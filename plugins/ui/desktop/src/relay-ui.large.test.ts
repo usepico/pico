@@ -72,7 +72,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => page.reload());
         if (!usesClipboard) yield* standIn(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, phones);
+        yield* openFromMenu(window, phones);
         yield* promise(() => page.locator("pre", { hasText: "@usepico/relay" }).waitFor());
 
         yield* first.stop;

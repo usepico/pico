@@ -49,7 +49,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { window } = yield* launched(notesOnly);
         const { page } = window;
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         const roots = page.locator("[data-settings-ui]");
         const here = roots.filter({ visible: true });
         const elsewhere = roots.filter({ visible: false });
@@ -67,7 +67,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => retention.inputValue())).toBe("45");
 
         yield* newSpace(window);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         yield* settled(
           promise(() => roots.count()),
           (count) => count === 2,
@@ -90,14 +90,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         const mine = here;
         yield* promise(() => field("pico/retention/executionsDays", here).fill("50"));
-        yield* openFromMenu(window, 0, "Sessions");
+        yield* openFromMenu(window, "Sessions");
         yield* settled(panels(window), (shown) =>
           (shown[0] ?? []).some((title) => title.startsWith("Sessions *")),
         );
         yield* promise(() => page.mouse.click(600, 400));
         yield* promise(() => page.keyboard.press("Meta+S"));
         yield* promise(() => page.waitForTimeout(1500));
-        yield* promise(() => tabIn(window, 0, "Settings, unsaved changes").click());
+        yield* promise(() => tabIn(window, "Settings, unsaved changes").click());
         yield* promise(() =>
           mine.locator("[data-bar] [role=status]").getByText("1 unsaved change").waitFor(),
         );
@@ -110,15 +110,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, window, daemon } = yield* launched(notesOnly);
-        yield* openFromMenu(window, 0, "Settings");
+        yield* openFromMenu(window, "Settings");
         const shown = (selector: string) =>
-          Effect.map(shownIn(window, 0), (tab) => tab.locator(selector));
+          Effect.map(shownIn(window), (tab) => tab.locator(selector));
         const field = (name: string) =>
-          Effect.map(shownIn(window, 0), (tab) => fieldOf(window.page, name, tab));
+          Effect.map(shownIn(window), (tab) => fieldOf(window.page, name, tab));
         const say = shown("[data-bar] [role=status]");
         const activate = (title: string) =>
           Effect.andThen(
-            promise(() => tabIn(window, 0, title).click()),
+            promise(() => tabIn(window, title).click()),
             settled(panels(window), (all) => (all[0] ?? []).includes(`${title} *`)),
           );
         const sees = (text: string | RegExp, timeout = 30_000) =>
@@ -129,7 +129,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.flatMap(field("pico/retention/executionsDays"), (each) =>
           promise(() => each.fill("77")),
         );
-        yield* openFromMenu(window, 0, "Plugins");
+        yield* openFromMenu(window, "Plugins");
         yield* Effect.flatMap(field("plugin:@usepico/mermaid-ui"), (each) =>
           promise(() => each.uncheck()),
         );
@@ -177,7 +177,7 @@ enabled = true
           fieldOf(window.page, "acme/settings-notes/color");
         const settingsOn = (window: typeof first.window) =>
           Effect.gen(function* () {
-            yield* openFromMenu(window, 0, "Settings");
+            yield* openFromMenu(window, "Settings");
             yield* promise(() => color(window).waitFor());
           });
         yield* settingsOn(first.window);

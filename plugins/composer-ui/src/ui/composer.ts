@@ -14,11 +14,11 @@ import { asksForWorkspace, needsModel, isTurning } from "./draft.ts";
 import { editAt } from "@usepico/ui/client";
 import { SessionShown } from "./slot/line.ts";
 import { Recorded } from "./device.ts";
+import { fieldOf } from "./refusals.ts";
 import {
   Change,
   ChangeDraft,
   ComposerMessage,
-  fieldOf,
   RunStop,
   SessionDraft,
   SessionRefusals,

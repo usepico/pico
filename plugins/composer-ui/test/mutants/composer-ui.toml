@@ -1958,8 +1958,8 @@ replace = ''''''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "puts the caret of the draft at the bottom back at its end in the task of the press on the kept draft" }
 
 [[mutant]]
-id = 'composer-ui drafts: a refusal of an edit shows under every field of the session'
-file = 'plugins/composer-ui/src/ui/drafts.ts'
+id = 'composer-ui refusals: a refusal of an edit shows under every field of the session'
+file = 'plugins/composer-ui/src/ui/refusals.ts'
 find = '''edit === undefined ? "bottom" : `edit ${edit.place ?? "first"}`'''
 replace = '''"bottom"'''
 catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "shows what an edit refused under that edit only, and not under the field at the bottom" }

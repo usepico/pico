@@ -25,6 +25,7 @@ import {
 } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import { isImage, notAnImage, notAttached } from "./attaching.ts";
+import { type Field, fieldOf, noRefusals, refusals } from "./refusals.ts";
 import {
   fail,
   retry,
@@ -102,18 +103,6 @@ const emptyDraft = (session: SessionId): Draft => ({
   images: [],
   messages: [],
 });
-
-// What each field of a session refused: the field at the bottom, and the edit at each place.
-export type Field = "bottom" | `edit ${number | "first"}`;
-
-export const fieldOf = (edit: { readonly place: Seq | null } | undefined): Field =>
-  edit === undefined ? "bottom" : `edit ${edit.place ?? "first"}`;
-
-type Refusals = ReadonlyMap<Field, ReadonlyArray<string>>;
-
-const refusals = Atom.make<ReadonlyMap<SessionId, Refusals>>(new Map()).pipe(Atom.keepAlive);
-
-const noRefusals: Refusals = new Map();
 
 // The stop the user asked for in each run, which every composer showing the run reads: null while
 // pico/loop/interrupt has not failed, and the reason it did once it has. A run has no record until stopped.

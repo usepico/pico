@@ -109,7 +109,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(again), (shown) => shown.length >= 1);
         yield* promise(() => viewOf(again, "paper.pdf").ready());
         yield* is(again, "paper.pdf", left);
-        expect(yield* width(again)).not.toBe(before);
+        expect((yield* placeIn(again, "paper.pdf")).page).toBe(left.page);
       }).pipe(Effect.scoped),
     400_000,
   );

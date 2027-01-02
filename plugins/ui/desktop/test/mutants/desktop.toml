@@ -3490,11 +3490,11 @@ id = 'desktop window code: the page brings no package.json for its main.js'
 file = 'plugins/ui/desktop/scripts/window-code.ts'
 find = '  [packageFile]: new TextEncoder().encode('
 replace = '  [packageFile + "x"]: new TextEncoder().encode('
-catcher = { test = 'plugins/ui/desktop/src/main/window-module.test.ts', title = "loads the window code of a page as a module in a home below a package.json that says commonjs, because the page brings a package.json of its own" }
+catcher = { test = 'plugins/ui/desktop/src/main/window-module.large.test.ts', harness = 'vitest-large', title = "loads the window code of a page as a module in a home below a package.json that says commonjs, because the page brings a package.json of its own" }
 
 [[mutant]]
 id = 'desktop loader: the failure is written with process.stderr'
 file = 'plugins/ui/desktop/src/main/load.ts'
 find = '    writeSync(2, line);'
 replace = '    process.stderr.write(line);'
-catcher = { test = 'plugins/ui/desktop/src/main/loader.test.ts', title = "runs the copy, and ends well, when the page's window code does not load and nothing reads stderr" }
+catcher = { test = 'plugins/ui/desktop/src/main/loader.large.test.ts', harness = 'vitest-large', title = "runs the copy, and ends well, when the page's window code does not load and nothing reads stderr" }

@@ -351,6 +351,25 @@ describe("a conversation scrolled up where the browser does not anchor the scrol
   );
 });
 
+describe("a reader with no row held, while content below grows", () => {
+  it.effect(
+    "counts a scroll that ends exactly where an earlier write started, once the person has scrolled elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted(tall);
+        const reader = w.p(1, 1);
+        w.scrollTo(-1_000);
+        for (let i = 0; i < 3; i++) w.grow(w.p(3, 0), 50);
+        expect(w.writes).toStrictEqual([-50, -50, -50]);
+        w.scrollTo(-1_300);
+        w.scrollTo(-1_050);
+        const stood = w.topOf(reader);
+        w.grow(w.p(3, 0), 50);
+        expect(w.topOf(reader)).toBeCloseTo(stood, 0);
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("a conversation in a browser that anchors the scroll itself", () => {
   it.effect(
     "scrolls nothing, as a second correction would move the text by the change the other way",

@@ -3847,15 +3847,15 @@ catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title
 [[mutant]]
 id = 'conversation-ui: the scroll event of the hold own write, sent with the position before it, ends the hold'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (echoed()) return false;'
+find = 'if (echo) return false;'
 replace = 'if (false) return false;'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling" }
 
 [[mutant]]
 id = 'conversation-ui: the scroll event of the hold own write, sent with the position before it, moves the column'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (echoed()) return;'
-replace = 'if (false) return;'
+find = '!anchorless || echo'
+replace = '!anchorless'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling" }
 
 [[mutant]]
@@ -3864,3 +3864,10 @@ file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = 'if (Math.abs(by) > 1) wroteFrom.push(scroller.scrollTop);'
 replace = 'if (Math.abs(by) > 1) wroteFrom = [scroller.scrollTop];'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling" }
+
+[[mutant]]
+id = 'conversation-ui: a position the hold wrote from is never forgotten while no row is held'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (!echo) wroteFrom = [];'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "counts a scroll that ends exactly where an earlier write started, once the person has scrolled elsewhere" }

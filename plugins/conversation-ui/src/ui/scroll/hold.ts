@@ -120,14 +120,18 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     rowTop = row?.getBoundingClientRect().top ?? Number.NaN;
   };
 
-  const echoed = () => wroteFrom.some((from) => Math.abs(scroller.scrollTop - from) <= 1);
+  let echo = false;
+  // Judged once per scroll event, held row or not: an event at any position we did not write from ends the list.
+  const judge = () => {
+    echo = wroteFrom.some((from) => Math.abs(scroller.scrollTop - from) <= 1);
+    if (!echo) wroteFrom = [];
+  };
 
   const away = () => {
     if (row === null || !row.isConnected || step !== null) return false;
     // iOS 18.3 may send the scroll event of a write with the position, and the layout, from before it, or from
     // before an earlier write not yet seen, and later ones with the new position. That is no scroll by the person.
-    if (echoed()) return false;
-    if (Math.abs(scroller.scrollTop - put) > 1) wroteFrom = [];
+    if (echo) return false;
     const scrolled = scroller.scrollTop - put;
     const moved = row.getBoundingClientRect().top - rowTop;
     return Math.abs(scrolled) > 1 && Math.abs(moved + scrolled) <= 1;
@@ -145,9 +149,9 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   };
   // A touch that starts in an iframe sends no event to this window, so scroll events tell when the person scrolls.
   const scrolls = () => {
-    if (!anchorless) return;
+    judge();
+    if (!anchorless || echo) return;
     const top = scroller.scrollTop;
-    if (echoed()) return;
     if (top !== lastTop) {
       for (const mark of marks) mark.stood -= top - lastTop;
       lastTop = top;

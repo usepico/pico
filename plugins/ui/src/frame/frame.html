@@ -93,9 +93,10 @@
       addEventListener(
         "click",
         (event) => {
-          const link = event
-            .composedPath()
-            .find((node) => node instanceof Element && node.matches("a[*|href], area[*|href]"));
+          const path = event.composedPath();
+          const link = path.find(
+            (node) => node instanceof Element && node.matches("a[*|href], area[*|href]"),
+          );
           if (!link) return;
           const address = () => link.getAttribute("href") ?? link.getAttributeNS(xlink, "href");
           const before = address();
@@ -103,11 +104,41 @@
           const target = link.getAttribute("target");
           // The sandbox allows no popups, so a click on a link to _blank does nothing by itself.
           link.setAttribute("target", "_blank");
+          let posted = false;
+          const announce = () => {
+            const url = address();
+            if (posted || url === null || event.defaultPrevented) return;
+            posted = true;
+            post({ kind: "open", url });
+          };
+          let cancel = () => {};
+          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            // The browser clears this frame's activation when it starts the default action of such a click, right
+            // after the dispatch. The open is posted from a listener that runs after the page's, registered one
+            // step of the dispatch at a time. A page that adds listeners one step ahead on purpose still gets past it.
+            const steps = [
+              ...[...path].reverse().map((node) => [node, true]),
+              ...path.map((node) => [node, false]),
+            ];
+            let at = 0;
+            const late = (each) => {
+              if (each !== event) return;
+              steps[at][0].removeEventListener("click", late, steps[at][1]);
+              if (event.cancelBubble || at === steps.length - 1) return announce();
+              follow();
+            };
+            const follow = () => {
+              at += 1;
+              steps[at][0].addEventListener("click", late, steps[at][1]);
+            };
+            cancel = () => steps[at][0].removeEventListener("click", late, steps[at][1]);
+            follow();
+          }
           setTimeout(() => {
+            cancel();
             if (target === null) link.removeAttribute("target");
             else link.setAttribute("target", target);
-            const url = address();
-            if (url !== null && !event.defaultPrevented) post({ kind: "open", url });
+            announce();
           }, 0);
         },
         true,

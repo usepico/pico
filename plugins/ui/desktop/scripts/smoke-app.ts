@@ -4,7 +4,7 @@
 // The app gets an empty user home, a user data directory of its own and --background, so it touches nothing
 // of the machine's user.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -58,6 +58,10 @@ try {
   const line = (await page.locator("#root").textContent()) ?? "";
   if (line !== "") fail(`the window is not connected to ${home}: ${line}`);
   process.stdout.write(`the app ${running} is connected to ${home}\n`);
+  // The loader writes here when the page's window code did not load and the app's copy ran instead.
+  const failures = join(home, "logs", "window.log");
+  if (existsSync(failures))
+    fail(`the window code of the page did not load: ${readFileSync(failures, "utf8")}`);
   if (message !== undefined) {
     const section = page.locator('section[aria-label="New session"]');
     await section.getByRole("button", { name: /Select model/u }).click();

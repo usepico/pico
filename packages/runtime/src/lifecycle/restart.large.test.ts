@@ -238,18 +238,18 @@ describe("usepico restart in a release, called from a tool of a session", () => 
   );
 
   it.live(
-    "restart of a stopped pico with a pico.toml that a start fails on exits 78 with the file and the problem, and starts nothing",
+    "restart of a stopped pico with a pico.toml that a start fails on starts it restricted, names the file and the problem, and leaves the file as it was",
     () =>
       Effect.gen(function* () {
         const { home, run, status } = yield* homeWith(built);
-        yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
+        const toml = "[plugins\n";
+        yield* writeFile(`${home}/user/pico.toml`, toml);
         const restarted = yield* run(["restart"]);
-        expect(restarted.code).toBe(78);
-        expect(restarted.stdout).toBe("");
-        expect(restarted.stderr).toContain(`usepico: ${home}/user/pico.toml: `);
-        expect(restarted.stderr).toContain("usepico: pico was not started\n");
-        expect(status().launcher).toBeNull();
-        expect(helpersOf(home)).toEqual([]);
+        expect(restarted.code).toBe(0);
+        expect(restarted.stderr).toBe("");
+        expect(restarted.stdout).toContain(`- ${home}/user/pico.toml: `);
+        expect(status().launcher?.daemon?.ready).toBe(true);
+        expect(yield* Effect.promise(() => Bun.file(`${home}/user/pico.toml`).text())).toBe(toml);
       }).pipe(Effect.scoped),
     60_000,
   );

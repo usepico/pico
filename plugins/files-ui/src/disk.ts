@@ -1,7 +1,8 @@
 // oxlint-disable import/no-nodejs-modules -- a folder is watched with fs.watch, which reports a missing file name and an error that effect's FileSystem hides.
 // @effect-diagnostics nodeBuiltinImport:off
 import { constants, type Stats } from "node:fs";
-import { open, stat } from "node:fs/promises";
+import { open } from "node:fs/promises";
+import { system } from "./following/system.ts";
 import { dimensionsOf, isPdf, pictureType } from "./picture.ts";
 import type { Dimensions, FileState } from "./schemas.ts";
 
@@ -45,7 +46,7 @@ export const describe = async (
   known: Known | undefined,
 ): Promise<{ readonly state: FileState; readonly known: Known | undefined }> => {
   try {
-    const stats = await stat(path);
+    const stats = await system.stat(path);
     if (stats.isDirectory()) return { state: found({ kind: "directory", path }), known: undefined };
     if (!stats.isFile())
       return { state: { _tag: "Unreadable", reason: notAFile }, known: undefined };

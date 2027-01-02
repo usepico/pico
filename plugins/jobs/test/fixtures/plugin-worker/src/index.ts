@@ -1,11 +1,11 @@
 // A plugin that runs jobs through pico/jobs on request: begin starts one, end finishes it, and stop,
 // the cancel action it names unless begin names another, finishes it as cancelled, or fails for a
-// job begun as stubborn.
+// job begun as stubborn. begin reads the session's newest seq as the job's start unless it is given one.
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Action, ActionFailed, ActionName, Actions, Plugin, PluginName } from "@usepico/kernel-api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { EndState, JobId, JobsApi } from "../../../../src/api.ts";
 
 export const WorkerApi = Plugin.api("acme/worker", {
@@ -16,6 +16,7 @@ export const WorkerApi = Plugin.api("acme/worker", {
         id: JobId,
         session: SessionId,
         title: Schema.String,
+        start: Schema.optionalKey(Seq),
         stubborn: Schema.optionalKey(Schema.Boolean),
         cancel: Schema.optionalKey(ActionName),
       }),
@@ -39,7 +40,7 @@ export const WorkerApi = Plugin.api("acme/worker", {
 });
 
 export default Plugin.define(WorkerApi, {
-  requires: [JobsApi],
+  requires: [JobsApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       const stubborn = yield* Ref.make<ReadonlySet<JobId>>(new Set());
@@ -50,18 +51,24 @@ export default Plugin.define(WorkerApi, {
             id,
             session,
             title,
+            start,
             stubborn: refuses = false,
             cancel = WorkerApi.actions.stop.name,
           }) =>
-            Effect.andThen(
-              Ref.update(stubborn, (ids) => (refuses ? new Set([...ids, id]) : ids)),
-              Actions.call(JobsApi.actions.start, {
+            Effect.gen(function* () {
+              const place =
+                start ??
+                (yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 })).last ??
+                Seq.make(0);
+              yield* Ref.update(stubborn, (ids) => (refuses ? new Set([...ids, id]) : ids));
+              return yield* Actions.call(JobsApi.actions.start, {
                 id,
                 session,
                 title,
+                start: place,
                 cancel,
-              }),
-            ),
+              });
+            }),
         },
         end: { run: (finish) => Actions.call(JobsApi.actions.finish, finish) },
         stop: {

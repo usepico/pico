@@ -54,7 +54,7 @@ id = 'files-ui: a watch answers an unchanged state again'
 file = 'plugins/files-ui/src/watch.ts'
 find = '!sameState(last, next.state)'
 replace = 'true'
-catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows each write to a file within 3 seconds, although the system reports none" }
 
 [[mutant]]
 id = 'files-ui: a watch does not follow a folder reached through a link'
@@ -538,18 +538,46 @@ replace = '`${entries.length} items`'
 catcher = { test = 'plugins/files-ui/src/directory.test.ts', title = "lists folders first and then files by name with numbers in order, hides what starts with a dot until asked, and counts the items" }
 
 [[mutant]]
-id = 'files-ui: a watch that cannot start is not polled'
+id = 'files-ui: a watch that cannot start ends the stream'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'acquire(dir, listener);'
-replace = 'try { acquire(dir, listener); } catch {}'
-catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
+find = "} catch {\n        continue;"
+replace = "} catch (error) {\n        throw error;"
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows a file's writes within 3 seconds when the system cannot watch its folder" }
 
 [[mutant]]
-id = 'files-ui: a poll stops after the first'
+id = 'files-ui: the look of a file waits 20 seconds'
+file = 'plugins/files-ui/src/following/system.ts'
+find = 'file: 2000'
+replace = 'file: 20000'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows each write to a file within 3 seconds, although the system reports none" }
+
+[[mutant]]
+id = 'files-ui: the look of a folder waits 50 seconds'
+file = 'plugins/files-ui/src/following/system.ts'
+find = 'folder: 5000'
+replace = 'folder: 50000'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry added, grown and removed that the system does not report" }
+
+[[mutant]]
+id = 'files-ui: the next look is timed from the start of the last one'
 file = 'plugins/files-ui/src/following/follow.ts'
-find = 'held = yield* evaluate(!woke);'
-replace = 'held = (yield* evaluate(!woke), true);'
-catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "describes a file again every 5 seconds while the system cannot watch its folder" }
+find = "yield* evaluate(full);\n        if (full) lastFull = yield* millis;"
+replace = "if (full) lastFull = yield* millis;\n        yield* evaluate(full);"
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "waits its interval after a look has ended, however long the look took" }
+
+[[mutant]]
+id = 'files-ui: looks are timed by the wall clock'
+file = 'plugins/files-ui/src/following/follow.ts'
+find = 'Clock.monotonicTimeNanos, (nanos)'
+replace = 'Clock.currentTimeNanos, (nanos)'
+catcher = { test = 'plugins/files-ui/src/following/clock.large.test.ts', harness = 'vitest-large', title = "keeps looking at its interval when the wall clock is set back an hour" }
+
+[[mutant]]
+id = 'files-ui: a file is looked at only once'
+file = 'plugins/files-ui/src/following/follow.ts'
+find = 'if (full) lastFull = yield* millis;'
+replace = 'if (full) lastFull = 1e15;'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows each write to a file within 3 seconds, although the system reports none" }
 
 [[mutant]]
 id = 'files-ui: a file that changes only its ctime has the same version'
@@ -617,7 +645,7 @@ catcher = { test = 'plugins/files-ui/src/replaced.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'files-ui: a watcher is opened after its stream has ended'
 file = 'plugins/files-ui/src/following/targets.ts'
-find = 'if (this.#closed) return every;'
+find = 'if (this.#closed) return;'
 replace = ''
 catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "opens no watcher once its stream has ended, even when it ended during the first look" }
 
@@ -650,11 +678,11 @@ replace = 'false &&'
 catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "stats only the entry an event names when the list already holds it" }
 
 [[mutant]]
-id = 'files-ui: a list is not read again while it cannot be watched'
+id = 'files-ui: a look at a folder does not read it in full'
 file = 'plugins/files-ui/src/list.ts'
-find = 'full || polled || this.#present'
-replace = 'full || this.#present'
-catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder again every 5 seconds while the system cannot watch it" }
+find = 'heard || full || this.#present'
+replace = 'heard || this.#present'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry added, grown and removed that the system does not report" }
 
 [[mutant]]
 id = 'files-ui: Escape does not close the menu of far folders'
@@ -715,8 +743,8 @@ catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harnes
 [[mutant]]
 id = 'files-ui: a folder is not watched with the system'
 file = 'plugins/files-ui/src/following/system.ts'
-find = 'export const system = { watch, readdir };'
-replace = 'export const system = { watch: (() => { throw new Error("no watch"); }) as typeof watch, readdir };'
+find = 'export const system = { watch, readdir, stat, looks: { file: 2000, folder: 5000 } };'
+replace = 'export const system = { watch: (() => { throw new Error("no watch"); }) as typeof watch, readdir, stat, looks: { file: 2000, folder: 5000 } };'
 catcher = { test = 'plugins/files-ui/src/watch.large.test.ts', harness = 'vitest-large', title = "follows a file through an append, a replacement by rename, a delete and a re-creation" }
 
 [[mutant]]
@@ -724,7 +752,7 @@ id = 'files-ui: a folder that cannot be watched again is not told to the other s
 file = 'plugins/files-ui/src/following/watchers.ts'
 find = 'for (const listener of current.listeners) listener.lost();'
 replace = ''
-catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "tells every stream on a folder that it could not be watched again, so each lists it again every 5 seconds" }
+catcher = { test = 'plugins/files-ui/src/following/follow.large.test.ts', harness = 'vitest-large', title = "tells every stream on a folder that it could not be opened again, so each opens it again" }
 
 [[mutant]]
 id = 'files-ui: a folder that an event marked is not marked in the registry'
@@ -2239,3 +2267,17 @@ replace = '''const found = rootAttributes(text, at + 4);
       if (found !== undefined) return found;
       at += 1;'''
 catcher = { test = 'plugins/files-ui/src/describe.test.ts', title = "reads the root of an SVG in one pass, so that no 256 KiB file holds the daemon" }
+
+[[mutant]]
+id = 'files-ui: a file is never looked at again'
+file = 'plugins/files-ui/src/following/follow.ts'
+find = 'Effect.timeoutOption(remaining)'
+replace = 'Effect.timeoutOption(1e9)'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "shows each write to a file within 3 seconds, although the system reports none" }
+
+[[mutant]]
+id = 'files-ui: an event delays the next look'
+file = 'plugins/files-ui/src/following/follow.ts'
+find = 'if (full) lastFull = yield* millis;'
+replace = 'lastFull = yield* millis;'
+catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry that grows, however often another entry reports a change" }

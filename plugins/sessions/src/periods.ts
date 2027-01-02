@@ -16,11 +16,12 @@ export interface Period {
   readonly runs: ReadonlyArray<Run>;
   readonly end: RunEnd;
   readonly settled: Seq;
+  readonly began: Seq;
 }
 
 export interface Periods {
   readonly closed: ReadonlyArray<Period>;
-  readonly open: boolean;
+  readonly open: { readonly began: Seq } | undefined;
 }
 
 // pico/loop writes a run-end and the next run-start in one write when an input waited, so that
@@ -29,11 +30,13 @@ export const periods = (marks: ReadonlyArray<Mark>): Periods => {
   const closed: Array<Period> = [];
   let runs: Array<Run> = [];
   let reply: string | undefined;
-  let open = false;
+  let open: { readonly began: Seq } | undefined;
+  let began: Seq | undefined;
   marks.forEach((mark, at) => {
     switch (mark.kind) {
       case "run-start":
-        open = true;
+        began ??= mark.seq;
+        open = { began };
         reply = undefined;
         return;
       case "reply":
@@ -41,11 +44,12 @@ export const periods = (marks: ReadonlyArray<Mark>): Periods => {
         return;
       case "run-end": {
         runs.push({ end: mark.end, reply });
-        open = false;
+        open = undefined;
         const next = marks[at + 1];
         if (next?.kind === "run-start" && next.seq === mark.seq + 1) return;
-        closed.push({ runs, end: mark.end, settled: mark.seq });
+        closed.push({ runs, end: mark.end, settled: mark.seq, began: began ?? mark.seq });
         runs = [];
+        began = undefined;
       }
     }
   });

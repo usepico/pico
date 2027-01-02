@@ -33,6 +33,7 @@ const odd = [
   "my notes.md",
   "登录.ts",
   "100%.md",
+  "[id].tsx",
   "what?.md",
   "#1.md",
   "a&b.md",
@@ -274,7 +275,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "opens a file whose name has a space, Chinese, %, ?, #, &, parentheses or a line suffix, each in its own tab",
+    "opens a file whose name has a space, Chinese, %, brackets, ?, #, &, parentheses or a line suffix, each in its own tab",
     () =>
       Effect.gen(function* () {
         const w = yield* world();

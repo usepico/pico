@@ -34,5 +34,5 @@ pico stopped
 
 ## Watch out
 
-- `usepico daemon --restricted` is for `pico-launcher` alone. It starts no user plugin.
+- `usepico daemon --restricted` is for `pico-launcher` alone. It starts a fixed set of pico's own plugins and no user plugin, and does not read `pico.toml`.
 - A restart that has begun to stop pico goes on when its caller is interrupted.

@@ -3,12 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { CompletionApi } from "@usepico/completion/api";
 import { Actions } from "@usepico/kernel-api";
 import { Input, LoopApi, ModelResult, RunEnd } from "@usepico/loop/api";
 import { textOf } from "@usepico/models/api";
+import { hiddenFrom, markerKind, rangesOf } from "@usepico/rewind/api";
 import { ServerApi } from "@usepico/server/api";
 import { Setting } from "@usepico/settings/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -32,24 +34,22 @@ const kinds = (...values: [string, ...Array<string>]) =>
 const isDone = ({ kind, data }: Entry) =>
   kind === "run-end" && Option.exists(decodeEnd(data), ({ _tag }) => _tag === "Done");
 
-const isRewind = Schema.is(Schema.Struct({ input: Seq }));
-
 const hiddenIn = (session: SessionId) =>
   Effect.gen(function* () {
-    const ranges: Array<{ readonly from: Seq; readonly to: Seq }> = [];
+    const rewinds: Array<Entry> = [];
     let after: Seq | undefined;
     for (;;) {
       const { entries } = yield* read({
         session,
         ...(after === undefined ? {} : { after }),
-        where: kinds("rewind"),
+        where: kinds(markerKind),
         limit: pageSize,
       });
-      for (const { seq, data } of entries)
-        if (isRewind(data)) ranges.push({ from: data.input, to: seq });
+      rewinds.push(...entries);
       const newest = entries.at(-1);
       if (entries.length < pageSize || newest === undefined) {
-        return (seq: Seq) => ranges.some(({ from, to }) => from <= seq && seq < to);
+        const ranges = rangesOf(rewinds);
+        return (seq: Seq) => hiddenFrom(ranges, seq) !== undefined;
       }
       after = newest.seq;
     }
@@ -159,62 +159,89 @@ const message = (cause: Cause.Cause<unknown>) => {
 
 interface Request {
   readonly first: Seq;
+  readonly reply: Seq;
   readonly fiber: Fiber.Fiber<unknown, unknown>;
 }
 
-const attempt = (requests: Map<SessionId, Request>, session: SessionId) =>
+const ask = (
+  session: SessionId,
+  input: typeof Input.Type,
+  first: Seq,
+  reply: { readonly seq: Seq; readonly text: string },
+) =>
   Effect.gen(function* () {
-    const first = yield* firstInput(session, yield* hiddenIn(session));
-    if (first === undefined) return;
+    const model = yield* modelOf(session);
+    if (model === undefined) return;
+    const answer = yield* Actions.call(CompletionApi.actions.run, {
+      session,
+      purpose: "title",
+      model,
+      system: [system],
+      messages: [
+        {
+          role: "user",
+          parts: [
+            {
+              type: "text",
+              text: requestText(
+                { text: input.text, images: input.images?.length ?? 0 },
+                reply.text,
+              ),
+            },
+          ],
+        },
+      ],
+    });
+    if (answer._tag === "NoSession") return;
+    if (answer._tag === "Error")
+      return yield* Effect.logWarning(
+        `pico/titles could not title session ${session}: ${answer.error.message}`,
+      );
+    const title = titleFrom(textOf(answer.content));
+    if (title === null)
+      return yield* Effect.logWarning(
+        `pico/titles could not title session ${session}: the model wrote no title`,
+      );
+    yield* store(session, first, reply.seq, title);
+  });
+
+// Decides under `deciding` because a try that decided on reads older than another try's decision
+// could stop the newer request.
+const attempt = (
+  deciding: Semaphore.Semaphore,
+  requests: Map<SessionId, Request>,
+  session: SessionId,
+) =>
+  Effect.gen(function* () {
     const self = yield* Effect.fiber;
-    const old = requests.get(session);
-    if (old !== undefined && old.first >= first.seq) return;
-    requests.set(session, { first: first.seq, fiber: self });
-    yield* Effect.gen(function* () {
-      if (old !== undefined) yield* Fiber.interrupt(old.fiber);
-      if (first.input?.from !== ServerApi.name) return;
-      const {
-        entries: [stored],
-      } = yield* read({ session, where: kinds(titleKind), limit: 1 });
-      if (stored !== undefined) return;
-      const exchange = yield* exchangeOf(session);
-      const reply = exchange?.reply;
-      if (exchange?.first.seq !== first.seq || reply === undefined) return;
-      const input = first.input;
-      const model = yield* modelOf(session);
-      if (model === undefined) return;
-      const answer = yield* Actions.call(CompletionApi.actions.run, {
-        session,
-        purpose: "title",
-        model,
-        system: [system],
-        messages: [
-          {
-            role: "user",
-            parts: [
-              {
-                type: "text",
-                text: requestText(
-                  { text: input.text, images: input.images?.length ?? 0 },
-                  reply.text,
-                ),
-              },
-            ],
-          },
-        ],
-      });
-      if (answer._tag === "NoSession") return;
-      if (answer._tag === "Error")
-        return yield* Effect.logWarning(
-          `pico/titles could not title session ${session}: ${answer.error.message}`,
-        );
-      const title = titleFrom(textOf(answer.content));
-      if (title === null)
-        return yield* Effect.logWarning(
-          `pico/titles could not title session ${session}: the model wrote no title`,
-        );
-      yield* store(session, first.seq, reply.seq, title);
-    }).pipe(
+    const request = yield* deciding.withPermits(1)(
+      Effect.gen(function* () {
+        const exchange = yield* exchangeOf(session);
+        const old = requests.get(session);
+        if (
+          old !== undefined &&
+          old.first === exchange?.first.seq &&
+          old.reply === exchange.reply?.seq
+        )
+          return undefined;
+        if (old !== undefined) {
+          yield* Fiber.interrupt(old.fiber);
+          requests.delete(session);
+        }
+        const input = exchange?.first.input;
+        if (exchange === undefined || input?.from !== ServerApi.name) return undefined;
+        const { reply, first } = exchange;
+        if (reply === undefined) return undefined;
+        const {
+          entries: [stored],
+        } = yield* read({ session, where: kinds(titleKind), limit: 1 });
+        if (stored !== undefined) return undefined;
+        requests.set(session, { first: first.seq, reply: reply.seq, fiber: self });
+        return { input, first: first.seq, reply };
+      }),
+    );
+    if (request === undefined) return;
+    yield* ask(session, request.input, request.first, request.reply).pipe(
       Effect.ensuring(
         Effect.sync(() => {
           if (requests.get(session)?.fiber === self) requests.delete(session);
@@ -231,11 +258,14 @@ const attempt = (requests: Map<SessionId, Request>, session: SessionId) =>
 
 export const titling = (scope: Scope.Scope) => {
   const requests = new Map<SessionId, Request>();
+  const deciding = Semaphore.makeUnsafe(1);
   const round = Effect.gen(function* () {
     const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
     yield* tail.pipe(
       Stream.filter(isDone),
-      Stream.runForEach(({ session }) => Effect.forkIn(attempt(requests, session), scope)),
+      Stream.runForEach(({ session }) =>
+        Effect.forkIn(attempt(deciding, requests, session), scope),
+      ),
     );
   }).pipe(Effect.scoped);
   const asking = round.pipe(

@@ -13,6 +13,7 @@
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/rewind": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
@@ -24,7 +25,6 @@
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
-    "@usepico/rewind": "workspace:*",
     "@usepico/session-tools": "workspace:*",
     "happy-dom": "catalog:"
   }

@@ -311,3 +311,81 @@ export const clickReceived = (target: Locator) =>
     }
     return yield* Effect.die("no click reached the page");
   });
+
+// Presses the primary button on a link with Ctrl, or Command on macOS, as the browser gets it from a person. The
+// frame is read before the press and not after it, since a read of the frame from Playwright gives it an activation
+// that a real click does not leave.
+export const pressWithModifier = async (
+  window: Window,
+  target: Locator,
+  modifiers = process.platform === "darwin" ? 4 : 2,
+) => {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  if (box === null) throw new Error("the link has no box");
+  const session = await window.page.context().newCDPSession(window.page);
+  try {
+    const at = {
+      x: box.x + 4,
+      y: box.y + box.height / 2,
+      modifiers,
+      button: "left",
+      clickCount: 1,
+    } as const;
+    await session.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      ...at,
+      button: "none",
+      clickCount: 0,
+    });
+    await session.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+    await session.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+  } finally {
+    await session.detach();
+  }
+};
+
+// The page of the test of links in a page: one link of each kind that the frame has to handle, and a source address.
+export const linksPage = (
+  source: string,
+) => `<button id="count" onclick="total.textContent = String(Number(total.textContent) + 1)">Count</button><output id="total">0</output>
+<style>#part:target{color:rgb(255,0,0)}</style><a id="source" href="${source}">source</a>
+<a id="blank" href="https://example.com/blank" target="_blank">blank</a>
+<a id="http" href="http://example.com/plain">http</a>
+<a id="mail" href="mailto:harbor@example.com">mail</a>
+<a id="image" href="https://example.com/image"><img alt="pic" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+<a id="bold" href="https://example.com/bold"><b>bold</b></a>
+<a id="enter" href="https://example.com/enter">enter</a>
+<a id="mod" href="https://example.com/mod">mod</a>
+<a id="spaced" href="   https://example.com/spaced">spaced</a>
+<map name="m"><area id="area" shape="rect" coords="0,0,60,20" href="https://example.com/area" alt="area"></map><img usemap="#m" width="60" height="20" alt="map" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+<svg width="120" height="30"><a id="svg" href="https://example.com/svg"><text y="20">svg</text></a></svg>
+<div id="host"></div><script>host.attachShadow({ mode: "open" }).innerHTML = '<a id="shadow" href="https://example.com/shadow">shadow</a>';</script>
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="30"><a id="xlink" xlink:href="https://example.com/xlink"><text y="20">xlink</text></a></svg>
+<div onclick="total.title = 'card'"><a id="stop" href="https://example.com/stop" onclick="event.stopPropagation()">stop</a></div>
+<a id="change" href="https://example.com/old" onclick="this.href = 'https://example.com/new'">change</a>
+<a id="gone" href="https://example.com/gone" onclick="this.remove()">gone</a>
+<a id="changeMod" href="https://example.com/old-mod" onclick="this.href = 'https://example.com/new-mod'">changeMod</a>
+<div onclick="event.stopPropagation()"><a id="wrapped" href="https://example.com/wrapped">wrapped</a></div>
+<div id="capture"><a id="captured" href="https://example.com/captured">captured</a></div><script>capture.addEventListener("click", (event) => event.stopPropagation(), true);</script>
+<a id="stopChange" href="https://example.com/old-stop" onclick="event.stopPropagation(); this.href = 'https://example.com/new-stop'">stopChange</a>
+<a id="stopChangeMod" href="https://example.com/old-stop-mod" onclick="event.stopPropagation(); this.href = 'https://example.com/new-stop-mod'">stopChangeMod</a>
+<a id="immediate" href="https://example.com/immediate" onclick="event.stopImmediatePropagation()">immediate</a>
+<a id="immediateCancel" href="https://example.com/immediate-cancel" onclick="event.stopImmediatePropagation(); event.preventDefault()">immediateCancel</a>
+<a id="microCancel" href="https://example.com/micro-cancel">microCancel</a><script>microCancel.addEventListener("click", (event) => { event.stopImmediatePropagation(); queueMicrotask(() => event.preventDefault()); });</script>
+<a id="stopMicroCancel" href="https://example.com/stop-micro-cancel">stopMicroCancel</a><script>stopMicroCancel.addEventListener("click", (event) => { event.stopPropagation(); queueMicrotask(() => event.preventDefault()); });</script>
+<a id="stopCancel" href="https://example.com/stop-cancel" onclick="event.stopPropagation()">stopCancel</a><script>stopCancel.addEventListener("click", (event) => event.preventDefault());</script>
+<button id="nested">nested</button>
+<a id="nestedCancel" href="https://example.com/nested-cancel" onclick="nested.click(); event.preventDefault()">nestedCancel</a>
+<a id="nestedChange" href="https://example.com/old-nested" onclick="nested.click(); this.href = 'https://example.com/new-nested'">nestedChange</a>
+<a id="nestedChangeMod" href="https://example.com/old-nested-mod" onclick="nested.click(); this.href = 'https://example.com/new-nested-mod'">nestedChangeMod</a>
+<a id="nestedWindowCancel" href="https://example.com/nested-window-cancel">nestedWindowCancel</a><script>addEventListener("click", (event) => { if (event.target.id === "nestedWindowCancel") { nested.click(); event.preventDefault(); } });</script>
+<a id="lateCancel" href="https://example.com/late-cancel" onclick="window.addEventListener('click', (event) => event.preventDefault(), { once: true })">lateCancel</a>
+<a id="windowCancel" href="https://example.com/cancelled">cancelled</a><script>addEventListener("click", (event) => { if (event.target.id === "windowCancel") event.preventDefault(); });</script>
+<a id="hash" href="#part">hash</a>
+<a id="file" href="file:///etc/hosts">file</a>
+<a id="js" href="javascript:total.textContent = 'ran'">js</a>
+<a id="acme" href="acme:x">acme</a>
+<a id="rel" href="./other.html">rel</a>
+<a id="own" href="https://example.com/own" onclick="event.preventDefault()">own</a>
+<div style="height:2000px"></div><p id="part">part</p>`;

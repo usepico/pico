@@ -8,8 +8,7 @@ import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Conversation } from "@usepico/conversation-ui/api";
-import { icon, Layout, Lines, type Pager, pagerOf, View } from "@usepico/ui/client";
+import { icon, Lines, type Pager, pagerOf, View } from "@usepico/ui/client";
 import { PagerItem } from "../api.ts";
 import styles from "./pager.module.css";
 
@@ -68,7 +67,6 @@ const turn = Turn.toLayer(
 const Message = UiSchema.TaggedEnum({
   Pressed: { view: View, place: Schema.NullOr(Seq), side: Schema.Literals(["previous", "next"]) },
   Turned: {},
-  Opened: {},
 });
 
 const words = { running: "running", unsent: "not sent" } as const;
@@ -90,13 +88,10 @@ const Pager_ = Html.component({
     Pressed: ($, { view, place, side }) =>
       $.run(
         Turn.make({ session: $.props.session, view, place, side }).pipe(
-          Command.map(() => (view._tag === "Edit" ? Message.Opened() : Message.Turned())),
+          Command.map(() => Message.Turned()),
         ),
       ),
     Turned: ($) => $.model,
-    // The edit is on screen, so this only gives the focus to its field.
-    Opened: ($) =>
-      $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
   },
   view: (h) => {
     const pager = Option.getOrNull(AsyncResult.value(h.queries.pager));

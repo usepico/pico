@@ -3691,7 +3691,7 @@ id = 'conversation-ui: the tap on Edit gives the field at the bottom no focus'
 file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
 find = 'bottom?.focus({ preventScroll: true });'
 replace = 'void bottom;'
-catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "gives the focus to the field that is there in the tap on Edit, before any task has run" }
+catcher = { test = 'plugins/conversation-ui/src/sending-rules.test.ts', title = "gives the focus to the field that is there in the tap on Edit, and moves it to the edit field in the change that draws it" }
 
 [[mutant]]
 id = 'conversation-ui: the announcement of a turn is not shown'

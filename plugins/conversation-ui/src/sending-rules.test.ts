@@ -34,7 +34,7 @@ const openRunOfB2 = () => {
 
 describe("the rules of sending from versions", () => {
   it.effect(
-    "gives the focus to the field that is there in the tap on Edit, before any task has run",
+    "gives the focus to the field that is there in the tap on Edit, and moves it to the edit field in the change that draws it",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -46,7 +46,33 @@ describe("the rules of sending from versions", () => {
         const inTap = dom.document.activeElement;
         expect(inTap?.hasAttribute("data-message-field")).toBe(true);
         expect(inTap?.closest("[data-slot]")).toBeNull();
+        yield* reached(
+          () =>
+            dom.document.activeElement?.getAttribute("data-testid") === "composer-ui/edit-field",
+        );
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("does the same for an arrow that leads to the edit", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.commit([said("A"), ...answer("a"), said("B"), ...answer("b")]);
+      const { element } = yield* show(daemon, s1, [rewindUi]);
+      yield* reached(() => editButtons(element).length === 2);
+      (editButtons(element)[1] as never as Clickable).click();
+      yield* reached(
+        () => element.querySelector('[data-testid="composer-ui/edit-field"]') !== null,
+      );
+      (element.querySelector('[data-testid="rewind-ui/previous"]') as never as Clickable).click();
+      yield* reached(() => position(element) === "1/2");
+      (element.querySelector('[data-testid="rewind-ui/next"]') as never as Clickable).click();
+      const inTap = dom.document.activeElement;
+      expect(inTap?.hasAttribute("data-message-field")).toBe(true);
+      expect(inTap?.closest("[data-slot]")).toBeNull();
+      yield* reached(
+        () => dom.document.activeElement?.getAttribute("data-testid") === "composer-ui/edit-field",
+      );
+    }).pipe(Effect.scoped),
   );
 
   it.effect("does not stop the run of version 2 from the bottom button while version 1 shows", () =>

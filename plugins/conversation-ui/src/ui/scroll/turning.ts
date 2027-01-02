@@ -92,24 +92,47 @@ export const honouringHeir = (scroller: HTMLElement, session: SessionId) =>
 
 // iOS opens the keyboard only for a focus() inside the tap's own handler, and the editor an Edit button or an
 // arrow opens is drawn after it. So the tap gives the focus to the field that is there, the one at the bottom,
-// and the window's own rule moves it to the editor once it is drawn: iOS keeps the keyboard for a move
-// between fields.
+// and moves it to the editor in the change that draws it: iOS keeps the keyboard for a move between fields. The listener is on the window, in the capture phase, because the turn of an arrow is
+// drawn by the time a listener lower in the page runs, and the arrow that was pressed is gone by then.
 export const focusingForEdit = (scroller: HTMLElement) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const watched = scroller.parentElement ?? scroller;
+      let stop: (() => void) | null = null;
       const pressed = (event: Event) => {
+        if (!(event.target instanceof Node) || !watched.contains(event.target)) return;
         if (!(event.target instanceof Element)) return;
         if (event.target.closest("[data-opens-editor]") === null) return;
         const fields = watched.querySelectorAll<HTMLElement>("[data-message-field]");
         const bottom = [...fields].find((field) => field.closest("[data-slot]") === null);
-        bottom?.focus({ preventScroll: true });
+        if (bottom === undefined) return;
+        bottom.focus({ preventScroll: true });
+        stop?.();
+        // The editor is drawn after the tap. The bottom field folds with it, and the move is made in the
+        // microtask of the change, before the browser takes the focus off a hidden field.
+        const look = new MutationObserver(() => {
+          const editor = watched.querySelector<HTMLElement>("[data-slot] [data-message-field]");
+          if (editor === null) return;
+          editor.focus({ preventScroll: true });
+          done();
+        });
+        const cancel = after(within, () => done());
+        const done = () => {
+          look.disconnect();
+          cancel();
+          stop = null;
+        };
+        look.observe(watched, { subtree: true, childList: true, attributes: true });
+        stop = done;
       };
-      watched.addEventListener("click", pressed, { capture: true });
-      return { watched, pressed };
+      window.addEventListener("click", pressed, { capture: true });
+      return { watched, pressed, stopped: () => stop?.() };
     }),
-    ({ watched, pressed }) =>
-      Effect.sync(() => watched.removeEventListener("click", pressed, { capture: true })),
+    ({ watched, pressed, stopped }) =>
+      Effect.sync(() => {
+        window.removeEventListener("click", pressed, { capture: true });
+        stopped();
+      }),
   );
 
 // The page turns, and the pager stays: when a control that says data-turns (1 for forward, -1 for back) is

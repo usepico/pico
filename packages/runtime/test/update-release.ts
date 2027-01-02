@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import * as Effect from "effect/Effect";
 import { pack } from "@usepico/release-blob";
 
-// A stage is the folder that scripts/release-blob.ts packs: bin/, release/ and app/ with the files a test names.
 // A client that stops reading at once has received about the socket buffers, a few MB; only one that reads on gets near half of this.
 export const faultBodyBytes = 64 * 1024 * 1024;
 
+// A stage is the folder that scripts/release-blob.ts packs: bin/, release/ and app/ with the files a test names.
 export const writeStage = (stage: string, files: Readonly<Record<string, string>>) => {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(stage, path)), { recursive: true });

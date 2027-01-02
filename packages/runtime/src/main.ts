@@ -47,7 +47,7 @@ const checkoutFlag = pathFlag("checkout", "Path to a usepico/pico checkout to bu
 const restricted = Flag.Boolean("restricted").pipe(
   Flag.withDefault(false),
   Flag.withDescription(
-    "Start only pico's own plugins and turn the user's off; pico-launcher passes this after a refused start",
+    "Start a fixed set of pico's own plugins, with no user plugin, and read no pico.toml; pico-launcher passes this after a refused start",
   ),
 );
 

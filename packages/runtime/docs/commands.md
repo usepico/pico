@@ -29,5 +29,4 @@
 ## restart and update
 
 - `usepico restart` hands its stop and start to a helper in its own process group. Once the restart has begun to stop pico, a signal to the caller does not end it and pico comes back. A Ctrl-C, a closed terminal or the end of a repl cell's process group is such a signal. Before that point, pico keeps running as it was. `usepico update` does the same.
-- `usepico restart` and `usepico update` read `user/pico.toml` first, with the plugins of every release the launcher may start. For `restart` those are the home's current version and a staged one. For `update` they are the current version and the new one. When a start would fail on the file, they exit 78 with the file and the problem, before they stop pico or stage a version, and pico keeps running.
-- `usepico update` checks only while pico runs.
+- While pico runs, `usepico restart` and `usepico update` read `user/pico.toml` first, with the plugins of every release the launcher may start. For `restart` those are the home's current version and a staged one. For `update` they are the current version and the new one. When a start would fail on the file, they exit 78 with the file and the problem, before they stop pico or stage a version, and pico keeps running. With pico stopped they check nothing: `restart` starts pico, which runs restricted when the normal start is refused.

@@ -13,7 +13,7 @@ import { dataDir, userDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
 import { type LoadedPlugins, loadPlugins } from "./load-plugins.ts";
 import { makeMustStart } from "./must-start.ts";
-import { ownPlugins } from "./own-plugins.ts";
+import { ownPlugins, restrictedPlugins } from "./own-plugins.ts";
 import { isPackageName } from "./package-name.ts";
 import { planOf, problem } from "./plan.ts";
 import { imported } from "./plugin-module.ts";
@@ -56,8 +56,9 @@ export const layer = (options: {
   // The pid of the pico-launcher that started this daemon, when one did.
   readonly launcher: string | undefined;
   readonly plugins: ReadonlyArray<HostPlugin>;
-  // Why the plugins in the home's user/plugins/ are off, when none of them is to load.
-  readonly userPluginsOff?: string;
+  // Runs the preset, the builtin plugins and no user plugin, and reads no pico.toml: each other plugin
+  // is off for the reason.
+  readonly restricted?: { readonly reason: string; readonly preset: ReadonlyArray<string> };
   readonly refuseStart?: (problems: ReadonlyArray<StartProblem>) => Effect.Effect<void>;
 }): Layer.Layer<
   Kernel.PluginStatuses | Kernel.ActionTable | Report,
@@ -70,14 +71,19 @@ export const layer = (options: {
       if (!path.isAbsolute(options.home))
         return yield* Effect.die(`home "${options.home}" is not an absolute path`);
       const { home, release, version } = options;
+      const { restricted } = options;
       const mustStart = makeMustStart();
       const config = yield* readConfig({
         home,
         release,
         builtin: options.plugins.map((plugin) => plugin.package),
+        ...(restricted === undefined ? {} : { preset: restricted.preset }),
       });
       const { toml, folders } = config;
-      const ownInRelease = ownPlugins(config.own, toml);
+      const ownInRelease =
+        restricted === undefined
+          ? ownPlugins(config.own, toml)
+          : restrictedPlugins(config.own, new Set(restricted.preset), restricted.reason);
       const packages = [...options.plugins, ...ownInRelease].map((plugin) => plugin.package);
       const invalid = packages.find((name) => !isPackageName(name));
       if (invalid !== undefined)
@@ -116,7 +122,7 @@ export const layer = (options: {
           ),
           checked: Effect.gen(function* () {
             const user =
-              options.userPluginsOff === undefined
+              restricted === undefined
                 ? (yield* checkedPlugins({
                     typeCheckDir: `${home}/cache/type-check`,
                     release,
@@ -130,7 +136,7 @@ export const layer = (options: {
                       plugin: ended === undefined ? plugin : Result.fail(problem(ended)),
                     };
                   })
-                : unchecked(folders ?? [], toml, options.userPluginsOff);
+                : unchecked(folders ?? [], restricted.reason);
             const page = yield* buildPage({
               home,
               release,

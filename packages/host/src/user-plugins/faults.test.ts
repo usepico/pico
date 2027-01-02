@@ -389,8 +389,9 @@ describe("a restricted start", () => {
           home,
           record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
         );
-        const reason = "pico started without user plugins";
-        const failed = yield* start(home, "77", [], undefined, reason);
+        const reason = "pico runs restricted";
+        const restricted = { reason, preset: [] };
+        const failed = yield* start(home, "77", [], undefined, restricted);
         expect(statuses(failed.report)).toStrictEqual({
           "@me/a": off(reason),
           "@me/b": off(reason),
@@ -399,7 +400,7 @@ describe("a restricted start", () => {
         expect(yield* exists(`${home}/user/plugins/b/imported`)).toBe(false);
         yield* Scope.close(failed.scope, Exit.fail("the start was refused"));
         expect((yield* written(home)).off.map((one) => one.package)).toStrictEqual(["@me/a"]);
-        const clean = yield* start(home, "77", [], undefined, reason);
+        const clean = yield* start(home, "77", [], undefined, restricted);
         yield* Scope.close(clean.scope, Exit.void);
         expect(yield* exists(recordFile(home))).toBe(false);
       }).pipe(Effect.scoped),

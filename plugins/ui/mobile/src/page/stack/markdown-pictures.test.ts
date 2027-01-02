@@ -73,6 +73,7 @@ const browser = Effect.acquireRelease(
       url: globalThis.URL,
       bitmap: globalThis.createImageBitmap,
     };
+    Element.prototype.animate = () => ({ onfinish: null, cancel: () => {} }) as never;
     globalThis.IntersectionObserver = class {
       readonly listener: (entries: Array<object>) => void;
       constructor(listener: (entries: Array<object>) => void) {

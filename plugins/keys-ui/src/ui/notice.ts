@@ -8,7 +8,7 @@ export const noticeFor = "3 seconds";
 export const noticeLine = <Msg>(h: Html.H<Msg>, text: string | null) =>
   h.p
     .class(styles.toast, text === null && styles.hidden)
-    .attr("role", "status")
+    .attrs({ role: "status", "data-testid": "keys-ui/notice" })
     .children(text ?? "");
 
 export const KeysNoticeView = Html.component({

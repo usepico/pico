@@ -166,14 +166,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const userData = yield* tempDir;
         const first = yield* launch(home.home, userData);
         yield* settled(panels(first), (shown) => shown.length === 1);
-        yield* openFromMenu(first, 0, "Sessions");
+        yield* openFromMenu(first, "Sessions");
         yield* promise(() => sessionRow(first, s2).click());
         const pictures = (window: Window) => conversationOf(window, s2).locator("img");
         yield* click(batchesOf(conversationOf(first, s2)), /^Worked for/u);
         yield* click(batchesOf(conversationOf(first, s2)), "read");
         yield* picturesShown(pictures(first), 3);
         // A click in the tree of this Space would put s1 in the place of s2.
-        yield* moveToNewSpace(first, 0, "Sessions");
+        yield* moveToNewSpace(first, "Sessions");
         yield* promise(() => sessionRow(first, s1).click());
         const one = conversationOf(first, s1);
         yield* shownInRows(one, "done two");

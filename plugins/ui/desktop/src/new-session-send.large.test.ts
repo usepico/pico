@@ -345,7 +345,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() => keyboard.type("typed ", { delay: 10 }));
         yield* pico.release;
         yield* promise(() => keyboard.type("as the page changes", { delay: 30 }));
-        yield* promise(() => started(window).getByText("the second keeps").first().waitFor());
+        yield* promise(() =>
+          started(window)
+            .getByTestId("conversation-ui/user-bubble")
+            .filter({ hasText: "the second keeps" })
+            .waitFor(),
+        );
         expect(yield* fieldValue(started(window).getByRole("textbox", { name: "Message" }))).toBe(
           "typed as the page changes",
         );
@@ -410,7 +415,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         const second = yield* Fiber.join(typing);
         const after = started(window).getByRole("textbox", { name: "Message" });
         expect(yield* fieldValue(after)).toBe(second);
-        yield* promise(() => started(window).getByText("Reply to").first().waitFor());
+        yield* promise(() =>
+          started(window)
+            .getByTestId("conversation-ui/row")
+            .filter({ hasText: "Reply to" })
+            .waitFor(),
+        );
         expect(yield* fieldValue(after)).toBe(second);
         expect(yield* sessionsOf(home.home)).toStrictEqual([`demo | claude-fable-5 | ${first} +0`]);
       }).pipe(Effect.scoped),

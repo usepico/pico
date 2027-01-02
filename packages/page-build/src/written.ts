@@ -63,7 +63,13 @@ export const written = (request: Request, built: Built) =>
           { path: "index.html", bytes: new TextEncoder().encode(html) },
           ...(built.bundle.shells[name] ?? []),
           ...(yield* Effect.forEach(Object.entries(shell.files), ([file, from]) =>
-            Effect.map(fs.readFile(from), (bytes) => ({ path: file, bytes })),
+            Effect.map(
+              typeof from === "string" ? fs.readFile(from) : Effect.succeed(from),
+              (bytes) => ({
+                path: file,
+                bytes,
+              }),
+            ),
           )),
         ];
         const dir = path.join(request.out, "page", name);

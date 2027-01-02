@@ -5,7 +5,6 @@
     let written = false;
     let wanted = 0;
     let placed = 0;
-    let unplaced = false;
     const post = (report) =>
       parent.postMessage(report, { targetOrigin: "*", includeUserActivation: true });
     const spacing = {
@@ -47,6 +46,7 @@
       timer = setTimeout(() => {
         const root = document.documentElement;
         if (innerHeight === 0) return;
+        settle();
         const excess = root.scrollHeight - root.clientHeight;
         if (excess > 0 && excess === overflow) return;
         overflow = excess;
@@ -54,10 +54,24 @@
         if (height !== last) post({ kind: "height", height: (last = height) });
       }, 0);
     };
+    // A scroll is the reader's unless the window's own placing caused it: the scroll event after a scrollTo
+    // that moved the page. No input tells a drag on the scrollbar, which a page never hears, from a script.
+    // Scroll anchoring is off from the placing until load or the first scroll that is not the window's, since
+    // a picture that gets its height then would move the page by it, and the move would be kept as the reader's.
+    let placing = false;
+    let loaded = false;
+    const anchoring = (on) => {
+      document.documentElement.style.overflowAnchor = on ? "" : "none";
+    };
     const place = () => {
+      const before = scrollY;
+      if (!loaded && wanted > 0) anchoring(false);
       scrollTo({ top: wanted, behavior: "instant" });
+      placing ||= scrollY !== before;
       placed = scrollY;
-      unplaced = innerHeight === 0;
+    };
+    const settle = () => {
+      if (innerHeight > 0 && scrollY === placed && placed < wanted - 1) place();
     };
     const listen = () => addEventListener("message", on);
     const write = ({ html, tokens, scheme, scroll, mode, font }) => {
@@ -70,16 +84,19 @@
       // and WebKit fires load while the document is closed. readyState is no sign that the page has loaded: it
       // says complete while images are still on their way.
       addEventListener("load", () => {
+        loaded = true;
         measure();
-        if (wanted > 0 && scrollY === placed) place();
+        if (scrollY === placed && wanted > 0) place();
+        anchoring(true);
         post({ kind: "loaded" });
       });
       addEventListener(
         "click",
         (event) => {
-          const link = event
-            .composedPath()
-            .find((node) => node instanceof Element && node.matches("a[*|href], area[*|href]"));
+          const path = event.composedPath();
+          const link = path.find(
+            (node) => node instanceof Element && node.matches("a[*|href], area[*|href]"),
+          );
           if (!link) return;
           const address = () => link.getAttribute("href") ?? link.getAttributeNS(xlink, "href");
           const before = address();
@@ -87,11 +104,41 @@
           const target = link.getAttribute("target");
           // The sandbox allows no popups, so a click on a link to _blank does nothing by itself.
           link.setAttribute("target", "_blank");
+          let posted = false;
+          const announce = () => {
+            const url = address();
+            if (posted || url === null || event.defaultPrevented) return;
+            posted = true;
+            post({ kind: "open", url });
+          };
+          let cancel = () => {};
+          if (event.ctrlKey || event.metaKey || event.shiftKey) {
+            // The browser clears this frame's activation when it starts the default action of such a click, right
+            // after the dispatch. The open is posted from a listener that runs after the page's, registered one
+            // step of the dispatch at a time. A page that adds listeners one step ahead on purpose still gets past it.
+            const steps = [
+              ...[...path].reverse().map((node) => [node, true]),
+              ...path.map((node) => [node, false]),
+            ];
+            let at = 0;
+            const late = (each) => {
+              if (each !== event) return;
+              steps[at][0].removeEventListener("click", late, steps[at][1]);
+              if (event.cancelBubble || at === steps.length - 1) return announce();
+              follow();
+            };
+            const follow = () => {
+              at += 1;
+              steps[at][0].addEventListener("click", late, steps[at][1]);
+            };
+            cancel = () => steps[at][0].removeEventListener("click", late, steps[at][1]);
+            follow();
+          }
           setTimeout(() => {
+            cancel();
             if (target === null) link.removeAttribute("target");
             else link.setAttribute("target", target);
-            const url = address();
-            if (url !== null && !event.defaultPrevented) post({ kind: "open", url });
+            announce();
           }, 0);
         },
         true,
@@ -116,14 +163,26 @@
         characterData: true,
       });
       addEventListener("resize", () => {
-        if (unplaced && innerHeight > 0) place();
+        settle();
         measure();
       });
       let pending = 0;
+      let byReader = false;
       addEventListener("scroll", () => {
+        byReader ||= !placing;
+        if (!placing) {
+          wanted = scrollY;
+          anchoring(true);
+        }
+        placing = false;
         cancelAnimationFrame(pending);
-        pending = requestAnimationFrame(() => post({ kind: "scroll", top: scrollY }));
+        pending = requestAnimationFrame(() => {
+          post({ kind: "scroll", top: scrollY, reader: byReader });
+          byReader = false;
+        });
       });
+      // A picture's load does not bubble and its path stops at the document, so only a capture on the document hears it.
+      document.addEventListener("load", measure, true);
       if (wanted > 0) place();
       measure();
     };

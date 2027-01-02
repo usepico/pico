@@ -104,6 +104,7 @@ export const sidebarContent = ({
     }
     const name = element("button", "pico-sidebar-name");
     name.setAttribute("aria-haspopup", "menu");
+    name.dataset["testid"] = "ui-desktop/sidebar-name";
     name.addEventListener("click", () => menu(name));
     name.append(label, icon("chevron-down"));
     head.replaceChildren(name);

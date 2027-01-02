@@ -15,7 +15,7 @@ import {
   settled,
   tabIn,
 } from "../test/layout-window.ts";
-import { panelWith } from "../test/panel-with.ts";
+import { panelWith, panelWithout } from "../test/panel-with.ts";
 import { FirstParty } from "../test/pico.ts";
 import {
   clickReceived,
@@ -229,7 +229,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const hidden = yield* promise(() =>
           window.page.addStyleTag({ content: "iframe { display: none !important }" }),
         );
-        yield* openFromMenu(window, 0, "me/embed/panel");
+        yield* openFromMenu(window, "me/embed/panel", undefined, panelWith(window, "Sessions"));
         yield* promise(() =>
           window.page.locator('iframe[title="short"]').waitFor({ state: "attached" }),
         );
@@ -258,7 +258,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, frame } = yield* setup("", {}, embedPlugin);
-        yield* openFromMenu(window, 0, "me/embed/panel");
+        yield* openFromMenu(window, "me/embed/panel", undefined, panelWith(window, "Sessions"));
         const heightOf = (title: string) =>
           promise(() =>
             window.page
@@ -318,8 +318,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* Effect.sleep("2 seconds");
         expect(yield* window.opened).toStrictEqual(["https://example.com/a?b=1#c"]);
 
-        const tab = tabIn(window, 0, "me/embed/panel");
-        const target = yield* contentOf(window, 1);
+        const tab = tabIn(window, "me/embed/panel");
+        const target = yield* contentOf(window, panelWithout(window, "me/embed/panel"));
         yield* drag(window, tab, {
           x: target.x + target.width / 2,
           y: target.y + target.height / 2,

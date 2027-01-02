@@ -17,6 +17,7 @@ import {
   settled,
   spaces,
 } from "../test/layout-window.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 import { written } from "../test/user-plugins.ts";
 
@@ -320,7 +321,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ].join(" ");
         yield* sending(w, message, 5);
         const reading = window.page.getByRole("tab", { name: "first", exact: true });
-        const bodyOf = Effect.flatMap(shownIn(window, 1), (tab) => promise(() => tab.innerText()));
+        const bodyOf = Effect.flatMap(shownIn(window, panelWith(window, "first")), (tab) =>
+          promise(() => tab.innerText()),
+        );
         const says = [
           ["harbor-review", "No file here"],
           ["plan.md", "No file here"],
@@ -385,7 +388,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             );
             yield* promise(() => chipOf(window, s1, "harbor-review").click());
             yield* settled(panels(window), (shown) => shown[1]?.length === 3);
-            const tab = yield* shownIn(window, 1);
+            const tab = yield* shownIn(window, panelWith(window, "first"));
             yield* settled(
               promise(() => tab.innerText()),
               (text) => text.includes("The file page is not available"),

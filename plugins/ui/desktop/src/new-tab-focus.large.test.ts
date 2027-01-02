@@ -6,13 +6,13 @@ import { BuiltApp, type Window } from "../test/electron.ts";
 import { homeWithAutomations, launchWithKeys, mod, plus, press } from "../test/keys-home.ts";
 import { newPage } from "../test/new-session.ts";
 import {
-  panel,
   panels,
   pickSidebar,
   promise,
   sessionRow,
   settled,
   fieldValue,
+  tabShowing,
   sidebar,
   sidebarMenu,
 } from "../test/layout-window.ts";
@@ -30,25 +30,8 @@ const fieldsOf = ({ page }: Window) =>
     ),
   );
 
-const fieldIn = ({ page }: Window, n: number) =>
-  promise(async () => {
-    const handle = await page.waitForFunction((index) => {
-      const group = document.querySelectorAll(
-        ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
-      )[index];
-      if (group === undefined) return null;
-      const box = group.getBoundingClientRect();
-      return (
-        [...document.querySelectorAll<HTMLElement>("[data-message-field]")].find((field) => {
-          const at = field.getBoundingClientRect();
-          const x = at.x + at.width / 2;
-          const y = at.y + at.height / 2;
-          return at.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-        }) ?? null
-      );
-    }, n);
-    return handle.asElement() as NonNullable<ReturnType<typeof handle.asElement>>;
-  });
+const fieldOf = ({ page }: Window, id: string) =>
+  page.locator(`section[aria-label="Session ${id}"] [data-message-field]`);
 
 const other = "01KDVDNA006WS0A7AS7VS1T4S3";
 
@@ -77,7 +60,7 @@ const withHalfAThought = (second = false) =>
       yield* promise(() => sessionRow(window, session).click({ modifiers: ["ControlOrMeta"] }));
       yield* settled(panels(window), (shown) => shown.length === 2);
     } else yield* promise(() => sessionRow(window, session).click());
-    const field = yield* fieldIn(window, second ? 1 : 0);
+    const field = fieldOf(window, session);
     yield* promise(() => field.click());
     yield* promise(() => page.keyboard.type("half a thought"));
     return window;
@@ -95,8 +78,9 @@ const typedInTheNewTab = (window: Window) =>
       { text: "half a thought", focused: false },
       { text: "found", focused: true },
     ]);
-    yield* promise(() => panel(window, 0).getByRole("tab").first().click());
-    const first = window.page.locator("[data-message-field]").first();
+    const first = fieldOf(window, session);
+    const sessionTab = yield* tabShowing(window, first);
+    yield* promise(() => sessionTab.click());
     yield* settled(
       promise(() => first.isVisible()),
       (visible) => visible,
@@ -192,7 +176,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const window = yield* withHalfAThought(true);
         yield* press(window, mod("n"));
-        const field = yield* fieldIn(window, 0);
+        const field = fieldOf(window, other);
         yield* promise(() => field.click());
         yield* settled(panels(window), (shown) => shown[1]?.length === 2, "20 seconds");
         yield* promise(() => window.page.waitForTimeout(1_000));

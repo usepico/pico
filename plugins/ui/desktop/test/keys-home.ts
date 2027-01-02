@@ -4,7 +4,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Window } from "./electron.ts";
-import { launch, openFromMenu, panel as panelIn, panels, promise } from "./layout-window.ts";
+import type { Locator } from "playwright";
+import { launch, onlyPanel, openFromMenu, panels, promise, tabIn } from "./layout-window.ts";
 import {
   FirstParty,
   picoHomeWith,
@@ -172,10 +173,19 @@ export const leftToBrowser = ({ page }: Window, key: string) =>
     }, key),
   );
 
-export const plus = (window: Window, n = 0) =>
-  panelIn(window, n).getByRole("button", { name: "Open a tab" });
+export const plus = (window: Window, group: Locator = onlyPanel(window)) =>
+  group.getByRole("button", { name: "Open a tab" });
 
-export const openTab = (window: Window, entry: string) => openFromMenu(window, 0, entry);
+// The text of each element that shows a notice of keys-ui. There are two, hidden and empty while none shows.
+export const noticeTexts = ({ page }: Window) =>
+  promise(async () => {
+    const texts = await page.getByTestId("keys-ui/notice").allTextContents();
+    if (texts.length === 0) throw new Error("the window draws no element for keys-ui notices");
+    return texts;
+  });
+
+export const openTab = (window: Window, entry: string, group?: Locator) =>
+  openFromMenu(window, entry, undefined, group);
 
 // What has the focus, by its tag, or by role=textbox for the message field, and its label.
 export const focused = ({ page }: Window) =>
@@ -193,8 +203,7 @@ export const show = (window: Window) =>
 
 export const message = ({ page }: Window) => page.getByRole("textbox", { name: "Message" });
 
-export const tabHeader = (window: Window, title: string) =>
-  panelIn(window, 0).getByRole("tab", { name: title, exact: true });
+export const tabHeader = tabIn;
 
 // A row of the shortcut list written with Ctrl as another system writes it: a Mac has Command for Mod
 // and ⌃⇥ for Ctrl+Tab.

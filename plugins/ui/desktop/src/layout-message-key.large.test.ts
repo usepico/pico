@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { Locator, Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp } from "../test/electron.ts";
 import {
@@ -15,8 +16,26 @@ import {
   show,
   tabHeader,
 } from "../test/keys-home.ts";
-import { fieldValue, newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
+import {
+  fieldValue,
+  newSpace,
+  panels,
+  promise,
+  sessionRow,
+  settled,
+  spaces,
+} from "../test/layout-window.ts";
+import { emptyPanel, panelWith } from "../test/panel-with.ts";
 import { FirstParty, saying } from "../test/pico.ts";
+
+const fieldOf = (page: Page, id: string) =>
+  page.locator(`section[aria-label="Session ${id}"] [data-message-field][aria-label="Message"]`);
+
+const on = (field: Locator) =>
+  settled(
+    promise(() => field.evaluate((element) => element === document.activeElement)),
+    (is) => is,
+  );
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
@@ -38,17 +57,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        yield* promise(() =>
-          page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator(`[title$="${session}"] > button`)
-            .click(),
-        );
+        yield* promise(() => sessionRow(window, session).click());
         yield* settled(
           promise(() => message(window).isVisible()),
           (is) => is,
         );
-        for (const entry of ["Automations", "Settings"]) yield* openTab(window, entry);
+        for (const entry of ["Automations", "Settings"])
+          yield* openTab(window, entry, panelWith(window, "Sessions"));
         expect(yield* show(window)).toBe("Sessions, Automations, Settings * | New session *");
         const wait = promise(() => page.waitForTimeout(500));
         const inField = settled(
@@ -139,8 +154,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        const row = (id: string) =>
-          page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${id}"] > button`);
+        const row = (id: string) => sessionRow(window, id);
         yield* promise(() => row(ids[0]).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
@@ -155,25 +169,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
               ].map((field) => [...field.children].map((line) => line.textContent).join("\n")),
             ),
           );
-        const on = (n: number) =>
-          settled(
-            promise(() =>
-              page.evaluate(
-                (at) =>
-                  document.activeElement ===
-                  document.querySelectorAll('[data-message-field][aria-label="Message"]')[at],
-                n,
-              ),
-            ),
-            (is) => is,
-          );
+        const [first, second] = [fieldOf(page, ids[0]), fieldOf(page, ids[1])];
 
         yield* press(window, mod("1"));
-        yield* on(0);
+        yield* on(first);
         yield* promise(() => page.keyboard.type("hello"));
         expect(yield* fields()).toStrictEqual(["hello", ""]);
         yield* press(window, mod("2"));
-        yield* on(1);
+        yield* on(second);
         yield* promise(() => page.keyboard.type("dock"));
         expect(yield* fields()).toStrictEqual(["hello", "dock"]);
       }).pipe(Effect.scoped),
@@ -198,28 +201,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        const row = (id: string) =>
-          page.getByRole("navigation", { name: "Sessions" }).locator(`[title$="${id}"] > button`);
+        const row = (id: string) => sessionRow(window, id);
         yield* promise(() => row(ids[0]).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         yield* promise(() => row(ids[1]).click({ modifiers: ["ControlOrMeta"] }));
         yield* settled(panels(window), (shown) => shown[1]?.length === 2);
-        const fields = page.locator('[data-message-field][aria-label="Message"]');
-        const on = (n: number) =>
-          settled(
-            promise(() =>
-              page.evaluate(
-                (at) =>
-                  document.activeElement ===
-                  document.querySelectorAll('[data-message-field][aria-label="Message"]')[at],
-                n,
-              ),
-            ),
-            (is) => is,
-          );
+        const first = fieldOf(page, ids[0]);
+        const second = fieldOf(page, ids[1]);
         // The selection of the first field as offsets into its text, anchor and focus.
         const selection = promise(() =>
-          fields.nth(0).evaluate((element) => {
+          first.evaluate((element) => {
             const lines = [...element.children];
             const offsetOf = (node: Node | null, offset: number) => {
               const at = lines.findIndex((line) => line.contains(node));
@@ -239,14 +230,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
 
         yield* press(window, mod("1"));
-        yield* on(0);
+        yield* on(first);
         yield* promise(async () => {
           await page.keyboard.type("one");
           await page.keyboard.press("Shift+Enter");
           await page.keyboard.type("two");
           await page.keyboard.press("Shift+Enter");
           await page.keyboard.type("three");
-          await fields.nth(0).evaluate((element) => {
+          await first.evaluate((element) => {
             const [first, , last] = [...element.children].map((line) => line.firstChild);
             getSelection()?.setBaseAndExtent(first as Node, 2, last as Node, 3);
           });
@@ -254,17 +245,17 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* selection).toStrictEqual([2, 11]);
 
         yield* press(window, mod("2"));
-        yield* on(1);
+        yield* on(second);
         yield* press(window, mod("1"));
-        yield* on(0);
+        yield* on(first);
         expect(yield* selection).toStrictEqual([2, 11]);
 
         yield* promise(() => page.evaluate(() => (document.activeElement as HTMLElement).blur()));
         yield* press(window, mod("l"));
-        yield* on(0);
+        yield* on(first);
         expect(yield* selection).toStrictEqual([2, 11]);
         yield* promise(() => page.keyboard.type("X"));
-        expect(yield* fieldValue(fields.nth(0))).toBe("onXee");
+        expect(yield* fieldValue(first)).toBe("onXee");
       }).pipe(Effect.scoped),
     240_000,
   );
@@ -285,12 +276,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openTab(window, "Sessions");
-        yield* promise(() =>
-          page
-            .getByRole("navigation", { name: "Sessions" })
-            .locator(`[title$="${session}"] > button`)
-            .click(),
-        );
+        yield* promise(() => sessionRow(window, session).click());
         yield* settled(panels(window), (shown) => shown.length === 2);
         const count = Effect.map(
           script("pico/transcript/list", {}),
@@ -309,7 +295,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* count).toBe(sessions);
 
         // A run that ends while another field has the focus leaves it there.
-        yield* openTab(window, "Settings");
+        yield* openTab(window, "Settings", emptyPanel(window));
         yield* promise(() => page.getByRole("button", { name: "Space 1", exact: true }).dblclick());
         yield* promise(() => page.keyboard.type("dock"));
         const typing = yield* focused(window);

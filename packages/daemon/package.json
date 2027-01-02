@@ -7,6 +7,7 @@
     "./api": "./src/api.ts",
     "./exit-code": "./src/exit-code.ts",
     "./plugin": "./src/restart.ts",
+    "./restricted-preset": "./src/restricted-preset.ts",
     "./start-refused": "./src/start-refused.ts",
     "./plugins-off": "./src/plugins-off.ts",
     "./plugins-off-text": "./src/plugins-off-text.ts",

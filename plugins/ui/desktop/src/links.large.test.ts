@@ -265,7 +265,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home);
         yield* openReply(window, send);
         yield* promise(() =>
-          tabIn(window, 0, "Sessions")
+          tabIn(window, "Sessions")
             .getByRole("button", { name: /^Close/u })
             .click(),
         );

@@ -72,8 +72,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = (name: string) =>
           Effect.andThen(
             promise(() => demo.click()),
@@ -96,7 +96,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const closeNamed = (name: string) =>
           promise(() =>
-            tabIn(window, 0, name)
+            tabIn(window, name)
               .getByRole("button", { name: /^Close/u })
               .click(),
           );
@@ -322,8 +322,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = (name: string) =>
           Effect.andThen(
             promise(() => demo.click()),
@@ -361,7 +361,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => page.getByText(away).count())).toBe(0);
         yield* daemon.stop;
         yield* promise(() => awayInView.waitFor({ timeout: 10_000 }));
-        yield* promise(() => tabIn(window, 0, "seen.txt").click());
+        yield* promise(() => tabIn(window, "seen.txt").click());
         yield* promise(() => body("seen.txt").getByText("seen text").waitFor());
         yield* promise(() => awayInView.waitFor({ timeout: 10_000 }));
         yield* closeTab(window, body("seen.txt"));
@@ -443,8 +443,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const press = (name: string) =>
           Effect.andThen(
             promise(() => demo.click()),
@@ -515,8 +515,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.brokenCopies), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        const demo = tabIn(window, 0, "me/files-demo/demo");
+        yield* openFromMenu(window, "me/files-demo/demo");
+        const demo = tabIn(window, "me/files-demo/demo");
         const open = Effect.andThen(
           promise(() => demo.click()),
           promise(() => page.getByRole("button", { name: "notes.txt", exact: true }).click()),

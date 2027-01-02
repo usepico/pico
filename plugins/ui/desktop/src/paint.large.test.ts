@@ -4,7 +4,15 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { picoHome } from "@usepico/ui-page/testing";
 import { BuiltApp, pixelOf, shownOnLinux } from "../test/electron.ts";
-import { boxOf, launch, newSpace, panel, panels, promise, settled } from "../test/layout-window.ts";
+import {
+  boxOf,
+  launch,
+  newSpace,
+  onlyPanel,
+  panels,
+  promise,
+  settled,
+} from "../test/layout-window.ts";
 import { Fixtures, startPico } from "../test/plugins.ts";
 
 layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
@@ -65,7 +73,7 @@ layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
         yield* shownOnLinux(window);
         yield* promise(() => page.setViewportSize({ width: 1000, height: 700 }));
         yield* settled(panels(window), (shown) => shown.length === 1);
-        const box = yield* boxOf(panel(window, 0));
+        const box = yield* boxOf(onlyPanel(window));
         const [left, top] = [Math.round(box.x), Math.round(box.y)];
         const [right, bottom] = [left + Math.round(box.width), top + Math.round(box.height)];
         const centre = [Math.round((left + right) / 2), Math.round((top + bottom) / 2)] as const;

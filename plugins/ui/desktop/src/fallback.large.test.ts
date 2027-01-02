@@ -24,8 +24,8 @@ const fallbacksOf = (feature: string) =>
     yield* startPico(home, serverDir, [ui, fallbackUi]);
     const window = yield* launch(home, yield* tempDir);
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, feature);
-    const tab = yield* shownIn(window, 0);
+    yield* openFromMenu(window, feature);
+    const tab = yield* shownIn(window);
     const texts = promise(() =>
       tab
         .getByTestId("acme/fallback-ui/fallbacks")

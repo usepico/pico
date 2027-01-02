@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon, Drafts with what they hold, DraftWorkspace, noWorkspace, Entries with its states, FirstOpen, FolderDialog, Layout, Links, NewTab, NewTabRequests, OpenFile, OpenLink, PanelId, TabPlace, Tabs, isBlank, isEmpty, isMod, isSending, startEdit, cancelEdit, Icons, icon, Theme, UiHook, UiPlugin and draftTitle as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
     "Arrivals",
     "Copies",
@@ -29,6 +29,7 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon,
     "OpenFile",
     "OpenLink",
     "PanelId",
+    "TabPlace",
     "Tabs",
     "Theme",
     "UiHook",
@@ -59,6 +60,7 @@ it("gives a plugin's front-end code Arrivals, arrivingAttribute, Copies, Daemon,
   expect(Client.NewTabRequests.key).toBe("pico/ui/NewTabRequests");
   expect(Client.Layout.key).toBe("pico/ui/Layout");
   expect(Client.Tabs.key).toBe("pico/ui/Tabs");
+  expect(Client.TabPlace.key).toBe("pico/ui/TabPlace");
   expect(Client.UiPlugin.Loaded.key).toBe("pico/ui/Loaded");
 });
 

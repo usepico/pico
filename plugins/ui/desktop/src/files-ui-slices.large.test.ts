@@ -35,8 +35,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shownOnLinux(window);
         const { page } = window;
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "me/files-demo/demo");
-        yield* promise(() => tabIn(window, 0, "me/files-demo/demo").click());
+        yield* openFromMenu(window, "me/files-demo/demo");
+        yield* promise(() => tabIn(window, "me/files-demo/demo").click());
         yield* promise(() => page.getByRole("button", { name: "Long", exact: true }).click());
         const pane = page.locator(
           '[role=region][tabindex="0"][aria-label="long.ts"] >> visible=true',

@@ -30,6 +30,12 @@ The page hands a view a new `file` whenever the file changes. A view that keys i
 - Keep the bytes on screen while the next version loads, and never show another path's.
 - When you make an object URL from them, revoke it when the bytes change and when the tab closes.
 
+## Keep the reader's place
+
+The element around a `FileViewer.text` view scrolls, and the tab keeps how far its reader scrolled it for each view and file, with the block in view. A view writes no code for it, and keeps its blocks as children of one element, in reading order, so that the place survives content that loads above it.
+
+A view that scrolls inside itself, as a frame does, reads `top`, the pixels its reader left it at, and starts there. Each time it scrolls, it calls `Scrolled.emit(element, top)` from `@usepico/files-ui/api` on one of its elements, and sends none for its own restore.
+
 ## Subscriptions
 
 A view that holds a subscription of its own stops it while its tab is hidden, as `FileViewer.directory` does.

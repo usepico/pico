@@ -193,7 +193,7 @@ const pickTree = (window: Window) =>
     await entry.evaluate((item) => (item as HTMLElement).click());
   });
 
-const openTab = (window: Window, feature: string) => openFromMenu(window, 0, feature);
+const openTab = (window: Window, feature: string) => openFromMenu(window, feature);
 
 const conversationOf = (window: Window, session: string) =>
   window.page.locator(`section[aria-label="Session ${session}"]`);
@@ -309,7 +309,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           .map((tab) => tab.replace(/ \*$/u, ""))
           .filter((tab) => tab !== "Sessions");
         expect(others).toHaveLength(1);
-        yield* promise(() => tabIn(window, 0, others[0] ?? "").click());
+        yield* promise(() => tabIn(window, others[0] ?? "").click());
         yield* markIs(window, live, null);
 
         yield* press(window.page.getByRole("button", { name: "New Space", exact: true }));

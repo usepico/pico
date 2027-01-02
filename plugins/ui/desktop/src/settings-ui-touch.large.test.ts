@@ -34,7 +34,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
           const { page } = window;
           yield* settled(panels(window), (shown) => shown.length === 1);
-          yield* openFromMenu(window, 0, "Settings");
+          yield* openFromMenu(window, "Settings");
           yield* promise(() =>
             window.app.evaluate(
               ({ BrowserWindow }, wide) =>
@@ -173,7 +173,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* swept("settings, nothing found");
           yield* promise(() => field("find").fill(""));
 
-          yield* openFromMenu(window, 0, "Plugins");
+          yield* openFromMenu(window, "Plugins");
           yield* promise(() => field("plugin:@usepico/mermaid-ui").waitFor());
           yield* promise(() => field("plugin:@usepico/mermaid-ui").uncheck());
           yield* swept("plugins, one switched off");

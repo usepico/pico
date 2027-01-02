@@ -172,7 +172,7 @@ const firstAnswered = [
 const openS1 = (window: Window) =>
   Effect.gen(function* () {
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, tree);
+    yield* openFromMenu(window, tree);
     yield* clickSession(window, s1);
     yield* settled(panels(window), (layout) => layout.length === 2);
     yield* shownWithin(window, s1, replyTo("first"), 5_000);
@@ -583,7 +583,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           `acme/thief-ui provides ${conversation}, which is outside acme/thief-ui/, so the window leaves it out; to replace another plugin's Feature, name it in replaces`,
         ]);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, tree);
+        yield* openFromMenu(window, tree);
         yield* settled(treeShown(window), (shown) => shown.length > 0);
         expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2]]);
         yield* clickSession(window, s1);

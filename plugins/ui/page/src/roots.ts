@@ -8,12 +8,13 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
-import { Arrivals, arrivingAttribute, NewTabRequests } from "@usepico/ui/client";
+import { Arrivals, arrivingAttribute, NewTabRequests, TabPlace } from "@usepico/ui/client";
 import { makeArrivals } from "./service/arrivals.ts";
 import { CallerTab } from "./service/layout.ts";
+import { PlaceStore } from "./service/places/place-store.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { Plugin } from "./service/plugins.ts";
-import type { Tab } from "./tab.ts";
+import { identityOf, type Tab } from "./tab.ts";
 import { FeatureRoot } from "./view/feature-root.ts";
 import { Problem } from "./view/problem.ts";
 
@@ -83,6 +84,7 @@ const mounted = (
   element: HTMLElement,
   id: string,
   arrivals: ReturnType<typeof makeArrivals>,
+  place: Context.Service.Shape<typeof TabPlace>,
 ): Effect.Effect<(next: Plan) => void, never, Scope.Scope> =>
   plan._tag === "Problem"
     ? Effect.as(
@@ -112,6 +114,7 @@ const mounted = (
               Context.merge(plan.context),
               Context.add(CallerTab, id),
               Context.add(Arrivals, arrivals.of(id)),
+              Context.add(TabPlace, place),
               Context.add(NewTabRequests, Context.get(window, NewTabRequests)),
             ),
           ),
@@ -139,6 +142,7 @@ interface Shown {
 export const makeTabRoots = Effect.gen(function* () {
   const outer = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);
+  const places = yield* PlaceStore;
   const shown = new Map<string, Shown>();
   const arrivals = makeArrivals((id, on) =>
     shown.get(id)?.element.toggleAttribute(arrivingAttribute, on),
@@ -165,7 +169,10 @@ export const makeTabRoots = Effect.gen(function* () {
       const scope = yield* Scope.fork(outer, "sequential");
       const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;
       if (!held) return yield* Scope.close(scope, Exit.void);
-      const update = yield* mounted(plan, entry.element, id, arrivals).pipe(Scope.provide(scope));
+      const place = places.of(id, identityOf(entry.tab));
+      const update = yield* mounted(plan, entry.element, id, arrivals, place).pipe(
+        Scope.provide(scope),
+      );
       entry.root = {
         key: plan.key,
         mounts: plan._tag === "Show" ? plan.mounts : undefined,

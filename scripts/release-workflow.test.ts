@@ -45,6 +45,14 @@ const pullRequest = load("pull-request.yml") as {
   jobs: Record<string, Omit<Job, "strategy"> & { strategy?: { matrix: { shard: number[] } } }>;
 };
 
+const setupSteps = (
+  Bun.YAML.parse(
+    readFileSync(join(workflowsDir, "..", "actions", "setup", "action.yml"), "utf8"),
+  ) as {
+    runs: { steps: ReadonlyArray<{ if?: string; run?: string }> };
+  }
+).runs.steps;
+
 const steps = Object.values(release.jobs).flatMap((job) => job.steps);
 
 describe("release workflow", () => {
@@ -170,6 +178,17 @@ describe("release workflow", () => {
         expect(step.with?.["persist-credentials"]).toBe(false);
     }
     for (const step of steps) expect(step.run ?? "").not.toContain("${{");
+  });
+
+  it("downloads the WebKit packages on Linux only, and installs WebKit on every system", () => {
+    const download = setupSteps.filter((step) => (step.run ?? "").includes("apt-get"));
+    expect(download).toHaveLength(1);
+    expect(download[0]?.if).toContain("runner.os == 'Linux'");
+    const install = setupSteps.filter((step) =>
+      (step.run ?? "").includes("install --with-deps webkit"),
+    );
+    expect(install).toHaveLength(1);
+    expect(install[0]?.if).not.toContain("runner.os");
   });
 
   it("restores the cache of every mutant shard in each shard", () => {

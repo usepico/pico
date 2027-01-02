@@ -1114,3 +1114,23 @@ file = 'scripts/release/nightly.ts'
 find = 'const digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
 replace = 'const digest = uploaded(source, name)?.digest;'
 catcher = { test = 'scripts/release/nightly.test.ts', title = "nightly.ts > replaces an installer whose digest GitHub reports as null" }
+
+[[mutant]]
+id = "setup: the WebKit packages are downloaded on every system"
+file = '.github/actions/setup/action.yml'
+find = "inputs.webkit == 'true' && runner.os == 'Linux'"
+replace = "inputs.webkit == 'true'"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }
+
+[[mutant]]
+id = "setup: WebKit is installed on Linux only"
+file = '.github/actions/setup/action.yml'
+find = """
+    - if: inputs.webkit == 'true'
+      shell: bash
+      run: bun run"""
+replace = """
+    - if: inputs.webkit == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: bun run"""
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }

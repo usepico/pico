@@ -347,4 +347,27 @@ describe("a draft that moves to another id", () => {
         expect((yield* next.drafts.of(s1)).session).toBe(s2);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "leaves no row on the device when the draft was emptied while its move was written",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts } = window;
+        yield* drafts.update(s1, typed("first"));
+        yield* window.written;
+        const busy = yield* Deferred.make<void>();
+        yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        const moving = yield* Effect.forkChild(drafts.move(s1, s2));
+        yield* window.stored;
+        yield* drafts.update(s1, typed(""));
+        yield* Deferred.succeed(busy, undefined);
+        yield* Fiber.join(moving);
+        yield* window.written;
+        expect(yield* window.rows).toStrictEqual([]);
+        expect(yield* allOf(yield* openDrafts(file))).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
 });

@@ -22,7 +22,7 @@ export interface Box {
   readonly height: number;
 }
 
-export type Align = "start" | undefined;
+type Align = "start" | undefined;
 
 // Where a row is put in the view: by an Align, or with its top that many px above the view's top.
 export type Aim = Align | { readonly offset: number };

@@ -18,7 +18,7 @@ const following = 1;
 
 // The place of the view now, or null while there is no row to name. The row is the first that reaches
 // below the top of the view, or the nearest row before it with a seq.
-export const placeOf = (scroller: HTMLElement): Kept | null => {
+const placeOf = (scroller: HTMLElement): Kept | null => {
   if (scroller.querySelector("[data-seqs]") === null) return null;
   if (Math.abs(scroller.scrollTop) <= following) return { atEnd: true };
   const rows = rowsOf(scroller);
@@ -46,11 +46,6 @@ export const earlierRow = (scroller: HTMLElement, seq: number): HTMLElement | nu
 // The top-level row that lists the seq.
 export const listingRow = (scroller: HTMLElement, seq: number): HTMLElement | null =>
   rowsOf(scroller).find((row) => row.dataset["seqs"]?.split(" ").includes(String(seq))) ?? null;
-
-export interface Keeping {
-  readonly last: () => Kept;
-  readonly soon: () => void;
-}
 
 // Keeps the place of the view in the tab's TabPlace, once per frame after the view scrolls or its boxes
 // change size, but not while `frozen`, not without size, not detached, and not before a row can be named.
@@ -97,5 +92,5 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
           removeEventListener("beforeunload", look);
         }),
     );
-    return { last: () => last, soon } satisfies Keeping;
+    return { last: () => last, soon };
   });

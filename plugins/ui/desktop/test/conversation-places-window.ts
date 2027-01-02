@@ -3,7 +3,6 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { Page } from "playwright";
 import { drawn, plain } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import type { TranscriptApi } from "@usepico/transcript/api";
@@ -20,7 +19,7 @@ const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
 export const turns = 120;
 const base32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-export const inputId = (n: number) =>
+const inputId = (n: number) =>
   `01KDVDNAZ9GMVY4WD7SY5W${[3, 2, 1, 0].map((at) => base32[(n >> (5 * at)) & 31]).join("")}`;
 
 const reply = (text: string, extra: ReadonlyArray<Schema.Json> = []): NewEntry => ({
@@ -37,7 +36,7 @@ const reply = (text: string, extra: ReadonlyArray<Schema.Json> = []): NewEntry =
 
 // Turn n is a question and an answer with a paragraph and a code block; every eighth has a step between
 // them, and turn 5 has a picture that loads late.
-export const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => [
+const turn = (n: number, web: string, word: string): ReadonlyArray<NewEntry> => [
   {
     kind: "input",
     key: inputId(n),
@@ -68,7 +67,7 @@ export const turn = (n: number, web: string, word: string): ReadonlyArray<NewEnt
   { kind: "run-end", data: { _tag: "Done" } },
 ];
 
-export const entriesOf = (web: string, word = "Question"): ReadonlyArray<NewEntry> =>
+const entriesOf = (web: string, word = "Question"): ReadonlyArray<NewEntry> =>
   Array.from({ length: turns }, (_, n) => turn(n, web, word)).flat();
 
 // A web server that answers the picture after a pause, each time it is asked.
@@ -154,7 +153,7 @@ export interface Stand {
 
 // Where the reader is: the row at the top of the view and the distance of its top from the view's top. It
 // reads rows that a browser skips for being far from the view at the size it gives them now.
-export const standing = (window: Window) =>
+const standing = (window: Window) =>
   promise(() =>
     scrollerOf(window).evaluate((scroller): Stand | null => {
       const view = scroller.getBoundingClientRect().top;
@@ -218,13 +217,24 @@ export const scrollToSeq = (window: Window, seq: number) =>
     return yield* still(window);
   });
 
+// Waits until the conversation that is shown has a row.
+export const rowsDrawn = ({ page }: Window) =>
+  promise(() =>
+    page.waitForFunction(
+      () =>
+        document.querySelector(
+          'section[aria-label^="Session "] [aria-label="Conversation"] [data-seqs]',
+        ) !== null,
+      null,
+      { timeout: 20_000 },
+    ),
+  );
+
 export const reload = (window: Window) =>
   Effect.gen(function* () {
     yield* promise(() => window.page.reload());
     yield* settled(panels(window), (shown) => shown.length === 2, "20 seconds");
-    yield* promise(() =>
-      scrollerOf(window).locator("[data-seqs]").first().waitFor({ timeout: 20_000 }),
-    );
+    yield* rowsDrawn(window);
   });
 
 // Adds `count` turns to the conversation, as messages that come while the window is closed or open do.
@@ -240,9 +250,7 @@ export const restart = (ctx: Effect.Success<typeof setup>, window: Window) =>
     yield* quit(window);
     const again = yield* ctx.launch();
     yield* settled(panels(again), (shown) => shown.length === 2, "20 seconds");
-    yield* promise(() =>
-      scrollerOf(again).locator("[data-seqs]").first().waitFor({ timeout: 20_000 }),
-    );
+    yield* rowsDrawn(again);
     return again;
   });
 
@@ -267,9 +275,6 @@ export const seqBefore = (window: Window, seq: number) =>
       return at <= 0 ? null : Number(rows[at - 1]?.dataset["seqs"]?.split(" ")[0]);
     }, seq),
   );
-
-export const near = (a: Stand | null, b: Stand | null, within = 2) =>
-  a !== null && b !== null && a.seq === b.seq && Math.abs(a.top - b.top) <= within;
 
 // The top of the row that lists the seq, from the top of the view; NaN while it is not drawn.
 export const topOfSeq = (window: Window, seq: number) =>
@@ -299,8 +304,6 @@ export const shownAt = (window: Window, wanted: Stand) =>
     expect(Math.abs(top - wanted.top)).toBeLessThanOrEqual(2);
     return quiet;
   });
-
-export type { Page };
 
 export const s2 = "01KDVDNA006WS0A7AS7VS2T4S2";
 

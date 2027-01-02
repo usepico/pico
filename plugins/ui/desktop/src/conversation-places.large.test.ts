@@ -1,4 +1,4 @@
-// @effect-diagnostics globalJsonInEffect:off
+// @effect-diagnostics globalJsonInEffect:off globalTimers:off
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,6 +9,7 @@ import {
   append,
   belowView,
   reload,
+  rowsDrawn,
   restart,
   still,
   wheelBy,
@@ -75,11 +76,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* append(ctx, turns, 5);
         const later = yield* ctx.launch();
         yield* settled(panels(later), (shown) => shown.length === 2, "20 seconds");
-        yield* promise(() => scrollerOf(later).getByText("Answer 4").last().waitFor());
+        yield* promise(() =>
+          scrollerOf(later)
+            .getByText(`Answer ${turns + 4}`, { exact: true })
+            .waitFor(),
+        );
         yield* settled(belowView(later), (below) => below <= 1, "20 seconds");
         expect((yield* still(later)).scrollTop).toBe(0);
         yield* append(ctx, turns + 5, 1);
-        yield* promise(() => scrollerOf(later).getByText("Answer 5").last().waitFor());
+        yield* promise(() =>
+          scrollerOf(later)
+            .getByText(`Answer ${turns + 5}`, { exact: true })
+            .waitFor(),
+        );
         yield* settled(belowView(later), (below) => below <= 1, "20 seconds");
       }).pipe(Effect.scoped),
     400_000,
@@ -96,10 +105,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* append(ctx, turns, 5);
         const window = yield* ctx.launch();
         yield* settled(panels(window), (shown) => shown.length === 2, "20 seconds");
-        yield* promise(() => scrollerOf(window).getByText("Answer 4").last().waitFor());
+        yield* promise(() =>
+          scrollerOf(window)
+            .getByText(`Answer ${turns + 4}`, { exact: true })
+            .waitFor(),
+        );
         yield* shownAt(window, left);
         yield* append(ctx, turns + 5, 1);
-        yield* promise(() => scrollerOf(window).getByText("Answer 5").last().waitFor());
+        yield* promise(() =>
+          scrollerOf(window)
+            .getByText(`Answer ${turns + 5}`, { exact: true })
+            .waitFor(),
+        );
         yield* Effect.sleep("500 millis");
         yield* shownAt(window, left);
       }).pipe(Effect.scoped),
@@ -168,9 +185,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           } | null;
           if (unloaded === null || unloaded.gap > 50) continue;
           counted++;
-          yield* promise(() =>
-            scrollerOf(window).locator("[data-seqs]").first().waitFor({ timeout: 20_000 }),
-          );
+          yield* rowsDrawn(window);
           yield* shownAt(window, unloaded);
         }
         expect(counted).toBe(5);

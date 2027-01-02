@@ -1805,25 +1805,25 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrol
 [[mutant]]
 id = 'conversation-ui: a place seen twice does not scroll again'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '''        release();
-        const { seq, align } = place.value;'''
-replace = '''        if (held !== null) return;
-        release();
-        const { seq, align } = place.value;'''
+find = '''    const want = (next: Wanted) => {
+      release();'''
+replace = '''    const want = (next: Wanted) => {
+      if (held !== null) return;
+      release();'''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
 id = 'conversation-ui: a place whose row was taken back keeps the conversation waiting'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '} else if (outcome === "drop") release();'
-replace = '} else if (outcome === "drop") void 0;'
+find = 'else if (gone) release();'
+replace = 'else if (gone) void 0;'
 catcher = { test = 'plugins/ui/desktop/src/history-ui.large.test.ts', harness = 'vitest-large', title = "settles on a session deleted after the search, and on a message a rewind hid, with no page left loading" }
 
 [[mutant]]
 id = 'conversation-ui: a row not drawn yet is not waited for'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'wanted = { seq, align };'
-replace = 'wanted = rowOf(scroller, seq) === null ? null : { seq, align };'
+find = '      wanted = next;'
+replace = '      wanted = rowOf(scroller, next.seq) === null ? null : next;'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "waits for a row that is not drawn yet and goes to it once it is, from the same place" }
 
 [[mutant]]
@@ -2745,7 +2745,7 @@ catcher = { test = 'plugins/conversation-ui/src/sides.test.ts', title = "is the 
 [[mutant]]
 id = 'conversation-ui: a jump with align start centers the row'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
-find = 'align === "start"'
+find = 'aim === "start"'
 replace = 'false'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
 
@@ -2759,10 +2759,10 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with 
 [[mutant]]
 id = 'conversation-ui: a jump without align stops centering'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
-find = '''    : row.height >= view.height
-      ? row.top - view.top
-      : row.top + row.height / 2 - (view.top + view.height / 2);'''
-replace = '''    : row.top - view.top;'''
+find = '''      : row.height >= view.height
+        ? row.top - view.top
+        : row.top + row.height / 2 - (view.top + view.height / 2);'''
+replace = '''      : row.top - view.top;'''
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrolls the row of that seq to the middle of the view and marks it for 2.2 s, and does so again when the same place comes again" }
 
 [[mutant]]
@@ -2775,14 +2775,14 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "names
 [[mutant]]
 id = 'conversation-ui: a place that gets align start centers the row'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = 'placeRow(row, align);'
-replace = 'placeRow(row, undefined);'
+find = '      placeRow(row, aim);'
+replace = '      placeRow(row, undefined);'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
 
 [[mutant]]
 id = 'conversation-ui: a held row with align start is kept in the middle'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'boxOf(scroller), rowAlign)'
+find = 'boxOf(scroller), rowAim)'
 replace = 'boxOf(scroller))'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "with align start puts the row 8 px below the top of the view and keeps it there, and names the held row on the scroller until the person scrolls" }
 
@@ -3441,8 +3441,8 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes
 id = 'conversation-ui: a new place does not forget the press, so a later message takes the view to the end'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = """        lastPressHere = false;
-        release();"""
-replace = """        release();"""
+        want("""
+replace = """        want("""
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "takes the view to the end for a message that appears after a press in the conversation, and not after the person scrolled or a new place came since" }
 
 [[mutant]]
@@ -3648,3 +3648,80 @@ find = '''.attr("data-testid", "conversation-ui/notice-first-line")
 replace = '''.attr("data-testid", "conversation-ui/notice-first-line")
             .children(""),'''
 catcher = { test = 'plugins/conversation-ui/src/notice-row.test.ts', title = "shows the first line, opens and closes the rest exactly as sent, and tells a screen reader which" }
+
+[[mutant]]
+id = 'conversation-ui: the kept place is stored while its row is being restored'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = 'if (frozen() || !scroller.isConnected'
+replace = 'if (!scroller.isConnected'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there" }
+
+[[mutant]]
+id = 'conversation-ui: a view without size keeps a place'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = ' || scroller.getBoundingClientRect().height === 0)'
+replace = ')'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the place back when the element is attached again, and keeps nothing while it has no size" }
+
+[[mutant]]
+id = 'conversation-ui: a view at its end keeps a row'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = 'Math.abs(scroller.scrollTop) <= following'
+replace = 'Math.abs(scroller.scrollTop) <= -1'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there" }
+
+[[mutant]]
+id = 'conversation-ui: the place is not kept when the page unloads'
+file = 'plugins/conversation-ui/src/ui/scroll/kept.ts'
+find = '        addEventListener("beforeunload", look);'
+replace = '        void look;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "keeps the place at once when the page unloads" }
+
+[[mutant]]
+id = 'conversation-ui: a kept row that was replaced is not looked for again'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'else if (restoring !== null) want(restoring);'
+replace = 'else if (restoring !== null) void 0;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "looks for the kept row again when the element that held it is replaced" }
+
+[[mutant]]
+id = 'conversation-ui: a kept row that is gone leaves the view at the end'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'const nearest = gone && kept ? earlierRow(scroller, seq) : null;'
+replace = 'const nearest = gone && kept ? earlierRow(scroller, seq - 1_000_000) : null;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "stands at the nearest earlier row when the kept row is gone, and at the end when none is earlier, without waiting" }
+
+[[mutant]]
+id = 'conversation-ui: the kept place is not taken when the view mounts'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (!first.atEnd) want('
+replace = 'if (!first.atEnd && first.offset > 1e9) want('
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there" }
+
+[[mutant]]
+id = 'conversation-ui: the kept place is not taken when the element is attached again'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'else if (wanted === null && !at.atEnd)'
+replace = 'else if (false && !at.atEnd)'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the place back when the element is attached again, and keeps nothing while it has no size" }
+
+[[mutant]]
+id = 'conversation-ui: a jump keeps its place only after the person scrolls'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '        keep.soon();'
+replace = '        void keep;'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "lets a jump that comes win over the kept place, and keeps the place it took the view to" }
+
+[[mutant]]
+id = 'conversation-ui: a kept offset is measured below the top of the view'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = 'row.top - (view.top - aim.offset)'
+replace = 'row.top - (view.top + aim.offset)'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "puts a row with its top 40 px above the view's top and keeps it there while rows above and below grow, and writes nothing while the view has no size" }
+
+[[mutant]]
+id = 'conversation-ui: a held row is corrected while the view has no size'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (scroller.getBoundingClientRect().height === 0) return null;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "puts a row with its top 40 px above the view's top and keeps it there while rows above and below grow, and writes nothing while the view has no size" }

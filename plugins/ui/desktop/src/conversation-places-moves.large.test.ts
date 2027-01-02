@@ -4,12 +4,14 @@ import * as Layer from "effect/Layer";
 import { BuiltApp } from "../test/electron.ts";
 import { newSpace, promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
+import { stepsRowWith, toolResultSeq } from "../test/steps-row.ts";
 import {
   belowView,
   framesOf,
   recordFrames,
   reload,
-  scrollerOf,
+  s1,
+  rowsDrawn,
   scrollToSeq,
   scrollUp,
   setup,
@@ -81,11 +83,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps the place after a step button opened its detail",
     () =>
       Effect.gen(function* () {
-        const { window } = yield* setup;
-        yield* scrollToSeq(window, 40);
-        const button = scrollerOf(window)
-          .locator('[data-type="pico/conversation-ui/steps"] button[aria-expanded="false"]')
-          .last();
+        const { window, script } = yield* setup;
+        const seq = yield* toolResultSeq(script, s1, 6);
+        yield* scrollToSeq(window, seq);
+        const button = stepsRowWith(window, seq).locator('button[aria-expanded="false"]');
         yield* promise(() => button.scrollIntoViewIfNeeded());
         yield* promise(() => button.click());
         yield* Effect.sleep("1500 millis");
@@ -108,7 +109,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => window.page.reload());
         yield* Effect.sleep("2 seconds");
         yield* promise(() => spaceTitle(window, 1).click());
-        yield* promise(() => scrollerOf(window).locator("[data-seqs]").first().waitFor());
+        yield* rowsDrawn(window);
         yield* shownAt(window, left);
       }).pipe(Effect.scoped),
     400_000,

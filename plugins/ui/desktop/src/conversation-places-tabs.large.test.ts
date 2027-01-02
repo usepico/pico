@@ -10,6 +10,7 @@ import { FirstParty } from "../test/pico.ts";
 import {
   belowView,
   reload,
+  rowsDrawn,
   still,
   wheelBy,
   s1,
@@ -35,7 +36,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const show = (session: string, text: string) =>
           Effect.gen(function* () {
             yield* promise(() => sessionRow(window, session).click());
-            yield* promise(() => scrollerOf(window).getByText(text).first().waitFor());
+            yield* promise(() => scrollerOf(window).getByText(text).waitFor());
           });
         const a = yield* scrollUp(window, 900);
         yield* Effect.sleep("600 millis");
@@ -63,7 +64,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const left = yield* scrollUp(window, 900);
         yield* Effect.sleep("600 millis");
         yield* moveToNewSpace(window, "Question 0 about the harbor");
-        yield* promise(() => scrollerOf(window).locator("[data-seqs]").first().waitFor());
+        yield* rowsDrawn(window);
         yield* shownAt(window, left);
       }).pipe(Effect.scoped),
     400_000,
@@ -79,7 +80,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const title = window.page.getByRole("tab", { name: "Question 0 about the harbor" });
         yield* promise(() => title.click({ button: "middle" }));
         yield* promise(() => sessionRow(window, s1).click());
-        yield* promise(() => scrollerOf(window).locator("[data-seqs]").first().waitFor());
+        yield* rowsDrawn(window);
         yield* settled(belowView(window), (below) => below <= 1, "20 seconds");
         const second = yield* scrollUp(window, 1200);
         yield* Effect.sleep("600 millis");
@@ -90,7 +91,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           });
           await window.page.locator(".pico-menu").getByText("Reopen closed tab").click();
         });
-        yield* promise(() => scrollerOf(window).locator("[data-seqs]").first().waitFor());
+        yield* rowsDrawn(window);
         yield* shownAt(window, second);
         expect((yield* panels(window)).length).toBe(2);
       }).pipe(Effect.scoped),

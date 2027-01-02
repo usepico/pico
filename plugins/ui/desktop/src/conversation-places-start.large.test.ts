@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,7 +8,7 @@ import { FirstParty } from "../test/pico.ts";
 import {
   belowView,
   restart,
-  scrollerOf,
+  rowsDrawn,
   scrollUp,
   setup,
   shownAt,
@@ -47,7 +48,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           }),
         );
         yield* promise(() => window.page.reload());
-        yield* promise(() => scrollerOf(window).locator("[data-seqs]").first().waitFor());
+        yield* rowsDrawn(window);
         yield* Effect.sleep("3 seconds");
         expect(
           yield* promise(() =>

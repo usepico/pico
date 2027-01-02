@@ -53,7 +53,11 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
     const toEnd = glide(scroller);
-    const keep = yield* keeping(scroller, () => restoring !== null || wanted !== null, toEnd.gliding);
+    const keep = yield* keeping(
+      scroller,
+      () => restoring !== null || wanted !== null,
+      toEnd.gliding,
+    );
 
     const unmark = () => {
       stopMarking?.();

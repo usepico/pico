@@ -19,9 +19,9 @@ import {
 
 const markOf = (window: Parameters<typeof scrollerOf>[0]) =>
   promise(() =>
-    sessionRow(window, s1)
-      .first()
-      .evaluate((opener) => opener.getAttribute("data-mark")),
+    sessionRow(window, s1).evaluateAll((openers) =>
+      openers.map((opener) => opener.getAttribute("data-mark")).join(","),
+    ),
   );
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -46,7 +46,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const started = Date.now();
         const window = yield* ctx.launch();
         yield* settled(panels(window), (shown) => shown.length === 2, "20 seconds");
-        yield* promise(() => scrollerOf(window).getByText("Answer 0").last().waitFor());
+        yield* promise(() => scrollerOf(window).getByText("Answer 0", { exact: true }).waitFor());
         yield* settled(topOfSeq(window, earlier ?? 0), (top) => Math.abs(top) <= 2, "20 seconds");
         expect(Date.now() - started).toBeLessThan(9_000);
         yield* Effect.sleep("500 millis");
@@ -70,7 +70,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* append(ctx, turns, 1);
         const window = yield* ctx.launch();
         yield* settled(panels(window), (shown) => shown.length === 2, "20 seconds");
-        yield* promise(() => scrollerOf(window).getByText(`Answer ${turns}`).last().waitFor());
+        yield* promise(() =>
+          scrollerOf(window).getByText(`Answer ${turns}`, { exact: true }).waitFor(),
+        );
         yield* settled(
           promise(() => scrollerOf(window).getAttribute("data-arriving")),
           (waiting) => waiting === null,
@@ -92,14 +94,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* append(ctx, turns, 5);
         const window = yield* ctx.launch();
         yield* settled(panels(window), (shown) => shown.length === 2, "20 seconds");
-        yield* promise(() => scrollerOf(window).getByText("Answer 4").last().waitFor());
+        yield* promise(() =>
+          scrollerOf(window)
+            .getByText(`Answer ${turns + 4}`, { exact: true })
+            .waitFor(),
+        );
         yield* settled(
           topOfSeq(window, left.seq),
           (top) => Math.abs(top - left.top) <= 2,
           "20 seconds",
         );
         yield* Effect.sleep("2 seconds");
-        expect(yield* markOf(window)).toBe("unread");
+        expect(yield* markOf(window)).toMatch(/^unread(,unread)*$/u);
         expect(yield* belowView(window)).toBeGreaterThan(100);
       }).pipe(Effect.scoped),
     400_000,

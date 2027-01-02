@@ -48,7 +48,9 @@ describe("a conversation whose tab kept a place", () => {
         yield* idle;
         expect(memory.kept).toStrictEqual([]);
 
-        const rows = [...element.querySelectorAll<HTMLElement>("[data-seqs]")];
+        const rows = Array.from(
+          element.querySelectorAll("[data-seqs]"),
+        ) as unknown as Array<HTMLElement>;
         rows.forEach((row, at) => standAt(row, 40 + 40 * at));
         scroller.dispatchEvent(new Event("wheel"));
         scroll(scroller);
@@ -91,7 +93,7 @@ describe("a conversation whose tab kept a place", () => {
         scroller.dispatchEvent(new Event("wheel"));
         standAt(rowOf(element, two.seq) as HTMLElement, 60);
         scroller.scrollTo({ top: 0, behavior: "instant" });
-        const sized = scroller.getBoundingClientRect;
+        const sized = scroller.getBoundingClientRect.bind(scroller);
         scroller.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
         scroll(scroller);
         yield* idle;
@@ -194,29 +196,32 @@ describe("a conversation whose tab kept a place", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("lets a jump that comes win over the kept place", () =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      const [one, two] = [said("one"), said("two")];
-      yield* daemon.commit([one, two]);
-      const memory = store({ atEnd: false, message: one.seq, offset: 40 });
-      const { element, arrive } = yield* show(
-        daemon,
-        s1,
-        [],
-        [],
-        undefined,
-        null,
-        undefined,
-        memory.place,
-      );
-      const { scrolled } = scrollerOf(element);
-      yield* arrive({ seq: two.seq });
-      yield* settled(() => scrolled.length > 0);
-      yield* idle;
-      expect(new Set(scrolled.map(({ top }) => top))).toStrictEqual(new Set([-300]));
-      expect(rowOf(element, two.seq)?.hasAttribute("data-arrived")).toBe(true);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "lets a jump that comes win over the kept place, and keeps the place it took the view to",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const [one, two] = [said("one"), said("two")];
+        yield* daemon.commit([one, two]);
+        const memory = store({ atEnd: false, message: one.seq, offset: 40 });
+        const { element, arrive } = yield* show(
+          daemon,
+          s1,
+          [],
+          [],
+          undefined,
+          null,
+          undefined,
+          memory.place,
+        );
+        const { scrolled } = scrollerOf(element);
+        yield* arrive({ seq: two.seq });
+        yield* settled(() => scrolled.length > 0);
+        yield* idle;
+        expect(new Set(scrolled.map(({ top }) => top))).toStrictEqual(new Set([-300]));
+        expect(rowOf(element, two.seq)?.hasAttribute("data-arrived")).toBe(true);
+        yield* settled(() => memory.kept.length > 0);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("looks for the kept row again when the element that held it is replaced", () =>
@@ -232,6 +237,26 @@ describe("a conversation whose tab kept a place", () => {
       row.replaceWith(row.cloneNode(true));
       yield* settled(() => scrolled.length === 2);
       expect(scrolled[1]).toStrictEqual({ top: -60, behavior: "instant" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the place at once when the page unloads", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const [one, two] = [said("one"), said("two")];
+      yield* daemon.commit([one, two]);
+      const memory = store({ atEnd: false, message: one.seq, offset: 0 });
+      const { element } = yield* show(daemon, s1, [], [], undefined, null, undefined, memory.place);
+      const { scroller, scrolled } = scrollerOf(element);
+      yield* settled(() => scrolled.length === 1);
+      scroller.dispatchEvent(new Event("wheel"));
+      const rows = Array.from(
+        element.querySelectorAll("[data-seqs]"),
+      ) as unknown as Array<HTMLElement>;
+      rows.forEach((row, at) => standAt(row, 40 + 40 * at));
+      scroll(scroller);
+      dispatchEvent(new Event("beforeunload"));
+      expect(memory.kept).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 });

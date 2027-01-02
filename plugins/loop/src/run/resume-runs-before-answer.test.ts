@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Hooks } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { InputId, LoopApi } from "@usepico/loop/api";
 import { Seq } from "@usepico/transcript/api";
 import {
   answer,
@@ -21,7 +21,6 @@ import {
   text,
   user,
 } from "../../test/loop.ts";
-import { InputId } from "../input-id.ts";
 import { answeringLater, kinds, resumeRuns } from "../../test/resume-runs.ts";
 
 const I4 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QV");

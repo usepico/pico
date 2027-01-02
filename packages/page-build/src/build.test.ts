@@ -146,6 +146,9 @@ export default { at: [...at, ...lib.at], mode: lib.mode, same: [same(), Effect.s
           "text/javascript; charset=utf-8",
           "application/wasm",
         ]);
+        expect(new TextDecoder().decode(yield* fs.readFile(`${dir}/made.bin`))).toBe(
+          "bytes of a shell",
+        );
         const plugins = yield* run(id);
         expect(plugins["@me/paths"]?.["default"]).toStrictEqual({
           at: Array.from({ length: 7 }, () => "/"),

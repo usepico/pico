@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { respond } from "@usepico/ui-desktop/routes";
+import { openPage, respond } from "@usepico/ui-desktop/routes";
 
 type Home = Parameters<typeof respond>[1];
 
@@ -106,6 +106,44 @@ describe("respond", () => {
     expect(await Promise.all(refused.map((path) => answer(home, path)))).toStrictEqual(
       refused.map(() => none),
     );
+  });
+
+  it("does not serve the window code that a page brings, and names it by what its two files hold, whatever its page.json lists", async () => {
+    const dir = tempHome();
+    const home = at(dir);
+    const id = "0123456789ab";
+    const files = ["index.html", "main.js", "preload.cjs", "package.json"];
+    const desktop = join(dir, "page", id, "desktop");
+    mkdirSync(desktop, { recursive: true });
+    for (const name of files) writeFileSync(join(desktop, name), name);
+    writeFileSync(
+      join(dir, "page", id, "page.json"),
+      JSON.stringify({
+        id,
+        version: "v1",
+        shells: {
+          desktop: files.map((path) => ({ path, type: "text/plain", sha256: "", size: 1 })),
+          phone: [],
+        },
+      }),
+    );
+    writeCurrent(dir, id);
+    expect(await answer(home, `/${id}/index.html`)).toMatchObject({ status: 200 });
+    expect(await answer(home, `/${id}/main.js`)).toStrictEqual(none);
+    expect(await answer(home, `/${id}/preload.cjs`)).toStrictEqual(none);
+    expect(await answer(home, `/${id}/package.json`)).toStrictEqual(none);
+    const codeOf = async (of: Home) => {
+      const open = await openPage(of);
+      return open._tag === "Page" ? open.code : undefined;
+    };
+    const named = await codeOf(home);
+    expect(named).toMatch(/^[0-9a-f]{64}:[0-9a-f]{64}$/u);
+    writeFileSync(join(desktop, "main.js"), "other");
+    expect(await codeOf(home)).not.toBe(named);
+    writeFileSync(join(desktop, "main.js"), "main.js");
+    expect(await codeOf(home)).toBe(named);
+    rmSync(join(desktop, "preload.cjs"));
+    expect(await codeOf(home)).toBeUndefined();
   });
 
   it("answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run", async () => {

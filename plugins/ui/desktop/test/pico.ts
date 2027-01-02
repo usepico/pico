@@ -358,7 +358,12 @@ export const startDaemon = (
   Effect.gen(function* () {
     if (failures !== undefined) {
       yield* makeDirectory(`${home.home}/state`);
-      yield* writeFile(`${home.home}/state/failed-starts.json`, JSON.stringify({ failures }));
+      yield* writeFile(
+        `${home.home}/state/failed-starts.json`,
+        yield* Effect.orDie(
+          Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))({ failures }),
+        ),
+      );
     }
     const child = yield* Effect.acquireRelease(
       Effect.sync(() =>

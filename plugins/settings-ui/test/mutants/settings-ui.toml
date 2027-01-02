@@ -1295,6 +1295,8 @@ catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "never 
 [[mutant]]
 id = "settings-ui: the Plugins page does not say why pico runs restricted"
 file = 'plugins/settings-ui/src/ui/plugins-view.ts'
-find = '    restricted !== null &&'
-replace = '    false &&'
+find = '''    restricted !== null &&
+      h.section'''
+replace = '''    false &&
+      h.section'''
 catcher = { test = 'plugins/settings-ui/src/restricted.test.ts', title = "says why pico runs restricted once at the top, and gives a plugin that the start turned off one short line, also when pico.toml turns it off" }

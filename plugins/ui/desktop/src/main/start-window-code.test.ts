@@ -46,7 +46,7 @@ describe("the desktop app's main process with window code in the page", () => {
   const makeCurrent = (home: string, id: string) =>
     writeFileSync(
       join(home, "page", "current.json"),
-      JSON.stringify({ page: id, plugins: [], previous: null, pid: 1 }),
+      JSON.stringify({ page: id, plugins: [], restricted: null, previous: null, pid: 1 }),
     );
 
   // A home whose current page has the id and the given window code.

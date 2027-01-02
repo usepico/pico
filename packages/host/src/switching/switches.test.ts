@@ -44,6 +44,7 @@ describe("switches", () => {
             requires: [],
             enabled: true,
             enabledAtStart: true,
+            own: true,
             description: undefined,
           },
           {
@@ -52,6 +53,7 @@ describe("switches", () => {
             requires: [],
             enabled: false,
             enabledAtStart: false,
+            own: true,
             description: undefined,
           },
           {
@@ -60,6 +62,7 @@ describe("switches", () => {
             requires: undefined,
             enabled: false,
             enabledAtStart: false,
+            own: true,
             description: undefined,
           },
           {
@@ -68,6 +71,7 @@ describe("switches", () => {
             requires: [],
             enabled: true,
             enabledAtStart: true,
+            own: true,
             description: undefined,
           },
           {
@@ -76,6 +80,7 @@ describe("switches", () => {
             requires: [],
             enabled: true,
             enabledAtStart: true,
+            own: true,
             description: undefined,
           },
           {
@@ -84,6 +89,7 @@ describe("switches", () => {
             requires: ["test/counted"],
             enabled: true,
             enabledAtStart: true,
+            own: true,
             description: undefined,
           },
           {
@@ -92,6 +98,7 @@ describe("switches", () => {
             requires: [],
             enabled: true,
             enabledAtStart: true,
+            own: true,
             description: undefined,
           },
         ]);
@@ -130,6 +137,7 @@ describe("switches", () => {
             requires: [],
             defaultEnabled: true,
             enabledAtStart: true,
+            own: true,
             description: undefined,
           },
         ]);
@@ -254,6 +262,7 @@ describe("switches", () => {
           requires: undefined,
           defaultEnabled: true,
           enabledAtStart: true,
+          own: true,
           description: undefined,
         },
       ]);

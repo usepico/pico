@@ -41,7 +41,7 @@ const statuses = (home: string) =>
 const restrictedOf = (home: string) =>
   Effect.gen(function* () {
     const client = yield* clientOf(home);
-    const { output } = (yield* client.call("pico/daemon/plugins", {})) as {
+    const { output } = (yield* client.call("pico/daemon/plugins", {})) as unknown as {
       output: {
         restricted: {
           id: string;

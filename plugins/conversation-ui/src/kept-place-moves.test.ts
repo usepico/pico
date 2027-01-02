@@ -328,9 +328,10 @@ describe("a conversation whose tab kept a place that is gone, late or taken over
         scroll(second.scroller);
         yield* idle;
         expect(held.kept).toStrictEqual([]);
-        second.scroller.dispatchEvent(new Event("touchmove"));
+        second.scroller.scrollTo({ top: -400, behavior: "instant" });
         scroll(second.scroller);
         yield* settled(() => held.kept.length === 1);
+        expect(held.kept).toHaveLength(1);
 
         const jumping = yield* show(
           daemon,

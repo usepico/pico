@@ -3831,8 +3831,15 @@ replace = 'if (held === null && wanted === null) return;'
 catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "ends the restore of a kept place at a finger that comes down, whether it waits for its row or holds it, and not the wait for a jump" }
 
 [[mutant]]
+id = 'conversation-ui: a scroll that moved the view after a tap is not kept'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'Math.abs(scroller.scrollTop - fingerAt) > 1'
+replace = 'Math.abs(scroller.scrollTop - fingerAt) > 1e9'
+catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "ends the restore of a kept place at a finger that comes down, whether it waits for its row or holds it, and not the wait for a jump" }
+
+[[mutant]]
 id = 'conversation-ui: a finger that rests lets the kept place be overwritten'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '|| fingerRests,'
+find = '|| fingerRests(),'
 replace = '|| false,'
 catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "ends the restore of a kept place at a finger that comes down, whether it waits for its row or holds it, and not the wait for a jump" }

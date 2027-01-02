@@ -156,7 +156,11 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       attributeFilter: [throughAttribute],
     });
     let lastPressHere = false;
-    let fingerRests = false;
+    let fingerAt: number | null = null;
+    const fingerRests = () => {
+      if (fingerAt !== null && Math.abs(scroller.scrollTop - fingerAt) > 1) fingerAt = null;
+      return fingerAt !== null;
+    };
     const person = () => {
       if (held !== null || wanted !== null || toEnd.gliding()) release();
     };
@@ -170,17 +174,18 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     };
     const scrolledByPerson = () => {
       lastPressHere = false;
-      fingerRests = false;
+      fingerAt = null;
       person();
     };
     // iOS sends no wheel event, and writing the scroll under a finger stops the scroll. A finger that comes
     // down on a held row or a kept place that waits ends the restore at once; the kept place stays as it was
-    // until the finger moves, since a finger that only rests has not read anything. A jump that waits is not
+    // while the view still stands where the finger came down, since a tap has not read anything. Any scroll
+    // from there, by a finger, a button or a message, is kept. A jump that waits is not
     // ended by a touch on the rows, as for a press.
     const touchStarted = () => {
       if (held === null && wanted?.kept == null) return;
       scrolledByPerson();
-      fingerRests = true;
+      fingerAt = scroller.scrollTop;
     };
     const sends = () => {
       if (held !== null || wanted !== null) letGo();
@@ -240,7 +245,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     // After the listeners above, so a scroll that ends a hold does so before its place is kept.
     const keep = yield* keeping(
       scroller,
-      () => restoring !== null || wanted !== null || fingerRests,
+      () => restoring !== null || wanted !== null || fingerRests(),
       toEnd.gliding,
     );
     let sent: Set<string> | null = null;

@@ -98,6 +98,8 @@ const hosts = `
   .pico-need .pico-about { font-weight: 550; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; unicode-bidi: isolate; }
   .pico-one { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
   .pico-one .pico-hsay { flex: none; max-width: 55%; font-size: 14px; }
+  .pico-hline { display: flex; }
+  .pico-hwait { flex: none; white-space: nowrap; }
   .pico-hname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pico-hcurrent .pico-hname { animation: pico-fade 0.3s; }
   @keyframes pico-fade { from { opacity: 0; } }

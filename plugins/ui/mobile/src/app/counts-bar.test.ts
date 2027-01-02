@@ -148,6 +148,16 @@ describe("what the bar says of the other hosts", () => {
   );
 
   it.effect(
+    "keeps how long a session waits in an element of its own, so that a long host name is what gives way",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* shows(3, { 1: connected([asked("g", 2)]) }, true);
+        scene.expect(Locator.attr("class", "pico-hwait")).toExist();
+        scene.expect(Locator.attr("class", "pico-hname")).toExist();
+      }),
+  );
+
+  it.effect(
     "keeps the rows of the sheet where they were while a finger is on them, and moves them when it is gone",
     () =>
       Effect.gen(function* () {

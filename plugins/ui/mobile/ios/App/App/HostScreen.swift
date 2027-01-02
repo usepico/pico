@@ -537,9 +537,10 @@ public final class HostScreen: UIViewController {
         refresh()
     }
 
-    // Switches to the host and opens this session on its page, when that page can: a page that is there and listens gets it at
-    // once, one that is there and does not (a page from before) only shows its host, and one that is on its way gets it when it
-    // asks to hear it. A switch that the keychain refuses opens nothing, now or later.
+    // Switches to the host and keeps the request to open this session on its page. The page takes it with Shell.takeSession:
+    // a page that listens is told that there is one, and one that is on its way asks when it starts to listen. A request
+    // that the page has not taken is gone when another host or the Hosts screen shows, and after twenty seconds. A page that is
+    // there and does not listen (one from before) only shows its host. A switch that the keychain refuses opens nothing.
     func openSession(_ hostId: String, _ session: String) {
         dispatchPrecondition(condition: .onQueue(.main))
         openRequest = nil
@@ -550,27 +551,26 @@ public final class HostScreen: UIViewController {
         }
         endSwipe()
         cover = .bar
-        if let page = liveView(hostId) {
-            // A page that listens gets it now, whatever it has said of its root: it asked after its stack was there, and
-            // nothing would deliver it later. A page that pico built, does not listen and has spoken is from before, and only
-            // shows its host. The app's own page that is getting the host's page does not count: the page it gets may listen.
-            if page.listensOpen || (page.root != .loading && page.fromPico) {
-                if page.listensOpen { page.deliver(session: session) }
-                refresh()
-                return
-            }
+        let page = liveView(hostId)
+        // A page that pico built, does not listen and has spoken is from before. The app's own page that is getting the
+        // host's page does not count: the page it gets may listen.
+        if let page, !page.listensOpen, page.root != .loading, page.fromPico {
+            refresh()
+            return
         }
         let request = OpenRequest(hostId: hostId, session: session)
         openRequest = request
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.openPatience) { [weak self] in
             if self?.openRequest?.id == request.id { self?.openRequest = nil }
         }
+        if page?.listensOpen == true { page?.announceOpen() }
         refresh()
     }
 
-    // A host's page asked to hear openSession: the request that waits for it is its.
+    // A host's page takes the request to open a session, once. Nothing when the request is over: another host shows, the
+    // Hosts screen or the form is open, twenty seconds have passed, or it was taken.
     func takeOpen(for hostId: String) -> String? {
-        guard let request = openRequest, request.hostId == hostId else { return nil }
+        guard let request = openRequest, request.hostId == hostId, target == hostId, !appPageOpen else { return nil }
         openRequest = nil
         return request.session
     }

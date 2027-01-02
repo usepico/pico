@@ -31,6 +31,7 @@ const Native = registerPlugin<{
   readonly pageFailed: (value: { readonly reason: string }) => Promise<void>;
   readonly atRoot: (value: { readonly root: boolean }) => Promise<{ readonly bar: boolean }>;
   readonly showInstalledPage: (value: { readonly pressed: boolean }) => Promise<void>;
+  readonly takeSession: () => Promise<{ readonly session: string } | undefined>;
   readonly addListener: {
     (event: "leaving", listener: () => void): Promise<unknown>;
     (
@@ -41,10 +42,7 @@ const Native = registerPlugin<{
         readonly othersNeedYou?: number;
       }) => void,
     ): Promise<unknown>;
-    (
-      event: "openSession",
-      listener: (opened: { readonly session: string }) => void,
-    ): Promise<unknown>;
+    (event: "openSession", listener: () => void): Promise<unknown>;
   };
 }>("Shell");
 
@@ -93,10 +91,16 @@ export const nativeShell: Shell = {
   }>((hosts) =>
     Effect.promise(() => Native.addListener("host", (self) => Queue.offerUnsafe(hosts, self))),
   ),
-  openSession: Stream.callback<string>((sessions) =>
-    Effect.promise(() =>
-      Native.addListener("openSession", ({ session }) => Queue.offerUnsafe(sessions, session)),
-    ),
-  ),
+  openSession: Stream.callback<string>((sessions) => {
+    const take = () =>
+      Native.takeSession()
+        .then((taken) => {
+          if (taken !== undefined) Queue.offerUnsafe(sessions, taken.session);
+        })
+        .catch(() => undefined);
+    return Effect.promise(() => Native.addListener("openSession", take)).pipe(
+      Effect.andThen(Effect.promise(take)),
+    );
+  }),
   pages,
 };

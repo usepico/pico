@@ -2141,9 +2141,30 @@ catcher = { test = 'plugins/ui/mobile/src/app/shell.test.ts', title = "tells the
 [[mutant]]
 id = "phone page shell: a session to open arrives empty"
 file = 'plugins/ui/mobile/src/page/shell.ts'
-find = 'Queue.offerUnsafe(sessions, session)'
+find = 'Queue.offerUnsafe(sessions, taken.session)'
 replace = 'Queue.offerUnsafe(sessions, "")'
-catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "hears each session the app asks it to open, and asks the app to say so by listening" }
+catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "takes the session the app holds when it is told of one and when it starts to listen, and hears nothing of a moot request" }
+
+[[mutant]]
+id = "phone page shell: a page that starts to listen does not ask for the session"
+file = 'plugins/ui/mobile/src/page/shell.ts'
+find = 'Effect.andThen(Effect.promise(take))'
+replace = 'Effect.andThen(Effect.void)'
+catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "takes the session the app holds when it is told of one and when it starts to listen, and hears nothing of a moot request" }
+
+[[mutant]]
+id = "phone page shell: a moot request still opens a session"
+file = 'plugins/ui/mobile/src/page/shell.ts'
+find = 'if (taken !== undefined) Queue'
+replace = 'if (true) Queue'
+catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "takes the session the app holds when it is told of one and when it starts to listen, and hears nothing of a moot request" }
+
+[[mutant]]
+id = "phone sheet: the wait of a row shares the shrinking name"
+file = 'plugins/ui/mobile/src/app/view/sheet.ts'
+find = '.class("pico-hwait")'
+replace = '.class("pico-hname")'
+catcher = { test = 'plugins/ui/mobile/src/app/counts-bar.test.ts', title = "keeps how long a session waits in an element of its own, so that a long host name is what gives way" }
 
 [[mutant]]
 id = "phone page api: a pasted link is pasted in capitals"

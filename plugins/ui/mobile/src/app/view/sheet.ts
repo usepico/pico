@@ -141,9 +141,12 @@ export const sheetOf = (
                                   .attr("dir", "auto")
                                   .children(row.about ?? "Waiting for your answer"),
                                 h.span
-                                  .class("pico-hsay")
+                                  .class("pico-hsay pico-hline")
                                   .children(
-                                    `${row.host.name}, ${waitingText(row.since, counts.now)}`,
+                                    h.bdi.class("pico-hname").children(row.host.name),
+                                    h.span
+                                      .class("pico-hwait")
+                                      .children(`, ${waitingText(row.since, counts.now)}`),
                                   ),
                               ),
                             ),

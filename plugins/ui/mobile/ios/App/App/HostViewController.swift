@@ -176,11 +176,18 @@ final class HostViewController: CAPBridgeViewController {
 
     func listensForOpen() {
         listensOpen = true
-        if !givesWay, let session = screen?.takeOpen(for: hostId) { deliver(session: session) }
     }
 
-    func deliver(session: String) {
-        shell?.notifyListeners("openSession", data: ["session": session])
+    // Tells a listening page that a request to open a session waits. The page takes it with takeSession, and the app
+    // cannot take back what it sent, so the event carries no session.
+    func announceOpen() {
+        shell?.notifyListeners("openSession", data: [:])
+    }
+
+    // The session that the page is to open, once, and nothing when the request is moot.
+    func takeSession() -> String? {
+        guard !givesWay else { return nil }
+        return screen?.takeOpen(for: hostId)
     }
 
     // Tells the page what the user calls this host, and its id, when that is not what it was told last. force is for a page

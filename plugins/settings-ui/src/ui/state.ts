@@ -3,7 +3,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { Outcome, Restart } from "./model/bar.ts";
 import { Draft, Problem } from "./model/draft.ts";
 import { Switch } from "./model/plugins.ts";
-import { type Restarted, restartRecord } from "./model/stored.ts";
+import { type Restarted, recordedRestart } from "./model/stored.ts";
 
 import type * as Html from "effect/ui/html/Html";
 import { DaemonApi } from "@usepico/daemon/api";
@@ -196,7 +196,7 @@ const restartOnOpen = {
 let opened = 0;
 
 export const initialBase = (counted: number): Base => {
-  const { restart } = restartRecord.load();
+  const restart = recordedRestart();
   opened += 1;
   return {
     id: `settings-ui-${opened}`,

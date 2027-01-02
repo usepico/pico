@@ -126,6 +126,9 @@ export const picoDouble = (
     connected: true,
     // What the polls fail with while pico is connected but cannot answer them, as while it shuts down.
     failing: null as DaemonFailed | null,
+    // How long the next switches call takes to answer with what pico.toml holds as it is called, as one that is
+    // asked before a save and answered after it.
+    slowSwitches: null as Duration.Input | null,
     settings: [...settings],
     plugins: [...plugins],
     statuses: new Map<string, { _tag: "Off"; reason: string; problem: boolean }>(),
@@ -205,12 +208,17 @@ export const picoDouble = (
                   status: state.statuses.get(one.package) ?? { _tag: "On" },
                 })),
               });
-            case "pico/daemon/switches":
-              return Effect.succeed(
+            case "pico/daemon/switches": {
+              const answer =
                 state.unreadable === null
                   ? { _tag: "Switches", plugins: state.plugins }
-                  : { _tag: "Unreadable", message: state.unreadable },
-              );
+                  : { _tag: "Unreadable", message: state.unreadable };
+              const slow = state.slowSwitches;
+              state.slowSwitches = null;
+              return slow === null
+                ? Effect.succeed(answer)
+                : Effect.delay(Effect.succeed(answer), slow);
+            }
             case "pico/daemon/switch":
               state.switchCalls.push(input as Record<string, boolean>);
               return Effect.tap(state.switchAnswer(), (answer) =>

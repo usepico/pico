@@ -1,5 +1,5 @@
 import { Focus } from "./data.ts";
-import { restartRecord } from "./model/stored.ts";
+import { keepRestart } from "./model/stored.ts";
 import type { Base } from "./state.ts";
 import { restartAfter, restartOf } from "./transition/restart.ts";
 
@@ -29,7 +29,7 @@ export const commit = <M extends Base, S, H>(
   const count = keeping.count(next);
   if (changed || count !== model.counted) keeping.keep(changed ? held : null, count);
   const restart = restartAfter(model, next);
-  if (restart !== restartOf(model)) restartRecord.keep({ restart });
+  if (restart !== restartOf(model)) keepRestart(restart);
   return $.set({ ...next, counted: count });
 };
 

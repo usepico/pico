@@ -1,5 +1,5 @@
 import { type Base, PluginsState, type Statuses, type Switches } from "../state.ts";
-import { type Restarted, restartRecord } from "../model/stored.ts";
+import { type Restarted, recordedRestart } from "../model/stored.ts";
 import { pendingRestarts } from "../shown.ts";
 import { calm, none, refused } from "./outcome.ts";
 
@@ -38,8 +38,13 @@ export const polled = <M extends Base>(before: M, heard: Polled): M => {
   // A restart that applied what waited for it has no change left that waits. That is known only while pico.toml
   // and the settings are both listed, and the list of pico.toml is this poll's: an older one, kept across a poll
   // that failed for another reason than pico being offline, may predate the change that waits.
+  // The first poll heard since the restart began may have been asked before a change was saved in another tab,
+  // so it decides nothing.
   const known =
-    switches !== null && model.plugins._tag === "Listed" && model.rows._tag === "Listed";
+    switches !== null &&
+    model.waited > 0 &&
+    model.plugins._tag === "Listed" &&
+    model.rows._tag === "Listed";
   if (model.sawDown || (known && pendingRestarts(model) === 0))
     return { ...model, restart: "back", sawDown: false, waited: 0 };
   if (waited >= giveUpUnseen)
@@ -61,15 +66,20 @@ export const restartAfter = (model: Base, next: Base): Restarted =>
 
 const notRestarted = "pico did not restart. Press Restart pico to try again.";
 
-// The model after another tab of the window changed the restart: a restart it began, or one it saw pico leave.
-// The model itself when the record says what it already knows.
+// The model after another tab of the window changed the restart: one it began, one it saw pico leave, or pico
+// being back, which the tab waiting for it takes over so that both tabs show and end the notice together. The
+// model itself when the record says what it already knows.
 export const restartKept = <M extends Base>(model: M): M => {
-  const { restart } = restartRecord.load();
+  const restart = recordedRestart();
   if (restart === "failed")
     return model.restart === "restarting"
       ? { ...model, restart: "none", sawDown: false, waited: 0, outcome: refused(notRestarted) }
       : model;
-  const began = (restart === "asked" || restart === "gone") && model.restart === "none";
+  if (restart === "back")
+    return model.restart === "restarting"
+      ? { ...model, restart: "back", link: "up", sawDown: false, waited: 0 }
+      : model;
+  const began = (restart === "asked" || restart === "gone") && model.restart !== "restarting";
   const seenGone = model.restart === "restarting" && restart === "gone" && !model.sawDown;
   if (!began && !seenGone) return model;
   return {

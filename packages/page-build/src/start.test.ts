@@ -99,7 +99,7 @@ describe("the page a window opens", () => {
         const start = (version: string) =>
           Effect.gen(function* () {
             const { id } = yield* build([], version);
-            yield* openPage(home, { page: id, plugins: [] });
+            yield* openPage(home, { page: id, plugins: [], restricted: null });
             return id;
           });
         expect(yield* current).toBeUndefined();
@@ -137,7 +137,7 @@ describe("the page a window opens", () => {
         }
         yield* write(`${home}/page/bbbbbbbbbbbb/page.json`, "old");
         const { id } = yield* build([]);
-        yield* openPage(home, { page: id, plugins: [] });
+        yield* openPage(home, { page: id, plugins: [], restricted: null });
         expect(Option.getOrUndefined(yield* readCurrent(home))).toMatchObject({ page: id });
         expect((yield* fs.readDirectory(`${home}/page`)).toSorted()).toStrictEqual(
           [".next-1", id, "aaaaaaaaaaaa", "current.json"].toSorted(),

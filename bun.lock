@@ -1030,6 +1030,22 @@
         "@usepico/pi-providers": "workspace:*",
       },
     },
+    "plugins/restricted-ui": {
+      "name": "@usepico/restricted-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/daemon": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/retention": {
       "name": "@usepico/retention",
       "dependencies": {
@@ -2858,6 +2874,8 @@
     "@usepico/release-blob": ["@usepico/release-blob@workspace:packages/release-blob"],
 
     "@usepico/repl": ["@usepico/repl@workspace:plugins/repl"],
+
+    "@usepico/restricted-ui": ["@usepico/restricted-ui@workspace:plugins/restricted-ui"],
 
     "@usepico/retention": ["@usepico/retention@workspace:plugins/retention"],
 

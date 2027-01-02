@@ -20,6 +20,7 @@ import { modelsUi } from "./models-ui.ts";
 import { paletteUi } from "./palette-ui.ts";
 import { pdfUi } from "./pdf-ui.ts";
 import { relayUi } from "./relay-ui.ts";
+import { restrictedUi } from "./restricted-ui.ts";
 import { rewindUi } from "./rewind-ui.ts";
 import { settingsUi } from "./settings-ui.ts";
 import { themeUi } from "./theme-ui.ts";
@@ -55,6 +56,7 @@ export const known: ReadonlyArray<PluginShots> = [
   paletteUi,
   pdfUi,
   relayUi,
+  restrictedUi,
   rewindUi,
   settingsUi,
   themeUi,

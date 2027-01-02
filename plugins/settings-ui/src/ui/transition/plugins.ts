@@ -51,7 +51,11 @@ export const switched = (
   const listed = model.plugins;
   const plugins =
     switches?._tag === "Switches" && listed._tag === "Listed"
-      ? PluginsState.Listed({ switches: switches.plugins, statuses: listed.statuses })
+      ? PluginsState.Listed({
+          switches: switches.plugins,
+          statuses: listed.statuses,
+          restricted: listed.restricted,
+        })
       : listed._tag === "Listed"
         ? PluginsState.Listed({
             switches: listed.switches.map((one) =>
@@ -60,6 +64,7 @@ export const switched = (
                 : one,
             ),
             statuses: listed.statuses,
+            restricted: listed.restricted,
           })
         : listed;
   const next: PluginsModel = {

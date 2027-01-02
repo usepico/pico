@@ -24,6 +24,8 @@ export interface StartedSwitch {
   readonly requires: ReadonlyArray<string> | undefined;
   readonly defaultEnabled: boolean;
   readonly enabledAtStart: boolean;
+  // Whether the package is one of pico's own, as opposed to a user plugin under a scope pico's own use.
+  readonly own: boolean;
   // The description in its package.json, when it has one.
   readonly description: string | undefined;
 }
@@ -113,6 +115,7 @@ export const reportLayer = ({
                   _tag: "Off",
                   reason: Kernel.offMessage(status.reason),
                   problem: !isChosen(plugin.package),
+                  restricted: false,
                 },
           ),
         );
@@ -125,7 +128,10 @@ export const reportLayer = ({
       }));
       // One entry per package, the loaded plugin when two share it. The default of one that did not
       // load is unknown, and counts as on.
-      const known = new Map<string, Omit<StartedSwitch, "enabledAtStart" | "description">>();
+      const known = new Map<
+        string,
+        Omit<StartedSwitch, "enabledAtStart" | "description" | "own">
+      >();
       for (const { package: pkg } of plan.unloaded)
         known.set(pkg, {
           package: pkg,
@@ -146,6 +152,7 @@ export const reportLayer = ({
         switches: Arr.sort(
           [...known.values()].map((one) => ({
             ...one,
+            own: own.has(one.package),
             description: descriptions.get(one.package),
             enabledAtStart: isChosenOn(toml.plugins.get(one.package) ?? {}, one.defaultEnabled),
           })),

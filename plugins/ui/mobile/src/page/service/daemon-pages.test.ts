@@ -54,7 +54,7 @@ const picoWith = (page: string) =>
         definition: daemonPlugin(
           home,
           Effect.void,
-          Effect.succeed({ page, plugins: [] }),
+          Effect.succeed({ page, plugins: [], restricted: null }),
           Effect.never,
           Effect.void,
         ),

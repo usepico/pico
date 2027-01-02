@@ -206,7 +206,7 @@ const shotsOf = (plugins: ReadonlyArray<PluginShots>) =>
     const home = yield* picoHomeWith(own?.toml);
     for (const [folder, files] of Object.entries(own?.plugins ?? {}))
       yield* written(home.home, folder, files);
-    yield* startDaemon(home);
+    yield* startDaemon(home, own?.restricted);
     const script = yield* scriptOn(home.home);
     const sent = new Map<string, number>();
     const workspaceIn = (plugin: string, name: string) =>

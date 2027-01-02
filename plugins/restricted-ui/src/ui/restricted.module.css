@@ -1,0 +1,145 @@
+.item {
+  display: inline-flex;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  color: var(--destructive);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pill:focus-visible {
+  outline: 2px solid var(--primary);
+}
+
+.positioner {
+  z-index: 30;
+}
+
+.popup {
+  box-sizing: border-box;
+  width: min(380px, var(--available-width, calc(100vw - 16px)));
+  max-height: var(--available-height, 80vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--popover, var(--background));
+  color: var(--popover-foreground, var(--foreground));
+  box-shadow: 0 12px 36px -8px var(--shadow);
+}
+
+.popup:focus-visible {
+  outline: none;
+}
+
+.card {
+  padding: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.intro {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.failures {
+  max-height: 11em;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--foreground);
+  font: 12px/1.5 var(--font-mono, ui-monospace, Menlo, monospace);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.log {
+  margin: 8px 0 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.log code {
+  font: 12px var(--font-mono, ui-monospace, Menlo, monospace);
+}
+
+.refusal {
+  margin: 8px 0 0;
+  color: var(--destructive);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.note:empty {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.soft,
+.primary {
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 13px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.soft {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.soft:focus-visible,
+.primary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.soft:disabled,
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

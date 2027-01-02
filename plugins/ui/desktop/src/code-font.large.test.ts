@@ -17,7 +17,9 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
         const { home, serverDir } = yield* picoHome;
         const { id } = yield* BarePage;
         yield* putPage(home, yield* BarePage, []);
-        yield* startServer(home, serverDir, [daemonOf(Effect.succeed({ page: id, plugins: [] }))]);
+        yield* startServer(home, serverDir, [
+          daemonOf(Effect.succeed({ page: id, plugins: [], restricted: null })),
+        ]);
         const { page } = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,
           args: ["--home", home],

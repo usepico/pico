@@ -35,4 +35,8 @@ describe("the restricted preset", () => {
   it("holds runs, so that a restricted start resumes none by itself", () => {
     expect(restrictedPreset).toContain("@usepico/hold-runs");
   });
+
+  it("shows the window why the start is restricted", () => {
+    expect(restrictedPreset).toContain("@usepico/restricted-ui");
+  });
 });

@@ -80,10 +80,20 @@ export const requirer = { package: "@usepico/test-requirer", definition: require
 export const on = { _tag: "On" } as const;
 
 // Off because something is wrong.
-export const off = (reason: string) => ({ _tag: "Off", reason, problem: true }) as const;
+export const off = (reason: string) =>
+  ({ _tag: "Off", reason, problem: true, restricted: false }) as const;
+
+// Off only because the start runs restricted.
+export const restrictedOff = {
+  _tag: "Off",
+  reason: "pico runs restricted",
+  problem: true,
+  restricted: true,
+} as const;
 
 // Off because pico.toml or the plugin itself says so.
-export const chosenOff = (reason: string) => ({ _tag: "Off", reason, problem: false }) as const;
+export const chosenOff = (reason: string) =>
+  ({ _tag: "Off", reason, problem: false, restricted: false }) as const;
 
 export const statuses = (report: Host.Report["Service"]) =>
   Object.fromEntries(report.plugins.map((row) => [row.package, row.status]));

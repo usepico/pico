@@ -18,7 +18,9 @@ const run = (mode: Mode) =>
     const { home, serverDir } = yield* picoHome;
     const page = yield* BarePage;
     yield* putPage(home, page, []);
-    yield* startServer(home, serverDir, [daemonOf(Effect.succeed({ page: page.id, plugins: [] }))]);
+    yield* startServer(home, serverDir, [
+      daemonOf(Effect.succeed({ page: page.id, plugins: [], restricted: null })),
+    ]);
     const file = `${yield* tempDir}/leaves.txt`;
     const child = yield* startUnattached(dir, {
       userData: yield* tempDir,

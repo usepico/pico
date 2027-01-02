@@ -86,7 +86,7 @@ const listed = (script: Script) =>
   );
 
 // The plugins the daemon turned off for a problem. One that pico.toml or the plugin turned off by choice has
-// problem false, and is not listed: the default of an empty pico.toml leaves pico/relay and pico/hold-runs off, and what requires them.
+// problem false, and is not listed: the default of an empty pico.toml leaves pico/relay, pico/hold-runs and pico/restricted-ui off, and what requires them.
 const failedPlugins = (script: Script) =>
   Effect.gen(function* () {
     const { plugins } = yield* listed(script);

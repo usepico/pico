@@ -29,7 +29,7 @@ const checkout = `${import.meta.dirname}/../../..`;
 
 describe("the tool names of pico's own plugins", () => {
   it.live(
-    "are all different, with every setting that adds tools on, and every plugin but pico/relay and pico/hold-runs, which are off by default and register no tools, are on",
+    "are all different, with every setting that adds tools on, and every plugin but pico/relay, pico/hold-runs and pico/restricted-ui, which are off by default and register no tools, are on",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -38,7 +38,7 @@ describe("the tool names of pico's own plugins", () => {
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         expect(daemon.stdout().split("\n")).toEqual(report());
-        for (const plugin of ["relay", "hold-runs"])
+        for (const plugin of ["relay", "hold-runs", "restricted-ui"])
           expect(yield* fileText(`${checkout}/plugins/${plugin}/package.json`)).not.toContain(
             "@usepico/tools",
           );

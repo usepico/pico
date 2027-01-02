@@ -57,8 +57,8 @@ export const layer = (options: {
   readonly launcher: string | undefined;
   readonly plugins: ReadonlyArray<HostPlugin>;
   // Runs the preset, the builtin plugins and no user plugin, and reads no pico.toml: each other plugin
-  // is off for the reason.
-  readonly restricted?: { readonly reason: string; readonly preset: ReadonlyArray<string> };
+  // is off, with restricted set on its row.
+  readonly restricted?: { readonly preset: ReadonlyArray<string> };
   readonly refuseStart?: (problems: ReadonlyArray<StartProblem>) => Effect.Effect<void>;
 }): Layer.Layer<
   Kernel.PluginStatuses | Kernel.ActionTable | Report,
@@ -83,7 +83,7 @@ export const layer = (options: {
       const ownInRelease =
         restricted === undefined
           ? ownPlugins(config.own, toml)
-          : restrictedPlugins(config.own, new Set(restricted.preset), restricted.reason);
+          : restrictedPlugins(config.own, new Set(restricted.preset));
       const packages = [...options.plugins, ...ownInRelease].map((plugin) => plugin.package);
       const invalid = packages.find((name) => !isPackageName(name));
       if (invalid !== undefined)
@@ -137,7 +137,7 @@ export const layer = (options: {
                       plugin: ended === undefined ? plugin : Result.fail(problem(ended)),
                     };
                   })
-                : unchecked(folders ?? [], restricted.reason);
+                : unchecked(folders ?? []);
             const page = yield* buildPage({
               home,
               release,

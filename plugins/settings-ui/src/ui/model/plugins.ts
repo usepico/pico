@@ -7,6 +7,7 @@ export const Switch = Schema.Struct({
   requires: Schema.NullOr(Schema.Array(Schema.String)),
   enabled: Schema.Boolean,
   enabledAtStart: Schema.Boolean,
+  own: Schema.Boolean,
   description: Schema.NullOr(Schema.String),
 });
 export type Switch = typeof Switch.Type;

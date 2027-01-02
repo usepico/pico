@@ -905,28 +905,28 @@ id = "desktop routes: a damaged current.json reads as a home that never started"
 file = 'plugins/ui/desktop/src/main/routes.ts'
 find = '''return problem(file, "the file is damaged");'''
 replace = '''return { _tag: "None", waiting: neverStarted(home) };'''
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
 
 [[mutant]]
 id = "desktop routes: a page whose files are gone is opened"
 file = 'plugins/ui/desktop/src/main/routes.ts'
 find = '''return problem(list, errorCode(error));'''
 replace = '''return { _tag: "Page", dir: home.dir, current: current.value };'''
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
 
 [[mutant]]
 id = "desktop waiting: a home with a space in its path is two words of the command"
 file = 'plugins/ui/desktop/src/main/waiting.ts'
 find = '''/^[\w@%+=:,./~-]+$/u.test(path)'''
 replace = '''path !== '''''
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
 
 [[mutant]]
 id = "desktop waiting: a home that is not the default one is not in the command"
 file = 'plugins/ui/desktop/src/main/waiting.ts'
 find = '''if (home.isDefault)'''
 replace = '''if (home.dir !== "")'''
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
 
 [[mutant]]
 id = "desktop waiting: the page that waits looks for a page once"
@@ -945,20 +945,20 @@ catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "lets th
 [[mutant]]
 id = "desktop plugins: a plugin the user turned off is shown as a problem"
 file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = '''return status.problem
+find = '''return status.problem && !status.restricted
 '''
 replace = '''return status.problem || true
 '''
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without, and follow the next start without a reload while the page stays" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without or that only a restricted start turned off, and follow the next start without a reload while the page stays" }
 
 [[mutant]]
 id = "desktop plugins: a plugin a problem turned off is not shown"
 file = 'plugins/ui/page/src/service/plugin-source.ts'
-find = '''return status.problem
+find = '''return status.problem && !status.restricted
 '''
-replace = '''return status.problem && name !== null
+replace = '''return status.problem && name !== null && !status.restricted
 '''
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without, and follow the next start without a reload while the page stays" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without or that only a restricted start turned off, and follow the next start without a reload while the page stays" }
 
 [[mutant]]
 id = "desktop plugins: a window runs its plugins on a pico that has another page"
@@ -1030,7 +1030,7 @@ id = "page-build: current.json may name a page by a path"
 file = 'packages/page-build/src/page.ts'
 find = '''Schema.isPattern(/^[0-9a-f]{12}$/u,'''
 replace = '''Schema.isPattern(/^/u,'''
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = 'answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run' }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = 'answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run' }
 
 [[mutant]]
 id = "page: the database worker's entry is another module"
@@ -1044,7 +1044,7 @@ id = "desktop routes: a page whose index.html cannot be read leaves the window b
 file = 'plugins/ui/desktop/src/main/routes.ts'
 find = 'return problem(`page/${current.value.page}/desktop/index.html`, errorCode(error));'
 replace = 'return { _tag: "Page", current: current.value, html: new Uint8Array() };'
-catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }
 
 [[mutant]]
 id = 'desktop view: a connected window still shows a line'
@@ -3642,3 +3642,19 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = '''            if (!view.isDestroyed()) view.close({ waitForBeforeUnload: true });'''
 replace = '''            view.once("destroyed", () => {}), view.close({ waitForBeforeUnload: true });'''
 catcher = { test = 'plugins/ui/desktop/src/unload.large.test.ts', harness = 'vitest-large', title = "stays open while a beforeunload handler cancels, asks again at each close, and closes once the handler lets go" }
+
+[[mutant]]
+id = "desktop plugins: a plugin that only a restricted start turned off is shown as a problem"
+file = 'plugins/ui/page/src/service/plugin-source.ts'
+find = '''return status.problem && !status.restricted
+'''
+replace = '''return status.problem
+'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "are those pico has on that the page holds, with every plugin that a problem turned off and none the user chose to go without or that only a restricted start turned off, and follow the next start without a reload while the page stays" }
+
+[[mutant]]
+id = "desktop plugins: the window of a pico that is not there loses why the start was restricted"
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'restricted: open.current.restricted,'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page, the plugins and why the start was restricted of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }

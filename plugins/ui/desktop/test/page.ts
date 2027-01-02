@@ -70,7 +70,7 @@ export const putPage = (home: string, page: BuiltPage, plugins: Started["plugins
     yield* fs.makeDirectory(`${home}/page`, { recursive: true });
     const at = `${home}/page/${page.id}`;
     if (!(yield* fs.exists(at))) yield* fs.symlink(page.dir, at);
-    const started: Started = { page: page.id, plugins };
+    const started: Started = { page: page.id, plugins, restricted: null };
     yield* openPage(home, started);
     return started;
   }).pipe(Effect.provide(BunServices.layer), Effect.orDie);

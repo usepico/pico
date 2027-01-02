@@ -18,7 +18,7 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
         const page = yield* BarePage;
         yield* putPage(home, page, []);
         yield* startServer(home, serverDir, [
-          daemonOf(Effect.succeed({ page: page.id, plugins: [] })),
+          daemonOf(Effect.succeed({ page: page.id, plugins: [], restricted: null })),
         ]);
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,

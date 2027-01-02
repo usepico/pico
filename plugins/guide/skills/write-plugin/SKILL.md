@@ -276,6 +276,7 @@ A restart or start whose output says "pico runs restricted because its normal st
 When `update` or a start prints "did not start and was rolled back", the new version failed even restricted, and the old one runs. Each start of the new version is listed with its problems. `<home>/state/rolled-back.json` keeps the same record until the next rollback replaces it.
 
 - `tool "x" is in both pico/files-tools and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
+- The window shows the same failures on a Restricted button at the end of its top bar. Restart pico there does what `usepico restart` does, and refuses the same way when `pico.toml` is still broken.
 - Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.
 - To get the other plugins back before it is fixed, turn the plugin at fault off in `<home>/user/pico.toml`, with `enabled = false` under `[plugins."<name in its package.json>"]`, and restart.
 - A run that was open before the restricted start stays paused. It goes on when the user sends a message to its session, so tell the user to write to the session.

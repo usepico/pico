@@ -19,7 +19,7 @@ import { userHome } from "./homedir.ts";
 import { Restart } from "./restart.ts";
 import { checkConfig } from "./user-plugins.ts";
 import { restrictedPreset } from "./restricted-preset.ts";
-import { restrictedReason } from "./failed-starts.ts";
+import { failedStartsOf } from "./failed-starts.ts";
 import { refuseConfig, refuseStart } from "./start-refused.ts";
 
 type Stop = "restart" | "launcher gone";
@@ -85,9 +85,15 @@ export const daemon = (
     const serve = Effect.gen(function* () {
       const started = yield* Deferred.make<Started>();
       const switching = yield* Deferred.make<Host.Switching>();
-      const restricted = options.restricted
-        ? { reason: yield* restrictedReason(home), preset: restrictedPreset }
-        : undefined;
+      const restricted = options.restricted ? { preset: restrictedPreset } : undefined;
+      const restrictedStart = options.restricted
+        ? {
+            id: crypto.randomUUID(),
+            failures: yield* failedStartsOf(home),
+            home,
+            log: `${home}/logs/launcher.log`,
+          }
+        : null;
       const host = yield* Layer.build(
         Host.layer({
           home,
@@ -112,6 +118,7 @@ export const daemon = (
       const answer = {
         page,
         plugins: plugins.map((row) => ({ ...row, name: row.name ?? null })),
+        restricted: restrictedStart,
       };
       yield* openPage(home, answer);
       yield* Deferred.succeed(started, answer);

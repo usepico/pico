@@ -11,6 +11,7 @@ import {
   exists,
   fixture,
   off,
+  restrictedOff,
   on,
   readFile,
   statuses,
@@ -407,12 +408,11 @@ describe("a restricted start", () => {
           home,
           record("77", null, [{ package: "@me/a", reason: "it ended pico earlier" }]),
         );
-        const reason = "pico runs restricted";
-        const restricted = { reason, preset: [] };
+        const restricted = { preset: [] };
         const failed = yield* start(home, "77", [], undefined, restricted);
         expect(statuses(failed.report)).toStrictEqual({
-          "@me/a": off(reason),
-          "@me/b": off(reason),
+          "@me/a": restrictedOff,
+          "@me/b": restrictedOff,
         });
         expect(yield* exists(`${home}/user/plugins/a/imported`)).toBe(false);
         expect(yield* exists(`${home}/user/plugins/b/imported`)).toBe(false);

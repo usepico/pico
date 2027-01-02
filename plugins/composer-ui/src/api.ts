@@ -44,6 +44,21 @@ export const RowItem = Schema.Struct({
 });
 export type RowItem = typeof RowItem.Type;
 
+// Starts a session in no workspace with this text as its first message, as the composer does when its send
+// button is pressed, once when it is shown: show it with a new key for each start. Started arrives when the
+// message has left, or with sent false when it waits in the session's field because no model is chosen yet.
+export const SessionStarterEvent = UiSchema.TaggedEnum({
+  Started: { session: SessionId, sent: Schema.Boolean },
+});
+
+export class SessionStarter extends Feature.Service<SessionStarter>()(
+  "pico/composer-ui/session-starter",
+  {
+    props: Schema.Struct({ text: Schema.String }),
+    events: SessionStarterEvent,
+  },
+) {}
+
 export const SendState = Schema.Literals(["Send", "Stop", "Stopping"]);
 export type SendState = typeof SendState.Type;
 
@@ -159,6 +174,6 @@ export const ItemView = <const T extends string>(type: T): ReturnType<typeof ite
 };
 
 export const ComposerUi = UiPlugin.api("pico/composer-ui", {
-  features: [Composer, MessageText, SendButton, AttachButton],
+  features: [Composer, MessageText, SendButton, AttachButton, SessionStarter],
   hooks: { panels: Panels, row: RowItems, popups: Popups },
 });

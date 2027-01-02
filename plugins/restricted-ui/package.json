@@ -1,0 +1,25 @@
+{
+  "name": "@usepico/restricted-ui",
+  "private": true,
+  "description": "When pico runs restricted, adds a Restricted button to the window's top bar that says why and how to get back. Pico turns this on by itself when it runs restricted.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts",
+    "./view": "./src/view.ts"
+  },
+  "dependencies": {
+    "@usepico/composer-ui": "workspace:*",
+    "@usepico/conversation-ui": "workspace:*",
+    "@usepico/daemon": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

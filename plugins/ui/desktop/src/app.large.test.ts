@@ -27,7 +27,9 @@ const bareHome = withPage(picoHome);
 
 const startBare = (home: string, serverDir: string) =>
   Effect.flatMap(BarePage, ({ id }) =>
-    startServer(home, serverDir, [daemonOf(Effect.succeed({ page: id, plugins: [] }))]),
+    startServer(home, serverDir, [
+      daemonOf(Effect.succeed({ page: id, plugins: [], restricted: null })),
+    ]),
   );
 
 const seen = ({ page }: Window, text: string | RegExp, timeout = 5_000) =>

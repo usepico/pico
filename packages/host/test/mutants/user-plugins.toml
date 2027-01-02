@@ -328,13 +328,31 @@ catcher = { test = 'packages/host/src/restricted.test.ts', title = "lists a pres
 [[mutant]]
 id = 'host: a restricted start imports the own plugins outside the preset'
 file = 'packages/host/src/own-plugins.ts'
-find = 'off: preset.has(plugin.package) ? undefined : problem(reason),'
+find = 'off: preset.has(plugin.package) ? undefined : restrictedOff,'
 replace = 'off: undefined,'
 catcher = { test = 'packages/host/src/restricted.test.ts', title = "turns off each own plugin outside the preset without importing it, and each user plugin, whatever its folder holds, all for the reason and as problems" }
 
 [[mutant]]
 id = 'host: a restricted start reports an own plugin outside the preset as chosen off'
 file = 'packages/host/src/own-plugins.ts'
-find = 'off: preset.has(plugin.package) ? undefined : problem(reason),'
-replace = 'off: preset.has(plugin.package) ? undefined : { reason, problem: false },'
+find = 'off: preset.has(plugin.package) ? undefined : restrictedOff,'
+replace = 'off: preset.has(plugin.package) ? undefined : { ...restrictedOff, problem: false },'
 catcher = { test = 'packages/host/src/restricted.test.ts', title = "turns off each own plugin outside the preset without importing it, and each user plugin, whatever its folder holds, all for the reason and as problems" }
+
+[[mutant]]
+id = 'host: a plugin that a restricted start turned off is not marked as turned off by it'
+file = 'packages/host/src/plan.ts'
+find = '''  problem: true,
+  restricted: true,
+'''
+replace = '''  problem: true,
+  restricted: false,
+'''
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "turns off each own plugin outside the preset without importing it, and each user plugin, whatever its folder holds, all for the reason and as problems" }
+
+[[mutant]]
+id = 'host: every package is told to be one of pico'
+file = 'packages/host/src/report.ts'
+find = 'own: own.has(one.package),'
+replace = 'own: true,'
+catcher = { test = 'packages/host/src/restricted.test.ts', title = "lists each plugin as pico.toml would choose it when empty, so that one pico.toml turns off waits for a restart and one outside the preset shows the reason" }

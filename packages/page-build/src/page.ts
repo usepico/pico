@@ -45,13 +45,43 @@ const PluginRow = Schema.Struct({
   name: Schema.NullOr(Schema.String),
   status: Schema.Union([
     Schema.TaggedStruct("On", {}),
-    // problem is false when pico.toml or the plugin itself turned it off.
-    Schema.TaggedStruct("Off", { reason: Schema.String, problem: Schema.Boolean }),
+    // problem is false when pico.toml or the plugin itself turned it off. restricted is true for a plugin
+    // that is off only because this start runs restricted, and then reason is short: Started.restricted
+    // tells why.
+    Schema.TaggedStruct("Off", {
+      reason: Schema.String,
+      problem: Schema.Boolean,
+      restricted: Schema.Boolean,
+    }),
   ]),
 });
 export type PluginRow = typeof PluginRow.Type;
 
-export const Started = Schema.Struct({ page: PageId, plugins: Schema.Array(PluginRow) });
+// One start that pico-launcher saw end by itself. It holds either the problems a refused daemon
+// reported or the last lines the daemon printed, and it may hold private text from the daemon's output.
+export const FailedStart = Schema.Struct({
+  restricted: Schema.Boolean,
+  at: Schema.String,
+  ended: Schema.String,
+  code: Schema.NullOr(Schema.Int),
+  problems: Schema.optionalKey(Schema.Array(Schema.String)),
+  lines: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type FailedStart = typeof FailedStart.Type;
+
+export const Restricted = Schema.Struct({
+  id: Schema.String,
+  failures: Schema.Array(FailedStart),
+  home: Schema.String,
+  log: Schema.String,
+});
+export type Restricted = typeof Restricted.Type;
+
+export const Started = Schema.Struct({
+  page: PageId,
+  plugins: Schema.Array(PluginRow),
+  restricted: Schema.NullOr(Restricted),
+});
 export type Started = typeof Started.Type;
 
 // page/current.json: the page and the plugins of the last start that became ready, by the daemon pid.

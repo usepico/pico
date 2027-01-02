@@ -775,3 +775,25 @@ textarea.input {
 .root .secretSave:disabled {
   opacity: 0.45;
 }
+
+.restricted {
+  margin: 12px 0 0;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.restricted p {
+  margin: 0;
+}
+
+.failures {
+  max-height: 9em;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--foreground);
+  font: 12px/1.5 var(--font-mono, ui-monospace, monospace);
+  white-space: pre-wrap;
+}

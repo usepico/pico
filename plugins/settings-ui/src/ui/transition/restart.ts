@@ -1,4 +1,10 @@
-import { type Base, PluginsState, type Statuses, type Switches } from "../state.ts";
+import {
+  type Base,
+  PluginsState,
+  type RestrictedStart,
+  type Statuses,
+  type Switches,
+} from "../state.ts";
 import { type Restarted, recordedRestart } from "../model/stored.ts";
 import { pendingRestarts } from "../shown.ts";
 import { calm, none, refused } from "./outcome.ts";
@@ -10,6 +16,7 @@ const giveUpGone = 60;
 interface Polled {
   readonly connected: boolean;
   readonly statuses: typeof Statuses.Type | null;
+  readonly restricted: typeof RestrictedStart.Type;
   readonly switches: typeof Switches.Type | null;
   readonly failed: string | null;
 }
@@ -24,7 +31,11 @@ export const polled = <M extends Base>(before: M, heard: Polled): M => {
       plugins:
         switches._tag === "Unreadable"
           ? PluginsState.Unreadable({ message: switches.message })
-          : PluginsState.Listed({ switches: switches.plugins, statuses: heard.statuses ?? [] }),
+          : PluginsState.Listed({
+              switches: switches.plugins,
+              statuses: heard.statuses ?? [],
+              restricted: heard.restricted,
+            }),
     };
   } else if (heard.failed !== null && before.plugins._tag !== "Listed") {
     model = { ...model, plugins: PluginsState.Failed({ text: heard.failed }) };

@@ -22,7 +22,7 @@ import {
   serve,
 } from "@usepico/pi-providers/testing";
 import { connectWith } from "@usepico/server/protocol";
-import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
+import { EndpointJson, makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { exists } from "./daemon.ts";
 import { ownedBy } from "./owner.ts";
 import { finished, transport } from "./plugins.ts";
@@ -345,13 +345,26 @@ const offListed = (report: string, listed: ReadonlyArray<string>) =>
     return /^\S+ +\S+ +on$/u.test(row) ? [] : [row];
   });
 
-// The daemon on the home until stop or the end of the scope, with its report of each plugin.
-export const startDaemon = (home: {
-  readonly home: string;
-  readonly release: string;
-  readonly env: Record<string, string>;
-}) =>
+// The daemon on the home until stop or the end of the scope, with its report of each plugin. With
+// failures it is a restricted start, after the normal starts that pico-launcher would have recorded.
+export const startDaemon = (
+  home: {
+    readonly home: string;
+    readonly release: string;
+    readonly env: Record<string, string>;
+  },
+  failures?: ReadonlyArray<Record<string, unknown>>,
+) =>
   Effect.gen(function* () {
+    if (failures !== undefined) {
+      yield* makeDirectory(`${home.home}/state`);
+      yield* writeFile(
+        `${home.home}/state/failed-starts.json`,
+        yield* Effect.orDie(
+          Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))({ failures }),
+        ),
+      );
+    }
     const child = yield* Effect.acquireRelease(
       Effect.sync(() =>
         Bun.spawn(
@@ -365,6 +378,7 @@ export const startDaemon = (home: {
             "--home",
             home.home,
             "daemon",
+            ...(failures === undefined ? [] : ["--restricted"]),
           ],
           {
             cwd: home.home,

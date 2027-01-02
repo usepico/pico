@@ -3706,13 +3706,6 @@ replace = 'else if (false && !at.atEnd)'
 catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "puts the place back when the element is attached again, and keeps nothing while it has no size" }
 
 [[mutant]]
-id = 'conversation-ui: a jump keeps its place only after the person scrolls'
-file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '        keep.soon();'
-replace = '        void keep;'
-catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "lets a jump that comes win over the kept place, and keeps the place it took the view to" }
-
-[[mutant]]
 id = 'conversation-ui: a kept offset is measured below the top of the view'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
 find = 'row.top - (view.top - aim.offset)'
@@ -3725,3 +3718,10 @@ file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = 'if (scroller.getBoundingClientRect().height === 0) return null;'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "puts a row with its top 40 px above the view's top and keeps it there while rows above and below grow, and writes nothing while the view has no size" }
+
+[[mutant]]
+id = 'conversation-ui: a kept offset larger than its row leaves the row above the view'
+file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
+find = 'aim.offset >= row.height ? 0 : aim.offset'
+replace = 'aim.offset'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "puts a row at the top of the view when its offset is more than the row is tall" }

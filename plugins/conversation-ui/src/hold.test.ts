@@ -424,6 +424,15 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
       }).pipe(Effect.scoped),
   );
 
+  it.effect("puts a row at the top of the view when its offset is more than the row is tall", () =>
+    Effect.gen(function* () {
+      const w = yield* mounted(tall, true);
+      const row = w.row(2).item;
+      w.hold.place(row, { offset: 2_000 });
+      expect(w.topOf(row)).toBeCloseTo(viewTop, 0);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the first change after a place is let go", () =>
     Effect.gen(function* () {
       const w = yield* mounted(tall);

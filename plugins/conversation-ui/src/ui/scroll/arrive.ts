@@ -102,10 +102,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       wanted = null;
       placeRow(row, aim);
       arriving();
-      if (jump) {
-        mark(row);
-        keep.soon();
-      }
+      if (jump) mark(row);
     };
     const look = (expired = false) => {
       if (wanted !== null) {

@@ -31,10 +31,10 @@ const startBelowTop = 8;
 
 // How far to scroll so that a row stands in the middle of the view, or at its top when it is taller than the
 // view, so that its start shows; with align "start", 8 px below the top of the view whatever its height; with
-// an offset, that far above the top of the view.
+// an offset, that far above the top of the view, or at the top when the row is not that tall.
 export const scrollToShow = (row: Box, view: Box, aim?: Aim): number =>
   typeof aim === "object"
-    ? row.top - (view.top - aim.offset)
+    ? row.top - (view.top - (aim.offset >= row.height ? 0 : aim.offset))
     : aim === "start"
       ? row.top - (view.top + startBelowTop)
       : row.height >= view.height

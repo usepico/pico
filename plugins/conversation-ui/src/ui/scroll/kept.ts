@@ -92,5 +92,5 @@ export const keeping = (scroller: HTMLElement, frozen: () => boolean, gliding: (
           removeEventListener("beforeunload", look);
         }),
     );
-    return { last: () => last, soon };
+    return { last: () => last };
   });

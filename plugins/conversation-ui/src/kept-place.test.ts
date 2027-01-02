@@ -52,6 +52,9 @@ describe("a conversation whose tab kept a place", () => {
           element.querySelectorAll("[data-seqs]"),
         ) as unknown as Array<HTMLElement>;
         rows.forEach((row, at) => standAt(row, 40 + 40 * at));
+        scroll(scroller);
+        yield* idle;
+        expect(memory.kept).toStrictEqual([]);
         scroller.dispatchEvent(new Event("wheel"));
         scroll(scroller);
         yield* settled(() => memory.kept.length === 1);
@@ -196,32 +199,29 @@ describe("a conversation whose tab kept a place", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "lets a jump that comes win over the kept place, and keeps the place it took the view to",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        const [one, two] = [said("one"), said("two")];
-        yield* daemon.commit([one, two]);
-        const memory = store({ atEnd: false, message: one.seq, offset: 40 });
-        const { element, arrive } = yield* show(
-          daemon,
-          s1,
-          [],
-          [],
-          undefined,
-          null,
-          undefined,
-          memory.place,
-        );
-        const { scrolled } = scrollerOf(element);
-        yield* arrive({ seq: two.seq });
-        yield* settled(() => scrolled.length > 0);
-        yield* idle;
-        expect(new Set(scrolled.map(({ top }) => top))).toStrictEqual(new Set([-300]));
-        expect(rowOf(element, two.seq)?.hasAttribute("data-arrived")).toBe(true);
-        yield* settled(() => memory.kept.length > 0);
-      }).pipe(Effect.scoped),
+  it.effect("lets a jump that comes win over the kept place", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const [one, two] = [said("one"), said("two")];
+      yield* daemon.commit([one, two]);
+      const memory = store({ atEnd: false, message: one.seq, offset: 40 });
+      const { element, arrive } = yield* show(
+        daemon,
+        s1,
+        [],
+        [],
+        undefined,
+        null,
+        undefined,
+        memory.place,
+      );
+      const { scrolled } = scrollerOf(element);
+      yield* arrive({ seq: two.seq });
+      yield* settled(() => scrolled.length > 0);
+      yield* idle;
+      expect(new Set(scrolled.map(({ top }) => top))).toStrictEqual(new Set([-300]));
+      expect(rowOf(element, two.seq)?.hasAttribute("data-arrived")).toBe(true);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("looks for the kept row again when the element that held it is replaced", () =>

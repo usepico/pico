@@ -165,15 +165,15 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are r
 [[mutant]]
 id = 'composer-ui: a refusal takes the place of the one before'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = 'yield* refuse(session, (before) => [...before, notAttached(image.name, message)]);'
-replace = 'yield* refuse(session, () => [notAttached(image.name, message)]);'
+find = '''                  ...before,
+'''
+replace = ''
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
 
 [[mutant]]
 id = 'composer-ui: the next send keeps the refusals'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
-find = '''
-yield* refuse(session, () => []);
+find = '''yield* refuse(session, fieldOf(edit), () => []);
             const id = InputId.make(yield* newUlid);'''
 replace = 'const id = InputId.make(yield* newUlid);'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
@@ -1764,7 +1764,7 @@ replace = 'const message = { id: held.id, text: held.text, images: held.images, 
 catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "sends no message while the take-back fails, shows the edit as unsent in its place, and Retry takes back and sends once with the same id" }
 
 [[mutant]]
-id = 'composer-ui: an edited message is sent before its take-back'
+id = 'composer-ui: an edited message is sent without its take-back'
 file = 'plugins/composer-ui/src/ui/sending.ts'
 find = 'if (continues !== undefined) {'
 replace = 'if (false) {'
@@ -1852,7 +1852,7 @@ replace = 'const after = from === undefined ? undefined : Seq.make(0);'
 catcher = { test = 'plugins/conversation-ui/src/versions.test.ts', title = "sends the edit after the entry directly before its message, and the bottom Send is off while an edit that failed is unsent" }
 
 [[mutant]]
-id = 'composer-ui: an edit of the first message is sent after nothing'
+id = 'composer-ui: an edit with no entry before its message is sent as a new message'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'if (from !== undefined && after === undefined) {'
 replace = 'if (false) {'
@@ -1948,3 +1948,52 @@ file = 'plugins/composer-ui/src/ui/field/editor.ts'
 find = 'if (args.focus) view.focus();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "has the edit focused with the caret after its text once the microtasks of the click on Edit have run" }
+
+[[mutant]]
+id = 'composer-ui field: a field that gets the focus from the page keeps the selection of the browser'
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '''                    editor.focus();
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "puts the caret of the draft at the bottom back at its end in the task of the press on the kept draft" }
+
+[[mutant]]
+id = 'composer-ui drafts: a refusal of an edit shows under every field of the session'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = '''edit === undefined ? "bottom" : `edit ${edit.place ?? "first"}`'''
+replace = '''"bottom"'''
+catcher = { test = 'plugins/conversation-ui/src/edit-send.test.ts', title = "shows what an edit refused under that edit only, and not under the field at the bottom" }
+
+[[mutant]]
+id = 'composer-ui uploads: an upload that pico stopped before it answered drops the image'
+file = 'plugins/composer-ui/src/ui/uploads.ts'
+find = '''failed._tag === "Failed" && failed.mayHaveRun === true'''
+replace = '''false'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "that pico stopped before it answered stay attached with no line, as pico may have kept them, and go on being sent" }
+
+[[mutant]]
+id = 'composer-ui css: the row of an edit sits off the pager of the message'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''  margin-top: 2px;
+  margin-inline-end: -7px;'''
+replace = '''  margin-top: 5px;
+  margin-inline-end: -4px;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'composer-ui css: an edit has the width of a bubble plus its padding no longer'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''max-width: calc(78% + 30px);'''
+replace = '''max-width: min(85%, 560px);'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a message of 1,000 letters" }
+
+[[mutant]]
+id = 'composer-ui css: the field of an edit scrolls inside itself'
+file = 'plugins/composer-ui/src/ui/composer.module.css'
+find = '''.slotField {
+  display: block;'''
+replace = '''.slotField {
+  max-height: 260px;
+  overflow-y: auto;
+  display: block;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a message of 1,000 letters" }

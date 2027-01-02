@@ -756,7 +756,7 @@ true
 catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the edit already at a place, also when another version of the message is edited" }
 
 [[mutant]]
-id = 'ui drafts: editing another message forgets what the field held'
+id = 'ui drafts: editing another message forgets the edits already held'
 file = 'plugins/ui/src/drafts.ts'
 find = '? { ...draft, edits: [...(draft.edits ?? []), edit] }'
 replace = '? { ...draft, edits: [edit] }'
@@ -770,7 +770,7 @@ replace = '? { ...draft, text: edit.text, edits: [...(draft.edits ?? []), edit] 
 catcher = { test = 'plugins/ui/src/drafts.test.ts', title = "keeps the field as it is and holds each edit apart" }
 
 [[mutant]]
-id = 'ui drafts: cancelling without an edit changes the draft'
+id = 'ui drafts: cancelling an edit drops the oldest edit, whatever its place'
 file = 'plugins/ui/src/drafts.ts'
 find = 'const left = (edits ?? []).filter((edit) => edit.place !== place);'
 replace = 'const left = (edits ?? []).slice(1);'
@@ -909,9 +909,9 @@ catcher = { test = 'plugins/ui/src/lines.test.ts', title = "shows the slot of an
 [[mutant]]
 id = 'ui lines: a seq the conversation holds turns the window to a version'
 file = 'plugins/ui/src/lines.ts'
-find = 'if (lineOf(entries).some((entry) => entry.seq === seq)) return null;'
+find = 'if (lineOf(entries).some((entry) => entry.seq === seq)) return View.Conversation();'
 replace = ''
-catcher = { test = 'plugins/ui/src/lines.test.ts', title = "finds the version that holds an entry the conversation left out, and none for one it holds" }
+catcher = { test = 'plugins/ui/src/lines.test.ts', title = "finds the view that holds an entry: a version for one the conversation left out, the conversation for one it holds" }
 
 [[mutant]]
 id = 'ui lines: the pager of an edit does not say it is not sent'
@@ -1010,3 +1010,17 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'if (!touched && scrollY === placed && wanted > 0) place();'
 replace = 'if (scrollY === placed && wanted > 0) place();'
 catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "leave a new version where it is when a finger touches it while it is too short for the place of its reader, and its image then makes it tall enough" }
+
+[[mutant]]
+id = 'ui lines: a seq that the conversation holds is not found for a window on a version'
+file = 'plugins/ui/src/lines.ts'
+find = '''if (lineOf(entries).some((entry) => entry.seq === seq)) return View.Conversation();'''
+replace = '''if (lineOf(entries).some((entry) => entry.seq === seq)) return null;'''
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "turns back to the conversation for a seq that the version on screen leaves out and the conversation holds, and for an entry that no view shows, a rewind entry" }
+
+[[mutant]]
+id = 'ui lines: the message a window sent goes on announcing its turn'
+file = 'plugins/ui/src/live/lines.ts'
+find = '''calm({ ...now, sent: id })'''
+replace = '''{ ...now, sent: id }'''
+catcher = { test = 'plugins/ui/src/live-lines.test.ts', title = "ends the announcement of a turn when the window sends a message" }

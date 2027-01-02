@@ -438,7 +438,7 @@ file = 'plugins/ui/page/src/service/contributions/queries.ts'
 find = '''export const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
   Query.layer().pipe('''
 replace = '''const shared = Query.layer();
-export const queriesOf = (_: PluginCode, store: KeyValueStore.KeyValueStore) =>
+export const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
   shared.pipe('''
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed module a query cache of its own, so its queries answer with its definitions rather than the old module's" }
 

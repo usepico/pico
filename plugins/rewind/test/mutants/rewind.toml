@@ -329,14 +329,11 @@ catcher = { test = 'plugins/rewind/src/notice.test.ts', title = "reaches the mod
 [[mutant]]
 id = 'rewind: the taken-back line comes after the notice text'
 file = 'plugins/rewind/src/index.ts'
-find = '''
-                withLines(entry, [
-                  ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),
-                  ...(visibility === "start-taken-back" ? [startTakenBack] : []),'''
-replace = '''
-                withLines(entry, [
-                  ...(visibility === "start-taken-back" ? [startTakenBack] : []),
-                  ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),'''
+find = '''      withLines(entry, [
+        ...(carrying.has(entry.seq) ? [filesMayDiffer] : []),
+        ...(visibility === "start-taken-back" ? [startTakenBack] : []),'''
+replace = '''      withLines(entry, [
+        ...(visibility === "start-taken-back" ? [startTakenBack] : []),'''
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "puts the files line before a job report that is the first input after a return, ahead of the line about the report's start" }
 
 [[mutant]]
@@ -379,7 +376,7 @@ replace = ''
 catcher = { test = 'plugins/rewind/src/versions.test.ts', title = "names the place of a message, the entry before it, and the message the conversation ends at" }
 
 [[mutant]]
-id = 'rewind: the conversation ends at the message it last went back from'
+id = 'rewind: after a rewind the conversation has no last message'
 file = 'plugins/rewind/src/versions.ts'
 find = 'tip = tipAfter(entry.data.after);'
 replace = 'tip = null;'

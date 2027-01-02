@@ -1819,8 +1819,8 @@ catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "scrol
 [[mutant]]
 id = 'conversation-ui: a place whose seq no row lists keeps the conversation waiting'
 file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
-find = '} else if (outcome === "drop") release();'
-replace = '} else if (outcome === "drop") void 0;'
+find = '} else if (outcome === "drop" && !turnedTo) release();'
+replace = '} else if (outcome === "drop" && !turnedTo) void 0;'
 catcher = { test = 'plugins/conversation-ui/src/arrival.test.ts', title = "gives up at once a place whose seq no row lists, as a rewind entry has none" }
 
 [[mutant]]
@@ -3135,23 +3135,22 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never wr
 [[mutant]]
 id = 'conversation-ui: a scroll of the person does not start the scrolling'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''      lastTop = top;
-      arm();'''
-replace = '      lastTop = top;'
+find = 'if (anchorless || (shifted !== 0 && Math.abs(top - before) > 2)) arm();'
+replace = 'void before;'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never writes the scroll while the person scrolls, moves the column instead and scrolls once the scroll is idle" }
 
 [[mutant]]
 id = 'conversation-ui: a scroll to the end keeps the column moved'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (shifted !== 0 && atEnd()) shiftTo(0);'
+find = 'if (shifted !== 0 && atEnd() && stopIdle !== null) shiftTo(0);'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "gives the end back when the person scrolls to it with the column moved" }
 
 [[mutant]]
 id = 'conversation-ui: a pressed step button is held under the text'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (step !== null && step.button.isConnected && performance.now() - step.at <= stepHeldFor)'
-replace = 'if (false)'
+find = 'if (button !== null) return { off: offset(button) - step!.stood, slack: 0.5, reading: false };'
+replace = 'if (false) return { off: 0, slack: 0.5, reading: false };'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "holds a pressed step button instead of the text, without adding the two corrections" }
 
 [[mutant]]
@@ -3185,8 +3184,8 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps th
 [[mutant]]
 id = 'conversation-ui: the text being read is not held in a web view that does not anchor the scroll'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'else if (far) write(now.off);'
-replace = 'else if (false) write(now.off);'
+find = 'else if (far) move(now.off);'
+replace = 'else if (false) move(now.off);'
 catcher = { test = 'plugins/ui/desktop/src/reading-place.large.test.ts', harness = 'vitest-large', title = "stays where it stands when a row below it grows or shrinks or a row above it grows, as in a web view that does not anchor the scroll" }
 
 [[mutant]]
@@ -3214,9 +3213,9 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not
 [[mutant]]
 id = 'conversation-ui: a press on plain text loses the place of the text being read'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'step = button === null ? null : { button, stood: offset(button), at: performance.now() };'
-replace = '''step = button === null ? null : { button, stood: offset(button), at: performance.now() };
-      marks = [];'''
+find = '      if (step !== null) watch();'
+replace = '''      marks = [];
+      if (step !== null) watch();'''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps the first change after a press on plain text, which lets go of a step" }
 
 [[mutant]]
@@ -3239,8 +3238,8 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps th
 id = 'conversation-ui: a browser that anchors the scroll itself moves the column while the person scrolls'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = '''    if (!anchorless) return;
-    const top = scroller.scrollTop;'''
-replace = '    const top = scroller.scrollTop;'
+    if (shifted !== 0 && atEnd() && stopIdle !== null) shiftTo(0);'''
+replace = '    if (shifted !== 0 && atEnd() && stopIdle !== null) shiftTo(0);'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "corrects a step button it holds by writing the scroll at once, with no column move to undo, whatever the scroll does" }
 
 [[mutant]]
@@ -3712,15 +3711,15 @@ catcher = { test = 'plugins/conversation-ui/src/arrival-versions.test.ts', title
 [[mutant]]
 id = 'conversation-ui turning: the text of a message slides in although the control does not turn it'
 file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
-find = 'if (text != null && taken.withText) entering.push(text);'
-replace = 'if (text != null && taken.ghosts.length > 0) entering.push(text);'
+find = 'if (text !== null && taken.withText) entering.push(text);'
+replace = 'if (text !== null && taken.ghosts.length > 0) entering.push(text);'
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "keeps the text of the message where it is, at full opacity, in every frame of an Edit" }
 
 [[mutant]]
 id = 'conversation-ui turning: a copy of a row slides as a list item'
 file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
-find = 'cssText = `display:block;list-style:none;position:absolute;'
-replace = 'cssText = `position:absolute;'
+find = 'const item = copy.tagName === "LI" ? "display:block;list-style:none;" : "";'
+replace = 'const item = "";'
 catcher = { test = 'plugins/conversation-ui/src/turning.test.ts', title = "leaves the text of the message where it is when the control does not turn the text, and draws the copies as blocks, not list items" }
 
 [[mutant]]
@@ -3729,3 +3728,73 @@ file = 'plugins/conversation-ui/src/ui/row-list.module.css'
 find = '  display: none;'
 replace = '  display: block;'
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-typing.large.test.ts', harness = 'vitest-large', title = "never shows a row under the edit, in any frame of Edit, of the arrow away from it and of the arrow back" }
+
+[[mutant]]
+id = 'conversation-ui hold: the text that cannot scroll down gets no room under the column'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''if (rest >= 0.5) shiftTo(shifted - rest);'''
+replace = '''void rest;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'conversation-ui hold: a pressed control that the page draws again is not found'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''find: finder(button),'''
+replace = '''find: () => null,'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'conversation-ui hold: the browser scroll anchoring acts while the text is held'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''scroller.style.overflowAnchor = "none";'''
+replace = '''void scroller;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation scrolled to its middle" }
+
+[[mutant]]
+id = 'conversation-ui motion: Discard, Send and Escape in the edit leave the row to move'
+file = 'plugins/conversation-ui/src/ui/motion.ts'
+find = '''target.closest("[data-slot]")?.closest("li") ?? target.closest("button[aria-expanded]")'''
+replace = '''target.closest("button[aria-expanded]")'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'conversation-ui turning: the copy of a bubble is drawn as a block'
+file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
+find = '''const item = copy.tagName === "LI" ? "display:block;list-style:none;" : "";'''
+replace = '''const item = "display:block;list-style:none;";'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation shorter than the view" }
+
+[[mutant]]
+id = 'conversation-ui turning: the slide waits for the rows and not for the row of the message'
+file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
+find = '''(type === "childList" && (target === rows || taken.row.contains(target))) ||'''
+replace = '''(type === "childList" && target === rows) ||'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'conversation-ui turning: the row with Discard, Send and the pager slides with the bubble'
+file = 'plugins/conversation-ui/src/ui/scroll/turning.ts'
+find = ''''[data-testid="composer-ui/edit-form"],[data-testid="composer-ui/unsent-bubble"]','''
+replace = ''''[data-testid="none"]','''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'conversation-ui announcing: a turn that says what the turn before it did changes no node'
+file = 'plugins/conversation-ui/src/ui/scroll/announcing.ts'
+find = '''region.replaceChildren(said);'''
+replace = '''region.textContent = text;'''
+catcher = { test = 'plugins/conversation-ui/src/announcing.test.ts', title = "says every turn, also a second one that says what the turn before it did" }
+
+[[mutant]]
+id = 'conversation-ui arrive: a place is dropped on the rows of the version the window left'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = '''} else if (outcome === "drop" && !turnedTo) release();'''
+replace = '''} else if (outcome === "drop") release();'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-jumps.large.test.ts', harness = 'vitest-large', title = "turns to the version that holds the message, scrolls to its row and marks it: no tab of the session" }
+
+[[mutant]]
+id = 'conversation-ui hold: the caret of a field that gets the focus is left below the view'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''if (bottom > view.bottom) return bottom - view.bottom;'''
+replace = '''if (bottom > view.bottom) return 0;'''
+catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "brings the caret of an edit into view by the least scroll when the end of a long message is below the view" }

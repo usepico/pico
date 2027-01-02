@@ -3,6 +3,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { embedPlugin, setup as htmlSetup } from "../test/html-ui-window.ts";
 import { FirstParty } from "../test/pico.ts";
@@ -60,7 +61,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, frame, userData } = yield* htmlSetup("", {}, embedPlugin);
-        yield* openFromMenu(window, "me/embed/panel");
+        yield* openFromMenu(window, "me/embed/panel", undefined, panelWith(window, "Sessions"));
         const tall = frame("tall");
         yield* promise(() => tall.locator("#tall").waitFor({ timeout: 20_000 }));
         const box = yield* promise(() =>

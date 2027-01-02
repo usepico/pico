@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { writeFile } from "node:fs/promises";
 import { BuiltApp, quit, type Window } from "../test/electron.ts";
+import { panelWith } from "../test/panel-with.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty } from "../test/pico.ts";
 import { storedRows } from "../test/stored-places.ts";
@@ -392,7 +393,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { window, reload } = yield* setup;
-        yield* openFromMenu(window, "me/places/panel");
+        yield* openFromMenu(window, "me/places/panel", undefined, panelWith(window, "Sessions"));
         const last = window.page.getByTestId("last");
         yield* settled(
           promise(() => last.innerText()),

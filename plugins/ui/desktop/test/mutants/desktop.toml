@@ -225,7 +225,7 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop layout: the stored layout is not shown at start'
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = 'const stored = yield* store.load;'
+find = 'const stored = yield* loadedLayout(store);'
 replace = 'const stored = Option.none<Saved>();'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
 
@@ -673,14 +673,14 @@ id = "desktop closing: the window closes before its drafts are written"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = 'Effect.andThen(drafts.written, layout.written)'
 replace = 'layout.written'
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop closing: the window closes before its layout is written"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = 'Effect.andThen(drafts.written, layout.written)'
 replace = 'drafts.written'
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop closing: the window closes before a layout that changed during the write of its drafts is written"
@@ -694,14 +694,14 @@ id = "desktop closing: the page still answers once its services are gone"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = '() => Effect.sync(() => Reflect.deleteProperty(globalThis, pageWritten)),'
 replace = '() => Effect.void,'
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop front end: the main process gets no answer from the page"
 file = 'plugins/ui/desktop/src/page/service/front-end.ts'
 find = 'Closing.pipe('
 replace = 'Layer.empty.pipe('
-catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop focus: a field of lines is given no selection when a tab builds again"
@@ -3305,6 +3305,13 @@ replace = '''      sidebars: sidebars.commands,
       focusShown: () => undefined,
 '''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/commands.test.ts', title = "put the focus in the tab of a Space that a key reopens" }
+
+[[mutant]]
+id = 'desktop closing: the window closes before its places are written'
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = 'Effect.andThen(places.written, Effect.andThen(drafts.written, layout.written))'
+replace = 'Effect.andThen(drafts.written, layout.written)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout, its drafts and its places are written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = 'desktop layout: a click on the title of a Space renames it instead of showing it'

@@ -4,7 +4,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { existsSync, readdirSync } from "node:fs";
-import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
+import { FirstParty, paletteOff, picoHomeWith, startDaemon } from "../test/pico.ts";
 import { writeFile } from "@usepico/ui-page/testing";
 
 const repo = `${import.meta.dirname}/../../../..`;
@@ -49,6 +49,24 @@ layer(FirstParty.firstOpen, { excludeTestServices: true, timeout: "3 minutes" })
           const message = yield* failure(startDaemon(home));
           expect(message).toContain("@usepico/conversation-ui");
           expect(message).toContain("pico/transcript");
+        }).pipe(Effect.scoped),
+    );
+
+    it.effect("turns on a listed plugin that is off by default, and reports it on", () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith("", ["server", "settings", "devices", "relay"]);
+        const daemon = yield* startDaemon(home);
+        expect(daemon.report).toMatch(/^@usepico\/relay +pico\/relay +on$/mu);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "fails at start naming the plugin when the extra pico.toml sets one that the list sets too",
+      () =>
+        Effect.gen(function* () {
+          const home = yield* picoHomeWith(paletteOff, ["server", "settings", "palette-ui"]);
+          const message = yield* failure(startDaemon(home));
+          expect(message).toContain("@usepico/palette-ui");
         }).pipe(Effect.scoped),
     );
 

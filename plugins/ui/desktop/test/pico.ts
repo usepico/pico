@@ -221,9 +221,6 @@ const scripted = (body: unknown, at: number): Reply => {
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 
-// A home of the release, whose pico/pi-providers calls the fake through the login file saved for it, with
-// extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
-// the fake was asked, and titleRequests the requests for a session's title.
 // Turns palette-ui off, so that Mod+T and the + of a Panel show the window's dropdown, which is what a test of
 // the dropdown needs.
 export const paletteOff = '[plugins."@usepico/palette-ui"]\nenabled = false\n';
@@ -261,13 +258,17 @@ const onlyListed = (release: string, list: PluginList) =>
         `not first-party plugins: ${unknown.join(", ")}; the release has ${[...all.keys()].join(", ")}`,
       );
     const kept = list.map((folder) => all.get(folder) ?? folder);
-    const off = [...all.values()].filter((name) => !kept.includes(name));
     return {
       kept,
-      toml: off.map((name) => `[plugins."${name}"]\nenabled = false\n`).join("\n"),
+      toml: [...all.values()]
+        .map((name) => `[plugins."${name}"]\nenabled = ${kept.includes(name)}\n`)
+        .join("\n"),
     };
   });
 
+// A home of the release, whose pico/pi-providers calls the fake through the login file saved for it, with
+// extraToml as pico.toml and each fixture that extraToml names in user/plugins/. requests holds what
+// the fake was asked, and titleRequests the requests for a session's title.
 // `only` starts these first-party plugins and turns every other one off, also one added to the repo later.
 // startDaemon then fails unless each listed plugin reports on.
 export const picoHomeWith = (extraToml = "", only?: PluginList) =>

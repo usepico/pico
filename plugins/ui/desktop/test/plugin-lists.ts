@@ -24,15 +24,8 @@ export const conversationPlugins: PluginList = [
   "models-ui",
 ];
 
-// A conversation with the tree's History entry, the palette that the entry and the + of a Panel open, and the
-// Phones tab that a test moves between Spaces.
-export const newSessionPlugins: PluginList = [
-  ...conversationPlugins,
-  "history",
-  "history-ui",
-  "palette-ui",
-  "relay-ui",
-];
+// A conversation with the Phones tab that new-session moves between Spaces.
+export const newSessionPlugins: PluginList = [...conversationPlugins, "relay-ui"];
 
 // A conversation with the ring beside the model picker.
 export const composerRowPlugins: PluginList = [

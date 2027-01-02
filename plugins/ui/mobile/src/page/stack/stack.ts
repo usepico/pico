@@ -1,10 +1,8 @@
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { followed, identityOf, type Tab } from "@usepico/ui-page/tab";
+import { followed, identityOf } from "@usepico/ui-page/tab";
+import { idPattern, type Page } from "../service/stack-store.ts";
 
-export interface Page {
-  readonly id: string;
-  readonly tab: Tab;
-}
+export type { Page };
 
 // The pages from the bottom to the one in view. The first is always home, the session list.
 export type Stack = readonly [Page, ...Array<Page>];
@@ -34,11 +32,26 @@ export const opened = (
 
 export const back = (stack: Stack): Stack => lowest(stack, stack.length - 1);
 
-export const restored = (tabs: ReadonlyArray<Tab>, newId: () => string): Stack =>
-  tabs.reduce<Stack>(
-    (stack, tab) => opened(stack, { ...tab, where: "tab", caller: null }, newId()),
+export const restored = (pages: ReadonlyArray<Page>): Stack =>
+  pages.reduce<Stack>(
+    (stack, { id, tab }) => opened(stack, { ...tab, where: "tab", caller: null }, id),
     start,
   );
+
+// Ids of the pages above home, never reused while a stack that holds one is saved, so a closed page's place
+// cannot come back under a new page. after(pages) goes on past the highest number that saved pages use.
+export const makeIds = () => {
+  let made = 0;
+  return {
+    next: () => {
+      made += 1;
+      return `page-${made}`;
+    },
+    after: (pages: ReadonlyArray<Page>) => {
+      made = Math.max(0, ...pages.map(({ id }) => Number(idPattern.exec(id)?.[1] ?? 0)));
+    },
+  };
+};
 
 // The stack after a draft moved to another id, and the pages whose tab changed with it; none when no page follows it.
 export const movedDraft = (stack: Stack, from: string, to: string) => {

@@ -124,6 +124,11 @@ export const picoDouble = (
 ) => {
   const state = {
     connected: true,
+    // What the polls fail with while pico is connected but cannot answer them, as while it shuts down.
+    failing: null as DaemonFailed | null,
+    // How long the next switches call takes to answer with what pico.toml holds as it is called, as one that is
+    // asked before a save and answered after it.
+    slowSwitches: null as Duration.Input | null,
     settings: [...settings],
     plugins: [...plugins],
     statuses: new Map<string, { _tag: "Off"; reason: string; problem: boolean }>(),
@@ -188,6 +193,11 @@ export const picoDouble = (
         Effect.suspend((): Effect.Effect<unknown, DaemonFailed> => {
           state.calls.set(action.name, (state.calls.get(action.name) ?? 0) + 1);
           if (!state.connected) return Effect.fail(offline);
+          if (
+            state.failing !== null &&
+            (action.name === "pico/daemon/plugins" || action.name === "pico/daemon/switches")
+          )
+            return Effect.fail(state.failing);
           switch (action.name) {
             case "pico/daemon/plugins":
               return Effect.succeed({
@@ -198,12 +208,17 @@ export const picoDouble = (
                   status: state.statuses.get(one.package) ?? { _tag: "On" },
                 })),
               });
-            case "pico/daemon/switches":
-              return Effect.succeed(
+            case "pico/daemon/switches": {
+              const answer =
                 state.unreadable === null
                   ? { _tag: "Switches", plugins: state.plugins }
-                  : { _tag: "Unreadable", message: state.unreadable },
-              );
+                  : { _tag: "Unreadable", message: state.unreadable };
+              const slow = state.slowSwitches;
+              state.slowSwitches = null;
+              return slow === null
+                ? Effect.succeed(answer)
+                : Effect.delay(Effect.succeed(answer), slow);
+            }
             case "pico/daemon/switch":
               state.switchCalls.push(input as Record<string, boolean>);
               return Effect.tap(state.switchAnswer(), (answer) =>
@@ -478,5 +493,5 @@ export const leaveUnsaved = ({
     keep("settings", { drafts, count: Object.keys(drafts).length });
   if (Object.keys(chosen).length > 0)
     keep("plugins", { chosen, count: Object.keys(chosen).length });
-  if (restart !== "none") keep("restart", { restart });
+  if (restart !== "none") keep("restart", { restart, at: 0 });
 };

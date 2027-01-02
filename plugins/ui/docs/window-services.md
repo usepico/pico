@@ -54,4 +54,4 @@ yield * place.last; // { row: 7 } after a reload, null for content that kept not
 - Both read and write memory, which the window fills from its device database before it draws the first tab. Writes reach the database at most every 0.4 seconds per tab, and when the page leaves.
 - Each tab keeps the places of its last 20 contents, so a tab that shows a file again finds where it left it.
 - A late `keep` after the tab shows other content is kept under the content it was made for.
-- The phone keeps nothing: `last` is `null` and `keep` does nothing.
+- The phone saves the ids of its pages with its stack, so a page gets its place back after the app starts again. A shell that provides no `PlaceStore` keeps nothing: `last` is `null` and `keep` does nothing.

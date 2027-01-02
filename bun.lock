@@ -101,6 +101,9 @@
         "effect": "catalog:",
         "lightningcss": "catalog:",
       },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
     },
     "packages/relay-channel": {
       "name": "@usepico/relay-channel",

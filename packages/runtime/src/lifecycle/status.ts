@@ -23,7 +23,7 @@ export const status = (target: Target) =>
             `running: ${running ?? "none"}`,
           ]),
       `current: ${current ?? "none"}`,
-      `staged: ${staged === null ? "none" : `${staged.version}, attempts ${staged.attempts}`}`,
+      `staged: ${staged === null ? "none" : `${staged.version}, ${staged.failures.length} failed starts`}`,
       ...(launcher === null && exited !== null
         ? [`last exit: pico-launcher pid ${exited.pid} exited with code ${exited.code}`]
         : []),

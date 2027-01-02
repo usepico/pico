@@ -82,7 +82,7 @@ export const layers: Readonly<Record<LayerName, Layer>> = {
     ],
     testImports: ["kernel", "relay-service"],
   },
-  "page-build": { dir: "packages/page-build", imports: [] },
+  "page-build": { dir: "packages/page-build", imports: [], testImports: ["kernel"] },
   host: {
     dir: "packages/host",
     imports: ["kernel-api", "kernel", "page-build"],

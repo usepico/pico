@@ -1,14 +1,19 @@
 use std::{
     fmt,
     fs::{self, File},
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use serde_json::Value;
 
-use crate::{exit, home::Home, lock};
+use crate::{
+    exit,
+    failure::{self, Failure},
+    home::Home,
+    lock, private_file,
+};
 
 pub const LOCK_WAIT: Duration = Duration::from_secs(10);
 
@@ -37,7 +42,7 @@ impl fmt::Display for Version {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Staged {
     pub version: Version,
-    pub attempts: u32,
+    pub failures: Vec<Failure>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,10 +69,12 @@ impl State {
                 .map_or(Value::Null, |version| Value::from(version.as_str()))
         };
         let staged = self.staged.as_ref().map_or("null".to_owned(), |staged| {
+            // install.sh reads the staged version with a text match on `"staged":{"version":"`,
+            // so version stays first; a serde_json map would sort failures before it.
             format!(
-                r#"{{"version":{},"attempts":{}}}"#,
+                r#"{{"version":{},"failures":{}}}"#,
                 Value::from(staged.version.as_str()),
-                staged.attempts
+                failure::list_json(&staged.failures)
             )
         });
         format!(
@@ -139,16 +146,8 @@ fn parse(text: &[u8]) -> Result<State, String> {
         Some(Value::Object(staged)) => Some(Staged {
             version: name("staged.version", staged.get("version"))?
                 .ok_or("staged has no version")?,
-            attempts: staged
-                .get("attempts")
-                .and_then(Value::as_u64)
-                .and_then(|attempts| u32::try_from(attempts).ok())
-                .ok_or_else(|| {
-                    format!(
-                        "staged.attempts {} is not a count",
-                        staged.get("attempts").unwrap_or(&Value::Null)
-                    )
-                })?,
+            failures: failure::list_from_json(staged.get("failures"))
+                .map_err(|why| format!("staged.{why}"))?,
         }),
         Some(other) => return Err(format!("staged {other} is not an object")),
     };
@@ -199,12 +198,8 @@ fn locked(path: &Path, wait: Duration) -> Error {
 
 impl Lock {
     pub fn write(&self, state: &State) -> Result<(), Error> {
-        let temp = self.json.with_extension("json.tmp");
-        let mut file = File::create(&temp).map_err(io_error(&temp))?;
-        file.write_all(format!("{{{}}}\n", state.json_fields()).as_bytes())
-            .and_then(|()| file.sync_all())
-            .map_err(io_error(&temp))?;
-        fs::rename(&temp, &self.json).map_err(io_error(&self.json))
+        private_file::write(&self.json, &format!("{{{}}}\n", state.json_fields()))
+            .map_err(io_error(&self.json))
     }
 }
 
@@ -295,14 +290,20 @@ mod tests {
             previous: Some(version("c9b1b34aaaaa")),
             staged: Some(Staged {
                 version: version("0123456789ab"),
-                attempts: 1,
+                failures: vec![Failure {
+                    restricted: false,
+                    at: "2027-01-01T00:00:00.000Z".to_owned(),
+                    ended: "exited with code 79 before it was ready".to_owned(),
+                    code: Some(79),
+                    detail: failure::Detail::Problems(vec!["a is wrong".to_owned()]),
+                }],
             }),
             running: Some(version("0123456789ab")),
         };
         let text = format!("{{{}}}", state.json_fields());
         assert_eq!(
             text,
-            r#"{"current":"a4f1fe64a847","previous":"c9b1b34aaaaa","staged":{"version":"0123456789ab","attempts":1},"running":"0123456789ab"}"#
+            r#"{"current":"a4f1fe64a847","previous":"c9b1b34aaaaa","staged":{"version":"0123456789ab","failures":[{"at":"2027-01-01T00:00:00.000Z","code":79,"ended":"exited with code 79 before it was ready","problems":["a is wrong"],"restricted":false}]},"running":"0123456789ab"}"#
         );
         assert_eq!(parse(text.as_bytes()), Ok(state));
         assert_eq!(
@@ -332,14 +333,18 @@ mod tests {
                 r#"current "v1." is not a version name: it may not end with '.'"#,
             ),
             (r#"{"staged":"v2"}"#, r#"staged "v2" is not an object"#),
-            (r#"{"staged":{"attempts":0}}"#, "staged has no version"),
-            (
-                r#"{"staged":{"version":"v2","attempts":-1}}"#,
-                "staged.attempts -1 is not a count",
-            ),
+            (r#"{"staged":{"failures":[]}}"#, "staged has no version"),
             (
                 r#"{"staged":{"version":"v2"}}"#,
-                "staged.attempts null is not a count",
+                "staged.failures is missing",
+            ),
+            (
+                r#"{"staged":{"version":"v2","failures":3}}"#,
+                "staged.failures 3 is not a list",
+            ),
+            (
+                r#"{"staged":{"version":"v2","failures":[{"restricted":false}]}}"#,
+                "staged.failure has not exactly one of problems and lines",
             ),
         ] {
             assert_eq!(parse(text.as_bytes()), Err(why.to_owned()), "{text}");

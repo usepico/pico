@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::{
     exit,
+    failure::{self, Failure},
     home::Home,
     launch_json::{self, Error, State},
     lock,
@@ -21,6 +22,7 @@ pub struct Status {
 pub struct Launcher {
     pub pid: u32,
     pub daemon: Option<DaemonFacts>,
+    pub failures: Vec<Failure>,
     pub stopping: bool,
 }
 
@@ -38,6 +40,7 @@ impl Status {
                 "daemon": launcher
                     .daemon
                     .map(|daemon| json!({"pid": daemon.pid, "ready": daemon.ready})),
+                "failures": failure::list_json(&launcher.failures),
                 "stopping": launcher.stopping,
             })
         });
@@ -89,10 +92,18 @@ fn snapshot(home: &Home, held: bool) -> Result<Status, Error> {
         record => record?,
     };
     let (launcher, exited) = match (held, record) {
-        (true, Some(Record::Running { pid, daemon })) => (
+        (
+            true,
+            Some(Record::Running {
+                pid,
+                daemon,
+                failures,
+            }),
+        ) => (
             Some(Launcher {
                 pid,
                 daemon,
+                failures,
                 stopping: false,
             }),
             None,
@@ -101,6 +112,7 @@ fn snapshot(home: &Home, held: bool) -> Result<Status, Error> {
             Some(Launcher {
                 pid,
                 daemon: None,
+                failures: Vec::new(),
                 stopping: true,
             }),
             None,

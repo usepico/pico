@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { beforeEach, describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type { DaemonFailed } from "@usepico/ui/client";
 import { open, picoDouble, wait } from "../test/settings-ui.ts";
@@ -160,5 +160,188 @@ describe("the restart that both tabs share", () => {
       const late = yield* open(pico.layer, "settings");
       expect(late.barState()).toBe("Restarting");
     }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "keeps saying that it restarts in a tab whose plugins were listed before the save, when its poll fails as pico shuts down, and says that pico is back once it is",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [models, fold]);
+        const { settings, plugins } = yield* window(pico);
+        yield* settings.type(settings.field(retention.key), "30");
+        yield* plugins.toggle(switchOf(plugins, "pico/fold"));
+        yield* plugins.click(plugins.field("bar:main"));
+        pico.state.failing = { _tag: "Failed", message: "pico is shutting down" };
+        yield* plugins.click(plugins.field("bar:main"));
+        expect(pico.state.restarts).toBe(1);
+        yield* wait("3 seconds");
+        expect(settings.bar()).toBe("Restarting. 1 unsaved change stays here.");
+
+        pico.state.failing = null;
+        pico.state.connected = false;
+        yield* wait("2 seconds");
+        pico.state.plugins = pico.state.plugins.map((one) => ({
+          ...one,
+          enabledAtStart: one.enabled,
+        }));
+        pico.state.connected = true;
+        yield* wait("1 second");
+        expect(settings.bar()).toBe("pico is back. 1 unsaved change.");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is said by the page that loads right after pico is back, with the change still unsaved, and the notice ends by itself",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [models, fold]);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const { settings, plugins } = yield* window(pico);
+            yield* settings.type(settings.field(retention.key), "30");
+            yield* plugins.toggle(switchOf(plugins, "pico/fold"));
+            yield* plugins.click(plugins.field("bar:main"));
+            yield* plugins.click(plugins.field("bar:main"));
+            pico.state.connected = false;
+            yield* wait("2 seconds");
+            pico.state.plugins = pico.state.plugins.map((one) => ({
+              ...one,
+              enabledAtStart: one.enabled,
+            }));
+            pico.state.connected = true;
+            yield* wait("1 second");
+            expect(settings.bar()).toBe("pico is back. 1 unsaved change.");
+          }),
+        );
+
+        const settings = yield* open(pico.layer, "settings");
+        const plugins = yield* open(pico.layer, "plugins");
+        expect(settings.bar()).toBe("pico is back. 1 unsaved change.");
+        expect(plugins.bar()).toBe("pico is back.");
+        yield* wait("2 seconds");
+        expect([settings.barState(), plugins.barState()]).toStrictEqual(["Unsaved", "Clean"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not say that pico is back on the list of a poll that was asked before the change was saved in the other tab, and says it once pico is",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [models, fold]);
+        const { settings, plugins } = yield* window(pico);
+        yield* settings.type(settings.field(retention.key), "30");
+        pico.state.slowSwitches = "5 seconds";
+        yield* wait("1 second");
+        yield* plugins.toggle(switchOf(plugins, "pico/fold"));
+        yield* plugins.click(plugins.field("bar:main"));
+        yield* plugins.click(plugins.field("bar:main"));
+        expect(pico.state.restarts).toBe(1);
+        yield* wait("5 seconds");
+        expect(settings.bar()).toBe("Restarting. 1 unsaved change stays here.");
+
+        pico.state.connected = false;
+        yield* wait("2 seconds");
+        pico.state.plugins = pico.state.plugins.map((one) => ({
+          ...one,
+          enabledAtStart: one.enabled,
+        }));
+        pico.state.connected = true;
+        yield* wait("1 second");
+        expect(settings.bar()).toBe("pico is back. 1 unsaved change.");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is not said again by a tab opened two minutes after the notice, which a tab closed while it was shown leaves behind",
+    () =>
+      Effect.gen(function* () {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        try {
+          const pico = picoDouble([retention], [models, fold]);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const { settings, plugins } = yield* window(pico);
+              yield* settings.type(settings.field(retention.key), "30");
+              yield* plugins.toggle(switchOf(plugins, "pico/fold"));
+              yield* plugins.click(plugins.field("bar:main"));
+              yield* plugins.click(plugins.field("bar:main"));
+              pico.state.connected = false;
+              yield* wait("2 seconds");
+              pico.state.plugins = pico.state.plugins.map((one) => ({
+                ...one,
+                enabledAtStart: one.enabled,
+              }));
+              pico.state.connected = true;
+              yield* wait("1 second");
+              expect(settings.bar()).toBe("pico is back. 1 unsaved change.");
+            }),
+          );
+
+          vi.setSystemTime(Date.now() + 120_000);
+          const settings = yield* open(pico.layer, "settings");
+          expect(settings.bar()).toBe("1 unsaved change");
+        } finally {
+          vi.useRealTimers();
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is said by both tabs as soon as one hears that pico is back, and ends in both together",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [models, fold]);
+        const { settings, plugins } = yield* window(pico);
+        yield* settings.type(settings.field(retention.key), "30");
+        yield* plugins.toggle(switchOf(plugins, "pico/fold"));
+        yield* plugins.click(plugins.field("bar:main"));
+        yield* plugins.click(plugins.field("bar:main"));
+        pico.state.connected = false;
+        yield* wait("2 seconds");
+        pico.state.plugins = pico.state.plugins.map((one) => ({
+          ...one,
+          enabledAtStart: one.enabled,
+        }));
+        pico.state.slowSwitches = "5 seconds";
+        pico.state.connected = true;
+        yield* wait("1 second");
+        expect([settings.bar(), plugins.bar()]).toStrictEqual([
+          "pico is back. 1 unsaved change.",
+          "pico is back.",
+        ]);
+        yield* wait("6 seconds");
+        expect([settings.barState(), plugins.barState()]).toStrictEqual(["Unsaved", "Clean"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is taken up by a tab that still says that pico is back when another tab begins a restart, and its notice does not end that restart for the others",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble([retention], [models, fold]);
+        const { settings, plugins } = yield* window(pico);
+        yield* plugins.toggle(switchOf(plugins, "pico/fold"));
+        yield* plugins.click(plugins.field("bar:main"));
+        yield* plugins.click(plugins.field("bar:main"));
+        pico.state.connected = false;
+        yield* wait("2 seconds");
+        pico.state.plugins = pico.state.plugins.map((one) => ({
+          ...one,
+          enabledAtStart: one.enabled,
+        }));
+        pico.state.connected = true;
+        yield* wait("1 second");
+        const late = yield* open(pico.layer, "settings");
+        expect(late.bar()).toBe("pico is back.");
+        yield* plugins.toggle(switchOf(plugins, "pico/models"));
+        yield* plugins.click(plugins.field("bar:main"));
+        while (plugins.barState() === "Back") yield* wait("100 millis");
+        expect([settings.barState(), plugins.barState()]).toStrictEqual(["Waiting", "Waiting"]);
+        expect(late.bar()).toBe("pico is back.");
+        yield* plugins.click(plugins.field("bar:main"));
+        expect(late.bar()).toBe("Restarting. Running sessions pick up where they were.");
+        yield* wait("2 seconds");
+        const fresh = yield* open(pico.layer, "settings");
+        expect(fresh.bar()).toBe("Restarting. Running sessions pick up where they were.");
+      }).pipe(Effect.scoped),
   );
 });

@@ -22,6 +22,14 @@ A ready page goes on trial when its host's web view starts. It replaces the show
 - at once, while the user has not touched the page since the app came to the front, and no text field has the focus;
 - otherwise when the app next leaves the front.
 
+## Where a page comes back
+
+The saved stack holds each page's id with its tab, and the device database holds each page's reading place under that id, for each host. After the app starts again, its page reloads, or the app comes back to a host, each page is at the place its reader left it.
+
+- Closing a page ends its place. Opening the same file again starts at its top.
+- A link that names a line goes to that line, not to the kept place.
+- A stack that cannot be read starts at the session list. The places of the pages above it go; the session list's own place stays, since it is the same page.
+
 ## Leaving
 
 The app tells a page to write what it keeps with a `leaving` event. The page answers each event with one `showInstalledPage` call.

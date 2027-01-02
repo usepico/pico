@@ -1,6 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { back, movedDraft, opened, restored, type Stack, start } from "@usepico/ui-mobile/stack";
+import {
+  back,
+  makeIds,
+  movedDraft,
+  opened,
+  restored,
+  type Stack,
+  start,
+} from "@usepico/ui-mobile/stack";
 
 const chat = (session: string) => ({
   feature: "pico/conversation-ui/conversation",
@@ -64,13 +72,38 @@ it("goes back one page at a time, and stays on the session list", () => {
   expect(back(back(back(s1s2)))).toStrictEqual(start);
 });
 
-it("comes back from stored tabs as the same pages, each tab once and the session list only at the bottom", () => {
-  let made = 0;
-  const newId = () => `p${(made += 1)}`;
-  expect(shown(restored([chat("S1"), chat("S2")], newId))).toStrictEqual(["p1 S1", "p2 S2"]);
-  expect(shown(restored([chat("S1"), list, chat("S2"), chat("S2")], newId))).toStrictEqual([
-    "p5 S2",
+it("comes back from stored pages with their ids, each tab once and the session list only at the bottom", () => {
+  const page = (id: string, tab: { readonly feature: string; readonly props: unknown }) => ({
+    id,
+    tab,
+  });
+  expect(shown(restored([page("page-4", chat("S1")), page("page-9", chat("S2"))]))).toStrictEqual([
+    "page-4 S1",
+    "page-9 S2",
   ]);
+  expect(
+    shown(
+      restored([
+        page("page-1", chat("S1")),
+        page("page-2", list),
+        page("page-3", chat("S2")),
+        page("page-4", chat("S2")),
+      ]),
+    ),
+  ).toStrictEqual(["page-3 S2"]);
+});
+
+describe("the ids of pages", () => {
+  it("go on past the highest number that saved pages use, and are not reused while the app runs", () => {
+    const ids = makeIds();
+    ids.after([
+      { id: "page-3", tab: chat("S1") },
+      { id: "page-12", tab: chat("S2") },
+    ]);
+    expect([ids.next(), ids.next()]).toStrictEqual(["page-13", "page-14"]);
+    ids.after([]);
+    expect(ids.next()).toBe("page-1");
+  });
 });
 
 describe("the stack after a draft moved to another id", () => {

@@ -1,0 +1,105 @@
+[[mutant]]
+id = 'a restricted start that fails is not the end of a trial'
+file = 'packages/launcher/src/failure.rs'
+find = 'Some(last) if last.restricted => Start::Exhausted,'
+replace = 'Some(last) if last.restricted => Start::Restricted,'
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::the_next_start_follows_from_the_failed_starts' }
+
+[[mutant]]
+id = 'a refused normal start is not followed by a restricted one'
+file = 'packages/launcher/src/failure.rs'
+find = 'Some(last) if last.code == Some(REFUSED) || failures.len() >= 2 => Start::Restricted,'
+replace = 'Some(last) if failures.len() >= 2 => Start::Restricted,'
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::the_next_start_follows_from_the_failed_starts' }
+
+[[mutant]]
+id = 'one failed normal start is followed by a restricted one'
+file = 'packages/launcher/src/failure.rs'
+find = '|| failures.len() >= 2 => Start::Restricted,'
+replace = '|| failures.len() >= 1 => Start::Restricted,'
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::the_next_start_follows_from_the_failed_starts' }
+
+[[mutant]]
+id = 'three failed normal starts come before a restricted one'
+file = 'packages/launcher/src/failure.rs'
+find = '|| failures.len() >= 2 => Start::Restricted,'
+replace = '|| failures.len() >= 3 => Start::Restricted,'
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::the_next_start_follows_from_the_failed_starts' }
+
+[[mutant]]
+id = 'a failure reads back without its problems'
+file = 'packages/launcher/src/failure.rs'
+find = 'Detail::Problems(texts) => ("problems", texts),'
+replace = 'Detail::Problems(texts) => ("lines", texts),'
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::a_failure_reads_back_what_it_writes_with_its_problems_or_its_lines' }
+
+[[mutant]]
+id = 'a long line is not cut'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+    if chars.next().is_some() {
+        format!("{kept}…")'''
+replace = '''
+    if false {
+        format!("{kept}…")'''
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::a_long_line_is_cut' }
+
+[[mutant]]
+id = 'a tail keeps the first lines'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+            if inner.lines.len() == LINES_KEPT {
+                inner.lines.pop_front();
+            }'''
+replace = '''
+            if inner.lines.len() == LINES_KEPT {
+                inner.lines.pop_back();
+            }'''
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::a_tail_keeps_the_last_lines_and_settles_when_its_readers_are_done' }
+
+[[mutant]]
+id = 'a tail waits for a reader that never finishes'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+            if timeout.timed_out() {
+                break;
+            }'''
+replace = ''
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::a_tail_with_a_reader_that_never_finishes_settles_after_the_idle_time' }
+
+[[mutant]]
+id = 'a refusal problem is cut'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(str::to_owned))'''
+replace = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(short))'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refusal_keeps_every_problem_whole_in_the_record' }
+
+[[mutant]]
+id = 'a refusal keeps ten problems'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(str::to_owned))'''
+replace = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(str::to_owned))
+        .take(10)'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refusal_keeps_every_problem_whole_in_the_record' }
+
+[[mutant]]
+id = 'the pieces of a long line each take a place in the tail'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+if line_start && !line.is_empty() {'''
+replace = '''
+if !line.is_empty() {'''
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::the_pieces_of_a_long_line_take_one_place_in_the_tail' }
+
+[[mutant]]
+id = 'a failure list that is missing reads as empty'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+None => Err("failures is missing".to_owned()),'''
+replace = '''
+None => Ok(Vec::new()),'''
+catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }

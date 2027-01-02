@@ -25,7 +25,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_h
 id = 'a stopping record reads as running'
 file = 'packages/launcher/src/record.rs'
 find = '"stopping" => Some(Record::Stopping { pid: launcher }),'
-replace = '"stopping" => Some(Record::Running { pid: launcher, daemon: None }),'
+replace = '"stopping" => Some(Record::Running { pid: launcher, daemon: None, failures: Vec::new() }),'
 catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_record_reads_back_what_it_writes' }
 
 [[mutant]]
@@ -55,3 +55,17 @@ replace = '''
     file.read_to_end(&mut text)
 '''
 catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_reader_never_sees_a_record_rewritten_in_place_half_done' }
+
+[[mutant]]
+id = 'a record lists no failed starts'
+file = 'packages/launcher/src/record.rs'
+find = '"failures": failure::list_json(failures),'
+replace = '"failures": failure::list_json(&[]),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'a record reads no failed starts'
+file = 'packages/launcher/src/record.rs'
+find = 'failures: failure::list_from_json(value.get("failures")).ok()?,'
+replace = 'failures: Vec::new(),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }

@@ -8,7 +8,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
 import type { PairingOffer } from "@usepico/devices/api";
-import { type OpenRequest, pairThrough, shownTabs } from "@usepico/ui-page/front-end";
+import { type OpenRequest, PlaceStore, pairThrough, shownTabs } from "@usepico/ui-page/front-end";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { FrontEnd } from "@usepico/ui-mobile/front-end";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -86,5 +86,10 @@ export const launched = (
     );
     const until = (check: (state: ConnectionState) => boolean) =>
       advancing(Queue.take(states).pipe(Effect.repeat({ until: check })));
-    return { until, which, stack: Context.get(context, StackStore) };
+    return {
+      until,
+      which,
+      stack: Context.get(context, StackStore),
+      places: Context.get(context, PlaceStore),
+    };
   });

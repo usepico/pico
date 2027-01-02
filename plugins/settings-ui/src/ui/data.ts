@@ -128,10 +128,17 @@ export const kept = Stream.fromEventListener(globalThis, changedEvent).pipe(
   Stream.map(() => SharedMessage.Kept()),
 );
 
+const noticeFor = "1600 millis";
+
 export const Wait = Command.make(
   "pico/settings-ui/Wait",
-  { args: { what: Schema.Literals(["saved", "back"]) } },
-  ({ what }) => Effect.sleep("1600 millis").pipe(Effect.as(SharedMessage.NoticeEnded({ what }))),
+  { args: { what: Schema.Literals(["saved"]) } },
+  ({ what }) => Effect.sleep(noticeFor).pipe(Effect.as(SharedMessage.NoticeEnded({ what }))),
+);
+
+// Ends the notice that pico is back, in the page that shows it, also one that loaded while it was shown.
+export const backNotice = Stream.fromEffect(
+  Effect.sleep(noticeFor).pipe(Effect.as(SharedMessage.NoticeEnded({ what: "back" }))),
 );
 
 const failedSave = (failed: DaemonFailed) =>

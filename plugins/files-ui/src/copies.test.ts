@@ -71,7 +71,7 @@ describe("the copies a file page keeps on the device", () => {
         expect(nth(second.held, 0).input).toStrictEqual({
           path: "/w/a.txt",
           length: 1024 * 1024,
-          known: sha256Of(new TextEncoder().encode("hello")),
+          known: { hash: sha256Of(new TextEncoder().encode("hello")), length: 5 },
         });
       }),
   );
@@ -412,7 +412,7 @@ describe("the copies a file page keeps on the device", () => {
         yield* settled(() => body(element) === "version two");
         expect(world.reads.map((read) => read.known)).toStrictEqual([
           undefined,
-          hashOfText("version one"),
+          { hash: hashOfText("version one"), length: 11 },
         ]);
         expect(text(element)).not.toContain("Checking");
       }),
@@ -523,7 +523,9 @@ describe("the copies a file page keeps on the device", () => {
         yield* away.state("/w/empty.txt", found("/w/empty.txt", 0));
         yield* TestClock.adjust("2 seconds");
         yield* settled(() => !text(element).includes("pico is not connected"));
-        expect(away.reads.map((read) => read.known)).toStrictEqual([sha256Of(new Uint8Array())]);
+        expect(away.reads.map((read) => read.known)).toStrictEqual([
+          { hash: sha256Of(new Uint8Array()), length: 0 },
+        ]);
       }),
   );
 
@@ -547,7 +549,7 @@ describe("the copies a file page keeps on the device", () => {
         yield* TestClock.adjust("2 seconds");
         yield* settled(() => !text(element).includes("not connected"));
         expect(body(element)).toBe("hello");
-        expect(world.reads.at(-1)?.known).toBe(hashOfText("hello"));
+        expect(world.reads.at(-1)?.known).toStrictEqual({ hash: hashOfText("hello"), length: 5 });
       }),
   );
 

@@ -14,7 +14,7 @@ Each host has its own web view, bridge, data store, page folder and `Shell` plug
 
 - The app's own page gets the list. A host's page gets its own pairing, the name the user gave its host and its own id, never another host's id or name. It hears one number of the others: how many sessions wait on them ([the bar](the-bar.md#counts)).
 - Each web view's one message handler passes only calls of that page's own plugin, `Shell` for a host and `Hosts` for the app's own page. It matches by plugin name and in the main frame, so no page loads another plugin by its class name.
-- At most 3 host web views are alive. A fourth host gets its web view only after the one shown least lately has finished or failed writing its drafts and its stack, and is gone. The app waits at most 5 seconds for that write and the page at most 3, and then goes on without it. A host never has two web views at once.
+- At most 3 host web views are alive. A fourth host gets its web view only after the one shown least lately has finished or failed writing its drafts, its stack and the places of its pages, and is gone. The app waits at most 5 seconds for that write and the page at most 3, and then goes on without it. A host never has two web views at once.
 - Until then, an empty page with that host's icon and name stands in its place. It also stands in for a host whose own web view is giving way.
 - The same empty page also covers a web view whose page has not said where it is, until the page speaks, for at most 5 seconds. It goes with a short fade.
 

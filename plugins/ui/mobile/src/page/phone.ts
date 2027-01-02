@@ -14,6 +14,7 @@ import {
   DraftStore,
   type ImportEntry,
   type OpenRequest,
+  PlaceStore,
   shownTabs,
 } from "@usepico/ui-page/front-end";
 import { writeIcons } from "@usepico/ui-page/icons";
@@ -204,7 +205,10 @@ const front = (phone: Phone, pico: ShownPico, first: ReadonlySet<string>) => {
           keepShown(keyPrefix);
           const drafts = yield* DraftStore;
           const stack = yield* StackStore;
-          const kept = Effect.andThen(drafts.written, stack.written).pipe(
+          const places = yield* PlaceStore;
+          const kept = Effect.all([drafts.written, stack.written, places.written], {
+            discard: true,
+          }).pipe(
             Effect.timeout(writeLimit),
             Effect.as(true),
             Effect.orElseSucceed(() => false),

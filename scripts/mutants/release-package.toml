@@ -1162,3 +1162,17 @@ file = '.github/actions/setup/action.yml'
 find = 'sudo timeout --kill-after=5 "$1" apt-get update || return 1'
 replace = "true"
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror serves everything" }
+
+[[mutant]]
+id = "setup: apt-get update runs without a time limit"
+file = '.github/actions/setup/action.yml'
+find = 'sudo timeout --kill-after=5 "$1" apt-get update || return 1'
+replace = 'sudo apt-get update || return 1'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror serves everything" }
+
+[[mutant]]
+id = "setup: the WebKit package download runs without a time limit"
+file = '.github/actions/setup/action.yml'
+find = 'sudo timeout --kill-after=5 "$1" apt-get install -y --no-install-recommends --download-only $packages || return 1'
+replace = 'sudo apt-get install -y --no-install-recommends --download-only $packages || return 1'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror serves everything" }

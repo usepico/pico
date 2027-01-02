@@ -196,11 +196,11 @@ describe("release workflow", () => {
     const script = setupSteps.find((step) => (step.run ?? "").includes("apt-get"))?.run ?? "";
     const stubs: Record<string, string> = {
       sudo: 'if [ "$1" = sed ]; then exec sed -i.bak 1d "$MIRRORS"; fi\nexec "$@"',
-      timeout: 'shift 2\nexec "$@"',
+      timeout: 'export LIMIT="$2"\nshift 2\nexec "$@"',
       "apt-get": [
         'mode=update; pkgs=""; for a; do case "$a" in --download-only) mode=install;; -*) ;; install) ;; *) [ $mode = install ] && pkgs="$pkgs $a";; esac; done',
         'first=$(head -n 1 "$MIRRORS")',
-        'echo "$mode $first$pkgs" >> "$LOG"',
+        'echo "$mode ${LIMIT:+limited }$first$pkgs" >> "$LOG"',
         'case " $APT_FAIL " in *" $mode@$first "*) exit 124;; esac',
       ].join("\n"),
       bun: [
@@ -258,14 +258,19 @@ describe("release workflow", () => {
         name: "the first mirror serves everything",
         dryrun: "missing",
         fail: "",
-        log: ["update m1", "dryrun", "install m1 libfoo libbar"],
+        log: ["update limited m1", "dryrun", "install limited m1 libfoo libbar"],
         mirrors: ["m1", "m2", "m3"],
       },
       {
         name: "the first mirror's update times out",
         dryrun: "missing",
         fail: "update@m1",
-        log: ["update m1", "update m2", "dryrun", "install m2 libfoo libbar"],
+        log: [
+          "update limited m1",
+          "update limited m2",
+          "dryrun",
+          "install limited m2 libfoo libbar",
+        ],
         mirrors: ["m2", "m3"],
       },
       {
@@ -273,12 +278,12 @@ describe("release workflow", () => {
         dryrun: "missing",
         fail: "install@m1",
         log: [
-          "update m1",
+          "update limited m1",
           "dryrun",
-          "install m1 libfoo libbar",
-          "update m2",
+          "install limited m1 libfoo libbar",
+          "update limited m2",
           "dryrun",
-          "install m2 libfoo libbar",
+          "install limited m2 libfoo libbar",
         ],
         mirrors: ["m2", "m3"],
       },
@@ -286,7 +291,7 @@ describe("release workflow", () => {
         name: "nothing is missing",
         dryrun: "none",
         fail: "",
-        log: ["update m1", "dryrun"],
+        log: ["update limited m1", "dryrun"],
         mirrors: ["m1", "m2", "m3"],
       },
     ])("succeeds when $name", ({ dryrun, fail, log, mirrors }) => {
@@ -305,7 +310,7 @@ describe("release workflow", () => {
     it("fails without trying the next mirror when the dry run output is unreadable", () => {
       const result = run("garbage", "");
       expect(result.status).not.toBe(0);
-      expect(result.log).toEqual(["update m1", "dryrun"]);
+      expect(result.log).toEqual(["update limited m1", "dryrun"]);
       expect(result.mirrors).toEqual(["m1", "m2", "m3"]);
     });
   });

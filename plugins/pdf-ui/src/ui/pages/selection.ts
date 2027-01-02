@@ -176,7 +176,6 @@ export const handlesOverText = (node: HTMLElement, signal: AbortSignal) => {
   // Safari selects the word under a finger that stays. It finds the start of a word that begins a span only after an
   // element that is no text.
   const edge = document.createElement("div");
-  edge.className = styles.edge ?? "";
   node.addEventListener(
     "pointerdown",
     ({ target }) => {

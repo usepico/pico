@@ -172,7 +172,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* Effect.sleep("1 second");
           const after = yield* still(window);
           console.log(
-            `WHEELLOG ${name} moved ${after.scrollTop - before.scrollTop} (before ${before}, after ${after.scrollTop})`,
+            `WHEELLOG ${name} moved ${after.scrollTop - before} (before ${before}, after ${after.scrollTop})`,
           );
           yield* printLog(name, window);
         }).pipe(Effect.scoped),

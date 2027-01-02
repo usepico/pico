@@ -1,6 +1,11 @@
 import type { Shell } from "../../src/shell.ts";
 
-const base = { page: "/page.ts", worker: "/worker.ts", files: {}, html: async () => "" };
+const base = {
+  page: "/page.ts",
+  worker: "/worker.ts",
+  files: {} as Shell["files"],
+  html: async () => "",
+};
 
 export const withCode: Shell = {
   ...base,

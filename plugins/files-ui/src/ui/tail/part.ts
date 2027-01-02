@@ -28,7 +28,6 @@ const Anchor = Schema.Struct({
     Schema.Struct({ offset: Schema.Int, hash: ContentHash, length: Schema.Int, breaks: Breaks }),
   ),
 });
-export type Anchor = typeof Anchor.Type;
 
 export const Part = Schema.Struct({
   path: Schema.String,

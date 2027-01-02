@@ -433,13 +433,39 @@ codes.filter(
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each module once per window: across three reconnects it imports again neither a module whose import failed" }
 
 [[mutant]]
-id = "page plugins: every load of a plugin shares one query cache"
+id = 'page plugins: every load of a plugin shares one query cache'
 file = 'plugins/ui/page/src/service/contributions/queries.ts'
-find = '''export const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
-  Query.layer().pipe('''
-replace = '''const shared = Query.layer();
+find = '''import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
+import * as Query from "effect/ui/Query";
+import type { PluginCode } from "../plugin-source.ts";
+
+// Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
+// query name, so changed code in a shared one would get the old code's answers and schemas.
+// Its persisted answers stay on the device without a limit, so a window that starts while pico/server
+// is down shows what it showed last. The cache runs each query with the context it is built in, so
+// only the persistence gets the store.
 export const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
-  shared.pipe('''
+  Query.layer().pipe('''
+replace = '''import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
+import * as Query from "effect/ui/Query";
+import type { PluginCode } from "../plugin-source.ts";
+
+// Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
+// query name, so changed code in a shared one would get the old code's answers and schemas.
+// Its persisted answers stay on the device without a limit, so a window that starts while pico/server
+// is down shows what it showed last. The cache runs each query with the context it is built in, so
+// only the persistence gets the store.
+const shared = Effect.runSync(
+  Effect.flatMap(Scope.make(), (scope) => Layer.buildWithScope(Query.layer(), scope)),
+);
+export const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
+  Layer.succeedContext(shared).pipe('''
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed module a query cache of its own, so its queries answer with its definitions rather than the old module's" }
 
 [[mutant]]

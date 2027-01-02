@@ -223,16 +223,23 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   };
   // A touch that starts in an iframe sends no event to this window, so scroll events tell when the person scrolls.
   const scrolls = () => {
+    if (!anchorless) return released();
     const top = scroller.scrollTop;
-    const before = lastTop;
     if (top !== lastTop) {
       for (const mark of marks) mark.stood -= top - lastTop;
       lastTop = top;
-      if (anchorless || (shifted !== 0 && Math.abs(top - before) > 2)) arm();
+      arm();
     }
-    if (!anchorless) return;
     if (shifted !== 0 && atEnd() && stopIdle !== null) shiftTo(0);
     frame ||= requestAnimationFrame(settle);
+  };
+  // Where the browser anchors the scroll, the room under the column goes when the person scrolls away, and not for
+  // a shift of a pixel or two that the layout makes.
+  const released = () => {
+    const top = scroller.scrollTop;
+    const moved = Math.abs(top - lastTop);
+    lastTop = top;
+    if (shifted !== 0 && moved > 2) arm();
   };
   const settle = () => {
     frame = 0;

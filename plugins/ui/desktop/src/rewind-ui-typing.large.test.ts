@@ -236,7 +236,7 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
                   left: box.left,
                   top: box.top,
                   opacity: Number(getComputedStyle(text).opacity),
-                  moving: text.getAnimations().length,
+                  moving: text.getAnimations({ subtree: true }).length,
                 });
               }
               if (performance.now() < until) requestAnimationFrame(tick);

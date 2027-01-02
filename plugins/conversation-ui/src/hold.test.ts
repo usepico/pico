@@ -60,7 +60,8 @@ const world = (rows: ReadonlyArray<ReadonlyArray<number>>) => {
   });
   scroller.scrollTo = ((options: { top: number }) => {
     writes.push(options.top - scrollTop);
-    scrollTop = options.top;
+    // A column-reverse scroller cannot scroll past its end.
+    scrollTop = Math.min(0, options.top);
   }) as never;
   const sizes: Array<() => void> = [];
   const watched = new Set<Element>();
@@ -167,6 +168,26 @@ const tall: ReadonlyArray<ReadonlyArray<number>> = [
   [300, 300, 300],
   [300, 300, 300],
 ];
+
+describe("a conversation at its end where the browser anchors the scroll", () => {
+  it.effect(
+    "keeps a pressed control where it stands with room under the column when what is below it goes, and gives the room back when the person scrolls away",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted(tall, true);
+        const reader = w.p(1, 1);
+        const stood = w.topOf(reader);
+        w.hold.step(reader);
+        w.grow(w.p(3, 0), -300);
+        expect(w.topOf(reader)).toBeCloseTo(stood, 0);
+        expect(Number.parseFloat(w.column.style.marginBottom)).toBeCloseTo(300, 0);
+        // A wheel turn ends the hold of the control, and the scroll that follows gives the room back.
+        w.hold.step(null);
+        w.scrollTo(-500);
+        expect(w.column.style.marginBottom).toBe("");
+      }).pipe(Effect.scoped),
+  );
+});
 
 describe("a conversation scrolled up where the browser does not anchor the scroll", () => {
   it.effect(

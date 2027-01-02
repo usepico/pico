@@ -3135,8 +3135,9 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never wr
 [[mutant]]
 id = 'conversation-ui: a scroll of the person does not start the scrolling'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = 'if (anchorless || (shifted !== 0 && Math.abs(top - before) > 2)) arm();'
-replace = 'void before;'
+find = '''      lastTop = top;
+      arm();'''
+replace = '''      lastTop = top;'''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "never writes the scroll while the person scrolls, moves the column instead and scrolls once the scroll is idle" }
 
 [[mutant]]
@@ -3237,9 +3238,9 @@ catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps th
 [[mutant]]
 id = 'conversation-ui: a browser that anchors the scroll itself moves the column while the person scrolls'
 file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
-find = '''    if (!anchorless) return;
-    if (shifted !== 0 && atEnd() && stopIdle !== null) shiftTo(0);'''
-replace = '    if (shifted !== 0 && atEnd() && stopIdle !== null) shiftTo(0);'
+find = '''    if (!anchorless) return released();
+    const top = scroller.scrollTop;'''
+replace = '''    const top = scroller.scrollTop;'''
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "corrects a step button it holds by writing the scroll at once, with no column move to undo, whatever the scroll does" }
 
 [[mutant]]
@@ -3792,3 +3793,17 @@ file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
 find = '''const inRow = current.row();'''
 replace = '''const inRow = null;'''
 catcher = { test = 'plugins/ui/desktop/src/rewind-ui-geometry.large.test.ts', harness = 'vitest-large', title = "keeps the text and the pager where they are: a conversation that scrolls, at its end" }
+
+[[mutant]]
+id = 'conversation-ui hold: the room under the column stays when the person scrolls away'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''if (shifted !== 0 && moved > 2) arm();'''
+replace = '''void moved;'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps a pressed control where it stands with room under the column when what is below it goes, and gives the room back when the person scrolls away" }
+
+[[mutant]]
+id = 'conversation-ui hold: the text that cannot scroll down gets no room under the column, in the unit world'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = '''if (rest >= 0.5) shiftTo(shifted - rest);'''
+replace = '''void rest;'''
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "keeps a pressed control where it stands with room under the column when what is below it goes, and gives the room back when the person scrolls away" }

@@ -603,6 +603,46 @@ replace = ''
 catcher = { test = 'packages/daemon/src/restricted-preset.test.ts', title = 'names only plugins of the release, and none of them requires a plugin outside it' }
 
 [[mutant]]
+id = 'daemon: the restricted preset lacks pico/instructions'
+file = 'packages/daemon/src/restricted-preset.ts'
+find = """  "@usepico/instructions",
+"""
+replace = ''
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "keeps what a normal start does to an earlier session: a rewound message stays out, AGENTS.md is in, and a compacted session sends its summary and what came after" }
+
+[[mutant]]
+id = 'daemon: the restricted preset lacks pico/rewind'
+file = 'packages/daemon/src/restricted-preset.ts'
+find = """  "@usepico/rewind",
+"""
+replace = ''
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "keeps what a normal start does to an earlier session: a rewound message stays out, AGENTS.md is in, and a compacted session sends its summary and what came after" }
+
+[[mutant]]
+id = 'daemon: the restricted preset lacks pico/rewind-ui'
+file = 'packages/daemon/src/restricted-preset.ts'
+find = """  "@usepico/rewind-ui",
+"""
+replace = ''
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "runs the preset, pico/ui included, whatever pico.toml turns off, with every user plugin off for the refusal, and a restart after the clash is gone starts normally with pico/ui off again" }
+
+[[mutant]]
+id = 'daemon: the restricted preset lacks pico/compaction'
+file = 'packages/daemon/src/restricted-preset.ts'
+find = """  "@usepico/compaction",
+"""
+replace = ''
+catcher = { test = 'packages/runtime/src/restricted.large.test.ts', harness = 'vitest-large', title = "keeps what a normal start does to an earlier session: a rewound message stays out, AGENTS.md is in, and a compacted session sends its summary and what came after" }
+
+[[mutant]]
+id = 'daemon: the restricted preset lacks pico/completion'
+file = 'packages/daemon/src/restricted-preset.ts'
+find = """  "@usepico/completion",
+"""
+replace = ''
+catcher = { test = 'packages/daemon/src/restricted-preset.test.ts', title = 'names only plugins of the release, and none of them requires a plugin outside it' }
+
+[[mutant]]
 id = 'daemon: a restricted start runs no preset'
 file = 'packages/daemon/src/daemon.ts'
 find = 'preset: restrictedPreset }'

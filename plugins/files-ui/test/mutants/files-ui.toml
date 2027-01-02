@@ -1585,8 +1585,8 @@ catcher = { test = "plugins/files-ui/src/copies-changes.test.ts", title = "keeps
 [[mutant]]
 id = "files-ui: a bytes view is given the file its bytes were read at"
 file = "plugins/files-ui/src/bytes.ts"
-find = "view(h, { file, data: kept.data, hash: kept.hash })"
-replace = "view(h, kept)"
+find = "view(h, { file, data: kept.data, hash: kept.hash, viewer: h.props.viewer })"
+replace = "view(h, { ...kept, viewer: h.props.viewer })"
 catcher = { test = "plugins/files-ui/src/copies.test.ts", title = "gives the view the current file with the same bytes and hash when pico confirms them after the file was touched" }
 
 [[mutant]]
@@ -2404,3 +2404,40 @@ file = 'plugins/files-ui/src/following/follow.ts'
 find = 'if (full) lastFull = yield* millis;'
 replace = 'lastFull = yield* millis;'
 catcher = { test = 'plugins/files-ui/src/poll.large.test.ts', harness = 'vitest-large', title = "lists a folder in full within 6 seconds of an entry that grows, however often another entry reports a change" }
+
+[[mutant]]
+id = "files-ui place: a view that keeps its own drops those of the others"
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'views: { ...viewsOf(last), [viewer]: view }'
+replace = 'views: { [viewer]: view }'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "is read by its view and for its path only, and stands beside the place of a text" }
+
+[[mutant]]
+id = "files-ui place: a place in a form of its own is not read"
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '"own" in view ? view.own : null'
+replace = '"own" in view ? null : null'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "is read by its view and for its path only, and stands beside the place of a text" }
+
+[[mutant]]
+id = "files-ui place: a view outside the page of a file keeps its place"
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'viewer === undefined ? Effect.void : keepView(place, viewer, { path, own })'
+replace = 'keepView(place, viewer ?? "", { path, own })'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "is read by its view and for its path only, and stands beside the place of a text" }
+
+[[mutant]]
+id = "files-ui place: a place in a form of its own makes the tab forget the others"
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = '''
+      Schema.Struct({ path: Schema.String, own: Schema.Json }),
+'''
+replace = ''
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "stays when the reader scrolls a text of the same tab" }
+
+[[mutant]]
+id = "files-ui place: a view drawn from bytes is not told its type"
+file = 'plugins/files-ui/src/bytes.ts'
+find = 'hash: kept.hash, viewer: h.props.viewer }'
+replace = 'hash: kept.hash, viewer: undefined }'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }

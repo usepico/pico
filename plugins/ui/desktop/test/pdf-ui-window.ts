@@ -35,15 +35,15 @@ export const pdfWindow = (
     yield* shownOnLinux(window);
     const { page } = window;
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, demo);
+    yield* openFromMenu(window, demo);
     const open = (name: string) =>
       promise(async () => {
-        await tabIn(window, 0, demo).click();
+        await tabIn(window, demo).click();
         await page.getByRole("button", { name, exact: true }).click();
       });
     const close = (name: string) =>
       promise(async () => {
-        const tab = tabIn(window, 0, name);
+        const tab = tabIn(window, name);
         await tab.click();
         await tab.getByRole("button", { name: /^Close/u }).click();
       });

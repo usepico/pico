@@ -157,7 +157,16 @@ export const viewOf = (window: Window, name: string) =>
         top: () => body(window, name).evaluate((each) => each.scrollTop),
         ready: () =>
           name.endsWith(".pdf")
-            ? body(window, name).locator("canvas").first().waitFor({ timeout: 20_000 })
+            ? body(window, name).evaluate(
+                (view) =>
+                  new Promise<void>((resolve) => {
+                    const look = () =>
+                      view.querySelector("canvas") === null
+                        ? requestAnimationFrame(look)
+                        : resolve();
+                    look();
+                  }),
+              )
             : body(window, name)
                 .locator("text=" + (name === "notes.md" ? "Paragraph 150" : "line 400"))
                 .waitFor({ timeout: 20_000 }),

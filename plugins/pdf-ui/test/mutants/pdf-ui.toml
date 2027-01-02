@@ -153,8 +153,8 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "stays on scr
 [[mutant]]
 id = "pdf-ui: new pages start at the top"
 file = 'plugins/pdf-ui/src/ui/viewer.ts'
-find = 'before?.place ?? { page: 0, part: -1 }'
-replace = '{ page: 0, part: before === null ? -1 : 0 }'
+find = 'const top = pages.topAt(this.#place, this.#scroller.clientHeight);'
+replace = 'const top = pages.topAt({ page: 0, part: -1 }, this.#scroller.clientHeight);'
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "stays on screen until the new pages are drawn, which then stand where the reader was" }
 
 [[mutant]]
@@ -224,9 +224,12 @@ catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "goes to the 
 id = "pdf-ui: the reader loses the place when the space changes"
 file = 'plugins/pdf-ui/src/ui/viewer.ts'
 find = '''
-    this.#scroller.scrollTop = pages.rows.topOf(place);
+    this.#shown.pages.fit(clientWidth, devicePixelRatio);
+    this.#return();
 '''
-replace = ''
+replace = '''
+    this.#shown.pages.fit(clientWidth, devicePixelRatio);
+'''
 catcher = { test = 'plugins/pdf-ui/src/ui/viewer.test.ts', title = "keep the reader at the same part of the same page when the space changes" }
 
 [[mutant]]
@@ -623,3 +626,75 @@ file = 'plugins/pdf-ui/src/ui/pages/selection.ts'
 find = '? null : "img";'
 replace = '? "img" : "img";'
 catcher = { test = 'plugins/ui/desktop/src/pdf-ui.large.test.ts', harness = 'vitest-large', title = "lays out the text at the end of a dense page once the pointer is on it, and copies it then" }
+
+[[mutant]]
+id = "pdf-ui: a PDF opens at its top although its reader left it elsewhere"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'options.start ?? { page: 0, part: -1 }'
+replace = '{ page: 0, part: -1 }'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer-place.test.ts', title = "is shown first, once its page is laid out, and only the reader moves it" }
+
+[[mutant]]
+id = "pdf-ui: the pixel that a browser moves a place by is kept"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'if (Math.abs(scrollTop - this.#rest) > 1) {'
+replace = 'if (scrollTop !== this.#rest) {'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer-place.test.ts', title = "is shown first, once its page is laid out, and only the reader moves it" }
+
+[[mutant]]
+id = "pdf-ui: where the reader goes is not kept"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = '''
+      this.#keep(this.#place);
+'''
+replace = ''
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer-place.test.ts', title = "is shown first, once its page is laid out, and only the reader moves it" }
+
+[[mutant]]
+id = "pdf-ui: an element that is put back stays at its top"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = 'if (target === scroller) this.#return();'
+replace = 'if (target !== scroller) this.#return();'
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer-place.test.ts', title = "is shown again when the element is taken out of the window and put back" }
+
+[[mutant]]
+id = "pdf-ui: the end of a shorter file is taken for the place of its reader"
+file = 'plugins/pdf-ui/src/ui/viewer.ts'
+find = '''
+        this.#put(top);
+'''
+replace = '''
+        this.#put(top);
+        this.#place = pages.rows.placeAt(top);
+'''
+catcher = { test = 'plugins/pdf-ui/src/ui/viewer-place.test.ts', title = "is shown again once a file that got shorter has its page again" }
+
+[[mutant]]
+id = "pdf-ui: a page that is gone is taken for the last one"
+file = 'plugins/pdf-ui/src/ui/pages/rows.ts'
+find = 'return box === undefined ? this.height :'
+replace = 'return box === undefined ? (this.#boxes.at(-1)?.top ?? 0) :'
+catcher = { test = 'plugins/pdf-ui/src/ui/pages/rows.test.ts', title = "is below the last page when the document has become shorter" }
+
+[[mutant]]
+id = "pdf-ui: a kept place is not read"
+file = 'plugins/pdf-ui/src/ui/pdf.ts'
+find = 'Schema.Struct({ page: Schema.Natural, part: Schema.Finite })'
+replace = 'Schema.Struct({ page: Schema.Natural, part: Schema.Natural })'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }
+
+[[mutant]]
+id = "pdf-ui: the element says nothing when it is put back"
+file = 'plugins/pdf-ui/src/ui/view.module.css'
+find = '''
+  animation: attached 1ms;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }
+
+[[mutant]]
+id = "pdf-ui: the type of the view is lost on the way to its place"
+file = 'plugins/pdf-ui/src/ui.ts'
+find = '...(viewer === undefined ? {} : { viewer })'
+replace = '...(viewer === undefined ? { viewer } : {})'
+catcher = { test = 'plugins/ui/desktop/src/tab-places-pdf.large.test.ts', harness = 'vitest-large', title = "comes back at the page and the part of it that its reader left, or went to with a link, after another tab and another file, a move to a new Space, a reload, and a restart at another width" }

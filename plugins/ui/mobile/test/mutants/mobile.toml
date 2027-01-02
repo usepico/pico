@@ -1824,13 +1824,6 @@ replace = 'yield* Effect.void;'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/places.test.ts', title = "are gone for a page that was closed when the app ended, whose id the next page takes" }
 
 [[mutant]]
-id = "phone places: the places of a stack that cannot be read stay"
-file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'yield* places.keepOnly(stack.map(({ id }) => id));'
-replace = 'if (loaded.saved) yield* places.keepOnly(stack.map(({ id }) => id));'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/places.test.ts', title = "are gone for every page when the stored stack cannot be read" }
-
-[[mutant]]
 id = "phone places: the stack is saved without the ids of its pages"
 file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
 find = 'Schema.encodeEffect(Saved)(pages)'

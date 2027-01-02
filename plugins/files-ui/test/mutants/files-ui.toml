@@ -2429,4 +2429,4 @@ id = 'files-ui place: a browser without scroll anchoring stops restoring once th
 file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'if (goal <= reach() && anchoring) armed = false;'
 replace = 'if (goal <= reach()) armed = false;'
-catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring ($anchors)" }
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring (false)" }

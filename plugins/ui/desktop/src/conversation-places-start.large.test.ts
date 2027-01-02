@@ -26,9 +26,7 @@ const instrument = (window: Pick<Window, "page">) =>
       const log: Array<string> = [];
       (window as unknown as { __log: Array<string> }).__log = log;
       const at = () => performance.now().toFixed(1);
-      const scroller = document.querySelector<HTMLElement>(
-        '[aria-label="Conversation"]',
-      );
+      const scroller = document.querySelector<HTMLElement>('[aria-label="Conversation"]');
       if (scroller === null) throw new Error("no scroller");
       const stack = () =>
         (new Error().stack ?? "")
@@ -38,8 +36,7 @@ const instrument = (window: Pick<Window, "page">) =>
           .join(" < ");
       scroller.addEventListener(
         "wheel",
-        (e) =>
-          log.push(`${at()} wheel dy=${e.deltaY} top=${scroller.scrollTop}`),
+        (e) => log.push(`${at()} wheel dy=${e.deltaY} top=${scroller.scrollTop}`),
         { capture: true, passive: true },
       );
       scroller.addEventListener(
@@ -62,17 +59,12 @@ const instrument = (window: Pick<Window, "page">) =>
         );
         return (to as (...x: Array<unknown>) => void)(...a);
       }) as never;
-      const desc = Object.getOwnPropertyDescriptor(
-        Element.prototype,
-        "scrollTop",
-      );
+      const desc = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
       if (desc?.set !== undefined) {
         Object.defineProperty(scroller, "scrollTop", {
           get: () => desc.get?.call(scroller) as number,
           set: (v: number) => {
-            log.push(
-              `${at()} WRITE scrollTop=${v} from=${scroller.scrollTop} ${stack()}`,
-            );
+            log.push(`${at()} WRITE scrollTop=${v} from=${scroller.scrollTop} ${stack()}`);
             desc.set?.call(scroller, v);
           },
         });
@@ -104,9 +96,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           window.page.addInitScript(() => {
             const watch = new MutationObserver(() => {
-              const scroller = document.querySelector(
-                '[aria-label="Conversation"]',
-              );
+              const scroller = document.querySelector('[aria-label="Conversation"]');
               if (scroller === null) return;
               watch.disconnect();
               let turns = 0;
@@ -128,9 +118,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* rowsDrawn(window);
         yield* Effect.sleep("3 seconds");
         const wheels = yield* promise(() =>
-          window.page.evaluate(() =>
-            sessionStorage.getItem("wheels-before-rows"),
-          ),
+          window.page.evaluate(() => sessionStorage.getItem("wheels-before-rows")),
         );
         expect(Number(wheels)).toBeGreaterThan(0);
         expect((yield* still(window)).scrollTop).toBe(0);
@@ -146,17 +134,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const ctx = yield* setup;
         const left = yield* scrollUp(ctx.window, 900);
         yield* Effect.sleep("600 millis");
-        const width = yield* promise(() =>
-          ctx.window.page.evaluate(() => innerWidth),
-        );
-        const window = yield* restart(
-          ctx,
-          ctx.window,
-          narrowerNextTime(ctx.userData, 200),
-        );
-        const now = yield* promise(() =>
-          window.page.evaluate(() => innerWidth),
-        );
+        const width = yield* promise(() => ctx.window.page.evaluate(() => innerWidth));
+        const window = yield* restart(ctx, ctx.window, narrowerNextTime(ctx.userData, 200));
+        const now = yield* promise(() => window.page.evaluate(() => innerWidth));
         expect(width - now).toBeGreaterThanOrEqual(150);
         yield* shownAt(window, left);
       }).pipe(Effect.scoped),

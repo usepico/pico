@@ -2,7 +2,6 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeStage, tempDir, writeFile } from "../test/stage.ts";
@@ -359,7 +358,7 @@ describe("a run that fails while another run is still unpacking", () => {
       settled = true;
     });
     const caught = failing.catch((error: unknown) => error);
-    await sleep(50);
+    for (let tick = 0; tick < 50; tick++) await Promise.resolve();
     expect(settled).toBe(false);
     open();
     expect(await caught).toMatchObject({ message: "failed download" });

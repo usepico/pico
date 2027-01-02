@@ -333,6 +333,10 @@ mod tests {
             (r#"{"staged":"v2"}"#, r#"staged "v2" is not an object"#),
             (r#"{"staged":{"failures":[]}}"#, "staged has no version"),
             (
+                r#"{"staged":{"version":"v2"}}"#,
+                "staged.failures is missing",
+            ),
+            (
                 r#"{"staged":{"version":"v2","failures":3}}"#,
                 "staged.failures 3 is not a list",
             ),

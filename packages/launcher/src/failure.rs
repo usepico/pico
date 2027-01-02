@@ -11,7 +11,6 @@ use crate::{home::Home, launch_json::Version, private_file};
 
 const LINES_KEPT: usize = 20;
 const LINE_CHARS: usize = 300;
-const PROBLEMS_KEPT: usize = 10;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Detail {
@@ -128,9 +127,9 @@ pub fn list_json(failures: &[Failure]) -> Value {
 
 pub fn list_from_json(value: Option<&Value>) -> Result<Vec<Failure>, String> {
     match value {
-        None => Ok(Vec::new()),
         Some(Value::Array(list)) => list.iter().map(Failure::from_json).collect(),
         Some(other) => Err(format!("failures {other} is not a list")),
+        None => Err("failures is missing".to_owned()),
     }
 }
 
@@ -145,8 +144,7 @@ pub fn take_refusal(home: &Home) -> Option<Vec<String>> {
         .get("problems")?
         .as_array()?
         .iter()
-        .filter_map(|problem| problem.get("message")?.as_str().map(short))
-        .take(PROBLEMS_KEPT)
+        .filter_map(|problem| problem.get("message")?.as_str().map(str::to_owned))
         .collect();
     (!problems.is_empty()).then_some(problems)
 }
@@ -215,14 +213,16 @@ impl Tail {
         }
     }
 
-    pub fn push(&self, piece: &[u8]) {
+    // A piece that continues a line longer than one read is dropped: the line was cut already, and
+    // each piece would take one of the kept places.
+    pub fn push(&self, piece: &[u8], line_start: bool) {
         let text = String::from_utf8_lossy(piece);
         let line = short(text.trim_end_matches(['\r', '\n']));
         let Ok(mut inner) = self.inner.lock() else {
             return;
         };
         inner.pieces += 1;
-        if !line.is_empty() {
+        if line_start && !line.is_empty() {
             if inner.lines.len() == LINES_KEPT {
                 inner.lines.pop_front();
             }
@@ -338,9 +338,9 @@ mod tests {
     fn a_tail_keeps_the_last_lines_and_settles_when_its_readers_are_done() {
         let tail = Arc::new(Tail::new(1));
         for n in 0..LINES_KEPT + 5 {
-            tail.push(format!("line {n}\r\n").as_bytes());
+            tail.push(format!("line {n}\r\n").as_bytes(), true);
         }
-        tail.push(b"\n");
+        tail.push(b"\n", true);
         tail.reader_done();
         let lines = tail.settle(Duration::from_secs(60), Duration::from_secs(60));
         assert_eq!(lines.len(), LINES_KEPT);
@@ -349,9 +349,21 @@ mod tests {
     }
 
     #[test]
+    fn the_pieces_of_a_long_line_take_one_place_in_the_tail() {
+        let tail = Tail::new(0);
+        tail.push(b"before\n", true);
+        tail.push(&[b'x'; 64], true);
+        tail.push(&[b'y'; 64], false);
+        tail.push(b"tail of it\n", false);
+        tail.push(b"after\n", true);
+        let lines = tail.settle(Duration::from_millis(10), Duration::from_secs(1));
+        assert_eq!(lines, ["before", "x".repeat(64).as_str(), "after"]);
+    }
+
+    #[test]
     fn a_tail_with_a_reader_that_never_finishes_settles_after_the_idle_time() {
         let tail = Tail::new(1);
-        tail.push(b"last words\n");
+        tail.push(b"last words\n", true);
         let started = Instant::now();
         let lines = tail.settle(Duration::from_millis(50), Duration::from_secs(60));
         assert_eq!(lines, ["last words"]);

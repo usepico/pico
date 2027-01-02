@@ -40,7 +40,17 @@ const home = Effect.gen(function* () {
     Effect.forEach(Object.entries(files), ([path, text]) =>
       writeFile(`${home}/user/plugins/${name}/${path}`, text),
     );
-  return { home, run, status, folder };
+  // Stages another version of the release, which the launcher runs on trial at its next start.
+  const stageVersion = (version: string) =>
+    Effect.gen(function* () {
+      const copy = `${root}/release-${version}`;
+      const made = Bun.spawnSync(["cp", "-R", shared(), copy]);
+      if (made.exitCode !== 0) throw new Error(`cp failed: ${made.stderr.toString()}`);
+      yield* writeFile(`${copy}/release.json`, `{"version":"${version}"}\n`);
+      const staged = Bun.spawnSync([binaries.launcher, "stage", "--home", home, copy]);
+      if (staged.exitCode !== 0) throw new Error(`stage failed: ${staged.stderr.toString()}`);
+    });
+  return { home, run, status, folder, stageVersion };
 });
 
 const offList = (stdout: string) =>
@@ -117,6 +127,34 @@ const timer = setInterval(() => {
           ),
           "",
         ]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+});
+
+describe("a user plugin that ends the daemon of a version on trial", () => {
+  it.live(
+    "is off alone at the second normal start, with another user plugin on, and the trial is not started restricted",
+    () =>
+      Effect.gen(function* () {
+        const { home: dir, run, folder, stageVersion } = yield* home;
+        yield* folder("good", bare("good"));
+        yield* folder("exits", bare("exits", "process.exit(0);\n"));
+        yield* stageVersion("trial-2");
+        const started = yield* run("start");
+
+        expect(started.code).toBe(0);
+        expect(offList(started.stdout)).toEqual([
+          "1 plugin is off:",
+          expect.stringMatching(/^ {2}@me\/exits {2}its code called process\.exit\(0\)/u),
+          "",
+        ]);
+        const log = yield* launchLog(dir);
+        expect(log.filter((line) => line.includes("event=spawn"))).toEqual([
+          expect.stringContaining("version=trial-2"),
+          expect.stringContaining("version=trial-2"),
+        ]);
+        expect(log.filter((line) => line.includes("restricted"))).toEqual([]);
       }).pipe(Effect.scoped),
     240_000,
   );

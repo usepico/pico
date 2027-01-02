@@ -2021,7 +2021,7 @@ fn status_without_launch_json_reports_the_record_of_the_launcher_holding_the_loc
 
     fs::write(
         state.join("launcher.json"),
-        r#"{"pid":41,"state":"running","daemon":{"pid":42,"ready":true}}"#,
+        r#"{"pid":41,"state":"running","daemon":{"pid":42,"ready":true},"failures":[]}"#,
     )
     .unwrap();
     assert_eq!(
@@ -3319,4 +3319,98 @@ fn a_failed_start_of_a_superseded_trial_is_not_charged_to_the_newer_version() {
     let log = sandbox.wait_log("the v3 spawn", |log| Sandbox::spawns(log).len() == 2);
     assert_eq!(trail(&log)[2], ("v3", "spawn", Some(1)));
     assert_eq!(sandbox.status()["staged"]["failures"], json!([]));
+}
+
+#[test]
+fn a_refusal_keeps_every_problem_whole_in_the_record() {
+    let sandbox = Sandbox::new("refusal-whole");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["refuse-many=12x40 exit=79", "exit=1"]);
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let record: Value = serde_json::from_str(
+        &fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap(),
+    )
+    .unwrap();
+    let problems = record["failures"][0]["problems"].as_array().unwrap();
+    assert_eq!(problems.len(), 12);
+    assert!(
+        problems
+            .iter()
+            .enumerate()
+            .all(|(n, problem)| problem.as_str().unwrap() == format!("problem {n} ").repeat(40)),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_refusal_left_behind_by_a_start_that_did_not_exit_79_explains_nothing() {
+    let sandbox = Sandbox::new("refusal-left");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["refuse=left_over exit=1"]);
+    let _launcher = sandbox.launch(&FAST);
+    sandbox.wait_log("the rollback", |log| {
+        log.iter().any(|line| line.event == "rolled-back")
+    });
+
+    let text = fs::read_to_string(sandbox.home.join("state/rolled-back.json")).unwrap();
+    assert!(!text.contains("left over"), "{text}");
+    assert!(text.contains(r#""lines""#), "{text}");
+}
+
+#[test]
+fn the_launcher_log_is_private_from_the_moment_it_is_created() {
+    let sandbox = Sandbox::new("log-private");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let file = sandbox.root.join("launcher.log");
+    let _launcher = sandbox.launch(&["--log-file", file.to_str().unwrap()]);
+    wait_for("the daemon's output in the log file", WAIT, || {
+        fs::read_to_string(&file)
+            .is_ok_and(|log| log.contains("pico-daemon ready\n"))
+            .then_some(())
+    });
+
+    assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn a_stop_while_the_launcher_waits_for_a_dead_daemon_s_output_keeps_the_trial_and_shows_no_daemon()
+{
+    let sandbox = Sandbox::new("stop-in-settle");
+    sandbox.install("v1", &["ready"]);
+    sandbox.install("v3", &["ready heartbeat exit=1"]);
+    sandbox.write_launch_json(
+        &json!({"current": "v1", "staged": {"version": "v3", "failures": [json!({"restricted": false, "at": "2027-01-01T00:00:00.000Z", "ended": "exited with code 1 before it was ready", "code": 1, "lines": ["boom"]}), json!({"restricted": false, "at": "2027-01-01T00:00:00.000Z", "ended": "exited with code 1 before it was ready", "code": 1, "lines": ["boom"]})]}})
+            .to_string(),
+    );
+    let mut launcher = sandbox.launch(&["--stop-grace-ms", "6000"]);
+
+    let log = sandbox.wait_log("the exit", |log| {
+        log.iter().any(|line| line.event == "exit")
+    });
+    assert_eq!(log[0].attempt, Some(3));
+    wait_for("the record to drop the daemon", WAIT, || {
+        sandbox.status()["launcher"]["daemon"]
+            .is_null()
+            .then_some(())
+    });
+    launcher.signal(libc::SIGTERM);
+
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        sandbox.slots(),
+        json!({"current": "v1", "previous": null, "staged": {"version": "v3", "failures": []}, "running": null, "launcher": false})
+    );
+    assert!(!sandbox.home.join("state/rolled-back.json").exists());
 }

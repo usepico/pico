@@ -170,7 +170,7 @@ impl Daemon {
                             at: Instant::now(),
                         });
                     }
-                    reader.0.push(piece);
+                    reader.0.push(piece, line_start);
                     forwarder.write(io::stdout().lock(), piece);
                 });
             });
@@ -181,8 +181,8 @@ impl Daemon {
             let forwarder = output.forwarder();
             let reader = Reader(Arc::clone(&tail));
             signals::spawn(move || {
-                forward(stderr, |piece, _| {
-                    reader.0.push(piece);
+                forward(stderr, |piece, line_start| {
+                    reader.0.push(piece, line_start);
                     forwarder.write(io::stderr().lock(), piece)
                 });
             });

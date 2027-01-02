@@ -377,9 +377,10 @@ describe("usepico update --checkout", () => {
         );
         expect(updated.stderr).toContain("- Restricted start 3 ");
         expect(updated.stderr).toContain(`The record is ${home}/state/rolled-back.json.`);
-        expect(updated.stderr).toContain(
-          `usepico: v1 did not start, so pico-launcher runs dev instead; each start and its problems are in ${home}/state/rolled-back.json, and the launcher's output is in ${home}/logs/launcher.log\n`,
-        );
+        expect(
+          updated.stderr.endsWith("usepico: v1 did not start, so pico-launcher runs dev instead\n"),
+        ).toBe(true);
+        expect(updated.stderr.split("rolled back to dev").length - 1).toBe(1);
         expect(status()).toMatchObject({ running: "dev", staged: null });
         const record = `${home}/state/rolled-back.json`;
         expect((yield* Effect.promise(() => Bun.file(record).stat())).mode & 0o777).toBe(0o600);

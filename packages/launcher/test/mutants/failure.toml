@@ -66,3 +66,40 @@ find = '''
             }'''
 replace = ''
 catcher = { test = 'packages/launcher/src/failure.rs', harness = 'nextest', title = 'failure::tests::a_tail_with_a_reader_that_never_finishes_settles_after_the_idle_time' }
+
+[[mutant]]
+id = 'a refusal problem is cut'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(str::to_owned))'''
+replace = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(short))'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refusal_keeps_every_problem_whole_in_the_record' }
+
+[[mutant]]
+id = 'a refusal keeps ten problems'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(str::to_owned))'''
+replace = '''
+.filter_map(|problem| problem.get("message")?.as_str().map(str::to_owned))
+        .take(10)'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_refusal_keeps_every_problem_whole_in_the_record' }
+
+[[mutant]]
+id = 'the pieces of a long line each take a place in the tail'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+if line_start && !line.is_empty() {'''
+replace = '''
+if !line.is_empty() {'''
+catcher = { test = 'failure.rs', harness = 'nextest', title = 'failure::tests::the_pieces_of_a_long_line_take_one_place_in_the_tail' }
+
+[[mutant]]
+id = 'a failure list that is missing reads as empty'
+file = 'packages/launcher/src/failure.rs'
+find = '''
+None => Err("failures is missing".to_owned()),'''
+replace = '''
+None => Ok(Vec::new()),'''
+catcher = { test = 'failure.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }

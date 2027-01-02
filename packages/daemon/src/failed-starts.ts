@@ -67,6 +67,13 @@ const RolledBack = Schema.fromJsonString(
 
 const decodeRolledBack = Schema.decodeEffect(RolledBack);
 
+// The version a rollback record is about, or none when the text does not read as a record.
+export const rolledBackVersion = (text: string) =>
+  decodeRolledBack(text).pipe(
+    Effect.map(({ version }) => version),
+    Effect.option,
+  );
+
 export const rollbackMessage = (text: string, file: string, log: string) =>
   Effect.gen(function* () {
     const record = yield* decodeRolledBack(text);

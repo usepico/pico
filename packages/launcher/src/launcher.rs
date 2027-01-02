@@ -629,13 +629,22 @@ impl Launcher {
                     Ended::Code(code) => Some(code),
                     Ended::Signal(_) => None,
                 };
+                self.record(None);
                 let lines = tail.settle(OUTPUT_IDLE, self.timing.stop_grace);
+                if signals::stop_requested() {
+                    self.stop(exit::OK);
+                }
+                if let Some(code) = self.quit {
+                    return Break(code);
+                }
                 let failure = Failure {
                     restricted,
                     at: failure::now(),
                     ended: what.clone(),
                     code,
-                    detail: failure::take_refusal(&self.home)
+                    detail: (code == Some(failure::REFUSED))
+                        .then(|| failure::take_refusal(&self.home))
+                        .flatten()
                         .map_or(Detail::Lines(lines), Detail::Problems),
                 };
                 let failures = if trial {

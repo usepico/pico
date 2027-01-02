@@ -243,6 +243,7 @@ export const ComposerView = Html.component({
                     "aria-placeholder": "Message pico",
                     "aria-describedby": noModel,
                     "data-message-field": "",
+                    "data-testid": "composer-ui/field",
                     "data-autofocus": "",
                   })
                   .on("typed", ({ session, text, n }) =>
@@ -251,7 +252,14 @@ export const ComposerView = Html.component({
                   .on("entered", ({ held }) =>
                     held ? ComposerMessage.Ignored() : ComposerMessage.Submitted(),
                   )
-                  .onMount(MessageEditor({ session, text: draft.text, seen })),
+                  .onMount(
+                    MessageEditor({
+                      session,
+                      earlier: draft.earlier ?? [],
+                      text: draft.text,
+                      seen,
+                    }),
+                  ),
                 h.div
                   .class(styles.row)
                   .attr("data-testid", "composer-ui/row")

@@ -148,14 +148,7 @@ const play = (all: ReadonlyArray<typeof Command.Type>, ending: "close" | "reload
           yield* drafts.begin(session, null);
           break;
         case "Discard":
-          // A discard during a move comes back after a reload: https://github.com/usepico/pico/issues/694
-          if (
-            ending === "close" ||
-            !moving.some(
-              (move) => move.fiber.pollUnsafe() === undefined && move.sessions.includes(session),
-            )
-          )
-            yield* drafts.discard(session);
+          yield* drafts.discard(session);
           break;
         case "Restore":
           yield* drafts.restore(session);

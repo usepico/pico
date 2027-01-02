@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import type * as Fiber from "effect/Fiber";
 import type { SessionId } from "@usepico/transcript/api";
+import type { DraftId } from "./device-drafts.ts";
 import {
   type Draft,
   type DraftImage,
@@ -22,18 +23,18 @@ export const imagesOf = ({ images, messages, edit }: Draft) => [
   ...(edit?.before.images ?? []),
 ];
 
-// A draft as the window that wrote it left it: its sends ended with it, and an image whose bytes it
-// had not stored is lost.
-const leftBehind = ({
-  draft,
-  stored,
-}: {
+interface Stored {
+  readonly id: DraftId;
   readonly draft: Draft;
   readonly stored: ReadonlyArray<DraftImageId>;
-}): Draft => {
+}
+
+// A draft as the window that wrote it left it: its sends ended with it, and an image whose bytes it
+// had not stored is lost.
+const leftBehind = ({ id: row, draft, stored }: Stored) => {
   const here = (images: ReadonlyArray<DraftImage>) =>
     images.filter(({ id, sent }) => sent !== undefined || stored.includes(id));
-  return {
+  const left: Draft = {
     ...draft,
     images: here(draft.images),
     ...(draft.edit !== undefined && {
@@ -50,16 +51,12 @@ const leftBehind = ({
       }))
       .filter(({ text, images }) => text !== "" || images.length > 0),
   };
+  return { id: row, draft: left, discarded: false };
 };
 
 // The drafts a window finds on the device.
-export const found = (
-  stored: ReadonlyArray<{
-    readonly draft: Draft;
-    readonly stored: ReadonlyArray<DraftImageId>;
-  }>,
-  isEmpty: (draft: Draft) => boolean,
-) => stored.map(leftBehind).filter((draft) => !isEmpty(draft));
+export const found = (stored: ReadonlyArray<Stored>, isEmpty: (draft: Draft) => boolean) =>
+  stored.map(leftBehind).filter(({ draft }) => !isEmpty(draft));
 
 // The bytes of an attached file, read as soon as it is attached.
 export const bytesOf = (file: File) =>
@@ -70,7 +67,7 @@ export const bytesOf = (file: File) =>
   );
 
 export interface Unread {
-  readonly session: SessionId;
+  readonly draft: DraftId;
   readonly file: File;
   readonly bytes: Fiber.Fiber<Uint8Array>;
 }

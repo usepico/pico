@@ -17,14 +17,13 @@ import {
   DraftImageId,
   atHead,
   type Drafts,
-  headOf,
   isBlank,
   isEmpty,
   isSending,
   type Move,
 } from "@usepico/ui/client";
 import { Leaving } from "../leaving.ts";
-import { deviceDrafts, type Held } from "./device-drafts.ts";
+import { deviceDrafts, DraftId, type Held } from "./device-drafts.ts";
 import { makeMove } from "./draft-move.ts";
 import { bytesOf, emptyOf, found, imagesOf, type Unread } from "./left-behind.ts";
 
@@ -54,23 +53,39 @@ export class DraftStore extends Context.Service<
         const stored = yield* Effect.catch(table.all, (error) =>
           Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
         );
-        const held = new Map<SessionId, Held>(
-          found(stored, isEmpty).map((draft) => [draft.session, { draft, discarded: false }]),
-        );
+        const held = new Map<DraftId, Held>(found(stored, isEmpty).map((each) => [each.id, each]));
         let lastModel = yield* Effect.catch(table.lastModel, (error) =>
           Effect.as(Effect.logWarning("the last chosen model could not be read", error), null),
         );
-        const resolve = (session: SessionId) =>
-          headOf(
-            [...held.values()].map(({ draft }) => draft),
-            session,
-          );
+        // The row of each session a draft was given: it stays the row of the session's next draft, so that no
+        // two rows are of one session.
+        const ids = new Map<SessionId, DraftId>();
+        // The sessions each row had, kept while the row holds nothing, so that an id still leads to the
+        // draft's session after the draft was sent and emptied.
+        const lineage = new Map<
+          DraftId,
+          { readonly session: SessionId; readonly earlier: ReadonlyArray<SessionId> | undefined }
+        >();
+        const learn = ({ id, draft }: Held) => {
+          for (const session of [...(draft.earlier ?? []), draft.session]) ids.set(session, id);
+          lineage.set(id, { session: draft.session, earlier: draft.earlier });
+        };
+        held.forEach(learn);
+        const idOf = (session: SessionId) => ids.get(session) ?? DraftId.make(session);
+        const resolve = (session: SessionId) => lineage.get(idOf(session))?.session ?? session;
+        const blankOf = (session: SessionId): Draft => {
+          const row = lineage.get(idOf(session));
+          return {
+            ...emptyOf(row?.session ?? session),
+            ...(row?.earlier !== undefined && { earlier: row.earlier }),
+          };
+        };
         // The sessions whose blank draft was discarded: pico never had them, and a draft that begins again
         // makes them a draft with a start, not a session that left it.
         const blankDiscarded = new Set<SessionId>();
-        const isDiscarded = (session: SessionId) => held.get(session)?.discarded === true;
+        const isDiscarded = (session: SessionId) => held.get(idOf(session))?.discarded === true;
         const draftOf = (session: SessionId) =>
-          (isDiscarded(session) ? undefined : held.get(session)?.draft) ?? emptyOf(session);
+          (isDiscarded(session) ? undefined : held.get(idOf(session))?.draft) ?? blankOf(session);
         const draftsThat = (discarded: boolean) =>
           [...held.values()].flatMap((each) => (each.discarded === discarded ? [each.draft] : []));
         // A slow reader gets the newest drafts, not each state before them.
@@ -82,43 +97,21 @@ export class DraftStore extends Context.Service<
 
         // Every draft, and the model chosen last, that the database does not hold yet as they are now, also
         // after a write that failed.
-        const unwritten = new Map<SessionId, Held>();
+        const unwritten = new Map<DraftId, Held>();
         let unwrittenModel: { readonly model: ModelRef } | undefined;
         // The images whose bytes the database does not hold yet, each read as soon as it is attached: a
         // page that goes has no time to read one.
         const files = new Map<DraftImageId, Unread>();
-        // The draft of each id that is moving, now: the move stores it in its own task, so the writes of the
-        // old id wait for it, except the statements a page that goes hands over, which store the newest
-        // state under the new id whichever of the move's steps the database has run.
-        const moving = new Map<
-          SessionId,
-          { readonly to: SessionId; readonly earlier: ReadonlyArray<SessionId> }
-        >();
-        const texts = (leaving = false) => {
+        const texts = () => {
           const chosen = unwrittenModel;
           return [
-            ...[...unwritten].flatMap(([session, each]) => {
-              const move = moving.get(session);
-              if (move === undefined)
-                return [
-                  {
-                    key: each,
-                    statements: [table.save(each)],
-                    stored: () => {
-                      if (unwritten.get(session) === each) unwritten.delete(session);
-                    },
-                  },
-                ];
-              if (!leaving) return [];
-              const draft = { ...each.draft, session: move.to, earlier: move.earlier };
-              return [
-                {
-                  key: each,
-                  statements: [table.move(session, draft), table.save({ draft, discarded: false })],
-                  stored: () => {},
-                },
-              ];
-            }),
+            ...[...unwritten.values()].map((each) => ({
+              key: each,
+              statements: [table.save(each)],
+              stored: () => {
+                if (unwritten.get(each.id) === each) unwritten.delete(each.id);
+              },
+            })),
             ...(chosen === undefined
               ? []
               : [
@@ -132,18 +125,15 @@ export class DraftStore extends Context.Service<
                 ]),
           ];
         };
-        const readImages = (leaving = false) =>
-          [...files].flatMap(([id, { session: asked, file, bytes }]) => {
+        const readImages = () =>
+          [...files].flatMap(([id, { draft, file, bytes }]) => {
             const read = bytes.pollUnsafe();
-            const move = moving.get(asked);
-            if (move !== undefined && !leaving) return [];
-            const session = move?.to ?? asked;
             return read !== undefined && Exit.isSuccess(read)
               ? [
                   {
                     key: id,
-                    session,
-                    statements: [table.addImage(session, id, file.type, read.value)],
+                    draft,
+                    statements: [table.addImage(draft, id, file.type, read.value)],
                     stored: () => void files.delete(id),
                   },
                 ]
@@ -168,10 +158,10 @@ export class DraftStore extends Context.Service<
           while (true) {
             const next =
               texts().find(({ key }) => !tried.has(key)) ??
-              readImages().find(({ key, session }) => !tried.has(key) && !unwritten.has(session));
+              readImages().find(({ key, draft }) => !tried.has(key) && !unwritten.has(draft));
             if (next === undefined)
               return [...files.values()]
-                .filter(({ session, bytes }) => !bytes.pollUnsafe() && !unwritten.has(session))
+                .filter(({ draft, bytes }) => !bytes.pollUnsafe() && !unwritten.has(draft))
                 .map(({ bytes }) => bytes);
             tried.add(next.key);
             yield* Effect.forEach(next.statements, (statement) => statement, {
@@ -189,16 +179,17 @@ export class DraftStore extends Context.Service<
           yield* written;
         });
         yield* leaving.run(() =>
-          [...texts(true), ...readImages(true)].flatMap(({ statements }) => statements),
+          [...texts(), ...readImages()].flatMap(({ statements }) => statements),
         );
 
         const hold = (each: Held) => {
-          const { session } = each.draft;
-          if (isEmpty(each.draft)) held.delete(session);
-          else held.set(session, each);
-          unwritten.set(session, each);
+          const wasDiscarded = held.get(each.id)?.discarded === true;
+          learn(each);
+          if (isEmpty(each.draft)) held.delete(each.id);
+          else held.set(each.id, each);
+          unwritten.set(each.id, each);
           Queue.offerUnsafe(writes, write);
-          return show;
+          return wasDiscarded || each.discarded ? Effect.andThen(show, showTaken) : show;
         };
 
         // A late change from the tab of a discarded draft does nothing, or it would replace the draft that a
@@ -212,19 +203,24 @@ export class DraftStore extends Context.Service<
             if (draft.start !== null) blankDiscarded.delete(draft.session);
             const named = new Set(imagesOf(draft).map(({ id }) => id));
             for (const { id } of imagesOf(before)) if (!named.has(id)) files.delete(id);
-            return Effect.as(hold({ draft, discarded: false }), draft);
+            return Effect.as(hold({ id: idOf(session), draft, discarded: false }), draft);
           });
 
         const forget = (sessions: ReadonlyArray<SessionId>) =>
-          Effect.gen(function* () {
-            for (const session of sessions) {
-              for (const { id } of imagesOf(draftOf(session))) files.delete(id);
-              held.delete(session);
-              unwritten.delete(session);
-            }
-            yield* show;
-            yield* queued(table.forget(sessions));
-          });
+          queued(
+            Effect.gen(function* () {
+              const gone = sessions.filter(
+                (session) => held.get(idOf(session))?.draft.session === session,
+              );
+              for (const session of gone) {
+                for (const { id } of imagesOf(draftOf(session))) files.delete(id);
+                held.delete(idOf(session));
+                unwritten.delete(idOf(session));
+              }
+              yield* show;
+              yield* table.forget(sessions);
+            }),
+          );
 
         const core: Omit<Context.Service.Shape<typeof Drafts>, "move" | "moves"> = {
           all: Stream.fromPubSub(shown),
@@ -237,7 +233,7 @@ export class DraftStore extends Context.Service<
               for (const file of given) {
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
                 const bytes = yield* bytesOf(file);
-                files.set(id, { session, file, bytes });
+                files.set(id, { draft: idOf(session), file, bytes });
                 bytes.addObserver(() => Queue.offerUnsafe(writes, write));
                 images.push({ id, name: file.name });
               }
@@ -254,7 +250,7 @@ export class DraftStore extends Context.Service<
               const image = files.get(id);
               return image !== undefined
                 ? Effect.succeed(image.file)
-                : Effect.catch(table.image(session, id), (error) =>
+                : Effect.catch(table.image(idOf(session), id), (error) =>
                     Effect.as(
                       Effect.logWarning("an image of a draft could not be read", error),
                       null,
@@ -275,18 +271,17 @@ export class DraftStore extends Context.Service<
               if (draft.start === null || isSending(draft)) return Effect.succeed(false);
               const discarded = !isBlank(draft);
               if (!discarded) blankDiscarded.add(session);
-              held.delete(session);
-              return hold({ draft: discarded ? draft : emptyOf(session), discarded }).pipe(
-                Effect.andThen(showTaken),
+              const id = idOf(session);
+              held.delete(id);
+              return hold({ id, draft: discarded ? draft : blankOf(session), discarded }).pipe(
                 Effect.as(discarded),
               );
             }),
           restore: (session) =>
             Effect.suspend(() => {
-              const each = held.get(session);
+              const each = held.get(idOf(session));
               if (each?.discarded !== true) return Effect.void;
-              held.delete(session);
-              return Effect.andThen(hold({ draft: each.draft, discarded: false }), showTaken);
+              return hold({ ...each, discarded: false });
             }),
           discarded: Stream.fromPubSub(taken),
         };
@@ -295,19 +290,7 @@ export class DraftStore extends Context.Service<
         for (const { draft } of held.values())
           for (const from of draft.earlier ?? [])
             PubSub.publishUnsafe(moves, { from, to: draft.session });
-        const move = yield* makeMove({
-          table,
-          held,
-          unwritten,
-          files,
-          moving,
-          moves,
-          resolve,
-          written,
-          queued,
-          show,
-          wake: () => Queue.offerUnsafe(writes, write),
-        });
+        const move = yield* makeMove({ table, held, moves, idOf, resolve, queued, hold });
 
         return DraftStore.of({
           ...atHead(resolve, { ...core, move, moves: Stream.fromPubSub(moves) }),
@@ -315,7 +298,7 @@ export class DraftStore extends Context.Service<
             Stream.fromPubSub(shown).pipe(
               Stream.filter(
                 () =>
-                  (held.get(resolve(session))?.draft.start ?? null) === null &&
+                  (held.get(idOf(session))?.draft.start ?? null) === null &&
                   !blankDiscarded.has(resolve(session)),
               ),
               Stream.runHead,

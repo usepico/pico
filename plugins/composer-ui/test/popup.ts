@@ -50,11 +50,13 @@ export const wordsPopup = (
 ) => {
   const type = `${name}/popup`;
   const asked: Array<Opened> = [];
+  const askedOf: Array<SessionId> = [];
   const plugin = UiPlugin.define(UiPlugin.api(name, { features: [PopupHandler(type)] }), {
     features: PopupHandler(type).toLayer({
       open: options.open ?? wordsAt,
-      rows: (opened) => {
+      rows: (opened, session) => {
         asked.push(opened);
+        askedOf.push(session);
         const answer = answerOf(opened);
         if (answer === "never") return Stream.never;
         const first = Stream.fromEffect(
@@ -74,7 +76,7 @@ export const wordsPopup = (
     }),
     hooks: [ComposerUi.hooks.popups.on("extend", (all) => [...all, { type: type as never }])],
   });
-  return { plugin, asked };
+  return { plugin, asked, askedOf };
 };
 
 export const a = sessionId(1);

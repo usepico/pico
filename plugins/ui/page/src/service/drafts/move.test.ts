@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
-import { DraftMessageState } from "@usepico/ui/client";
+import { DraftMessageState, headOf } from "@usepico/ui/client";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import {
@@ -289,19 +289,85 @@ describe("a draft that moves to another id", () => {
             const handed = window.leave();
             yield* window.close;
             if (when !== "before the database ran the move")
-              yield* sql`UPDATE device_drafts SET session = ${s2} WHERE session = ${s1}`;
+              yield* sql`UPDATE device_drafts SET draft = json_set(draft, '$.session', ${s2}) WHERE id = ${s1}`;
             for (const statement of handed) yield* sql.unsafe(...statement.compile());
           }
 
           const next = yield* openDrafts(file);
           const all = (yield* allOf(next)) ?? [];
-          expect(all.map(({ session, text }) => [session, text])).toStrictEqual([[s2, "hello!"]]);
+          const where = when === "after the window switched" ? s2 : s1;
+          expect(all.map(({ session, text }) => [session, text])).toStrictEqual([
+            [where, "hello!"],
+          ]);
           expect(all[0]?.messages.map(({ text, state }) => [text, state._tag])).toStrictEqual([
             ["sent one", "Interrupted"],
           ]);
-          expect(yield* textOf(next, s2, a)).toBe("image/png: image a");
-          expect(yield* textOf(next, s2, b?.[0])).toBe("image/png: image b");
-          expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([s2]);
+          expect(yield* textOf(next, where, a)).toBe("image/png: image a");
+          expect(yield* textOf(next, where, b?.[0])).toBe("image/png: image b");
+          expect((yield* next.rows).map((row) => row.slice(0, 26))).toStrictEqual([where]);
         }).pipe(Effect.scoped),
     );
+
+  it.effect(
+    "that was sent and is empty still leads the old id to the session it moved to, for a later message and a typed text",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts } = window;
+        yield* drafts.begin(s1, workspace);
+        yield* drafts.update(s1, typed("first"));
+        yield* drafts.move(s1, s2);
+        yield* drafts.update(s2, (d) => ({ ...d, start: null, text: "", messages: [] }));
+        expect(yield* drafts.move(s1, s3)).toBe(s2);
+        yield* drafts.update(s2, (d) => ({
+          ...d,
+          messages: [
+            {
+              id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001"),
+              text: "later",
+              images: [],
+              state: DraftMessageState.Sending(),
+            },
+          ],
+        }));
+        expect(headOf((yield* allOf(window)) ?? [], s1)).toBe(s2);
+        yield* drafts.update(s2, (d) => ({ ...d, messages: [] }));
+        expect(yield* drafts.update(s1, typed("typed through the old id"))).toMatchObject({
+          session: s2,
+          text: "typed through the old id",
+        });
+        expect(
+          (yield* allOf(window))?.map(({ session, earlier }) => [session, earlier]),
+        ).toStrictEqual([[s2, [s1]]]);
+        yield* window.written;
+        yield* window.close;
+        const next = yield* openDrafts(file);
+        expect((yield* next.drafts.of(s2)).text).toBe("typed through the old id");
+        expect((yield* next.drafts.of(s1)).session).toBe(s2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves no row on the device when the draft was emptied while its move was written",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts } = window;
+        yield* drafts.update(s1, typed("first"));
+        yield* window.written;
+        const busy = yield* Deferred.make<void>();
+        yield* window.sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        const moving = yield* Effect.forkChild(drafts.move(s1, s2));
+        yield* window.stored;
+        yield* drafts.update(s1, typed(""));
+        yield* Deferred.succeed(busy, undefined);
+        yield* Fiber.join(moving);
+        yield* window.written;
+        expect(yield* window.rows).toStrictEqual([]);
+        expect(yield* allOf(yield* openDrafts(file))).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
 });

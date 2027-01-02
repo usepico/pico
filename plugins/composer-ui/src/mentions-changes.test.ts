@@ -129,6 +129,25 @@ describe("the list of a popup when the field changes under it", () => {
   );
 
   it.effect(
+    "asks for the rows of the session its draft moved to, with the same text and the popup open",
+    () =>
+      Effect.gen(function* () {
+        const { plugin, askedOf } = wordsPopup("acme/words-ui", () => rows("kelp"));
+        const { show, drafts } = yield* window(plugin);
+        const { field, switchTo } = yield* show(a);
+        focus(field);
+        typeInto(field, "@k");
+        yield* settled(() => options().length === 1);
+        const moved = sessionId(2);
+        yield* drafts.move(a, moved);
+        switchTo(moved);
+        yield* settled(() => askedOf.length === 2);
+        expect(askedOf).toStrictEqual([a, moved]);
+        expect(fieldText(field)).toBe("@k");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "skips a popup that another plugin lists, with a warning that names the plugin that listed it",
     () =>
       Effect.gen(function* () {

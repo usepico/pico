@@ -75,7 +75,7 @@ export const pluginsRecord = record("pico/settings-ui/plugins", Plugins, {
   chosen: {},
   count: 0,
 });
-export const restartRecord = record(
+const restartRecord = record(
   "pico/settings-ui/restart",
   Schema.Struct({ restart: Restarted, at: Schema.Finite }),
   { restart: "none", at: 0 },

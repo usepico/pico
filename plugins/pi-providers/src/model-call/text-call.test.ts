@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { fold } from "@usepico/fold";
 import { withKernel } from "@usepico/kernel/testing";
 import { Actions } from "@usepico/kernel-api";
@@ -83,6 +84,10 @@ const askedTwice = (first: () => Response) =>
     return { results: toolResults(entries), next: fake.seen.map(({ body }) => body)[1] };
   }).pipe(Effect.scoped);
 
+const argumentsOf = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ __parseError: Schema.optionalKey(Schema.String) })),
+);
+
 interface Wire {
   readonly messages: ReadonlyArray<{
     readonly role: string;
@@ -100,9 +105,7 @@ describe("a tool call a DeepSeek model writes as text", () => {
         expect(results).toMatchObject([{ failed: true, action: "pico/fold/write" }]);
         const { messages } = next as Wire;
         const call = messages.find(({ tool_calls }) => tool_calls !== undefined);
-        const args = JSON.parse(call?.tool_calls?.[0]?.function.arguments ?? "{}") as {
-          readonly __parseError?: string;
-        };
+        const args = argumentsOf(call?.tool_calls?.[0]?.function.arguments ?? "{}");
         expect(args.__parseError).toMatch(/^Nothing ran: this tool call was written as text/u);
         expect(messages.at(-1)).toMatchObject({ role: "tool" });
       }),

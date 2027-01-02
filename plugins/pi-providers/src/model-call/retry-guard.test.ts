@@ -85,6 +85,9 @@ const azureBase = Effect.acquireRelease(
 );
 
 const boom = JSON.stringify({ error: { type: "api_error", message: "boom" } });
+const propagation = JSON.stringify({
+  error: { code: 403, message: "propagation of the new permission may take a few minutes" },
+});
 const tooLong = JSON.stringify({
   error: {
     type: "invalid_request_error",
@@ -404,12 +407,6 @@ describe("one provider call sends one model request", () => {
     "google-interactions: a 403 that pi-ai would wait out and resend is rejected with its text after one request",
     () =>
       Effect.gen(function* () {
-        const propagation = JSON.stringify({
-          error: {
-            code: 403,
-            message: "propagation of the new permission may take a few minutes",
-          },
-        });
         const { result, sent } = yield* once(
           { provider: "google-ai-ultra", model: "gemini-helium" },
           [status(403, {}, propagation), status(403, {}, propagation)],

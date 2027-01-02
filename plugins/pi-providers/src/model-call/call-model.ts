@@ -100,6 +100,7 @@ export const modelCaller =
           );
       });
       const first = guard.failure();
+      const declined = guard.declined();
       const answer =
         !guard.stopped() &&
         "message" in sent &&
@@ -118,8 +119,8 @@ export const modelCaller =
                 first.after ?? extractProviderRetryHint(target.provider, first.message),
                 first.status,
               )
-            : guard.declined() !== undefined
-              ? { _tag: "Rejected", ...guard.declined() }
+            : declined !== undefined
+              ? { _tag: "Rejected", ...declined }
               : "error" in sent
                 ? rejected(sent.error)
                 : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);

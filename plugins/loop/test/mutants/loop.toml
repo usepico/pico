@@ -9,13 +9,13 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input an
 
 [[mutant]]
 id = 'loop: send writes without expect'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = '''
-              entries: entriesOf(delivery, input),
-              expect: { last },
+          entries: entriesOf(delivery, input),
+          expect: { last },
 '''
 replace = '''
-              entries: entriesOf(delivery, input),
+          entries: entriesOf(delivery, input),
 '''
 catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input whose write races the run's end starts the next run" }
 
@@ -28,7 +28,7 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input an
 
 [[mutant]]
 id = 'loop: run fiber forked from the send handler instead of started work'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'yield* fibers.offer({ session, start, resume: false });'
 replace = 'yield* fibers.start({ session, start, resume: false });'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
@@ -341,7 +341,7 @@ catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "a send that 
 
 [[mutant]]
 id = "loop: a send that fails leaves an open run it may have written without a fiber"
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'Effect.onError(() => fibers.find(session)),'
 replace = ''
 catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
@@ -715,26 +715,26 @@ catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'a restarted run f
 
 [[mutant]]
 id = 'loop: send and notify wake no waiting await-input'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = '''
-          Effect.ensuring(PubSub.publish(changed, session)),
-        );
+      Effect.ensuring(PubSub.publish(changed, session)),
+    );
 '''
 replace = '''
-        );
+    );
 '''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'called during a run with nothing unread, waits until a notice arrives and answers Arrived with its seq at once' }
 
 [[mutant]]
 id = 'loop: a send interrupted after the transcript wrote its input wakes no waiting await-input'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = '''
-          Effect.ensuring(PubSub.publish(changed, session)),
-        );
+      Effect.ensuring(PubSub.publish(changed, session)),
+    );
 '''
 replace = '''
-          Effect.tap(() => PubSub.publish(changed, session)),
-        );
+      Effect.tap(() => PubSub.publish(changed, session)),
+    );
 '''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived with an input the transcript wrote whose send was interrupted before it answered' }
 
@@ -1043,14 +1043,14 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'a send to an arc
 
 [[mutant]]
 id = 'loop: a send that unarchives runs no archived hook'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'if (delivery._tag === "Unarchive") yield* archivedHook(session, false);'
 replace = ''
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'a send to an archived session writes archived false, the input and a run-start at consecutive seqs, runs the hook with false, and starts a run that reads the held notice' }
 
 [[mutant]]
 id = 'loop: a held notice answers Sent'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'return { _tag: "Held", seq } as const;'
 replace = 'return { _tag: "Sent", seq } as const;'
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
@@ -3037,21 +3037,21 @@ catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "keeps an
 
 [[mutant]]
 id = 'loop: a notice wakes a paused run'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'if (sender === "send" && gate.wake(session))'
 replace = 'if (gate.wake(session))'
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "stores a notice for an idle session and a second for the run it made, starts nothing, and the next start without the handler runs both" }
 
 [[mutant]]
 id = 'loop: a notice to an idle session wakes it'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'if (sender === "send") gate.wake(session);'
 replace = 'gate.wake(session);'
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "stores a notice for an idle session and a second for the run it made, starts nothing, and the next start without the handler runs both" }
 
 [[mutant]]
 id = 'loop: a message to a paused run does not resume it'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'start: delivery.start, resume: true'
 replace = 'start: delivery.start, resume: false'
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "goes on with a message, and the request holds the earlier message and the new one" }
@@ -3065,7 +3065,7 @@ catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "wakes on
 
 [[mutant]]
 id = 'loop: a session stays paused after a message was sent to it'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run/deliver.ts'
 find = 'if (sender === "send") gate.wake(session);'
 replace = ''
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "starts a notice's run in an idle session once a message has been sent to it" }

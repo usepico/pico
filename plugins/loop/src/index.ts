@@ -15,9 +15,9 @@ import { archivedRuns } from "./archived-runs.ts";
 import { awaitInput } from "./await-input.ts";
 import { boundedLine } from "./bounded.ts";
 import { deletion, refusal } from "./deletion.ts";
-import { deliveryOf, entriesOf, notHeld, type Sender, startWithin } from "./delivery.ts";
-import { type Input, interrupted, newEntry } from "./entry.ts";
-import type { InputId } from "./input-id.ts";
+import { delivering } from "./run/deliver.ts";
+import { notHeld } from "./delivery.ts";
+import { interrupted, newEntry } from "./entry.ts";
 import { pluginsOn } from "./plugins-on.ts";
 import { recovery } from "./run/recover.ts";
 import { renderSession } from "./request/render.ts";
@@ -103,49 +103,7 @@ export const loop = Plugin.define(LoopApi, {
           }),
         { stage: "init" },
       );
-      const deliver = (session: SessionId, id: InputId, data: typeof Input.Type, sender: Sender) =>
-        Effect.gen(function* () {
-          yield* Deferred.await(recovered);
-          const input = newEntry.input(id, data);
-          while (true) {
-            const { state, last } = yield* stateOf(session);
-            const delivery = deliveryOf(state, sender);
-            if (delivery._tag === "Refuse") return { _tag: "NoSession" } as const;
-            const within = yield* startWithin(session, data.start, last);
-            if (within._tag === "NoSession") return within;
-            const answer = yield* Actions.call(TranscriptApi.actions.write, {
-              session,
-              entries: entriesOf(delivery, input),
-              expect: { last },
-            });
-            if (answer._tag === "NoSession") return answer;
-            if (answer._tag === "Duplicate") return { _tag: "Duplicate", seq: answer.seq } as const;
-            if (answer._tag === "Conflict") continue;
-            const seq = answer.seqs[delivery._tag === "Unarchive" ? 1 : 0];
-            if (seq === undefined) return yield* Effect.die("the transcript wrote no input");
-            switch (delivery._tag) {
-              case "Join":
-                if (sender === "send" && gate.wake(session))
-                  yield* fibers.offer({ session, start: delivery.start, resume: true });
-                return { _tag: "Sent", seq } as const;
-              case "Hold":
-                return { _tag: "Held", seq } as const;
-              case "Start":
-              case "Unarchive": {
-                const start = answer.seqs.at(-1);
-                if (start === undefined)
-                  return yield* Effect.die("the transcript wrote no run-start");
-                if (sender === "send") gate.wake(session);
-                yield* fibers.offer({ session, start, resume: false });
-                if (delivery._tag === "Unarchive") yield* archivedHook(session, false);
-                return { _tag: "Sent", seq } as const;
-              }
-            }
-          }
-        }).pipe(
-          Effect.onError(() => fibers.find(session)),
-          Effect.ensuring(PubSub.publish(changed, session)),
-        );
+      const deliver = delivering({ recovered, gate, fibers, archivedHook, changed });
       yield* Hooks.on(
         StatsApi.hooks.sources,
         (all) =>

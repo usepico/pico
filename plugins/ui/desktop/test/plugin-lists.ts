@@ -7,7 +7,7 @@ import type { PluginList } from "./pico.ts";
 const windowPlugins: PluginList = ["server", "settings", "ui", "models", "images", "pi-providers"];
 
 // A conversation that a person reads and writes to, the model picker, and the tree that lists its sessions
-// and its workspaces: the tree asks pico/sessions, which needs jobs, which need tools.
+// and its workspaces: the tree asks pico/sessions, which needs jobs, which need tools, and titles its rows.
 export const conversationPlugins: PluginList = [
   ...windowPlugins,
   "transcript",
@@ -15,6 +15,8 @@ export const conversationPlugins: PluginList = [
   "tools",
   "jobs",
   "sessions",
+  "completion",
+  "titles",
   "conversation-ui",
   "composer-ui",
   "workspaces",
@@ -35,7 +37,6 @@ export const newSessionPlugins: PluginList = [
 // A conversation with the ring beside the model picker.
 export const composerRowPlugins: PluginList = [
   ...conversationPlugins,
-  "completion",
   "compaction",
   "context-window-ui",
 ];
@@ -79,16 +80,14 @@ export const mentionLinksPlugins: PluginList = [
   "scratch",
 ];
 
-// The search box's Messages group with the keyboard shortcuts its launch helper waits for, the titles and
-// unread marks of its sessions, and a conversation that hides the messages a rewind took back.
+// The search box's Messages group with the keyboard shortcuts its launch helper waits for, the unread
+// marks of its sessions, and a conversation that hides the messages a rewind took back.
 export const historyPlugins: PluginList = [
   ...conversationPlugins,
   "history",
   "history-ui",
   "palette-ui",
   "keys-ui",
-  "titles",
-  "completion",
   "unread",
   "rewind",
   "rewind-ui",

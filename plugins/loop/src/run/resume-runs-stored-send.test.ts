@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Decision, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
@@ -14,20 +14,27 @@ import {
   I3,
   onActionCall,
   readAll,
-  replyWith,
   runEnds,
   S1,
   scriptedModels,
-  started,
-  tempDir,
+  settle,
   text,
   until,
   user,
   watchedTranscript,
 } from "../../test/loop.ts";
-import { callOf, idleSession, kinds, openRun, pausing } from "../../test/resume-runs.ts";
+import {
+  answeringLater,
+  failingNextStateRead,
+  halfDoneCall,
+  idleSession,
+  kinds,
+  openRun,
+  pausing,
+  recordingCalls,
+} from "../../test/resume-runs.ts";
 
-const { send } = LoopApi.actions;
+const { notify, send } = LoopApi.actions;
 
 const isKinds = Schema.is(
   Schema.Struct({ entries: Schema.Array(Schema.Struct({ kind: Schema.String })) }),
@@ -85,18 +92,41 @@ describe("the resume-runs hook", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("wakes nothing for a send whose write of the input failed", () =>
+  it.effect("wakes nothing for a send that fails before its write", () =>
     Effect.gen(function* () {
       const dir = yield* openRun;
       const models = yield* scriptedModels;
+      const failing = failingNextStateRead(S1);
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
+          yield* settle;
+          yield* failing.arm;
           const sent = yield* Effect.result(
             Actions.call(send, { session: S1, id: I2, text: "还是不行" }),
           );
           yield* TestClock.withLive(Effect.sleep("200 millis"));
           return { sent, entries: yield* readAll(S1) };
+        }),
+        { dir, more: () => Effect.andThen(pausing, failing.handler) },
+      );
+      expect(seen.sent._tag).toBe("Failure");
+      expect(kinds(seen.entries)).toStrictEqual(["model", "input", "run-start"]);
+      expect(models.seen).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes on, without the message, when the write of a send fails with no answer", () =>
+    Effect.gen(function* () {
+      const dir = yield* openRun;
+      const models = yield* scriptedModels;
+      const { request, sent } = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          const sent = yield* Effect.result(
+            Actions.call(send, { session: S1, id: I2, text: "还是不行" }),
+          );
+          return { sent, request: (yield* answer(models, text("好"))).input };
         }),
         {
           dir,
@@ -116,9 +146,8 @@ describe("the resume-runs hook", () => {
             ),
         },
       );
-      expect(seen.sent._tag).toBe("Failure");
-      expect(kinds(seen.entries)).toStrictEqual(["model", "input", "run-start"]);
-      expect(models.seen).toStrictEqual([]);
+      expect(sent._tag).toBe("Failure");
+      expect(request.messages).toStrictEqual([user("打印机打印不了")]);
     }).pipe(Effect.scoped),
   );
 
@@ -126,28 +155,8 @@ describe("the resume-runs hook", () => {
     "asks resume-tool-call, and runs no call again, for a paused run that a stored message woke",
     () =>
       Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const running = yield* Deferred.make<void>();
-        const models1 = yield* scriptedModels;
-        yield* asUi(
-          models1,
-          Effect.gen(function* () {
-            yield* started;
-            yield* answer(models1, replyWith([callOf("c1", "lpq")]));
-            yield* Deferred.await(running);
-          }),
-          {
-            dir,
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks["tool-call"],
-                () => Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
-                { stage: "extend" },
-              ),
-          },
-        );
-        const ran: Array<string> = [];
-        const asked: Array<string> = [];
+        const dir = yield* halfDoneCall;
+        const calls = recordingCalls();
         const models = yield* scriptedModels;
         const held = yield* watchedTranscript(I2);
         const request = yield* asUi(
@@ -160,138 +169,49 @@ describe("the resume-runs hook", () => {
             yield* Fiber.interrupt(sending);
             return (yield* answer(models, text("好"))).input;
           }),
-          {
-            dir,
-            transcript: held.definition,
-            more: () =>
-              Effect.andThen(
-                pausing,
-                Effect.andThen(
-                  Hooks.on(
-                    LoopApi.hooks["tool-call"],
-                    (value) =>
-                      Effect.as(
-                        Effect.sync(() => ran.push(value.call.name)),
-                        value,
-                      ),
-                    { stage: "extend" },
-                  ),
-                  Hooks.on(
-                    LoopApi.hooks["resume-tool-call"],
-                    (value) =>
-                      Effect.succeed({
-                        ...(asked.push(value.call.name), value),
-                        result: { failed: false, text: "Checked." },
-                      }),
-                    { stage: "extend" },
-                  ),
-                ),
-              ),
-          },
+          { dir, transcript: held.definition, more: () => Effect.andThen(pausing, calls.handlers) },
         );
-        expect([ran, asked]).toStrictEqual([[], ["lpq"]]);
+        expect([calls.ran, calls.asked]).toStrictEqual([[], ["lpq"]]);
         expect(request.messages.at(-1)).toStrictEqual(user("还是不行"));
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "resumes a paused run as a resumed one when a second send woke it while the first was read back",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const running = yield* Deferred.make<void>();
-        const models1 = yield* scriptedModels;
-        yield* asUi(
-          models1,
-          Effect.gen(function* () {
-            yield* started;
-            yield* answer(models1, replyWith([callOf("c1", "lpq")]));
-            yield* Deferred.await(running);
-          }),
-          {
-            dir,
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks["tool-call"],
-                () => Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
-                { stage: "extend" },
-              ),
-          },
-        );
-        const ran: Array<string> = [];
-        const asked: Array<string> = [];
-        const models = yield* scriptedModels;
-        const held = yield* watchedTranscript(I2);
-        const reading = yield* Deferred.make<void>();
-        const readBack = yield* Deferred.make<void>();
-        const transcript: typeof held.definition = {
-          ...held.definition,
-          setup: () =>
-            Effect.map(held.definition.setup(), (handlers) => ({
-              ...handlers,
-              read: {
-                run: (read, call) =>
-                  Effect.andThen(
-                    read.session === S1 &&
-                      read.after !== undefined &&
-                      read.limit === undefined &&
-                      read.where?.values.includes("input") === true &&
-                      Deferred.isDoneUnsafe(held.committed) &&
-                      !Deferred.isDoneUnsafe(reading)
-                      ? Effect.andThen(
-                          Deferred.succeed(reading, undefined),
-                          Deferred.await(readBack),
-                        )
-                      : Effect.void,
-                    handlers.read.run(read, call),
-                  ),
-              },
-            })),
-        };
-        const request = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            const first = yield* Effect.forkChild(
-              Actions.call(send, { session: S1, id: I2, text: "还是不行" }),
-            );
-            yield* Deferred.await(held.committed);
-            yield* Fiber.interrupt(first);
-            yield* Deferred.await(reading);
-            yield* Actions.call(send, { session: S1, id: I3, text: "换根线也不行" });
-            yield* Deferred.succeed(readBack, undefined);
-            return (yield* answer(models, text("好"))).input;
-          }),
-          {
-            dir,
-            transcript,
-            more: () =>
-              Effect.andThen(
-                pausing,
-                Effect.andThen(
-                  Hooks.on(
-                    LoopApi.hooks["tool-call"],
-                    (value) =>
-                      Effect.as(
-                        Effect.sync(() => ran.push(value.call.name)),
-                        value,
-                      ),
-                    { stage: "extend" },
-                  ),
-                  Hooks.on(
-                    LoopApi.hooks["resume-tool-call"],
-                    (value) =>
-                      Effect.succeed({
-                        ...(asked.push(value.call.name), value),
-                        result: { failed: false, text: "Checked." },
-                      }),
-                    { stage: "extend" },
-                  ),
-                ),
-              ),
-          },
-        );
-        expect([ran, asked]).toStrictEqual([[], ["lpq"]]);
-        expect(request.messages.slice(-2)).toStrictEqual([user("还是不行"), user("换根线也不行")]);
-      }).pipe(Effect.scoped),
-  );
+  const first = {
+    "a send": (text: string) => Actions.call(send, { session: S1, id: I2, text }),
+    "a notice": (text: string) =>
+      Actions.call(notify, { session: S1, id: I2, text, start: Seq.make(0) }),
+  };
+
+  for (const [name, fail] of Object.entries(first)) {
+    it.effect(
+      `resumes a paused run as a resumed one when a message stored after ${name} that failed before its write woke it`,
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* halfDoneCall;
+          const calls = recordingCalls();
+          const models = yield* scriptedModels;
+          const failing = failingNextStateRead(S1);
+          const later = answeringLater();
+          const request = yield* asUi(
+            models,
+            Effect.gen(function* () {
+              yield* settle;
+              yield* failing.arm;
+              const failed = yield* Effect.result(fail("first"));
+              yield* Actions.call(send, { session: S1, id: I3, text: "换根线也不行" });
+              yield* later.answer(false);
+              return { failed, request: (yield* answer(models, text("好"))).input };
+            }),
+            {
+              dir,
+              more: () =>
+                Effect.andThen(later.handler, Effect.andThen(failing.handler, calls.handlers)),
+            },
+          );
+          expect(request.failed._tag).toBe("Failure");
+          expect([calls.ran, calls.asked]).toStrictEqual([[], ["lpq"]]);
+          expect(request.request.messages.at(-1)).toStrictEqual(user("换根线也不行"));
+        }).pipe(Effect.scoped),
+    );
+  }
 });

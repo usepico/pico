@@ -1,7 +1,7 @@
 import type { SessionId } from "@usepico/transcript/api";
 
 export const resumeGate = () => {
-  let resume = true;
+  let resume = false;
   const awake = new Set<SessionId>();
   const allows = (session: SessionId) => resume || awake.has(session);
   return {

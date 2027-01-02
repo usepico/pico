@@ -1,8 +1,8 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
-import { Actions, type Uses } from "@usepico/kernel-api";
-import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { archivedRuns } from "../archived-runs.ts";
 import { deliveryOf, entriesOf, type Sender, startWithin } from "../delivery.ts";
 import { type Input, newEntry } from "../entry.ts";
@@ -16,37 +16,27 @@ interface Deliveries {
   readonly gate: ResumeGate;
   readonly fibers: {
     readonly offer: (run: Run) => Effect.Effect<void>;
-    readonly find: (
-      session: SessionId,
-      resume?: Effect.Effect<boolean, never, Actions | Uses<typeof TranscriptApi.name>>,
-    ) => Effect.Effect<void>;
+    readonly find: (session: SessionId, resume: boolean) => Effect.Effect<void>;
   };
   readonly archivedHook: ReturnType<typeof archivedRuns>["archivedHook"];
   readonly changed: PubSub.PubSub<SessionId>;
 }
 
-export const delivering = ({ recovered, gate, fibers, archivedHook, changed }: Deliveries) => {
-  const stored = (session: SessionId, id: InputId, after: Seq | null) =>
-    Effect.map(
-      Actions.call(TranscriptApi.actions.read, {
-        session,
-        ...(after === null ? {} : { after }),
-        where: { _tag: "In", field: "kind", values: ["input"] },
-      }),
-      ({ entries }) => entries.some(({ key }) => key === id),
-    );
-  return (session: SessionId, id: InputId, data: typeof Input.Type, sender: Sender) => {
-    let snapshot: Seq | null | undefined;
+export const delivering =
+  ({ recovered, gate, fibers, archivedHook, changed }: Deliveries) =>
+  (session: SessionId, id: InputId, data: typeof Input.Type, sender: Sender) => {
+    let writing = false;
     return Effect.gen(function* () {
       yield* Deferred.await(recovered);
       const input = newEntry.input(id, data);
       while (true) {
+        writing = false;
         const { state, last } = yield* stateOf(session);
-        snapshot = last;
         const delivery = deliveryOf(state, sender);
         if (delivery._tag === "Refuse") return { _tag: "NoSession" } as const;
         const within = yield* startWithin(session, data.start, last);
         if (within._tag === "NoSession") return within;
+        writing = true;
         const answer = yield* Actions.call(TranscriptApi.actions.write, {
           session,
           entries: entriesOf(delivery, input),
@@ -78,17 +68,9 @@ export const delivering = ({ recovered, gate, fibers, archivedHook, changed }: D
     }).pipe(
       Effect.onError(() => {
         const held = !gate.allows(session);
-        return fibers.find(
-          session,
-          sender === "send" && snapshot !== undefined
-            ? Effect.map(
-                Effect.orElseSucceed(stored(session, id, snapshot), () => false),
-                (kept) => kept && (gate.wake(session) || held),
-              )
-            : Effect.succeed(false),
-        );
+        if (sender === "send" && writing) gate.wake(session);
+        return fibers.find(session, held);
       }),
       Effect.ensuring(PubSub.publish(changed, session)),
     );
   };
-};

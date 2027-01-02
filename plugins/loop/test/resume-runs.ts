@@ -1,9 +1,24 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { Hooks } from "@usepico/kernel-api";
+import * as Schema from "effect/Schema";
+import { Decision, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
 import { scriptedModels } from "@usepico/models/testing";
-import { answer, asUi, nextRequest, runEnds, S1, started, tempDir, text, until } from "./loop.ts";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import {
+  answer,
+  asUi,
+  nextRequest,
+  onActionCall,
+  replyWith,
+  runEnds,
+  S1,
+  started,
+  tempDir,
+  text,
+  until,
+} from "./loop.ts";
 
 export const resumeRuns = LoopApi.hooks["resume-runs"];
 
@@ -38,3 +53,91 @@ export const idleSession = Effect.gen(function* () {
 
 export const callOf = (id: string, name: string) =>
   ({ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input: {} }) as const;
+
+export const halfDoneCall = Effect.gen(function* () {
+  const dir = yield* tempDir;
+  const running = yield* Deferred.make<void>();
+  const models = yield* scriptedModels;
+  yield* asUi(
+    models,
+    Effect.gen(function* () {
+      yield* started;
+      yield* answer(models, replyWith([callOf("c1", "lpq")]));
+      yield* Deferred.await(running);
+    }),
+    {
+      dir,
+      more: () =>
+        Hooks.on(
+          LoopApi.hooks["tool-call"],
+          () => Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
+          { stage: "extend" },
+        ),
+    },
+  );
+  return dir;
+});
+
+export const recordingCalls = () => {
+  const ran: Array<string> = [];
+  const asked: Array<string> = [];
+  const handlers = Effect.andThen(
+    Hooks.on(
+      LoopApi.hooks["tool-call"],
+      (value) =>
+        Effect.as(
+          Effect.sync(() => ran.push(value.call.name)),
+          value,
+        ),
+      { stage: "extend" },
+    ),
+    Hooks.on(
+      LoopApi.hooks["resume-tool-call"],
+      (value) =>
+        Effect.succeed({
+          ...(asked.push(value.call.name), value),
+          result: { failed: false, text: "Checked." },
+        }),
+      { stage: "extend" },
+    ),
+  );
+  return { ran, asked, handlers };
+};
+
+export const answeringLater = () => {
+  const answered = Deferred.makeUnsafe<boolean>();
+  return {
+    answer: (resume: boolean) => Deferred.succeed(answered, resume),
+    handler: Hooks.on(
+      resumeRuns,
+      () => Effect.map(Deferred.await(answered), (resume) => ({ resume })),
+      { stage: "extend" },
+    ),
+  };
+};
+
+const readsSession = Schema.is(Schema.Struct({ session: Schema.String }));
+
+export const failingNextStateRead = (session: SessionId) => {
+  let armed = false;
+  return {
+    arm: Effect.sync(() => {
+      armed = true;
+    }),
+    handler: onActionCall((value) =>
+      Effect.succeed(
+        armed &&
+          value.call.action === TranscriptApi.actions.read.name &&
+          value.call.by === LoopApi.name &&
+          value.decision._tag === "Continue" &&
+          readsSession(value.decision.input) &&
+          value.decision.input.session === session
+          ? {
+              call: value.call,
+              decision: ((armed = false), Decision.block("cannot read")),
+            }
+          : value,
+      ),
+    ),
+  };
+};

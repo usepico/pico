@@ -335,7 +335,7 @@ catcher = { test = 'plugins/loop/src/run/interrupt.test.ts', title = 'keeps late
 [[mutant]]
 id = "loop: find starts no fiber for a session's open run"
 file = 'plugins/loop/src/run/run-fibers.ts'
-find = ': start({ session: woken.session, start: open, resume }),'
+find = ': start({ session: woken.session, start: open, resume: woken.resume }),'
 replace = ': Effect.void,'
 catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
 
@@ -343,18 +343,7 @@ catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "a send that 
 id = "loop: a send that fails leaves an open run it may have written without a fiber"
 file = 'plugins/loop/src/run/deliver.ts'
 find = '''
-      Effect.onError(() => {
-        const held = !gate.allows(session);
-        return fibers.find(
-          session,
-          sender === "send" && snapshot !== undefined
-            ? Effect.map(
-                Effect.orElseSucceed(stored(session, id, snapshot), () => false),
-                (kept) => kept && (gate.wake(session) || held),
-              )
-            : Effect.succeed(false),
-        );
-      }),
+        return fibers.find(session, held);
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
@@ -3084,35 +3073,25 @@ replace = ''
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "starts a notice's run in an idle session once a message has been sent to it" }
 
 [[mutant]]
-id = 'loop: a send that stored its input and then failed leaves the paused session asleep'
+id = 'loop: a send that may have stored its input and then failed leaves the paused session asleep'
 file = 'plugins/loop/src/run/deliver.ts'
-find = '(kept) => kept && (gate.wake(session) || held)'
-replace = '() => false'
+find = 'if (sender === "send" && writing) gate.wake(session);'
+replace = ''
 catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "goes on with a message whose send was interrupted after the input was stored" }
 
 [[mutant]]
-id = 'loop: a send that failed after storing its input wakes the session whether or not it stored one'
+id = 'loop: a send that failed before its write wakes the session'
 file = 'plugins/loop/src/run/deliver.ts'
-find = '(kept) => kept && (gate.wake(session) || held)'
-replace = '() => gate.wake(session) || held'
-catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "wakes nothing for a send whose write of the input failed" }
+find = 'let writing = false;'
+replace = 'let writing = true;'
+catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "wakes nothing for a send that fails before its write" }
 
 [[mutant]]
 id = 'loop: a paused run that a failed send woke is not resumed'
 file = 'plugins/loop/src/run/run-fibers.ts'
-find = ': start({ session: woken.session, start: open, resume }),'
+find = ': start({ session: woken.session, start: open, resume: woken.resume }),'
 replace = ': start({ session: woken.session, start: open, resume: false }),'
 catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "asks resume-tool-call, and runs no call again, for a paused run that a stored message woke" }
-
-[[mutant]]
-id = 'loop: recovery starts before resume-runs has answered'
-file = 'plugins/loop/src/index.ts'
-find = 'yield* Effect.forkIn(Stream.runDrain(shared), scope);'
-replace = """
-yield* Effect.forkIn(Stream.runDrain(shared), scope);
-            yield* Effect.forkIn(recover, scope);
-"""
-catcher = { test = 'plugins/loop/src/run/resume-runs-handler.test.ts', title = "starts no run before a slow handler has answered" }
 
 [[mutant]]
 id = 'loop: resume-runs accepts only true'
@@ -3122,8 +3101,32 @@ replace = 'value: Schema.Struct({ resume: Schema.Literal(true) }),'
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "keeps an open run paused with no request and no entry, and the next start without the handler resumes it with no message" }
 
 [[mutant]]
-id = 'loop: a send that failed after storing its input resumes the run only if it woke the session itself'
+id = 'loop: a find of a session that was held when the delivery failed starts a run that is not resumed'
 file = 'plugins/loop/src/run/deliver.ts'
-find = '(kept) => kept && (gate.wake(session) || held)'
-replace = '(kept) => kept && gate.wake(session)'
-catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "resumes a paused run as a resumed one when a second send woke it while the first was read back" }
+find = 'return fibers.find(session, held);'
+replace = 'return fibers.find(session, false);'
+catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "resumes a paused run as a resumed one when a message stored after a send that failed before its write woke it" }
+
+[[mutant]]
+id = 'loop: a notice that failed before its write is found as a run that is not resumed'
+file = 'plugins/loop/src/run/deliver.ts'
+find = 'return fibers.find(session, held);'
+replace = 'return fibers.find(session, sender === "send" && held);'
+catcher = { test = 'plugins/loop/src/run/resume-runs-stored-send.test.ts', title = "resumes a paused run as a resumed one when a message stored after a notice that failed before its write woke it" }
+
+[[mutant]]
+id = 'loop: the supervisor starts before resume-runs has answered'
+file = 'plugins/loop/src/index.ts'
+find = 'yield* Effect.forkIn(recover, scope);'
+replace = '''
+yield* Effect.forkIn(fibers.supervise, scope);
+            yield* Effect.forkIn(recover, scope);
+'''
+catcher = { test = 'plugins/loop/src/run/resume-runs-before-answer.test.ts', title = "starts every session once the answer is true" }
+
+[[mutant]]
+id = 'loop: sessions count as awake until resume-runs has answered'
+file = 'plugins/loop/src/run/resume-gate.ts'
+find = 'let resume = false;'
+replace = 'let resume = true;'
+catcher = { test = 'plugins/loop/src/run/resume-runs-before-answer.test.ts', title = "stores a send and a notice, then the answer false lets only the sent session go on" }

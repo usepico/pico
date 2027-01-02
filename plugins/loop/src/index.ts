@@ -83,7 +83,6 @@ export const loop = Plugin.define(LoopApi, {
         KernelApi.hooks.started,
         () =>
           Effect.gen(function* () {
-            yield* Effect.forkIn(fibers.supervise, scope);
             yield* Effect.forkIn(
               Effect.forever(
                 Effect.flatMap(Queue.take(background), (effect) => Effect.forkIn(effect, scope)),
@@ -93,6 +92,7 @@ export const loop = Plugin.define(LoopApi, {
             const shared = yield* Scope.provide(sharedStates, scope);
             yield* Deferred.succeed(states, shared);
             yield* Effect.forkIn(Stream.runDrain(shared), scope);
+            yield* Effect.forkIn(recover, scope);
             yield* Effect.forkIn(
               Effect.flatMap(
                 Hooks.run(LoopApi.hooks["resume-runs"], { resume: true }, { plugins: "all" }).pipe(
@@ -105,7 +105,7 @@ export const loop = Plugin.define(LoopApi, {
                 ({ resume }) =>
                   Effect.andThen(
                     Effect.sync(() => gate.decide(resume)),
-                    recover,
+                    fibers.supervise,
                   ),
               ),
               scope,

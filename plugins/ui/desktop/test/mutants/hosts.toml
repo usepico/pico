@@ -408,7 +408,7 @@ replace = '''export const layerPreloadFile = "layer-preload.js";'''
 catcher = { test = 'plugins/ui/desktop/src/layer.large.test.ts', harness = 'vitest-large', title = '''shows the name of the host, opens its menu by a press and by keys, moves by arrow keys and switches''' }
 
 [[mutant]]
-id = 'desktop pictures: the app\'s page covers the page whatever its alpha'
+id = "desktop pictures: the app's page covers the page whatever its alpha"
 file = 'plugins/ui/desktop/test/shots/png.ts'
 find = 'const alpha = (top.pixels[from + 3] ?? 0) / 255;'
 replace = 'const alpha = 1;'

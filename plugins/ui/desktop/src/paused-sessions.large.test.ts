@@ -2,12 +2,15 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, shownOnLinux, type Window } from "../test/electron.ts";
 import { promise, sessionRow, sidebarToggle } from "../test/layout-window.ts";
 import { FirstParty, holding, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 import { openerOf } from "../test/session-tree.ts";
+
+const asJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const [sent, stopped, resumed, quiet, fresh] = [1, 2, 3, 4, 5].map(
@@ -22,7 +25,7 @@ const eventually = <A>(read: Effect.Effect<A>, check: (value: A) => boolean) =>
     Effect.repeat({ schedule: Schedule.spaced("100 millis"), until: check }),
     Effect.timeoutOrElse({
       duration: "60 seconds",
-      orElse: () => Effect.flatMap(read, (last) => Effect.die(`still ${JSON.stringify(last)}`)),
+      orElse: () => Effect.flatMap(read, (last) => Effect.die(`still ${asJson(last)}`)),
     }),
   );
 
@@ -141,7 +144,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           conversation.getByText(replyTo("it prints now")).waitFor({ timeout: 30_000 }),
         );
         yield* markIs(window, sent, null);
-        const body = JSON.stringify(home.requests.at(-1)?.body);
+        const body = asJson(home.requests.at(-1)?.body);
         expect(body).toContain("the printer is stuck");
         expect(body).toContain("it prints now");
         expect(home.requests).toHaveLength(requests + 1);
@@ -168,7 +171,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Paused",
         );
         expect(
-          home.requests.filter(({ body }) => JSON.stringify(body).includes("the scanner")),
+          home.requests.filter(({ body }) => asJson(body).includes("the scanner")),
         ).toHaveLength(1);
       }).pipe(Effect.scoped),
     480_000,

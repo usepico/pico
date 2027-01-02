@@ -120,16 +120,6 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
-  it("gives an open steps row the time of the newest entry as lastAt, for the label of a paused run", () => {
-    const work = [
-      entry(1, 1000, "input", { text: "go" }),
-      entry(2, 2000, "run-start", {}),
-      reply(3, 3000, [{ type: "call", id: "a", name: "bash", input: {} }]),
-      entry(4, 4500, "resume", {}),
-    ];
-    expect(folded(work)[1]?.data).toMatchObject({ closedAt: null, lastAt: 4500 });
-  });
-
   it("folds the outline's entries into the same rows, where the text, input and result that did not cross are absent, while an empty text that was fetched is there", () => {
     const entries = [
       input(1, 1000, "go"),
@@ -628,11 +618,5 @@ describe("how long work took", () => {
     expect(workedLabel({ openedAt: 1_000, closedAt: 7_000, lastAt: 7_000 }, 60_000, false)).toBe(
       "Worked for 6s",
     );
-  });
-
-  it("is Worked for with the time up to the last entry while the run is paused, however late it is", () => {
-    const open = { openedAt: 1_000, closedAt: null, lastAt: 3_000 };
-    expect(workedLabel(open, 5_000, true)).toBe("Worked for 2s");
-    expect(workedLabel(open, 600_000, true)).toBe("Worked for 2s");
   });
 });

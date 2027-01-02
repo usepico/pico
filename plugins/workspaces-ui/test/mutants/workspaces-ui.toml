@@ -3194,21 +3194,21 @@ id = "workspaces-ui: Paused stands after Running in a heading's counts"
 file = 'plugins/workspaces-ui/src/fold.ts'
 find = '["needs you", "failed", "unread", "paused", "running"]'
 replace = '["needs you", "failed", "unread", "running", "paused"]'
-catcher = { test = 'plugins/workspaces-ui/src/mark-counts.test.ts', title = "put Paused just before Running, after Needs you, Failed and Unread" }
+catcher = { test = 'plugins/workspaces-ui/src/paused.test.ts', title = "counts Paused in a collapsed heading just before Running" }
 
 [[mutant]]
 id = 'workspaces-ui: a paused row has an Archive button'
 file = 'plugins/workspaces-ui/src/ui/rows.ts'
 find = 'mark !== "paused" &&'
 replace = ''
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "draws Paused for a paused session, as a mark with no Archive button, and the word in its name for a screen reader" }
+catcher = { test = 'plugins/workspaces-ui/src/paused.test.ts', title = "draws Paused as its mark, with the word in its name for a screen reader and no Archive button" }
 
 [[mutant]]
 id = 'workspaces-ui: the word of the paused mark'
 file = 'plugins/workspaces-ui/src/ui/marks/mark-shapes.ts'
 find = 'paused: "Paused",'
 replace = 'paused: "Stopped",'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "draws Paused for a paused session, as a mark with no Archive button, and the word in its name for a screen reader" }
+catcher = { test = 'plugins/workspaces-ui/src/paused.test.ts', title = "draws Paused as its mark, with the word in its name for a screen reader and no Archive button" }
 
 [[mutant]]
 id = 'workspaces-ui: the fallback marks a paused session running'
@@ -3217,7 +3217,7 @@ find = '''      : paused
         ? "paused"
         : running'''
 replace = '      : running'
-catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "marks a paused session Paused, ahead of one that only runs, behind one that asks" }
+catcher = { test = 'plugins/workspaces-ui/src/paused.test.ts', title = "is marked Paused from pico/loop/states while pico/unread is off, behind Needs you and ahead of Running" }
 
 [[mutant]]
 id = 'workspaces-ui: the archive confirmation says running for a paused session'
@@ -3231,4 +3231,4 @@ id = 'workspaces-ui: a paused session counts as asking'
 file = 'plugins/workspaces-ui/src/groups.ts'
 find = 'session.mark === "needs you" || session.mark === "failed";'
 replace = 'session.mark === "needs you" || session.mark === "failed" || session.mark === "paused";'
-catcher = { test = 'plugins/workspaces-ui/src/mark-counts.test.ts', title = "keep a paused session out of the group that asks" }
+catcher = { test = 'plugins/workspaces-ui/src/paused.test.ts', title = "stays out of Needs you in Needs you first" }

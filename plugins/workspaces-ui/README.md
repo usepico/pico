@@ -4,7 +4,7 @@ Lists your workspaces and their sessions in the desktop window, marks the ones t
 
 ![Sessions by workspace: a pinned one, times, and the marks Needs you, Running and Failed](docs/tree.png)
 
-A row ends with its last message's time, or a mark: a `?` in the theme's accent color Needs you, a pause sign Paused, a spinner Running, a red diamond Failed or a dot Unread. [What a row shows](docs/what-a-row-shows.md) has the rest.
+A row ends with its last message's time, or a mark: `?` Needs you, pause bars Paused, a spinner Running, a red diamond Failed or a dot Unread. [What a row shows](docs/what-a-row-shows.md) has the rest.
 
 ## How it behaves
 

@@ -3654,14 +3654,14 @@ id = 'conversation-ui: a paused steps row still counts'
 file = 'plugins/conversation-ui/src/duration.ts'
 find = 'closedAt !== null || paused'
 replace = 'closedAt !== null'
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "is Worked for with the time up to the last entry while the run is paused, however late it is" }
+catcher = { test = 'plugins/conversation-ui/src/steps-paused.test.ts', title = "is Worked for with the time up to the last entry while the run is paused, however late it is" }
 
 [[mutant]]
 id = 'conversation-ui: an open steps row knows no last entry'
 file = 'plugins/conversation-ui/src/rows.ts'
 find = 'lastAt: each.closedAt ?? previousAt ?? each.openedAt,'
 replace = 'lastAt: each.openedAt,'
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives an open steps row the time of the newest entry as lastAt, for the label of a paused run" }
+catcher = { test = 'plugins/conversation-ui/src/steps-paused.test.ts', title = "gives an open steps row the time of the newest entry as lastAt, for the label of a paused run" }
 
 [[mutant]]
 id = 'conversation-ui: the steps row ignores that the run is paused'

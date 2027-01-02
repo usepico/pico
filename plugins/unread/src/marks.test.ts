@@ -210,4 +210,75 @@ describe("pico/unread/list", () => {
         );
       }).pipe(Effect.scoped),
   );
+
+  const holding = {
+    more: Hooks.on(LoopApi.hooks["resume-runs"], () => Effect.succeed({ resume: false }), {
+      stage: "extend",
+    }),
+  };
+  const noticed = { session: S1, id: I2, text: "Job 7 is done", start: Seq.make(0) };
+
+  it.effect(
+    "keeps needs you while a held notice's run is open, and marks it running once the user answers",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUnread(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, asking);
+            yield* until(S1, runEnds(1));
+          }),
+          { dir, more: asker },
+        );
+        const held = yield* scriptedModels;
+        yield* asUnread(
+          held,
+          Effect.gen(function* () {
+            const a = yield* client;
+            yield* a.row(S1, { mark: "needs you" });
+            yield* Actions.call(notify, noticed);
+            yield* settle;
+            expect(a.rowOf(S1)?.mark).toBe("needs you");
+            yield* Actions.call(send, { session: S1, id: I3, text: "my answer" });
+            yield* a.row(S1, { mark: "running" });
+          }),
+          { dir, more: Effect.andThen(asker, holding.more) },
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "marks a held notice's run paused though the session has an unread end, and running once a message goes on",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUnread(
+          models,
+          Effect.gen(function* () {
+            const a = yield* client;
+            yield* started;
+            yield* answer(models, text("done"));
+            yield* a.row(S1, { mark: "unread" });
+          }),
+          { dir },
+        );
+        const held = yield* scriptedModels;
+        yield* asUnread(
+          held,
+          Effect.gen(function* () {
+            const a = yield* client;
+            yield* a.row(S1, { mark: "unread" });
+            yield* Actions.call(notify, noticed);
+            yield* a.row(S1, { mark: "paused" });
+            yield* Actions.call(send, { session: S1, id: I3, text: "go on" });
+            yield* a.row(S1, { mark: "running" });
+          }),
+          { dir, ...holding },
+        );
+      }).pipe(Effect.scoped),
+  );
 });

@@ -92,8 +92,7 @@ export const valueOf = (
     };
   });
 
-export const isAsking = (session: Listed) =>
-  session.mark === "needs you" || session.mark === "failed";
+const isAsking = (session: Listed) => session.mark === "needs you" || session.mark === "failed";
 
 // The listed sessions that pins names, in the order of the pins. A pin of a session the list does not have, an
 // archived one or one in a closed workspace, shows nothing.

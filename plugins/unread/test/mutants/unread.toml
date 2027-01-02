@@ -200,7 +200,7 @@ find = '''  if (state.needsUser) return "needs you";
   if (state.paused) return "paused";'''
 replace = '''  if (state.paused) return "paused";
   if (state.needsUser) return "needs you";'''
-catcher = { test = 'plugins/unread/src/mark.test.ts', title = "keeps needs you over paused, and paused over a failed or unread end" }
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "keeps needs you while a held notice's run is open, and marks it running once the user answers" }
 
 [[mutant]]
 id = 'unread: a failed end comes before paused'
@@ -211,4 +211,4 @@ find = '''  if (state.paused) return "paused";
 replace = '''  if (state.end === null || state.end.seq <= readThrough) return null;
   if (state.paused) return "paused";
   if (state.running) return "running";'''
-catcher = { test = 'plugins/unread/src/mark.test.ts', title = "keeps needs you over paused, and paused over a failed or unread end" }
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a held notice's run paused though the session has an unread end, and running once a message goes on" }

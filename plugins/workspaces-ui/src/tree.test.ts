@@ -406,35 +406,6 @@ describe("the marks of the session tree", () => {
   );
 
   it.effect(
-    "draws Paused for a paused session, as a mark with no Archive button, and the word in its name for a screen reader",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* marked;
-        yield* daemon.set.unread([
-          { session: s1, mark: "paused", readThrough: read },
-          { session: s2, mark: "running", readThrough: read },
-        ]);
-        const element = yield* show(daemon.layer);
-        yield* settled(() => marksOf(element)[0]?.mark === "paused");
-        expect(marksOf(element).slice(0, 3)).toStrictEqual([
-          { name: "Title 1 Paused", mark: "paused", drawn: true },
-          { name: "Title 2 Running", mark: "running", drawn: true },
-          { name: "Title 3", mark: null, drawn: false },
-        ]);
-        expect(
-          [...element.querySelectorAll("li button[aria-label^='Archive ']")].map((button) =>
-            button.getAttribute("aria-label"),
-          ),
-        ).toStrictEqual([
-          "Archive Title 3",
-          "Archive Title 4",
-          "Archive Title 5",
-          "Archive Title 6",
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "takes a mark away when pico/unread stops giving it, and gives a session a mark it had none of",
     () =>
       Effect.gen(function* () {
@@ -536,27 +507,6 @@ describe("the marks of the session tree", () => {
             null,
             null,
           ]);
-        }).pipe(Effect.scoped),
-    );
-
-    it.effect(
-      "marks a paused session Paused, ahead of one that only runs, behind one that asks",
-      () =>
-        Effect.gen(function* () {
-          const daemon = yield* marked;
-          yield* daemon.set.unreadFailure(off);
-          yield* daemon.set.states([
-            { session: s1, running: true, paused: true, needsUser: false },
-            { session: s2, running: true, paused: false, needsUser: false },
-            { session: s3, running: true, paused: true, needsUser: true },
-          ]);
-          const element = yield* show(daemon.layer);
-          yield* settled(() => marksOf(element).some(({ mark }) => mark !== null));
-          expect(
-            marksOf(element)
-              .slice(0, 3)
-              .map(({ mark }) => mark),
-          ).toStrictEqual(["paused", "running", "needs you"]);
         }).pipe(Effect.scoped),
     );
 

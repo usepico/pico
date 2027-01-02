@@ -149,7 +149,8 @@ export const Holding = Mount.make(
       const stopped = () => {
         moving = false;
         const top = Math.round(node.scrollTop);
-        if (node.clientHeight > 0 && top !== rest) keep(top, blockIn(node));
+        if (node.clientHeight > 0 && rest !== null && top !== rest && Math.abs(top - rest) <= 1)
+          keep(top, blockIn(node));
       };
       const follow = () => {
         moving = true;

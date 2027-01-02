@@ -186,6 +186,68 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "leave a new version where it is when a finger touches it while it is too short for the place of its reader, and its image then makes it tall enough",
+    () =>
+      Effect.gen(function* () {
+        let release = () => {};
+        const arrives = new Promise<void>((resolve) => (release = resolve));
+        const images = Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          idleTimeout: 0,
+          fetch: async () => {
+            await arrives;
+            return new Response(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="3000"/>',
+              { headers: { "content-type": "image/svg+xml", "cache-control": "no-store" } },
+            );
+          },
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => void images.stop(true)));
+        const { project, open, frame } = yield* setup();
+        yield* Effect.promise(() =>
+          writeFile(`${project}/long.html`, tall(3000, "<p id=end>The end</p>")),
+        );
+        yield* open("long-html", "long.html");
+        const long = frame("long.html");
+        yield* promise(() => long.locator("#end").waitFor({ timeout: 20_000 }));
+        const scrolled = () => long.locator("html").evaluate(() => scrollY);
+        yield* promise(() => long.locator("#tall").evaluate(() => scrollTo(0, 900)));
+        yield* settled(promise(scrolled), (top) => top === 900);
+        yield* Effect.sleep("1 second");
+        yield* Effect.promise(() =>
+          writeFile(
+            `${project}/long.html`,
+            tall(
+              700,
+              `<p id=new>The end, changed</p><img src="http://127.0.0.1:${images.port}/late">`,
+            ),
+          ),
+        );
+        yield* promise(() => long.locator("#new").waitFor({ timeout: 40_000 }));
+        const clamped = yield* promise(scrolled);
+        expect(clamped).toBeLessThan(900);
+        yield* promise(() =>
+          long
+            .locator("#tall")
+            .evaluate((body) =>
+              body.dispatchEvent(new TouchEvent("touchstart", { bubbles: true })),
+            ),
+        );
+        release();
+        yield* settled(
+          promise(() =>
+            long.locator("img").evaluate((image: HTMLImageElement) => image.naturalHeight),
+          ),
+          (height) => height === 3000,
+        );
+        yield* Effect.sleep("2 seconds");
+        expect(yield* promise(scrolled)).toBe(clamped);
+      }).pipe(Effect.scoped),
+    300_000,
+  );
+
+  it.effect(
     "leave a page that scrolls itself when it loads where it scrolled to, also in a new version while its reader is at the top",
     () =>
       Effect.gen(function* () {

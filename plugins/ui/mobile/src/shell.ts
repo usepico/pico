@@ -74,7 +74,7 @@ export default {
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="${pagePolicy}" />
     <meta name="viewport" content="${viewport}" />
-    <title>pico   </title>
+    <title>pico</title>
     <style>${styles}</style>
 ${content.plugins.map(({ entry }) => `    <link rel="modulepreload" href="${entry}" />\n`).join("")}  </head>
   <body>

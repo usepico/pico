@@ -1864,3 +1864,10 @@ file = 'plugins/ui/mobile/src/page/service/front-end.ts'
 find = 'Page.PlacesLive(keyPrefix),'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "keeps the places of its pages in the device database, once they are written" }
+
+[[mutant]]
+id = "phone places: a saved id too long for a counter is read"
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = 'd{0,14}'
+replace = 'd*'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list when the stored stack cannot be read" }

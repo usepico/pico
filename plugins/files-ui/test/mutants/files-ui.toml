@@ -2430,3 +2430,10 @@ file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
 find = 'if (goal <= reach() && anchoring) armed = false;'
 replace = 'if (goal <= reach()) armed = false;'
 catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "puts the place back after content above it changed, in a browser without scroll anchoring (false)" }
+
+[[mutant]]
+id = 'files-ui place: the end of a clamped scroll is kept by the timer of an earlier scroll'
+file = 'plugins/files-ui/src/ui/scroll/kept-place.ts'
+find = 'rest !== null && top !== rest && Math.abs(top - rest) <= 1'
+replace = 'top !== rest'
+catcher = { test = 'plugins/files-ui/src/ui/scroll/kept-place.test.ts', title = "does not take the end of content that got shorter for the place of its reader" }

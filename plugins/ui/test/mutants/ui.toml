@@ -895,3 +895,10 @@ file = 'plugins/ui/src/frame/frame.html'
 find = 'document.addEventListener("load", measure, true);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/tab-places-start.large.test.ts', harness = 'vitest-large', title = "puts a page back at its place when it grows after it has loaded, until its reader scrolls it elsewhere" }
+
+[[mutant]]
+id = "ui frame: a finger on a page that is too short for its place does not end the restoring"
+file = 'plugins/ui/src/frame/frame.html'
+find = '"touchstart",'
+replace = '"touchstart-x",'
+catcher = { test = 'plugins/ui/desktop/src/html-ui-scroll.large.test.ts', harness = 'vitest-large', title = "leave a new version where it is when a finger touches it while it is too short for the place of its reader, and its image then makes it tall enough" }

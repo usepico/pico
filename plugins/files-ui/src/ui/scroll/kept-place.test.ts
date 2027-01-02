@@ -98,8 +98,48 @@ describe("Holding", () => {
       layout.scrollTo(900);
       layout.shorten(1000);
       expect(layout.top()).toBe(500);
+      yield* TestClock.adjust("200 millis");
       expect(topOf(kept)).toBe(900);
     }),
+  );
+  it.effect(
+    "does not keep the last pixel of one view's scroll as the place of the view that replaced it",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* disk;
+        yield* world.file("/w/a.txt", "one\ntwo\n");
+        yield* world.file("/w/b.txt", "three\nfour\n");
+        yield* world.state("/w/a.txt", found("/w/a.txt", 8));
+        yield* world.state("/w/b.txt", found("/w/b.txt", 10));
+        let kept: Schema.Json | null = null;
+        const { element, change } = yield* show(
+          { path: "/w/a.txt" },
+          world,
+          [],
+          undefined,
+          null,
+          undefined,
+          {
+            last: Effect.sync(() => kept),
+            keep: (place) =>
+              Effect.sync(() => {
+                kept = place;
+              }),
+          },
+        );
+        yield* settled(() => element.querySelector("[role=region]") !== null);
+        const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+        const layout = lay(body);
+        layout.scrollTo(900);
+        layout.scrollTo(901);
+        change({ path: "/w/b.txt" });
+        yield* settled(() => element.querySelector("[aria-label='b.txt']") !== null);
+        yield* TestClock.adjust("200 millis");
+        const paths = Object.values(
+          (kept as { views: Record<string, { path: string }> }).views,
+        ).map((view) => view.path);
+        expect(paths).not.toContain("/w/b.txt");
+      }),
   );
   it.effect(
     "keeps the pixel at which a momentum scroll stops, which it reports one pixel at a time",

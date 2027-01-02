@@ -209,6 +209,8 @@ describe("the phone's stack of pages", () => {
         `[${page("page-1")},${page("page-1")}]`,
         `[${page("home")}]`,
         `[${page("other")}]`,
+        // A number that a counter cannot go past.
+        `[${page("page-9007199254740992")}]`,
       ]) {
         yield* store.set(stackKey, damaged);
         const phone = yield* show;

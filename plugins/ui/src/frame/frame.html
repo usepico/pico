@@ -181,6 +181,16 @@
           byReader = false;
         });
       });
+      // A finger on the page ends the restoring: writing the scroll position stops a momentum scroll and fights a drag.
+      // The capture is on the window, so a page that stops the event cannot keep it from being heard.
+      addEventListener(
+        "touchstart",
+        () => {
+          wanted = scrollY;
+          anchoring(true);
+        },
+        { capture: true, passive: true },
+      );
       // A picture's load does not bubble and its path stops at the document, so only a capture on the document hears it.
       document.addEventListener("load", measure, true);
       if (wanted > 0) place();

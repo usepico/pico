@@ -13,7 +13,7 @@ export interface Page {
   readonly tab: Tab;
 }
 
-export const idPattern = /^page-(\d+)$/u;
+export const idPattern = /^page-([1-9]\d{0,14})$/u;
 
 const SavedPage = Schema.Struct({
   id: Schema.String.check(Schema.makeFilter((id: string) => idPattern.test(id))),

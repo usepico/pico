@@ -4,9 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { UiPlugin } from "@usepico/ui/client";
+import { s1, s1Stored } from "@usepico/conversation-ui/testing";
+import { Drafts, Entries, UiPlugin } from "@usepico/ui/client";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
 import {
   type ConnectionSource,
@@ -19,6 +21,7 @@ import {
   Plugins,
   shownTabs,
 } from "@usepico/ui-page/front-end";
+import { deviceEntries } from "@usepico/ui-page/device-entries";
 import { deviceDbAt, picoHome, startServer } from "@usepico/ui-page/testing";
 import { retryNow } from "../../test/source.ts";
 
@@ -36,17 +39,38 @@ const servingNotes = Effect.gen(function* () {
 });
 
 // A source that lists acme/notes while it is asked, and as the last list the device knows.
-const listsNotes = Layer.succeed(PluginSource, {
-  now: Effect.succeed([
-    {
-      _tag: "Code" as const,
-      plugin: "acme/notes",
-      id: notesSha256,
-      load: Effect.mapError(Effect.succeed(notes), notLoaded("acme/notes")),
-    },
-  ]),
-  last: Effect.succeed([]),
-});
+const listsNotes = (module: typeof notes) =>
+  Layer.succeed(PluginSource, {
+    now: Effect.succeed([
+      {
+        _tag: "Code" as const,
+        plugin: "acme/notes",
+        id: notesSha256,
+        load: Effect.mapError(Effect.succeed(module), notLoaded("acme/notes")),
+      },
+    ]),
+    last: Effect.succeed([]),
+  });
+
+// acme/notes, which hands the services of the front end it runs in to the test.
+const seeing = () => {
+  const seen: {
+    entries?: Context.Service.Shape<typeof Entries>;
+    drafts?: Context.Service.Shape<typeof Drafts>;
+  } = {};
+  const module = {
+    default: UiPlugin.define(UiPlugin.api("acme/notes", {}), {
+      features: Layer.effectDiscard(
+        Effect.gen(function* () {
+          seen.entries = yield* Entries;
+          seen.drafts = yield* Drafts;
+        }),
+      ),
+      tabs: [],
+    }),
+  };
+  return { seen, module };
+};
 
 const deviceStore = Layer.build(deviceDbAt());
 
@@ -54,13 +78,14 @@ const frontEnd = (
   source: ConnectionSource,
   keyPrefix: string,
   store: Effect.Success<typeof deviceStore>,
+  module: typeof notes = notes,
 ) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(
       FrontEnd({
         source,
         keyPrefix,
-        plugins: listsNotes,
+        plugins: listsNotes(module),
         requests: yield* Queue.unbounded<OpenRequest>(),
         tabs: yield* shownTabs,
       }).pipe(Layer.provide(Layer.succeedContext(store))),
@@ -204,6 +229,65 @@ describe("the front end a shell gives a source of connections", () => {
           Uint8Array.of(1),
         );
         expect(yield* there.copies.of("acme/notes").get("/w/a.txt", "text")).toBeNull();
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "keeps the drafts and the sessions of each key prefix apart on one device database, as a phone with several picos does",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* deviceStore;
+        const sql = Context.get(store, SqlClient.SqlClient);
+        yield* deviceEntries("/a/").pipe(
+          Effect.flatMap((table) => table.hold(s1, s1Stored)),
+          Effect.provideService(SqlClient.SqlClient, sql),
+        );
+        const { port, token } = yield* servingNotes;
+        const down = Effect.succeed(loopback({ port, token }));
+        const connect = (prefix: string) => {
+          const { seen, module } = seeing();
+          return frontEnd(down, prefix, store, module).pipe(
+            Effect.andThen(
+              Effect.yieldNow.pipe(
+                Effect.repeat({
+                  until: () => seen.drafts !== undefined && seen.entries !== undefined,
+                }),
+                Effect.flatMap(() =>
+                  seen.drafts !== undefined && seen.entries !== undefined
+                    ? Effect.succeed({ drafts: seen.drafts, entries: seen.entries })
+                    : Effect.die("the plugin did not start"),
+                ),
+              ),
+            ),
+          );
+        };
+        const a = yield* connect("/a/");
+        const b = yield* connect("/b/");
+        // A reader that has nothing to show is told by waiting, so it is given a few hundred turns.
+        const held = (side: typeof a) =>
+          Effect.raceFirst(
+            Stream.runHead(side.entries.of(s1)).pipe(Effect.option, Effect.map(Option.flatten)),
+            Effect.as(
+              Effect.forEach(Array.from({ length: 300 }), () => Effect.yieldNow),
+              Option.none(),
+            ),
+          );
+        expect(yield* held(a)).toStrictEqual(Option.some(s1Stored));
+        expect(yield* held(b)).toStrictEqual(Option.none());
+        yield* a.drafts.update(s1, (draft) => ({ ...draft, text: "half a sentence" }));
+        yield* sql`SELECT id FROM device_drafts WHERE pico = '/a/'`.pipe(
+          Effect.tap(() => Effect.yieldNow),
+          Effect.repeat({ until: (rows) => rows.length > 0 }),
+          Effect.orDie,
+        );
+        const again = yield* connect("/a/");
+        const later = yield* connect("/b/");
+        const drafted = (side: typeof a) => Effect.map(side.drafts.of(s1), ({ text }) => text);
+        expect(yield* drafted(a)).toBe("half a sentence");
+        expect(yield* drafted(again)).toBe("half a sentence");
+        expect(yield* drafted(b)).toBe("");
+        expect(yield* drafted(later)).toBe("");
       }).pipe(Effect.scoped),
     30_000,
   );

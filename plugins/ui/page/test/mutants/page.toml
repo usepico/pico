@@ -3787,3 +3787,17 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'places.of(id, content.current).keep(kept)'
 replace = 'places.of(id, identityOf(entry.tab ?? { feature: "", props: {} })).keep(kept)'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }
+
+[[mutant]]
+id = """page front end: every pico's sessions are kept as one's"""
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'EntriesLive(keyPrefix)'
+replace = 'EntriesLive("/")'
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "keeps the drafts and the sessions of each key prefix apart on one device database, as a phone with several picos does" }
+
+[[mutant]]
+id = 'page front end: every home has the same drafts'
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'DraftStore.layer(keyPrefix)'
+replace = 'DraftStore.layer("")'
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = "keeps the drafts and the sessions of each key prefix apart on one device database, as a phone with several picos does" }

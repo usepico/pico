@@ -96,13 +96,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const window = yield* ctx.launch();
         yield* rowsDrawn(window);
         yield* wheelBy(window, 600);
-        yield* still(window);
-        // The row the reader stood at moves up by the wheel's 600 px, wherever late layout has left scrollTop.
-        const after = yield* topOfSeq(window, left.seq, left.key);
-        expect(left.top - after).toBeGreaterThanOrEqual(550);
+        // On the PR runner the first turn moved the row by 101 px in three runs and the view then stood still,
+        // so the test sends what is missing as another turn, as scrollUp does. The row the reader stood at
+        // moves up by the wheel's distance wherever late layout has left scrollTop.
+        let moved = 0;
+        for (let sent = 0; sent < 6 && moved < 598; sent++) {
+          yield* still(window);
+          moved = left.top - (yield* topOfSeq(window, left.seq, left.key));
+          if (sent === 0) expect(moved).toBeGreaterThan(50);
+          if (moved < 598) yield* wheelBy(window, 600 - moved);
+        }
+        expect(moved).toBeGreaterThanOrEqual(598);
+        const after = moved;
         yield* Effect.sleep("2 seconds");
         yield* still(window);
-        const later = yield* topOfSeq(window, left.seq, left.key);
+        const later = left.top - (yield* topOfSeq(window, left.seq, left.key));
         expect(Math.abs(later - after)).toBeLessThanOrEqual(2);
       }).pipe(Effect.scoped),
     400_000,

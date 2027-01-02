@@ -3718,8 +3718,8 @@ catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 
 [[mutant]]
 id = 'page roots: a root keeps its place under no content'
 file = 'plugins/ui/page/src/roots.ts'
-find = 'places.of(id, identityOf(entry.tab))'
-replace = 'places.of(id, "")'
+find = 'const content = { current: identityOf(entry.tab) };'
+replace = 'const content = { current: "" };'
 catcher = { test = 'plugins/ui/desktop/src/tab-places.large.test.ts', harness = 'vitest-large', title = "keeps a place for each file that a tab shows, and for a tab moved to a new Space" }
 
 [[mutant]]
@@ -3749,6 +3749,6 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place
 [[mutant]]
 id = "page roots: a root that show replaced keeps its place under the content the tab shows"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'const content = { current: identityOf(entry.tab) };'
-replace = 'const content = entry;'
+find = 'places.of(id, content.current).keep(kept)'
+replace = 'places.of(id, identityOf(entry.tab ?? { feature: "", props: {} })).keep(kept)'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "keeps the place of a followed root under the content it shows now, and of a root that show replaced under its own" }

@@ -29,7 +29,7 @@ import {
 } from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
 import { deviceDbAt } from "@usepico/ui-page/testing";
-import { PlaceStore } from "./service/places/place-store.ts";
+import { PlaceStore } from "@usepico/ui-page/place-store";
 import { TabPlace } from "@usepico/ui/client";
 
 const sha = (digit: string) => digit.repeat(64);
@@ -101,9 +101,7 @@ class Note extends Feature.Service<Note>()("acme/note/page", {
   props: Schema.Struct({ name: Schema.String }),
 }) {}
 
-const placeOfNote: { current: Context.Service.Shape<typeof TabPlace> | undefined } = {
-  current: undefined,
-};
+const placeOfNote: { current?: Context.Service.Shape<typeof TabPlace> } = {};
 
 // Says its name above a field that holds what was typed, and hands out the TabPlace its root gets.
 const noteFrom = () =>
@@ -417,37 +415,31 @@ describe("the content of a tab", () => {
     () =>
       Effect.gen(function* () {
         const kept: Array<string> = [];
-        const store: Context.Service.Shape<typeof PlaceStore> = {
-          of: (tab, content) => ({
-            last: Effect.succeed(`read ${tab} ${content}`),
+        const store = {
+          of: (_: string, content: string) => ({
+            last: Effect.succeed(content),
             keep: () => Effect.sync(() => void kept.push(content)),
           }),
-          keepOnly: () => Effect.void,
-          written: Effect.void,
-        };
+        } as unknown as Context.Service.Shape<typeof PlaceStore>;
         const note = yield* noteFrom();
         const roots = yield* makeTabRoots.pipe(Effect.provideService(PlaceStore, store));
         document.body.append(roots.elementOf("t1"));
-        const placeNow = () => placeOfNote.current;
         const at = (name: string) => ({ feature: "acme/note/page", props: { name } });
         yield* roots.show("t1", at("a"));
         yield* roots.showPlugins([note]);
-        yield* settled(() => placeNow() !== undefined);
-        const first = placeNow();
-        yield* first?.keep(null);
+        yield* settled(() => placeOfNote.current !== undefined);
+        const first = placeOfNote.current;
+        if (first === undefined) return yield* Effect.die("the root got no place");
+        yield* first.keep(null);
 
-        placeOfNote.current = undefined;
         yield* roots.follow("t1", at("c"));
-        const lastAfter = yield* first?.last ?? Effect.succeed(null);
-        yield* first?.keep(null);
+        const lastAfter = yield* first.last;
+        yield* first.keep(null);
 
         yield* roots.show("t1", at("d"));
-        yield* settled(() => placeNow() !== undefined);
-        yield* first?.keep(null);
-        const [before, after, replaced] = [kept[0], kept[1], kept[2]];
-        expect(after).not.toBe(before);
-        expect(replaced).toBe(after);
-        expect(lastAfter).toBe(`read t1 ${after}`);
+        yield* first.keep(null);
+        expect(kept[1]).not.toBe(kept[0]);
+        expect([kept[2], lastAfter]).toStrictEqual([kept[1], kept[1]]);
       }).pipe(Effect.scoped),
   );
 

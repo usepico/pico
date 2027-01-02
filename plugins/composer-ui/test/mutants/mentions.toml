@@ -325,7 +325,7 @@ catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "leaves 
 id = 'composer-ui: the blank space after the message is copied with it'
 file = 'plugins/composer-ui/src/ui/chip/chip.ts'
 find = 'inside.setEnd(whole.endContainer as never, whole.endOffset);'
-replace = ''
+replace = 'void 0;'
 catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "leaves the blank space around the message out of its copy" }
 
 [[mutant]]

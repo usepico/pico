@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "@effect/vitest";
+import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { ConversationUi } from "@usepico/conversation-ui/api";
@@ -23,7 +23,21 @@ const store = (first: Schema.Json | null) => {
 
 const scroll = (scroller: HTMLElement) => scroller.dispatchEvent(new Event("scroll"));
 
+// happy-dom lays nothing out: a row that a test does not stand somewhere is 100 px tall at the top.
+const rectOf = HTMLElement.prototype.getBoundingClientRect;
+
 describe("a conversation whose tab kept a place", () => {
+  beforeEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return this.hasAttribute("data-seqs")
+        ? ({ top: 0, bottom: 100, height: 100 } as DOMRect)
+        : rectOf.call(this);
+    };
+  });
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = rectOf;
+  });
+
   it.effect(
     "puts the kept row at the offset it stood at, keeps nothing until the person scrolls, and then keeps the row at the top of the view with its offset, and the end once the view is there",
     () =>
@@ -80,7 +94,7 @@ describe("a conversation whose tab kept a place", () => {
         const daemon = yield* daemonDouble;
         const [one, two] = [said("one"), said("two")];
         yield* daemon.commit([one, two]);
-        const memory = store({ atEnd: false, message: two.seq, offset: 40 });
+        const memory = store({ atEnd: false, message: two.seq, offset: 20 });
         const { element } = yield* show(
           daemon,
           s1,
@@ -94,7 +108,12 @@ describe("a conversation whose tab kept a place", () => {
         const { scroller, scrolled } = scrollerOf(element);
         yield* settled(() => scrolled.length === 1);
         scroller.dispatchEvent(new Event("wheel"));
-        standAt(rowOf(element, two.seq) as HTMLElement, 60);
+        const top = Array.from(element.querySelectorAll("[data-seqs]")).find(
+          (row) =>
+            row.getAttribute("data-seqs")?.split(" ").includes(String(two.seq)) === true &&
+            row.parentElement?.closest("[data-seqs]") == null,
+        );
+        standAt(top as unknown as HTMLElement, 60);
         scroller.scrollTo({ top: 0, behavior: "instant" });
         const sized = scroller.getBoundingClientRect.bind(scroller);
         scroller.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
@@ -106,7 +125,7 @@ describe("a conversation whose tab kept a place", () => {
         scrolled.length = 0;
         scroller.dispatchEvent(new Event("animationstart", { bubbles: true }));
         yield* settled(() => scrolled.length === 1);
-        expect(scrolled[0]?.top).toBe(-60);
+        expect(scrolled[0]?.top).toBe(-100);
       }).pipe(Effect.scoped),
   );
 
@@ -219,7 +238,7 @@ describe("a conversation whose tab kept a place", () => {
       yield* arrive({ seq: two.seq });
       yield* settled(() => scrolled.length > 0);
       yield* idle;
-      expect(new Set(scrolled.map(({ top }) => top))).toStrictEqual(new Set([-300]));
+      expect(new Set(scrolled.map(({ top }) => top))).toStrictEqual(new Set([-250]));
       expect(rowOf(element, two.seq)?.hasAttribute("data-arrived")).toBe(true);
     }).pipe(Effect.scoped),
   );

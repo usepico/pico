@@ -3708,8 +3708,8 @@ catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "pu
 [[mutant]]
 id = 'conversation-ui: a kept offset is measured below the top of the view'
 file = 'plugins/conversation-ui/src/ui/scroll/arrival.ts'
-find = 'row.top - (view.top - aim.offset)'
-replace = 'row.top - (view.top + aim.offset)'
+find = 'view.top - (aim.offset >= row.height ? 0 : aim.offset)'
+replace = 'view.top + (aim.offset >= row.height ? 0 : aim.offset)'
 catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "puts a row with its top 40 px above the view's top and keeps it there while rows above and below grow, and writes nothing while the view has no size" }
 
 [[mutant]]

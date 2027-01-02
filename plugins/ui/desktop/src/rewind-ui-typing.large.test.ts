@@ -236,7 +236,10 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
                   left: box.left,
                   top: box.top,
                   opacity: Number(getComputedStyle(text).opacity),
-                  moving: text.getAnimations({ subtree: true }).length,
+                  // The bubble's own fill to outline is a CSS animation; a slide is one made with element.animate.
+                  moving: text
+                    .getAnimations({ subtree: true })
+                    .filter((one) => one.constructor.name === "Animation").length,
                 });
               }
               if (performance.now() < until) requestAnimationFrame(tick);

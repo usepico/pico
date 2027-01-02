@@ -377,7 +377,7 @@ const text = <R = never>(
               : note(h, "alert", `The file could not be read: ${problem.message}`)),
           showing &&
             h.div
-              .class(styles.body)
+              .class(tail ? `${styles.body} ${styles.follows}` : styles.body)
               .attrs({ tabindex: "0", role: "region", "aria-label": basename(file.path) })
               .onMount(
                 Holding({

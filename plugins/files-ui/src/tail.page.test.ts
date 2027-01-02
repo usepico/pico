@@ -2,6 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { textLimit } from "@usepico/files-ui/api";
+import type { Element as DomElement, HTMLElement as DomHtml } from "happy-dom";
 import { click, disk, dom, found, nth, settled, show } from "../test/page.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -11,17 +12,17 @@ const logOf = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, at) => line(from + at)).join("");
 const concat = (a: Uint8Array, b: Uint8Array) => Uint8Array.from([...a, ...b]);
 
-const button = (element: Element, name: string) =>
-  element.querySelector(`button[aria-label="${name}"]`) as unknown as HTMLElement | null;
-const tailText = (element: Element) =>
+const button = (element: DomElement, name: string) =>
+  element.querySelector(`button[aria-label="${name}"]`) as unknown as DomHtml | null;
+const tailText = (element: DomElement) =>
   [...element.querySelectorAll('[data-testid="files-ui/tail"] [data-testid="files-ui/text"]')]
     .map((pre) => pre.textContent)
     .join("");
-const gutters = (element: Element) =>
+const gutters = (element: DomElement) =>
   [...element.querySelectorAll('[data-testid="files-ui/tail"] [data-testid="files-ui/gutter"]')]
     .map((pre) => pre.textContent)
     .join("\n");
-const foot = (element: Element) => element.querySelector("p")?.textContent ?? "";
+const foot = (element: DomElement) => element.querySelector("p")?.textContent ?? "";
 
 // What the numbers and the text of the end part must be for a file, from the file alone: the part starts at
 // the first line start at or after size - 1 MiB.
@@ -144,7 +145,7 @@ describe("the end of a large text file", () => {
       const { world, file, element } = yield* opened(3 * textLimit);
       click(button(element, "Go to end") as never);
       yield* settled(() => tailText(element) === endOf(file).text);
-      const body = element.querySelector("[role=region]") as unknown as HTMLElement;
+      const body = element.querySelector("[role=region]") as unknown as DomHtml;
       body.dispatchEvent(new dom.WheelEvent("wheel", { deltaY: -120 }) as never);
       const { start } = endOf(file);
       const grown = concat(

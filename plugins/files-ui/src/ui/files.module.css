@@ -232,6 +232,11 @@
   }
 }
 
+/* Lines that leave the top while the reader follows the end must not move what scrolls. */
+.follows {
+  overflow-anchor: none;
+}
+
 .notice {
   flex: none;
   margin: 0;

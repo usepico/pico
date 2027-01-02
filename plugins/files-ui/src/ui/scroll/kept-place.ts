@@ -201,6 +201,7 @@ export const Holding = Mount.makeStream(
         const restore = () => {
           if (node.clientHeight === 0) return;
           if (atEnd) {
+            height = node.scrollHeight;
             if (Math.abs(node.scrollTop - reach()) > 1) node.scrollTop = reach();
             rest = node.scrollTop;
             return;
@@ -213,9 +214,17 @@ export const Holding = Mount.makeStream(
           rest = node.scrollTop;
           if (goal <= reach()) armed = false;
         };
+        // A scroll that comes with a change of the content's height is the browser keeping its place, not the
+        // reader: the place is put back.
+        let height = 0;
         const onScroll = () => {
           const top = node.scrollTop;
           if (node.clientHeight === 0) return;
+          if (atEnd && node.scrollHeight !== height) {
+            height = node.scrollHeight;
+            restore();
+            return;
+          }
           if (rest !== null && Math.abs(top - rest) <= 1) return;
           if (wanted !== null && top < wanted && top >= reach() - 1) return;
           setEnd(top >= reach() - 2 && reach() > 0);

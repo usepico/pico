@@ -118,8 +118,10 @@ export const imagesOfDraft = ({ images, messages, edits = [] }: Draft) => [
 
 // Opens an edit of the message at from. The edit already at its place stays as it is, and the edits at
 // other places stay too.
+// A place holds an edit or an unsent message, never both: a place with an unsent message takes no edit.
 export const openEdit = (draft: Draft, edit: DraftEdit): Draft =>
-  editAt(draft, edit.place) === undefined
+  editAt(draft, edit.place) === undefined &&
+  !draft.messages.some(({ continues }) => continues?.at?.place === edit.place)
     ? { ...draft, edits: [...(draft.edits ?? []), edit] }
     : draft;
 

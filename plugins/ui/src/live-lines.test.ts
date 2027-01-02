@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import { type Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { Entries, Lines, View } from "@usepico/ui/client";
 import { LinesLive, memoryDrafts } from "@usepico/ui/testing";
@@ -87,5 +89,99 @@ describe("the lines of a window", () => {
         expect(yield* lines.before(session, Seq.make(3))).toBeUndefined();
       }).pipe(Effect.provide(layer), Effect.scoped);
     },
+  );
+
+  // Entries a test sends by hand, and how many readers of the session are open.
+  const driven = (first: ReadonlyArray<Entry>) =>
+    Effect.gen(function* () {
+      const held = yield* SubscriptionRef.make(first);
+      const entries = Layer.succeed(
+        Entries,
+        Entries.of({
+          of: () => SubscriptionRef.changes(held),
+          latest: () => Stream.never,
+          load: () => Stream.never,
+        }),
+      );
+      return { held, layer: LinesLive.pipe(Layer.provide(Layer.merge(entries, memoryDrafts()))) };
+    });
+
+  it.effect(
+    "shows a reader that comes after the last one left the version the window was turned to, as its first line",
+    () =>
+      Effect.gen(function* () {
+        const { layer } = yield* driven(log);
+        return yield* Effect.gen(function* () {
+          const lines = yield* Lines;
+          yield* lines.turn(session, View.Version({ input: Seq.make(7) }));
+          yield* Stream.runHead(lines.of(session));
+          yield* TestClock.adjust("3 seconds");
+          const first = yield* Stream.runHead(lines.of(session));
+          expect(first._tag === "Some" ? first.value.live : null).toBe(false);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("forgets the line and the entries of a session once no reader holds its line", () =>
+    Effect.gen(function* () {
+      const { layer } = yield* driven(log);
+      return yield* Effect.gen(function* () {
+        const lines = yield* Lines;
+        yield* lines.turn(session, View.Version({ input: Seq.make(7) }));
+        yield* Stream.runHead(lines.of(session));
+        expect((yield* lines.now(session)).entries.length).toBeGreaterThan(0);
+        yield* TestClock.adjust("3 seconds");
+        expect((yield* lines.now(session)).entries).toStrictEqual([]);
+        expect(yield* lines.before(session, Seq.make(7))).toBeUndefined();
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stores the conversation when the window turns to a version that the conversation holds",
+    () =>
+      Effect.gen(function* () {
+        const { held, layer } = yield* driven(log);
+        return yield* Effect.gen(function* () {
+          const lines = yield* Lines;
+          const latest = yield* Effect.forkChild(
+            Stream.runCollect(lines.of(session).pipe(Stream.take(3))),
+            { startImmediately: true },
+          );
+          yield* Effect.yieldNow;
+          // B2 (10) is on the conversation, so this turn is the conversation.
+          yield* lines.turn(session, View.Version({ input: Seq.make(10) }));
+          // Then C, after B2 is taken back: the window follows the conversation and shows C.
+          yield* SubscriptionRef.update(held, (all) => [
+            ...all,
+            entry(12, "rewind", { after: 8 }),
+            said(13, "B3"),
+            entry(14, "run-end"),
+          ]);
+          const shown = yield* Fiber.join(latest);
+          const last = shown.at(-1);
+          expect(last?.live).toBe(true);
+          expect(last?.entries.some(({ seq }) => seq === 13)).toBe(true);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("turns to a version once the entries that hold the seq arrive", () =>
+    Effect.gen(function* () {
+      const { held, layer } = yield* driven([]);
+      return yield* Effect.gen(function* () {
+        const lines = yield* Lines;
+        const revealing = yield* Effect.forkChild(lines.reveal(session, Seq.make(7)), {
+          startImmediately: true,
+        });
+        yield* Effect.yieldNow;
+        yield* SubscriptionRef.set(held, log);
+        yield* Fiber.join(revealing);
+        const shown = yield* Stream.runHead(
+          lines.of(session).pipe(Stream.filter((line) => !line.live)),
+        ).pipe(Effect.timeoutOption("1 second"));
+        expect(shown._tag).toBe("Some");
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
   );
 });

@@ -3,7 +3,7 @@ import * as Layer from "effect/Layer";
 import * as RcMap from "effect/RcMap";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { treeOf } from "@usepico/rewind/api";
+import { lineOf, treeOf } from "@usepico/rewind/api";
 import type { Entry, SessionId } from "@usepico/transcript/api";
 import { Drafts, headOf } from "../drafts.ts";
 import { Entries, type EntriesFailed } from "../entries.ts";
@@ -33,11 +33,15 @@ type Change =
   | { readonly _tag: "Held"; readonly held: Held }
   | { readonly _tag: "Window"; readonly window: Window };
 
+// A change of the entries or the draft ends the announcement of the turn before it.
+const calm = (window: Window): Window =>
+  window.announce ? { ...window, announce: false } : window;
+
 const next = (state: State, change: Change): State =>
   change._tag === "Entries"
-    ? { ...state, entries: change.entries }
+    ? { ...state, entries: change.entries, window: calm(state.window) }
     : change._tag === "Held"
-      ? { ...state, held: change.held }
+      ? { ...state, held: change.held, window: calm(state.window) }
       : { ...state, window: change.window };
 
 // The window's view of each session lives here, in memory: a reopened window shows the conversation.
@@ -63,8 +67,23 @@ export const LinesLive = Layer.effect(
     const shared = yield* RcMap.make({
       idleTimeToLive: "1 second",
       lookup: (session: SessionId) =>
-        Effect.flatMap(windowOf(session), (window) =>
-          Stream.share(
+        Effect.gen(function* () {
+          // What a session's line was made from lives as long as the line is shared. The window's view stays.
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              latest.delete(session);
+              held.delete(session);
+            }),
+          );
+          const window = yield* windowOf(session);
+          // The scan starts from the view and the draft as they are, so that the first line is the one the
+          // window shows and not the conversation before the stored view.
+          const start: State = {
+            entries: null,
+            held: heldOf(yield* drafts.of(session)),
+            window: yield* SubscriptionRef.get(window),
+          };
+          return yield* Stream.share(
             Stream.merge(
               Stream.merge(
                 entries.of(session).pipe(
@@ -89,14 +108,7 @@ export const LinesLive = Layer.effect(
                 Stream.map((now): Change => ({ _tag: "Window", window: now })),
               ),
             ).pipe(
-              Stream.scan(
-                (): State => ({
-                  entries: null,
-                  held: nothingHeld,
-                  window: conversationWindow,
-                }),
-                next,
-              ),
+              Stream.scan(() => start, next),
               Stream.filter((state) => state.entries !== null),
               Stream.changesWith(
                 (a, b) =>
@@ -111,16 +123,29 @@ export const LinesLive = Layer.effect(
               Stream.tap((line) => Effect.sync(() => void latest.set(session, line))),
             ),
             { capacity: 16, replay: 1 },
-          ),
-        ),
+          );
+        }),
     });
 
     const of = (session: SessionId): Stream.Stream<Line, EntriesFailed> =>
       Stream.unwrap(RcMap.get(shared, session));
 
+    // A version the conversation holds is stored as the conversation, so the window goes on following the
+    // later sends.
+    const stored = (session: SessionId, view: View): View =>
+      view._tag === "Version" &&
+      lineOf(held.get(session) ?? []).some((entry) => entry.seq === view.input)
+        ? View.Conversation()
+        : view;
+
     const turn = (session: SessionId, view: View, heir?: Heir) =>
       Effect.flatMap(windowOf(session), (window) =>
-        SubscriptionRef.set(window, { view, sent: null, heir: heir ?? null }),
+        SubscriptionRef.set(window, {
+          view: stored(session, view),
+          sent: null,
+          heir: heir ?? null,
+          announce: true,
+        }),
       );
 
     return Lines.of({
@@ -128,13 +153,21 @@ export const LinesLive = Layer.effect(
       now: (session) =>
         Effect.sync(() => latest.get(session) ?? lineFor([], nothingHeld, conversationWindow)),
       before: (session, from) => Effect.sync(() => treeOf(held.get(session) ?? []).before(from)),
+      // Reading keeps the session's line shared, and so its entries held, until they hold the seq.
       reveal: (session, seq) =>
-        Effect.gen(function* () {
-          const shown = latest.get(session);
-          if (shown?.entries.some((entry) => entry.seq === seq)) return;
-          const view = viewHolding(held.get(session) ?? [], seq);
-          if (view !== null) yield* turn(session, view);
-        }),
+        Effect.scoped(
+          Effect.gen(function* () {
+            const line = yield* RcMap.get(shared, session);
+            yield* Stream.runHead(
+              line.pipe(
+                Stream.filter(() => held.get(session)?.some((e) => e.seq === seq) === true),
+              ),
+            );
+            if (latest.get(session)?.entries.some((entry) => entry.seq === seq)) return;
+            const view = viewHolding(held.get(session) ?? [], seq);
+            if (view !== null) yield* turn(session, view);
+          }),
+        ).pipe(Effect.ignore),
       turn,
       sent: (session, id) =>
         Effect.flatMap(windowOf(session), (window) =>

@@ -19,6 +19,7 @@ export const conversationLines = Layer.succeed(
         pagers: new Map(),
         tail: null,
         heir: null,
+        announcement: null,
       }),
     before: () => Effect.undefined,
     reveal: () => Effect.void,

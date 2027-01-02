@@ -59,6 +59,7 @@ describe("the line a window shows", () => {
       at: 2,
       of: 2,
       draft: false,
+      sending: false,
       previous: View.Version({ input: Seq.make(4) }),
       next: null,
       marks: {},
@@ -70,6 +71,7 @@ describe("the line a window shows", () => {
       view: View.Version({ input: Seq.make(4) }),
       sent: null,
       heir: null,
+      announce: false,
     });
     expect(seqs(line.entries)).toStrictEqual([1, 2, 3, 4, 5]);
     expect(line).toMatchObject({ live: false, after: 5, version: 1 });
@@ -86,6 +88,7 @@ describe("the line a window shows", () => {
       view: View.Version({ input: Seq.make(4) }),
       sent: null,
       heir: null,
+      announce: false,
     });
     expect(pagerOf(line, Seq.make(4))?.marks).toStrictEqual({
       next: "running",
@@ -97,6 +100,7 @@ describe("the line a window shows", () => {
       view: View.Version({ input: Seq.make(7) }),
       sent: null,
       heir: null,
+      announce: false,
     });
     expect(line.live).toBe(true);
   });
@@ -110,6 +114,7 @@ describe("the line a window shows", () => {
       view: View.Edit({ from: Seq.make(7) }),
       sent: null,
       heir: null,
+      announce: false,
     });
     expect(seqs(line.entries)).toStrictEqual([1, 2, 3, 7]);
     expect(line.slot).toMatchObject({ from: 7, holds: { _tag: "Editing" } });
@@ -134,6 +139,7 @@ describe("the line a window shows", () => {
       view: View.Edit({ from: Seq.make(4) }),
       sent: null,
       heir: null,
+      announce: false,
     });
     expect(line.slot?.from).toBe(7);
   });
@@ -172,12 +178,14 @@ describe("the line a window shows", () => {
       view: View.Version({ input: Seq.make(4) }),
       sent: InputId.make(sentId),
       heir: null,
+      announce: false,
     });
     expect(line.live).toBe(true);
     const waiting = lineFor(log, none, {
       view: View.Version({ input: Seq.make(4) }),
       sent: InputId.make(sentId),
       heir: null,
+      announce: false,
     });
     expect(waiting.live).toBe(false);
   });
@@ -188,6 +196,7 @@ describe("the line a window shows", () => {
         view: View.Version({ input: Seq.make(3) }),
         sent: null,
         heir: null,
+        announce: false,
       }).live,
     ).toBe(true);
     expect(
@@ -195,6 +204,7 @@ describe("the line a window shows", () => {
         view: View.Edit({ from: Seq.make(99) }),
         sent: null,
         heir: null,
+        announce: false,
       }).live,
     ).toBe(true);
   });

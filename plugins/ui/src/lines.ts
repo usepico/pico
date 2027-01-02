@@ -32,6 +32,8 @@ export interface Pager {
   readonly of: number;
   // Whether the slot shown is one the session does not hold yet: an edit or a message that was not sent.
   readonly draft: boolean;
+  // Whether a message sent from this place is on its way, and the place takes no edit until it arrives.
+  readonly sending: boolean;
   readonly previous: View | null;
   readonly next: View | null;
   readonly marks: { readonly previous?: Mark; readonly next?: Mark };
@@ -69,6 +71,9 @@ export interface Line {
   // What takes the focus back when the element that had it is gone: the Edit button of the message whose edit was
   // just left with Discard or Escape, or the arrow of the pager that was just pressed.
   readonly heir: Heir | null;
+  // What a screen reader is told about the turn that just happened, null for a line that no turn made: the
+  // version on screen at the place of the turn, in a node that stays where the pager's own is replaced.
+  readonly announcement: string | null;
 }
 
 // The seq a pager asks for by to get line.tail, the pager at the end of the conversation, which has no message.
@@ -100,12 +105,15 @@ export interface Window {
   readonly view: View;
   readonly sent: InputId | null;
   readonly heir: Heir | null;
+  // Whether the window was just turned, until the entries or the draft change.
+  readonly announce: boolean;
 }
 
 export const conversationWindow: Window = {
   view: View.Conversation(),
   sent: null,
   heir: null,
+  announce: false,
 };
 
 // What of a draft the line depends on: the keys typed in an edit are none of it.
@@ -125,14 +133,14 @@ interface SlotOf {
   readonly input: Seq | "draft" | "empty";
 }
 
-type Shown = Omit<Line, "heir">;
+type Shown = Omit<Line, "heir" | "announcement">;
 
 const isRun = (entry: Entry) => entry.kind === "run-start" || entry.kind === "run-end";
 
 export const lineFor = (
   entries: ReadonlyArray<Entry>,
   held: Held,
-  { view, sent, heir }: Window,
+  { view, sent, heir, announce }: Window,
 ): Line => {
   const tree = treeOf(entries);
   const conversation = lineOf(entries);
@@ -188,6 +196,7 @@ export const lineFor = (
       at: at + 1,
       of: slots.length,
       draft: slots[at]?.input === "draft",
+      sending: unsentAt(place)?.state._tag === "Sending",
       previous: slots[at - 1]?.view ?? null,
       next: slots[at + 1]?.view ?? null,
       marks: {
@@ -295,8 +304,36 @@ export const lineFor = (
     }
     return conversationLine();
   };
-  return { ...shown(), heir };
+  const line = shown();
+  const placed = (): Place | undefined => {
+    if (heir?._tag === "Arrow") return heir.place;
+    const seq =
+      heir?._tag === "Edit"
+        ? heir.seq
+        : view._tag === "Version"
+          ? view.input
+          : view._tag === "Edit"
+            ? view.from
+            : undefined;
+    return seq === undefined ? undefined : tree.place(seq);
+  };
+  const place = announce ? placed() : undefined;
+  const pager =
+    place === undefined
+      ? undefined
+      : line.tail?.place === place
+        ? line.tail
+        : [...line.pagers.values()].find((each) => each.place === place);
+  return {
+    ...line,
+    heir,
+    announcement: pager === undefined ? null : announcementOf(pager),
+  };
 };
+
+// What is said of the version a pager shows.
+export const announcementOf = ({ at, of, draft }: Pager) =>
+  `Version ${at} of ${of}${draft ? ", not sent" : ""}`;
 
 // The window's view of each session, and the line it shows: cut from the session's entries before any
 // row is made from them. Everything that reads a session reads this one line.
@@ -313,7 +350,9 @@ export class Lines extends Context.Service<
     // undefined when it holds no such message or nothing precedes it.
     readonly before: (session: SessionId, from: Seq) => Effect.Effect<Seq | undefined>;
     // Turns this window to the version that holds the entry seq when the line it shows does not, so that a
-    // link or a search hit that names it finds its row. Does nothing when the line holds it or no version does.
+    // link or a search hit that names it finds its row. It waits until the entries this window holds of the
+    // session hold the seq, for as long as it runs: the caller interrupts it. Does nothing when the line holds
+    // the seq or no version does.
     readonly reveal: (session: SessionId, seq: Seq) => Effect.Effect<void>;
     // Changes what this window shows of the session, and nothing else: nothing is written, no run stops,
     // and other windows keep their view. heir names what the focus goes back to if the element that has it goes.

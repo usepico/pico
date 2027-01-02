@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Seq, SessionId } from "@usepico/transcript/api";
@@ -41,6 +42,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     let marked: HTMLElement | null = null;
     let stopWaiting: (() => void) | null = null;
     let stopMarking: (() => void) | null = null;
+    let revealing: Fiber.Fiber<unknown> = yield* Effect.forkScoped(Effect.void);
     const toEnd = glide(scroller);
 
     const unmark = () => {
@@ -199,8 +201,12 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
         if (place._tag === "None") return;
         lastPressHere = false;
         release();
-        // A seq the window's line leaves out lies in an older version, which the window turns to.
-        yield* lines.reveal(session, Seq.make(place.value.seq));
+        // A seq the window's line leaves out lies in an older version, which the window turns to once the
+        // entries hold it, for as long as the place waits.
+        yield* Fiber.interrupt(revealing);
+        revealing = yield* Effect.forkScoped(
+          lines.reveal(session, Seq.make(place.value.seq)).pipe(Effect.timeoutOption(waitsFor)),
+        );
         const { seq, align } = place.value;
         const mine = after(waitsFor, () => {
           if (stopWaiting === mine) release();

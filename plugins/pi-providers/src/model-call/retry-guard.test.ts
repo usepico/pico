@@ -61,6 +61,11 @@ const everyApi: ReadonlyArray<readonly [string, ModelRef, string]> = [
     "aiplatform.googleapis.com",
   ],
   ["ollama-chat", { provider: "ollama-cloud", model: "beam" }, "ollama.com"],
+  [
+    "google-interactions",
+    { provider: "google-ai-ultra", model: "gemini-helium" },
+    "generativelanguage.googleapis.com",
+  ],
   ["openrouter", { provider: "openrouter", model: "aion-labs/aion-2.0" }, "openrouter.ai"],
   ["devin-agent", { provider: "devin", model: "swe-1-6" }, "server.codeium.com"],
 ];

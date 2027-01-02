@@ -97,8 +97,7 @@ const play = (commands: ReadonlyArray<typeof Command.Type>) =>
           });
           yield* phone.close;
           phone = yield* showOver(device);
-          for (const id of [...kept.keys()])
-            if (!pages.some((page) => page.id === id)) kept.delete(id);
+          for (const id of kept.keys()) if (!pages.some((page) => page.id === id)) kept.delete(id);
           for (const page of pages) page.found = kept.get(page.id) ?? null;
           made = Math.max(0, ...pages.map(({ id }) => Number(id.slice("page-".length))));
           yield* settled(

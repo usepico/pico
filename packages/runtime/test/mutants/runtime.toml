@@ -1000,7 +1000,11 @@ catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harne
 [[mutant]]
 id = 'runtime: start prints no rollback text'
 file = 'packages/runtime/src/lifecycle/start.ts'
-find = 'yield* Console.error(yield* rollbackMessage(target.home, rolledBack.value, file));'
+find = '''
+        yield* Console.error(
+          yield* rollbackMessage(rolledBack.value, yield* rollbackFile(target.home), file),
+        );
+'''
 replace = ''
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
 

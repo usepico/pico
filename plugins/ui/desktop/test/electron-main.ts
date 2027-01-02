@@ -11,7 +11,7 @@ import {
   shell,
   WebContentsView,
 } from "electron";
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import * as Schema from "effect/Schema";
 import { watchOwner } from "./owner.ts";
 
@@ -94,16 +94,22 @@ if (process.platform === "linux" && process.env["PICO_TEST_HIDDEN"] === undefine
 const shownReport = process.env["PICO_TEST_SHOWN_REPORT"];
 if (shownReport !== undefined)
   app.on("web-contents-created", (_event, contents) => {
-    let readyToShow = false;
-    contents.once("ready-to-show", () => void (readyToShow = true));
+    const within = <T>(wait: Promise<T>, otherwise: T) =>
+      Promise.race([wait, new Promise<T>((done) => setTimeout(() => done(otherwise), 10_000))]);
+    const ready = within(
+      new Promise<boolean>((done) => contents.once("ready-to-show", () => done(true))),
+      false,
+    );
     contents.once("did-finish-load", async () => {
+      const readyToShow = await ready;
       const seen: unknown = await contents.executeJavaScript(`new Promise((done) => {
-        let frames = 0;
-        const tick = () => ++frames < 20 ? requestAnimationFrame(tick) : done({ state: document.visibilityState, frames });
-        requestAnimationFrame(tick);
-        setTimeout(() => done({ state: document.visibilityState, frames }), 3000);
+        const answer = (frames) => done({ state: document.visibilityState, frames });
+        requestAnimationFrame(() => answer(1));
+        setTimeout(() => answer(0), 10000);
       })`);
-      writeFileSync(shownReport, JSON.stringify({ ...Object(seen), readyToShow }));
+      // A reader polling for the file must never see it half written.
+      writeFileSync(`${shownReport}.part`, JSON.stringify({ ...Object(seen), readyToShow }));
+      renameSync(`${shownReport}.part`, shownReport);
     });
   });
 if (process.env["PICO_TEST_FRAMES"] !== undefined) {

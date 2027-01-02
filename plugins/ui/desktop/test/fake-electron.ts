@@ -126,7 +126,10 @@ export const fakeElectron = (
     openWindow: (options) => {
       windows.push(options);
       const window = {
-        contentView: { addChildView: (view) => void views.push(view) },
+        contentView: {
+          addChildView: (view) => void views.push(view),
+          on: (event: string, listener: () => void) => void windowListeners.push([event, listener]),
+        },
         getContentSize: () => content.size,
         on: (event: string, listener: (event: { readonly preventDefault: () => void }) => void) =>
           void windowListeners.push([event, listener]),

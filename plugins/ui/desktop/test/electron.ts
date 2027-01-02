@@ -183,7 +183,14 @@ export const startUnattached = (
       if (typeof binary !== "string") throw new Error("the electron package names no binary");
       return spawn(
         binary,
-        [`${dir}/${testApp}`, `--user-data-dir=${userData}`, "--background", ...args],
+        [
+          `${dir}/${testApp}`,
+          `--user-data-dir=${userData}`,
+          "--background",
+          // The runner may lack the setup Chromium's sandbox needs, as with Playwright's own launch, which passes it.
+          ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+          ...args,
+        ],
         { env: { ...env, PICO_TEST_HIDDEN: "1", ...ownedBy(process.pid) }, stdio: "ignore" },
       );
     }),

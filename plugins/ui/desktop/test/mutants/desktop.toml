@@ -3553,9 +3553,16 @@ catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'kee
 [[mutant]]
 id = 'desktop socket rule: any port opens'
 file = 'plugins/ui/desktop/src/main/socket-rule.ts'
-find = '''    Number(target.port) === port'''
-replace = '''    Number(target.port) > 0'''
+find = '''    (target.port === "" ? 80 : Number(target.port)) === port'''
+replace = '''    (target.port === "" ? 80 : Number(target.port)) > 0'''
 catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'opens a WebSocket from the page only to the port that server.json names at that moment' }
+
+[[mutant]]
+id = 'desktop socket rule: the default port is not 80'
+file = 'plugins/ui/desktop/src/main/socket-rule.ts'
+find = '''(target.port === "" ? 80 : Number(target.port))'''
+replace = '''Number(target.port)'''
+catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'opens a WebSocket from the page to port 80, which the URL leaves empty, and to no other port' }
 
 [[mutant]]
 id = 'desktop socket rule: a sandboxed frame is held to the port'
@@ -3579,18 +3586,18 @@ replace = '''session.webRequest.onBeforeRequest({ urls: ["ws://*/*never"] }, (de
 catcher = { test = 'plugins/ui/desktop/src/socket-rule.large.test.ts', harness = 'vitest-large', title = "lets the page open a WebSocket to its own pico/server only, also once pico restarted on another port, refuses it to another program's port from the page, an empty frame of it and a worker of it, and leaves a sandboxed frame and its worker alone" }
 
 [[mutant]]
-id = 'desktop view: the page does not fill the window after a resize'
+id = "desktop view: the page does not follow the window's content area"
 file = 'plugins/ui/desktop/src/main/home-view.ts'
-find = '''  window.on("resize", fit);'''
+find = '''  window.contentView.on("bounds-changed", fit);'''
 replace = ''''''
-catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'fills the window with the page, as the window resizes, and closes the page with the window' }
+catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'fills the window with the page, as its content area changes, and closes the page with the window' }
 
 [[mutant]]
 id = 'desktop view: the page stays open with its window'
 file = 'plugins/ui/desktop/src/main/home-view.ts'
 find = '''  window.on("closed", () => webContents.close());'''
 replace = ''''''
-catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'fills the window with the page, as the window resizes, and closes the page with the window' }
+catcher = { test = 'plugins/ui/desktop/src/main/home-view.test.ts', title = 'fills the window with the page, as its content area changes, and closes the page with the window' }
 
 [[mutant]]
 id = 'desktop view: the page gets no focus with its window'

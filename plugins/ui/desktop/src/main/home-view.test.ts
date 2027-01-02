@@ -51,6 +51,20 @@ describe("the view of a home", () => {
     }
   });
 
+  it("opens a WebSocket from the page to port 80, which the URL leaves empty, and to no other port", async () => {
+    const home = homeOn(80);
+    try {
+      const electron = await started(home.dir);
+      expect([
+        await electron.socket("ws://127.0.0.1:80/rpc", page),
+        await electron.socket("ws://127.0.0.1/rpc", page),
+        await electron.socket("ws://127.0.0.1:81/rpc", page),
+      ]).toStrictEqual([false, false, true]);
+    } finally {
+      home.done();
+    }
+  });
+
   it("holds a frame of the page that shares its origin to the same port, and leaves a sandboxed frame alone", async () => {
     const home = homeOn(5001);
     try {
@@ -121,11 +135,11 @@ describe("the view of a home", () => {
     }
   });
 
-  it("fills the window with the page, as the window resizes, and closes the page with the window", async () => {
+  it("fills the window with the page, as its content area changes, and closes the page with the window", async () => {
     const electron = await started("/homes/a");
     expect(electron.bounds).toStrictEqual([{ x: 0, y: 0, width: 1024, height: 680 }]);
     electron.content.size = [1280, 720];
-    electron.emit("resize");
+    electron.emit("bounds-changed");
     expect(electron.bounds).toStrictEqual([
       { x: 0, y: 0, width: 1024, height: 680 },
       { x: 0, y: 0, width: 1280, height: 720 },

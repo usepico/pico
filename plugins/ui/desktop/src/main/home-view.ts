@@ -66,11 +66,13 @@ export interface HomeView {
 }
 
 export interface HostWindow<V> {
-  readonly contentView: { readonly addChildView: (view: V) => void };
+  readonly contentView: {
+    readonly addChildView: (view: V) => void;
+    readonly on: (event: "bounds-changed", listener: () => void) => unknown;
+  };
   readonly getContentSize: () => Array<number>;
   readonly on: {
     (event: "close", listener: (event: { readonly preventDefault: () => void }) => void): unknown;
-    (event: "resize", listener: () => void): unknown;
     (event: "focus", listener: () => void): unknown;
     (event: "closed", listener: () => void): unknown;
   };
@@ -180,7 +182,8 @@ export const openHomeView = <W extends HostWindow<V>, V extends HomeView>(
   };
   fit();
   window.contentView.addChildView(view);
-  window.on("resize", fit);
+  // A menu bar changes the content area without a "resize" of the window.
+  window.contentView.on("bounds-changed", fit);
   // The menu's reload, zoom and developer tools act on the focused view, so the view has the focus whenever the
   // window has it, except while developer tools hold it.
   window.on("focus", () => {

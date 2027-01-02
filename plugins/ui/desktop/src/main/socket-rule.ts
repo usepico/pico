@@ -42,6 +42,7 @@ export const mayOpenSocket = (
     target !== null &&
     target.protocol === "ws:" &&
     target.hostname === "127.0.0.1" &&
-    Number(target.port) === port
+    // URL.parse leaves the port of a URL that names the scheme's default empty.
+    (target.port === "" ? 80 : Number(target.port)) === port
   );
 };

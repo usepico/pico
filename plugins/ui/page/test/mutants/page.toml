@@ -1852,14 +1852,14 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "
 id = "page drafts: a discard takes the row and its images along"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-return hold({ id, draft: discarded ? draft : emptyOf(session), discarded }).pipe(
+return hold({ id, draft: discarded ? draft : blankOf(session), discarded }).pipe(
 '''
 replace = '''
-return hold({ id, draft: discarded ? draft : emptyOf(session), discarded }).pipe(
+return hold({ id, draft: discarded ? draft : blankOf(session), discarded }).pipe(
                 Effect.tap(() =>
                   Effect.sync(
                     () =>
-                      void unwritten.set(id, { id, draft: emptyOf(session), discarded: false }),
+                      void unwritten.set(id, { id, draft: blankOf(session), discarded: false }),
                   ),
                 ),
 '''
@@ -3593,3 +3593,38 @@ file = 'plugins/ui/page/src/roots.ts'
 find = 'show: (id: string, tab: Tab) => showTab(id, tab, false),'
 replace = 'show: (id: string, tab: Tab) => showTab(id, tab, true),'
 catcher = { test = 'plugins/ui/desktop/src/unread-marks.large.test.ts', harness = 'vitest-large', title = "clears the news of an older session clicked after a newer one, when it replaces the newer one in the same tab" }
+
+[[mutant]]
+id = "page drafts: an emptied draft forgets the session its row moved to"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'lineage.get(idOf(session))?.session ?? session'
+replace = 'held.get(idOf(session))?.draft.session ?? session'
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "that was sent and is empty still leads the old id to the session it moved to, for a later message and a typed text" }
+
+[[mutant]]
+id = "page drafts: a blank draft of a moved row has no earlier sessions"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '...(earlier !== undefined && { earlier })'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/move.test.ts', title = "that was sent and is empty still leads the old id to the session it moved to, for a later message and a typed text" }
+
+[[mutant]]
+id = "page drafts: a forget deletes only what the window still holds"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'table.forget(sessions)'
+replace = 'table.forget(gone)'
+catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 'a forget that failed removes the row when it is asked again, and not a row that moved on' }
+
+[[mutant]]
+id = "page drafts: a forget deletes the row of the id, not of the session"
+file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
+find = "THEN draft ->> 'session' END\n      IN"
+replace = "THEN id END\n      IN"
+catcher = { test = 'plugins/ui/page/src/service/drafts/forget.test.ts', title = 'forgetting the session a draft moved away from keeps the draft, sent=false' }
+
+[[mutant]]
+id = "page drafts: a discarded draft that moves is not shown as discarded"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'return wasDiscarded || each.discarded ? Effect.andThen(show, showTaken) : show;'
+replace = 'return show;'
+catcher = { test = 'plugins/ui/page/src/service/drafts/discard-move.test.ts', title = "is shown as discarded at the new session, and a restore brings it back there" }

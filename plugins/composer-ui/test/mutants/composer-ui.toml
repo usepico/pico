@@ -1968,3 +1968,16 @@ file = 'plugins/composer-ui/src/ui/sending.ts'
 find = 'edited?.seq !== replaces || before === undefined'
 replace = 'before === undefined'
 catcher = { test = 'plugins/composer-ui/src/edit.test.ts', title = "shows an edit of a seq past the session's end as unsent, takes nothing back and sends nothing" }
+
+[[mutant]]
+id = "composer field: an open popup keeps asking for the session its draft moved from"
+file = 'plugins/composer-ui/src/ui/field/editor.ts'
+find = '''
+          popup?.refresh();
+        }
+        if (!takesDraft'''
+replace = '''
+        }
+        if (!takesDraft'''
+catcher = { test = 'plugins/composer-ui/src/mentions-changes.test.ts', title = "asks for the rows of the session its draft moved to, with the same text and the popup open" }
+

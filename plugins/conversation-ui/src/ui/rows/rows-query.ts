@@ -11,7 +11,14 @@ import { withCwd } from "../workspaces.ts";
 
 export class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
   args: { session: SessionId },
-  success: Schema.Struct({ rows: Schema.Array(Row), through: Schema.NullOr(Seq) }),
+  success: Schema.Struct({
+    rows: Schema.Array(Row),
+    through: Schema.NullOr(Seq),
+    // Whether the rows are the conversation the model reads, not an older version or an edit.
+    live: Schema.Boolean,
+    // Whether the conversation ends at a place whose messages were taken back, which a pager at the end shows.
+    tail: Schema.Boolean,
+  }),
   error: EntriesFailed,
 }) {}
 
@@ -28,12 +35,17 @@ export const rows = Rows.toLayer(
     return ({ session }: { readonly session: SessionId }) =>
       Stream.suspend(() => {
         let through: Seq | null = null;
-        const seeds = Stream.map(held.of(session), (entries) => {
+        let live = true;
+        let tail = false;
+        const seeds = Stream.map(held.of(session), (line) => {
+          const { entries } = line;
           through = entries.at(-1)?.seq ?? null;
+          live = line.live;
+          tail = line.tail !== null;
           return seedRows(entries);
         });
         return withCwd(daemon, session, runRows(seeds)).pipe(
-          Stream.map((rows) => ({ rows, through })),
+          Stream.map((rows) => ({ rows, through, live, tail })),
         );
       });
   }),

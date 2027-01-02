@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {
+  changeEdit,
   type Draft,
   type DraftImage,
   DraftImageId,
@@ -226,7 +227,7 @@ export class DraftStore extends Context.Service<
           all: Stream.fromPubSub(shown),
           of: (session) => Effect.sync(() => draftOf(session)),
           update: change,
-          attach: (session, given) =>
+          attach: (session, given, to) =>
             Effect.gen(function* () {
               const images: Array<DraftImage> = [];
               if (isDiscarded(session)) return images;
@@ -237,10 +238,14 @@ export class DraftStore extends Context.Service<
                 bytes.addObserver(() => Queue.offerUnsafe(writes, write));
                 images.push({ id, name: file.name });
               }
-              yield* change(session, (draft) => ({
-                ...draft,
-                images: [...draft.images, ...images],
-              }));
+              yield* change(session, (draft) =>
+                to === undefined
+                  ? { ...draft, images: [...draft.images, ...images] }
+                  : changeEdit(draft, to.place, (edit) => ({
+                      ...edit,
+                      images: [...edit.images, ...images],
+                    })),
+              );
               return images;
             }),
           image: (session, id) =>

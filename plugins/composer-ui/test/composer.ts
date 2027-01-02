@@ -30,7 +30,7 @@ import {
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 // asked counts the times the composer asked for a workspace and ask is the id of the latest ask; both are on
@@ -193,7 +193,7 @@ export const openWindow = (
         changes: SubscriptionRef.changes(loaded),
         openers: Stream.never,
       }),
-    );
+    ).pipe(withLines);
     const plugin = yield* Scope.fork(yield* Effect.scope);
     const context = yield* Layer.buildWithScope(
       Layer.mergeAll(

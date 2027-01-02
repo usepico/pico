@@ -20,7 +20,7 @@ import {
   show,
   stepsOf,
 } from "../test/conversation.ts";
-import { s1, s1Stored } from "@usepico/conversation-ui/testing";
+import { s1, s1Stored, s1StoredShown } from "@usepico/conversation-ui/testing";
 
 describe("the content of a conversation's batches", () => {
   it.effect(
@@ -28,7 +28,7 @@ describe("the content of a conversation's batches", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.commit(s1Stored);
+        yield* daemon.commit(s1StoredShown);
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length > 0);
         yield* daemon.answering.close;
@@ -46,7 +46,7 @@ describe("the content of a conversation's batches", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.commit(s1Stored);
+        yield* daemon.commit(s1StoredShown);
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length > 0);
         yield* idle;
@@ -172,7 +172,7 @@ describe("the content of a conversation's batches", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.commit(s1Stored);
+        yield* daemon.commit(s1StoredShown);
         const { element } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length > 0);
         clickText(element, "Worked for 5s");
@@ -214,7 +214,7 @@ describe("the content of a conversation's batches", () => {
   it.effect("says why the content of a batch could not be loaded, and Retry asks again", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
-      yield* daemon.commit(s1Stored);
+      yield* daemon.commit(s1StoredShown);
       const { element } = yield* show(daemon, s1);
       yield* settled(() => rowsOf(element).length > 0);
       const alert = () => element.querySelector('[role="alert"]')?.textContent;
@@ -271,7 +271,7 @@ describe("the content of a conversation's batches", () => {
   );
 
   it.effect(
-    "leaves the rows a rewind does not hide when another plugin's handler hides those before it, and gives that handler a batch's content once the batch is open",
+    "leaves out the rows a rewind took back before any handler sees them, and gives a handler a batch's content once the batch is open",
     () =>
       Effect.gen(function* () {
         const thoughts: Array<Schema.Json> = [];
@@ -283,16 +283,7 @@ describe("the content of a conversation's batches", () => {
                 const { items } = second.data as { readonly items: ReadonlyArray<Row> };
                 thoughts.push(items[0]?.data ?? null);
               }
-              const [hidden] = rows.flatMap(({ seqs: [at], data }) => {
-                const seed = data as { readonly kind?: string; readonly data?: Schema.Json };
-                if (at === undefined || seed.kind !== "rewind") return [];
-                return [{ from: (seed.data as { readonly after: number }).after + 1, to: at }];
-              });
-              return rows.filter(
-                ({ seqs }) =>
-                  hidden === undefined ||
-                  !seqs.some((seq) => hidden.from <= seq && seq <= hidden.to),
-              );
+              return rows;
             }),
           ],
         });

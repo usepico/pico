@@ -220,9 +220,15 @@ catcher = { test = 'plugins/conversation-ui/src/chips.test.ts', title = "gives t
 
 [[mutant]]
 id = 'composer-ui: an unsent message draws its mentions as text'
-file = 'plugins/composer-ui/src/ui/unsent.ts'
-find = '.children(...withChips(h, text, id))'
-replace = '.children(text)'
+file = 'plugins/composer-ui/src/ui/slot/unsent.ts'
+find = '''
+.class(styles.unsentText)
+            .onMount(CopiedChips())
+            .children(...withChips(h, text, id))'''
+replace = '''
+.class(styles.unsentText)
+            .onMount(CopiedChips())
+            .children(text)'''
 catcher = { test = 'plugins/composer-ui/src/mentions.test.ts', title = "draws the chips of a message that could not be sent in its unsent message, and sent the marker" }
 
 [[mutant]]

@@ -16,7 +16,7 @@ import { composerUi, sendDouble } from "@usepico/composer-ui/testing";
 import { type Job, JobId } from "@usepico/jobs/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import jobsUi from "@usepico/jobs-ui/ui";
 import type { Element as DomElement, Window } from "happy-dom";
 
@@ -227,7 +227,7 @@ export const open = (double: Effect.Success<typeof daemonDouble>) =>
         changes: SubscriptionRef.changes(loaded),
         openers: Stream.never,
       }),
-    );
+    ).pipe(withLines);
     const context = yield* Layer.build(
       Layer.merge(
         composerUi.features.pipe(Layer.provide(services)),

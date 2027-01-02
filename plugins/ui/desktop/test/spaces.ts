@@ -16,7 +16,7 @@ import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, type Drafts, NewTabRequests, type ShownTabs, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
 import {
@@ -52,7 +52,7 @@ const todo = Effect.map(
             call: () => Effect.never,
             subscribe: () => Stream.never,
           } as never),
-        ),
+        ).pipe(withLines),
       ),
     ),
   ),

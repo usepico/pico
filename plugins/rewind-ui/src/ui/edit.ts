@@ -1,15 +1,13 @@
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Command from "effect/ui/Command";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Conversation } from "@usepico/conversation-ui/api";
-import { icon, Layout } from "@usepico/ui/client";
+import { icon } from "@usepico/ui/client";
 import { EditItem } from "../api.ts";
 import { begin, BeginEdit } from "./begin.ts";
 import styles from "./edit.module.css";
 
-const Message = UiSchema.TaggedEnum({ Pressed: {}, Begun: {} });
+const Message = UiSchema.TaggedEnum({ Pressed: {} });
 
 const View = Html.component({
   name: "RewindEdit",
@@ -19,20 +17,18 @@ const View = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    Pressed: ($) =>
-      $.run(
-        BeginEdit.make({ session: $.props.session, input: $.props.seq }).pipe(
-          Command.map(() => Message.Begun()),
-        ),
-      ),
-    // The tab is there, so this only gives the focus to its message field.
-    Begun: ($) =>
-      $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
+    Pressed: ($) => $.run(BeginEdit.make({ session: $.props.session, input: $.props.seq })),
   },
   view: (h) =>
     h.button
       .class(styles.button)
-      .attrs({ type: "button", "data-testid": "rewind-ui/edit" })
+      .attrs({
+        type: "button",
+        "data-testid": "rewind-ui/edit",
+        "data-turns": "1",
+        "data-keeps-place": "row",
+        "data-heir": `edit:${h.props.seq}`,
+      })
       .on("click", Message.Pressed())
       .children(icon(h, "pencil", styles.icon), "Edit"),
 });

@@ -4,7 +4,7 @@ import { InputId } from "@usepico/loop/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 
 export { hiddenFrom, markerKind, rangesOf, type Visibility, visibilityOf } from "./hidden.ts";
-export { type Version, versionsOf } from "./versions.ts";
+export { lineOf, type Place, type Tree, treeOf, type Version } from "./versions.ts";
 
 const Rewound = Schema.TaggedStruct("Rewound", { seq: Seq });
 const Duplicate = Schema.TaggedStruct("Duplicate", { seq: Seq });

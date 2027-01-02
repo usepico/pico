@@ -162,20 +162,20 @@ describe("a message whose sending failed", () => {
   );
 
   it.effect(
-    "has the composer read the session's entries once to know its run, and once more while a message is unsent",
+    "has the composer read the session's entries once to know its run and once for its line, and once more while a message is unsent",
     () =>
       Effect.gen(function* () {
         const { daemon, element, send } = yield* composer;
         yield* send("sent");
         yield* idle;
-        expect(daemon.reads).toStrictEqual({ opened: 1, open: 1 });
+        expect(daemon.reads).toStrictEqual({ opened: 2, open: 2 });
         yield* daemon.answerNext(offline);
         const id = yield* send("unsent");
         yield* settled(() => daemon.reads.open === 2);
-        expect(daemon.reads).toStrictEqual({ opened: 2, open: 2 });
+        expect(daemon.reads).toStrictEqual({ opened: 3, open: 3 });
         yield* daemon.record({ session: s1, id, text: "unsent" });
         yield* settled(() => unsent(element).length === 0 && daemon.reads.open === 1);
-        expect(daemon.reads).toStrictEqual({ opened: 2, open: 1 });
+        expect(daemon.reads).toStrictEqual({ opened: 3, open: 2 });
       }).pipe(Effect.scoped),
   );
 });

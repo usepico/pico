@@ -5,6 +5,7 @@ import { SessionId } from "@usepico/transcript/api";
 import { arrive } from "./arrive.ts";
 import { holding } from "./hold.ts";
 import { keepInPlace } from "../motion.ts";
+import { honouringHeir, turning } from "./turning.ts";
 
 // What the conversation does on its scroller: keeps a step button where it is when its detail opens, brings
 // a row into view when a place names it, and keeps the text being read where it is, all through one hold.
@@ -14,10 +15,18 @@ export const Scroller = Mount.make(
   (scroller: HTMLElement, { session }) =>
     Effect.gen(function* () {
       const hold = yield* holding(scroller);
-      yield* Effect.all([keepInPlace(scroller, hold), arrive(scroller, session, hold)], {
-        concurrency: "unbounded",
-        discard: true,
-      });
+      yield* Effect.all(
+        [
+          keepInPlace(scroller, hold),
+          arrive(scroller, session, hold),
+          turning(scroller),
+          honouringHeir(scroller, session),
+        ],
+        {
+          concurrency: "unbounded",
+          discard: true,
+        },
+      );
       return Component.noop;
     }).pipe(Effect.scoped),
 );

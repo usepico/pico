@@ -16,7 +16,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import {
   Connection,
   FrontEnd,
@@ -62,7 +62,7 @@ const todoFrom = (
                   call: () => Effect.never,
                   subscribe: () => Stream.concat(Stream.make(todos), Stream.never),
                 } as never),
-              ),
+              ).pipe(withLines),
             ),
           ),
         ),

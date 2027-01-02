@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ActionName, Plugin } from "@usepico/kernel-api";
-import { SessionId } from "@usepico/transcript/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 
 export { Popup as PopupHandler, type Opened, type PopupImpl, type Row } from "./key.ts";
@@ -17,7 +17,13 @@ export const WorkspaceAnswer = Schema.Struct({
 });
 
 export class Composer extends Feature.Service<Composer>()("pico/composer-ui/composer", {
-  props: Schema.Struct({ session: SessionId, answer: Schema.optionalKey(WorkspaceAnswer) }),
+  // edit names the place of the edit this composer writes, in the user row that carries its slot. Without
+  // it the composer is the field at the bottom of the session.
+  props: Schema.Struct({
+    session: SessionId,
+    answer: Schema.optionalKey(WorkspaceAnswer),
+    edit: Schema.optionalKey(Schema.Struct({ place: Schema.NullOr(Seq) })),
+  }),
   events: ComposerEvent,
 }) {}
 

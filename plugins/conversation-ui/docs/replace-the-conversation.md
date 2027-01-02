@@ -6,7 +6,9 @@
 
 It puts `rowAttributes(row)` from `pico/conversation-ui/api` on the element of each row. A place finds the row of a seq by it, and the sides find the row at the reading position. The conversation shades the row it marks wherever the list draws it. A list that leaves the attributes out still opens the session at its usual place, but no message is scrolled to or marked.
 
-It draws `RowFooter` right after every row's `RowView`, in the same list item. `RowFooter` shows nothing for a row that is not an assistant text with a time or a message of the user, and under a message only the items that say `under: "message"`; the list dims the rows from its `dimFrom` seq with `data-dimmed`.
+It draws `RowFooter` right after every row's `RowView`, in the same list item. `RowFooter` shows nothing for a row that is not an assistant text with a time or a message of the user. Under a message it shows the items that say `under: "message"` and then those that say `under: "pager"`, in one row. When the row of a message holds an edit or a message that failed to send, its `RowView` draws that slot with `data-slot`, and `RowFooter` draws nothing, since the slot's composer has its own row.
+
+The rows come from the line the window shows of the session, which may be an older version of a message: the row of a message is keyed by the message before it, so it stays in the list while the window turns to another version. A list that keys its rows by seq remounts them on each turn, and the pager in them loses its focus.
 
 - A replacement that renders the original list keeps the footers.
 - One that draws the rows itself renders `RowFooter` after each row, in the same element as the row's view, because the footer shows while the pointer is on that element.

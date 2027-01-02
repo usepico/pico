@@ -169,29 +169,6 @@ export const gapUnder = (message: Locator, next: Locator) =>
     return (below?.y ?? 0) - ((bubble?.y ?? 0) + (bubble?.height ?? 0));
   });
 
-export const fieldOf = ({ page }: Window) => page.locator("[data-message-field]");
-
-export const fieldIsFocused = ({ page }: Window) =>
-  promise(() =>
-    page.evaluate(() => document.activeElement?.matches("[data-message-field]") === true),
-  );
-
-// The type of each top-level row of the conversation with its text, oldest first, dimmed ones marked.
-export const shownRows = (conversation: Locator) =>
-  promise(() =>
-    rowsIn(conversation).evaluateAll((rows) =>
-      rows.map((row) => {
-        const type = (row.getAttribute("data-type") ?? "").split("/").at(-1);
-        const whole = (row as HTMLElement).innerText.replace(/\s+/gu, " ").trim();
-        const text = whole
-          .replace(/^(User|Agent) /u, "")
-          .replace(/ Edit$/u, "")
-          .replace(/ \d+:\d\d [AP]M$/u, "");
-        return `${type}${row.hasAttribute("data-dimmed") ? " (dimmed)" : ""}: ${text}`;
-      }),
-    ),
-  );
-
 // The last request to the fake model that came from a session that works in the folder, as the role and text of
 // each message.
 export const lastRequest = (

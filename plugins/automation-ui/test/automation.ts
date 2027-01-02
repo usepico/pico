@@ -14,7 +14,7 @@ import * as Html from "effect/ui/html/Html";
 import type { Line } from "@usepico/automation/api";
 import automationUi from "@usepico/automation-ui/ui";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 
 const offline: DaemonFailed = { _tag: "Offline", reason: "pico/server is not running" };
@@ -185,7 +185,7 @@ export const picoDouble = (
         Stream.never,
       ),
     ),
-  );
+  ).pipe(withLines);
   return {
     state,
     overview: (value: Schema.Json) => push("pico/automation/overview", {}, value),

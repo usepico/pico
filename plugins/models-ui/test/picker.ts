@@ -22,7 +22,7 @@ import { ModelPicker } from "@usepico/models-ui/api";
 import { modelsUi } from "@usepico/models-ui/testing";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Drafts, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import type {
   Element as DomElement,
   HTMLElement as DomHtmlElement,
@@ -205,7 +205,7 @@ export const frame = <Features, Props>(
       memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never, openers: Stream.never }),
-    );
+    ).pipe(withLines);
     const context = yield* Layer.build(features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");
     dom.document.body.append(element);

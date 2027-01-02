@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import { Conversation } from "@usepico/conversation-ui/api";
-import { hiddenFrom, rangesOf } from "@usepico/rewind/api";
+import { treeOf } from "@usepico/rewind/api";
 import type { Entry } from "@usepico/transcript/api";
 import { Entries, Tabs, UiPlugin } from "@usepico/ui/client";
 import { beginEdit, messageOf } from "./begin.ts";
@@ -12,12 +12,10 @@ import { beginEdit, messageOf } from "./begin.ts";
 const conversation = Conversation[Feature.TypeId].name;
 const decodeProps = Schema.decodeUnknownOption(Conversation.props);
 
-// The newest message of the user that no rewind took back.
+// The last message of the conversation the model reads.
 export const newestMessage = (entries: ReadonlyArray<Entry>) => {
-  const ranges = rangesOf(entries);
-  return entries.findLast(
-    (entry) => Option.isSome(messageOf(entry)) && hiddenFrom(ranges, entry.seq) === undefined,
-  );
+  const { tip } = treeOf(entries);
+  return entries.find((entry) => entry.seq === tip && Option.isSome(messageOf(entry)));
 };
 
 export const editLast: UiPlugin.Command<"pico/rewind-ui/edit-last"> = {

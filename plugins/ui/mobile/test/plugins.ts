@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import { LayoutLive, type OpenRequest, type Plugin } from "@usepico/ui-page/front-end";
 
 export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
@@ -27,7 +27,7 @@ export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
               call: () => Effect.never,
               subscribe: () => Stream.succeed([{ id: "1", text: "buy milk" }]),
             } as never),
-          ),
+          ).pipe(withLines),
         ),
       ),
     ),

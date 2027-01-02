@@ -2,8 +2,7 @@ import * as Effect from "effect/Effect";
 import { runEntries, type PluginShots } from "./define.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4S3";
-const bar = '[data-testid="rewind-ui/editing"]';
-const form = "form:has([data-message-field])";
+const slot = "[data-slot]";
 
 export const rewindUi: PluginShots = {
   plugin: "rewind-ui",
@@ -23,7 +22,6 @@ export const rewindUi: PluginShots = {
             id: "01KDVDNAZ9GMVY4WD7SY5WW0E2",
             user: "Add a nightly backup",
             text: "Added a nightly backup job.",
-            open: true,
           }),
         ],
       });
@@ -37,11 +35,12 @@ export const rewindUi: PluginShots = {
         await message.hover();
         await message.getByTestId("rewind-ui/edit").click();
       },
-      wait: bar,
-      shoot: ["[data-dimmed]", bar, form],
+      wait: '[data-testid="composer-ui/edit-field"]',
+      shoot: [slot],
+      margin: 24,
       marks: [
-        { on: bar, label: "1" },
-        { on: "[data-message-field]", label: "2" },
+        { on: '[data-testid="composer-ui/edit-form"]', label: "1" },
+        { on: '[data-testid="rewind-ui/pager"]', label: "2" },
       ],
     },
   ],

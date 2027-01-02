@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
@@ -16,11 +14,9 @@ import {
   settled,
   typeInto,
 } from "@usepico/composer-ui/testing";
-import { Seq } from "@usepico/transcript/api";
-import { Drafts, startEdit, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
+import { UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement } from "happy-dom";
-import { daemonDouble, openWindow, show, unsent } from "../test/composer.ts";
+import { daemonDouble, show, unsent } from "../test/composer.ts";
 
 const s1 = sessionId(1);
 
@@ -100,30 +96,6 @@ describe("panels", () => {
         yield* settled(() => !taken(element));
         expect(fieldText(messageField(element))).toBe("kept text");
         expect(unsent(element)).toHaveLength(1);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "keeps the message field while an edit is open, whatever panel takes its place, and lets the panel take it once the edit is over",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        const drafts = Context.get(yield* Layer.build(memoryDrafts()), Drafts);
-        const { show } = yield* openWindow(daemon, undefined, Layer.succeed(Drafts, drafts), [
-          panel("acme/one"),
-        ]);
-        const { element } = yield* show(s1);
-        yield* settled(() => element.querySelector('[aria-label="acme/one"]') !== null);
-        yield* drafts.update(s1, (draft) =>
-          startEdit(draft, { input: Seq.make(7), text: "B", images: [] }),
-        );
-        press(element, "acme/one", "takes");
-        yield* settled(
-          () => messageField(element) !== null && fieldText(messageField(element)) === "B",
-        );
-        expect(taken(element)).toBe(false);
-        yield* drafts.update(s1, ({ edit: _gone, ...draft }) => draft);
-        yield* settled(() => taken(element));
       }).pipe(Effect.scoped),
   );
 

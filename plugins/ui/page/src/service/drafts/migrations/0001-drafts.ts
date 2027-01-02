@@ -31,7 +31,9 @@ export default Effect.gen(function* () {
     FROM json_each(new.draft, '$.messages') AS message,
       json_each(message.value, '$.images') AS image
     UNION ALL
-    SELECT value ->> 'id' FROM json_each(new.draft, '$.edit.before.images')
+    SELECT image.value ->> 'id'
+    FROM json_each(new.draft, '$.edits') AS edit,
+      json_each(edit.value, '$.images') AS image
   );
 END`;
   yield* sql`CREATE TRIGGER IF NOT EXISTS device_drafts_deleted AFTER DELETE ON device_drafts BEGIN

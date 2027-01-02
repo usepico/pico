@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { SessionId } from "@usepico/transcript/api";
-import { Arrivals, arrivingAttribute, Drafts, headOf } from "@usepico/ui/client";
+import { Seq, SessionId } from "@usepico/transcript/api";
+import { Arrivals, arrivingAttribute, Drafts, headOf, Lines } from "@usepico/ui/client";
 import { Place, rowTypes } from "../../api.ts";
 import { holdingAttribute, throughAttribute } from "../../places.ts";
 import { after } from "./after.ts";
@@ -35,6 +35,7 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
   Effect.gen(function* () {
     const arrivals = yield* Arrivals;
     const drafts = yield* Drafts;
+    const lines = yield* Lines;
     let wanted: { readonly seq: number; readonly align: Align } | null = null;
     let held: HTMLElement | null = null;
     let marked: HTMLElement | null = null;
@@ -193,11 +194,13 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
     );
 
     yield* Stream.runForEach(arrivals, (at) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         const place = Schema.decodeUnknownOption(Place)(at);
         if (place._tag === "None") return;
         lastPressHere = false;
         release();
+        // A seq the window's line leaves out lies in an older version, which the window turns to.
+        yield* lines.reveal(session, Seq.make(place.value.seq));
         const { seq, align } = place.value;
         const mine = after(waitsFor, () => {
           if (stopWaiting === mine) release();

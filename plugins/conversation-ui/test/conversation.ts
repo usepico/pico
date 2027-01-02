@@ -35,7 +35,7 @@ import {
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 export type DetailsInput = {
@@ -414,7 +414,7 @@ export const show = (
         openers: Stream.never,
       }),
       Layer.succeed(FolderDialog, dialog),
-    );
+    ).pipe(withLines);
     const shared = Layer.succeedContext(yield* Layer.build(services));
     const contexts = yield* Effect.forEach(all, (plugin) =>
       Layer.build(plugin.features.pipe(Layer.provide(shared))),

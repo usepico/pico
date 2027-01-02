@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import { property, withRerunHint } from "@usepico/kernel/testing";
 import { Seq } from "@usepico/transcript/api";
-import { rangesOf, versionsOf, visibilityOf } from "./api.ts";
+import { lineOf, rangesOf, treeOf as outlineOf, visibilityOf } from "./api.ts";
 
 const Step = Schema.Struct({
   kind: Schema.Literals(["message", "message", "note", "notice", "rewind", "rewind"]),
@@ -106,6 +106,10 @@ describe("the rule of a log of entries and rewinds", () => {
       };
       check(undefined, standing.get(entries.at(-1)?.seq ?? 0) ?? null);
       for (const { seq } of entries) check(seq, standing.get(seq) ?? null);
+      // The line a window shows is the line a request reads, without the rewind entries.
+      const lineAt = (end?: Seq) => lineOf(entries, end).map(({ seq }) => seq);
+      expect(lineAt()).toStrictEqual(shown());
+      for (const { seq } of entries) expect(lineAt(seq)).toStrictEqual(shown(seq));
 
       const messages = content.filter(isMessage);
       const messageParent = (seq: number) => {
@@ -128,10 +132,23 @@ describe("the rule of a log of entries and rewinds", () => {
           entries[at + 1]?.kind === "rewind" ||
           at === entries.length - 1,
       );
+      const whole = outlineOf(entries);
+      const partial = outlineOf(needed);
+      const versionsOf = (tree: typeof whole, input: number) => {
+        const place = tree.place(Seq.make(input));
+        return place === undefined ? [] : tree.versions(place);
+      };
       for (const { seq } of messages) {
-        expect(versionsOf(entries, seq)).toStrictEqual(oracle(seq));
-        expect(versionsOf(needed, seq)).toStrictEqual(oracle(seq));
+        expect(versionsOf(whole, seq)).toStrictEqual(oracle(seq));
+        expect(versionsOf(partial, seq)).toStrictEqual(oracle(seq));
+        expect(whole.place(Seq.make(seq))).toBe(messageParent(seq));
+        const index = entries.findIndex((entry) => entry.seq === seq);
+        expect(whole.before(Seq.make(seq))).toBe(entries[index - 1]?.seq);
       }
+      const conversation = pathOf(parent, standing.get(entries.at(-1)?.seq ?? 0) ?? null);
+      expect(whole.tip).toBe(
+        conversation.findLast((seq) => messages.some((message) => message.seq === seq)) ?? null,
+      );
     }),
     property({ runs: 1_000, dailyRuns: 20_000, size: 40 }),
   );

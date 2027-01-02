@@ -30,7 +30,7 @@ import {
   type ShownTabs,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, noEntries, withLines } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 export const dom = globalThis as unknown as Window;
@@ -137,7 +137,7 @@ export const show = ({
       Layer.succeed(NewTabRequests, (id: string) =>
         id === newTabId ? Stream.fromPubSub(requests) : Stream.never,
       ),
-    );
+    ).pipe(withLines);
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));

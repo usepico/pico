@@ -29,6 +29,7 @@
 
 /* The turns: at most 720 px of text between the 24 px gutters, the first at the top. */
 .column {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   max-width: calc(720px + 48px);

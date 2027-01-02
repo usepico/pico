@@ -6,7 +6,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
 import { fable, reply, text } from "@usepico/models/testing";
 import { Seq } from "@usepico/transcript/api";
-import { hiddenFrom, rangesOf, versionsOf, visibilityOf } from "./api.ts";
+import { hiddenFrom, lineOf, rangesOf, treeOf, visibilityOf } from "./api.ts";
 import {
   create,
   messages,
@@ -388,7 +388,68 @@ describe("the line after a return", () => {
   });
 });
 
-describe("versionsOf", () => {
+const versionsOf = (entries: Parameters<typeof treeOf>[0], input: Seq) => {
+  const tree = treeOf(entries);
+  const place = tree.place(input);
+  return place === undefined ? [] : tree.versions(place);
+};
+
+describe("lineOf", () => {
+  it("holds what the model reads now, and the line that ends at a place, without rewind entries", () => {
+    expect(lineOf(log).map(({ seq }) => seq)).toStrictEqual([1, 2, 3, 4, 5, 10, 11]);
+    expect(lineOf(log, Seq.make(8)).map(({ seq }) => seq)).toStrictEqual([1, 2, 3, 7, 8]);
+  });
+
+  it("keeps a job report written after the end when its start is on the line", () => {
+    const withReport = [...log, report(12, 5)];
+    expect(lineOf(withReport, Seq.make(5)).map(({ seq }) => seq)).toStrictEqual([
+      1, 2, 3, 4, 5, 12,
+    ]);
+    expect(lineOf(withReport, Seq.make(8)).map(({ seq }) => seq)).toStrictEqual([1, 2, 3, 7, 8]);
+  });
+});
+
+describe("lineOf after a rewind inside a run", () => {
+  const taken = [
+    entry(1, "model"),
+    message(2),
+    entry(3, "model-result"),
+    message(5),
+    entry(6, "tool-result"),
+    report(7, 5),
+    report(8, 3),
+    rewinds(9, 3),
+  ];
+
+  it("leaves out the result that came after the taken-back message and the job report that started inside it, and keeps the report that started before it", () => {
+    expect(lineOf(taken).map(({ seq }) => seq)).toStrictEqual([1, 2, 3, 8]);
+    expect(lineOf(taken).some(({ kind }) => kind === "rewind")).toBe(false);
+  });
+});
+
+describe("treeOf", () => {
+  it("names the place of a message, the entry before it, and the message the conversation ends at", () => {
+    const tree = treeOf(log);
+    expect([2, 4, 7, 10].map((seq) => tree.place(Seq.make(seq)))).toStrictEqual([null, 2, 2, 4]);
+    expect(tree.place(Seq.make(3))).toBeUndefined();
+    expect([2, 4, 7, 10].map((seq) => tree.before(Seq.make(seq)))).toStrictEqual([1, 3, 6, 9]);
+    expect(tree.before(Seq.make(3))).toBeUndefined();
+    expect(tree.tip).toBe(10);
+    expect(treeOf([]).tip).toBeNull();
+  });
+
+  it("lists the versions of one place and none for a place without a message", () => {
+    const tree = treeOf(log);
+    expect(tree.versions(Seq.make(2))).toStrictEqual([
+      { input: 4, end: 11 },
+      { input: 7, end: 8 },
+    ]);
+    expect(tree.versions(null)).toStrictEqual([{ input: 2, end: 11 }]);
+    expect(tree.versions(Seq.make(10))).toStrictEqual([]);
+  });
+});
+
+describe("versions", () => {
   it("lists the messages that stand at one point with the newest end below each", () => {
     expect(versionsOf(log, Seq.make(4))).toStrictEqual([
       { input: 4, end: 11 },

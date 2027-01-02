@@ -55,11 +55,25 @@ export const SlideOnSend = Mount.make(
 // move, or for one second. It arms on the press, as the click comes after the render.
 export const keepInPlace = (scroller: HTMLElement, hold: Hold) =>
   Effect.gen(function* () {
+    // The element to hold for a press: a step button, or what data-keeps-place on the pressed control names:
+    // the control itself, its row, or the row that holds the open edit.
+    const heldFor = (target: Element) => {
+      const marked = target.closest<HTMLElement>("[data-keeps-place]");
+      if (marked === null) return target.closest("button[aria-expanded]");
+      switch (marked.dataset["keepsPlace"]) {
+        case "row":
+          return marked.closest("li");
+        case "slot":
+          return scroller.querySelector("[data-slot]")?.closest("li") ?? null;
+        default:
+          return marked;
+      }
+    };
     const press = (event: Event) => {
       const button =
         event.target instanceof Element &&
         (!(event instanceof KeyboardEvent) || event.key === "Enter" || event.key === " ")
-          ? event.target.closest("button[aria-expanded]")
+          ? heldFor(event.target)
           : null;
       hold.step(button !== null && scroller.contains(button) ? button : null);
     };

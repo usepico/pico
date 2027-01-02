@@ -164,3 +164,36 @@
     min-width: 40px;
   }
 }
+
+/* The items of a message, Edit among them, and its pager stand in one row at the bubble's right edge. The pager
+   always shows, and the items by their own rule. */
+.owner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 2px -7px 0 0;
+}
+
+.owner > .footer {
+  margin: 0;
+}
+
+.owner:not(:has(> .footer > :not(:is(span:empty)))) {
+  display: none;
+}
+
+:hover > .owner > .footer[data-footer],
+.owner > .footer[data-footer]:has([role="alert"], :focus-visible) {
+  z-index: 1;
+  opacity: 1;
+}
+
+.footer[data-footer="pager"] {
+  opacity: 1;
+  justify-content: flex-end;
+}
+
+/* A focus that a script gave to the Edit button, as after Discard, leaves it in view. */
+.footer[data-footer="message"]:focus-within {
+  opacity: 1;
+}

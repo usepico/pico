@@ -17,7 +17,7 @@ import { type Job, JobId } from "@usepico/jobs/api";
 import jobsUi from "@usepico/jobs-ui/ui";
 import modelsUi from "@usepico/models-ui/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, noEntries } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, noEntries, withLines } from "@usepico/ui/testing";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
   LayoutLive,
@@ -141,7 +141,7 @@ const phone = Effect.gen(function* () {
       }).pipe(Stream.concat(Stream.never)),
       openers: Stream.never,
     }),
-  );
+  ).pipe(withLines);
   const plugins = yield* Effect.forEach(uis, (ui) =>
     Effect.map(Layer.build(ui.features.pipe(Layer.provide(services))), (context): Plugin => ({
       _tag: "Loaded",

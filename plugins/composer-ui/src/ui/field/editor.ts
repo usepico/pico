@@ -34,6 +34,7 @@ export const MessageField = Html.customElement({
   events: {
     typed: Schema.Struct({ session: SessionId, text: Schema.String, n: Schema.Finite }),
     entered: Schema.Struct({ held: Schema.Boolean }),
+    escaped: Schema.Struct({}),
   },
 });
 
@@ -151,6 +152,7 @@ export const MessageEditor = Mount.make(
                     const typing = editor.composing || event.isComposing || event.keyCode === 229;
                     if (event.key === "Escape" && !typing && popup?.key(event) === true)
                       return true;
+                    if (event.key === "Escape" && !typing) emit("escaped", {});
                     if (event.key === "Escape" || leftToPage(event)) return true;
                     if (typing) return false;
                     keyIsNotAReset(editor);

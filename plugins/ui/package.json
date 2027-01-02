@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./client": "./src/client.ts",
+    "./lines-live": "./src/live/lines.ts",
     "./frame": "./src/frame/frame.ts",
     "./frame.html": "./src/frame/frame.html",
     "./testing": "./src/testing/index.ts"
@@ -17,6 +18,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
+    "@usepico/rewind": "workspace:*",
     "@usepico/titles": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/workspaces": "workspace:*",

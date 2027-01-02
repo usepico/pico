@@ -12,7 +12,7 @@ import { settled } from "@usepico/composer-ui/testing";
 import { type Row, rowTypes, SideView } from "@usepico/conversation-ui/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import { railType } from "../src/api.ts";
 import messageRailUi from "../src/ui.ts";
@@ -89,7 +89,7 @@ export const show = (
           (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
         ),
       ),
-    );
+    ).pipe(withLines);
     const context = yield* Layer.build(messageRailUi.features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");
     dom.document.body.append(element);

@@ -1,5 +1,5 @@
 import { Seq } from "@usepico/transcript/api";
-import { isMarker, isNotice, markerKind, type Read } from "./hidden.ts";
+import { isMarker, isNotice, markerKind, rangesOf, type Read, visibilityOf } from "./hidden.ts";
 
 export interface Version {
   readonly input: Seq;
@@ -8,15 +8,23 @@ export interface Version {
 
 const isMessage = ({ kind, data }: Read) => kind === "input" && !isNotice(data);
 
-interface Tree {
-  // Each message of the user and the message before it on its own line, null for the first.
-  readonly parents: ReadonlyMap<Seq, Seq | null>;
-  // Each message and the newest entry that is no rewind among the entries below it.
-  readonly ends: ReadonlyMap<Seq, Seq>;
+// The previous message of the user on a message's own line, null for the first message.
+export type Place = Seq | null;
+
+export interface Tree {
+  // The place of a message of the user, undefined for any other seq.
+  readonly place: (input: Seq) => Place | undefined;
+  // The messages at one place, oldest first.
+  readonly versions: (place: Place) => ReadonlyArray<Version>;
+  // The entry directly before a message of the user, whatever its kind.
+  readonly before: (input: Seq) => Seq | undefined;
+  // The last message on the conversation, null when there is none.
+  readonly tip: Place;
 }
 
-const treeOf = (entries: ReadonlyArray<Read>): Tree => {
+export const treeOf = (entries: ReadonlyArray<Read>): Tree => {
   const parents = new Map<Seq, Seq | null>();
+  const befores = new Map<Seq, Seq>();
   // The newest entry that is no rewind that each message stood under directly.
   const ends = new Map<Seq, Seq>();
   // The message at the end of the line after each entry that moves it, by seq.
@@ -38,6 +46,8 @@ const treeOf = (entries: ReadonlyArray<Read>): Tree => {
   for (const [index, entry] of entries.entries()) {
     if (isMessage(entry)) {
       parents.set(entry.seq, tip);
+      const previous = entries[index - 1];
+      if (previous !== undefined) befores.set(entry.seq, previous.seq);
       ends.set(entry.seq, entry.seq);
       tip = entry.seq;
       tips.push({ seq: entry.seq, tip });
@@ -55,14 +65,25 @@ const treeOf = (entries: ReadonlyArray<Read>): Tree => {
     const parent = parents.get(message);
     if (parent !== null && parent !== undefined) stand(ends.get(message) ?? message, parent);
   }
-  return { parents, ends };
+  const versions = new Map<Place, Array<Version>>();
+  for (const [input, place] of parents)
+    versions.set(place, [...(versions.get(place) ?? []), { input, end: ends.get(input) ?? input }]);
+  return {
+    place: (input) => parents.get(input),
+    versions: (place) => versions.get(place) ?? [],
+    before: (input) => befores.get(input),
+    tip,
+  };
 };
 
-export const versionsOf = (entries: ReadonlyArray<Read>, input: Seq): ReadonlyArray<Version> => {
-  const { parents, ends } = treeOf(entries);
-  const parent = parents.get(input);
-  if (parent === undefined) return [];
-  return [...parents].flatMap(([seq, each]) =>
-    each === parent ? [{ input: seq, end: ends.get(seq) ?? seq }] : [],
+// The entries of the line that ends at end, or of the conversation: the ones a request shows, without
+// the rewind entries themselves.
+export const lineOf = <Entry extends Read>(
+  entries: ReadonlyArray<Entry>,
+  end?: Seq,
+): ReadonlyArray<Entry> => {
+  const ranges = rangesOf(entries, end);
+  return entries.filter(
+    (entry) => entry.kind !== markerKind && visibilityOf(ranges, entry) !== "hidden",
   );
 };

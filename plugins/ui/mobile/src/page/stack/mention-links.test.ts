@@ -22,7 +22,7 @@ import { SessionId } from "@usepico/transcript/api";
 import modelsUi from "@usepico/models-ui/ui";
 import { Entry } from "@usepico/transcript/api";
 import { Daemon, Entries, EntriesLoading, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, withLines } from "@usepico/ui/testing";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
 import { showStack } from "@usepico/ui-mobile/pages";
 import {
@@ -150,7 +150,7 @@ const phone = Effect.gen(function* () {
       }).pipe(Stream.concat(Stream.never)),
       openers: Stream.never,
     }),
-  );
+  ).pipe(withLines);
   const plugins = yield* Effect.forEach(uis, (ui) =>
     Effect.map(Layer.build(ui.features.pipe(Layer.provide(services))), (context): Plugin => ({
       _tag: "Loaded",

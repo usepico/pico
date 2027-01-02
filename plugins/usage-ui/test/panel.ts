@@ -10,7 +10,7 @@ import * as Html from "effect/ui/html/Html";
 import { settled } from "@usepico/composer-ui/testing";
 import { SessionId, Seq } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import usageUi from "@usepico/usage-ui/ui";
 import { UsageFooter } from "@usepico/usage-ui/api";
@@ -86,7 +86,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, last = true) =
           (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
         ),
       ),
-    );
+    ).pipe(withLines);
     const context = yield* Layer.build(usageUi.features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");
     dom.document.body.append(element);

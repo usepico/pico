@@ -110,6 +110,14 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
     if (!open.seqs.includes(seq)) open.seqs.push(seq);
     return { steps: open, index: open.items.length - 1, answered: false };
   };
+  // A message is keyed by the message before it on the line, so the row, and the pager in it, stays while the
+  // window turns to another version of the message.
+  let previousMessage = "first";
+  const placeKey = (seq: Seq | undefined) => {
+    const key = `after ${previousMessage}`;
+    previousMessage = String(seq);
+    return key;
+  };
   for (const each of rows) {
     const seq = each.seqs[0];
     const seed =
@@ -141,7 +149,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
                 ? Struct.pick(entry.data, ["from", "firstLine", "start"])
                 : Struct.pick(entry.data, ["from", "text", "start"]),
             )
-          : row(rowTypes.user, each.key, each.seqs, {
+          : row(rowTypes.user, placeKey(each.seqs[0]), each.seqs, {
               ...Struct.pick(entry.data, ["text", "images"]),
               at,
             }),

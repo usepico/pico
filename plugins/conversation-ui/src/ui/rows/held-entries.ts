@@ -6,7 +6,13 @@ import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Entry, Seq, SessionId } from "@usepico/transcript/api";
-import { Entries, type EntriesFailed, type EntriesLoading } from "@usepico/ui/client";
+import {
+  Entries,
+  type EntriesFailed,
+  type EntriesLoading,
+  type Line,
+  Lines,
+} from "@usepico/ui/client";
 import { isOutlined } from "../../outline.ts";
 
 interface Shown {
@@ -17,18 +23,20 @@ interface Shown {
 const missingIn = (entries: ReadonlyArray<Entry>, seqs: ReadonlyArray<Seq>) =>
   entries.filter((entry) => seqs.includes(entry.seq) && isOutlined(entry)).map(({ seq }) => seq);
 
-// The entries of each conversation the window shows. A row names its entries but not its session, so
+// The line of each conversation the window shows. A row names its entries but not its session, so
 // load finds the session among them.
 export class HeldEntries extends Context.Service<
   HeldEntries,
   {
-    readonly of: (session: SessionId) => Stream.Stream<ReadonlyArray<Entry>, EntriesFailed>;
+    readonly of: (session: SessionId) => Stream.Stream<Line, EntriesFailed>;
     readonly load: (seqs: ReadonlyArray<Seq>) => Stream.Stream<EntriesLoading | null>;
   }
 >()("pico/conversation-ui/HeldEntries") {
   static readonly layer = Layer.effect(
     HeldEntries,
-    Entries.useSync((entries) => {
+    Effect.gen(function* () {
+      const entries = yield* Entries;
+      const lines = yield* Lines;
       const conversations = new Set<Shown>();
 
       const show = (session: SessionId) =>
@@ -66,7 +74,9 @@ export class HeldEntries extends Context.Service<
         of: (session) =>
           Stream.unwrap(
             Effect.map(show(session), (shown) =>
-              Stream.tap(entries.of(session), (now) => SubscriptionRef.set(shown.entries, now)),
+              Stream.tap(lines.of(session), (line) =>
+                SubscriptionRef.set(shown.entries, line.entries),
+              ),
             ),
           ),
         load: (seqs) =>

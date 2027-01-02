@@ -7,6 +7,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import type { ShownTabs } from "@usepico/ui/client";
+import { LinesLive } from "@usepico/ui/lines-live";
 import { type ConnectionState, ConnectionStatus } from "../api.ts";
 import { Connection, type ConnectionSource, type Link } from "./connection.ts";
 import { CopyStore } from "./copies/copy-store.ts";
@@ -109,12 +110,14 @@ export const FrontEnd = <R>({
   readonly plugins: Layer.Layer<PluginSource, never, R>;
   readonly requests: Queue.Enqueue<OpenRequest>;
   readonly tabs: PubSub.PubSub<ShownTabs>;
-}) =>
-  Plugins.layer(keyPrefix).pipe(
+}) => {
+  // Lines reads the same Drafts and Entries that the plugins do, so one layer value builds them once.
+  const held = Layer.mergeAll(DraftsLive, EntriesLive(keyPrefix));
+  return Plugins.layer(keyPrefix).pipe(
     Layer.provide(plugins),
     Layer.provide([
-      DraftsLive,
-      EntriesLive(keyPrefix),
+      held,
+      LinesLive.pipe(Layer.provide(held)),
       LayoutLive(requests),
       OpenRequestsLive(requests),
       TabsLive(tabs),
@@ -126,3 +129,4 @@ export const FrontEnd = <R>({
     Layer.provideMerge(CopyStore.layer(keyPrefix)),
     Layer.provideMerge(ConnectedPico(source)),
   );
+};

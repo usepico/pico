@@ -11,6 +11,7 @@ import type { Copies } from "./copies.ts";
 import type { Daemon } from "./daemon.ts";
 import type { Drafts } from "./drafts.ts";
 import type { Entries } from "./entries.ts";
+import type { Lines } from "./lines.ts";
 import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
 import type { Preset } from "./presets/preset.ts";
 import type { Layout } from "./tabs/layout.ts";
@@ -48,7 +49,7 @@ export interface Api<
   readonly hooks: Bound<Hooks>;
 }
 
-export type Services = Copies | Daemon | Drafts | Entries | Layout | Loaded | Tabs;
+export type Services = Copies | Daemon | Drafts | Entries | Layout | Lines | Loaded | Tabs;
 
 // What Feature.render adds to a component's requirements: the Feature's Self, whose key names it.
 interface Rendered {

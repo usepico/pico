@@ -35,6 +35,7 @@
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
+    "@usepico/rewind-ui": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

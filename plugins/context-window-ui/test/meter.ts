@@ -12,7 +12,7 @@ import type { ContextUsage } from "@usepico/compaction/api";
 import { settled } from "@usepico/composer-ui/testing";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryCopies, memoryDrafts, memoryTabs } from "@usepico/ui/testing";
+import { memoryCopies, memoryDrafts, memoryTabs, withLines } from "@usepico/ui/testing";
 import type { Window } from "happy-dom";
 import contextWindowUi from "@usepico/context-window-ui/ui";
 import { Meter } from "@usepico/context-window-ui/api";
@@ -136,7 +136,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, session: Sessi
           (loaded) => ({ changes: SubscriptionRef.changes(loaded), openers: Stream.never }),
         ),
       ),
-    );
+    ).pipe(withLines);
     const context = yield* Layer.build(contextWindowUi.features.pipe(Layer.provide(services)));
     const element = dom.document.createElement("div");
     dom.document.body.append(element);

@@ -1000,8 +1000,8 @@ catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harne
 [[mutant]]
 id = 'runtime: a rollback text leaves out the last lines of a start'
 file = 'packages/runtime/src/lifecycle/rollback.ts'
-find = "failedStartLines(failure, `${failure.restricted ? \"Restricted\" : \"Normal\"} start ${index + 1}`),"
-replace = "[`- Start ${index + 1} ${failure.ended}`],"
+find = "...record.failures.flatMap((failure, index) =>"
+replace = "...record.failures.flatMap((failure, index) => [`- Start ${index + 1} ${failure.ended}`]), ...record.failures.flatMap((failure, index) =>"
 catcher = { test = 'packages/runtime/src/lifecycle/rollback.test.ts', title = 'names the version, what it rolled back to, each start with its problems or last lines, and where the record is' }
 
 [[mutant]]

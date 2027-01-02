@@ -99,8 +99,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'crashes_back_
 [[mutant]]
 id = 'a runtime that cannot start ends the launcher'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Continue(self.retry_later(&why))'
-replace = 'Break(exit::FAILURE)'
+find = 'return Continue(self.retry_later(&why));'
+replace = 'return Break(exit::FAILURE);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
 
 [[mutant]]
@@ -202,8 +202,11 @@ id = 'the running version is not recorded'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
     state.running = Some(version.clone());
+    Some((
 '''
-replace = ''
+replace = '''
+    Some((
+'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
@@ -393,9 +396,11 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follow
 id = 'an exited daemon stays in the record'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-        self.record(None);
+                self.record(None);
+                let next = failures.as_deref().map(failure::next_start);
 '''
 replace = '''
+                let next = failures.as_deref().map(failure::next_start);
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
 

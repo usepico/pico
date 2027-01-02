@@ -23,13 +23,13 @@ import {
   LayoutLive,
   type OpenRequest,
   type Plugin,
+  PlaceStore,
   Plugins,
   PluginSource,
   shownTabs,
 } from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
 import { deviceDbAt } from "@usepico/ui-page/testing";
-import { PlaceStore } from "@usepico/ui-page/place-store";
 import { TabPlace } from "@usepico/ui/client";
 
 const sha = (digit: string) => digit.repeat(64);

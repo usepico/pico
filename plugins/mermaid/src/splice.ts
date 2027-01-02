@@ -28,26 +28,34 @@ const bare = (line: string) => line.replace(/^[\s>]*/u, "");
 
 const indentOf = (line: string) => /^\s*/u.exec(line)?.[0] ?? "";
 
-// The source line each line of `now` comes from: the lines both texts share at the start and at the end,
-// and in the middle, one for one when the changed middles are equally long, else each line equal to an
-// old middle line, in order.
+// The source line each line of `now` comes from. A line of the longest common subsequence comes from its
+// old line; between two such lines, the changed lines pair one for one when both sides have as many.
 const origins = (old: ReadonlyArray<string>, now: ReadonlyArray<string>) => {
-  const most = Math.min(old.length, now.length);
-  let head = 0;
-  while (head < most && old[head] === now[head]) head++;
-  let tail = 0;
-  while (tail < most - head && old.at(-1 - tail) === now.at(-1 - tail)) tail++;
-  const sameMiddle = old.length - tail - head === now.length - tail - head;
-  let cursor = head;
-  return (at: number) => {
-    if (at < head) return at;
-    if (at >= now.length - tail) return at - now.length + old.length;
-    if (sameMiddle) return at;
-    const found = old.indexOf(now[at] ?? "", cursor);
-    if (found < 0 || found >= old.length - tail) return undefined;
-    cursor = found + 1;
-    return found;
-  };
+  const table = Array.from({ length: old.length + 1 }, () =>
+    Array.from({ length: now.length + 1 }, () => 0),
+  );
+  const at = (row: number, col: number) => table[row]?.[col] ?? 0;
+  for (let row = old.length - 1; row >= 0; row--)
+    for (let col = now.length - 1; col >= 0; col--)
+      (table[row] ?? [])[col] =
+        old[row] === now[col]
+          ? at(row + 1, col + 1) + 1
+          : Math.max(at(row + 1, col), at(row, col + 1));
+  const anchors: Array<readonly [number, number]> = [[-1, -1]];
+  for (let row = 0, col = 0; row < old.length && col < now.length;) {
+    if (old[row] === now[col]) anchors.push([row++, col++]);
+    else if (at(row + 1, col) >= at(row, col + 1)) row++;
+    else col++;
+  }
+  anchors.push([old.length, now.length]);
+  const from = Array.from<number | undefined>({ length: now.length });
+  for (const [index, [row, col]] of anchors.entries()) {
+    if (index > 0 && col < now.length) from[col] = row;
+    const [nextRow, nextCol] = anchors[index + 1] ?? [row, col];
+    if (nextRow - row === nextCol - col)
+      for (let step = 1; step < nextRow - row; step++) from[col + step] = row + step;
+  }
+  return from;
 };
 
 // Replaces the diagram fence at `index` (in diagramFences order) of `source` with `after`, keeping every
@@ -84,8 +92,8 @@ export const spliceFence = (source: string, index: number, after: string) =>
         .replace(/[^\s>]/gu, " ");
       const between = opening.end === "" ? "\n" : opening.end;
       const lastEnd = text.length === 0 ? between : (inside.at(-1)?.end ?? "");
-      const out: ReadonlyArray<Line> = written.map((line, at) => {
-        const from = origin(at);
+      const out = written.map((line, at) => {
+        const from = origin[at];
         const raw = from === undefined ? undefined : inside[from];
         const old = from === undefined ? undefined : text[from];
         if (raw !== undefined && old === line) return raw;

@@ -208,6 +208,127 @@ describe("spliceFence", () => {
     }),
   );
 
+  describe("a fix that also adds or removes lines, in a fence with uneven leads", () => {
+    const fixed = '  A["send (retry)"] --> B';
+    const cases = [
+      {
+        name: "a line added before a kept line and an old line removed",
+        source: [
+          "  ```mermaid",
+          " flowchart TD",
+          "    A[send (retry)] --> B",
+          "   C --> D",
+          "  E --> F",
+          " %% remove",
+          "    I --> J",
+          "  ```",
+        ],
+        answer: ["flowchart TD", fixed, " C --> D", "%% added", "E --> F", "  I --> J"],
+        stored: [
+          "  ```mermaid",
+          " flowchart TD",
+          '    A["send (retry)"] --> B',
+          "   C --> D",
+          "  %% added",
+          "  E --> F",
+          "    I --> J",
+          "  ```",
+        ],
+      },
+      {
+        name: "one changed line in a gap of one",
+        source: ["  ```mermaid", " flowchart TD", " A --> B", "  ```"],
+        answer: ["flowchart TD", "A --> C"],
+        stored: ["  ```mermaid", " flowchart TD", " A --> C", "  ```"],
+      },
+      {
+        name: "one changed line in place of two",
+        source: ["  ```mermaid", " flowchart TD", " X1", " X2", " Z --> W", "  ```"],
+        answer: ["flowchart TD", "Y", "Z --> W"],
+        stored: ["  ```mermaid", " flowchart TD", "  Y", " Z --> W", "  ```"],
+      },
+      {
+        name: "a repeated line moved and a line added",
+        source: [
+          "  ```mermaid",
+          " flowchart TD",
+          "    A[send (retry)] --> B",
+          " C --> D",
+          " %% repeat",
+          "    I --> J",
+          "  ```",
+        ],
+        answer: [
+          "flowchart TD",
+          fixed,
+          "%% repeat",
+          "C --> D",
+          "%% repeat",
+          "%% another",
+          "  I --> J",
+        ],
+        stored: [
+          "  ```mermaid",
+          " flowchart TD",
+          '    A["send (retry)"] --> B',
+          "  %% repeat",
+          " C --> D",
+          " %% repeat",
+          "  %% another",
+          "    I --> J",
+          "  ```",
+        ],
+      },
+    ];
+    for (const one of cases)
+      it.effect(`keeps the source bytes of every kept line: ${one.name}`, () =>
+        Effect.gen(function* () {
+          const models = yield* scriptedModels;
+          const result = yield* asMermaid(
+            models,
+            spliceFence(one.source.join("\n"), 0, one.answer.join("\n")),
+          );
+          expect(result).toBe(one.stored.join("\n"));
+        }),
+      );
+
+    it.effect(
+      "a second identical fence is changed alone, and a rejected first candidate costs it nothing",
+      () =>
+        Effect.gen(function* () {
+          const models = yield* scriptedModels;
+          const copy = [
+            "  ```mermaid",
+            " flowchart TD",
+            "    A[send (retry)] --> B",
+            " C --> D",
+            " %% remove",
+            "    I --> J",
+            "  ```",
+          ];
+          const source = [...copy, "", ...copy].join("\n");
+          const answer = ["flowchart TD", fixed, "C --> D", "%% one", "%% two", "  I --> J"].join(
+            "\n",
+          );
+          const result = yield* asMermaid(models, spliceFence(source, 1, answer));
+          expect(result).toBe(
+            [
+              ...copy,
+              "",
+              "  ```mermaid",
+              " flowchart TD",
+              '    A["send (retry)"] --> B',
+              " C --> D",
+              "  %% one",
+              "  %% two",
+              "    I --> J",
+              "  ```",
+            ].join("\n"),
+          );
+        }),
+    );
+  });
+
   it.effect("refuses a text with a line that closes the fence early", () =>
     Effect.gen(function* () {
       const models = yield* scriptedModels;

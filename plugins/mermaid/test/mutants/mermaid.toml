@@ -310,8 +310,22 @@ replace = '''if (!mentionsMermaid(reply) || ((yield* failingFences(reply, [])), 
 catcher = { test = 'plugins/mermaid/src/odd.test.ts', title = 'is not parsed by pico/markdown-ui before it is stored' }
 
 [[mutant]]
-id = 'mermaid: the lines of an unequal middle are not matched to the source'
+id = 'mermaid: lines of a gap are not paired'
 file = 'plugins/mermaid/src/splice.ts'
-find = '''const found = old.indexOf(now[at] ?? "", cursor);'''
-replace = '''const found = -1;'''
-catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'in list item later paragraph with "\n", when line 1 changed and a later line removed, keeps every byte outside the changed lines and reads back as the new text' }
+find = '''if (nextRow - row === nextCol - col)'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'keeps the source bytes of every kept line: one changed line in a gap of one' }
+
+[[mutant]]
+id = 'mermaid: lines of a gap of unequal sizes are paired'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''if (nextRow - row === nextCol - col)'''
+replace = '''if (nextRow > row)'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'keeps the source bytes of every kept line: one changed line in place of two' }
+
+[[mutant]]
+id = 'mermaid: a line of the longest common subsequence has no origin'
+file = 'plugins/mermaid/src/splice.ts'
+find = '''if (index > 0 && col < now.length) from[col] = row;'''
+replace = '''if (false) from[col] = row;'''
+catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'keeps the source bytes of every kept line: a line added before a kept line and an old line removed' }

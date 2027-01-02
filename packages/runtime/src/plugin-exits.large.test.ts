@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { built, launchLog, ownsHome, pico, withoutPids } from "../test/lifecycle-process.ts";
-import { runtimeOf, sharedRelease } from "../test/release.ts";
+import { linkedCopy, runtimeOf, sharedRelease } from "../test/release.ts";
 import { exists, removed, spawned, tempDir } from "../test/runtime-process.ts";
 import { bare, type Folder } from "../test/user-plugins.ts";
 import { writeFile } from "../test/runtime-process.ts";
@@ -11,8 +11,7 @@ const shared = sharedRelease();
 // Staging moves a release into the home, so each test works on its own copy.
 const release = (root: string) => {
   const copy = `${root}/release`;
-  const made = Bun.spawnSync(["cp", "-R", shared(), copy]);
-  if (made.exitCode !== 0) throw new Error(`cp failed: ${made.stderr.toString()}`);
+  linkedCopy(shared(), copy);
   return copy;
 };
 
@@ -44,8 +43,8 @@ const home = Effect.gen(function* () {
   const stageVersion = (version: string) =>
     Effect.gen(function* () {
       const copy = `${root}/release-${version}`;
-      const made = Bun.spawnSync(["cp", "-R", shared(), copy]);
-      if (made.exitCode !== 0) throw new Error(`cp failed: ${made.stderr.toString()}`);
+      linkedCopy(shared(), copy);
+      yield* removed(`${copy}/release.json`);
       yield* writeFile(`${copy}/release.json`, `{"version":"${version}"}\n`);
       const staged = Bun.spawnSync([binaries.launcher, "stage", "--home", home, copy]);
       if (staged.exitCode !== 0) throw new Error(`stage failed: ${staged.stderr.toString()}`);

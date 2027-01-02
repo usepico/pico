@@ -27,6 +27,15 @@ export const ReadAnswer = Schema.Union([
 ]);
 export type ReadAnswer = typeof ReadAnswer.Type;
 
+export const CountAnswer = Schema.Union([
+  Schema.Struct({
+    from: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    breaks: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({ changed: Schema.Literal(true) }),
+]);
+export type CountAnswer = typeof CountAnswer.Type;
+
 export const Dimensions = Schema.Struct({
   width: Schema.Finite.check(Schema.isGreaterThan(0)),
   height: Schema.Finite.check(Schema.isGreaterThan(0)),

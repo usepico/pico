@@ -1,6 +1,14 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
-import { FileState, HeldBytes, Listing, listLimit, ReadAnswer, readLimit } from "./schemas.ts";
+import {
+  CountAnswer,
+  FileState,
+  HeldBytes,
+  Listing,
+  listLimit,
+  ReadAnswer,
+  readLimit,
+} from "./schemas.ts";
 
 export const FilesUiApi = Plugin.api("pico/files-ui", {
   actions: {
@@ -26,6 +34,19 @@ export const FilesUiApi = Plugin.api("pico/files-ui", {
         known: Schema.optionalKey(HeldBytes),
       }),
       output: ReadAnswer,
+    }),
+    count: Action.define({
+      description:
+        "Count the line breaks (byte 10) before the place before in a file, following symbolic links, for a caller that holds the bytes from before on and wants to number their lines without reading what precedes them. part is the length and lowercase hex SHA-256 of the bytes the caller holds from before; the answer is { changed: true } when the file has other bytes there now, shorter or longer, and the caller reads again. Otherwise it is { from, breaks }: breaks is the number of line breaks in the file from byte from up to before. from is 0, or since.offset when since names bytes that are still where it says, in which case the caller adds its own count of the line breaks before since.offset. since is optional and is used only when since.offset is at most before; bytes there that differ are ignored and from is 0. The file is read through one handle, counted first and then checked against part and since, so a file that was cut or rewritten meanwhile is not counted as the old one. It reads in pieces and stops when the call is cancelled. It reads the whole file before the place, so it takes a moment on a file of a gigabyte. Fails for a relative path and for a path that is missing, unreadable, a folder, a pipe, a socket or a device.",
+      input: Schema.Struct({
+        path: Schema.String,
+        before: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+        part: HeldBytes,
+        since: Schema.optionalKey(
+          Schema.Struct({ ...HeldBytes.fields, offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
+        ),
+      }),
+      output: CountAnswer,
     }),
   },
 });

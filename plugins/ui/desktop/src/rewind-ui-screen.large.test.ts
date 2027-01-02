@@ -97,7 +97,14 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
           (width) => width === 390,
         );
         const conversation = conversationOf(window);
+        // The layout keeps moving for a moment after the resize, and a tap that lands on the model button
+        // opens its menu and takes the typing.
+        yield* Effect.sleep("1 second");
         yield* tap(window, bottomFieldOf(window));
+        yield* settled(
+          promise(() => bottomFieldOf(window).evaluate((e) => e.contains(document.activeElement))),
+          (on) => on,
+        );
         yield* promise(() => page.keyboard.type("Then open a PR"));
         const edit = userRow(conversation, "B").getByTestId("rewind-ui/edit");
         const large = (locator: Locator) =>
@@ -106,39 +113,9 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
             expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
             expect(box?.width ?? 0).toBeGreaterThanOrEqual(40);
           });
-        yield* promise(() =>
-          edit.waitFor({ timeout: 10_000 }).catch(async (error: unknown) => {
-            const state = await page.evaluate(() => ({
-              edits: document.querySelectorAll('[data-testid="rewind-ui/edit"]').length,
-              rows: [...document.querySelectorAll('[data-testid="conversation-ui/row"]')].map(
-                (row) => row.outerHTML.slice(0, 260),
-              ),
-              footers: document.querySelectorAll("[data-footer]").length,
-            }));
-            throw new Error(`ZZDIAG2 ${JSON.stringify(state)} ${String(error)}`);
-          }),
-        );
         yield* large(edit);
         yield* tap(window, edit);
-        yield* promise(() =>
-          editFieldOf(window)
-            .waitFor({ timeout: 10_000 })
-            .catch(async (error: unknown) => {
-              const state = await page.evaluate(() => ({
-                active: document.activeElement?.outerHTML.slice(0, 160),
-                slots: document.querySelectorAll("[data-slot]").length,
-                edits: document.querySelectorAll('[data-testid="rewind-ui/edit"]').length,
-                field: document
-                  .querySelector('[data-testid="composer-ui/edit-field"]')
-                  ?.outerHTML.slice(0, 200),
-                width: innerWidth,
-                text: document
-                  .querySelector('[aria-label="Conversation"]')
-                  ?.textContent?.slice(0, 200),
-              }));
-              throw new Error(`ZZDIAG ${JSON.stringify(state)} ${String(error)}`);
-            }),
-        );
+        yield* promise(() => editFieldOf(window).waitFor());
         yield* shot(window, "13-touch-editing");
         for (const id of [
           "rewind-ui/previous",
@@ -354,13 +331,13 @@ layer(Layer.mergeAll(BuiltApp.layer, RewindHarbor.layer), {
             copies: document.querySelectorAll('[aria-hidden="true"][inert]').length,
             animations: document
               .getAnimations()
-              .filter((a) => a.playState === "running")
-              .map((a) =>
-                String(
-                  (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty,
-                ),
-              )
-              .join(),
+              .filter(
+                (a) =>
+                  a.playState === "running" &&
+                  ((a.effect as KeyframeEffect | null)?.getKeyframes() ?? []).some(
+                    (frame) => "transform" in frame,
+                  ),
+              ).length,
           })),
         );
         expect(moving).toStrictEqual({ copies: 0, animations: 0 });

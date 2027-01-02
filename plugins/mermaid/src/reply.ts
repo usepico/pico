@@ -7,13 +7,19 @@ import { CompletionApi } from "@usepico/completion/api";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { diagramFences } from "@usepico/mermaid-ui/api";
-import { type Message, type ModelError, type ModelRef, textOf } from "@usepico/models/api";
+import {
+  assistantMessage,
+  type Message,
+  type ModelError,
+  type ModelRef,
+  textOf,
+} from "@usepico/models/api";
 import { BlockData, blockTypes } from "@usepico/markdown-ui/api";
 import { Setting } from "@usepico/settings/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { blocksOf } from "./blocks.ts";
 import { notDrawn } from "./draw.ts";
-import { askAgain, firstAsk, repairSystem } from "./repair-prompt.ts";
+import { askAgain, askCutOff, firstAsk, repairSystem } from "./repair-prompt.ts";
 import { isRoot } from "./root.ts";
 import { diagramModel } from "./settings.ts";
 import { spliceFence } from "./splice.ts";
@@ -83,18 +89,23 @@ const fix = (session: SessionId, model: ModelRef, failing: Failing) =>
         return { _tag: "GaveUp", reason: "the session is gone" } as const;
       if (answer._tag === "Error")
         return { _tag: "GaveUp", reason: modelFailure(answer.error) } as const;
-      const said = textOf(answer.content);
-      const text = yield* firstFence(said);
+      const cutOff = answer.stop === "length";
+      const text = cutOff ? undefined : yield* firstFence(textOf(answer.content));
       if (text === asked) return { _tag: "GaveUp", reason: "the model left it unchanged" } as const;
       asked = text ?? asked;
       const remaining = text === undefined ? undefined : yield* notDrawn(text);
       if (text !== undefined && remaining === undefined) return { _tag: "Fixed", text } as const;
       messages = [
         ...messages,
-        { role: "assistant", model: answer.model, parts: [{ type: "text", text: said }] },
+        assistantMessage(answer),
         {
           role: "user",
-          parts: [{ type: "text", text: askAgain(text, remaining?.message ?? "") }],
+          parts: [
+            {
+              type: "text",
+              text: cutOff ? askCutOff : askAgain(text, remaining?.message ?? ""),
+            },
+          ],
         },
       ];
     }
@@ -121,19 +132,20 @@ const failingFences = (reply: Reply, failing: Array<Failing>) =>
     for (const [part, content] of reply.content.entries()) {
       if (content.type !== "text" || !/mermaid/iu.test(content.text)) continue;
       for (const [index, text] of diagramFences(yield* blocksOf(content.text)).entries()) {
-        const failed = yield* notDrawn(text);
+        const failed = text.trim() === "" ? undefined : yield* notDrawn(text);
         if (failed !== undefined) failing.push({ part, index, text, ...failed });
       }
     }
   });
 
-const applied = (reply: Reply, fixed: ReadonlyMap<Failing, string>) =>
+const applied = (reply: Reply, all: ReadonlyArray<Failing>, fixed: ReadonlyMap<Failing, string>) =>
   Effect.gen(function* () {
     const content: Array<Reply["content"][number]> = [];
     for (const [part, each] of reply.content.entries()) {
       let text = each.type === "text" ? each.text : "";
-      for (const [failing, after] of fixed) {
-        if (failing.part !== part) continue;
+      for (const failing of all) {
+        const after = fixed.get(failing);
+        if (failing.part !== part || after === undefined) continue;
         const spliced = yield* spliceFence(text, failing.index, after);
         if (spliced === undefined)
           yield* keptAsWritten(failing, "the fixed text does not fit the fence in the reply");
@@ -188,5 +200,5 @@ export const repairReply = (reply: Reply) =>
       for (const each of failing)
         if (!settled.has(each))
           yield* keptAsWritten(each, `no answer in ${Duration.toSeconds(repairBudget)} seconds`);
-    return fixed.size === 0 ? reply : yield* applied(reply, fixed);
+    return fixed.size === 0 ? reply : yield* applied(reply, failing, fixed);
   });

@@ -69,7 +69,7 @@ export const spliceFence = (source: string, index: number, after: string) =>
     const before = diagramFences(original)[index];
     if (before === undefined) return undefined;
     const lines = linesOf(source);
-    const text = before === "" ? [] : before.split("\n");
+    const text = before.split("\n");
     const written = after.split("\n");
     const shape = blanked(original);
     const expected = diagramFences(original).map((each, at) => (at === index ? after : each));
@@ -91,7 +91,7 @@ export const spliceFence = (source: string, index: number, after: string) =>
         .replace(/[^\s>]*(?:`{3,}|~{3,}).*$/u, "")
         .replace(/[^\s>]/gu, " ");
       const between = opening.end === "" ? "\n" : opening.end;
-      const lastEnd = text.length === 0 ? between : (inside.at(-1)?.end ?? "");
+      const lastEnd = inside.at(-1)?.end ?? "";
       const out = written.map((line, at) => {
         const from = origin[at];
         const raw = from === undefined ? undefined : inside[from];

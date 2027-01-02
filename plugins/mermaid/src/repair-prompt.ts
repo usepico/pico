@@ -26,3 +26,6 @@ export const askAgain = (text: string | undefined, error: string) =>
   text === undefined
     ? `The answer held no code fence.\n\nAnswer with the whole fixed diagram in one \`\`\`mermaid fence.`
     : `That still fails to draw.\n\n${fenced(text)}\n\nRenderer error:\n${error}\n\nAnswer with the whole fixed diagram in one \`\`\`mermaid fence.`;
+
+export const askCutOff =
+  "The answer was cut off before it ended.\n\nAnswer with the whole fixed diagram in one ```mermaid fence.";

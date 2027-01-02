@@ -6,7 +6,8 @@ import { warningsInto } from "@usepico/kernel/testing";
 import { completion } from "@usepico/completion";
 import { ActionFailed, Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import type { ReplyOutput } from "@usepico/models/testing";
+import { assistantMessage } from "@usepico/models/api";
+import { type ReplyOutput, replyWith } from "@usepico/models/testing";
 import {
   answer,
   asMermaid,
@@ -405,5 +406,129 @@ describe("a repair that does not finish", () => {
         expect(warnings[0]).toContain("ActionFailed");
         expect(warnings[0]).not.toMatch(/retry|Done|locked/u);
       }).pipe(Effect.scoped),
+  );
+});
+
+const cut = (said: string): ReplyOutput => ({ ...text(said), stop: "length" });
+
+describe("an answer that was cut off", () => {
+  const open = '```mermaid\nflowchart TD\n  A["send (retry)"] --> B[Done]';
+  const whole = fence("flowchart TD", '  A["send (retry)"] --> B[Done]', "  B --> C");
+
+  it.effect(
+    "is never the fix: the next request says so and the whole answer after it is stored after 2 calls",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asMermaid(
+          models,
+          Effect.gen(function* () {
+            yield* start();
+            yield* answer(models, text(original));
+            yield* answer(models, cut(open));
+            const second = yield* answer(models, text(whole));
+            return { second, entries: yield* until(R1, runEnds(1)) };
+          }),
+        );
+        expect(storedReplies(seen.entries)).toStrictEqual([`Flow:\n\n${whole}\n\nDone.`]);
+        expect(completionsIn(seen.entries)).toHaveLength(2);
+        expect(asked(seen.second)).toContain("cut off");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the reply as written with one warning after 3 cut answers", () =>
+    Effect.gen(function* () {
+      const warnings: Array<string> = [];
+      const models = yield* scriptedModels;
+      const entries = yield* asMermaid(
+        models,
+        Effect.gen(function* () {
+          yield* start();
+          yield* answer(models, text(original));
+          for (let at = 0; at < 3; at++) yield* answer(models, cut(open));
+          return yield* until(R1, runEnds(1));
+        }),
+      ).pipe(Effect.provide(warningsInto(warnings)));
+      expect(storedReplies(entries)).toStrictEqual([original]);
+      expect(completionsIn(entries)).toHaveLength(3);
+      expect(warnings).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("the request after an answer that does not draw", () => {
+  it.effect("holds that answer as the model gave it, with its thinking and native", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const wrong = fence("flowchart TD", "  A[send (retry)] --> B[Done");
+      const first = replyWith(
+        [
+          { type: "thinking", text: "quote the label" },
+          { type: "text", text: wrong },
+        ],
+        { signature: "abc" },
+      );
+      const seen = yield* asMermaid(
+        models,
+        Effect.gen(function* () {
+          yield* start();
+          yield* answer(models, text(original));
+          yield* answer(models, first);
+          const second = yield* answer(models, text(fixed));
+          yield* until(R1, runEnds(1));
+          return second;
+        }),
+      );
+      expect(seen.input.messages[1]).toStrictEqual(assistantMessage(first));
+      expect(seen.input.messages[1]).toMatchObject({ native: { signature: "abc" } });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a mermaid fence with no text", () => {
+  it.effect.each([
+    ["empty", "```mermaid\n```"],
+    ["blank", "```mermaid\n\n   \n```"],
+  ])("is stored as written with no request and no warning when it is %s", ([, empty]) =>
+    Effect.gen(function* () {
+      const said = `Here:\n\n${empty}\n\nDone.`;
+      const warnings: Array<string> = [];
+      const models = yield* scriptedModels;
+      const entries = yield* asMermaid(
+        models,
+        Effect.gen(function* () {
+          yield* start();
+          yield* answer(models, text(said));
+          return yield* until(R1, runEnds(1));
+        }),
+      ).pipe(Effect.provide(warningsInto(warnings)));
+      expect(storedReplies(entries)).toStrictEqual([said]);
+      expect(models.seen).toHaveLength(1);
+      expect(warnings).toHaveLength(0);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("two identical broken fences", () => {
+  it.effect("each get their own fix, in document order, whichever request finishes first", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const said = `${broken}\n\n${broken}`;
+      const one = fence("flowchart TD", '  A["send (retry)"] --> B[Done]', "  B --> C");
+      const two = fence("flowchart TD", '  A["send (retry)"] --> B[Done]', "  B --> D");
+      const entries = yield* asMermaid(
+        models,
+        Effect.gen(function* () {
+          yield* start();
+          yield* answer(models, text(said));
+          const a = yield* nextRequest(models);
+          const b = yield* nextRequest(models);
+          yield* reply(b, text(two));
+          yield* reply(a, text(one));
+          return yield* until(R1, runEnds(1));
+        }),
+      );
+      expect(storedReplies(entries)).toStrictEqual([`${one}\n\n${two}`]);
+    }).pipe(Effect.scoped),
   );
 });

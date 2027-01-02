@@ -123,7 +123,7 @@ catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with
 [[mutant]]
 id = 'mermaid: a fixed reply is dropped'
 file = 'plugins/mermaid/src/reply.ts'
-find = 'return fixed.size === 0 ? reply : yield* applied(reply, fixed);'
+find = 'return fixed.size === 0 ? reply : yield* applied(reply, failing, fixed);'
 replace = 'return reply;'
 catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored with only the broken line changed and the next request carries it, after one completion with the purpose diagram' }
 
@@ -329,3 +329,24 @@ file = 'plugins/mermaid/src/splice.ts'
 find = '''if (index > 0 && col < now.length) from[col] = row;'''
 replace = '''if (false) from[col] = row;'''
 catcher = { test = 'plugins/mermaid/src/splice.test.ts', title = 'keeps the source bytes of every kept line: a line added before a kept line and an old line removed' }
+
+[[mutant]]
+id = 'mermaid: an answer that was cut off is read like a whole one'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''const cutOff = answer.stop === "length";'''
+replace = '''const cutOff = false;'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is never the fix: the next request says so and the whole answer after it is stored after 2 calls' }
+
+[[mutant]]
+id = 'mermaid: the retry carries the answer as text only'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''        assistantMessage(answer),'''
+replace = '''        { role: "assistant", model: answer.model, parts: [{ type: "text", text: textOf(answer.content) }] },'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'holds that answer as the model gave it, with its thinking and native' }
+
+[[mutant]]
+id = 'mermaid: a fence with no text is sent to the model'
+file = 'plugins/mermaid/src/reply.ts'
+find = '''text.trim() === "" ? undefined : yield* notDrawn(text)'''
+replace = '''yield* notDrawn(text)'''
+catcher = { test = 'plugins/mermaid/src/repair.test.ts', title = 'is stored as written with no request and no warning when it is empty' }

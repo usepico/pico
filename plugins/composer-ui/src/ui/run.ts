@@ -17,9 +17,19 @@ export const openRun = (entries: ReadonlyArray<Entry>): OpenRun | null => {
     : null;
 };
 
-// stopping is the run whose stop the user asked for, which is Stopping until its run-end is held.
-export const buttonOf = (draft: Draft, run: Seq | null, stopping: Seq | null): SendState =>
-  run === null || draft.start !== null || draft.text.trim() !== "" || draft.images.length > 0
+// stopping is the run whose stop the user asked for, which is Stopping until its run-end is held. A paused run
+// is stopped by its own line in the conversation, and the button sends the message it waits for.
+export const buttonOf = (
+  draft: Draft,
+  run: Seq | null,
+  stopping: Seq | null,
+  paused: boolean,
+): SendState =>
+  run === null ||
+  paused ||
+  draft.start !== null ||
+  draft.text.trim() !== "" ||
+  draft.images.length > 0
     ? "Send"
     : stopping === run
       ? "Stopping"

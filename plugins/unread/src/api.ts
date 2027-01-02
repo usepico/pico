@@ -5,7 +5,7 @@ import { Seq, SessionId } from "@usepico/transcript/api";
 const Read = Schema.TaggedStruct("Read", { through: Seq });
 const NoSession = Schema.TaggedStruct("NoSession", {});
 
-export const Mark = Schema.Literals(["needs you", "running", "failed", "unread"]);
+export const Mark = Schema.Literals(["needs you", "paused", "running", "failed", "unread"]);
 export type Mark = typeof Mark.Type;
 
 export const UnreadApi = Plugin.api("pico/unread", {
@@ -18,7 +18,7 @@ export const UnreadApi = Plugin.api("pico/unread", {
     }),
     list: Action.define({
       description:
-        "Stream the sessions that have a mark, in no set order. The first item is the current list; after a mark or a position changes, the next item is the whole new list, and a change that leaves the list as it was sends none. A reader that falls behind gets the newest list, not each list in between. A session whose mark is null has no row, and so has an archived one. The mark is the first that fits: needs you, when a tool asked the user and no input that is not a notice has come since; running, while a run is open; failed, when the newest run ended Failed after readThrough; unread, when it ended after readThrough and was not Interrupted. readThrough is the position, at least the seq pico/unread took when it first ran, so that sessions which ended before it count as read; a session that ends while this plugin is off is unread once it is on again. A client that needs only whether a session runs or waits for the user reads pico/loop/states, which works while pico/unread is off.",
+        "Stream the sessions that have a mark, in no set order. The first item is the current list; after a mark or a position changes, the next item is the whole new list, and a change that leaves the list as it was sends none. A reader that falls behind gets the newest list, not each list in between. A session whose mark is null has no row, and so has an archived one. The mark is the first that fits: needs you, when a tool asked the user and no input that is not a notice has come since; paused, while a run is open that pico/loop holds back in this start until a message comes, as pico/loop/states says; running, while a run is open; failed, when the newest run ended Failed after readThrough; unread, when it ended after readThrough and was not Interrupted. readThrough is the position, at least the seq pico/unread took when it first ran, so that sessions which ended before it count as read; a session that ends while this plugin is off is unread once it is on again. A client that needs only whether a session runs or waits for the user reads pico/loop/states, which works while pico/unread is off.",
       stream: true,
       output: Schema.Array(Schema.Struct({ session: SessionId, mark: Mark, readThrough: Seq })),
     }),

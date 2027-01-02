@@ -1,5 +1,7 @@
 import * as Clock from "effect/Clock";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Subscription from "effect/ui/Subscription";
@@ -11,6 +13,7 @@ import { Row, RowView, rowTypes, ToolContent } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
 import { icon } from "@usepico/ui/client";
+import { PausedIds, pausedIds } from "./paused/paused-ids.ts";
 import { modelSwitchView } from "./model-switch.ts";
 import { Notice } from "./notice/notice-row.ts";
 import { rowsOf, textLine } from "./row-list.ts";
@@ -27,6 +30,7 @@ const Steps = Schema.Struct({
   items: Schema.Array(Row),
   openedAt: Schema.Finite,
   closedAt: Schema.NullOr(Schema.Finite),
+  lastAt: Schema.Finite,
 });
 const RunEnd = Schema.Union([
   Schema.Struct({ end: Schema.Literal("Interrupted") }),
@@ -99,6 +103,11 @@ const Thinking = Html.component({
   },
 });
 
+const isPaused = (
+  result: AsyncResult.AsyncResult<ReadonlyArray<SessionId>, unknown>,
+  session: SessionId,
+) => Option.exists(AsyncResult.value(result), (ids) => ids.includes(session));
+
 const StepsMessage = UiSchema.TaggedEnum({ Toggled: {}, Ticked: { now: Schema.Finite } });
 
 const now = Stream.tick("1 second").pipe(
@@ -111,6 +120,7 @@ const StepsView = Html.component({
   props: RowProps,
   model: Schema.Struct({ open: Schema.Boolean, now: Schema.Finite }),
   message: StepsMessage,
+  queries: { paused: { query: PausedIds, args: () => ({}) } },
 }).make({
   init: () => ({ open: false, now: 0 }),
   update: {
@@ -123,6 +133,7 @@ const StepsView = Html.component({
   view: (h, model) => {
     const data = stepsData(h.props.row);
     if (data === undefined) return textLine(h, h.props.row);
+    const paused = isPaused(h.queries.paused, h.props.session);
     return h.div.children(
       h.button
         .class(styles.toggle)
@@ -130,7 +141,7 @@ const StepsView = Html.component({
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", StepsMessage.Toggled())
         .children(
-          workedLabel(data, model.now),
+          workedLabel(data, model.now, paused),
           icon(h, "chevron-right", styles.icon, styles.chevron),
         ),
       model.open &&
@@ -186,7 +197,7 @@ const RunEndView = Html.component({
 export const rowViews = [
   RowView(rowTypes.user).toLayer(User),
   RowView(rowTypes.assistant).toLayer(Assistant),
-  RowView(rowTypes.steps).toLayer(StepsView),
+  RowView(rowTypes.steps).toLayer(StepsView).pipe(Layer.provide(pausedIds)),
   RowView(rowTypes.thinking).toLayer(Thinking),
   RowView(rowTypes.toolCall).toLayer(ToolCallView),
   ToolContent.toLayer(ToolContentView),

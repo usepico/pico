@@ -2438,7 +2438,7 @@ catcher = { test = 'plugins/loop/src/states.test.ts', title = "finds the questio
 [[mutant]]
 id = 'loop: a failed read ends states for every client'
 file = 'plugins/loop/src/states.ts'
-find = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
+find = 'Stream.retry(Stream.repeat(round(gate, gateChanges), everySecond), everySecond)'
 replace = 'Stream.repeat(round, everySecond)'
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "reads again a second after a read of the transcript fails" }
 
@@ -2452,8 +2452,8 @@ catcher = { test = 'plugins/loop/src/states.test.ts', title = "follows a session
 [[mutant]]
 id = 'loop: states sends a list that did not change'
 file = 'plugins/loop/src/states.ts'
-find = 'Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond))'
-replace = 'Stream.retry(Stream.repeat(round, everySecond), everySecond)'
+find = 'Stream.changes(Stream.retry(Stream.repeat(round(gate, gateChanges), everySecond), everySecond))'
+replace = 'Stream.retry(Stream.repeat(round(gate, gateChanges), everySecond), everySecond)'
 catcher = { test = 'plugins/loop/src/states.test.ts', title = "sends no list for an entry that leaves every row as it was" }
 
 [[mutant]]
@@ -3159,3 +3159,62 @@ file = 'plugins/loop/src/run/run-fibers.ts'
 find = 'if (newest !== undefined && newest.start >= run.start) return;'
 replace = ''
 catcher = { test = 'plugins/loop/src/run/resume-runs-repeated-wake.test.ts', title = "leaves a run that waits for the model alone when another message arrives" }
+
+[[mutant]]
+id = 'loop: states calls a session paused whether or not it has an open run'
+file = 'plugins/loop/src/states.ts'
+find = 'paused: state.running && gate.holds(state.session),'
+replace = 'paused: gate.holds(state.session),'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is true for an idle session whose notice opened a run that is held, false for one with no open run and for a new session" }
+
+[[mutant]]
+id = 'loop: states never calls a session paused'
+file = 'plugins/loop/src/states.ts'
+find = 'paused: state.running && gate.holds(state.session),'
+replace = 'paused: false,'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is true for a held open run that is also running, turns false when a message goes on with it, and running ends with the run" }
+
+[[mutant]]
+id = 'loop: a session is held before the resume-runs handlers have answered'
+file = 'plugins/loop/src/run/resume-gate.ts'
+find = 'holds: (session: SessionId) => decided && !allows(session),'
+replace = 'holds: (session: SessionId) => !allows(session),'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is false until the resume-runs handlers have answered, and then follows the answer" }
+
+[[mutant]]
+id = 'loop: waking a session does not change states'
+file = 'plugins/loop/src/run/resume-gate.ts'
+find = '''awake.add(session);
+      PubSub.publishUnsafe(changes, undefined);'''
+replace = 'awake.add(session);'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is true for a held open run that is also running, turns false when a message goes on with it, and running ends with the run" }
+
+[[mutant]]
+id = 'loop: the answer of the resume-runs handlers does not change states'
+file = 'plugins/loop/src/run/resume-gate.ts'
+find = '''resume = answer;
+      PubSub.publishUnsafe(changes, undefined);'''
+replace = 'resume = answer;'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is false until the resume-runs handlers have answered, and then follows the answer" }
+
+[[mutant]]
+id = 'loop: the rows of states have no paused field'
+file = 'plugins/loop/src/api.ts'
+find = '''  paused: Schema.Boolean,
+  needsUser: Schema.Boolean,'''
+replace = '  needsUser: Schema.Boolean,'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is true for a held open run that is also running, turns false when a message goes on with it, and running ends with the run" }
+
+[[mutant]]
+id = 'loop: states does not follow the gate'
+file = 'plugins/loop/src/states.ts'
+find = 'Stream.fromPubSub(gateChanges)'
+replace = 'Stream.never'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is true for a held open run that is also running, turns false when a message goes on with it, and running ends with the run" }
+
+[[mutant]]
+id = 'loop: the gate tells another channel than the one states follows'
+file = 'plugins/loop/src/index.ts'
+find = 'const gate = resumeGate(gateChanges);'
+replace = 'const gate = resumeGate(yield* PubSub.unbounded<void>());'
+catcher = { test = 'plugins/loop/src/run/resume-runs-paused.test.ts', title = "is true for a held open run that is also running, turns false when a message goes on with it, and running ends with the run" }

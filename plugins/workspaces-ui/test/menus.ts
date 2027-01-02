@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import type { SessionId } from "@usepico/transcript/api";
 import type { FolderDialog } from "@usepico/ui/client";
 import type { Element as DomElement } from "happy-dom";
 import {
@@ -36,10 +37,15 @@ export const idle = { running: false, needsUser: false };
 export const archived = (session: string) => ({ _tag: "Archived", session, seq: 1 });
 
 // pico/loop/archive as pico answers it: the session's state says archived from then on.
-export const archiving = (
-  daemon: Double,
-  states: Array<{ session: string; running: boolean; needsUser: boolean; archived?: boolean }>,
-) => {
+type Row = {
+  readonly session: SessionId;
+  readonly running: boolean;
+  readonly paused?: boolean;
+  readonly needsUser: boolean;
+  archived?: boolean;
+};
+
+export const archiving = (daemon: Double, states: Array<Row>) => {
   daemon.answer("pico/loop/archive", (input) =>
     Effect.gen(function* () {
       for (const row of states)
@@ -56,7 +62,7 @@ export const withSessions = (dialog: FolderDialog | null = null) =>
     yield* daemon.set.workspaces([demo]);
     yield* daemon.set.members(demo.id, [s0, s1]);
     yield* daemon.set.titles([titled(s0), titled(s1)]);
-    const states = [
+    const states: Array<Row> = [
       { session: s0, ...idle },
       { session: s1, ...idle },
     ];

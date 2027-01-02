@@ -12,7 +12,22 @@ import { failedText } from "./draft.ts";
 import { stops } from "./drafts.ts";
 import { openRun } from "./run.ts";
 
-// The session's open run, with the session it belongs to, each time its entries change it, and null once they end.
+// Whether pico/loop/states says the session is paused. A subscription ends at its first failure, and one to a
+// pico that is away waits for the connection, so it asks again.
+const pausedIn = (session: SessionId) =>
+  Stream.unwrap(
+    Daemon.useSync((daemon) =>
+      daemon.subscribe(LoopApi.actions.states, {}).pipe(
+        Stream.map((states) => states.some((state) => state.session === session && state.paused)),
+        Stream.retry(Schedule.spaced("1 second")),
+        Stream.catch(() => Stream.make(false)),
+        Stream.changes,
+      ),
+    ),
+  );
+
+// The session's open run, with the session it belongs to and whether it is paused, each time its entries or
+// its pause change it, and null once the entries end it.
 export const WatchRun = Mount.makeStream(
   "pico/composer-ui/WatchRun",
   { args: { session: SessionId } },
@@ -21,12 +36,14 @@ export const WatchRun = Mount.makeStream(
       Stream.map(({ session }) => session),
       Stream.changesWith((a, b) => a === b),
       Stream.switchMap((session) =>
-        Stream.unwrap(Entries.useSync((entries) => entries.of(session))).pipe(
-          Stream.map(openRun),
-          Stream.changesWith((a, b) => a?.run === b?.run),
-          Stream.catch(() => Stream.make(null)),
-          Stream.map((run) => ({ session, run })),
-        ),
+        Stream.zipLatest(
+          Stream.unwrap(Entries.useSync((entries) => entries.of(session))).pipe(
+            Stream.map(openRun),
+            Stream.changesWith((a, b) => a?.run === b?.run),
+            Stream.catch(() => Stream.make(null)),
+          ),
+          pausedIn(session),
+        ).pipe(Stream.map(([run, paused]) => ({ session, run, paused }))),
       ),
     ),
 );

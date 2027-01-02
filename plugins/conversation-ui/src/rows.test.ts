@@ -87,6 +87,7 @@ describe("pico/conversation-ui's init handler", () => {
         ],
         openedAt: 3000,
         closedAt: 9000,
+        lastAt: 9000,
       }),
       row("6:0", "pico/conversation-ui/assistant", [6], { text: "Fixed.", at: 9000, last: true }),
     ]);
@@ -114,6 +115,7 @@ describe("pico/conversation-ui's init handler", () => {
         ],
         openedAt: 1000,
         closedAt: null,
+        lastAt: 3000,
       }),
     ]);
   });
@@ -139,6 +141,7 @@ describe("pico/conversation-ui's init handler", () => {
         ],
         openedAt: 1000,
         closedAt: 4000,
+        lastAt: 4000,
       }),
       row("4:0", "pico/conversation-ui/assistant", [4], { text: "Done", at: 4000, last: false }),
     ];
@@ -609,8 +612,11 @@ describe("how long work took", () => {
   });
 
   it("is Working with the time since the steps opened while they are open, and Worked for with their length once closed", () => {
-    expect(workedLabel({ openedAt: 1_000, closedAt: null }, 5_000)).toBe("Working · 4s");
-    expect(workedLabel({ openedAt: 1_000, closedAt: null }, 0)).toBe("Working · 1s");
-    expect(workedLabel({ openedAt: 1_000, closedAt: 7_000 }, 60_000)).toBe("Worked for 6s");
+    const open = { openedAt: 1_000, closedAt: null, lastAt: 3_000 };
+    expect(workedLabel(open, 5_000, false)).toBe("Working · 4s");
+    expect(workedLabel(open, 0, false)).toBe("Working · 1s");
+    expect(workedLabel({ openedAt: 1_000, closedAt: 7_000, lastAt: 7_000 }, 60_000, false)).toBe(
+      "Worked for 6s",
+    );
   });
 });

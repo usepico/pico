@@ -227,7 +227,13 @@ export const treeOf = (
 export const statesAsMarks = (
   states: typeof LoopApi.actions.states.output.Type,
 ): ReadonlyArray<{ readonly session: SessionId; readonly mark: Mark }> =>
-  states.flatMap(({ session, needsUser, running }) => {
-    const mark: Mark | null = needsUser ? "needs you" : running ? "running" : null;
+  states.flatMap(({ session, needsUser, paused, running }) => {
+    const mark: Mark | null = needsUser
+      ? "needs you"
+      : paused
+        ? "paused"
+        : running
+          ? "running"
+          : null;
     return mark === null ? [] : [{ session, mark }];
   });

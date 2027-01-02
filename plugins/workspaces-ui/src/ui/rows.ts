@@ -110,6 +110,7 @@ const ownContent = <Msg>(
           .attrs({ "aria-hidden": "true", "data-testid": "workspaces-ui/own-row-slot" })
           .children(slotOf(h, session, now, showsWorkspace)),
         mark !== "running" &&
+          mark !== "paused" &&
           mark !== "needs you" &&
           h.button
             .key(pinned ? "unpin" : "archive")

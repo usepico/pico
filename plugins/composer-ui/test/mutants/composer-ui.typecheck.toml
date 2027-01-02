@@ -1,0 +1,11 @@
+select = ['plugins/composer-ui/src/ui/drafts.ts']
+
+[[mutant]]
+id = 'composer-ui types: a change of the run carries no pause'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = '''    paused: Schema.Boolean,
+  },'''
+replace = '  },'
+catcher = { test = 'plugins/composer-ui/src/ui/composer.ts', harness = 'typecheck', lines = [
+  '              paused: watched.paused,',
+] }

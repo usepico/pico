@@ -228,6 +228,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
           items: each.items,
           openedAt: each.openedAt,
           closedAt: each.closedAt,
+          lastAt: each.closedAt ?? previousAt ?? each.openedAt,
         })
       : each,
   );

@@ -35,14 +35,19 @@ describe("openRun", () => {
 
 describe("buttonOf", () => {
   it("is Stop for an empty field in an open run, Stopping once that run is stopped, and Send otherwise", () => {
-    expect(buttonOf(draft(), seq(4), null)).toBe("Stop");
-    expect(buttonOf(draft(), seq(4), seq(4))).toBe("Stopping");
-    expect(buttonOf(draft(), seq(6), seq(4))).toBe("Stop");
-    expect(buttonOf(draft(), null, null)).toBe("Send");
-    expect(buttonOf(draft({ text: "hi" }), seq(4), seq(4))).toBe("Send");
-    expect(buttonOf(draft({ text: "  \n" }), seq(4), null)).toBe("Stop");
+    expect(buttonOf(draft(), seq(4), null, false)).toBe("Stop");
+    expect(buttonOf(draft(), seq(4), seq(4), false)).toBe("Stopping");
+    expect(buttonOf(draft(), seq(6), seq(4), false)).toBe("Stop");
+    expect(buttonOf(draft(), null, null, false)).toBe("Send");
+    expect(buttonOf(draft({ text: "hi" }), seq(4), seq(4), false)).toBe("Send");
+    expect(buttonOf(draft({ text: "  \n" }), seq(4), null, false)).toBe("Stop");
     expect(
-      buttonOf(draft({ images: [{ id: DraftImageId.make("i"), name: "a.png" }] }), seq(4), null),
+      buttonOf(
+        draft({ images: [{ id: DraftImageId.make("i"), name: "a.png" }] }),
+        seq(4),
+        null,
+        false,
+      ),
     ).toBe("Send");
   });
 
@@ -54,7 +59,14 @@ describe("buttonOf", () => {
         }),
         seq(4),
         null,
+        false,
       ),
     ).toBe("Send");
+  });
+
+  it("is Send for an empty field while the run is paused, and never Stop or Stopping", () => {
+    expect(buttonOf(draft(), seq(4), null, true)).toBe("Send");
+    expect(buttonOf(draft(), seq(4), seq(4), true)).toBe("Send");
+    expect(buttonOf(draft({ text: "hi" }), seq(4), null, true)).toBe("Send");
   });
 });

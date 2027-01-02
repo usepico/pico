@@ -4,6 +4,7 @@ import styles from "../tree.module.css";
 
 export const markWords: Record<Mark, string> = {
   "needs you": "Needs you",
+  paused: "Paused",
   running: "Running",
   failed: "Failed",
   unread: "Unread",

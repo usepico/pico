@@ -85,7 +85,10 @@ export const daemonDouble = Effect.gen(function* () {
       const next = replies.shift() ?? { _tag: "Sent", seq: 1 };
       return "reason" in next && next._tag === "Offline" ? Effect.fail(next) : Effect.succeed(next);
     }) as never,
-    subscribe: () => Stream.die("the card follows no action"),
+    subscribe: ((action: { readonly name: string }) =>
+      action.name === "pico/loop/states"
+        ? Stream.concat(Stream.make([]), Stream.never)
+        : Stream.die("the card follows only pico/loop/states")) as never,
   });
   const entries = Entries.of({
     of: (id) =>

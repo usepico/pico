@@ -16,6 +16,6 @@
 
 ## Marks
 
-- A mark comes from `pico/unread`: Needs you, Running, Failed or Unread.
+- A mark comes from `pico/unread`: Needs you, Paused, Running, Failed or Unread.
 - A failed session leaves Needs you once you have seen the failure, because `pico/unread` then clears its mark.
 - A session that comes back from the archive has the mark it had when it was archived until the next list of `pico/unread` comes, whether or not it holds the session, or two seconds pass. `pico/unread` lists no archived session.

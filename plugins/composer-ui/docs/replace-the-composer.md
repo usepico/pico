@@ -27,7 +27,7 @@ A replacement does the same: it sends nothing for such a draft except on `chosen
 
 ## Stop
 
-`Composer` turns its send button into Stop while the session's run is open and the field is empty. A click calls `pico/loop/interrupt`. All composers of the session show Stopping until the run ends, and Stop is disabled while pico is away. A replacement that lets the user send a message gives the user another way to stop the run.
+`Composer` turns its send button into Stop while the session's run is open and the field is empty, and keeps Send for a run that `pico/loop/states` says is paused, whose Stop is in [conversation-ui](../../conversation-ui/README.md). A click calls `pico/loop/interrupt`. All composers of the session show Stopping until the run ends, and Stop is disabled while pico is away. A replacement that lets the user send a message gives the user another way to stop the run.
 
 `SendButton` and `AttachButton` are Features a plugin replaces to restyle them. The composer:
 

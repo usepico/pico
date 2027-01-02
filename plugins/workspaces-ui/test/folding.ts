@@ -18,7 +18,10 @@ export const ended = (n: number, ago: number, archived = false) => ({
   lastMessage: NOW - ago,
   archived,
 });
-export const marked = (n: number, mark: "unread" | "needs you" | "failed" | "running") => ({
+export const marked = (
+  n: number,
+  mark: "unread" | "needs you" | "failed" | "running" | "paused",
+) => ({
   session: idOf(n),
   mark,
   readThrough: 0,

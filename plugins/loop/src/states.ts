@@ -1,6 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
@@ -8,9 +9,11 @@ import { Actions } from "@usepico/kernel-api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { LoopApi } from "./api.ts";
 import { OwnEntry } from "./entry.ts";
+import type { ResumeGate } from "./run/resume-gate.ts";
 import { noTurn, type Turn, turnAfter } from "./turn.ts";
 
-type SessionState = (typeof LoopApi.actions.states.output.Type)[number];
+type Row = (typeof LoopApi.actions.states.output.Type)[number];
+type SessionState = Omit<Row, "paused">;
 
 const everySecond = Schedule.spaced("1 second");
 
@@ -191,52 +194,69 @@ const readSessions = (ids: ReadonlyArray<SessionId>) =>
 
 type Event =
   | { readonly _tag: "Sessions"; readonly ids: ReadonlyArray<SessionId> }
-  | { readonly _tag: "Entry"; readonly entry: Entry };
+  | { readonly _tag: "Entry"; readonly entry: Entry }
+  | { readonly _tag: "Gate" };
 
 type Sessions = ReadonlyMap<SessionId, Held>;
 
-const listOf = (held: Sessions) => [...held.values()].map(({ state }) => state);
+const listOf = (held: Sessions, gate: ResumeGate): ReadonlyArray<Row> =>
+  [...held.values()].map(({ state }) => ({
+    ...state,
+    paused: state.running && gate.holds(state.session),
+  }));
 
 // Reads the sessions the transcript lists, each once, and follows the tail, which is subscribed before
 // anything is read so that no entry falls between. A session's state skips an entry at or below the
 // newest one it includes, so an entry that the read and the tail both bring counts once. A read that
 // fails, or a stream of the transcript that fails or ends, ends the round, and the next one starts a
 // second later and reads everything anew; the list stays as it was until it has read it.
-const round = Stream.unwrap(
-  Effect.gen(function* () {
-    const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-    const sessions = yield* Actions.subscribe(TranscriptApi.actions.sessions, {});
-    const held = new Map<SessionId, Held>();
-    return Stream.merge(
-      Stream.map(sessions, (list): Event => ({ _tag: "Sessions", ids: list.map(({ id }) => id) })),
-      Stream.map(
-        Stream.filter(tail, ({ kind }) => isStateKind(kind)),
-        (entry): Event => ({ _tag: "Entry", entry }),
-      ),
-      { haltStrategy: "either" },
-    ).pipe(
-      Stream.mapEffect((event) =>
-        Effect.gen(function* () {
-          if (event._tag === "Entry") {
-            const kept = held.get(event.entry.session);
-            if (kept === undefined) return [];
-            const next = after(kept, event.entry);
-            held.set(event.entry.session, next);
-            return [listOf(held)];
-          }
-          const ids = new Set(event.ids);
-          for (const id of held.keys()) if (!ids.has(id)) held.delete(id);
-          const read = yield* readSessions(event.ids.filter((id) => !held.has(id)));
-          for (const each of read) held.set(each.state.session, each);
-          return [listOf(held)];
-        }),
-      ),
-      Stream.flattenIterable,
-    );
-  }),
-).pipe(Stream.tapError((error) => Effect.logError("pico/loop lost the transcript", error)));
+const round = (gate: ResumeGate, gateChanges: PubSub.PubSub<void>) =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
+      const sessions = yield* Actions.subscribe(TranscriptApi.actions.sessions, {});
+      const held = new Map<SessionId, Held>();
+      let loaded = false;
+      return Stream.merge(
+        Stream.merge(
+          Stream.map(sessions, (list): Event => ({
+            _tag: "Sessions",
+            ids: list.map(({ id }) => id),
+          })),
+          Stream.map(
+            Stream.filter(tail, ({ kind }) => isStateKind(kind)),
+            (entry): Event => ({ _tag: "Entry", entry }),
+          ),
+          { haltStrategy: "either" },
+        ),
+        Stream.map(Stream.fromPubSub(gateChanges), (): Event => ({ _tag: "Gate" })),
+        { haltStrategy: "left" },
+      ).pipe(
+        Stream.mapEffect((event) =>
+          Effect.gen(function* () {
+            if (event._tag === "Gate") return loaded ? [listOf(held, gate)] : [];
+            if (event._tag === "Entry") {
+              const kept = held.get(event.entry.session);
+              if (kept === undefined) return [];
+              const next = after(kept, event.entry);
+              held.set(event.entry.session, next);
+              return [listOf(held, gate)];
+            }
+            const ids = new Set(event.ids);
+            for (const id of held.keys()) if (!ids.has(id)) held.delete(id);
+            const read = yield* readSessions(event.ids.filter((id) => !held.has(id)));
+            for (const each of read) held.set(each.state.session, each);
+            loaded = true;
+            return [listOf(held, gate)];
+          }),
+        ),
+        Stream.flattenIterable,
+      );
+    }),
+  ).pipe(Stream.tapError((error) => Effect.logError("pico/loop lost the transcript", error)));
 
-export const sharedStates = Stream.share(
-  Stream.changes(Stream.retry(Stream.repeat(round, everySecond), everySecond)),
-  { capacity: 1, strategy: "sliding", replay: 1, idleTimeToLive: Duration.infinity },
-);
+export const sharedStates = (gate: ResumeGate, gateChanges: PubSub.PubSub<void>) =>
+  Stream.share(
+    Stream.changes(Stream.retry(Stream.repeat(round(gate, gateChanges), everySecond), everySecond)),
+    { capacity: 1, strategy: "sliding", replay: 1, idleTimeToLive: Duration.infinity },
+  );

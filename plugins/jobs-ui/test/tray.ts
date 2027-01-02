@@ -166,6 +166,7 @@ export const daemonDouble = Effect.gen(function* () {
             );
           }),
         );
+      if (action.name === "pico/loop/states") return Stream.concat(Stream.make([]), Stream.never);
       return Stream.die(`the tray follows no ${action.name}`);
     }) as never,
   });

@@ -244,6 +244,37 @@ describe("the menu of a session row", () => {
   );
 
   it.effect(
+    "asks before it archives a paused session, or one with a paused child, with one text for both",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element, states } = yield* withSessions();
+        yield* daemon.set.children([{ parent: s0, child: s2 }]);
+        states.push({ session: s2, running: true, paused: true, needsUser: false });
+        yield* daemon.set.states(states);
+        const text = () => element.querySelector('[role="alertdialog"] p')?.textContent;
+        rightClick(element, rowOf(0));
+        yield* settled(() => menuLabels(element).length > 0);
+        pick(element, "Archive");
+        yield* settled(() => text() !== undefined);
+        expect(text()).toBe(
+          "This session, or one it started, has unfinished work. Archiving stops it, and Undo does not start it again.",
+        );
+        click(element, '[role="alertdialog"] button');
+        yield* settled(() => text() === undefined);
+        yield* daemon.set.children([]);
+        yield* daemon.set.states([
+          { session: s0, running: true, paused: true, needsUser: false },
+          ...states.slice(1),
+        ]);
+        rightClick(element, rowOf(0));
+        yield* settled(() => menuLabels(element).length > 0);
+        pick(element, "Archive");
+        yield* settled(() => text() !== undefined);
+        expect(text()).toContain("has unfinished work");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "says that pico did not answer when it does not tell within 3 seconds whether the session runs",
     () =>
       Effect.gen(function* () {

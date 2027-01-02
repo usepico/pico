@@ -145,8 +145,8 @@ catcher = { test = 'plugins/unread/src/marks.test.ts', title = "a report through
 [[mutant]]
 id = 'unread: a failed mark is not a mark'
 file = 'plugins/unread/src/api.ts'
-find = 'Schema.Literals(["needs you", "running", "failed", "unread"])'
-replace = 'Schema.Literals(["needs you", "running", "unread"])'
+find = 'Schema.Literals(["needs you", "paused", "running", "failed", "unread"])'
+replace = 'Schema.Literals(["needs you", "paused", "running", "unread"])'
 catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a failed run failed, which a report through its end clears, and leaves an interrupted run and an archived unread session unmarked" }
 
 [[mutant]]
@@ -185,3 +185,30 @@ find = '''            Effect.flatMap(Deferred.await(ready), ({ origin }) =>
 replace = '''            writes.withPermit(
               Effect.flatMap(Deferred.await(ready), ({ origin }) =>'''
 catcher = { test = 'plugins/unread/src/start.test.ts', title = "deletes a session while a report waits for the start that cannot read where it starts yet" }
+
+[[mutant]]
+id = 'unread: a paused session is not marked'
+file = 'plugins/unread/src/mark.ts'
+find = 'if (state.paused) return "paused";'
+replace = ''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a held open run paused, running once a message goes on with it, and unread when it ends" }
+
+[[mutant]]
+id = 'unread: paused comes before needs you'
+file = 'plugins/unread/src/mark.ts'
+find = '''  if (state.needsUser) return "needs you";
+  if (state.paused) return "paused";'''
+replace = '''  if (state.paused) return "paused";
+  if (state.needsUser) return "needs you";'''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "keeps needs you while a held notice's run is open, and marks it running once the user answers" }
+
+[[mutant]]
+id = 'unread: a failed end comes before paused'
+file = 'plugins/unread/src/mark.ts'
+find = '''  if (state.paused) return "paused";
+  if (state.running) return "running";
+  if (state.end === null || state.end.seq <= readThrough) return null;'''
+replace = '''  if (state.end === null || state.end.seq <= readThrough) return null;
+  if (state.paused) return "paused";
+  if (state.running) return "running";'''
+catcher = { test = 'plugins/unread/src/marks.test.ts', title = "marks a held notice's run paused in a session with nothing unread, and running once a message goes on" }

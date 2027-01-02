@@ -14,7 +14,7 @@ Shows the box where you write a message: text, images, the model picker and Send
 ## How it behaves
 
 - A draft belongs to its session. Every composer of that session shows the same text.
-- Send turns into Stop while a run is open and the field is empty.
+- Send turns into Stop while a run is open and the field is empty. A run paused after a restricted start keeps Send.
 - A message that could not be sent stays until you retry it, discard it, or the session turns out to hold it already.
 - A new chat becomes a session at its first send.
 - A message sent from an edit of [`rewind-ui`](../rewind-ui/README.md) first takes the conversation back, then calls `pico/loop/send`. Without that plugin it fails with a reason and Retry. While an edit is open, no panel takes the field's place.

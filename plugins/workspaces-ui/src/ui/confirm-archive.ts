@@ -30,7 +30,7 @@ export const confirmArchive = <Msg>(
                     parts
                       .description(h.p.class(styles.text))
                       .children(
-                        "This session, or one it started, is running. Archiving stops it, and Undo does not start it again.",
+                        "This session, or one it started, has unfinished work. Archiving stops it, and Undo does not start it again.",
                       ),
                     h.div
                       .class(styles.actions)

@@ -1,81 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
-import { makeStage, tempDir, writeFile } from "../test/stage.ts";
-import {
-  type Index,
-  ReleaseBlobError,
-  type ReadBlob,
-  decodeIndex,
-  describeTree,
-  pack,
-  rebuild,
-} from "./index.ts";
-
-const dirs: string[] = [];
-const fresh = (): string => {
-  const dir = tempDir();
-  dirs.push(dir);
-  return dir;
-};
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-interface Packed {
-  readonly stage: string;
-  readonly blobFile: string;
-  readonly indexFile: string;
-}
-
-const packStage = (stage: string, roots = ["release", "app"], into = fresh()): Packed => {
-  const blobFile = join(into, "release.blob");
-  const indexFile = join(into, "release.index.json.gz");
-  pack({ stage, roots, blob: blobFile, index: indexFile });
-  return { stage, blobFile, indexFile };
-};
-
-const reader = (
-  blob: Uint8Array,
-): { readonly read: ReadBlob; readonly requests: Array<[number, number]> } => {
-  const requests: Array<[number, number]> = [];
-  return {
-    requests,
-    read: async (offset, length) => {
-      requests.push([offset, length]);
-      return blob.subarray(offset, offset + length);
-    },
-  };
-};
-
-const rebuilt = async (
-  packed: Packed,
-  parts: Parameters<typeof rebuild>[0]["parts"],
-  blob?: Uint8Array,
-) => {
-  const { read, requests } = reader(blob ?? readFileSync(packed.blobFile));
-  const result = await rebuild({
-    index: decodeIndex(readFileSync(packed.indexFile)),
-    readBlob: read,
-    parts,
-  });
-  return { result, requests };
-};
-
-const leftovers = (into: string) => [into, `${into}.partial`].filter((path) => existsSync(path));
-
-const refusal = async (run: () => unknown): Promise<ReleaseBlobError> => {
-  try {
-    await run();
-  } catch (error) {
-    if (error instanceof ReleaseBlobError) return error;
-    throw error;
-  }
-  throw new Error("was not refused");
-};
+import { describe, expect, it } from "vitest";
+import { fresh, leftovers, packStage, reader, rebuilt, refusal, stageOf } from "../test/helpers.ts";
+import { makeStage, writeFile } from "../test/stage.ts";
+import { type Index, ReleaseBlobError, decodeIndex, describeTree, pack, rebuild } from "./index.ts";
 
 describe("rebuilding from nothing", () => {
   it("gives every folder of the stage back with its paths, bytes, modes and links", async () => {
@@ -131,67 +62,6 @@ describe("rebuilding from nothing", () => {
     const out = fresh();
     const { requests } = await rebuilt(packed, [{ prefix: "release", into: join(out, "release") }]);
     expect(requests).toHaveLength(1);
-  });
-});
-
-describe("rebuilding beside an installed version", () => {
-  const twoVersions = () => {
-    const oldStage = fresh();
-    makeStage(oldStage);
-    const newStage = fresh();
-    makeStage(newStage);
-    writeFile(join(newStage, "release", "lib", "b.js"), "export const b = 3;\n".repeat(50));
-    writeFile(join(newStage, "release", "new.js"), "export const n = 1;\n".repeat(50));
-    return { oldStage, newStage, packed: packStage(newStage) };
-  };
-
-  it("reads only the files that changed, from an installed folder that is laid out differently", async () => {
-    const { oldStage, newStage, packed } = twoVersions();
-    const out = fresh();
-    const { result, requests } = await rebuilt(packed, [
-      { prefix: "release", into: join(out, "release"), installed: join(oldStage, "release") },
-    ]);
-    expect(describeTree(join(out, "release"), "release")).toEqual(
-      describeTree(join(newStage, "release"), "release"),
-    );
-    const changed = ["lib/b.js", "new.js"].map(
-      (name) => readFileSync(join(newStage, "release", name)).length,
-    );
-    expect(result.fetched).toBe(2);
-    expect(requests).toHaveLength(1);
-    expect(result.blobBytes).toBeLessThan(changed.reduce((a, b) => a + b, 0));
-  });
-
-  it("makes no request when the installed folder holds every file", async () => {
-    const stage = fresh();
-    makeStage(stage);
-    const packed = packStage(stage);
-    const out = fresh();
-    const { result, requests } = await rebuilt(packed, [
-      { prefix: "release", into: join(out, "release"), installed: join(stage, "release") },
-    ]);
-    expect(requests).toHaveLength(0);
-    expect(result.fetched).toBe(0);
-    expect(describeTree(join(out, "release"), "release")).toEqual(
-      describeTree(join(stage, "release"), "release"),
-    );
-  });
-
-  it("does not reuse an installed file that was changed by hand, and takes its bytes from the blob", async () => {
-    const stage = fresh();
-    makeStage(stage);
-    const packed = packStage(stage);
-    const installed = fresh();
-    makeStage(installed);
-    const edited = join(installed, "release", "lib", "b.js");
-    const original = readFileSync(edited, "utf8");
-    writeFileSync(edited, original.replace("b = 2", "b = 9"));
-    const out = fresh();
-    const { result } = await rebuilt(packed, [
-      { prefix: "release", into: join(out, "release"), installed: join(installed, "release") },
-    ]);
-    expect(readFileSync(join(out, "release", "lib", "b.js"), "utf8")).toBe(original);
-    expect(result.fetched).toBe(1);
   });
 });
 
@@ -261,30 +131,6 @@ describe("refusing a download that is wrong", () => {
       expect(leftovers(into)).toEqual([]);
     },
   );
-
-  it("refuses an installed file that changed while the rebuild ran, and leaves no folder", async () => {
-    const oldStage = fresh();
-    makeStage(oldStage);
-    const newStage = fresh();
-    makeStage(newStage);
-    writeFile(join(newStage, "release", "new.js"), "export const n = 1;\n");
-    const packed = packStage(newStage, ["release"]);
-    const blob = readFileSync(packed.blobFile);
-    const installed = join(oldStage, "release", "lib", "b.js");
-    const into = join(fresh(), "release");
-    const error = await refusal(() =>
-      rebuild({
-        index: decodeIndex(readFileSync(packed.indexFile)),
-        readBlob: async (offset, length) => {
-          writeFileSync(installed, "export const b = 9;\n".repeat(50));
-          return blob.subarray(offset, offset + length);
-        },
-        parts: [{ prefix: "release", into, installed: join(oldStage, "release") }],
-      }),
-    );
-    expect(error.file).toBe("release/lib/b.js");
-    expect(leftovers(into)).toEqual([]);
-  });
 
   it("refuses an index cut short", () => {
     const packed = stageWithPack();
@@ -385,31 +231,52 @@ describe("a run that fails while another run is still unpacking", () => {
   });
 });
 
-describe("an installed file that cannot be read", () => {
-  it.skipIf(process.getuid?.() === 0)(
-    "is not reused, and its bytes come from the blob",
-    async () => {
-      const stage = fresh();
-      makeStage(stage);
-      const packed = packStage(stage);
-      const installed = fresh();
-      makeStage(installed);
-      const locked = join(installed, "release", "lib", "b.js");
-      chmodSync(locked, 0o000);
-      const out = fresh();
-      try {
-        const { result } = await rebuilt(packed, [
-          { prefix: "release", into: join(out, "release"), installed: join(installed, "release") },
-        ]);
-        expect(result.fetched).toBe(1);
-        expect(readFileSync(join(out, "release", "lib", "b.js"), "utf8")).toBe(
-          readFileSync(join(stage, "release", "lib", "b.js"), "utf8"),
-        );
-      } finally {
-        chmodSync(locked, 0o644);
-      }
-    },
-  );
+describe("two runs that fail", () => {
+  it("rejects with the error that happened first, not the one of the first run in blob order", async () => {
+    const two = decodeIndex(
+      indexWith(
+        [dir("release"), { ...file("release/a"), blob: 0 }, { ...file("release/b"), blob: 1 }],
+        [
+          { sha256: sha, offset: 0, length: 30, size: 2 },
+          { sha256: sha, offset: 1_000_000, length: 30, size: 2 },
+        ],
+      ),
+    );
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let failedNow!: () => void;
+    const failed = new Promise<void>((resolve) => {
+      failedNow = resolve;
+    });
+    const caught = rebuild({
+      index: two,
+      readBlob: async (offset) => {
+        if (offset === 0) {
+          await gate;
+          throw new Error("the later failure");
+        }
+        failedNow();
+        throw new Error("the earlier failure");
+      },
+      parts: [{ prefix: "release", into: join(fresh(), "release") }],
+    }).catch((error: unknown) => error);
+    await failed;
+    for (let tick = 0; tick < 50; tick++) await Promise.resolve();
+    open();
+    expect(await caught).toMatchObject({ message: "the earlier failure" });
+  });
+});
+
+describe("a prefix below a top folder", () => {
+  it("is refused, because the rule that keeps links inside a top folder no longer holds below it", async () => {
+    const packed = packStage(stageOf(fresh()));
+    const into = join(fresh(), "lib");
+    const error = await refusal(() => rebuilt(packed, [{ prefix: "release/lib", into }]));
+    expect(error.file).toBe("release/lib");
+    expect(leftovers(into)).toEqual([]);
+  });
 });
 
 const indexWith = (entries: ReadonlyArray<object>, blobs: ReadonlyArray<object> = []): Uint8Array =>

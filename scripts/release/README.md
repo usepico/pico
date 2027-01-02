@@ -19,10 +19,10 @@ Gzipped JSON. Entries come in path order, every folder before what is in it. A f
 {
   "entries": [
     { "path": "release", "type": "dir", "mode": 493 },
-    { "path": "release/pico-runtime", "type": "file", "mode": 493, "blob": 0 },
     { "path": "release/node_modules", "type": "dir", "mode": 493 },
     { "path": "release/node_modules/a", "type": "dir", "mode": 493 },
-    { "path": "release/node_modules/b", "type": "link", "target": "a", "dir": true }
+    { "path": "release/node_modules/b", "type": "link", "target": "a", "dir": true },
+    { "path": "release/pico-runtime", "type": "file", "mode": 493, "blob": 0 }
   ],
   "blobs": [
     {

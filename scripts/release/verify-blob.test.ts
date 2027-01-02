@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { packBlob } from "../release-blob.ts";
@@ -22,7 +22,7 @@ const stage = (text: string): string => {
 };
 
 // The blob holds `blobText` and the archive holds `archiveText` in release/lib/a.js.
-const verified = (blobText: string, archiveText: string) => {
+const verified = (blobText: string, archiveText: string, tmp = tempDir()) => {
   const dist = join(tempDir(), "dist");
   packBlob({ target, stage: stage(blobText), version, out: dist });
   const archive = join(dist, assetNames(version, target).archive);
@@ -48,7 +48,7 @@ const verified = (blobText: string, archiveText: string) => {
       "--target",
       target,
     ],
-    { stdout: "pipe", stderr: "pipe" },
+    { stdout: "pipe", stderr: "pipe", env: { ...process.env, TMPDIR: tmp } },
   );
   return { code: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() };
 };
@@ -65,5 +65,11 @@ describe("verify-blob.ts", () => {
     expect(run.code).toBe(1);
     expect(run.err).toContain("release/ differs from the archive");
     expect(run.err).toContain("release/lib/a.js");
+  });
+
+  it("removes its temporary folder after a mismatch", () => {
+    const tmp = tempDir();
+    expect(verified("one\n", "two\n", tmp).code).toBe(1);
+    expect(readdirSync(tmp)).toEqual([]);
   });
 });

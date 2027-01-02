@@ -27,6 +27,7 @@ console.log(result);
 ## Watch out
 
 - `<into>.partial` belongs to this module, and a rebuild removes what it finds there. Rebuild one destination at a time.
+- `installed` files that cannot be read or copied, or whose bytes differ, are fetched from the blob. A missing `installed` folder holds nothing to reuse.
 - Parts are renamed one after the other. A crash between two renames leaves the earlier parts in place.
 - A changed gzip header byte passes when the unpacked file still equals its SHA-256.
 - `decodeIndex` refuses paths that clash on Windows or a case-insensitive file system, and a link that can leave its top folder.

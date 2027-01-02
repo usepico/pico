@@ -36,9 +36,10 @@ if (values.dist === undefined || values.version === undefined || values.target =
 const dist = resolve(values.dist);
 const names = assetNames(values.version, values.target);
 
+class Mismatch extends Error {}
+
 const fail = (message: string): never => {
-  console.error(`verify-blob: ${message}`);
-  process.exit(1);
+  throw new Mismatch(message);
 };
 
 const work = mkdtempSync(join(tmpdir(), "verify-blob-"));
@@ -130,6 +131,9 @@ try {
   console.log(
     `${nothing.requests} requests, ${nothing.blobBytes} bytes of blob, ${nothing.fetched} files from the blob`,
   );
+} catch (error) {
+  console.error(`verify-blob: ${error instanceof Mismatch ? error.message : String(error)}`);
+  process.exitCode = 1;
 } finally {
   closeSync(blobFd);
   rmSync(work, { recursive: true, force: true });

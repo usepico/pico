@@ -110,14 +110,14 @@ id = "release-blob: a copied file is not checked again"
 file = 'packages/release-blob/src/rebuild.ts'
 find = '(await hashFile(to)) !== sha256'
 replace = 'false'
-catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "refuses an installed file that changed while the rebuild ran, and leaves no folder" }
+catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "is fetched from the blob when its bytes changed" }
 
 [[mutant]]
 id = "release-blob: an installed file is taken by its size alone"
-file = 'packages/release-blob/src/rebuild.ts'
+file = 'packages/release-blob/src/installed.ts'
 find = 'const sha256 = await hashFile(scanned.absolute).catch(() => undefined);'
 replace = 'const sha256 = `${scanned.size}`;'
-catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "does not reuse an installed file that was changed by hand, and takes its bytes from the blob" }
+catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "does not reuse an installed file that was changed by hand, and takes its bytes from the blob" }
 
 [[mutant]]
 id = "release-blob: a blob cut short is not noticed"
@@ -232,10 +232,10 @@ catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "re
 
 [[mutant]]
 id = "release-blob: an unreadable installed file fails the rebuild"
-file = 'packages/release-blob/src/rebuild.ts'
+file = 'packages/release-blob/src/installed.ts'
 find = '.catch(() => undefined)'
 replace = ''
-catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "is not reused, and its bytes come from the blob" }
+catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "is not reused, and its bytes come from the blob" }
 
 [[mutant]]
 id = "release-blob: a read-only folder left by a crash is not made removable"
@@ -243,3 +243,44 @@ file = 'packages/release-blob/src/rebuild.ts'
 find = 'chmodSync(path, 0o700);'
 replace = ''
 catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "removes a read-only folder that a crashed rebuild left, and rebuilds" }
+
+[[mutant]]
+id = "release-blob: a prefix below a top folder is rebuilt"
+file = 'packages/release-blob/src/rebuild.ts'
+find = 'if (prefix.includes("/"))'
+replace = 'if (false)'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "is refused, because the rule that keeps links inside a top folder no longer holds below it" }
+
+[[mutant]]
+id = "release-blob: the error of the first run in worker order is thrown, not the first in time"
+file = 'packages/release-blob/src/rebuild.ts'
+find = 'firstError ??= { error };'
+replace = 'firstError = { error };'
+catcher = { test = 'packages/release-blob/src/release-blob.test.ts', title = "rejects with the error that happened first, not the one of the first run in blob order" }
+
+[[mutant]]
+id = "release-blob: an installed file that cannot be copied fails the rebuild"
+file = 'packages/release-blob/src/rebuild.ts'
+find = '''        rmSync(job.path, { force: true });
+        fetch.push(at);'''
+replace = '''        throw new ReleaseBlobError(job.rel, "cannot be copied");'''
+catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "is fetched from the blob when it was deleted" }
+
+[[mutant]]
+id = "release-blob: a missing installed folder fails the rebuild"
+file = 'packages/release-blob/src/installed.ts'
+find = '''    } catch {
+      return;'''
+replace = '''    } catch (error) {
+      if (folder === dir) throw error;
+      return;'''
+catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "holds nothing to reuse when it does not exist" }
+
+[[mutant]]
+id = "release-blob: an installed entry that is not a readable file fails the scan"
+file = 'packages/release-blob/src/installed.ts'
+find = '''      } catch {
+        continue;'''
+replace = '''      } catch (error) {
+        throw error;'''
+catcher = { test = 'packages/release-blob/src/rebuild-reuse.test.ts', title = "is scanned without failing, and reuses the files it can read" }

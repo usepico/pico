@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   constants,
-  createReadStream,
   createWriteStream,
   lstatSync,
   readdirSync,
@@ -19,17 +18,18 @@ import { pipeline } from "node:stream/promises";
 import { decompressor } from "./compression.ts";
 import { ReleaseBlobError } from "./error.ts";
 import type { BlobPart, Entry, Index } from "./index-format.ts";
-import { scanTree } from "./tree.ts";
+import { hashFile, installedFiles } from "./installed.ts";
 
 // Reads `length` bytes of the blob from `offset`. Fewer bytes mean that the blob ends there.
 export type ReadBlob = (offset: number, length: number) => Promise<Uint8Array>;
 
 export interface Part {
-  // The folder of the index to rebuild, such as "release".
+  // A top folder of the index, such as "release".
   readonly prefix: string;
   // Where its files go. It must not exist.
   readonly into: string;
-  // A folder laid out like `prefix`, whose files may be reused when their bytes match.
+  // A folder laid out like `prefix`, whose files may be reused when their bytes match. A file that cannot be read or
+  // copied, or whose bytes differ, is fetched instead. A missing folder holds nothing to reuse.
   readonly installed?: string;
 }
 
@@ -56,13 +56,8 @@ interface Job {
   readonly blob: number;
 }
 
-const hashFile = async (path: string): Promise<string> => {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-  return hash.digest("hex");
-};
-
 const members = (index: Index, prefix: string): ReadonlyArray<Member> => {
+  if (prefix.includes("/")) throw new ReleaseBlobError(prefix, "is not a top folder of the index");
   const root = index.entries.find((entry) => entry.path === prefix);
   if (root?.type !== "dir") throw new ReleaseBlobError(prefix, "is not a folder of the index");
   return index.entries.flatMap((entry) =>
@@ -136,20 +131,6 @@ const copyChecked = async (
       file,
       `has bytes that differ from the SHA-256 in the index after it was copied from ${from}`,
     );
-};
-
-const installedFiles = async (
-  dirs: ReadonlyArray<string>,
-  sizes: ReadonlySet<number>,
-): Promise<ReadonlyMap<string, string>> => {
-  const found = new Map<string, string>();
-  for (const dir of dirs)
-    for (const scanned of scanTree(dir, "installed"))
-      if (scanned.type === "file" && sizes.has(scanned.size)) {
-        const sha256 = await hashFile(scanned.absolute).catch(() => undefined);
-        if (sha256 !== undefined && !found.has(sha256)) found.set(sha256, scanned.absolute);
-      }
-  return found;
 };
 
 // Runs of blobs that lie close together, so that one request fetches each run.
@@ -231,12 +212,23 @@ export const rebuild = async (options: {
       plans.flatMap(({ part }) => (part.installed === undefined ? [] : [part.installed])),
       sizes,
     );
-    const source = new Map<number, string>();
     const fetch: number[] = [];
+    let reused = 0;
     for (const at of primary.keys()) {
       const held = installed.get(index.blobs[at]?.sha256 ?? "");
-      if (held === undefined) fetch.push(at);
-      else source.set(at, held);
+      const job = primary.get(at);
+      const part = index.blobs[at];
+      if (held === undefined || job === undefined || part === undefined) {
+        fetch.push(at);
+        continue;
+      }
+      try {
+        await copyChecked(held, job.path, job.rel, part.sha256);
+        reused++;
+      } catch {
+        rmSync(job.path, { force: true });
+        fetch.push(at);
+      }
     }
     let requests = 0;
     let blobBytes = 0;
@@ -261,21 +253,22 @@ export const rebuild = async (options: {
         await unpack(job.rel, part, bytes.subarray(part.offset - start, end), job.path);
       }
     };
-    const settled = await Promise.allSettled(
+    let firstError: { readonly error: unknown } | undefined;
+    await Promise.allSettled(
       Array.from({ length: parallelRuns }, async () => {
         try {
           for (let run = queue.shift(); run !== undefined; run = queue.shift()) await fetchRun(run);
         } catch (error) {
+          firstError ??= { error };
           queue.length = 0;
           throw error;
         }
       }),
     );
-    const failed = settled.find((result) => result.status === "rejected");
-    if (failed !== undefined) throw failed.reason;
+    if (firstError !== undefined) throw firstError.error;
     for (const job of jobs) {
       const part = index.blobs[job.blob];
-      const from = source.get(job.blob) ?? primary.get(job.blob)?.path;
+      const from = primary.get(job.blob)?.path;
       if (part === undefined || from === undefined || from === job.path) continue;
       await copyChecked(from, job.path, job.rel, part.sha256);
     }
@@ -293,7 +286,7 @@ export const rebuild = async (options: {
         if (entry.type === "dir") chmodSync(join(temp, rel), entry.mode);
     for (const { temp, entry } of roots) if (entry?.type === "dir") chmodSync(temp, entry.mode);
     for (const { part, temp } of plans) renameSync(temp, part.into);
-    return { requests, blobBytes, fetched: fetch.length, reused: source.size };
+    return { requests, blobBytes, fetched: fetch.length, reused };
   } catch (error) {
     for (const { temp } of roots) removePartial(temp);
     throw error;

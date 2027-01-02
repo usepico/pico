@@ -41,3 +41,10 @@ file = 'scripts/release/verify-blob.ts'
 find = 'found.length > 0'
 replace = 'false'
 catcher = { test = 'scripts/release/verify-blob.test.ts', title = "fails and names the entry when a file of the archive differs from the blob's" }
+
+[[mutant]]
+id = "release blob: the temporary folder of verify-blob stays after a mismatch"
+file = 'scripts/release/verify-blob.ts'
+find = '  rmSync(work, { recursive: true, force: true });'
+replace = ''
+catcher = { test = 'scripts/release/verify-blob.test.ts', title = "removes its temporary folder after a mismatch" }

@@ -100,8 +100,8 @@ const pictures = Effect.gen(function* () {
 export const conversationOf = ({ page }: Window) =>
   page.locator(`section[aria-label="Session ${s1}"]`);
 
-export const scrollerOf = (window: Window) =>
-  conversationOf(window).locator('[aria-label="Conversation"]');
+export const scrollerOf = ({ page }: Window) =>
+  page.locator('section[aria-label^="Session "] [aria-label="Conversation"]:visible');
 
 const lastRow = `Answer ${turns - 1}`;
 

@@ -1141,3 +1141,24 @@ file = '.github/actions/setup/action.yml'
 find = "inputs.webkit == 'true' && runner.os == 'Linux'"
 replace = "runner.os == 'Linux'"
 catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > downloads the WebKit packages on Linux only, and installs WebKit on every system" }
+
+[[mutant]]
+id = "setup: the next mirror is not used after the first one fails"
+file = '.github/actions/setup/action.yml'
+find = "sudo sed -i 1d /etc/apt/apt-mirrors.txt"
+replace = "true"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror's update times out" }
+
+[[mutant]]
+id = "setup: the step succeeds when both mirrors fail"
+file = '.github/actions/setup/action.yml'
+find = '[ "$rc" = 0 ] || {'
+replace = '[ "$rc" = 0 ] || [ 1 ] || {'
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > fails with an error line when both mirrors fail" }
+
+[[mutant]]
+id = "setup: the package list is read without updating the index first"
+file = '.github/actions/setup/action.yml'
+find = 'sudo timeout --kill-after=5 "$1" apt-get update || return 1'
+replace = "true"
+catcher = { test = 'scripts/release-workflow.test.ts', title = "release workflow > the WebKit package download step > succeeds when the first mirror serves everything" }

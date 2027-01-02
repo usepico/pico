@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -189,6 +190,124 @@ describe("release workflow", () => {
     );
     expect(install).toHaveLength(1);
     expect(install[0]?.if).toBe("inputs.webkit == 'true'");
+  });
+
+  describe("the WebKit package download step", () => {
+    const script = setupSteps.find((step) => (step.run ?? "").includes("apt-get"))?.run ?? "";
+    const stubs: Record<string, string> = {
+      sudo: 'if [ "$1" = sed ]; then exec sed -i.bak 1d "$MIRRORS"; fi\nexec "$@"',
+      timeout: 'shift 2\nexec "$@"',
+      "apt-get": [
+        'mode=update; pkgs=""; for a; do case "$a" in --download-only) mode=install;; -*) ;; install) ;; *) [ $mode = install ] && pkgs="$pkgs $a";; esac; done',
+        'first=$(head -n 1 "$MIRRORS")',
+        'echo "$mode $first$pkgs" >> "$LOG"',
+        'case " $APT_FAIL " in *" $mode@$first "*) exit 124;; esac',
+      ].join("\n"),
+      bun: [
+        'echo dryrun >> "$LOG"',
+        'case "$DRYRUN" in',
+        '  missing) printf "Missing:\\n  libfoo\\n  libbar\\n"; exit 1;;',
+        '  none) echo "All system dependencies are installed"; exit 0;;',
+        '  *) echo "unexpected"; exit 0;;',
+        "esac",
+      ].join("\n"),
+    };
+    const run = (dryrun: string, aptFail: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "setup-step-"));
+      try {
+        for (const [name, body] of Object.entries(stubs)) {
+          writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
+          chmodSync(join(dir, name), 0o755);
+        }
+        writeFileSync(join(dir, "step.sh"), script);
+        writeFileSync(join(dir, "mirrors"), "m1\nm2\nm3\n");
+        const result = spawnSync(
+          "bash",
+          ["--noprofile", "--norc", "-e", "-o", "pipefail", join(dir, "step.sh")],
+          {
+            encoding: "utf8",
+            env: {
+              PATH: `${dir}:${process.env.PATH}`,
+              MIRRORS: join(dir, "mirrors"),
+              LOG: join(dir, "log"),
+              DRYRUN: dryrun,
+              APT_FAIL: aptFail,
+            },
+          },
+        );
+        const read = (name: string) => {
+          try {
+            return readFileSync(join(dir, name), "utf8").trim().split("\n");
+          } catch {
+            return [];
+          }
+        };
+        return {
+          status: result.status,
+          out: result.stdout,
+          log: read("log"),
+          mirrors: read("mirrors"),
+        };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it.each([
+      {
+        name: "the first mirror serves everything",
+        dryrun: "missing",
+        fail: "",
+        log: ["update m1", "dryrun", "install m1 libfoo libbar"],
+        mirrors: ["m1", "m2", "m3"],
+      },
+      {
+        name: "the first mirror's update times out",
+        dryrun: "missing",
+        fail: "update@m1",
+        log: ["update m1", "update m2", "dryrun", "install m2 libfoo libbar"],
+        mirrors: ["m2", "m3"],
+      },
+      {
+        name: "the first mirror's download times out",
+        dryrun: "missing",
+        fail: "install@m1",
+        log: [
+          "update m1",
+          "dryrun",
+          "install m1 libfoo libbar",
+          "update m2",
+          "dryrun",
+          "install m2 libfoo libbar",
+        ],
+        mirrors: ["m2", "m3"],
+      },
+      {
+        name: "nothing is missing",
+        dryrun: "none",
+        fail: "",
+        log: ["update m1", "dryrun"],
+        mirrors: ["m1", "m2", "m3"],
+      },
+    ])("succeeds when $name", ({ dryrun, fail, log, mirrors }) => {
+      const result = run(dryrun, fail);
+      expect(result.status).toBe(0);
+      expect(result.log).toEqual(log);
+      expect(result.mirrors).toEqual(mirrors);
+    });
+
+    it("fails with an error line when both mirrors fail", () => {
+      const result = run("missing", "update@m1 install@m2");
+      expect(result.status).not.toBe(0);
+      expect(result.out).toContain("::error::both Ubuntu mirrors");
+    });
+
+    it("fails without trying the next mirror when the dry run output is unreadable", () => {
+      const result = run("garbage", "");
+      expect(result.status).not.toBe(0);
+      expect(result.log).toEqual(["update m1", "dryrun"]);
+      expect(result.mirrors).toEqual(["m1", "m2", "m3"]);
+    });
   });
 
   it("restores the cache of every mutant shard in each shard", () => {

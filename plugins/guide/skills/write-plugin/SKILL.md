@@ -271,7 +271,9 @@ You are done when no plugin you touched is listed as off and you saw the tool, s
 
 ## When pico runs restricted
 
-A restart or start whose output says "pico runs restricted because its normal start was refused" is a restricted start. The restricted start does not read `pico.toml` and runs only the plugins needed to fix the problem, so every user plugin is off, not only the one at fault. The lines after that sentence name the problem, which is a plugin's or a `pico.toml` that could not be accepted.
+A restart or start whose output says "pico runs restricted because its normal start failed" (or "its 2 normal starts failed") is a restricted start. The restricted start does not read `pico.toml` and runs only the plugins needed to fix the problem, so every user plugin is off, not only the one at fault. The lines after that sentence say how each normal start ended. A refused start lists its problems, which are a plugin's or a `pico.toml` that could not be accepted. A start that crashed shows the last lines it printed, and `<home>/logs/launcher.log` has the rest.
+
+When `update` or a start prints "did not start and was rolled back", the new version failed even restricted, and the old one runs. Each start of the new version is listed with its problems. `<home>/state/rolled-back.json` keeps the same record until the next rollback replaces it.
 
 - `tool "x" is in both pico/files-tools and me/notes`: two plugins register one name. Give the user's tool another `tool` name, as in step 2.
 - Fix the plugin the problem names, then run the command of step 3 again. Nothing else has to be reset.

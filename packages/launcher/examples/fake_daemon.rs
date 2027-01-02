@@ -141,6 +141,26 @@ mod fake {
                         "x".repeat(width.parse().unwrap())
                     );
                 }
+                Some(("refuse", message)) => {
+                    let home = &argv[argv.iter().position(|arg| arg == "--home").unwrap() + 1];
+                    let problems = format!(
+                        r#"{{"problems":[{{"plugins":[],"message":"{}"}}]}}"#,
+                        message.replace('_', " ")
+                    );
+                    fs::write(Path::new(home).join("state/start-refused.json"), problems).unwrap();
+                }
+                Some(("refuse-many", shape)) => {
+                    let (count, width) = shape.split_once('x').unwrap();
+                    let home = &argv[argv.iter().position(|arg| arg == "--home").unwrap() + 1];
+                    let problems: Vec<String> = (0..count.parse().unwrap())
+                        .map(|n| {
+                            let message = format!("problem {n} ").repeat(width.parse().unwrap());
+                            format!(r#"{{"plugins":[],"message":"{message}"}}"#)
+                        })
+                        .collect();
+                    let text = format!(r#"{{"problems":[{}]}}"#, problems.join(","));
+                    fs::write(Path::new(home).join("state/start-refused.json"), text).unwrap();
+                }
                 Some(("exit", code)) => {
                     event(&dir, &format!("exit pid={pid} code={code}"));
                     std::process::exit(code.parse().unwrap());

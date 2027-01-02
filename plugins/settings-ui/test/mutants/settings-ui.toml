@@ -417,7 +417,7 @@ catcher = { test = 'plugins/settings-ui/src/plugins-page.test.ts', title = "list
 [[mutant]]
 id = "settings-ui: a restart kept in the window is forgotten"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = 'restart: restart === "none" || restart === "failed" ? "none" : "restarting",'
+find = 'restart: restartOnOpen[restart],'
 replace = 'restart: "none",'
 catcher = { test = 'plugins/settings-ui/src/settings-page.test.ts', title = "says that pico is back after a reload during a restart, once pico answers" }
 
@@ -830,14 +830,14 @@ catcher = { test = 'plugins/settings-ui/src/tabs.test.ts', title = "clear the ma
 [[mutant]]
 id = "settings-ui: a tab does not take up a restart another tab began"
 file = 'plugins/settings-ui/src/ui/transition/restart.ts'
-find = 'const began = restart !== "none" && model.restart === "none";'
+find = 'const began = (restart === "asked" || restart === "gone") && model.restart !== "restarting";'
 replace = 'const began = false;'
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is offered in both tabs once a plugin is saved off, and one restart applies both, keeping the unsaved change of the tab that did not press it, until both say that pico is back" }
 
 [[mutant]]
 id = "settings-ui: a tab opened during a restart does not show it"
 file = 'plugins/settings-ui/src/ui/state.ts'
-find = 'restart: restart === "none" || restart === "failed" ? "none" : "restarting",'
+find = 'restart: restartOnOpen[restart],'
 replace = 'restart: "none",'
 catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is shown by a tab opened while it goes on" }
 
@@ -1214,3 +1214,59 @@ file = 'plugins/settings-ui/src/ui/settings-view.ts'
 find = 'SettingsMessage.TypedSecret({ key, text: value })'
 replace = 'SettingsMessage.TypedSecret({ key, text: "" })'
 catcher = { test = 'plugins/settings-ui/src/secrets-page.test.ts', title = "goes from not set to editing to set, and applies at once without counting as a change" }
+
+[[mutant]]
+id = "settings-ui: a poll that failed for another reason than offline tells what waits from an older list"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = 'switches !== null &&'
+replace = 'true &&'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "keeps saying that it restarts in a tab whose plugins were listed before the save, when its poll fails as pico shuts down, and says that pico is back once it is" }
+
+[[mutant]]
+id = "settings-ui: pico being back is dropped from the record at once"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = '  model.restart === "restarting" ? (model.sawDown ? "gone" : "asked") : model.restart;'
+replace = '  model.restart === "restarting" ? (model.sawDown ? "gone" : "asked") : "none";'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is said by the page that loads right after pico is back, with the change still unsaved, and the notice ends by itself" }
+
+[[mutant]]
+id = "settings-ui: the notice that pico is back never ends in a page that loaded while it was shown"
+file = 'plugins/settings-ui/src/ui/settings-page.ts'
+find = 'model.restart === "back" && Subscription.make("back-notice", "back", () => backNotice),'
+replace = 'false,'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is said by the page that loads right after pico is back, with the change still unsaved, and the notice ends by itself" }
+
+[[mutant]]
+id = "settings-ui: the notice that pico is back never ends"
+file = 'plugins/settings-ui/src/ui/data.ts'
+find = '  Effect.sleep(noticeFor).pipe(Effect.as(SharedMessage.NoticeEnded({ what: "back" }))),'
+replace = '  Effect.never,'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is said by the page that loads right after pico is back, with the change still unsaved, and the notice ends by itself" }
+
+[[mutant]]
+id = "settings-ui: the first poll heard since a restart began is taken as fresh"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = 'model.waited > 0 &&'
+replace = 'true &&'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "does not say that pico is back on the list of a poll that was asked before the change was saved in the other tab, and says it once pico is" }
+
+[[mutant]]
+id = "settings-ui: a restart that was over long ago is shown again to a page that opens"
+file = 'plugins/settings-ui/src/ui/model/stored.ts'
+find = 'now() - at > backShownFor'
+replace = 'false'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is not said again by a tab opened two minutes after the notice, which a tab closed while it was shown leaves behind" }
+
+[[mutant]]
+id = "settings-ui: a tab that waits does not take over that pico is back from another tab"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = '? { ...model, restart: "back", link: "up", sawDown: false, waited: 0 }'
+replace = '? model'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is said by both tabs as soon as one hears that pico is back, and ends in both together" }
+
+[[mutant]]
+id = "settings-ui: a tab that says pico is back does not take up a restart another tab begins"
+file = 'plugins/settings-ui/src/ui/transition/restart.ts'
+find = '(restart === "asked" || restart === "gone") && model.restart !== "restarting";'
+replace = '(restart === "asked" || restart === "gone") && model.restart === "none";'
+catcher = { test = 'plugins/settings-ui/src/tabs-restart.test.ts', title = "is taken up by a tab that still says that pico is back when another tab begins a restart, and its notice does not end that restart for the others" }

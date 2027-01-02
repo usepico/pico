@@ -401,7 +401,7 @@ fn the_version_a_running_launcher_runs_wins_over_current() {
     launcher.lock().unwrap();
     fs::write(
         home.join("state/launcher.json"),
-        r#"{"pid":1,"state":"running","daemon":null}"#,
+        r#"{"pid":1,"state":"running","daemon":null,"failures":[]}"#,
     )
     .unwrap();
     run();

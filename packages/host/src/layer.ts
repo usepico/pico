@@ -96,6 +96,7 @@ export const layer = (options: {
         home,
         release,
         launcher: options.launcher,
+        version,
         folders: folders ?? [],
       });
       const load = (main: string) => Effect.mapError(imported(main), problem);

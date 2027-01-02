@@ -118,6 +118,7 @@ it.effect(
             ? Effect.fail({ _tag: "Failed", message: "path must be absolute", invalid: true })
             : Effect.succeed({
                 hash: new Bun.CryptoHasher("sha256").update(data.slice(0, length)).digest("hex"),
+                from: 0,
                 data: data.slice(0, length),
               });
         },

@@ -80,25 +80,19 @@ replace = 'match File::options().create(true).append(true).open(&path).map(Some)
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_gives_up_with_75_while_another_process_holds_launch_json' }
 
 [[mutant]]
-id = 'the staged attempts are written as 0'
+id = 'the staged failures are written as none'
 file = 'packages/launcher/src/launch_json.rs'
-find = '''
-                staged.attempts
-'''
-replace = '''
-                0
-'''
+find = 'failure::list_json(&staged.failures)'
+replace = 'failure::list_json(&[])'
 catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_state_reads_back_what_it_writes' }
 
 [[mutant]]
-id = 'a staged slot without attempts is read as a fresh stage'
+id = 'staged failures that are not a list are read as none'
 file = 'packages/launcher/src/launch_json.rs'
 find = '''
-.ok_or_else(|| {
-                    format!('''
-replace = '''
-.or(Some(0)).ok_or_else(|| {
-                    format!('''
+            failures: failure::list_from_json(staged.get("failures"))
+                .map_err(|why| format!("staged.{why}"))?,'''
+replace = '            failures: failure::list_from_json(staged.get("failures")).unwrap_or_default(),'
 catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }
 
 [[mutant]]
@@ -107,3 +101,16 @@ file = 'packages/launcher/src/launch_json.rs'
 find = 'match lock::wait_for(file, wait) {'
 replace = 'match Ok::<_, io::Error>(Some(file)) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_waits_while_another_process_holds_launch_json' }
+
+[[mutant]]
+id = 'status prints the failed starts of the staged version before its name'
+file = 'packages/launcher/src/launch_json.rs'
+find = '''
+r#"{{"version":{},"failures":{}}}"#,
+                Value::from(staged.version.as_str()),
+                failure::list_json(&staged.failures)'''
+replace = '''
+r#"{{"failures":{},"version":{}}}"#,
+                failure::list_json(&staged.failures),
+                Value::from(staged.version.as_str())'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_prints_the_staged_version_before_its_failed_starts_for_install_sh_to_read' }

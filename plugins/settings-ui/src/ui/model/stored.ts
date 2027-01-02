@@ -4,8 +4,9 @@ import { Draft } from "./draft.ts";
 // What a window keeps in its sessionStorage, which a reload and a closed tab leave and a closed window
 // takes. Each page has a record of its own, so that a tab writes only what it owns: the changes not saved yet
 // with how many the page counts, which the tab's title shows. A third record holds how far a restart of pico
-// has come, which both pages share: "failed" is a restart that ended without pico coming back, which a tab that
-// is still waiting leaves at once.
+// has come, which both pages share: "back" is pico being back until the notice of it ends, with the time it
+// began, which a page that loads meanwhile shows too, and "failed" is a restart that ended without pico
+// coming back, which a tab that is still waiting leaves at once.
 const Settings = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
   count: Schema.Int,
@@ -16,7 +17,7 @@ const Plugins = Schema.Struct({
   count: Schema.Int,
 });
 
-export const Restarted = Schema.Literals(["none", "asked", "gone", "failed"]);
+export const Restarted = Schema.Literals(["none", "asked", "gone", "back", "failed"]);
 export type Restarted = typeof Restarted.Type;
 
 // Dispatched on the window each time a record changes, so that every tab reads its records again.
@@ -74,8 +75,23 @@ export const pluginsRecord = record("pico/settings-ui/plugins", Plugins, {
   chosen: {},
   count: 0,
 });
-export const restartRecord = record(
+const restartRecord = record(
   "pico/settings-ui/restart",
-  Schema.Struct({ restart: Restarted }),
-  { restart: "none" },
+  Schema.Struct({ restart: Restarted, at: Schema.Finite }),
+  { restart: "none", at: 0 },
 );
+
+// How long a page that opens shows that pico is back, which is how long the window gives its plugins to load.
+const backShownFor = 10_000;
+
+// @effect-diagnostics-next-line globalDate:off -- plain synchronous code of a page's update, outside any Effect
+const now = () => Date.now();
+
+export const keepRestart = (restart: Restarted): void =>
+  restartRecord.keep({ restart, at: restart === "back" ? now() : 0 });
+
+// The restart the record holds, where a "back" older than that counts as no restart.
+export const recordedRestart = (): Restarted => {
+  const { restart, at } = restartRecord.load();
+  return restart === "back" && now() - at > backShownFor ? "none" : restart;
+};

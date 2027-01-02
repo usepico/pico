@@ -25,7 +25,9 @@ layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
           args: ["--home", home],
           env: envWith(yield* tempDir),
         });
-        yield* Effect.promise(() => window.page.locator(".pico-bar").waitFor({ timeout: 15_000 }));
+        yield* Effect.promise(() =>
+          window.page.getByTestId("ui-desktop/space-strip").waitFor({ timeout: 15_000 }),
+        );
         const statuses = yield* Effect.promise(() =>
           window.page.evaluate(
             async ([id, names]) => {

@@ -10,7 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{launcher::Event, release, signals};
+use crate::{
+    failure::{Reader, Tail},
+    launcher::Event,
+    release, signals,
+};
 
 pub use platform::contain;
 
@@ -122,6 +126,7 @@ impl Drop for Forwarder {
 pub struct Daemon {
     child: Child,
     stdin: Option<ChildStdin>,
+    tail: Arc<Tail>,
 }
 
 impl Daemon {
@@ -150,9 +155,11 @@ impl Daemon {
             return Err(error);
         }
         let stdin = child.stdin.take();
+        let tail = Arc::new(Tail::new(2));
         if let Some(stdout) = child.stdout.take() {
             let events = events.clone();
             let forwarder = output.forwarder();
+            let reader = Reader(Arc::clone(&tail));
             signals::spawn(move || {
                 let mut ready = false;
                 forward(stdout, |piece, line_start| {
@@ -163,17 +170,24 @@ impl Daemon {
                             at: Instant::now(),
                         });
                     }
+                    reader.0.push(piece, line_start);
                     forwarder.write(io::stdout().lock(), piece);
                 });
             });
+        } else {
+            tail.reader_done();
         }
         if let Some(stderr) = child.stderr.take() {
             let forwarder = output.forwarder();
+            let reader = Reader(Arc::clone(&tail));
             signals::spawn(move || {
-                forward(stderr, |piece, _| {
+                forward(stderr, |piece, line_start| {
+                    reader.0.push(piece, line_start);
                     forwarder.write(io::stderr().lock(), piece)
                 });
             });
+        } else {
+            tail.reader_done();
         }
         let wait = platform::exit_waiter(&child);
         let events = events.clone();
@@ -184,7 +198,11 @@ impl Daemon {
                 at: Instant::now(),
             });
         });
-        Ok(Self { child, stdin })
+        Ok(Self { child, stdin, tail })
+    }
+
+    pub fn tail(&self) -> Arc<Tail> {
+        Arc::clone(&self.tail)
     }
 
     pub fn pid(&self) -> u32 {

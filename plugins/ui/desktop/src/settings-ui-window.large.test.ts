@@ -125,6 +125,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           Effect.flatMap(say, (status) =>
             promise(() => status.getByText(text, { exact: false }).waitFor({ timeout })),
           );
+        const seesIn = (tab: Locator, text: string | RegExp, timeout = 30_000) =>
+          promise(() =>
+            tab
+              .locator("[data-bar] [role=status]")
+              .getByText(text, { exact: false })
+              .waitFor({ timeout }),
+          );
 
         yield* Effect.flatMap(field("pico/retention/executionsDays"), (each) =>
           promise(() => each.fill("77")),
@@ -142,20 +149,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* sees("Restarting.");
         yield* daemon.stop;
         yield* activate("Settings, unsaved changes");
-        yield* sees("Restarting. 1 unsaved change stays here.");
+        const settings = yield* shownIn(window);
+        yield* seesIn(settings, "Restarting. 1 unsaved change stays here.");
         yield* startDaemon({ home: home.home, release: home.release, env: home.env });
-        yield* sees("pico is back. 1 unsaved change.", 20_000);
+        yield* seesIn(settings, "pico is back. 1 unsaved change.", 20_000);
         yield* settled(
-          Effect.flatMap(shown("[data-bar] button"), (buttons) =>
-            promise(() => buttons.evaluateAll((all) => all.map((b) => b.textContent))),
+          promise(() =>
+            settings
+              .locator("[data-bar] button")
+              .evaluateAll((all) => all.map((b) => b.textContent))
+              .catch(() => []),
           ),
           (labels) => labels.join() === "Review,Discard,Save",
           "20 seconds",
         );
-        yield* sees("1 unsaved change");
+        yield* seesIn(settings, "1 unsaved change");
         expect(
-          yield* Effect.flatMap(field("pico/retention/executionsDays"), (each) =>
-            promise(() => each.inputValue()),
+          yield* promise(() =>
+            fieldOf(window.page, "pico/retention/executionsDays", settings).inputValue(),
           ),
         ).toBe("77");
       }).pipe(Effect.scoped),

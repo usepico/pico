@@ -1,7 +1,9 @@
 pub mod exit;
+pub mod failure;
 pub mod home;
 pub mod launch_json;
 pub mod lock;
+pub mod private_file;
 pub mod record;
 pub mod release;
 pub mod status;

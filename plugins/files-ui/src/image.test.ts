@@ -105,6 +105,35 @@ describe("the image view", () => {
   );
 
   it.effect(
+    "asks for what follows the bytes it drew when a picture grows, and draws the file's bytes",
+    () =>
+      Effect.gen(function* () {
+        const { live } = yield* browser;
+        const world = yield* disk;
+        const grown = Uint8Array.from([...png, 1, 2, 3]);
+        yield* world.file("/w/dot.png", png);
+        yield* world.state("/w/dot.png", image("/w/dot.png", png.length, "v1"));
+        const { element } = yield* show({ path: "/w/dot.png" }, world);
+        yield* settled(() => imgOf(element) !== null);
+        const before = imgOf(element)?.getAttribute("src");
+
+        yield* world.file("/w/dot.png", grown);
+        yield* world.state("/w/dot.png", image("/w/dot.png", grown.length, "v2"));
+        yield* settled(() => imgOf(element)?.getAttribute("src") !== before);
+        expect(world.reads.map(({ known }) => known)).toStrictEqual([
+          undefined,
+          { hash: sha256Of(png), length: png.length },
+        ]);
+        const drawn = live.get(imgOf(element)?.getAttribute("src") ?? "");
+        expect(
+          new Uint8Array(
+            yield* Effect.promise(async () => (await drawn?.arrayBuffer()) ?? new ArrayBuffer(0)),
+          ),
+        ).toStrictEqual(grown);
+      }),
+  );
+
+  it.effect(
     "says a picture cannot be shown when the browser cannot decode all of it, with no image left, and draws a good version that follows",
     () =>
       Effect.gen(function* () {

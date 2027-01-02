@@ -26,7 +26,7 @@ pico stopped
 
 ## How it behaves
 
-- `usepico update --checkout <dir>` builds a release from a checkout, stages it, and restarts pico if it runs.
+- `usepico update` fetches the files of the newest version that changed and restarts pico onto it; `--download` stops before the restart, and `--checkout <dir>` builds a checkout instead. See [commands](docs/commands.md#update).
 - `usepico pair` prints a QR code and a link that pair a phone. `--relay <address>` first turns on pico's relay plugin with that address. It starts no relay of its own.
 - `usepico plugins check` type-checks and builds your plugins as a start would, without running them. `plugins install` installs the npm packages they list.
 - The commands, their exit codes and their limits are in [commands](docs/commands.md).

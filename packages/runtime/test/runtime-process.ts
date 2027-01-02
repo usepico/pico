@@ -145,7 +145,7 @@ export const usageErrors = (root: string) => {
     [["--home", home, "plugins", "nope"], 'Unknown subcommand "nope"'],
     [["plugins", "--help", "--nope"], "Unrecognized flag: --nope"],
     [["--home", home, "plugins", "check", "extra"], 'Unexpected positional argument: "extra"'],
-    [["--home", home, "update"], "Missing required flag: --checkout"],
+    [["--home", home, "update", "--checkout"], "Missing value for flag --checkout"],
     [["--home", home, "update", "--checkout", ""], "Missing value for flag --checkout"],
     [["--home", home], ""],
   ] as const;

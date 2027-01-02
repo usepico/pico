@@ -136,28 +136,28 @@ catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness =
 
 [[mutant]]
 id = 'update: a running build is staged again and restarted'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/stage.ts'
 find = 'if (version !== status.running && version !== status.current) return undefined;'
 replace = 'if (version !== status.current) return undefined;'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
 
 [[mutant]]
 id = 'update: a build of the current version is staged again'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/stage.ts'
 find = 'if (version !== status.running && version !== status.current) return undefined;'
 replace = 'if (version !== status.running) return undefined;'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's" }
 
 [[mutant]]
 id = 'update: a refused stage restarts pico anyway'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/stage.ts'
 find = 'Effect.flatMap((code) => (code === 0 ? Effect.void : failWith(code))),'
 replace = 'Effect.asVoid,'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'usepico update --checkout > a build that fails its version check or that pico-launcher refuses to stage fails with what they print, and stages nothing or restarts nothing' }
 
 [[mutant]]
 id = 'update: a refused stage exits 1'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/stage.ts'
 find = '(code === 0 ? Effect.void : failWith(code))'
 replace = '(code === 0 ? Effect.void : failWith(ExitCode.failure))'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'usepico update --checkout > a build that fails its version check or that pico-launcher refuses to stage fails with what they print, and stages nothing or restarts nothing' }
@@ -178,9 +178,9 @@ catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness =
 
 [[mutant]]
 id = 'update: a rollback counts as an update'
-file = 'packages/runtime/src/update/update.ts'
-find = 'if (after.running !== version) {'
-replace = 'if (false) {'
+file = 'packages/runtime/src/update/ran.ts'
+find = 'if (after.running === version) return;'
+replace = 'if (true) return;'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'usepico update --checkout > a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
 
 [[mutant]]
@@ -194,8 +194,10 @@ catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness =
 id = 'update: the update command is missing'
 file = 'packages/runtime/src/main.ts'
 find = '''
-      Command.make("update", { checkout }, ({ checkout }) =>
-        Home.use((home) => run.update(home, checkout)),
+      Command.make(
+        "update",
+        { checkout: Flag.optional(checkoutFlag), download, handedOver },
+        (options) => Home.use((home) => run.update(home, options)),
       ).pipe(
 '''
 replace = '''
@@ -206,8 +208,8 @@ catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'pico-runtime > e
 [[mutant]]
 id = 'update: update runs without PICO_LAUNCHER'
 file = 'packages/runtime/src/main.ts'
-find = 'Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),'
-replace = 'update({ home, launcher: "pico-launcher" }, checkout),'
+find = 'Effect.flatMap(targetOf(home, "update"), (target) => update(target, options)),'
+replace = 'update({ home, launcher: "pico-launcher" }, options),'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing' }
 
 [[mutant]]
@@ -254,14 +256,14 @@ catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness =
 
 [[mutant]]
 id = 'update: a build that is current says pico is at it while another version is staged'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/stage.ts'
 find = 'if (staged === undefined || staged === version) return'
 replace = 'if (true) return'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's" }
 
 [[mutant]]
 id = 'update: a build that is current says a staged version runs next while that version runs on trial'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/stage.ts'
 find = 'return status.running === staged'
 replace = 'return false'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
@@ -276,9 +278,57 @@ catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness =
 [[mutant]]
 id = 'update: an update stages a build that a start would fail on with pico.toml'
 file = 'packages/runtime/src/update/update.ts'
-find = '''
-    if (status.launcher !== null)
-      yield* refuseBadConfig(target, { verb: "updated", staged: release });
+find = '''      if (status.launcher !== null)
+        yield* refuseBadConfig(target, { verb: "updated", staged: release });
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'with a pico.toml that the new version cannot start on, is refused before it stages anything: exit 78 with the file and the problem, pico keeps its daemon and version, and the update goes through once the file is fixed' }
+
+[[mutant]]
+id = "update: a finished download is fetched again"
+file = 'packages/runtime/src/update/download.ts'
+find = 'if (yield* fs.exists(finished)) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > downloads the index and the changed files only, names the folder after the version last, leaves pico as it was, and a second download asks for the pointer only" }
+
+[[mutant]]
+id = "update: a part finished before a failure is built again"
+file = 'packages/runtime/src/update/download.ts'
+find = 'if (yield* fs.exists(into)) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > keeps a part that finished when a later one fails, and the next run fetches only what is left" }
+
+[[mutant]]
+id = "update: a server that ignores the byte range is accepted"
+file = 'packages/runtime/src/update/source.ts'
+find = 'if (status !== 206)'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > refuses a changed byte, a server that ignores ranges, a missing index and a missing pointer, each with what to do, keeps pico as it was, and succeeds once the fault is gone" }
+
+[[mutant]]
+id = "update: another version's download stays"
+file = 'packages/runtime/src/update/download.ts'
+find = 'if (name === "old" || name === `${version}.partial`) continue;'
+replace = 'continue;'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > removes the download of another version when it begins, and what an earlier update moved aside once its version is the new one" }
+
+[[mutant]]
+id = "update: a part that equals the installed one is fetched"
+file = 'packages/runtime/src/update/download.ts'
+find = 'if (differences(index, "bin", bin).length > 0) parts.push("bin");'
+replace = 'parts.push("bin");'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > downloads the index and the changed files only, names the folder after the version last, leaves pico as it was, and a second download asks for the pointer only" }
+
+[[mutant]]
+id = "update: a change to Electron or the loader counts as window code"
+file = 'packages/runtime/src/update/window.ts'
+find = 'differing.every((path) =>'
+replace = 'differing.some((path) =>'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > an app that differs in the loader, with the window open, is refused" }
+
+[[mutant]]
+id = "update: a second update of the home does not wait"
+file = 'packages/runtime/src/update/lock.ts'
+find = 'database.run("BEGIN EXCLUSIVE");'
+replace = 'database.run("BEGIN");'
+catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "usepico update > two updates of one home at once end in one intact new version" }

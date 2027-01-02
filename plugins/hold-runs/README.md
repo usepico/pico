@@ -2,12 +2,12 @@
 
 After pico starts, work that was unfinished waits for your message instead of going on by itself. Pico turns this on by itself when it runs restricted, and it is off otherwise.
 
-A run was waiting for the model when pico stopped. With this on, the next start leaves it alone until you write to that session:
+A run was waiting for the model when pico stopped, and a restricted start follows. Its session's entries stay as they were until you write to it:
 
 ```
-start        session "printer": run open, nothing sent to the model
-you send     "still not working"   → the run resumes, the request holds both messages
-next start without this plugin → any run still open resumes by itself
+at the start        model  input  run-start
+35 seconds later    model  input  run-start
+you send a message  model  input  run-start  input  resume  model-result  run-end
 ```
 
 ## How it behaves

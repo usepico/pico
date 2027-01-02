@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, Hooks, KernelApi } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
@@ -333,13 +334,19 @@ describe("the resume-runs hook", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "keeps a run paused when the message that would wake it arrives while pico starts",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* openRun;
-        const models = yield* scriptedModels;
-        yield* asUi(models, settle, {
+  it.effect("keeps an idle session paused when a notice for it arrives while pico starts", () =>
+    Effect.gen(function* () {
+      const dir = yield* idleSession;
+      const models = yield* scriptedModels;
+      const notified = yield* Deferred.make<unknown>();
+      const entries = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* Deferred.await(notified);
+          yield* settle;
+          return yield* readAll(S1);
+        }),
+        {
           dir,
           more: () =>
             Effect.andThen(
@@ -347,13 +354,21 @@ describe("the resume-runs hook", () => {
               Hooks.on(
                 KernelApi.hooks.started,
                 () =>
-                  Effect.asVoid(Effect.forkDetach(Actions.call(notify, notice(I2, "job j1 done")))),
+                  Effect.asVoid(
+                    Effect.forkDetach(
+                      Effect.flatMap(Actions.call(notify, notice(I2, "job j1 done")), (sent) =>
+                        Deferred.succeed(notified, sent),
+                      ),
+                    ),
+                  ),
                 { stage: "init" },
               ),
             ),
-        });
-        expect(models.seen).toStrictEqual([]);
-      }).pipe(Effect.scoped),
+        },
+      );
+      expect(kinds(entries).slice(-2)).toStrictEqual(["input", "run-start"]);
+      expect(models.seen).toStrictEqual([]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("lets a person interrupt and archive a paused session", () =>

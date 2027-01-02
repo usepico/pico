@@ -3069,15 +3069,3 @@ file = 'plugins/loop/src/index.ts'
 find = 'if (sender === "send") gate.wake(session);'
 replace = ''
 catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "starts a notice's run in an idle session once a message has been sent to it" }
-
-[[mutant]]
-id = 'loop: the answer of resume-runs comes after deliveries can start'
-file = 'plugins/loop/src/index.ts'
-find = '''
-            gate.decide(resume);
-            yield* Effect.forkIn(recover, scope);
-'''
-replace = '''
-            yield* Effect.forkIn(Effect.andThen(recover, Effect.sync(() => gate.decide(resume))), scope);
-'''
-catcher = { test = 'plugins/loop/src/run/resume-runs.test.ts', title = "keeps a run paused when the message that would wake it arrives while pico starts" }

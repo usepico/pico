@@ -66,7 +66,7 @@ describe("the copies a file page keeps on the device", () => {
         const second = yield* diskOver(kept);
         second.hold(true);
         const { element } = yield* show({ path: "/w/a.txt" }, second);
-        yield* settled(() => second.held.length === 1);
+        yield* settled(() => second.held.length === 1 && body(element) === "hello");
         expect(body(element)).toBe("hello");
         expect(nth(second.held, 0).input).toStrictEqual({
           path: "/w/a.txt",
@@ -123,7 +123,7 @@ describe("the copies a file page keeps on the device", () => {
       yield* second.state("/w/a.txt", found("/w/a.txt", 4));
       second.hold(true);
       const { element } = yield* show({ path: "/w/a.txt" }, second);
-      yield* settled(() => second.held.length === 1);
+      yield* settled(() => second.held.length === 1 && body(element) === "aaaa");
       expect(body(element)).toBe("aaaa");
       yield* nth(second.held, 0).answer(new TextEncoder().encode("bbbb"));
       yield* settled(() => body(element) === "bbbb");
@@ -489,7 +489,7 @@ describe("the copies a file page keeps on the device", () => {
       yield* world.file("/w/a.txt", "x".repeat(100));
       world.hold(true);
       const { element } = yield* show({ path: "/w/a.txt" }, world);
-      yield* settled(() => world.held.length === 1);
+      yield* settled(() => world.held.length === 1 && body(element) === "short");
       expect(body(element)).toBe("short");
       expect(nth(world.held, 0).input.length).toBe(textLimit);
       yield* nth(world.held, 0).answer(new TextEncoder().encode("x".repeat(100)));

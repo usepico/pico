@@ -232,6 +232,11 @@
   }
 }
 
+/* Lines that leave the top while the reader follows the end must not move what scrolls. */
+.follows {
+  overflow-anchor: none;
+}
+
 .notice {
   flex: none;
   margin: 0;
@@ -266,6 +271,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.foot > .tools {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  overflow: visible;
+}
+
+.tool {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+
+.tool:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .toggle {
@@ -494,6 +527,19 @@
   padding: 2px 0 20px;
   font: 12.5px / 20px var(--font-mono);
   tab-size: 2;
+}
+
+.tail {
+  min-width: max-content;
+  padding: 2px 0 20px;
+  font: 12.5px / 20px var(--font-mono);
+  tab-size: 2;
+}
+
+.block {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  min-width: max-content;
 }
 
 .gutter {

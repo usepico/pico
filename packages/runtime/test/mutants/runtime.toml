@@ -424,8 +424,8 @@ catcher = { test = 'scripts/release/version.test.ts', title = 'hashes a symlink 
 [[mutant]]
 id = 'runtime: update --help fails on the missing --checkout'
 file = 'packages/runtime/src/main.ts'
-find = 'const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {'
-replace = 'const parsed = commands(MaybeHome, checkoutFlag, {'
+find = '{ checkout: Flag.optional(checkoutFlag), download, handedOver: updateHandedOver },'
+replace = '{ checkout: checkoutFlag, download, handedOver: updateHandedOver },'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = "pico-runtime > prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }
 
 [[mutant]]
@@ -515,8 +515,9 @@ catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', har
 [[mutant]]
 id = 'runtime: daemon needs --restricted'
 file = 'packages/runtime/src/main.ts'
-find = 'Flag.withDefault(false),'
-replace = ''
+find = '''Flag.Boolean("restricted").pipe(
+  Flag.withDefault(false),'''
+replace = 'Flag.Boolean("restricted").pipe('
 catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
 
 [[mutant]]
@@ -725,8 +726,8 @@ catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help,
 [[mutant]]
 id = 'runtime: restart stops pico although a start would fail on pico.toml'
 file = 'packages/runtime/src/lifecycle/restart.ts'
-find = 'yield* refuseBadConfig(target, { verb: "restarted" });'
-replace = ''
+find = 'refuseBadConfig(target, { verb: "restarted" }),'
+replace = 'Effect.void,'
 catcher = { test = 'packages/runtime/src/lifecycle/restart.large.test.ts', harness = 'vitest-large', title = 'restart with a pico.toml that a start fails on is refused before anything stops: exit 78 with the file and the problem, pico keeps its daemon and answers, and a restart after the fix brings a new daemon' }
 
 [[mutant]]
@@ -1026,7 +1027,7 @@ catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', har
 
 [[mutant]]
 id = 'runtime: update ends with no line naming the version that runs after a rollback'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/ran.ts'
 find = '`${version} did not start, so ${runs}`'
 replace = '`${version} failed`'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = 'a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
@@ -1070,7 +1071,7 @@ catcher = { test = 'packages/runtime/src/lifecycle/start-wait.large.test.ts', ha
 
 [[mutant]]
 id = 'runtime: update repeats the paths after a rollback whose record it already printed'
-file = 'packages/runtime/src/update/update.ts'
+file = 'packages/runtime/src/update/ran.ts'
 find = 'if (Option.getOrUndefined(about) === version)'
 replace = 'if (false)'
 catcher = { test = 'packages/runtime/src/update/update.large.test.ts', harness = 'vitest-large', title = "a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log" }

@@ -51,6 +51,13 @@ const restricted = Flag.Boolean("restricted").pipe(
   ),
 );
 
+const download = Flag.Boolean("download").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "Download the new version and stop there: pico keeps running as it is, and a later `usepico update` installs it without fetching the same files again",
+  ),
+);
+
 const relay = Flag.optional(
   Flag.String("relay").pipe(
     Flag.withMetavar("wss://relay.example"),
@@ -62,15 +69,23 @@ const relay = Flag.optional(
 
 const handedOver = Param.withHidden(Flag.Boolean(handedOverFlag).pipe(Flag.withDefault(false)));
 
-const commands = <A, C, E, R>(
+// The helper of `update` is handed the version that the command checked.
+const updateHandedOver = Param.withHidden(Flag.optional(Flag.String(handedOverFlag)));
+
+interface UpdateOptions {
+  readonly checkout: Option.Option<string>;
+  readonly download: boolean;
+  readonly handedOver: Option.Option<string>;
+}
+
+const commands = <A, E, R>(
   Home: GlobalFlag.Setting<"home", A>,
-  checkout: Flag.Flag<C>,
   run: {
     readonly daemon: (home: A, restricted: boolean) => Effect.Effect<void, E, R>;
     readonly version: Effect.Effect<void, E, R>;
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
     readonly handedOver: (home: A) => Effect.Effect<void, E, R>;
-    readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
+    readonly update: (home: A, options: UpdateOptions) => Effect.Effect<void, E, R>;
     readonly pair: (home: A, relay: Option.Option<string>) => Effect.Effect<void, E, R>;
     readonly plugins: {
       readonly check: (home: A) => Effect.Effect<void, E, R>;
@@ -95,11 +110,13 @@ const commands = <A, C, E, R>(
           ),
         ).pipe(Command.withDescription(lifecycle[command].description)),
       ),
-      Command.make("update", { checkout }, ({ checkout }) =>
-        Home.use((home) => run.update(home, checkout)),
+      Command.make(
+        "update",
+        { checkout: Flag.optional(checkoutFlag), download, handedOver: updateHandedOver },
+        (options) => Home.use((home) => run.update(home, options)),
       ).pipe(
         Command.withDescription(
-          "Build pico from a checkout, stage it, and restart pico for the home if it runs",
+          "Update pico to the newest version, fetching only the files that changed, and restart pico for the home if it runs. --checkout builds a checkout instead",
         ),
       ),
       Command.make("pair", { relay }, ({ relay }) =>
@@ -145,13 +162,13 @@ const pair = (home: string, relay: Option.Option<string>) =>
     (Pair) => Pair.pair(home, relay),
   );
 
-const runtime = commands(Home, checkoutFlag, {
+const runtime = commands(Home, {
   daemon,
   version: Effect.flatMap(versionOf(release), Console.log),
   lifecycle: runLifecycle,
   handedOver: (home) => Effect.flatMap(targetOf(home, "restart"), stopThenStart),
-  update: (home, checkout) =>
-    Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),
+  update: (home, options) =>
+    Effect.flatMap(targetOf(home, "update"), (target) => update(target, options)),
   pair,
   plugins: { check, install },
 }).pipe(Command.withGlobalFlags([Home]));
@@ -161,7 +178,7 @@ const runtime = commands(Home, checkoutFlag, {
 // on the errors that --help would hide, and its commands do nothing.
 const MaybeHome = GlobalFlag.Setting("home")({ flag: Flag.optional(homeFlag) });
 
-const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {
+const parsed = commands(MaybeHome, {
   daemon: () => Effect.void,
   version: Effect.void,
   lifecycle: () => Effect.void,

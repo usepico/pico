@@ -11,7 +11,12 @@ export const handedOverFlag = "handed-over";
 
 export const stopThenStart = (target: Target) => Effect.andThen(stop(target), start(target));
 
-const helperCommand = (target: Target, progress: "stdout" | "stderr") =>
+const helperCommand = (
+  target: Target,
+  command: "restart" | "update",
+  progress: "stdout" | "stderr",
+  handedOver: string | undefined,
+) =>
   ChildProcess.make(
     process.execPath,
     [
@@ -19,8 +24,9 @@ const helperCommand = (target: Target, progress: "stdout" | "stderr") =>
       ...process.argv.slice(1, 2),
       "--home",
       target.home,
-      "restart",
+      command,
       `--${handedOverFlag}`,
+      ...(handedOver === undefined ? [] : [handedOver]),
     ],
     {
       cwd: target.home,
@@ -35,23 +41,33 @@ const helperCommand = (target: Target, progress: "stdout" | "stderr") =>
 // The helper leads its own process group and session, so whatever ends this caller (the daemon's
 // exit taking a repl cell's group, Ctrl-C, a closed terminal) leaves it running. Unref'ing it
 // stops the scope from killing it when this wait is interrupted.
-export const restart = (
+export const inOwnGroup = (
   target: Target,
-  { progress }: { readonly progress: "stdout" | "stderr" } = { progress: "stdout" },
+  command: "restart" | "update",
+  progress: "stdout" | "stderr",
+  handedOver?: string,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      yield* refuseBadConfig(target, { verb: "restarted" });
       const handle = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-        spawner.spawn(helperCommand(target, progress)),
+        spawner.spawn(helperCommand(target, command, progress, handedOver)),
       );
       yield* Effect.asVoid(handle.unref);
       const code = Number(yield* handle.exitCode);
       if (code !== 0) return yield* new ExitWith({ code });
     }).pipe(
       Effect.catchTag("PlatformError", (error) =>
-        failWith(ExitCode.failure, `could not restart pico: ${error.message}`),
+        failWith(ExitCode.failure, `could not ${command} pico: ${error.message}`),
       ),
       exitsOnInterrupt,
     ),
+  );
+
+export const restart = (
+  target: Target,
+  { progress }: { readonly progress: "stdout" | "stderr" } = { progress: "stdout" },
+) =>
+  Effect.andThen(
+    refuseBadConfig(target, { verb: "restarted" }),
+    inOwnGroup(target, "restart", progress),
   );

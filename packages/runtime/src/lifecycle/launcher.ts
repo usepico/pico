@@ -29,7 +29,7 @@ export const LauncherStatus = Schema.Struct({
 });
 export type LauncherStatus = typeof LauncherStatus.Type;
 
-const decodeStatus = Schema.decodeUnknownEffect(Schema.fromJsonString(LauncherStatus));
+export const decodeStatus = Schema.decodeUnknownEffect(Schema.fromJsonString(LauncherStatus));
 
 interface Ran {
   readonly code: number;

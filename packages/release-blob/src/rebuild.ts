@@ -158,8 +158,9 @@ const runsOf = (
   return runs;
 };
 
-// A crash after the last chmods leaves folders that even their owner cannot write, and rmSync cannot empty those.
-const removePartial = (path: string): void => {
+// Removes a path that may be missing. A folder that a rebuild finished may hold folders that even their owner cannot
+// write, and rmSync cannot empty those.
+export const removePartial = (path: string): void => {
   if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true) {
     chmodSync(path, 0o700);
     for (const name of readdirSync(path)) removePartial(join(path, name));

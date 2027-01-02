@@ -183,6 +183,7 @@ describe("a conversation whose tab kept a place that is gone, late or taken over
         expect(scroller.hasAttribute("data-arriving")).toBe(true);
         vi.advanceTimersByTime(200);
         yield* settled(() => !scroller.hasAttribute("data-arriving"));
+        expect(scroller.hasAttribute("data-arriving")).toBe(false);
       }).pipe(Effect.scoped),
   );
 

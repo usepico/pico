@@ -2155,8 +2155,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "takes th
 [[mutant]]
 id = "phone page shell: a moot request still opens a session"
 file = 'plugins/ui/mobile/src/page/shell.ts'
-find = 'if (taken !== undefined) Queue'
-replace = 'if (true) Queue'
+find = 'if (taken !== undefined) Queue.offerUnsafe(sessions, taken.session);'
+replace = 'Queue.offerUnsafe(sessions, taken?.session ?? "");'
 catcher = { test = 'plugins/ui/mobile/src/page/shell.test.ts', title = "takes the session the app holds when it is told of one and when it starts to listen, and hears nothing of a moot request" }
 
 [[mutant]]

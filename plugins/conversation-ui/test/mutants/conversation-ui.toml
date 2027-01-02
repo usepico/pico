@@ -3843,3 +3843,31 @@ file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
 find = '|| fingerRests(),'
 replace = '|| false,'
 catcher = { test = 'plugins/conversation-ui/src/kept-place-moves.test.ts', title = "ends the restore of a kept place at a finger that comes down, whether it waits for its row or holds it, and not the wait for a jump" }
+
+[[mutant]]
+id = 'conversation-ui: the scroll event of the hold own write, sent with the position before it, ends the hold'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (echoed()) return false;'
+replace = 'if (false) return false;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling" }
+
+[[mutant]]
+id = 'conversation-ui: the scroll event of the hold own write, sent with the position before it, moves the column'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (echoed()) return;'
+replace = 'if (false) return;'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling" }
+
+[[mutant]]
+id = 'conversation-ui: the hold remembers only the position before its last write'
+file = 'plugins/conversation-ui/src/ui/scroll/hold.ts'
+find = 'if (Math.abs(by) > 1) wroteFrom.push(scroller.scrollTop);'
+replace = 'if (Math.abs(by) > 1) wroteFrom = [scroller.scrollTop];'
+catcher = { test = 'plugins/conversation-ui/src/hold.test.ts', title = "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling" }
+
+[[mutant]]
+id = 'conversation-ui: the animation of the mount puts the kept place back after the person has scrolled'
+file = 'plugins/conversation-ui/src/ui/scroll/arrive.ts'
+find = 'if (!mounted) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/conversation-ui/src/kept-place.test.ts', title = "does not put the kept place back for the animation of the mount when the person scrolled before it came" }

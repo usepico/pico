@@ -78,6 +78,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     600_000,
   );
 
+  for (const line of ["Reader grown page", "Reader below tall"])
+    it.effect(
+      `puts the reader back at "${line}" in each of 20 reloads`,
+      () =>
+        Effect.gen(function* () {
+          const { window } = yield* setupPages;
+          yield* putTextAt(window, line, 40);
+          yield* Effect.sleep("3 seconds");
+          const at = yield* putTextAt(window, line, 40);
+          yield* Effect.sleep("600 millis");
+          for (let round = 0; round < 20; round++) {
+            yield* reload(window);
+            yield* textShownAt(window, line, at);
+          }
+        }).pipe(Effect.scoped),
+      600_000,
+    );
+
   it.effect(
     "lets a scroll that no wheel of this window announced end the hold: a wheel over a page that does not scroll, Page Up and Home",
     () =>

@@ -23,6 +23,7 @@ export interface Hold {
   readonly end: () => void;
   // Whether the view moved since the hold last corrected it, and the held row moved with it, as the content
   // does under a scroll by the person. A layout change that the browser anchors moves the view and not the row.
+  // The view standing where it stood before one of the hold's writes, until it has been seen anywhere else, is not.
   readonly away: () => boolean;
 }
 
@@ -55,6 +56,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   let put = lastTop;
   let rowTop = Number.NaN;
   let shifted = 0;
+  let wroteFrom: Array<number> = [];
   let stopIdle: (() => void) | null = null;
   let frame = 0;
 
@@ -71,6 +73,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   };
 
   const write = (by: number) => {
+    if (Math.abs(by) > 1) wroteFrom.push(scroller.scrollTop);
     // iOS 18.3 applies scrollBy twice in a ResizeObserver callback.
     scroller.scrollTo({ top: scroller.scrollTop + by, behavior: "instant" });
     lastTop = scroller.scrollTop;
@@ -117,8 +120,14 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
     rowTop = row?.getBoundingClientRect().top ?? Number.NaN;
   };
 
+  const echoed = () => wroteFrom.some((from) => Math.abs(scroller.scrollTop - from) <= 1);
+
   const away = () => {
     if (row === null || !row.isConnected || step !== null) return false;
+    // iOS 18.3 may send the scroll event of a write with the position, and the layout, from before it, or from
+    // before an earlier write not yet seen, and later ones with the new position. That is no scroll by the person.
+    if (echoed()) return false;
+    if (Math.abs(scroller.scrollTop - put) > 1) wroteFrom = [];
     const scrolled = scroller.scrollTop - put;
     const moved = row.getBoundingClientRect().top - rowTop;
     return Math.abs(scrolled) > 1 && Math.abs(moved + scrolled) <= 1;
@@ -138,6 +147,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
   const scrolls = () => {
     if (!anchorless) return;
     const top = scroller.scrollTop;
+    if (echoed()) return;
     if (top !== lastTop) {
       for (const mark of marks) mark.stood -= top - lastTop;
       lastTop = top;
@@ -176,6 +186,7 @@ const make = (scroller: HTMLElement): Hold & { readonly stop: () => void } => {
       step = button === null ? null : { button, stood: offset(button), at: performance.now() };
     },
     place: (next, aim) => {
+      wroteFrom = [];
       row = next;
       rowAim = aim;
       if (next === null) return;

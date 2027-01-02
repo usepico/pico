@@ -225,8 +225,16 @@ export const arrive = (scroller: HTMLElement, session: SessionId, hold: Hold) =>
       const here = target === document.body || inSection(target);
       if (here && scrollsWith(event.key, target)) scrolledByPerson();
     };
+    // The first animation is the mount's, which the mount restored from the kept place itself. Under load it
+    // can come after the person has scrolled, and restoring then would stop their scroll.
+    let mounted = false;
     const attached = (event: AnimationEvent) => {
       if (event.target !== scroller) return;
+      if (!mounted) {
+        mounted = true;
+        if (held !== null) hold.correct();
+        return;
+      }
       const at = keep.last();
       if (held !== null) hold.correct();
       else if (wanted === null && !at.atEnd)

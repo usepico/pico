@@ -140,8 +140,46 @@ describe("a conversation whose tab kept a place", () => {
 
         scrolled.length = 0;
         scroller.dispatchEvent(new Event("animationstart", { bubbles: true }));
+        scroller.dispatchEvent(new Event("animationstart", { bubbles: true }));
         yield* settled(() => scrolled.length === 1);
         expect(scrolled[0]?.top).toBe(-100);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not put the kept place back for the animation of the mount when the person scrolled before it came",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const [one, two] = [said("one"), said("two")];
+        yield* daemon.commit([one, two]);
+        const memory = store({
+          atEnd: false,
+          message: two.seq,
+          type: rowTypes.user,
+          row: String(two.seq),
+          offset: 20,
+        });
+        const { element } = yield* show(
+          daemon,
+          s1,
+          [],
+          [],
+          undefined,
+          null,
+          undefined,
+          memory.place,
+        );
+        const { scroller, scrolled } = scrollerOf(element);
+        yield* settled(() => scrolled.length === 1);
+        scroller.dispatchEvent(new Event("wheel"));
+        scrolled.length = 0;
+        scroller.dispatchEvent(new Event("animationstart", { bubbles: true }));
+        yield* idle;
+        expect(scrolled).toStrictEqual([]);
+
+        scroller.dispatchEvent(new Event("animationstart", { bubbles: true }));
+        yield* settled(() => scrolled.length === 1);
       }).pipe(Effect.scoped),
   );
 

@@ -531,4 +531,30 @@ describe("a conversation scrolled up where the browser does not anchor, and the 
       expect(w.topOf(paragraph)).toBeCloseTo(stood, 0);
     }).pipe(Effect.scoped),
   );
+  it.effect(
+    "does not take the scroll event of its own write, sent with a position from before the write, for the person scrolling",
+    () =>
+      Effect.gen(function* () {
+        const w = yield* mounted(tall);
+        const row = w.row(3).item;
+        w.scrollTo(-1_000);
+        w.hold.place(row, { offset: 40 });
+        const first = w.scrollTopNow();
+        expect(first).not.toBe(-1_000);
+        w.grow(w.p(3, 0), 100);
+        const second = w.scrollTopNow();
+        expect(second).not.toBe(first);
+        w.scrollSync(-1_000);
+        expect(w.hold.away()).toBe(false);
+        w.grow(w.p(3, 0), 100);
+        expect(w.column.style.marginBottom).toBe("");
+        w.scrollSync(first);
+        expect(w.hold.away()).toBe(false);
+        const written = w.scrollTopNow();
+        w.scrollSync(written);
+        expect(w.hold.away()).toBe(false);
+        w.scrollSync(written + 300);
+        expect(w.hold.away()).toBe(true);
+      }).pipe(Effect.scoped),
+  );
 });

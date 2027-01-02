@@ -45,7 +45,7 @@ describe("FileViewer.bytes", () => {
         expect(world.held[0]?.input).toStrictEqual({
           path: "/w/a.bin",
           length: readLimit,
-          known: sha256Of(Uint8Array.of(7, 8, 9)),
+          known: { hash: sha256Of(Uint8Array.of(7, 8, 9)), length: 3 },
         });
         expect(text(element)).toContain("v2: 3 bytes from 7");
         yield* nth(world.held, 0).answer(Uint8Array.of(5, 6, 7, 8));

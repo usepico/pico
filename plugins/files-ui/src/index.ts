@@ -4,7 +4,6 @@ import { UiApi } from "@usepico/ui/api";
 import { FilesUiApi } from "./actions.ts";
 import { listFolder } from "./list.ts";
 import { readBytes } from "./read.ts";
-import { ContentHash } from "./schemas.ts";
 import { watchPath } from "./watch.ts";
 
 export const filesUi = Plugin.define(FilesUiApi, {
@@ -18,17 +17,10 @@ export const filesUi = Plugin.define(FilesUiApi, {
         read: {
           run: ({ path, offset, length, known }) =>
             Effect.tryPromise({
-              try: () => readBytes(home, path, offset ?? 0, length),
+              try: () => readBytes(home, path, offset ?? 0, length, known),
               catch: (error) =>
                 error instanceof ActionFailed ? error : ActionFailed.failed(String(error)),
-            }).pipe(
-              Effect.map((data) => {
-                const hash = ContentHash.make(
-                  new Bun.CryptoHasher("sha256").update(data).digest("hex"),
-                );
-                return hash === known ? { hash } : { hash, data };
-              }),
-            ),
+            }),
         },
       };
     }),

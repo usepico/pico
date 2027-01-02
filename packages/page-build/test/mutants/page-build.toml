@@ -417,3 +417,10 @@ file = 'packages/page-build/src/index.ts'
 find = '[...page.shells[shell], ...page.code[shell]]'
 replace = 'page.shells[shell]'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one whose desktop program is cut" }
+
+[[mutant]]
+id = "page-build: a shell may not bring code beside its files"
+file = 'packages/page-build/src/shell.ts'
+find = 'readonly code?: Readonly<Record<string, string | Uint8Array>>;'
+replace = 'readonly code?: undefined;'
+catcher = { test = 'plugins/ui/desktop/scripts/build.test.ts', title = "builds the app as a loader with a copy of the window code, which the page of each start brings byte for byte, and which names no path of the machine that built it" }
